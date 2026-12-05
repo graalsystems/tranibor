@@ -311,8 +311,9 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   or the runner's own loopback, or, in a personal installation, the edge on its `runs` network; `offer_run`
   refuses anything else (`no_run_door`), the cluster's own address (`http://tranibor-api:8000`) first among
   them, which a laptop's network may resolve to anyone. The workers judge it on their own settings: the
-  personal bundle gives them the API's list; the chart gives it to the API only, so a hosted deployment's
-  offers are refused until personal runners come to the chart (S89-86).
+  personal bundle gives them the API's list; the chart gives it to the workers only where
+  `global.outposts.personalRunners` is enabled with a run door hostname (S89-86, [deployment](deployment.md#personal-runners-on-a-hosted-deployment)),
+  so a hosted deployment that did not enable it refuses every offer.
 - **What the run says.** Unclaimed, the run is `queued`, "waiting for *owner*'s runner"; claimed, it runs;
   ended, it follows the exit code; lost, it fails (`runner_lease_lost`) and the run is closed `lost`. A cancel
   withdraws the offer, and a claimed one reaches its machine in `cancel_runs`. Its log is a pointer to the

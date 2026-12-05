@@ -384,6 +384,29 @@ global:
     callsInFlight:
       perOutpost: 128
       perOrganisation: 512
+    # A person's own runner on this hosted deployment (ADR 0240, ADR 0248 §10; S89-86). Off by default,
+    # and left off by the staging and prod presets: a person may enrol a machine and receive runs only
+    # where an operator turns it on, with a run door.
+    #   enabled: true
+    #     `TRANIBOR_PERSONAL_RUNNERS=true` (`/me/runners` and the device flow answer, instead of 404),
+    #     the run doors below for the workers (`TRANIBOR_RUN_DOOR_HOSTS`: an offer goes to a run door
+    #     only), and, with `door.dedicated`, the run-token key for the door's own Deployment, which mints
+    #     the token of each run a runner claims. Off, none of that is rendered and the door's Deployment
+    #     holds no run-token key.
+    #   The render stops, naming the value, unless `global.outposts.enabled` is true, a run door hostname
+    #   is given and `global.internalApiUrl` is `https://` and one of those hostnames (the address the
+    #   workers write in each offer: never the cluster's own, which a laptop's network may resolve to
+    #   anyone). Every run then calls that address, the in-cluster ones included.
+    # What this does not do: prove the run door on a real ingress (S65-02), or route a hosted
+    # deployment's runs to a runner (the executor stays the platform's; a run placed on a runner is
+    # refused at its start, `subscription_needs_personal_runner`).
+    personalRunners:
+      enabled: false
+      # Run doors: hostnames of their own, bare and lower-case, routed to the run's API alone
+      # (`tranibor-run-door`, as `tranibor-api.runDoor.hostnames`, which they add to). Each is also in
+      # `TRANIBOR_RUN_DOOR_HOSTS` of the API and the workers. A name the console, the API or the
+      # outposts' door already has fails the render. Serve them over TLS: the run token travels there.
+      runDoorHostnames: []
     door:
       # The door's OWN hostnames: the one name an outpost's firewall opens (port 443, outbound), and
       # the one you can rate-limit or restrict by source apart from the console's. The chart routes

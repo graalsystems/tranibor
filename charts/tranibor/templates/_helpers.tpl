@@ -263,6 +263,9 @@ The checks on a list of extra variables (`global.extraEnv`, `global.outposts.doo
 {{- if include "tranibor.outpostsEnabled" . }}
 {{- $poses = concat $poses (splitList " " (include "tranibor.outpostsOwnedEnv" "common")) }}
 {{- end }}
+{{- if include "tranibor.personalRunnerDoors" . | fromJsonArray }}
+{{- $poses = concat $poses (list "TRANIBOR_PERSONAL_RUNNERS" "TRANIBOR_RUN_DOOR_HOSTS") }}
+{{- end }}
 {{- include "tranibor.extraEnvChecked" (dict "entries" (.Values.global.extraEnv | default list) "owned" $poses "key" "global.extraEnv" "by" "the chart") }}
 - name: TRANIBOR_ENV
   value: {{ .Values.global.environment | quote }}
@@ -408,6 +411,12 @@ The checks on a list of extra variables (`global.extraEnv`, `global.outposts.doo
        call: the API for a read, the workers for a governed write (ADR 0149 §4-5). */}}
 {{ include "tranibor.outpostsEnv" . }}
 {{- end }}
+{{- if include "tranibor.personalRunnerDoors" . | fromJsonArray }}
+{{- /* Personal runners (S89-86): the switch `/me/runners` and the device flow answer to. Off, it is not
+       set: the code's default is off outside a personal installation. */}}
+- name: TRANIBOR_PERSONAL_RUNNERS
+  value: "true"
+{{- end }}
 {{- range (.Values.global.extraEnv | default list) }}
 - name: {{ .name }}
 {{- if hasKey . "valueFrom" }}
@@ -529,6 +538,53 @@ its Secret by reference, and is not optional: a door that could sign nothing wou
   value: {{ toJson $announced | quote }}
 - name: TRANIBOR_OUTPOSTS_DOOR_RATE_PER_MINUTE
   value: {{ if hasKey $door "ratePerMinute" }}{{ int64 $door.ratePerMinute | quote }}{{ else }}"1200"{{ end }}
+{{- end -}}
+
+{{/*
+Personal runners on a hosted deployment (ADR 0240 §2, §12, ADR 0248 §10; S89-86): the run doors a person's
+runner is offered its runs at, as a JSON list; `[]` while `global.outposts.personalRunners.enabled` is not
+true, and then nothing of them is rendered anywhere. Enabled, the render stops, naming the value, unless
+- the outposts are on (`global.outposts.enabled`): the runner dials the outposts' door;
+- a run door hostname is given (`...personalRunners.runDoorHostnames`, bare lower-case DNS names): the
+  workers offer a run at a run door only (`TRANIBOR_RUN_DOOR_HOSTS`, `no_run_door` otherwise), and the
+  chart routes each one to the run's API (`tranibor-run-door`);
+- `global.internalApiUrl` is `https://` and one of those hostnames: it is the address the workers write in
+  each offer (`TRANIBOR_INTERNAL_API_URL`), and the cluster's own address is never offered to a laptop.
+A subchart reads `global` only, which is why the list lives there and not under `tranibor-api.runDoor`.
+*/}}
+{{- define "tranibor.personalRunnerDoors" -}}
+{{- $outposts := .Values.global.outposts | default dict -}}
+{{- $runners := $outposts.personalRunners | default dict -}}
+{{- if eq (toString $runners.enabled) "true" -}}
+{{- if not (include "tranibor.outpostsEnabled" .) -}}
+{{- fail "global.outposts.personalRunners.enabled=true needs global.outposts.enabled=true: a person's runner dials the outposts' door" -}}
+{{- end -}}
+{{- $hosts := list -}}
+{{- range (compact ($runners.runDoorHostnames | default list)) -}}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$" (toString .)) -}}
+{{- fail (printf "global.outposts.personalRunners.runDoorHostnames: %q is not a bare lower-case DNS name with a dot (no scheme, port, path or wildcard)" (toString .)) -}}
+{{- end -}}
+{{- $hosts = append $hosts (toString .) -}}
+{{- end -}}
+{{- if not $hosts -}}
+{{- fail "global.outposts.personalRunners.enabled=true needs a run door: set global.outposts.personalRunners.runDoorHostnames. A person's runner receives its runs only at a run door (ADR 0240 §12), so without one the workers would refuse every offer (no_run_door)" -}}
+{{- end -}}
+{{- $callback := urlParse (.Values.global.internalApiUrl | default "") -}}
+{{- if or (ne ($callback.scheme | default "") "https") (not (has (lower ($callback.hostname | default "")) $hosts)) -}}
+{{- fail (printf "global.internalApiUrl=%q: with global.outposts.personalRunners.enabled=true it is the address the workers write in each offer, so it must be https:// and one of global.outposts.personalRunners.runDoorHostnames (%s). The cluster's own address is never offered to a person's machine" (.Values.global.internalApiUrl | default "") (join ", " $hosts)) -}}
+{{- end -}}
+{{- toJson $hosts -}}
+{{- else -}}
+[]
+{{- end -}}
+{{- end -}}
+
+{{/*
+The run doors of the API: `.local` (`tranibor-api.runDoor.hostnames`, a list) and those of personal runners
+(above), each once. `(dict "root" <a context with .Values.global> "local" <list>)`; a JSON list.
+*/}}
+{{- define "tranibor.runDoorHostnames" -}}
+{{- toJson (uniq (concat (compact (.local | default list)) (include "tranibor.personalRunnerDoors" .root | fromJsonArray))) -}}
 {{- end -}}
 
 {{/*

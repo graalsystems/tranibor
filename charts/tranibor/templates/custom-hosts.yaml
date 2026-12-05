@@ -35,7 +35,7 @@ The API's paths below are the ones of `tranibor-api`'s own route (`charts/api/te
 {{- $taken := dict }}
 {{- range (compact ($apiIngress.hostnames | default list)) }}{{- $_ := set $taken (lower .) "tranibor-api.ingress.hostnames" }}{{- end }}
 {{- range (compact (($web.ingress | default dict).hostnames | default list)) }}{{- $_ := set $taken (lower .) "tranibor-web.ingress.hostnames" }}{{- end }}
-{{- range (compact (($api.runDoor | default dict).hostnames | default list)) }}{{- $_ := set $taken (lower .) "tranibor-api.runDoor.hostnames" }}{{- end }}
+{{- range (include "tranibor.runDoorHostnames" (dict "root" . "local" ($api.runDoor | default dict).hostnames) | fromJsonArray) }}{{- $_ := set $taken (lower .) "tranibor-api.runDoor.hostnames" }}{{- end }}
 {{- range (compact ((($.Values.global.outposts | default dict).door | default dict).hostnames | default list)) }}{{- $_ := set $taken (lower .) "global.outposts.door.hostnames" }}{{- end }}
 {{- $_ := set $taken (lower ((urlParse (.Values.global.apiUrl | default (printf "https://api.%s" .Values.global.domain))).hostname | default "")) "global.apiUrl" }}
 {{- $_ := set $taken (lower ((urlParse (.Values.global.publicUrl | default (printf "https://app.%s" .Values.global.domain))).hostname | default "")) "global.publicUrl" }}

@@ -804,8 +804,7 @@ workers read the same setting, and `agent_sandbox` is the default.
 | `aca` | Azure Container Apps job, the agent in a second container of the job (S87-08) | Verified against a real subscription, the agent's container included; runs outside the cluster, so it needs a [run door](#the-runs-api-and-the-run-door) |
 | `local_docker` | A container on the host | Development only |
 | `agent_sandbox` | A claimed sandbox from a warm pool (`kubernetes-sigs/agent-sandbox`) | **The default**; needs the operator (the chart fails at render without it); supports queueing |
-| `outpost` | A person's own machine, through the outposts' door ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md)) | Offers a personal space's run to its owner's runner, which claims it; no run token at the start, the door mints it at the claim ([A person's own runner](outposts.md#a-persons-own-runner)). The runner calls back from the person's network, so the workers offer a run only at a [run door](#the-runs-api-and-the-run-door) they are given in `TRANIBOR_RUN_DOOR_HOSTS`, over TLS (or the runner's own loopback): an offer to any other address is refused (`no_run_door`). The personal installation's edge is its run door, and its bundle gives the workers the list; the chart gives it to the API only, so on a hosted deployment every offer is refused until personal runners come to the chart (S89-86) |
-
+>>>>>>> 0b2c5003c (feat(chart): personal runners on a hosted deployment)
 ```yaml
 global:
   runner:
@@ -1526,11 +1525,45 @@ global:
 | `door.requestTimeout` | `60s` | the HTTPRoute's `timeouts.request` (Gateway API v1.2 and later); empty leaves the field out |
 | `door.ingressController` | `ingress-nginx` | the controller whose timeout annotations the door's Ingress carries: `ingress-nginx` writes `nginx.ingress.kubernetes.io/proxy-read-timeout: "60"` and `…/proxy-buffering: "off"`; `""` writes none, for another controller. Any other value fails the render |
 | `door.annotations` | `{}` | the door Ingress's own annotations, verbatim, over the controller's (a key given here wins): another controller's timeouts, its rate limit or source restriction. Up to 0.30.0 the two ingress-nginx annotations were this map's default; an installation that added keys to it renders the same annotations |
+| `personalRunners.enabled`, `.runDoorHostnames` | `false`, `[]` | a person's own runner on this deployment, [below](#personal-runners-on-a-hosted-deployment). Off, and in the staging and prod presets, nothing of it is rendered |
 | `door.dedicated` and what follows it | `false` | the door's own Deployment, below |
 
 `global.extraEnv` may not set one of these variables once `global.outposts.enabled` is true: the
 render fails and names it. While it is false, an installation that passed them through
 `global.extraEnv` (the way before this chart rendered them) renders as before.
+
+#### Personal runners on a hosted deployment
+
+A person of an organisation may enrol their own machine as their runner and receive their runs there
+([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md), [ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10).
+A hosted deployment leaves it off: `tranibor-api` answers `/me/runners` and the device flow with 404, and the
+`staging` and `prod` presets do not turn it on. An operator turns it on with a run door:
+
+```yaml
+global:
+  internalApiUrl: https://runs.example.com   # the run door, over TLS
+  outposts:
+    enabled: true
+    door: { hostnames: [outposts.example.com] }
+    personalRunners:
+      enabled: true
+      runDoorHostnames: [runs.example.com]
+```
+
+| Value (under `global.outposts.personalRunners`) | Default | What it renders |
+| :-- | :-- | :-- |
+| `enabled` | `false` | `TRANIBOR_PERSONAL_RUNNERS=true` for the API, the workers and the door; the run doors for the workers (`TRANIBOR_RUN_DOOR_HOSTS`); and, with `door.dedicated`, `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` for the door's Deployment, which mints the token of each run a runner claims (ADR 0240 §4). Off, the door's Deployment holds no run-token key |
+| `runDoorHostnames` | `[]` | bare lower-case DNS names routed to the run's API alone (`tranibor-run-door`, as `tranibor-api.runDoor.hostnames`, which they add to) and written in `TRANIBOR_RUN_DOOR_HOSTS` of the API and the workers. A name the console, the API or the outposts' door has fails the render |
+
+Enabled, the render stops and names the value unless `global.outposts.enabled` is true, a run door hostname is
+given, and `global.internalApiUrl` is `https://` and one of those hostnames: it is the address the workers write
+in each offer, and `offer_run` refuses any other (`no_run_door`), the cluster's own address first, which a
+laptop's network may resolve to anyone. Every run, the in-cluster ones included, then calls that address.
+`global.extraEnv` may not set `TRANIBOR_PERSONAL_RUNNERS` or `TRANIBOR_RUN_DOOR_HOSTS`.
+
+The chart does not prove the run door on a real ingress (S65-02), and does not route a hosted deployment's runs
+to a runner: its executor stays the platform's, and a run placed on a runner is refused at its start
+(`subscription_needs_personal_runner`).
 
 **The workers read the switch too.** A governed action's effect that calls a connector at an outpost
 is played by the orchestrator, which places the call itself: with the switch off there, such an effect
