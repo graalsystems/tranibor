@@ -47,6 +47,7 @@ from .artifact import (
     type_of_filename,
     type_of_value,
 )
+from .chat_event import ChatAddressee, ChatEvent, ChatPerson, ChatWhere
 from .decision import ROUTING_QUESTION, ROUTING_STEP, DecisionOutcome, DecisionRecord, DecisionSource
 from .demo_history import (
     DemoAction,
@@ -325,6 +326,7 @@ SCHEMA_FILES = (
     "relay-open-stream.schema.json",
     "relay-metadata-line.schema.json",
     "local-status.schema.json",
+    "chat-event.schema.json",
 )
 
 
@@ -462,6 +464,10 @@ __all__ = [
     "Callbacks",
     "CapabilityDecision",
     "CapabilityRequest",
+    "ChatAddressee",
+    "ChatEvent",
+    "ChatPerson",
+    "ChatWhere",
     "ChoiceQuestion",
     "ChoregosEvent",  # former name, read until 0.32.0 (ADR 0226)
     "ConnectorKind",

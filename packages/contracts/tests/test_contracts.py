@@ -14,6 +14,7 @@ import pytest
 import tranibor_contracts as contracts
 from jsonschema import Draft202012Validator, RefResolver
 from tranibor_contracts import (
+    ChatEvent,
     ContextPack,
     ContextPolicy,
     DecisionRecord,
@@ -78,6 +79,7 @@ def test_all_declared_schemas_exist() -> None:
         ("decision-record.example.json", "decision-record.schema.json"),
         ("context-pack.example.json", "context-pack.schema.json"),
         ("demo-history.example.json", "demo-history.schema.json"),
+        ("chat-event.example.json", "chat-event.schema.json"),
         ("event.example.json", "event.schema.json"),
         ("ui-manifest.example.json", "ui-manifest.schema.json"),
         ("plugin.example.json", "plugin.schema.json"),
@@ -88,6 +90,7 @@ def test_all_declared_schemas_exist() -> None:
         ("plugin-profile.example.json", "plugin-profile.schema.json"),
         ("assistant.example.json", "assistant.schema.json"),
         ("conversation-evals.example.json", "conversation-evals.schema.json"),
+        ("chat-event.example.json", "chat-event.schema.json"),
     ],
 )
 def test_example_matches_json_schema(example: str, schema_name: str) -> None:
@@ -114,6 +117,7 @@ def test_example_matches_json_schema(example: str, schema_name: str) -> None:
         ("decision-record.example.json", DecisionRecord),
         ("context-pack.example.json", ContextPack),
         ("demo-history.example.json", DemoHistory),
+        ("chat-event.example.json", ChatEvent),
     ],
 )
 def test_example_matches_python_model(example: str, model: type) -> None:
@@ -197,6 +201,7 @@ def _compare(trail: str, node: dict[str, Any], model: type, gaps: list[str]) -> 
         ("finding.schema.json", Finding),
         ("human-decision.schema.json", HumanDecision),
         ("policy.schema.json", Policy),
+        ("chat-event.schema.json", ChatEvent),
     ],
 )
 def test_schema_and_model_declare_the_same_fields(schema_name: str, model: type) -> None:
@@ -1256,3 +1261,30 @@ def test_a_server_tool_may_declare_an_output_schema() -> None:
     assert any("output_schema" in op for op in server["operations"])
     server["operations"][0]["output_schema"] = "string"
     assert list(_validator("plugin-server.schema.json").iter_errors(server))
+
+
+# ───────────────────────── ChatEvent v1 (S89-62, ADR 0245 §7) ─────────────────────────
+
+
+def test_a_chat_event_has_no_field_for_a_token_or_a_header() -> None:
+    """Closed on both sides: a token, a signature or a header put in the payload is refused, and neither
+    the schema nor the model declares a field that could carry one."""
+    raw = _load("chat-event.example.json")
+    forbidden = ("token", "secret", "signature", "header", "authorization", "payload")
+    names = set(ChatEvent.model_fields) | set(contracts.load_schema("chat-event.schema.json")["properties"])
+    assert not [n for n in names if any(word in n for word in forbidden)]
+    for extra in ({"token": "xoxb-1"}, {"headers": {"X-Slack-Signature": "v0=1"}}):
+        assert list(_validator("chat-event.schema.json").iter_errors(raw | extra))
+        with pytest.raises(ValueError, match="Extra inputs"):
+            ChatEvent.model_validate(raw | extra)
+
+
+def test_a_chat_text_is_bounded_and_a_person_without_an_instance_stays_without() -> None:
+    raw = _load("chat-event.example.json")
+    too_long = raw | {"text": "x" * 4001}
+    assert list(_validator("chat-event.schema.json").iter_errors(too_long))
+    with pytest.raises(ValueError, match="text"):
+        ChatEvent.model_validate(too_long)
+    bare = raw | {"addressed": [{"id": "U0GUEST", "why": "mentioned"}]}
+    assert not list(_validator("chat-event.schema.json").iter_errors(bare))
+    assert ChatEvent.model_validate(bare).addressed[0].instance is None, "never defaulted to the connector's"

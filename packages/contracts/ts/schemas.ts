@@ -142,6 +142,46 @@ export type AssistantMoney = number;
 /** An assistant a plugin ships (`contents.assistants`, ADR 0133): a wrapper around one of the plugin's prompt or hosted agents that declares its configuration, audience, the tools it needs and the identity each is called under, its memory spaces, the knowledge it offers, its background tasks, the workflows it may propose to start, its surfaces and its policy. What a schema cannot say (the agent exists and its runtime, `{{ config.x }}` keys, the agent's tools match the needs, a subject's resolver, a delegated task reads only, the files named exist, launch names unique and no need called `launch`) is checked by `choregos plugin validate`. */
 export type Assistant = unknown;
 
+export type ChatEventPerson = {
+  /** The vendor's user id. */
+  id: string;
+  /** The instance the vendor says the person belongs to, null when the delivery does not say. Never the connector's by default: a guest of a Slack Connect channel belongs to another workspace. */
+  instance?: string | null;
+};
+
+export type ChatEventAddressee = {
+  id: string;
+  /** As for a person: null when the delivery does not say. */
+  instance?: string | null;
+  why: "author" | "mentioned" | "assigned";
+};
+
+export type ChatEventWhere = {
+  channel?: string | null;
+  thread?: string | null;
+  page?: string | null;
+  database?: string | null;
+};
+
+/** A chat delivery a connector verified and normalised (ADR 0245 §7, ChatEvent v1). It has no field for a token, a signature or a header, and the payload it came from is never kept. */
+export type ChatEvent = {
+  source: "slack" | "teams" | "notion";
+  /** The organisation's `chat` connector that received the delivery. */
+  connector: string;
+  /** The connector's instance, normalised as a link's (ADR 0245 §1): https://slack.com/<team_id>. */
+  instance: string;
+  /** The vendor's event id (deduplication, ADR 0245 §5). */
+  event_id: string;
+  kind: "mention" | "direct_message" | "shortcut" | "assigned" | "comment_mention";
+  actor: ChatEventPerson;
+  /** Each person the event is addressed to, with why. Their ids are the vendor's, matched only through a verified link of the same instance (ADR 0245 §8). */
+  addressed: Array<ChatEventAddressee>;
+  where?: ChatEventWhere;
+  text?: string | null;
+  permalink?: string | null;
+  ts: string;
+};
+
 export type ContextPackMemory = {
   id?: string;
   /** An open list (ADR 0181): the core's kinds, decision, convention, incident, ticket_summary, run_lesson, finding, other, and the kinds an installed extension declares. */
@@ -2570,6 +2610,7 @@ export type Workflow = {
 export type ChoregosContract =
   | Artifact
   | Assistant
+  | ChatEvent
   | ContextPack
   | ConversationEvals
   | DecisionRecord

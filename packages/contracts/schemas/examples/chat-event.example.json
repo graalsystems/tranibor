@@ -1,0 +1,15 @@
+{
+  "source": "slack",
+  "connector": "slack-main",
+  "instance": "https://slack.com/T0123456",
+  "event_id": "Ev0123ABCD",
+  "kind": "mention",
+  "actor": { "id": "U0AUTHOR1", "instance": "https://slack.com/T0123456" },
+  "addressed": [
+    { "id": "U0MEMBER2", "instance": "https://slack.com/T0123456", "why": "mentioned" }
+  ],
+  "where": { "channel": "C0123456", "thread": "1700000000.000100" },
+  "text": "<@U0MEMBER2> can you look at the failing deploy?",
+  "permalink": null,
+  "ts": "2026-12-05T09:30:00Z"
+}
