@@ -32,7 +32,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Final, Self
+from typing import Any, Final, Self
 
 from tranibor_contracts.relay import (
     CLIENT_HELLO_MAX_BYTES,
@@ -168,6 +168,26 @@ class _Line:
         )
 
 
+async def _listen(
+    handler: Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]],
+    host: str | None,
+    port: int,
+    **options: Any,
+) -> list[asyncio.Server]:
+    """The listener's servers. On every interface with a port the system picks, `start_server` binds each
+    family on a port of its own; here IPv4 picks and IPv6 takes the same one (IPv4 alone where it cannot),
+    so that the port the relay names is the port of every address."""
+    if host is not None or port != 0:
+        return [await asyncio.start_server(handler, host, port, **options)]
+    first = await asyncio.start_server(handler, "0.0.0.0", 0, **options)  # noqa: S104 - every interface
+    chosen: int = first.sockets[0].getsockname()[1]
+    try:
+        second = await asyncio.start_server(handler, "::", chosen, **options)
+    except OSError:
+        return [first]
+    return [first, second]
+
+
 class _ClosedError(Exception):
     """The phone's connection is closed for this reason."""
 
@@ -218,14 +238,14 @@ class Relay:
         self._handlers: set[asyncio.Task[None]] = set()
         self._servers: list[asyncio.Server] = []
         self._pruner: asyncio.Task[None] | None = None
+        self._sni_port = config.sni_port
         self._own_port = config.own_port
 
     # ───────────────────────── addresses ─────────────────────────
 
     @property
     def sni_port(self) -> int:
-        port: int = self._servers[0].sockets[0].getsockname()[1]
-        return port
+        return self._sni_port
 
     @property
     def own_port(self) -> int:
@@ -247,21 +267,22 @@ class Relay:
 
     async def start(self) -> None:
         await self.metadata.prune()
-        sni = await asyncio.start_server(
+        sni = await _listen(
             self._tracked(self._serve_phone, self._phones),
             self.config.sni_host,
             self.config.sni_port,
             ssl=None,
         )
-        own = await asyncio.start_server(
+        own = await _listen(
             self._tracked(self._serve_own, self._handlers),
             self.config.own_bind_host,
             self.config.own_port,
             ssl=self.config.own_tls,
             limit=MAX_HEAD_BYTES,
         )
-        self._servers = [sni, own]
-        self._own_port = own.sockets[0].getsockname()[1]
+        self._servers = [*sni, *own]
+        self._sni_port = sni[0].sockets[0].getsockname()[1]
+        self._own_port = own[0].sockets[0].getsockname()[1]
         self._pruner = asyncio.create_task(self._prune_forever())
 
     async def stop(self) -> None:

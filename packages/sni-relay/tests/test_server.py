@@ -13,6 +13,7 @@ import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import sys
 from datetime import timedelta
@@ -128,6 +129,17 @@ def test_check_says_what_the_relay_would_serve_and_refuses_with_code_2(
 
 
 # ───────────────────────── serve ─────────────────────────
+
+
+@pytest.mark.skipif(not socket.has_ipv6, reason="no IPv6 on this machine")
+async def test_a_listener_on_every_interface_is_on_one_port_whichever_the_family(tmp_path: Path) -> None:
+    """Asked for port 0 on every interface, the SNI listener binds IPv4 and IPv6 on different ports, and
+    `sni_port` named whichever the system listed first: an IPv4 phone was refused when it was the IPv6 one."""
+    async with Relay(server.relay_config(_env(tmp_path))) as relay:
+        for port in (relay.sni_port, relay.own_port):
+            for host in ("127.0.0.1", "::1"):
+                _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), 5)
+                writer.close()
 
 
 async def test_serve_runs_the_relay_and_writes_nothing_about_a_connection(

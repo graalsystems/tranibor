@@ -39,7 +39,7 @@ from tranibor_contracts.relay import (
     request_signature_claims,
     request_signature_header,
 )
-from tranibor_sni_relay import passthrough
+from tranibor_sni_relay import passthrough, wire
 from tranibor_sni_relay.agent import RelayAgent, RelayRefusedError
 from tranibor_sni_relay.passthrough import Relay, RelayConfigError
 
@@ -88,6 +88,14 @@ async def _settled(kit: Bench) -> None:
     await asyncio.wait_for(kit.relay.settle(), 10)
 
 
+def _hang_up(writer: asyncio.StreamWriter) -> None:
+    """The phone closes its TCP connection and sends nothing more. `writer.close()` on a TLS stream sends a
+    close_notify and waits for the edge's before it closes the socket, and the edge, once it has read the
+    close_notify, closes its own socket at once: which of the two sockets the relay then sees closed first is
+    a race the test would be asserting. Here the phone's is the first, whatever the load."""
+    writer.transport.abort()
+
+
 # ───────────────────────── the package stands alone ─────────────────────────
 
 
@@ -119,6 +127,76 @@ def test_the_relay_serves_every_path_of_its_contract_and_no_other() -> None:
     assert contract == served
 
 
+# ───────────────────────── who closed first ─────────────────────────
+
+
+class _Wire:
+    """One end of a splice, held by the test: a reader that answers when the test says, a writer that
+    swallows."""
+
+    def __init__(self) -> None:
+        self.reading = asyncio.Event()
+        self._answer: asyncio.Future[bytes] = asyncio.get_running_loop().create_future()
+        self.reader = self._reader()
+        self.writer = self._writer()
+
+    def _reader(self) -> asyncio.StreamReader:
+        wire = self
+
+        class Reader(asyncio.StreamReader):
+            async def read(self, n: int = -1) -> bytes:
+                wire.reading.set()
+                return await wire._answer
+
+        return Reader()
+
+    def _writer(self) -> asyncio.StreamWriter:
+        class Transport(asyncio.Transport):
+            def __init__(self) -> None:
+                super().__init__()
+                self.closing = False
+
+            def is_closing(self) -> bool:
+                return self.closing
+
+            def close(self) -> None:
+                self.closing = True
+
+            def write(self, data: bytes) -> None:
+                pass
+
+        transport = Transport()
+        loop = asyncio.get_running_loop()
+        protocol = asyncio.StreamReaderProtocol(asyncio.StreamReader())
+        writer = asyncio.StreamWriter(transport, protocol, None, loop)
+        protocol.connection_lost(None)
+        return writer
+
+    def end(self) -> None:
+        self._answer.set_result(b"")
+
+
+async def _both_ended(near: _Wire, far: _Wire, order: tuple[_Wire, _Wire]) -> Any:
+    """Runs a splice whose two ends end in `order`, with nothing between the two: the splice is not
+    scheduled again until both pumps are done, so the order they finished in is all it can go by."""
+    spliced = asyncio.create_task(wire.splice((near.reader, near.writer), (far.reader, far.writer)))
+    await asyncio.gather(near.reading.wait(), far.reading.wait())
+    for ended in order:
+        ended.end()
+    return await asyncio.wait_for(spliced, 5)
+
+
+@pytest.mark.parametrize("closes_first", [wire.Side.NEAR, wire.Side.FAR])
+async def test_a_splice_names_the_side_that_closed_first_even_when_both_had_when_it_looked(
+    closes_first: wire.Side,
+) -> None:
+    """Both ends have closed by the time the splice runs again: it answers with the one that closed first,
+    not the one it looks at first. The relay answered `client_closed` for both, whichever the order."""
+    near, far = _Wire(), _Wire()
+    order = (near, far) if closes_first is wire.Side.NEAR else (far, near)
+    assert await _both_ended(near, far, order) is closes_first
+
+
 # ───────────────────────── the passthrough ─────────────────────────
 
 
@@ -148,7 +226,7 @@ async def test_a_tls_client_through_the_relay_sees_the_installation_s_certificat
         writer.write(SECRET)
         await writer.drain()
         assert await asyncio.wait_for(reader.readexactly(len(SECRET) + 5), 5) == b"edge:" + SECRET
-        writer.close()
+        _hang_up(writer)
         await _settled(kit)
         await edge.stop()
 
@@ -223,7 +301,7 @@ async def test_the_relay_logs_nothing_but_its_metadata_lines_whatever_the_loggin
         writer.write(SECRET)
         await writer.drain()
         assert await asyncio.wait_for(reader.readexactly(len(SECRET) + 5), 5) == b"edge:" + SECRET
-        writer.close()
+        _hang_up(writer)
         await _settled(kit)
         await edge.stop()
     [line] = kit.lines()

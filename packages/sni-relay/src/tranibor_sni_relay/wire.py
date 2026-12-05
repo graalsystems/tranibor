@@ -204,15 +204,19 @@ async def splice(
     outward = asyncio.create_task(pump(far[0], near[1], touched(far_counted)))
     watch = asyncio.create_task(idle()) if idle_s is not None else None
     tasks = {inward, outward} | ({watch} if watch is not None else set())
+    # The order the tasks finish in, written as each one does: when both are done by the time this runs
+    # again, which one `done` lists first says nothing about which ended first.
+    finished: list[asyncio.Task[None]] = []
+    for task in tasks:
+        task.add_done_callback(finished.append)
     try:
-        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     finally:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         await asyncio.gather(close_quietly(near[1]), close_quietly(far[1]))
-    first = inward if inward in done else outward if outward in done else watch
-    assert first is not None
+    first = finished[0]
     if first is watch:
         return TimeoutError()
     failure = first.exception()
