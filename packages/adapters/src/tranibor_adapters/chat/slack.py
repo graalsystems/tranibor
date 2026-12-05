@@ -270,9 +270,15 @@ def _shortcut(
     if not isinstance(user, dict) or trigger is None or _text(user.get("id"), 64) is None:
         raise SlackRefusedError("malformed")
     author = str(user["id"])[:64]
-    author_team = _text(user.get("team_id"), 64) or team
-    author_instance = instance_of(author_team)
     channel = payload.get("channel")
+    stated_team = _text(user.get("team_id"), 64)
+    shared = bool(
+        payload.get("is_ext_shared_channel")
+        or (isinstance(channel, dict) and channel.get("is_ext_shared_channel"))
+    ) or (stated_team is not None and stated_team != team)
+    # As for an event: the workspace Slack names, else ours only in a channel that is not shared.
+    author_team = stated_team or (None if shared else team)
+    author_instance = instance_of(author_team) if author_team else None
     message = payload.get("message")
     text = message.get("text") if isinstance(message, dict) and isinstance(message.get("text"), str) else None
     return ChatEvent(

@@ -320,7 +320,25 @@ def test_a_button_is_ignored_and_so_is_a_shortcut_of_another_workspace() -> None
 
 
 def test_what_a_bot_wrote_and_what_is_not_a_new_message_is_ignored() -> None:
+    """A bot's message carries a `user` as well as a `bot_id`: only the bot_id guard drops it."""
     for event in (
+        {
+            "type": "message",
+            "channel_type": "im",
+            "bot_id": "B1",
+            "user": "U0BOTUSER",
+            "text": "loop",
+            "channel": "D1",
+        },
+        {
+            "type": "message",
+            "channel_type": "channel",
+            "bot_id": "B1",
+            "user": "U0BOTUSER",
+            "user_team": TEAM,
+            "text": "ping <@U0MEMBER>",
+            "channel": "C1",
+        },
         {"type": "message", "channel_type": "im", "bot_id": "B1", "text": "loop", "channel": "D1"},
         {
             "type": "message",
@@ -332,6 +350,93 @@ def test_what_a_bot_wrote_and_what_is_not_a_new_message_is_ignored() -> None:
         {"type": "reaction_added", "user": "U0AUTHOR", "reaction": "eyes"},
     ):
         assert run(callback(event)).kind == "ignored", event
+
+
+@pytest.mark.parametrize("subtype", ["thread_broadcast", "file_share"])
+def test_a_thread_broadcast_and_a_file_share_are_still_a_person_writing(subtype: str) -> None:
+    event = event_of(
+        callback(
+            {
+                "type": "message",
+                "channel_type": "channel",
+                "subtype": subtype,
+                "user": "U0AUTHOR",
+                "user_team": TEAM,
+                "text": "<@U0MEMBER>",
+                "channel": "C1",
+            }
+        )
+    )
+    assert [a.id for a in event.addressed] == ["U0MEMBER"]
+
+
+def test_a_signed_url_verification_without_a_string_challenge_is_malformed() -> None:
+    for payload in ({"type": "url_verification"}, {"type": "url_verification", "challenge": 12}):
+        with pytest.raises(SlackRefusedError) as refused:
+            run(json.dumps(payload).encode())
+        assert refused.value.reason == "malformed", payload
+
+
+def test_an_event_callback_without_an_event_id_is_malformed() -> None:
+    body = json.dumps(
+        {
+            "team_id": TEAM,
+            "type": "event_callback",
+            "event": {"type": "app_mention", "user": "U0A", "text": "x", "channel": "C1"},
+        }
+    ).encode()
+    with pytest.raises(SlackRefusedError) as refused:
+        run(body)
+    assert refused.value.reason == "malformed"
+
+
+def _interaction(kind: str, **fields: Any) -> bytes:
+    payload = {"type": kind, "trigger_id": "T1.2.3", "team": {"id": TEAM}} | fields
+    return urlencode({"payload": json.dumps(payload)}).encode()
+
+
+def test_a_button_of_another_workspace_is_refused() -> None:
+    body = _interaction(
+        "block_actions", user={"id": "U0AUTHOR", "team_id": "T0OTHER9"}, team={"id": "T0OTHER9"}
+    )
+    with pytest.raises(SlackRefusedError) as refused:
+        run(body)
+    assert refused.value.reason == "foreign_instance"
+    # A button with no team at all is refused too, not waved through.
+    with pytest.raises(SlackRefusedError):
+        run(urlencode({"payload": json.dumps({"type": "block_actions"})}).encode())
+
+
+def test_a_message_shortcuts_text_is_bounded() -> None:
+    event = event_of(
+        _interaction(
+            "message_action",
+            user={"id": "U0AUTHOR", "team_id": TEAM},
+            channel={"id": "C9"},
+            message={"ts": "1.2", "text": "z" * 5000},
+        )
+    )
+    assert event.text is not None and len(event.text) == 4000
+
+
+def test_a_shortcut_of_a_connect_guest_takes_the_guests_workspace() -> None:
+    event = event_of(_interaction("shortcut", user={"id": "U0GUEST11", "team_id": "T0OTHER9"}))
+    assert event.actor.instance == "https://slack.com/T0OTHER9"
+    assert event.addressed[0].instance == "https://slack.com/T0OTHER9"
+    assert event.instance == INSTANCE
+
+
+def test_a_shortcut_without_user_team_is_ours_only_in_a_channel_that_is_not_shared() -> None:
+    """The contract: a person's instance is never the connector's by default."""
+    own = event_of(_interaction("message_action", user={"id": "U0A"}, channel={"id": "C9"}))
+    assert own.actor.instance == INSTANCE
+    for flagged in (
+        {"channel": {"id": "C9", "is_ext_shared_channel": True}},
+        {"channel": {"id": "C9"}, "is_ext_shared_channel": True},
+    ):
+        shared = event_of(_interaction("message_action", user={"id": "U0GUEST11"}, **flagged))
+        assert shared.actor.instance is None, flagged
+        assert shared.addressed[0].instance is None, flagged
 
 
 def test_a_retry_is_reported_for_the_door_to_deduplicate() -> None:
