@@ -13,6 +13,10 @@ A binding the connector fits (`assistants.binding_problems`) can still offer no 
   connector would lock everyone out: `incomplete` refuses every new conversation, and a person who never
   conversed has no space to turn it on for yet. So the audience members whose space lacks the connector, and
   the number who have no space yet, are reported as warnings beside the status.
+
+  The spaces, and the connectors turned on for them, are read in the platform scope (`in_platform_scope`):
+  RLS shows a personal space to its owner alone (ADR 0134), so an administrator's request saw only their own
+  and counted everyone else as having none. Only the ids are read there, and only for this organisation.
 """
 
 from __future__ import annotations
@@ -109,10 +113,7 @@ async def audience_spaces(
         carried = groups_for_org(user.groups, organisation.slug) | in_table.get(user.id, set())
         if everyone or carried & audience:
             found[user.id] = (user, None)
-    # A personal space is read by its owner only (RLS `projects_personal_owner`, ADR 0134): the readiness is
-    # the organisation's, read by an administrator, so it asks for the spaces of ITS OWN organisation from
-    # the platform scope, or on PostgreSQL every space would look missing.
-    async with in_platform_scope(session):
+    async with in_platform_scope(session):  # every member's space, not only the caller's (module docstring)
         spaces = (
             await session.execute(
                 select(Project.owner_user_id, Project.id).where(
@@ -138,13 +139,17 @@ async def unreachable_item(
     personal space, or when some members have no space yet. `None`: every conversation reaches it."""
     if connector.availability != SELECTED_PROJECTS:
         return None
-    on = set(
-        (
-            await session.execute(
-                select(OrgConnectorProject.project_id).where(OrgConnectorProject.connector_id == connector.id)
-            )
-        ).scalars()
-    )
+    async with in_platform_scope(session):  # rows of others' spaces follow their space's RLS
+        on = set(
+            (
+                await session.execute(
+                    select(OrgConnectorProject.project_id).where(
+                        OrgConnectorProject.org_id == connector.org_id,
+                        OrgConnectorProject.connector_id == connector.id,
+                    )
+                )
+            ).scalars()
+        )
     lacking = sorted(user.email for user, space in people.values() if space is not None and space not in on)
     spaceless = sum(1 for _, space in people.values() if space is None)
     if not lacking and not spaceless:
