@@ -2005,6 +2005,15 @@ export type UiManifestAction = {
   };
 };
 
+/** A small mock of the console's shell (sidebar tiles, a card, a button, an accent) drawn in light and in dark for each item of the list, from the item's own tokens and radii (S91-31b). The console draws it from data with inline styles; colours must be `#rrggbb` and radii whole numbers, anything else is ignored. `list` answers `{items: [...]}` (or an array); an item is `{key, label, active?, product_name?, radius?: {control, surface, pill}, tokens?: {light: {role: "#rrggbb"}, dark: {...}}}` where the tokens are the colours to draw (a role it omits takes the colour of the page). Announced by `theme_preview` in `SECTION_FEATURES`. */
+export type UiManifestPreview = {
+  kind: "preview";
+  permission?: UiManifestBlockPermission;
+  title: string;
+  description?: string;
+  list: UiManifestPath;
+};
+
 export type UiManifestSecretOnce = {
   kind: "secret_once";
   permission?: UiManifestBlockPermission;
@@ -2030,7 +2039,7 @@ export type UiManifest = {
   scope: "platform" | "organisation";
   /** a core permission, e.g. member:manage; platform:admin for the platform scope */
   permission: string;
-  blocks: Array<UiManifestForm | UiManifestTable | UiManifestAction | UiManifestSecretOnce>;
+  blocks: Array<UiManifestForm | UiManifestTable | UiManifestAction | UiManifestSecretOnce | UiManifestPreview>;
 };
 
 /** What a workflow says of one output name: its type, its scale, where it is seen (ADR 0129). */
