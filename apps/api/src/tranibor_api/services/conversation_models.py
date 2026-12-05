@@ -45,13 +45,13 @@ _TIER_PROFILE: dict[str, Profile] = {
 #: When no tier names a model: words of its name the families share. A guess, said as one, never a refusal.
 #: Whole words only (`mini` is inside `gemini`, which says nothing of its cost), and the most capable first:
 #: `gpt-5-pro-mini` is not undercut by its `mini`.
+_NAME_WORDS: tuple[tuple[str, Profile], ...] = (
+    ("opus|ultra|large|strong|pro", "most_capable"),
+    ("haiku|mini|nano|flash|lite|small|fast", "fast"),
+    ("sonnet|medium|standard", "balanced"),
+)
 _NAME_PROFILE: tuple[tuple[re.Pattern[str], Profile], ...] = tuple(
-    (re.compile(rf"(?<![a-z])(?:{words})(?![a-z])"), profile)
-    for words, profile in (
-        ("opus|ultra|large|strong|pro", "most_capable"),
-        ("haiku|mini|nano|flash|lite|small|fast", "fast"),
-        ("sonnet|medium|standard", "balanced"),
-    )
+    (re.compile(rf"(?<![a-z])(?:{words})(?![a-z])"), profile) for words, profile in _NAME_WORDS
 )
 DESCRIPTIONS: dict[Profile, str] = {
     "fast": "Fast and light: quick answers, the lowest cost.",
