@@ -38,7 +38,7 @@ def _buttons(payload: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 @pytest.mark.parametrize("bot", [True, False], ids=["bot", "webhook"])
-async def test_a_decision_action_is_not_rendered_as_a_button(bot: bool) -> None:
+async def test_a_notice_has_no_button_that_needs_interactivity(bot: bool) -> None:
     message = Message(
         title="Approval needed",
         url="https://tranibor.test/p/1",

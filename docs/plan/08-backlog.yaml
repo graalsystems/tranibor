@@ -414,14 +414,14 @@ stories:
     acceptance:
       - "Simulated lost webhook: the card is caught up in < 2 min"
   - id: S3-07
-    title: "Notifier Slack (blocks, boutons Approuver/Renvoyer → API decisions, canal par projet)"
+    title: "Slack notifier (blocks, open link to the console, channel per project; decision buttons removed, S89-69)"
     stream: S3
     sprint: 2
     priority: 7
     size: M
     depends_on: [S0-06]
     acceptance:
-      - "Button → decision recorded with the Slack identity mapped to the user"
+      - "The message carries an open link to the console; no decision button (never wired, S89-69)"
 
   # ───────────────────────── S4 — Gateway & costs ─────────────────────────
   - id: S4-01

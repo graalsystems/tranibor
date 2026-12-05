@@ -25,7 +25,7 @@ from tranibor_api.services import (
 from tranibor_api.services.initiator import initiator
 from tranibor_contracts import EventType, HumanActor, HumanRequestKind, StageResult, wire
 from tranibor_contracts.open_lists import STORED
-from tranibor_core import Message, MessageAction, TrackerStateMapping, elapsed_seconds, utcnow
+from tranibor_core import Message, TrackerStateMapping, elapsed_seconds, utcnow
 from tranibor_core.domain import TRACKER_FIELD, TRIAL_STATE
 from tranibor_core.gates import ALREADY_FIXED_GATE
 from tranibor_core.restricted import WITHHELD, is_marked
@@ -351,10 +351,7 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
                     body=WITHHELD if is_marked(item) else item.title,
                     url=f"{console}/p/{bundle.slug}/items/{item.id}",
                     severity="warning",
-                    actions=[
-                        MessageAction(id="approve", label="Approve", style="primary", value=row.id),
-                        MessageAction(id="reject", label="Send back", style="danger", value=row.id),
-                    ],
+                    # A message carries a link, never a decision (ADR 0246, S89-69).
                 ),
             )
         # Deliberately broad: no notifier failure may kill a work item.
