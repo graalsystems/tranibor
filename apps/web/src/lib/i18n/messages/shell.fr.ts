@@ -72,6 +72,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.topNav.demo": "Démo · données fictives", // lang: fr-ok
   "shell.topNav.menu": "Menu", // lang: fr-ok
   "shell.account.label": "Compte de {name}", // lang: fr-ok
+  "shell.account.blockLabel": "{name}, {organisation} : menu du compte", // lang: fr-ok
+  "shell.account.blockLabelAlone": "{name} : menu du compte", // lang: fr-ok
   "shell.account.myAccount": "Mon compte", // lang: fr-ok
   "shell.account.mySessions": "Mes sessions", // lang: fr-ok
   "shell.account.myTokens": "Mes jetons d'accès", // lang: fr-ok

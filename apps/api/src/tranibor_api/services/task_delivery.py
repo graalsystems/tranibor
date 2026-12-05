@@ -50,6 +50,7 @@ from ..db.models import ArtifactRecord, AssistantInstallation, Organization, Pro
 from ..errors import conflict, unprocessable
 from ..rbac import Principal
 from ..schemas.tasks import InboxItem, TeamsDelivery, WebhookSecret
+from .conversation_report import UNTRUSTED_CLOSE, UNTRUSTED_OPEN
 from .conversation_turns import QUOTED_PREFIX
 from .personal_spaces import PERSONAL
 
@@ -337,10 +338,6 @@ def section_of(text: str, title: str) -> list[str]:
         if inside and stripped:
             found.append(stripped)
     return found
-
-
-UNTRUSTED_OPEN = "<<<UNTRUSTED REPORT TEXT"
-UNTRUSTED_CLOSE = "UNTRUSTED REPORT TEXT>>>"
 
 
 async def _tell_the_conversation(

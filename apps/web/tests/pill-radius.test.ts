@@ -56,8 +56,8 @@ const ROUND_ON_PURPOSE: Record<string, { count: number; what: string }> = {
     what: "the round paperclip, Send and Stop buttons",
   },
   "components/ask/discussion-sidebar.tsx": {
-    count: 1,
-    what: "the dot of a discussion waiting for the person's OK",
+    count: 3,
+    what: "the dots of a discussion waiting for the person's OK, and of the items it follows (waiting, changed)",
   },
   "components/ask/effort-chip.tsx": {
     count: 2,

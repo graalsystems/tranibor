@@ -41,11 +41,12 @@ from ..schemas.agent_sessions import (
 from ..services.assistant_conversations import require_audience
 from ..services.conversation_assistant import with_assistant
 from ..services.conversation_feedback import feedback_dto, give_feedback
+from ..services.conversation_follow import append_notes
 from ..services.conversation_scope import scope_filter
 from ..services.conversation_search import matching
 from ..services.conversation_signals import with_signals
 from ..services.conversation_steps import attach_to_messages
-from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed, replace_last_turn
+from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed, refuse_if_nothing_to_replace
 from ..services.conversations import (
     conversation_of,
     converse,
@@ -136,6 +137,7 @@ async def list_my_conversations(
 )
 async def get_my_conversation(conversation_id: str, session: Db, principal: Me) -> Conversation:
     record = await mine(session, principal, conversation_id)
+    await append_notes(session, principal, record)
     conversation = conversation_of(record)
     await attach_to_messages(session, conversation)
     return (await with_assistant(session, principal, [record], [conversation]))[0]
@@ -201,16 +203,22 @@ async def send_my_conversation_message(
     )
     if body.replace_last:
         if is_running(conversation_id):
-            raise conflict(f"a turn of conversation {conversation_id} is already running")
-        await replace_last_turn(session, record)
+            raise conflict(
+                f"a turn of conversation {conversation_id} is already running", extra={"code": "turn_running"}
+            )
+        refuse_if_nothing_to_replace(record)  # the cut itself is made by the turn, once it is admitted
     if not body.stream and not body.detach:
-        return await with_signals(session, await converse(session, record, text))
+        return await with_signals(
+            session, await converse(session, record, text, replace_last=body.replace_last)
+        )
     # What a turn refuses first is refused before anything starts (409, not an event).
     refuse_if_not_allowed(record)
     if is_running(conversation_id):
-        raise conflict(f"a turn of conversation {conversation_id} is already running")
+        raise conflict(
+            f"a turn of conversation {conversation_id} is already running", extra={"code": "turn_running"}
+        )
     await release_connection(session)  # the turn reads the conversation from a session of its own
-    run = start_turn(principal, conversation_id, text, body.events)
+    run = start_turn(principal, conversation_id, text, body.events, replace_last=body.replace_last)
     if body.stream:
         return EventSourceResponse(_sent(run, detach=body.detach))
     return await _answered(run)
@@ -224,7 +232,12 @@ async def _answered(run: TurnRun) -> AgentResponse:
     name, data = run.events[-1]
     if name == "error":
         detail = json.loads(data)
-        raise ApiError(int(detail["status"]), "Turn refused", str(detail["detail"]))
+        raise ApiError(
+            int(detail["status"]),
+            "Turn refused",
+            str(detail["detail"]),
+            extra={"code": detail["code"]} if detail.get("code") else None,
+        )
     return AgentResponse.model_validate_json(data)
 
 
@@ -262,7 +275,8 @@ async def follow_my_conversation_turn(
     lease = aware(record.turn_lease_until)
     if lease is not None and lease > utcnow():
         raise conflict(
-            f"the turn of conversation {conversation_id} runs on another replica: not followable here"
+            f"the turn of conversation {conversation_id} runs on another replica: not followable here",
+            extra={"code": "turn_on_another_replica"},
         )
     return EventSourceResponse(_settled(await _latest_answer(session, record), after))
 

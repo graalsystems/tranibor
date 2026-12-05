@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.gocardless/gc-mcp\",\"description\":\"Manage GoCardless payments, mandates, subscriptions, refunds and payouts via AI assistants.\",\"title\":\"GoCardless MCP Server\",\"repository\":{\"url\":\"https://github.com/gocardless/gc-mcp\",\"source\":\"github\"},\"version\":\"1.0.0\",\"websiteUrl\":\"https://mcp.gocardless.com\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.gocardless.com/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-09-22T12:33:53.726455Z\",\"publishedAt\":\"2026-09-22T12:33:53.726455Z\",\"updatedAt\":\"2026-09-22T12:33:53.726455Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.gocardless%2Fgc-mcp/versions/latest"
+}

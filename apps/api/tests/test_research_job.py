@@ -151,6 +151,30 @@ async def test_the_switch_starts_the_research_run_and_the_list_shows_its_progres
     assert len(await _runs()) == 1
 
 
+async def test_an_old_job_is_found_whatever_else_the_person_has_made_since(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    research_plugin: Path,
+    markets: Any,  # noqa: F811
+) -> None:
+    """S63-85: the list used to read the person's 300 newest personal work items and filter in Python, so
+    the job of a long-lived discussion dropped out once 300 other items were newer."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    mine, conversation = await _setup(client, app)
+    started = await mine.post(f"{CONVERSATIONS}/{conversation}/jobs", json=QUESTION)
+    assert started.status_code == 201, started.text
+    ((item, _owner),) = await _runs()
+    async with session_scope(orgs="*") as session:
+        for n in range(305):
+            session.add(
+                WorkItem(project_id=item.project_id, tracker_key=f"later-{n}", title="Later", state="brief")
+            )
+    assert [job["id"] for job in await _jobs(mine, conversation)] == [item.id]
+
+
 async def _journal(item_id: str, payloads: list[dict[str, Any]]) -> None:
     from sqlalchemy import select
     from tranibor_api.db.models import Run, RunEvent

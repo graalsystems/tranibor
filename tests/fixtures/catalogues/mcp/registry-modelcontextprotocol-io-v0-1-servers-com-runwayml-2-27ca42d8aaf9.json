@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.runwayml/mcp\",\"description\":\"Generate and edit video, images, audio and 3D in your agent. Sign in with your Runway account.\",\"title\":\"Runway\",\"version\":\"1.0.0\",\"websiteUrl\":\"https://runway.com/mcp\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.runwayml.com/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-11-26T13:53:59.023985Z\",\"publishedAt\":\"2026-11-26T13:53:59.023985Z\",\"updatedAt\":\"2026-11-26T13:53:59.023985Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.runwayml%2Fmcp/versions/latest"
+}
