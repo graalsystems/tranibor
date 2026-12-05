@@ -119,7 +119,7 @@ async def test_a_change_is_written_into_the_discussion_once_with_no_model_call(
 
     await _move(item["id"], state="waiting_legal", ask=True)
     first = await _notes(client, conversation)
-    assert first == [f"{item['tracker_key']} moved to waiting_legal [Open]"]
+    assert first == [f"{item['tracker_key']} moved to waiting legal [Open]"]
     assert await _notes(client, conversation) == first, "a second read appends nothing"
     assert len(upstream.model.requests) == before, "a note costs no model call"
 
@@ -234,7 +234,7 @@ async def test_an_item_of_a_project_the_discussion_does_not_read_is_silent(
 
     row = await _row(client, conversation)
     assert (row["followed_waiting"], row["followed_changed"]) == (0, 1), "only the reviews item counts"
-    assert await _notes(client, conversation) == [f"{inside.json()['tracker_key']} moved to waiting_legal"]
+    assert await _notes(client, conversation) == [f"{inside.json()['tracker_key']} moved to waiting legal"]
     assert (await _record(conversation)).context["followed"][item["id"]]["seen_state"] == "inbox|none"
 
 
@@ -280,7 +280,7 @@ async def test_an_item_of_another_organisation_is_silent(
 
         row = await _row(client, conversation)
         assert (row["followed_waiting"], row["followed_changed"]) == (0, 1), "only the northwind item counts"
-        assert await _notes(client, conversation) == [f"{mine['tracker_key']} moved to waiting_legal"]
+        assert await _notes(client, conversation) == [f"{mine['tracker_key']} moved to waiting legal"]
         followed = (await _record(conversation)).context["followed"]
         assert followed[foreign]["seen_state"] == "review|none", "nothing recorded for the other organisation"
     finally:
@@ -308,7 +308,7 @@ async def test_a_confirmed_work_item_proposal_is_followed_from_its_filing(
     filed = confirmed.json()["result"]
     await _move(filed["work_item_id"], state="waiting_legal", ask=True)
 
-    assert await _notes(client, conversation) == [f"{filed['work_item_key']} moved to waiting_legal [Open]"]
+    assert await _notes(client, conversation) == [f"{filed['work_item_key']} moved to waiting legal [Open]"]
 
 
 async def test_a_confirmed_launch_is_followed_from_its_filing(
@@ -332,7 +332,7 @@ async def test_a_confirmed_launch_is_followed_from_its_filing(
     filed = confirmed.json()["result"]
     await _move(filed["work_item_id"], state="waiting_legal", ask=True)
 
-    assert await _notes(client, conversation) == [f"{filed['work_item_key']} moved to waiting_legal [Open]"]
+    assert await _notes(client, conversation) == [f"{filed['work_item_key']} moved to waiting legal [Open]"]
 
 
 # ---- the two reviewer's defects: a read is a locked read-modify-write; Retry keeps the notes ----
@@ -367,7 +367,7 @@ async def test_a_read_that_started_from_a_stale_record_neither_repeats_a_note_no
         await _move(item["id"], state="done")
         assert await append_notes(stale, who, seen_before) == 1, "only the second change is new"
     told = [m["content"] for m in (await _record(conversation)).messages]
-    assert told.count(f"Note: {item['tracker_key']} moved to waiting_legal [Open]") == 1
+    assert told.count(f"Note: {item['tracker_key']} moved to waiting legal [Open]") == 1
     assert "Reply." in told, "the stale list did not overwrite what the other writer stored"
     assert len(await _notes(client, conversation)) == 2
 
@@ -388,3 +388,67 @@ async def test_retry_keeps_a_note_that_followed_the_discarded_exchange(
     )
     assert retried.status_code == 200, retried.text
     assert await _notes(client, conversation) == first, "the note survives the Retry, once"
+
+
+async def test_a_note_carries_a_stable_key_and_params_and_a_state_key_reads_as_words(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-110 (#2696): the console says the note from its catalogue; the English stays the fallback."""
+    item = await _item(client, project, offline)
+    conversation = await _filed(ADMIN, item["id"])
+    await _move(item["id"], state="waiting_legal", ask=True)
+    notes = [m for m in (await client.get(f"{ME}/{conversation}")).json()["messages"] if m["role"] == "note"]
+    assert [n["content"] for n in notes] == [f"{item['tracker_key']} moved to waiting legal [Open]"]
+    assert notes[0]["phrase"] == {
+        "key": "note.moved_open",
+        "params": {"key": item["tracker_key"], "state": "waiting legal"},
+    }
+
+
+async def test_a_read_with_nothing_new_takes_no_row_lock_and_a_change_takes_it(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-110: the snapshots are compared before FOR UPDATE; the locked re-check stays for a change."""
+    from sqlalchemy.sql.selectable import Select
+
+    item = await _item(client, project, offline)
+    conversation = await _filed(ADMIN, item["id"])
+    locks = 0
+    real = Select.with_for_update
+
+    def spy(self: Select[Any], *args: Any, **kwargs: Any) -> Select[Any]:
+        nonlocal locks
+        locks += 1
+        return real(self, *args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Select, "with_for_update", spy)
+        assert (await client.get(f"{ME}/{conversation}")).status_code == 200
+        quiet = locks
+        await _move(item["id"], state="waiting_legal", ask=True)
+        assert (await client.get(f"{ME}/{conversation}")).status_code == 200
+    assert quiet == 0, "a GET with nothing new locks no row"
+    assert locks >= 1, "a change is written under the lock"
+
+
+def test_the_phrases_are_read_back_from_the_english_text() -> None:
+    from tranibor_api.services.conversation_phrases import (
+        humanise_state,
+        note_phrase,
+        note_text,
+        notice_phrase,
+        task_ended_text,
+    )
+
+    assert humanise_state("waiting_legal") == "waiting legal"
+    assert humanise_state("in-review") == "in review"
+    assert note_phrase(note_text("REC-12", "Done", False)).model_dump() == {  # type: ignore[union-attr]
+        "key": "note.moved",
+        "params": {"key": "REC-12", "state": "Done"},
+    }
+    assert note_phrase("something else") is None
+    link = "/assistants/work/abc"
+    notice = notice_phrase(task_ended_text("research", link))
+    assert notice is not None and notice.key == "notice.task_ended"
+    assert notice.params == {"task": "research", "link": link}
+    assert notice_phrase("The task is done") is None

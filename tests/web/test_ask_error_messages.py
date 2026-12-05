@@ -10,6 +10,7 @@ the API never says (a stale entry), apart from the two only the client can tell.
 
 from __future__ import annotations
 
+import ast
 import pathlib
 import re
 
@@ -89,6 +90,8 @@ def test_the_enumeration_finds_the_codes_the_api_names() -> None:
         "turn_limit_reached",
         "turn_running",
         "turn_on_another_replica",
+        "conversation_closed",
+        "nothing_to_replace",
     } <= codes
 
 
@@ -105,3 +108,53 @@ def test_the_consoles_table_lists_exactly_those_codes_and_the_generic_message_ex
     assert listed == _api_codes() | CLIENT_ONLY
     for catalogue in ("en.ts", "fr.ts"):
         assert _catalogue_codes(catalogue) == listed | {"unknown"}
+
+
+#: The 409s of the conversation sources that carry no `code` yet (S63-110), by file and the first 60
+#: characters of the call: refusals the person cannot act on with a sentence of the catalogue (a stale
+#: candidate, an assistant that is not configured, a hosted session that is not an Ask discussion). The list
+#: only shrinks: a new uncoded 409 fails the test below and gets a code (and its message in both languages)
+#: rather than a line here.
+UNCODED_409 = {
+    ("agent_sessions.py", "ApiError(409, 'Budget exhausted', f'the session does not ope"),
+    ("agent_sessions.py", "conflict(f'session {record.id} is {record.status} ({record.r"),
+    ("agent_sessions.py", "conflict(f'the provider `{provider.name}` has no key')"),
+    ("agent_sessions.py", "conflict(str(refusal))"),
+    ("conversation_candidates.py", "conflict(f'candidate {candidate_id} is already {row.candidat"),
+    ("conversation_instructions.py", "ApiError(409, 'Assistant unavailable', f'the instructions of"),
+    ("conversation_jobs.py", "conflict('this discussion has no assistant: it has no task t"),
+    ("conversations.py", "conflict(f'no turn of conversation {conversation_id} is runn"),
+}
+
+
+def _uncoded_conflicts() -> set[tuple[str, str]]:
+    """The 409s raised in the conversation sources without `extra={"code": ...}`: `conflict(...)` and
+    `ApiError(409, ...)`, found in the syntax tree (a 409 split over several lines is still one call)."""
+    found: set[tuple[str, str]] = set()
+    for path in CONVERSATION_SOURCES:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+                continue
+            first = node.args[0] if node.args else None
+            raised = node.func.id == "conflict" or (
+                node.func.id == "ApiError" and isinstance(first, ast.Constant) and first.value == 409
+            )
+            extra = next((k.value for k in node.keywords if k.arg == "extra"), None)
+            coded = extra is not None and (
+                not isinstance(extra, ast.Dict)
+                or any(isinstance(k, ast.Constant) and k.value == "code" for k in extra.keys)
+            )
+            if raised and not coded:
+                found.add((path.name, ast.unparse(node)[:60]))
+    return found
+
+
+def test_no_409_of_the_conversation_routes_is_left_without_a_code() -> None:
+    """S63-110: the scan above sees the codes that exist; this one sees the 409s that have none, so a
+    refusal added without a code (the console would say the generic message) is caught here."""
+    found = _uncoded_conflicts()
+    assert found, "the scan found no 409 at all: it no longer reads the sources"
+    new = sorted(found - UNCODED_409)
+    assert not new, f"a 409 without `extra={{'code': ...}}` (add a code and its messages): {new}"
+    stale = sorted(UNCODED_409 - found)
+    assert not stale, f"these 409s now carry a code or are gone: remove them from UNCODED_409: {stale}"
