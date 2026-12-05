@@ -572,3 +572,16 @@ describe("rights and per-project enablement (ADR 0074)", () => {
     overrides.clear();
   });
 });
+
+
+describe("the vendor's logo", () => {
+  it("is on the card, in the featured row and in the detail drawer (initials when there is none)", async () => {
+    page();
+    const card = await screen.findByTestId("entry-notion");
+    expect(within(card).getByTestId("vendor-initials")).toHaveTextContent("NO");
+    const featured = screen.getByTestId("featured-row");
+    expect(within(featured).getByTestId("entry-notion").querySelector('[data-testid^="vendor-"]')).not.toBeNull();
+    const drawer = await openDetail("notion");
+    expect(within(drawer).getByTestId("vendor-initials")).toBeInTheDocument();
+  });
+});

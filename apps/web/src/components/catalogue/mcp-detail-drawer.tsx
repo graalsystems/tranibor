@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { InstallDrawer } from "@/components/catalogue/install-drawer";
+import { VendorLogo } from "@/components/catalogue/vendor-logo";
 import { OperationsPanel } from "@/components/connectors/operations-panel";
 import { rich } from "@/components/assistants/rich";
 import { Badge, Button, ErrorNote } from "@/components/ui";
@@ -131,9 +132,12 @@ export function McpDetailDrawer({
       onClose={onClose}
     >
       <div className="space-y-4 text-sm" data-testid="mcp-detail">
-        <p className="text-ink-muted" data-verbatim>
-          {entry.description}
-        </p>
+        <div className="flex items-start gap-3">
+          <VendorLogo name={entry.title} src={entry.icon_url} size={48} />
+          <p className="text-ink-muted" data-verbatim>
+            {entry.description}
+          </p>
+        </div>
         {entry.reference && (
           <p className="text-xs text-ink-muted">
             {t("assistants.mcp.unnecessary")}
