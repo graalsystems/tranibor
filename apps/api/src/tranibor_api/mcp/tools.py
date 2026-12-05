@@ -68,6 +68,7 @@ from ..services.human_assignee import assignee_of_the_request
 from ..services.organisations import organisation_by_slug
 from ..services.personal_spaces import listed
 from ..services.project_notes import notes_block
+from ..services.project_sources import sources_of
 from . import docs
 from .caller import Caller
 
@@ -295,32 +296,6 @@ _CHANGE_EVENTS = tuple(
 # ───────────────────────── tools ─────────────────────────
 
 
-def _repositories_of(project: Project) -> list[dict[str, Any]]:
-    """The project's repositories, as its `delivery` section declares them: the primary first (`primary`),
-    then the others by name. Read leniently from the stored configuration: a reader never fails on it."""
-    from tranibor_contracts.delivery import name_of_url
-
-    delivery = (project.config or {}).get("delivery")
-    if not isinstance(delivery, dict):
-        return []
-    found: list[dict[str, Any]] = []
-    repo = delivery.get("repo")
-    if isinstance(repo, dict) and isinstance(repo.get("url"), str):
-        found.append(
-            {"name": repo.get("name") or name_of_url(repo["url"]), "url": repo["url"], "primary": True}
-        )
-    for other in delivery.get("repositories") or []:
-        if isinstance(other, dict) and isinstance(other.get("url"), str):
-            found.append(
-                {
-                    "name": other.get("name") or name_of_url(other["url"]),
-                    "url": other["url"],
-                    "primary": False,
-                }
-            )
-    return found
-
-
 def _needle(arguments: dict[str, Any]) -> str | None:
     value = arguments.get("query")
     return value.strip().lower() if isinstance(value, str) and value.strip() else None
@@ -330,10 +305,10 @@ async def _list_projects(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
     needle = _needle(arguments)
     projects = []
     for project, org in await _visible_projects(ctx):
-        repositories = _repositories_of(project)
+        sources = sources_of(project)
         if needle is not None:
             haystack = [project.slug, project.name]
-            haystack += [f"{r['name']} {r['url']}" for r in repositories]
+            haystack += [f"{r['name']} {r['url']}" for r in sources]
             if not any(needle in text.lower() for text in haystack):
                 continue
         projects.append(
@@ -341,16 +316,16 @@ async def _list_projects(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
                 "project": _name(org, project),
                 "name": project.name,
                 "status": project.status,
-                "repositories": repositories,
+                "sources": sources,
                 "internal_tracker": await tracker_is_internal(ctx.session, project),
                 "console_url": _url(ctx, project),
             }
         )
 
     def shown(p: dict[str, Any]) -> str:
-        repos = ", ".join(r["url"] for r in p["repositories"])
+        joined = ", ".join(r["url"] for r in p["sources"])
         return f"{p['project']} — {p['name']} ({p['status']})" + (
-            f" — repositories: {repos}" if repos else ""
+            f" — repositories: {joined}" if joined else ""
         )
 
     if needle is not None:

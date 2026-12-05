@@ -50,6 +50,8 @@ async def test_the_agent_searches_its_installations_knowledge_and_cites_it(
         "propose_item_action",
         "save_to_ticket",
         "propose_work_item",
+        "propose_project",
+        "propose_workflow_copy",
     }
     assert "cite it as" in first["messages"][0]["content"]
     (result,) = _tool_results(upstream)
