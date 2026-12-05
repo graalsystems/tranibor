@@ -5139,6 +5139,14 @@ stories:
     size: S
     depends_on: [S63-90]
     notes: "Follow-up of S63-90 found by a review after #2692: an open row menu sat under the rows below it (each row's menu wrapper is its own stacking context), the last rows' menus were cut off by the list's scroller, and cancelling the delete confirmation inside the phone drawer closed the drawer. The menu panel is drawn in a portal at the trigger's corner, upwards when the room below is short; the drawer reacts to its own events only."
+  - id: S63-91b
+    title: "fix(web): the effort levels whole on a phone, and the discussion's headings in order"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-91]
+    notes: "Follow-up of S63-91 found by a review after #2684 merged: with the Research switch before it, the effort chip's 288 px levels opened at its start ran past a 390 px screen (hints cut, the page scrolled sideways, as it already did by 6 px through the centred Edit tooltip of the person's bubble), and each message's screen-reader heading was an h3 under the discussion's h1 (axe heading-order). An open popover is kept on the screen, the tooltips of an end-aligned row end with their buttons, the message headings are h2; the discussion gets an axe check in e2e-assistants."
   - id: S63-96
     title: "fix(web,cli): the Ask follow-ups found in review, screens and terminal"
     stream: S63
