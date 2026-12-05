@@ -56,6 +56,7 @@ from . import (
     plugin_files,
 )
 from .assistant_access import MEMBERS, holds
+from .catalogue_rights import SELECTED_PROJECTS, CatalogueAction, decide
 from .connector_identity import supports_identity
 
 INCOMPLETE = "incomplete"
@@ -434,21 +435,27 @@ async def readiness_warnings(
     session: AsyncSession, row: AssistantInstallation
 ) -> list[AssistantReadinessItem]:
     """What does not hold the installation back but leaves its discussions without a tool its assistant
-    declares (S63-89): an optional need's closed operations (`assistant_reach`), the web its agent names and
-    the knowledge the house assistant does not reach (`assistant_discussion_warnings`). Warnings never change
-    the status."""
+    declares (S63-89): an optional need's closed operations and the console writes a discussion does not
+    propose (`assistant_reach`), the web its agent names and the knowledge the house assistant does not reach
+    (`assistant_discussion_warnings`). Warnings never change the status."""
     document = await manifest(session, row)
     if document is None:
         return []
-    bound = {b.need: c for b, c in await bindings_of(session, row) if b.enabled}
+    bound = {b.need: (b, c) for b, c in await bindings_of(session, row) if b.enabled}
     warnings: list[AssistantReadinessItem] = []
     for tool in _tools(document):
         need = str(tool["need"])
-        if need not in bound or tool.get("required", True):
+        if need not in bound:
             continue
-        closed = await assistant_reach.closed_operations(session, bound[need], tool)
-        if closed:
-            warnings.append(assistant_reach.closed_item(need, bound[need], closed))
+        binding, connector = bound[need]
+        if not tool.get("required", True):
+            closed = await assistant_reach.closed_operations(session, connector, tool)
+            if closed:
+                warnings.append(assistant_reach.closed_item(need, connector, closed))
+        if assistant_reach.governed_by_service(binding, tool):
+            unproposable = await assistant_reach.unproposable_item(session, row, need, connector)
+            if unproposable is not None:
+                warnings.append(unproposable)
     return warnings + await assistant_discussion_warnings.discussion_warnings(session, row, document)
 
 
@@ -673,6 +680,16 @@ async def bind(
     approval = _approval_of_binding(tool, body.approval, need)
     if not body.enabled and tool.get("required", True):
         raise unprocessable(f"`{need}` is a required need: it cannot be switched off")
+    if body.enabled and connector.availability == SELECTED_PROJECTS:
+        # S63-89: the binding reaches its connector from every discussion of the audience, whatever the
+        # projects it is turned on for (`conversation_needs`). Lifting `selected_projects` is the
+        # administrator's gesture (SET_AVAILABILITY, ADR 0074), not the owner groups'.
+        decision = decide(principal, org, CatalogueAction.SET_AVAILABILITY)
+        if not decision.allowed:
+            raise forbidden(
+                f"`{connector.name}` is restricted to selected projects, and binding it would reach it from "
+                f"every discussion of `{row.slug}`: only the administrator of {org} binds it"
+            )
     if body.enabled:
         problems = await binding_problems(session, connector, tool)
         if problems:

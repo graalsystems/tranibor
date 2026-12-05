@@ -6213,7 +6213,7 @@ export type KnowledgeUpdateDecision = {
 export type AssistantReadiness = {
   status: "incomplete" | "ready" | "suspended";
   items: Array<AssistantReadinessItem>;
-  /** What leaves some discussions without a tool the assistant declares but never changes `status` (S63-89): an optional need's closed operations (`need_closed`: forbidden, under approval for a read need, or restricted to groups, which a discussion's personal space never carries), the web the organisation's governed search does not serve to a personal space (`web_not_offered`), the knowledge a house assistant older than `ask` 0.2.2 does not reach (`knowledge_not_offered`). `need_unreachable` is no longer produced: a bound need reaches its connector whatever the connector's availability. */
+  /** What leaves some discussions without a tool the assistant declares but never changes `status` (S63-89): an optional need's closed operations (`need_closed`: forbidden, under approval for a read need, or restricted to groups, which a discussion's personal space never carries), the web the organisation's governed search does not serve to a personal space (`web_not_offered`), the knowledge a house assistant older than `ask` 0.3.2 does not reach (`knowledge_not_offered`), and the audience members whose discussions do not propose a write approved in the console under the connector's own identity because its `selected_projects` connector is not turned on for their personal space (`need_unreachable`). A bound need's reads and inline writes reach its connector whatever the connector's availability. */
   warnings?: Array<AssistantReadinessItem>;
 };
 

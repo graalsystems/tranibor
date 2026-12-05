@@ -180,7 +180,19 @@ the installation's discussions whatever its availability. Nothing else is lifted
 operation policy, the personal space's narrowing, the operation's groups and the binding's identity mode
 still apply, and the connector stays out of reach of every other project and run.
 
-- **Reach is no longer a reason**: `need_unreachable` stays in the contract and is no longer produced.
+- **Only an administrator's binding lifts `selected_projects`**: making a restricted connector available
+  beyond its projects is SET_AVAILABILITY (ADR 0074), an administrator's right. The binding now does it for
+  every discussion of the audience, so binding an enabled need to a `selected_projects` connector takes the
+  same right: an owner group's member is refused 403 (switching a need off stays theirs). A binding made
+  before the connector was restricted keeps reaching it; the administrator who restricts it sees the
+  installation's bindings and may unbind them.
+- **Reach is no longer a reason for reads and inline writes**. It stays one for a write approved in the
+  console under the connector's own identity (`approval: console`, `identity: service`): the discussion
+  proposes it as a governed action of the person's space (ADR 0035), judged against that space when proposed
+  (`actions.action_policy`) and when run (`effects._decided`), where the binding is not known. Lifting it for
+  the proposal only made the model's call a 422 that failed the whole turn, so such a write is offered only
+  where the connector is turned on for the person's space, and `need_unreachable` (a warning) names the
+  audience members whose space lacks it and counts those who have none yet.
 - **A closed operation also covers groups**: an operation restricted to `groups` is closed to a discussion,
   since a personal space carries none; the connector type's own approval floor counts as `approval`.
 - **Two more warnings** beside the optional need's closed operations: `web_not_offered`, the web the agent

@@ -239,6 +239,100 @@ async def test_a_forbidden_operation_of_an_optional_need_is_a_warning_and_is_not
     assert "news__search_news" in offered and "news__get_article" not in offered
 
 
+def _orders_governed_by_service(plugins: Path) -> None:
+    """The investment assistant of the offline directory with its `orders` write made under the connector's
+    own identity, approved in the console: what a discussion proposes as a governed action."""
+    manifest = plugins / "investment-assistant" / "0.1.0" / "assistants" / "investment-assistant.yaml"
+    text = manifest.read_text(encoding="utf-8")
+    orders = "access: write, identity: user_consent,\n      approval: console"
+    assert orders in text
+    manifest.write_text(text.replace(orders, orders.replace("user_consent", "service")), encoding="utf-8")
+
+
+async def test_a_governed_write_a_discussion_cannot_propose_is_named_by_the_readiness(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, sources: Any
+) -> None:
+    """The binding lifts `selected_projects` for a need's reads, not for a write governed in the console
+    under the connector's identity: that write is an action of the person's space, proposed only where the
+    space reaches the connector (`conversation_actions.governed_proposable`). The readiness names who is left
+    out, and the warning goes once the connector is turned on for their space."""
+    from tranibor_api.db.models import OrgConnector, Project, User
+    from tranibor_api.db.models.connectors import OrgConnectorProject
+    from tranibor_api.db.session import session_scope
+
+    from .kits.assistant_install import _connector
+
+    _orders_governed_by_service(plugins)
+    await _investment(client, selected=True)
+    await _connector("broker", ("place_order",), access="write")
+    restricted = await client.patch(f"{ORG}/connectors/broker", json={"availability": "selected_projects"})
+    assert restricted.status_code == 200, restricted.text
+    bound = await client.put(
+        f"{ORG}/assistants/investment-assistant/bindings/orders", json={"connector": "broker"}
+    )
+    assert bound.status_code == 200, bound.text
+
+    readiness = await _readiness(client, "investment-assistant")
+    assert (readiness["status"], readiness["items"]) == ("ready", []), "a warning never holds it back"
+    (warning,) = readiness["warnings"]
+    assert (warning["kind"], warning["need"], warning["fix_by"]) == (
+        "need_unreachable",
+        "orders",
+        "org_admin",
+    )
+    assert "1 member(s) of the audience have no personal space yet" in warning["message"], warning["message"]
+    assert "do not propose them" in warning["message"]
+
+    reader = await _as(app, READER)
+    assert (await reader.post(OPEN_INVESTMENT, json={})).status_code == 201
+    (warning,) = (await _readiness(client, "investment-assistant"))["warnings"]
+    assert f"not turned on for the personal space of {READER}" in warning["message"], warning["message"]
+
+    async with session_scope(orgs="*") as session:
+        user = (await session.execute(select(User).where(User.email == READER))).scalar_one()
+        space = (
+            await session.execute(
+                select(Project).where(Project.kind == "personal", Project.owner_user_id == user.id)
+            )
+        ).scalar_one()
+        broker = (
+            await session.execute(select(OrgConnector).where(OrgConnector.name == "broker"))
+        ).scalar_one()
+        session.add(OrgConnectorProject(org_id=broker.org_id, connector_id=broker.id, project_id=space.id))
+    assert (await _readiness(client, "investment-assistant"))["warnings"] == []
+
+
+async def test_only_an_administrator_binds_a_need_to_a_selected_projects_connector(
+    client: AsyncClient, org: str, app: Any, plugins: Path
+) -> None:
+    """The binding reaches a `selected_projects` connector from every discussion of the audience: lifting the
+    restriction is the administrator's gesture (SET_AVAILABILITY, ADR 0074), not the owner groups'."""
+    from .kits.assistant_install import NEWS, _connector
+
+    owners = "investment-owners"
+    await _member(client, MEMBER, [owners])
+    await _plugin(client)
+    await _connector("news-feed", NEWS)
+    await _connector("restricted-feed", NEWS)
+    restricted = await client.patch(
+        f"{ORG}/connectors/restricted-feed", json={"availability": "selected_projects"}
+    )
+    assert restricted.status_code == 200, restricted.text
+    assert (await _install(client, owner_groups=[owners])).status_code == 201
+
+    owner = await _as(app, MEMBER)
+    refused = await _bind(owner, "news", "restricted-feed")
+    assert refused.status_code == 403, refused.text
+    assert "only the administrator of northwind binds it" in refused.text, refused.text
+    assert (await _bind(owner, "news", "news-feed")).status_code == 200, "a connector open to every project"
+    off = await owner.put(
+        f"{ORG}/assistants/investment-assistant/bindings/brokerage",
+        json={"connector": "restricted-feed", "enabled": False},
+    )
+    assert off.status_code == 200, "an optional need switched off reaches nothing: the owners' to do"
+    assert (await _bind(client, "news", "restricted-feed")).status_code == 200, "the administrator binds it"
+
+
 # ───────────────────────────── the house assistant: knowledge and web ─────────────────────────────
 
 
