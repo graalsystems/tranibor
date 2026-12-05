@@ -201,19 +201,29 @@ async def flags_of(
 
 async def append_notes(session: AsyncSession, principal: Principal, record: AgentSessionRecord) -> int:
     """One note per followed item that moved since the discussion last saw it; how many were appended."""
-    lease = aware(record.turn_lease_until)
+    # Locked and re-read: two reads at once must give one note, and a turn that claims the row meanwhile must
+    # not find its messages overwritten by a stale list (the pattern of `claim_turn`).
+    row = (
+        await session.execute(
+            select(AgentSessionRecord)
+            .where(AgentSessionRecord.id == record.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    lease = aware(row.turn_lease_until)
     if lease is not None and lease > utcnow():
         return 0
-    reader = await narrowed(session, principal, record)
+    reader = await narrowed(session, principal, row)
     if reader is None:  # the bound project is gone: nothing is readable
         return 0
-    watched, contexts = await _watched(session, [record]), await _contexts(session, [record])
-    seen = await _readable(session, reader, [record], set(_known(watched, contexts, record)))
-    followed = contexts.get(record.id, {})
+    watched, contexts = await _watched(session, [row]), await _contexts(session, [row])
+    seen = await _readable(session, reader, [row], set(_known(watched, contexts, row)))
+    followed = contexts.get(row.id, {})
     notes: list[dict[str, str]] = []
     dirty = False
-    for item_id in _known(watched, contexts, record):
-        now = seen.get((record.id, item_id))
+    for item_id in _known(watched, contexts, row):
+        now = seen.get((row.id, item_id))
         if now is None:
             continue
         before = followed.get(item_id)
@@ -232,7 +242,7 @@ async def append_notes(session: AsyncSession, principal: Principal, record: Agen
             dirty = True
     if not dirty:
         return 0
-    record.messages = [*(record.messages or []), *notes]
-    record.context = {**(record.context or {}), FOLLOWED: followed}
+    row.messages = [*(row.messages or []), *notes]
+    row.context = {**(row.context or {}), FOLLOWED: followed}
     await session.flush()
     return len(notes)

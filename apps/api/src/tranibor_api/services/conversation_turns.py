@@ -44,6 +44,7 @@ from ..config import get_settings
 from ..db.models import AgentSessionRecord
 from ..db.session import release_connection, session_scope
 from ..errors import ApiError, conflict
+from .conversation_follow import is_note
 from .conversation_search import rebuild as rebuild_search
 
 log = structlog.get_logger()
@@ -127,7 +128,9 @@ async def replace_last_turn(session: AsyncSession, record: AgentSessionRecord) -
     )
     if last is None:
         raise conflict(f"conversation {row.id} has no message of yours left to replace")
-    row.messages = said[:last]
+    # A note the platform wrote after that message (S63-65) is not part of the exchange: its change was
+    # recorded as seen, so dropping it would never announce it again.
+    row.messages = [*said[:last], *(m for m in said[last:] if is_note(m))]
     # The discarded exchange must stop being found (S63-55): the index is rebuilt from what is left to read.
     rebuild_search(
         row,

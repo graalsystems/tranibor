@@ -333,3 +333,58 @@ async def test_a_confirmed_launch_is_followed_from_its_filing(
     await _move(filed["work_item_id"], state="waiting_legal", ask=True)
 
     assert await _notes(client, conversation) == [f"{filed['work_item_key']} moved to waiting_legal [Open]"]
+
+
+# ---- the two reviewer's defects: a read is a locked read-modify-write; Retry keeps the notes ----
+
+
+async def test_a_read_that_started_from_a_stale_record_neither_repeats_a_note_nor_erases_a_message(
+    client: AsyncClient, project: dict[str, Any], offline: Path
+) -> None:
+    """`append_notes` re-reads the row under `FOR UPDATE` (as `claim_turn` does), so a record loaded before
+    another read or a turn wrote is not what it writes back. The suite runs on SQLite, where the lock itself
+    cannot be observed: what is proved here is the re-read (a stale list would erase `Reply.` and a stale
+    context would tell the first change again); the lock is the statement that makes it hold on PostgreSQL."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.rbac import Principal
+    from tranibor_api.services.conversation_follow import append_notes
+    from tranibor_contracts import Role
+
+    item = await _item(client, project, offline)
+    conversation = await _filed(ADMIN, item["id"])
+    await _move(item["id"], state="waiting_legal", ask=True)
+    who = Principal(user_id="u-admin", email=ADMIN, org_roles={"northwind": Role.ORG_ADMIN})
+
+    async with session_scope(orgs="*") as stale:
+        seen_before = await stale.get(AgentSessionRecord, conversation)  # loaded before the other read wrote
+        assert seen_before is not None and not any(is_note(m) for m in seen_before.messages)
+        async with session_scope(orgs="*") as other:
+            row = await other.get(AgentSessionRecord, conversation)
+            assert row is not None
+            assert await append_notes(other, who, row) == 1
+            row.messages = [*row.messages, {"role": "assistant", "content": "Reply."}]
+        await _move(item["id"], state="done")
+        assert await append_notes(stale, who, seen_before) == 1, "only the second change is new"
+    told = [m["content"] for m in (await _record(conversation)).messages]
+    assert told.count(f"Note: {item['tracker_key']} moved to waiting_legal [Open]") == 1
+    assert "Reply." in told, "the stale list did not overwrite what the other writer stored"
+    assert len(await _notes(client, conversation)) == 2
+
+
+async def test_retry_keeps_a_note_that_followed_the_discarded_exchange(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    item = await _item(client, project, offline)
+    conversation = await _filed(ADMIN, item["id"])
+    upstream.model.say("Old answer.").say("New answer.")
+    assert (await client.post(f"{ME}/{conversation}/messages", json={"input": "status?"})).status_code == 200
+    await _move(item["id"], state="waiting_legal", ask=True)
+    first = await _notes(client, conversation)
+    assert len(first) == 1
+
+    retried = await client.post(
+        f"{ME}/{conversation}/messages", json={"input": "status, again?", "replace_last": True}
+    )
+    assert retried.status_code == 200, retried.text
+    assert await _notes(client, conversation) == first, "the note survives the Retry, once"
