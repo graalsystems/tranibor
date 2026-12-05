@@ -6797,6 +6797,37 @@ paths:
         "409": { description: The subscriber's gate refuses the run, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "413": { description: The body is over 256 KiB }
         "422": { description: The event names no subscriber, several, or nobody subscribed, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /webhooks/chat/{org}/{connector}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: connector, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9_.-]{0,63}$" } }
+    post:
+      tags: [webhooks]
+      security: []
+      operationId: receiveChatEvent
+      summary: A chat vendor delivers an event for one member's account
+      description: >-
+        The chat door (S89-64, ADR 0267 §5). The organisation's `chat` connector verifies the bytes at the
+        installation (Slack: the `v0` signature within 300 seconds, the workspace); a missing, stale or wrong
+        signature, a changed body or another workspace is a 401, journaled `refused`. A verified event is
+        deduplicated on the connector and the vendor's event id, addressed only through verified links of the
+        connector's instance, and journaled by outcome, never its text, within three seconds. A person no
+        verified link names is `unmatched`, still a 200. A signed URL verification is answered with its challenge.
+        A delivery the transaction could not finish in time is a 503 with nothing kept: the vendor's retry runs.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/ChatDoorAck" }
+                  - { $ref: "#/components/schemas/ChatChallenge" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { description: The body is over 256 KiB }
+        "503": { description: "The connector's secret cannot be read, or the delivery was not processed in time; the vendor retries", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /orgs/{org}/assistants/{slug}/delivery/teams:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -14765,6 +14796,16 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Delegation" } }
+    ChatDoorAck:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [accepted, duplicate, ignored] }
+    ChatChallenge:
+      type: object
+      required: [challenge]
+      properties:
+        challenge: { type: string }
     TaskEventAck:
       type: object
       required: [accepted, outcome]

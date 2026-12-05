@@ -6265,6 +6265,14 @@ export type DelegationList = {
   items: Array<Delegation>;
 };
 
+export type ChatDoorAck = {
+  status: "accepted" | "duplicate" | "ignored";
+};
+
+export type ChatChallenge = {
+  challenge: string;
+};
+
 export type TaskEventAck = {
   accepted: boolean;
   outcome: "started" | "duplicate";
@@ -8794,6 +8802,9 @@ export interface Operations {
   readRunKnowledge: { method: "POST"; path: "/internal/runs/{id}/knowledge/read"; body: KnowledgeReadRequest; response: KnowledgeReading };
   readyz: { method: "GET"; path: "/readyz"; body: never; response: void };
   reassignHumanRequest: { method: "POST"; path: "/work-items/{id}/human-requests/{request_id}/assignee"; body: AssigneeChange; response: HumanRequest };
+  receiveChatEvent: { method: "POST"; path: "/webhooks/chat/{org}/{connector}"; body: {
+  [key: string]: unknown;
+}; response: ChatDoorAck | ChatChallenge };
   refreshGitHubInstallations: { method: "POST"; path: "/orgs/{org}/github/refresh"; body: never; response: GitHubAppStatus };
   refuseMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/refuse"; body: ConversationActionRefusal; response: ConversationAction };
   refuseOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/refuse"; body: EgressDecision; response: EgressRule };
