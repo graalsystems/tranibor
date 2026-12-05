@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, Response, status
@@ -143,10 +144,6 @@ async def list_work_items(
     q: Annotated[str | None, Query()] = None,
     responsible: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
 ) -> WorkItemPage:
-    if responsible is not None:
-        # Declared by the contract (ADR 0247 §11), served by S89-80: a Mine view answered with every work
-        # item would be wrong, so the filter is refused until then.
-        raise unprocessable("the `responsible` filter is not served yet: list without it")
     # A trial's work item (S32-03) belongs to no workflow: the board and the inbox do not list it,
     # unless it is asked for by its state.
     query = select(WorkItem).where(WorkItem.project_id == ctx.id)
@@ -163,8 +160,25 @@ async def list_work_items(
                 WorkItem.tracker_key.icontains(q, autoescape=True),
             )
         )
+    keep: Callable[[list[WorkItem]], Awaitable[list[WorkItem]]] | None = None
+    if responsible == "none":
+        query = query.where(WorkItem.responsible_user_id.is_(None))
+    elif responsible is not None:
+        # `me`: what the caller holds or is offered; else a user's id. Who holds a work item is personal data
+        # a caller who may not read it is not told (ADR 0114 point B): such an item is not listed under a
+        # holder, as the list shows it without one.
+        query = query.where(
+            WorkItem.responsible_user_id == (ctx.principal.user_id if responsible == "me" else responsible)
+        )
+
+        async def only_readable(items: list[WorkItem]) -> list[WorkItem]:
+            seen = await readable_ids(session, ctx.principal, items, ctx.project.org_id)
+            return [item for item in items if item.id in seen]
+
+        keep = only_readable
+
     window, meta = await keyset_page(
-        session, query, sort=WorkItem.created_at, tiebreak=WorkItem.id, page=page
+        session, query, sort=WorkItem.created_at, tiebreak=WorkItem.id, page=page, keep=keep
     )
     # The page's facts are read once for all its work items, never once per work item (#2285).
     dtos = await work_item_dtos(session, window, ctx.project)

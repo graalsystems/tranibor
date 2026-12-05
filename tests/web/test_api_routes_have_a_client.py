@@ -136,17 +136,6 @@ NO_CLIENT_YET: dict[str, str] = {
     "/me/runners/{org}/pause": "My runner (S89-54) pauses it; S89-15 serves it",
     "/me/runners/{org}/resume": "My runner (S89-54) resumes it; S89-15 serves it",
     "/me/runners/{org}/revocation": "My runner (S89-54) revokes it; S89-15 serves it",
-    # S89-75: a work item's responsible person (ADR 0247 §11), served by S89-76 and S89-80.
-    "/work-items/{id}/responsible/claim": "the item page's Take charge and `tranibor items claim` (S89-80); "
-    "S89-76 serves it",
-    "/work-items/{id}/responsible/offer": "the item page's Hand over (S89-80); S89-76 serves it",
-    "/work-items/{id}/responsible/accept": "the item page's Accept and `tranibor items accept` (S89-80); "
-    "S89-76 serves it",
-    "/work-items/{id}/responsible/refuse": "the item page's Refuse (S89-80); S89-76 serves it",
-    "/work-items/{id}/responsible/release": "the item page's Release and `tranibor items release` (S89-80); "
-    "S89-76 serves it",
-    "/work-items/{id}/responsibility": "the item page's Responsible section (S89-80); S89-76 serves it",
-    "/me/work-items": "the board's Mine view and `tranibor items mine` (S89-80), which serves it",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.

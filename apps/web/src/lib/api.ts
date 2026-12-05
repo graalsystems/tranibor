@@ -308,6 +308,8 @@ import type {
   WorkItemDto,
   WorkItemJourney,
   WorkItemPage,
+  WorkItemOffer,
+  WorkItemResponsibilityPage,
   ReceivedEventPage,
   Trigger,
   TriggerAck,
@@ -1787,10 +1789,40 @@ export const api = {
    * `meta.has_more` stays true when the cap stopped the reading: the page must say so.
    */
   // A method, not an arrow: it reads the pages through `this.workItems`, the one a test stubs.
-  allWorkItems(id: string, cap: number = WORK_ITEMS_CAP): Promise<WorkItemPage> {
-    return allWorkItems((params) => this.workItems(id, params), cap);
+  allWorkItems(
+    id: string,
+    cap: number = WORK_ITEMS_CAP,
+    filter?: Record<string, string>,
+  ): Promise<WorkItemPage> {
+    return allWorkItems((params) => this.workItems(id, { ...filter, ...params }), cap);
   },
   workItem: (id: string) => request<WorkItemDto>(`/work-items/${id}`),
+  /** What the caller holds and what is offered to them, across their projects (ADR 0247 §11), newest change first. */
+  myWorkItems: (params?: Record<string, string>) =>
+    request<WorkItemPage>(`/me/work-items${query(params)}`),
+  /** The gestures on a work item's responsible person (ADR 0247 §4): the API judges each, `accept` needs the person's own fresh session. */
+  claimWorkItem: (id: string) =>
+    request<WorkItemDto>(`/work-items/${encodeURIComponent(id)}/responsible/claim`, { method: "POST" }),
+  offerWorkItem: (id: string, body: WorkItemOffer) =>
+    request<WorkItemDto>(`/work-items/${encodeURIComponent(id)}/responsible/offer`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  acceptWorkItem: (id: string) =>
+    request<WorkItemDto>(`/work-items/${encodeURIComponent(id)}/responsible/accept`, { method: "POST" }),
+  refuseWorkItem: (id: string, reason?: string) =>
+    request<WorkItemDto>(`/work-items/${encodeURIComponent(id)}/responsible/refuse`, {
+      method: "POST",
+      body: JSON.stringify(reason ? { reason } : {}),
+    }),
+  releaseWorkItem: (id: string, reason?: string) =>
+    request<WorkItemDto>(`/work-items/${encodeURIComponent(id)}/responsible/release`, {
+      method: "POST",
+      body: JSON.stringify(reason ? { reason } : {}),
+    }),
+  /** One entry per change of holder, oldest first (ADR 0247 §5). */
+  workItemResponsibility: (id: string, params?: Record<string, string>) =>
+    request<WorkItemResponsibilityPage>(`/work-items/${encodeURIComponent(id)}/responsibility${query(params)}`),
   /** `PATCH /work-items/{id}`: the fields that change, `null` removing one (its repository: ADR 0124). */
   updateWorkItem: (id: string, fields: Record<string, unknown>) =>
     request<WorkItemDto>(`/work-items/${id}`, { method: "PATCH", body: JSON.stringify({ fields }) }),

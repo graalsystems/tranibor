@@ -675,6 +675,21 @@ Options:
 
 Work items
 
+### `tranibor items accept`
+
+```text
+Usage: tranibor items accept [OPTIONS] {item_id}
+
+  Accept a work item offered to you (from your own session, recently signed
+  in).
+
+Arguments:
+  item_id <str>  [required]
+
+Options:
+  --help  Show this message and exit.
+```
+
 ### `tranibor items action`
 
 ```text
@@ -733,6 +748,20 @@ Options:
   --help  Show this message and exit.
 ```
 
+### `tranibor items claim`
+
+```text
+Usage: tranibor items claim [OPTIONS] {item_id}
+
+  Take charge of a work item nobody holds.
+
+Arguments:
+  item_id <str>  [required]
+
+Options:
+  --help  Show this message and exit.
+```
+
 ### `tranibor items create`
 
 ```text
@@ -786,6 +815,17 @@ Options:
   --help         Show this message and exit.
 ```
 
+### `tranibor items mine`
+
+```text
+Usage: tranibor items mine [OPTIONS]
+
+  What I hold and what is offered to me, the latest change first.
+
+Options:
+  --help  Show this message and exit.
+```
+
 ### `tranibor items reject`
 
 ```text
@@ -796,6 +836,21 @@ Arguments:
 
 Options:
   --reason <str>  [required]
+  --help          Show this message and exit.
+```
+
+### `tranibor items release`
+
+```text
+Usage: tranibor items release [OPTIONS] {item_id}
+
+  Let go of a work item you hold or are offered.
+
+Arguments:
+  item_id <str>  [required]
+
+Options:
+  --reason <str>  why, kept in its history
   --help          Show this message and exit.
 ```
 

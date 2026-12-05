@@ -13,22 +13,18 @@ PREFIX = "/api/v1"
 CONTRACT_ONLY: dict[str, str] = {
     # S89-08 (ADR 0262 §11): a runner-placed turn's answer, streamed from its deltas.
     "postAgentSessionTurnDeltas": "S89-37",
-    # S89-75 (ADR 0247, Consequences): my work, declared before S89-80 serves it (S89-76 serves the gestures).
-    "listMyWorkItems": "S89-80",
 }
 CONTRACT_ONLY_PATHS: set[str] = {
     "/internal/agent-sessions/{id}/turns/{turn_id}/deltas",
-    "/me/work-items",
 }
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
 #: operation the API already serves, before the API honours it. Until the story named serves it, the API
 #: refuses it (422) rather than ignore it: a creation that names a holder is not filed with nobody holding
-#: it, and a board asked for its Mine view is not answered with every work item. That story removes the entry
+#: it. That story removes the entry
 #: and the refusal (`test_work_item_responsible.py::test_a_declared_input_is_refused_until_it_is_served`).
 CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {
     ("createWorkItem", "responsible"): "S89-77",
-    ("listWorkItems", "responsible"): "S89-80",
 }
 
 

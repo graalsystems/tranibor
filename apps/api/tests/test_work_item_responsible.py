@@ -421,7 +421,10 @@ def test_the_contract_carries_every_gesture_the_record_decides() -> None:
     for operation_id, (path, verb, story) in RESPONSIBILITY_OPERATIONS.items():
         assert path in spec["paths"] and verb in spec["paths"][path], operation_id
         assert spec["paths"][path][verb]["operationId"] == operation_id
-        if story == "S89-76":  # served since S89-76: no longer contract-only
+        if story in (
+            "S89-76",
+            "S89-80",
+        ):  # served (S89-76 the gestures, S89-80 my work): no longer contract-only
             assert operation_id not in CONTRACT_ONLY, f"{operation_id} is served by {story}"
         else:
             assert CONTRACT_ONLY.get(operation_id) == story, f"{operation_id} is served by {story}"
@@ -483,17 +486,16 @@ def test_the_contract_carries_every_gesture_the_record_decides() -> None:
 async def test_a_declared_input_is_refused_until_it_is_served(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
-    """The contract declares a holder at birth (§7, S89-77) and the board's `responsible` filter (§11,
-    S89-80) on operations the API serves today (`CONTRACT_ONLY_INPUTS`). Until each is served the API refuses
-    it: a creation that names a holder is not filed with nobody holding it, and a board asked for its Mine
-    view is not answered with every work item. `null`, which names nobody, is the contract's default."""
+    """The contract declares a holder at birth (§7, S89-77) on an operation the API serves today
+    (`CONTRACT_ONLY_INPUTS`). Until it is served the API refuses it: a creation that names a holder is not
+    filed with nobody holding it. `null`, which names nobody, is the contract's default. (The board's
+    `responsible` filter, §11, is served by S89-80: `test_my_work.py`.)"""
     from .test_contract_conformance import CONTRACT_ONLY_INPUTS
 
     assert CONTRACT_ONLY_INPUTS == {
         ("createWorkItem", "responsible"): "S89-77",
-        ("listWorkItems", "responsible"): "S89-80",
     }, "a story that serves an input removes it from here, with this test's refusal"
-    held = await _born(client, project, "Paint the hall")
+    await _born(client, project, "Paint the hall")
     url = f"/api/v1/projects/{project['id']}/work-items"
     for named in ("me", "ada@northwind.dev"):
         refused = await client.post(url, json={"title": "Fix the gate", "start": False, "responsible": named})
@@ -504,10 +506,6 @@ async def test_a_declared_input_is_refused_until_it_is_served(
     assert nobody.json()["responsible"] is None
     titles = [entry["title"] for entry in (await client.get(url)).json()["items"]]
     assert sorted(titles) == ["Fix the gate", "Paint the hall"], "a refused creation files nothing"
-    for chosen in ("me", "none", held["id"]):
-        filtered = await client.get(url, params={"responsible": chosen})
-        assert filtered.status_code == 422, f"responsible={chosen}: {filtered.text}"
-        assert "responsible" in filtered.json()["detail"]
 
 
 async def test_a_redacted_entry_names_nobody(
