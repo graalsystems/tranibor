@@ -107,40 +107,50 @@ def refuse_if_not_allowed(record: AgentSessionRecord, now: datetime | None = Non
         )
 
 
-async def replace_last_turn(session: AsyncSession, record: AgentSessionRecord) -> None:
-    """Retry and Edit (S63-54): cuts the conversation back to its last user message, which the turn about to
-    start replaces. What the person reads loses that exchange; the journal, the ledger and `turns` keep it (it
-    happened and was paid for). Refused with 409 while a turn runs, and when no message of the person is
-    left to cut (a compressed one is archived, never rewritten)."""
-    row = (
-        await session.execute(
-            select(AgentSessionRecord)
-            .where(AgentSessionRecord.id == record.id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one()
-    lease = aware(row.turn_lease_until)
-    if lease is not None and lease > utcnow():
-        raise conflict(f"a turn of conversation {row.id} is already running", extra={"code": "turn_running"})
-    said = list(row.messages or [])
-    last = next(
-        (i for i in range(len(said) - 1, -1, -1) if said[i].get("role") == "user" and not is_quoted(said[i])),
+def last_user_index(messages: list[dict[str, Any]]) -> int | None:
+    """The position of the last message the person typed (a quoted report is not one), or `None`."""
+    return next(
+        (
+            i
+            for i in range(len(messages) - 1, -1, -1)
+            if messages[i].get("role") == "user" and not is_quoted(messages[i])
+        ),
         None,
     )
+
+
+def refuse_if_nothing_to_replace(record: AgentSessionRecord) -> None:
+    """Retry and Edit (S63-54) need a message of the person left to cut (a compressed one is archived,
+    never rewritten): 409 otherwise."""
+    if last_user_index(list(record.messages or [])) is None:
+        raise conflict(f"conversation {record.id} has no message of yours left to replace")
+
+
+def cut_last_exchange(record: AgentSessionRecord, *, asked: bool = True) -> None:
+    """Retry and Edit (S63-54): cuts the conversation back to its last user message, which the turn about to
+    start replaces. What the person reads loses that exchange; the journal, the ledger and `turns` keep it
+    (it happened and was paid for).
+
+    Called by the turn itself, once it is admitted (claimed, key minted) and in the transaction that commits
+    that claim: a turn that is refused or fails before then leaves the exchange where it was (S63-85). The
+    caller holds the row's lock (`claim_turn`), so no other turn can interleave.
+    Does nothing unless `asked`."""
+    if not asked:
+        return
+    said = list(record.messages or [])
+    last = last_user_index(said)
     if last is None:
-        raise conflict(f"conversation {row.id} has no message of yours left to replace")
-    row.messages = said[:last]
+        raise conflict(f"conversation {record.id} has no message of yours left to replace")
+    record.messages = said[:last]
     # The discarded exchange must stop being found (S63-55): the index is rebuilt from what is left to read.
     rebuild_search(
-        row,
+        record,
         [
             str(m.get("content") or "")
-            for m in row.messages
+            for m in record.messages
             if m.get("role") in ("user", "assistant") and not m.get("tool_calls") and not is_quoted(m)
         ],
     )
-    await session.flush()
 
 
 async def claim_turn(session: AsyncSession, record: AgentSessionRecord) -> int:

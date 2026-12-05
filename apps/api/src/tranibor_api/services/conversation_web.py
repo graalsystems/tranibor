@@ -23,7 +23,9 @@ extra tool of a conversation goes through):
   tool's price and the guard run in `block` mode (a web page is not trusted whatever the policy says) —,
   with the query's fingerprint and length in the event and the reads journal, never its text;
 - the person sees each search as a step of the turn (S63-52 wraps every extra tool call: "Searching the web",
-  then "Searched the web"; the label holds no query, which may be the secret that was refused).
+  then "Searched the web"). The live label carries the query, truncated (never one that redaction would
+  change, `conversation_steps._with_query`), the journal's row keeps the plain label (its event holds the
+  fingerprint and length only: the query may be the secret that was refused).
 
 **Per-call taint.** The first read of restricted content marks the conversation
 (`context.tainted_restricted`): a passage of a restricted base (ADR 0114), a work item marked by one, or
@@ -86,6 +88,7 @@ def carry_mark(record: AgentSessionRecord, action: Any) -> dict[str, bool]:
     if not is_tainted(record):
         return {}
     action.summary = f"{action.summary}{MARKED_SUMMARY}"
+    action.tainted_restricted = True
     return {"tainted_restricted": True}
 
 

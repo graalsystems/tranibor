@@ -80,6 +80,7 @@ from .conversation_turns import (
     clear_cancel_request,
     compress_history,
     compression_threshold,
+    cut_last_exchange,
     forget_turn,
     is_quoted,
     refuse_if_not_allowed,
@@ -195,10 +196,11 @@ async def converse(
     on_delta: OnDelta | None = None,
     emit: Emit | None = None,
     wants: frozenset[str] = frozenset(),
+    replace_last: bool = False,
 ) -> AgentResponse:
     """One turn, as a task registered by conversation id so `cancel_turn` can reach it. With `on_delta`,
     the model's text is handed to it chunk by chunk as the gateway streams it."""
-    task = asyncio.ensure_future(_turn(session, record, text, on_delta, emit, wants))
+    task = asyncio.ensure_future(_turn(session, record, text, on_delta, emit, wants, replace_last))
     register_turn(record.id, task)
     # A cancel may reach another replica: it leaves a flag on the row, which this one polls (S63-23).
     watcher = None if get_settings().is_sqlite else asyncio.ensure_future(watch_cancel(record.id, task))
@@ -217,6 +219,7 @@ async def _turn(
     on_delta: OnDelta | None,
     emit: Emit | None = None,
     wants: frozenset[str] = frozenset(),
+    replace_last: bool = False,
 ) -> AgentResponse:
     """Reopen an idle conversation, refuse what is refused, claim the turn, reserve, mint the turn's key,
     run the loop, settle the key."""
@@ -290,6 +293,9 @@ async def _turn(
             ttl_s=TURN_KEY_TTL_S,
             run_id=f"turn:{record.id}:{number}",
         )
+        # S63-85: Retry and Edit cut the last exchange only now that the turn is admitted, in the
+        # transaction that commits its claim: a refused or failed turn keeps what the person read.
+        cut_last_exchange(record, asked=replace_last)
         await release_connection(session)  # the number, the lease and the key's row, and the locks, end here
         from .model_catalogue import max_input_tokens_of
 

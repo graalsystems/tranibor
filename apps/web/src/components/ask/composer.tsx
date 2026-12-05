@@ -31,6 +31,7 @@ export function Composer({
   onCancel,
   hint = true,
   sticky = false,
+  placeholder,
 }: {
   /** `options.files`: the ids of the discussion's files the message is about (S63-70). */
   onSend: (text: string, options?: { files: string[] }) => void;
@@ -44,6 +45,8 @@ export function Composer({
   onCancel?: () => void;
   hint?: boolean;
   sticky?: boolean;
+  /** Replaces the usual placeholder (the home's box says what Ask can be asked). */
+  placeholder?: string;
 }) {
   const { t } = useMessages();
   const [text, setText] = useState(initial);
@@ -116,7 +119,7 @@ export function Composer({
       <Textarea
         aria-label={t("ask.composerLabel")}
         aria-describedby={hint ? hintId : undefined}
-        placeholder={t("ask.placeholder")}
+        placeholder={placeholder ?? t("ask.placeholder")}
         value={text}
         ref={field}
         onChange={(event) => setText(event.target.value)}

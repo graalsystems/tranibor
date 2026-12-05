@@ -5534,6 +5534,16 @@ export type ConversationAction = {
   /** What was done, once the action is executed (S63-63). */
   receipt?: ActionReceipt | null;
   created_at: string;
+  /** Proposed after the discussion read restricted content (ADR 0238, S63-72): show the mark in the person's language. `summary` keeps its English mark. */
+  tainted_restricted?: boolean;
+};
+
+/** A sentence the server wrote, as a stable key and its parameters (S63-95): render it through the web's own catalogue; the English text next to it stays for callers that read only that. The parameters are names and values from the proposal, never translated. */
+export type Phrase = {
+  key: string;
+  params?: {
+    [key: string]: string;
+  };
 };
 
 /** A proposal in plain words (S63-63). */
@@ -5543,6 +5553,10 @@ export type ActionPreview = {
   /** The editable part, when the proposal has one; what the person changes is sent with the confirmation. */
   form?: ActionForm | null;
   warnings: Array<string>;
+  /** `title` as a phrase; null when the title is the proposal's own summary (S63-95). */
+  title_phrase?: Phrase | null;
+  /** `warnings` as phrases; `warning_phrases[i]` is `warnings[i]` (S63-95). */
+  warning_phrases?: Array<Phrase>;
   /** The proposal inherits the mark of a restricted knowledge base the discussion read. */
   restricted?: boolean;
 };
@@ -5550,6 +5564,10 @@ export type ActionPreview = {
 export type ActionLine = {
   label: string;
   value: string;
+  /** The key of a label the server fixed; null for a label made from a field's name (S63-95). */
+  label_key?: string | null;
+  /** The value as a phrase when the server wrote it; null when it is the person's or the model's own words (S63-95). */
+  value_phrase?: Phrase | null;
 };
 
 export type ActionForm = {
@@ -5575,6 +5593,8 @@ export type ActionReceipt = {
   text: string;
   /** A console path where to open it. */
   href?: string | null;
+  /** `text` as a phrase (S63-95). */
+  phrase?: Phrase | null;
 };
 
 /** What the person changed on a proposal's form before confirming it (S63-61). */
@@ -7171,6 +7191,46 @@ export type PendingList = {
   items: Array<PendingItem>;
 };
 
+/** One question Ask proposes: a key the client has the sentence of, and the values it needs (S63-57). */
+export type Suggestion = {
+  key: "waiting" | "project_changed" | "summarise_item" | "find_in_documents" | "changed_everywhere" | "stuck" | "changed_week" | "decisions_waiting" | "status_update" | "why_waiting" | "what_next" | "last_step" | "summarise_this" | "find_similar";
+  /** `count`, `project`, `key` */
+  params: {
+    [key: string]: string | number;
+  };
+};
+
+export type SuggestionList = {
+  about: "organisation" | "project" | "work_item";
+  items: Array<Suggestion>;
+};
+
+/** One thing that needs the caller's OK (S63-57). */
+export type WaitingItem = {
+  /** `decision`: a step or a governed action asked of them. `proposal`: a change or a start an assistant proposed in their discussion. */
+  kind: "decision" | "proposal";
+  source: "human_step" | "governed_action" | "conversation_action" | "launch";
+  id: string;
+  what: string;
+  where: {
+    org?: string | null;
+    project_slug?: string | null;
+    work_item_id?: string | null;
+    work_item_key?: string | null;
+    conversation_id?: string | null;
+  };
+  since: string;
+  due_at?: string | null;
+  /** the console's own path where to answer it */
+  open_path: string;
+};
+
+export type WaitingList = {
+  /** in all, even when `items` was cut at `limit` */
+  count: number;
+  items: Array<WaitingItem>;
+};
+
 /** A node of the run's tree (ADR 0154 §5): the run's agent or a sub-agent it delegated to. */
 export type RunAgentNode = {
   /** the node's id; for a sub-agent, the id of the tool call that delegated */
@@ -8253,7 +8313,9 @@ export interface Operations {
   listMyLinkedAccounts: { method: "GET"; path: "/me/linked-accounts"; body: never; response: MyLinkedAccounts };
   listMyPending: { method: "GET"; path: "/me/pending"; body: never; response: PendingList };
   listMySessions: { method: "GET"; path: "/me/sessions"; body: never; response: BrowserSessionPage };
+  listMySuggestions: { method: "GET"; path: "/me/suggestions"; body: never; response: SuggestionList };
   listMyTokens: { method: "GET"; path: "/me/tokens"; body: never; response: ApiTokenPage };
+  listMyWaiting: { method: "GET"; path: "/me/waiting"; body: never; response: WaitingList };
   listOrgActions: { method: "GET"; path: "/orgs/{org}/actions"; body: never; response: ActionPage };
   listOrgActivity: { method: "GET"; path: "/orgs/{org}/activity"; body: never; response: ActivityList };
   listOrgAgentCredentials: { method: "GET"; path: "/orgs/{org}/agent-credentials"; body: never; response: AgentCredentialPage };
