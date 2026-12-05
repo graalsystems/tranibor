@@ -20,7 +20,7 @@ from httpx import ASGITransport, AsyncClient
 
 from .kits.conversations import _open
 from .test_agent_hosted_sessions import registry  # noqa: F401
-from .test_agent_sessions import _agent, upstream  # noqa: F401
+from .test_agent_sessions import _agent, _supplier, supplier, upstream  # noqa: F401
 
 INTERNAL = "/api/v1/internal/agent-sessions"
 
@@ -160,3 +160,68 @@ async def test_a_turn_token_calls_no_tool_of_a_turn_that_is_over(
         headers=_turn_token(conversation, 2),
     )
     assert late.status_code == 409 and late.json()["code"] == "lease_lost", late.text
+
+
+async def _booked_calls(conversation_id: str) -> tuple[int, list[Any]]:
+    """The conversation's call count and its tool lines of the ledger."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import AgentSessionRecord, CostLedger
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation_id)
+        assert record is not None
+        lines = (await session.execute(select(CostLedger).where(CostLedger.kind == "tool"))).scalars()
+        return record.tool_calls, [line for line in lines if line.session_id == conversation_id]
+
+
+async def test_a_call_in_flight_when_the_turn_ends_is_not_booked(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    registry: Any,  # noqa: F811
+    supplier: Any,  # noqa: F811
+    runner_http: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The lease is held at the start of the call and again where the call is booked: the connector is awaited
+    with no connection held, so the answer (or a lapse) can land meanwhile. Such a call books nothing and the
+    runner is told `lease_lost`; the same call with the lease kept is booked."""
+    from tranibor_api.services import broker
+
+    await _supplier(client)
+    await _agent(client, mcp_servers=[{"connector": "fournisseur", "tools": ["suivi_*"]}])
+    conversation = await _open("northwind", admin)
+    url = f"{INTERNAL}/{conversation}/tools/fournisseur__suivi_commande"
+    body = {"arguments": {"numero": "42"}}
+    real_call = broker.call
+    in_flight: list[Any] = []
+
+    async def call_then_end(*args: Any, **kwargs: Any) -> Any:
+        outcome = await real_call(*args, **kwargs)
+        for change in in_flight:
+            await change()
+        return outcome
+
+    monkeypatch.setattr(broker, "call", call_then_end)
+
+    await _turn_state(conversation, turns=2)
+    kept = await runner_http.post(url, json=body, headers=_turn_token(conversation, 2))
+    assert kept.status_code == 200, kept.text
+    assert (await _booked_calls(conversation))[0] == 1, "a call whose lease holds is booked"
+
+    for label, after in (
+        ("answered", lambda: _turn_state(conversation, turns=2, lease=None)),
+        ("lapsed", lambda: _turn_state(conversation, turns=2, lease=timedelta(seconds=-1))),
+        ("taken over", lambda: _turn_state(conversation, turns=3)),
+    ):
+        await _turn_state(conversation, turns=2)
+        in_flight[:] = [after]
+        late = await runner_http.post(url, json=body, headers=_turn_token(conversation, 2))
+        assert late.status_code == 409 and late.json()["code"] == "lease_lost", f"{label}: {late.text}"
+        calls, lines = await _booked_calls(conversation)
+        assert calls == 1 and len(lines) == 1, f"{label}: the call of a turn that is over is not booked"
+
+    # A pod's call is not a turn's: nothing of its lease applies.
+    assert supplier.calls, "the connector was reached"

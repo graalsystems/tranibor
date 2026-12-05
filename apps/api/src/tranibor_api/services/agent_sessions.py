@@ -881,9 +881,12 @@ async def answer_session_tool(
     arguments: dict[str, Any],
     identities: Mapping[str, str] | None = None,
     turn_calls: int | None = None,
+    still_speaks: Callable[[AsyncSession], Awaitable[None]] | None = None,
 ) -> SessionToolAnswer:
-    """One read through the courtier, as a run's: the policy's cap (counted on the turn when `turn_calls`
-    says how many calls the turn made before this one, on the session's running total otherwise), the
+    """One read through the courtier, as a run's. `still_speaks` (S89-35): a turn token's lease, checked
+    again after the connector returned and before anything is booked; it raises when the turn is over.
+    What the call holds: the policy's cap (counted on the turn when `turn_calls` says how many calls the
+    turn made before this one, on the session's running total otherwise), the
     schema, the connector's key resolved here (or, in `identities`, the person's exchanged token, ADR
     0135: the mode the agent version picks per connector, `service` for any it does not list), the
     injection guard, a ledger line. What the model reads back is text: the text blocks and, when they do
@@ -909,6 +912,12 @@ async def answer_session_tool(
     acting = await _acting(session, record, tool, identities)
     code, body = await call(session, tool, arguments, project=project, acting=acting)
     provider = f"mcp:{tool.connector.name}"
+    if still_speaks is not None:
+        try:
+            await still_speaks(session)
+        except Exception:
+            log.warning("tool_call.not_booked", session_id=record.id, tool=tool.name, error="lease_lost")
+            raise
     try:
         answer = await _book_the_tool_call(
             session, record, project, tool, engine, cap, code, body, acting, turn_calls

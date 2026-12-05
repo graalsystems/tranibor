@@ -20,10 +20,12 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 import jwt
 from fastapi import APIRouter, Depends, Header, Query, Response, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
@@ -106,14 +108,45 @@ async def turn_or_session_pod_record(
     if turn is None or turn[0] != id:
         raise forbidden("this token belongs to another run or another session")
     record = await _record_of(session, id)
+    _check_turn_lease(record, turn[1])
+    return record
+
+
+def _check_turn_lease(record: AgentSessionRecord, number: int) -> None:
+    """The turn token's three conditions on the row as it is now: placed on a runner, `number` is the
+    current turn, its lease is live."""
     lease = aware(record.turn_lease_until)
     if not on_a_runner(record):
         raise lease_lost(record, "it is not placed on a personal runner")
-    if turn[1] != record.turns:
-        raise lease_lost(record, f"its turn is {record.turns}, not {turn[1]}")
+    if number != record.turns:
+        raise lease_lost(record, f"its turn is {record.turns}, not {number}")
     if lease is None or lease <= utcnow():
         raise lease_lost(record, "the turn is answered or its lease has lapsed")
-    return record
+
+
+def _turn_of(authorization: str | None) -> int | None:
+    """The turn number of a `turn-{id}-{n}` token, None for a pod's (already verified by the dependency)."""
+    turn = parse_turn_run_id(_claims(authorization).run_id)
+    return None if turn is None else turn[1]
+
+
+def _turn_still_speaks(record: AgentSessionRecord, number: int) -> Callable[[AsyncSession], Awaitable[None]]:
+    """The turn's lease read again where the call is booked (S89-35): the connector was awaited with no
+    connection held, so the answer or a lapse may have landed meanwhile. The row is read afresh under a
+    lock, so the booking that follows is serialized with the end of the turn."""
+
+    async def check(db: AsyncSession) -> None:
+        fresh = (
+            await db.execute(
+                select(AgentSessionRecord)
+                .where(AgentSessionRecord.id == record.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        _check_turn_lease(fresh, number)
+
+    return check
 
 
 SessionPod = Annotated[AgentSessionRecord, Depends(session_pod_record)]
@@ -262,7 +295,12 @@ async def list_session_tools(id: str, session: Db, record: ToolsCaller) -> Agent
     operation_id="callAgentSessionTool",
 )
 async def call_tool(
-    id: str, name: str, body: AgentSessionToolCall, session: Db, record: ToolsCaller
+    id: str,
+    name: str,
+    body: AgentSessionToolCall,
+    session: Db,
+    record: ToolsCaller,
+    authorization: Annotated[str | None, Header()] = None,
 ) -> AgentSessionToolAnswer:
     """One of the container's tool calls, through the courtier: a tool the session is not granted
     is answered 404, as one that does not exist. The answer says what a run's call says beside its
@@ -277,7 +315,15 @@ async def call_tool(
     # what was read above before the call leaves, and the call is booked after it, in a transaction
     # of its own under the token's scope (`answer_session_tool`).
     allow_release_during_calls(session)
-    answer = await answer_session_tool(session, record, project, tools[name], body.arguments)
+    turn = _turn_of(authorization)
+    answer = await answer_session_tool(
+        session,
+        record,
+        project,
+        tools[name],
+        body.arguments,
+        still_speaks=None if turn is None else _turn_still_speaks(record, turn),
+    )
     return AgentSessionToolAnswer(
         text=answer.text,
         status_code=answer.status_code,
