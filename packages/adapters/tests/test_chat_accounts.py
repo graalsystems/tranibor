@@ -73,7 +73,8 @@ async def test_a_response_without_the_ids_is_refused() -> None:
     assert refused.value.code == "no_user_or_team_id"
 
 
-def test_the_connector_is_saved_only_with_its_teams() -> None:
+def test_the_connector_is_saved_only_with_its_teams(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TRANIBOR_FAKES", raising=False)  # the real factory, whatever ran before
     validate_config("chat_account", "slack-oidc", CONFIG)
     for bad in (
         {"client_id": "c"},
