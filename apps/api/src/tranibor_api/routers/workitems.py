@@ -45,6 +45,7 @@ from ..services import (
     active_workflow_named,
     human_request_dto,
     persist_event,
+    personal_notices,
     record_reroute,
     work_item_dto,
     work_item_dtos,
@@ -657,6 +658,8 @@ async def reassign_human_request(
         after=after.as_dict(),
         reason=body.reason.strip(),
     )
+    # The new assignee is told in person, beside the audit row; a failure of the notice never fails the act.
+    await personal_notices.tell_the_step(session, item=item, row=row, assignee=after)
     return human_request_dto(row)
 
 

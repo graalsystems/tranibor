@@ -17,6 +17,7 @@ from tranibor_api.services import (
     new_work_item,
     offer_tracker_assignee,
     persist_event,
+    personal_notices,
     record_human_verdict,
     record_terminal_outcome,
     reopen_work_item,
@@ -360,6 +361,9 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
             activity.logger.warning(
                 "human request %s created but NOT notified on %s: %s", row.id, channel, exc
             )
+        # The person it is addressed to is told in person (ADR 0246): a row of the outbox written beside the
+        # request, in a savepoint, never sent from here. Its failure never reaches the act.
+        await personal_notices.tell_the_step(session, item=item, row=row)
         await persist_event(
             session,
             EventType.WORKITEM_HUMAN_REQUESTED,
@@ -456,6 +460,14 @@ async def notify(payload: dict[str, Any]) -> dict[str, Any]:
     a courtesy; the request it reminds of lives on without it."""
     async with db() as session:
         bundle = await project_bundle(session, payload["project_id"])
+        # The reminder of a request tells the person it waits for, in person, once (ADR 0246 §1).
+        if payload.get("request_id"):
+            request = await session.get(HumanRequest, payload["request_id"])
+            item = await session.get(WorkItem, request.work_item_id) if request is not None else None
+            if request is not None and item is not None and request.decided_at is None:
+                await personal_notices.tell_the_step(
+                    session, item=item, row=request, kind=personal_notices.HUMAN_STEP_REMINDER
+                )
         channel = payload.get("channel") or notification_target(bundle)
         sent = await send_courtesy(
             bundle.adapters.notify, channel, Message.model_validate(payload["message"])

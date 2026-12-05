@@ -97,6 +97,7 @@ from .knowledge import (
     MemoryProfile,
     MemoryStore,
 )
+from .notices import NoticeChannel, PersonalNotice
 from .offered_knowledge import KnowledgeSeedTombstone
 from .outposts import Outpost, OutpostCall, OutpostEnrolment, OutpostInstance, OutpostRun
 from .passkeys import Passkey, PasskeyChallenge
@@ -153,6 +154,8 @@ ALL_TABLES = [
     Delegation,
     ConnectedAccount,
     Connector,
+    NoticeChannel,
+    PersonalNotice,
     WorkflowDef,
     PolicyDef,
     ModelProfileRow,
@@ -300,6 +303,7 @@ __all__ = [
     "ModelProfileRow",
     "ModelProviderRow",
     "NetworkDecision",
+    "NoticeChannel",
     "OrgConnector",
     "OrgConnectorProject",
     "OrgEgressRule",
@@ -321,6 +325,7 @@ __all__ = [
     "OwnerTicket",
     "Passkey",
     "PasskeyChallenge",
+    "PersonalNotice",
     "PkMixin",
     "PolicyDef",
     "Project",
