@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
@@ -188,8 +189,12 @@ async def test_an_item_of_another_persons_personal_space_is_not_listed(
 
 
 async def test_a_page_is_filled_from_the_items_that_stay(
-    client: AsyncClient, admin: str, project: dict[str, Any]
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from tranibor_api import keyset
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope
     from tranibor_core import utcnow
@@ -201,6 +206,7 @@ async def test_a_page_is_filled_from_the_items_that_stay(
     async with session_scope(orgs="*") as session:
         for title in ("Three", "Two"):  # the middle of the list is closed
             (await session.get(WorkItem, ids[title])).closed_at = utcnow()  # type: ignore[union-attr]
+    monkeypatch.setattr(keyset, "SCAN_BATCH", 1)  # every fill crosses several batches
     first = await _mine(client, ADA, limit=1)
     assert _titles(first) == ["Four"] and first["meta"]["has_more"] is True
     second = await _mine(client, ADA, limit=1, cursor=first["meta"]["next_cursor"])
@@ -209,10 +215,20 @@ async def test_a_page_is_filled_from_the_items_that_stay(
     both = await _mine(client, ADA, limit=2)
     assert _titles(both) == ["Four", "One"] and both["meta"]["has_more"] is False
     await as_user(client, ADA)
-    board = await client.get(
-        f"/api/v1/projects/{project['id']}/work-items", params={"responsible": "me", "limit": 1}
-    )
-    assert board.status_code == 200 and len(board.json()["items"]) == 1
+    url = f"/api/v1/projects/{project['id']}/work-items"
+    seen: list[str] = []
+    cursor: str | None = None
+    for _ in range(5):  # the board's filter pages to its end, hidden rows or not
+        params: dict[str, Any] = {"responsible": "me", "limit": 1}
+        if cursor:
+            params["cursor"] = cursor
+        board = await client.get(url, params=params)
+        assert board.status_code == 200, board.text
+        seen += _titles(board.json())
+        cursor = board.json()["meta"]["next_cursor"]
+        if not board.json()["meta"]["has_more"]:
+            break
+    assert cursor is None and sorted(seen) == sorted(set(seen)) and "Four" in seen and "One" in seen
 
 
 async def test_the_board_filters_mine_unheld_and_a_person(
