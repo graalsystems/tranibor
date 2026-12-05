@@ -67,6 +67,8 @@ GENERATED_CODE = frozenset({"packages/contracts/ts/api.ts"})
 DERIVED: tuple[str, ...] = (
     # The support matrix's record cites the CI runs that proved a cluster by their URL (S87-04).
     "docs/support/clusters.yaml",
+    # The personal bundle pins its images by digest and names the registry (S89-27).
+    "packages/cli/src/tranibor_cli/local/bundle/compose.yaml",
     # Repository metadata: GitHub teams, notices, the Claude Code marketplace and plugin.
     ".claude-plugin/marketplace.json",
     "CODEOWNERS",
