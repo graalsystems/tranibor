@@ -114,7 +114,7 @@ spec:
             {{- $personalDoors := include "tranibor.personalRunnerDoors" $root | fromJsonArray }}
             {{- if $personalDoors }}
             # The workers place each offer of a person's runner, and `offer_run` refuses an address no run
-            # door names (`no_run_door`, ADR 0240 §12): the personal run doors, over the address above.
+            # door names (`no_run_door`, ADR 0262 §12): the personal run doors, over the address above.
             - name: TRANIBOR_RUN_DOOR_HOSTS
               value: {{ toJson $personalDoors | quote }}
             {{- end }}

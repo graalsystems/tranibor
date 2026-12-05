@@ -1,4 +1,4 @@
-"""A person's own runner on a hosted deployment, in the platform's chart (S89-86, ADR 0240 §2, §4 and §12,
+"""A person's own runner on a hosted deployment, in the platform's chart (S89-86, ADR 0262 §2, §4 and §12,
 ADR 0248 §10).
 
 A hosted deployment turns personal runners on with `global.outposts.personalRunners` and a run door hostname,
@@ -321,7 +321,7 @@ def test_on_the_api_and_the_workers_read_what_the_chart_wrote(monkeypatch: pytes
 
 
 def test_only_the_door_served_alone_gets_the_run_token_key_and_only_then() -> None:
-    """The door mints a claimed run's token with the key the API verifies it with (ADR 0240 §4): its own
+    """The door mints a claimed run's token with the key the API verifies it with (ADR 0262 §4): its own
     Deployment holds it, by reference, only where personal runners are on, and holds no other secret more."""
     plain = _env(_documents(*ON, DEDICATED), f"Deployment/{DOOR}")
     assert RUN_TOKEN_KEY not in plain and "TRANIBOR_PERSONAL_RUNNERS" not in plain

@@ -252,7 +252,7 @@ spec:
             {{- include "tranibor.outpostsDoorEnv" . | nindent 12 }}
             {{- if $personal }}
             # Personal runners (S89-86): the door mints the run token of each run a person's machine claims
-            # (ADR 0240 §4), with the key the API verifies it with. The door holds that key ONLY then.
+            # (ADR 0262 §4), with the key the API verifies it with. The door holds that key ONLY then.
             - { name: TRANIBOR_PERSONAL_RUNNERS, value: "true" }
             - name: TRANIBOR_RUN_TOKEN_PRIVATE_KEY
               valueFrom: { secretKeyRef: { name: {{ .Values.global.apiSecretRef }}, key: run-token-private-key } }

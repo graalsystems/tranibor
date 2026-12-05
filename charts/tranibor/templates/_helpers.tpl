@@ -541,7 +541,7 @@ its Secret by reference, and is not optional: a door that could sign nothing wou
 {{- end -}}
 
 {{/*
-Personal runners on a hosted deployment (ADR 0240 §2, §12, ADR 0248 §10; S89-86): the run doors a person's
+Personal runners on a hosted deployment (ADR 0262 §2, §12, ADR 0248 §10; S89-86): the run doors a person's
 runner is offered its runs at, as a JSON list; `[]` while `global.outposts.personalRunners.enabled` is not
 true, and then nothing of them is rendered anywhere. Enabled, the render stops, naming the value, unless
 - the outposts are on (`global.outposts.enabled`): the runner dials the outposts' door;
@@ -567,7 +567,7 @@ A subchart reads `global` only, which is why the list lives there and not under 
 {{- $hosts = append $hosts (toString .) -}}
 {{- end -}}
 {{- if not $hosts -}}
-{{- fail "global.outposts.personalRunners.enabled=true needs a run door: set global.outposts.personalRunners.runDoorHostnames. A person's runner receives its runs only at a run door (ADR 0240 §12), so without one the workers would refuse every offer (no_run_door)" -}}
+{{- fail "global.outposts.personalRunners.enabled=true needs a run door: set global.outposts.personalRunners.runDoorHostnames. A person's runner receives its runs only at a run door (ADR 0262 §12), so without one the workers would refuse every offer (no_run_door)" -}}
 {{- end -}}
 {{- $callback := urlParse (.Values.global.internalApiUrl | default "") -}}
 {{- if or (ne ($callback.scheme | default "") "https") (not (has (lower ($callback.hostname | default "")) $hosts)) -}}

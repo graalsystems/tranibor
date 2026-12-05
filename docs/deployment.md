@@ -1535,7 +1535,7 @@ render fails and names it. While it is false, an installation that passed them t
 #### Personal runners on a hosted deployment
 
 A person of an organisation may enrol their own machine as their runner and receive their runs there
-([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md), [ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10).
+([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md), [ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10).
 A hosted deployment leaves it off: `tranibor-api` answers `/me/runners` and the device flow with 404, and the
 `staging` and `prod` presets do not turn it on. An operator turns it on with a run door:
 
@@ -1552,7 +1552,7 @@ global:
 
 | Value (under `global.outposts.personalRunners`) | Default | What it renders |
 | :-- | :-- | :-- |
-| `enabled` | `false` | `TRANIBOR_PERSONAL_RUNNERS=true` for the API, the workers and the door; the run doors for the workers (`TRANIBOR_RUN_DOOR_HOSTS`); and, with `door.dedicated`, `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` for the door's Deployment, which mints the token of each run a runner claims (ADR 0240 §4). Off, the door's Deployment holds no run-token key |
+| `enabled` | `false` | `TRANIBOR_PERSONAL_RUNNERS=true` for the API, the workers and the door; the run doors for the workers (`TRANIBOR_RUN_DOOR_HOSTS`); and, with `door.dedicated`, `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` for the door's Deployment, which mints the token of each run a runner claims (ADR 0262 §4). Off, the door's Deployment holds no run-token key |
 | `runDoorHostnames` | `[]` | bare lower-case DNS names routed to the run's API alone (`tranibor-run-door`, as `tranibor-api.runDoor.hostnames`, which they add to) and written in `TRANIBOR_RUN_DOOR_HOSTS` of the API and the workers. A name the console, the API or the outposts' door has fails the render |
 
 Enabled, the render stops and names the value unless `global.outposts.enabled` is true, a run door hostname is

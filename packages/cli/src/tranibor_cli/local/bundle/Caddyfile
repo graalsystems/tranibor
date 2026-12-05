@@ -10,7 +10,7 @@
 # The listener SETS `X-Tranibor-Door: loopback`, replacing whatever the client sent; the API reads the door
 # from that header alone, never from `Host` (`apps/api/src/tranibor_api/doors.py`). It is reached by the
 # computer, on 127.0.0.1, and on the internal `runs` network by the person's runner and its runs, by the
-# name `edge` (the run door, ADR 0144, ADR 0240 §12; the outposts' door, ADR 0148). Plain HTTP: it never
+# name `edge` (the run door, ADR 0144, ADR 0262 §12; the outposts' door, ADR 0148). Plain HTTP: it never
 # leaves the machine.
 #
 # The API's routes live under `/api` (`/api/v1/auth/*` included); `/outposts`, `/mcp`, `/a2a`, the CLI's

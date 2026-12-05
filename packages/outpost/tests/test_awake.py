@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""S89-53: the runner keeps the machine awake while it holds a run (ADR 0240 §10).
+"""S89-53: the runner keeps the machine awake while it holds a run (ADR 0262 §10).
 
 `caffeinate` on macOS, `systemd-inhibit` on Linux when it is there, none recorded otherwise; one inhibitor
 for every run held, released when the last run ends. A machine that offers none never costs a run.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`up` never hands compose a model subscription credential (ADR 0241,
+"""`up` never hands compose a model subscription credential (ADR 0264,
 `tranibor_core.subscription_credentials`).
 
 A person's Claude or Gemini subscription stays on their own machine, in their runner. A platform service of

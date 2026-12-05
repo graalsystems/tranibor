@@ -384,7 +384,7 @@ global:
     callsInFlight:
       perOutpost: 128
       perOrganisation: 512
-    # A person's own runner on this hosted deployment (ADR 0240, ADR 0248 §10; S89-86). Off by default,
+    # A person's own runner on this hosted deployment (ADR 0262, ADR 0248 §10; S89-86). Off by default,
     # and left off by the staging and prod presets: a person may enrol a machine and receive runs only
     # where an operator turns it on, with a run door.
     #   enabled: true

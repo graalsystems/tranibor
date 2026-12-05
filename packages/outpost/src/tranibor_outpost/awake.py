@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Keeps a person's machine awake while its runner holds a run (ADR 0240 §10, S89-53).
+"""Keeps a person's machine awake while its runner holds a run (ADR 0262 §10, S89-53).
 
 A laptop that sleeps in the middle of a run stops the run's agent and its lease lapses. While the daemon
 holds at least one run it holds one *inhibitor*, shared by every run it holds and released when the last

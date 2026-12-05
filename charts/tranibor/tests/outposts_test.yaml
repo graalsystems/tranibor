@@ -134,7 +134,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content: { name: TRANIBOR_DB_POOL_SIZE, value: "5" }
 
-  # ───── personal runners on a hosted deployment (S89-86, ADR 0240 §2 and §12, ADR 0248 §10) ─────
+  # ───── personal runners on a hosted deployment (S89-86, ADR 0262 §2 and §12, ADR 0248 §10) ─────
   # The full guard, with the API's own settings reading the render back, is
   # `tests/charts/test_personal_runners_chart.py`.
 
