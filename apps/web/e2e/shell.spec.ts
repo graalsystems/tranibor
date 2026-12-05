@@ -32,7 +32,7 @@ test("the bar folds into a rail, the fold is kept, and applies without the appli
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
+  await page.goto("/projects");
   const barre = page.getByRole("complementary", { name: "Sidebar" });
   expect((await barre.boundingBox())?.width).toBe(240);
 
@@ -55,7 +55,7 @@ test("the bar folds into a rail, the fold is kept, and applies without the appli
 
 test("Integrations is in the Organisation group, not in the Library (S40-08)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
+  await page.goto("/projects");
   const navigation = page.getByRole("complementary", { name: "Sidebar" }).getByRole("navigation", { name: "Main navigation" });
   const lien = navigation.getByRole("list", { name: "Organisation" }).getByRole("link", { name: "Integrations" });
   await expect(lien).toHaveAttribute("href", "/integrations");
@@ -64,7 +64,7 @@ test("Integrations is in the Organisation group, not in the Library (S40-08)", a
 
 test("About opens a panel with the deployed version, from the sidebar and from the rail (S42-12)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
+  await page.goto("/projects");
   const barre = page.getByRole("complementary", { name: "Sidebar" });
   await barre.getByRole("button", { name: "About" }).click();
   const panel = page.getByRole("dialog", { name: "About" });
@@ -84,7 +84,7 @@ test("About opens a panel with the deployed version, from the sidebar and from t
 
 test("About is in the mobile menu (S42-12)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto("/");
+  await page.goto("/projects");
   await page.getByRole("button", { name: /^Menu/ }).click();
   await page.getByRole("button", { name: "About" }).click();
   await expect(page.getByRole("dialog", { name: "About" }).getByText("Community edition")).toBeVisible();

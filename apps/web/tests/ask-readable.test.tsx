@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * S63-91: a readable discussion. Messages without boxes or labels, one row of small actions, the waiting
- * requests in one folded bar in plain words, one composer with a paperclip, the effort chip and a round Send,
+ * requests in one folded bar in plain words, one composer with a paperclip, the effort chip and a Send that follows the theme,
  * files dropped or pasted anywhere on the thread, a typing indicator and a way back to the end.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

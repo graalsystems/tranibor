@@ -8086,6 +8086,157 @@
    ]
   ]
  },
+ "mcp_server_requests": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "target",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=600)"
+   },
+   {
+    "default": null,
+    "name": "entry_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=63)"
+   },
+   {
+    "default": null,
+    "name": "url",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=500)"
+   },
+   {
+    "default": null,
+    "name": "title",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=200)"
+   },
+   {
+    "default": "'requested'",
+    "name": "status",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": "''",
+    "name": "reason",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=500)"
+   },
+   {
+    "default": null,
+    "name": "requested_by",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=320)"
+   },
+   {
+    "default": null,
+    "name": "requested_at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "decided_by",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=320)"
+   },
+   {
+    "default": null,
+    "name": "decided_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "decision_note",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=500)"
+   },
+   {
+    "default": null,
+    "name": "connector",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=63)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_mcp_server_requests_org_id_organizations"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_mcp_server_requests_org_id",
+    [
+     "mcp_server_requests.org_id"
+    ],
+    false
+   ],
+   [
+    "uq_mcp_server_requests_open_target",
+    [
+     "mcp_server_requests.org_id",
+     "mcp_server_requests.target"
+    ],
+    true
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": []
+ },
  "memberships": {
   "checks": [],
   "columns": [

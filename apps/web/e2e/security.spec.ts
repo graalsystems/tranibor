@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 /** The CSP is the one we believe: a nonce per request, no `unsafe-inline` for scripts. */
 test("every page ships with a nonce CSP, without unsafe-inline for scripts", async ({ page }) => {
-  const response = await page.goto("/");
+  const response = await page.goto("/projects");
   expect(response).not.toBeNull();
   const csp = response!.headers()["content-security-policy"] ?? "";
   const scriptSrc = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("script-src")) ?? "";

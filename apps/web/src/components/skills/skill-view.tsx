@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useRecordVisit } from "@/lib/use-recents";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -34,6 +35,7 @@ export function SkillView({ slug }: { slug: string }) {
     queryKey: ["skill", org, slug],
     queryFn: () => api.skill(org, slug),
   });
+  useRecordVisit("skill", `/skills/${slug}`, skill.data?.slug);
   const [chosen, setChosen] = useState<number | null>(null);
   const versionNumber = chosen ?? skill.data?.latest_version ?? null;
   const version = useQuery({

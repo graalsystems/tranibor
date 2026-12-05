@@ -2980,6 +2980,72 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/mcp-requests:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [connectors]
+      operationId: requestMcpServer
+      description: >-
+        A member asks an administrator to install an MCP server: an entry of the library (`entry_id`) or an https
+        address the library does not list (`url`), never both. It waits in the inbox of those who can install; asking
+        again for the same server answers with the request already waiting. 409 when the server is already installed,
+        or when the caller installs servers themselves. At most 20 open requests per person. Audited (`mcp.request.create`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestCreate" } } }
+      responses:
+        "201": { description: Requested, content: { application/json: { schema: { $ref: "#/components/schemas/McpRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: Too many requests waiting }
+    get:
+      tags: [connectors]
+      operationId: listMcpRequests
+      description: >-
+        The requests for an MCP server, newest first, one page at a time (ADR 0206). An administrator reads every
+        request of the organisation, a member their own; `can_decide` says whether the caller may approve and refuse.
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [requested, approved, refused, all], default: requested } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestPage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/mcp-requests/{request_id}/approve:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: request_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [connectors]
+      operationId: approveMcpRequest
+      description: >-
+        Mark a request approved, once the administrator installed the server (`connector` names the connector they made
+        of it). It installs nothing itself. `tools:grant`, from the person's own session. Audited (`mcp.request.approve`).
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestDecision" } } }
+      responses:
+        "200": { description: Approved, content: { application/json: { schema: { $ref: "#/components/schemas/McpRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/mcp-requests/{request_id}/refuse:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: request_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [connectors]
+      operationId: refuseMcpRequest
+      description: Refuse a request, with a note the requester reads. `tools:grant`, from the person's own session. Audited (`mcp.request.refuse`).
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestDecision" } } }
+      responses:
+        "200": { description: Refused, content: { application/json: { schema: { $ref: "#/components/schemas/McpRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /orgs/{org}/budget-alerts:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -15093,6 +15159,43 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/KnowledgeDocument" } }
         meta: { $ref: "#/components/schemas/PageMeta" }
+    McpRequestCreate:
+      type: object
+      additionalProperties: false
+      description: One server, named by exactly one of `entry_id` and `url`.
+      properties:
+        entry_id: { type: [string, "null"], pattern: "^[a-z][a-z0-9-]{1,62}$", description: "an entry of the MCP library" }
+        url: { type: [string, "null"], maxLength: 500, description: "an https address the library does not list; kept without credentials, query or fragment" }
+        reason: { type: string, maxLength: 500, default: "" }
+    McpRequestDecision:
+      type: object
+      additionalProperties: false
+      properties:
+        note: { type: [string, "null"], maxLength: 500 }
+        connector: { type: [string, "null"], pattern: "^[a-z][a-z0-9-]{1,62}$", description: "the connector the administrator made of the server, when approving after the install" }
+    McpRequest:
+      type: object
+      required: [id, title, status, requested_by, requested_at]
+      properties:
+        id: { type: string }
+        entry_id: { type: [string, "null"] }
+        url: { type: [string, "null"] }
+        title: { type: string, description: "the entry's title, or the address's host" }
+        status: { type: string, enum: [requested, approved, refused] }
+        reason: { type: string, default: "" }
+        requested_by: { type: string }
+        requested_at: { type: string, format: date-time }
+        decided_by: { type: [string, "null"] }
+        decided_at: { type: [string, "null"], format: date-time }
+        decision_note: { type: [string, "null"] }
+        connector: { type: [string, "null"] }
+    McpRequestPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/McpRequest" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+        can_decide: { type: boolean, default: false, description: "whether the caller may approve and refuse" }
     BudgetAlertPage:
       type: object
       required: [items, meta]

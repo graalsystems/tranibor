@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 test("browse, filter, install and land on the connector", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
+  await page.goto("/projects");
   await page.getByRole("navigation").getByRole("link", { name: "Connectors" }).first().click();
   await page.getByRole("navigation", { name: "Connectors" }).getByRole("link", { name: "MCP servers" }).click();
   await expect(page).toHaveURL(/\/connectors\/mcp-servers$/);
@@ -109,4 +109,34 @@ test("a custom MCP server is probed, then shown before it is installed", async (
   await drawer.getByRole("button", { name: "Check" }).click();
   await expect(drawer.getByTestId("custom-server-preview")).toBeVisible();
   await expect(drawer.getByRole("textbox", { name: "Connector name" })).not.toHaveValue("");
+});
+
+test("a member requests a server, an administrator answers it from the Requests tab (ADR 0267)", async ({ page }) => {
+  await page.addInitScript(() => window.sessionStorage.setItem("tranibor.mock.role", "contributor"));
+  await page.goto("/connectors/mcp-servers");
+  await page.getByTestId("open-notion").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Request" }).click();
+  await page.getByLabel("Why you need it (optional)").fill("for the wiki");
+  await page.getByRole("button", { name: "Send the request" }).click();
+  await expect(page.getByTestId("request-sent")).toBeVisible();
+  await page.getByTestId("request-sent").getByRole("button", { name: "Close" }).click();
+  await page.getByRole("tab", { name: /Requests \(\d+\)/ }).click();
+  await expect(page.getByTestId("mcp-requests")).toContainText("Notion");
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+
+  // An unlisted address.
+  await page.getByRole("tab", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Request a server" }).click();
+  await page.getByPlaceholder("https://mcp.example.com/mcp").fill("https://mcp.other.test/mcp");
+  await page.getByRole("button", { name: "Send the request" }).click();
+  await expect(page.getByTestId("request-sent")).toBeVisible();
+});
+
+test("an administrator refuses a request from the Requests tab", async ({ page }) => {
+  await page.goto("/connectors/mcp-servers");
+  await page.getByRole("tab", { name: /Requests \(\d+\)/ }).click();
+  const row = page.getByTestId("mcp-request-mr-1");
+  await expect(row).toContainText("mcp.pending.test");
+  await row.getByRole("button", { name: "Refuse" }).click();
+  await expect(row).toContainText("Refused");
 });
