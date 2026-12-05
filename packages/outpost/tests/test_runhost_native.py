@@ -15,9 +15,11 @@ import json
 import os
 import stat
 import sys
+import time
 from pathlib import Path
 
 import pytest
+import structlog.testing
 from tranibor_contracts.enums import SubscriptionProvider
 from tranibor_contracts.outpost import OutpostRun
 from tranibor_outpost import runhost_native
@@ -37,6 +39,7 @@ printf '{"argv": "%s", "isolation": "%s", "accept": "%s", "confinement": "%s",' 
 printf '"tmpdir": "%s", "cwd": "%s", "token": "%s"}' "$TMPDIR" "$(pwd)" "$CLAUDE_CODE_OAUTH_TOKEN" >> "$out"
 if [ -n "$FAKE_RUNNER_SLEEP" ] || [ -e "$(dirname "$0")/sleep-$TRANIBOR_RUN_ID" ]; then
   sleep 60 &
+  echo $! > "$(dirname "$0")/child-$TRANIBOR_RUN_ID"
   wait
 fi
 exit "$(cat "$(dirname "$0")/code-$TRANIBOR_RUN_ID" 2>/dev/null || echo 0)"
@@ -139,21 +142,63 @@ async def test_a_run_is_started_once(tmp_path: Path) -> None:
     assert await host.stop(run.id) == 137
 
 
+def _dead(pid: int) -> bool:
+    """Gone, or a zombie nobody reaped yet (a killed orphan waits for init)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z"
+    except OSError:
+        return True
+
+
 async def test_a_stop_kills_the_runner_and_its_agent_and_reports_137(tmp_path: Path) -> None:
     host, bin_dir = _host(tmp_path)
     run = _offer()
     (bin_dir / f"sleep-{run.id}").write_text("")
     await host.start(run, _environment(tmp_path, run))
-    for _ in range(100):  # the runner has started its child
-        if (bin_dir / f"seen-{run.id}.json").exists():
+    child_file = bin_dir / f"child-{run.id}"
+    for _ in range(100):  # the runner has started its child, the agent's stand-in
+        if child_file.exists() and child_file.read_text().strip():
             break
         await asyncio.sleep(0.05)
+    child = int(child_file.read_text())
     pid = int((tmp_path / "native" / run.id / "pid").read_text().split()[0])
+    # A session of its own: the supervisor leads it, and the child is in it, not in the daemon's.
+    assert os.getsid(pid) == pid
+    assert os.getsid(child) == pid != os.getsid(0)
+    assert not _dead(child)
     assert await host.stop(run.id) == 137
-    await asyncio.sleep(0.2)
-    with pytest.raises(ProcessLookupError):
-        os.killpg(pid, 0)  # the whole session is gone, the agent with the runner
+    deadline = time.monotonic() + 5
+    while not _dead(child) and time.monotonic() < deadline:
+        await asyncio.sleep(0.05)
+    assert _dead(child), "the agent's stand-in survived the stop"
+    assert _dead(pid)
     assert not (tmp_path / "native" / run.id).exists()
+
+
+async def test_a_run_s_directories_are_private_to_the_user(tmp_path: Path) -> None:
+    host, bin_dir = _host(tmp_path)
+    run = _offer()
+    (bin_dir / f"sleep-{run.id}").write_text("")
+    await host.start(run, _environment(tmp_path, run))
+    home = tmp_path / "native" / run.id
+    for path in (tmp_path / "native", home, home / "tmp", home / "workspace"):
+        assert stat.S_IMODE(path.stat().st_mode) == 0o700, path
+    await host.stop(run.id)
+
+
+async def test_a_native_start_logs_that_the_agent_is_not_isolated(tmp_path: Path) -> None:
+    host, _ = _host(tmp_path)
+    run = _offer()
+    with structlog.testing.capture_logs() as logs:
+        await host.start(run, _environment(tmp_path, run))
+    accepted = [entry for entry in logs if entry["event"] == "agent_isolation.none_accepted"]
+    assert len(accepted) == 1
+    assert accepted[0]["run_id"] == run.id and accepted[0]["egress"] == "not observed"
+    await _until(host, run.id)
 
 
 async def test_a_run_that_ended_is_read_by_a_host_that_never_saw_it_start(tmp_path: Path) -> None:

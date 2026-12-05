@@ -20,6 +20,7 @@ name (`in_outpost_scope`), as every reader of them does.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -32,7 +33,7 @@ from tranibor_core.run_journal import RUN_PLACEMENT
 from ..db.models import Outpost, OutpostInstance, Run, RunEvent, User
 from ..db.session import in_outpost_scope
 from ..knowledge.on_behalf import person_of
-from .outposts import presence
+from .outposts import POLL_WINDOW_S, _aware, presence
 
 
 async def runner_of(session: AsyncSession, org_id: str, user_id: str) -> RunnerSeen | None:
@@ -46,15 +47,22 @@ async def runner_of(session: AsyncSession, org_id: str, user_id: str) -> RunnerS
         return None
     seen = await presence(session, runner)
     # What its machines announced at their last poll, those still approved: placement follows the modes a
-    # machine runs (S89-51), and an offline runner is placed on what it last said.
+    # machine runs (S89-51). Machines seen within the poll window say what is offered now; when none was, the
+    # runner is offline and is placed on what its approved machines last said.
+    floor = utcnow() - timedelta(seconds=POLL_WINDOW_S)
     async with in_outpost_scope(session, runner.id):
-        announced = await session.execute(
-            select(OutpostInstance.run_modes).where(
-                OutpostInstance.outpost_id == runner.id,
-                OutpostInstance.status == OutpostInstanceStatus.ACTIVE.value,
+        announced = (
+            await session.execute(
+                select(OutpostInstance.run_modes, OutpostInstance.last_seen_at).where(
+                    OutpostInstance.outpost_id == runner.id,
+                    OutpostInstance.status == OutpostInstanceStatus.ACTIVE.value,
+                )
             )
-        )
-        modes = sorted({str(mode) for each in announced.scalars() for mode in each or []})
+        ).all()
+    live = [
+        each for each in announced if each.last_seen_at is not None and _aware(each.last_seen_at) >= floor
+    ]
+    modes = sorted({str(mode) for each in live or announced for mode in each.run_modes or []})
     return RunnerSeen(
         outpost_id=str(runner.id), status=str(runner.status), online=seen.online, modes=tuple(modes)
     )

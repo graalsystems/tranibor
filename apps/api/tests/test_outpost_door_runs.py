@@ -327,7 +327,8 @@ async def test_a_poll_records_the_modes_the_runner_announces_and_placement_follo
     client: AsyncClient, ada: str
 ) -> None:
     """S89-51: placement reads `outpost_instances.run_modes`, written by the poll from the runner block: the
-    last poll's modes, whatever they were before; a poll with no runner block leaves them."""
+    last poll's modes, whatever they were before; a poll with no runner block clears them, so that a machine
+    that stopped serving runs is not offered one."""
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.run_placement import runner_of as seen_runner
 
@@ -348,6 +349,12 @@ async def test_a_poll_records_the_modes_the_runner_announces_and_placement_follo
     assert await modes() == ("docker", "native")
     await runs_kit.handed(daemon, client, runner={"modes": ["docker"]})
     assert await modes() == ("docker",)
+    await runs_kit.handed(daemon, client, runner={"modes": ["native"]})
+    no_runner = await daemon.send(
+        client, runs_kit.POLL, daemon.poll_body(protocol=1, capabilities=["tools"], endpoints=[], capacity=0)
+    )
+    assert no_runner.status_code == 200, no_runner.text
+    assert await modes() == ()
 
 
 async def test_an_instance_without_the_provider_never_claims_a_subscription_offer(

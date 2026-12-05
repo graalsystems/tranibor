@@ -235,9 +235,9 @@ async def _take_the_slot(
             capabilities=list(body.capabilities),
             daemon_version=body.daemon_version,
             protocol=body.protocol,
-            # A runner's modes, as it says them now: placement follows them (S89-51). A poll that says none
-            # (an outpost of tools) leaves what was there.
-            **({"run_modes": [str(mode) for mode in body.runner.modes]} if body.runner is not None else {}),
+            # A runner's modes, as it says them now: placement follows them (S89-51). A poll that announces no
+            # runner (a daemon that stopped serving runs, an outpost of tools) leaves none behind.
+            run_modes=[str(mode) for mode in body.runner.modes] if body.runner is not None else [],
         )
         .execution_options(synchronize_session=False)
     )

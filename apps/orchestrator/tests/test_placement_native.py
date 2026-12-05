@@ -123,3 +123,75 @@ async def test_a_policy_withdrawn_between_placement_and_start_refuses_the_native
     setup.adapters.executor = OutpostRunExecutor(offers)
     await _start(setup, run)
     assert [offer.isolation for offer in offers.asked] == ["container"]
+
+
+async def test_a_revoked_machine_s_announcement_no_longer_steers_placement(setup: Fixture) -> None:
+    """Only a machine still approved counts: the one that announced `native` is revoked, so the runner is
+    the default, docker, and a native-only acceptance is not needed."""
+    from tranibor_api.db.models import OutpostInstance
+    from tranibor_api.db.session import session_scope
+
+    await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
+    await _announce(["native"])
+    async with session_scope(orgs="*") as session:
+        await session.execute(update(OutpostInstance).values(status="revoked"))
+    # No approved machine is left to run it, but what was announced is not read: not a `native_not_accepted`.
+    try:
+        run = await _prepared(setup)
+    except Exception as error:  # the runner has no approved machine: any refusal but the native one
+        assert "native_not_accepted" not in str(error)
+    else:
+        assert (await _placement_line(run.id))["mode"] == "docker"
+
+
+async def test_the_machines_seen_now_say_what_is_offered_not_one_that_went_quiet(setup: Fixture) -> None:
+    """A native machine that last polled an hour ago and a docker one that polled just now: the runner is a
+    docker runner. When no machine is recent, the last announcement stands (offline runner)."""
+    from datetime import timedelta
+
+    from tranibor_api.db.models import OutpostInstance
+    from tranibor_api.db.session import in_outpost_scope, session_scope
+    from tranibor_api.services.run_placement import runner_of
+    from tranibor_core import utcnow
+
+    ids = await _scene(setup, ada_runner="online", personal_runner=ACCEPTED)
+    await _announce(["native"])
+    async with session_scope(orgs="*") as session, in_outpost_scope(session, ids["ada_runner"]):
+        first = (
+            await session.execute(
+                select(OutpostInstance).where(OutpostInstance.outpost_id == ids["ada_runner"])
+            )
+        ).scalar_one()
+        session.add(
+            OutpostInstance(
+                id=f"{first.id}-second",
+                org_id=first.org_id,
+                outpost_id=first.outpost_id,
+                status="active",
+                signing_key=first.signing_key[::-1],
+                sealing_key=first.sealing_key[::-1],
+                fingerprint="SHA256:second",
+                daemon_version="0.30.0",
+                protocol=2,
+                capabilities=["runs"],
+                run_modes=["docker"],
+                last_seen_at=utcnow(),
+            )
+        )
+        first.last_seen_at = utcnow() - timedelta(hours=1)
+
+    async def modes() -> tuple[str, ...]:
+        async with session_scope(orgs="*") as session:
+            org = (await session.execute(select(OutpostInstance.org_id).limit(1))).scalar_one()
+            seen = await runner_of(session, str(org), ids["ada"])
+        assert seen is not None
+        return seen.modes
+
+    assert await modes() == ("docker",)
+    async with session_scope(orgs="*") as session:
+        await session.execute(
+            update(OutpostInstance)
+            .where(OutpostInstance.id.like("%-second"))
+            .values(last_seen_at=utcnow() - timedelta(hours=2))
+        )
+    assert await modes() == ("docker", "native")  # nobody recent: what they last said

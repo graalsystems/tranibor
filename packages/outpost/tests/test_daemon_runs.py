@@ -758,3 +758,19 @@ def test_runs_switched_off_is_an_outpost_of_tools(tmp_path: Path) -> None:
     document = runs_policy(door, tmp_path, enabled=False)
     policy = policies.parse(yaml.safe_dump(document), tmp_path / "policy.yaml")
     assert (protocol_of(policy), capabilities_of(policy)) == (1, ["tools"])
+
+
+def test_a_native_runner_has_no_docker_network_to_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The network is Docker's: a native policy that names one of its own networks, or keeps the default,
+    parses; the same name under `docker` is a fault."""
+    monkeypatch.setattr(policies.sys, "platform", "linux")
+    door = FakeDoor(personal=True)
+    for network in ("bridge", "host"):
+        document = runs_policy(door, tmp_path, mode="native", network=network)
+        assert policies.parse(yaml.safe_dump(document), tmp_path / "policy.yaml").runs.mode == "native"  # type: ignore[union-attr]
+        faults = _faults(tmp_path, runs_policy(door, tmp_path, mode="docker", network=network))
+        assert [fault for fault in faults if fault.startswith("runs.network:")], network
+    default = runs_policy(door, tmp_path, mode="native")
+    assert policies.parse(yaml.safe_dump(default), tmp_path / "policy.yaml").runs.mode == "native"  # type: ignore[union-attr]
