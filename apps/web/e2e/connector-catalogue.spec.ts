@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 test("sidebar to Connector types, a family with its icon, and Declare lands on the form with the type chosen", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
+  await page.goto("/projects");
   await page.getByRole("navigation").getByRole("link", { name: "Connectors" }).first().click();
   await page.getByRole("navigation", { name: "Connectors" }).getByRole("link", { name: "Connector types" }).click();
   await expect(page).toHaveURL(/\/connectors\/types$/);

@@ -17,7 +17,6 @@ const SCREEN_FILES = [
   "app/top-nav.tsx",
   "components/effort-select.tsx",
   "components/assistants/action-diff.tsx",
-  "app/page.tsx",
 ];
 const files = [
   ...SCREEN_DIRS.flatMap((dir) =>

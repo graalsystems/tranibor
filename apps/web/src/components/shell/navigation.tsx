@@ -59,6 +59,7 @@ import type { BreadcrumbStep } from "@/components/ui";
 import { useSession } from "@/lib/session";
 import type { AdminSection } from "@/lib/types";
 import { translate, useMessages, type MessageKey } from "@/lib/i18n";
+import { RecentResources } from "./recent-resources";
 
 /** A translator, `useMessages().t` in a component (ADR 0241); English when none is given. */
 export type Translate = (
@@ -87,7 +88,7 @@ export const NAV: {
     icone: MessageSquareText,
   },
   {
-    href: "/",
+    href: "/projects",
     label: "Projects",
     key: "shell.nav.projects",
     icone: FolderKanban,
@@ -149,9 +150,10 @@ export const NAV: {
 ];
 
 export function isActiveEntry(href: string, pathname: string): boolean {
-  return href === "/"
-    ? pathname === "/" || pathname.startsWith("/p/")
-    : pathname.startsWith(href);
+  // Projects own the list (`/projects`; `/projects/new` has its own header) and everything inside a project (`/p/*`).
+  if (href === "/projects")
+    return pathname === href || pathname.startsWith("/p/");
+  return pathname.startsWith(href);
 }
 
 /**
@@ -176,7 +178,7 @@ export const GROUPS: {
     titre: "Work",
     key: "shell.nav.groupWork",
     hue: GROUP_HUES.work,
-    entrees: ["/ask", "/", "/assistants", "/inbox", "/activity"],
+    entrees: ["/ask", "/projects", "/assistants", "/inbox", "/activity"],
   },
   {
     titre: "Library",
@@ -672,7 +674,7 @@ function ScopeHeader({
   if (scope.kind === "org") return null;
   const back = (
     <Link
-      href="/"
+      href="/projects"
       title={rail ? t("shell.nav.allOfTitle", { org }) : undefined}
       className={cn(
         "flex items-center gap-2 rounded px-2 text-xs text-ink-muted no-underline hover:bg-surface-muted hover:text-ink",
@@ -836,6 +838,10 @@ export function NavigationList({
                         />
                       )}
                     </Link>
+                    {/* What the person opened lately, under Ask (organisation level only). */}
+                    {entry.href === "/ask" && scope.kind === "org" && (
+                      <RecentResources pathname={pathname} compact={barre} />
+                    )}
                   </li>
                 );
               })}

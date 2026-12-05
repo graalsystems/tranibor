@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 test("install waits for a second administrator, who approves; a server links to its configuration", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
+  await page.goto("/projects");
   await page.getByRole("navigation").getByRole("link", { name: "Plugins" }).click();
   await expect(page).toHaveURL(/\/library\/plugins$/);
   await expect(page.getByTestId("trust-northwind")).toContainText("keyless");

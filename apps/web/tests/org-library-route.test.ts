@@ -55,7 +55,7 @@ describe("the organisation's library routes", () => {
   it("links nowhere through an old path: the sidebar, the pages and the components", () => {
     for (const href of GROUPS.flatMap((group) => group.entrees)) {
       expect(NAV.some((entry) => entry.href === href)).toBe(true);
-      const page = href === "/" ? "page.tsx" : join(href.slice(1), "page.tsx");
+      const page = join(href.slice(1), "page.tsx");
       expect(existsSync(join(APP, page)), href).toBe(true);
     }
     const old =

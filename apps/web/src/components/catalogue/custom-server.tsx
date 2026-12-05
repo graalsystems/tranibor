@@ -47,12 +47,24 @@ export function consentConfig(url: string, consent: McpCatalogueUserConsent): Re
  * what the server says it is, how it signs in, its tools when it lists them openly), then it is declared
  * through the same door as a catalogue entry: an organisation `mcp` connector, its tools born closed.
  */
-export function CustomServerForm({ org, onDone }: { org: string; onDone: () => void }) {
+export function CustomServerForm({
+  org,
+  onDone,
+  initialUrl = "",
+  onInstalled,
+}: {
+  org: string;
+  onDone: () => void;
+  /** An address asked for by a member (ADR 0267): the form opens on it, to be checked. */
+  initialUrl?: string;
+  /** Told the connector's name once it is declared, before the console moves on (it closes the request). */
+  onInstalled?: (connector: string) => Promise<void>;
+}) {
   const { t } = useMessages();
   const router = useRouter();
   const client = useQueryClient();
   const guard = useEgressGuard();
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initialUrl);
   const [probe, setProbe] = useState<McpServerProbe | null>(null);
   const [name, setName] = useState("");
   const [secret, setSecret] = useState<SecretDraft>(EMPTY_DRAFT);
@@ -119,6 +131,8 @@ export function CustomServerForm({ org, onDone }: { org: string; onDone: () => v
       return;
     }
     await client.invalidateQueries({ queryKey: ["org-connectors", org] });
+    // The connector stands whatever happens to the request: a refused close is the request's to show.
+    await onInstalled?.(created).catch(() => undefined);
     let summary = "";
     try {
       summary = discoverySummary(await api.discoverConnectorOperations(org, created));
