@@ -1,5 +1,7 @@
 # 0107 — An agent acts under an identity: assigned, its own, or on behalf of a person
 
+> **Extended by [ADR 0270](0270-a-person-acts-for-another-under-a-recorded-delegation.md)** (2026-12-05, proposed): point 3 gains one case, a delegate acting for a delegator under a recorded delegation; the other points hold.
+
 - **Status**: accepted, 2026-10-28 (product owner's review of the same day: "an agent should be able
   to act with a service account, with a person's identity, or with an account acting on a person's
   behalf"; the decisions below were taken with him and the record accepted the same evening)
