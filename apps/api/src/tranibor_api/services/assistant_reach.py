@@ -2,21 +2,24 @@
 """Whether an installed assistant's bound needs can actually offer their tools (S63-89, ADR 0133 amendment).
 
 A binding the connector fits (`assistants.binding_problems`) can still offer no tool in a conversation:
+the organisation keeps a `required` operation of the need `forbidden`, `approval` for a `read` need (the
+connector type's own floor counts, `connectors.human_floor`), or restricts it to `groups`, which a
+discussion's personal space never carries. The broker drops all three from a conversation's read tools
+(`conversation_needs.need_tools`, `broker._tools_of_connectors`), so the need offers nothing for them. This is
+the same for every person, so it is a readiness item and the installation is not `ready`. For an optional
+need, it is a warning.
 
-- **Closed operations** (blocking). The organisation keeps a `required` operation of the need `forbidden`,
-  or `approval` for a `read` need. The broker drops both from a conversation's read tools
-  (`conversation_needs.need_tools`), so the need offers nothing. This is the same for every person, so it is a
-  readiness item and the installation is not `ready`. For an optional need, it is a warning.
-- **Reach** (a warning, never blocking). A conversation runs in the person's personal space (ADR 0134), and a
-  `selected_projects` connector reaches only the projects it is turned on for (ADR 0074). Readiness belongs to
-  the organisation, not to a person. Holding the whole audience back because one person's space lacks the
-  connector would lock everyone out: `incomplete` refuses every new conversation, and a person who never
-  conversed has no space to turn it on for yet. So the audience members whose space lacks the connector, and
-  the number who have no space yet, are reported as warnings beside the status.
+Reach is not a reason for a need's reads and inline writes: a bound need reaches its connector whatever the
+connector's availability (`conversation_needs`), so a `selected_projects` connector the person's personal
+space was never turned on for still serves the installation's discussions. It stays one for a write governed
+in the console under the connector's own identity: that write becomes an action of the person's space,
+judged against that space when proposed and when run, so a discussion proposes it only where the connector
+is turned on for the person's space (`conversation_actions.governed_proposable`). `unproposable_item` is the
+warning (`need_unreachable`) that names the audience members it leaves out.
 
-  The spaces, and the connectors turned on for them, are read in the platform scope (`in_platform_scope`):
-  RLS shows a personal space to its owner alone (ADR 0134), so an administrator's request saw only their own
-  and counted everyone else as having none. Only the ids are read there, and only for this organisation.
+The spaces, and the connectors turned on for them, are read in the platform scope (`in_platform_scope`): RLS
+shows a personal space to its owner alone (ADR 0134), so an administrator's request would see only their own
+and count everyone else as having none. Only the ids are read there, and only for this organisation.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from tranibor_contracts import wire
 
 from ..db.models import (
     AssistantInstallation,
+    AssistantToolBinding,
     ConnectorOperation,
     Membership,
     Organization,
@@ -41,6 +45,7 @@ from ..db.session import in_platform_scope
 from ..schemas.assistants import AssistantReadinessItem
 from .assistant_access import MEMBERS
 from .catalogue_rights import SELECTED_PROJECTS
+from .connectors import human_floor
 from .human_groups import groups_for_org
 from .org_groups import table_groups_by_user
 
@@ -51,29 +56,41 @@ NAMED = 5
 
 async def closed_operations(
     session: AsyncSession, connector: OrgConnector, tool: dict[str, Any]
-) -> list[str]:
-    """The operations of the need that the organisation keeps closed to a conversation: `forbidden`, or
-    `approval` for a `read` need. An operation the connector does not serve is `binding_problems`' to say."""
+) -> dict[str, str]:
+    """operation -> why the organisation keeps it closed to a conversation: `forbidden`, `approval` for a
+    `read` need, or restricted to groups. An operation the connector does not serve is `binding_problems'`
+    to say."""
     rows = (
         await session.execute(
-            select(ConnectorOperation.name, ConnectorOperation.policy).where(
+            select(ConnectorOperation.name, ConnectorOperation.policy, ConnectorOperation.groups).where(
                 ConnectorOperation.connector_id == connector.id,
                 ConnectorOperation.name.in_([str(o) for o in tool.get("operations") or []]),
             )
         )
     ).all()
     closed = {FORBIDDEN} | ({APPROVAL} if tool.get("access") == "read" else set())
-    return sorted(name for name, policy in rows if policy in closed)
+    found: dict[str, str] = {}
+    for name, policy, groups in sorted(rows, key=lambda row: str(row[0])):
+        effective = human_floor(connector, name, policy)
+        if effective in closed:
+            found[name] = "forbidden" if effective == FORBIDDEN else "under approval"
+        elif groups:
+            found[name] = (
+                "restricted to the groups "
+                + ", ".join(f"`{g}`" for g in sorted(str(g) for g in groups))
+                + ", which a discussion's personal space does not carry"
+            )
+    return found
 
 
-def closed_item(need: str, connector: OrgConnector, closed: list[str], access: str) -> AssistantReadinessItem:
-    kept = "`forbidden`" if access != "read" else "`forbidden` or under `approval`"
+def closed_item(need: str, connector: OrgConnector, closed: dict[str, str]) -> AssistantReadinessItem:
     return AssistantReadinessItem(
         kind="need_closed",
         need=need,
         message=(
-            f"`{connector.name}` keeps {', '.join(f'`{o}`' for o in closed)} {kept} (need `{need}`): "
-            "the need offers no tool for them; open them in the connector's operations"
+            f"`{connector.name}` keeps "
+            + ", ".join(f"`{op}` ({why})" for op, why in closed.items())
+            + f" (need `{need}`): the need offers no tool for them; open them in the connector's operations"
         ),
         fix_by="org_admin",
         groups=[],
@@ -92,10 +109,10 @@ def _audience(row: AssistantInstallation, org_slug: str) -> set[str]:
     return names
 
 
-async def audience_spaces(
+async def _audience_spaces(
     session: AsyncSession, row: AssistantInstallation
-) -> tuple[dict[str, tuple[User, str | None]], Organization]:
-    """user id -> (the audience member, the id of their personal space or None), and the organisation."""
+) -> dict[str, tuple[User, str | None]]:
+    """user id -> (the audience member, the id of their personal space or None)."""
     organisation = await session.get(Organization, row.org_id)
     assert organisation is not None
     audience = _audience(row, organisation.slug)
@@ -126,19 +143,24 @@ async def audience_spaces(
     for owner, space in spaces:
         if owner in found:
             found[owner] = (found[owner][0], space)
-    return found, organisation
+    return found
 
 
-async def unreachable_item(
-    session: AsyncSession,
-    need: str,
-    connector: OrgConnector,
-    people: dict[str, tuple[User, str | None]],
+def governed_by_service(binding: AssistantToolBinding, tool: dict[str, Any]) -> bool:
+    """A write need a discussion proposes as a governed action: `console` approval, the connector's identity
+    (`conversation_actions.governed_proposable`)."""
+    return tool.get("access") == "write" and binding.approval == "console" and binding.identity == "service"
+
+
+async def unproposable_item(
+    session: AsyncSession, row: AssistantInstallation, need: str, connector: OrgConnector
 ) -> AssistantReadinessItem | None:
-    """A warning when the need's `selected_projects` connector is not turned on for an audience member's
-    personal space, or when some members have no space yet. `None`: every conversation reaches it."""
+    """A warning when the `selected_projects` connector of a write need governed under the connector's own
+    identity is not turned on for an audience member's personal space, or when some members have no space
+    yet: their discussions do not propose the need's writes. `None`: every discussion proposes them."""
     if connector.availability != SELECTED_PROJECTS:
         return None
+    people = await _audience_spaces(session, row)
     async with in_platform_scope(session):  # rows of others' spaces follow their space's RLS
         on = set(
             (
@@ -167,8 +189,9 @@ async def unreachable_item(
         need=need,
         message=(
             f"`{connector.name}` is restricted to selected projects (need `{need}`): {'; '.join(parts)}. "
-            "Their conversations get no tool from it: turn it on for each person's space, or make the "
-            "connector available to all projects"
+            "The need's writes are approved in the console as actions of the person's space, so those "
+            "discussions do not propose them (its reads still serve them): turn the connector on for each "
+            "person's space, or make it available to all projects"
         ),
         fix_by="org_admin",
         groups=[],

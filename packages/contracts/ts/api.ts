@@ -3804,6 +3804,7 @@ export type AskKnowledgeBase = {
   groups: Array<string>;
   projects: Array<string>;
   grants: Array<KnowledgeGrant>;
+  /** Whether Ask searches the base for the people who may read it: false when it is hidden from Ask, or when the house assistant does not declare `knowledge: [{reach: person}]` (S63-89). */
   searched_by_ask: boolean;
 };
 
@@ -5971,7 +5972,7 @@ export type AssistantNeedConnector = {
   type: string;
   /** the binding is switched on */
   enabled: boolean;
-  /** the person's conversations can reach it: it serves every project, or it is turned on for the person's own space */
+  /** the person's conversations can reach it; since S63-89 a bound connector always is: the binding reaches it from the person's own space whatever its availability (ADR 0133 amendment) */
   reachable: boolean;
   /** the person may open the connector's page */
   link: boolean;
@@ -6170,7 +6171,7 @@ export type ConversationScope = {
 };
 
 export type AssistantReadinessItem = {
-  kind: "assistant_missing" | "config_missing" | "need_unbound" | "need_not_served" | "identity_unsupported" | "need_closed" | "need_unreachable" | "launch_unbound" | "launch_workflow_missing" | "launch_inputs_mismatch" | "knowledge_unbound";
+  kind: "assistant_missing" | "config_missing" | "need_unbound" | "need_not_served" | "identity_unsupported" | "need_closed" | "need_unreachable" | "web_not_offered" | "knowledge_not_offered" | "launch_unbound" | "launch_workflow_missing" | "launch_inputs_mismatch" | "knowledge_unbound";
   /** The tool need, or for `knowledge_unbound` the knowledge need's name. */
   need?: string | null;
   /** The launch, for the `launch_*` kinds (ADR 0158). */
@@ -6214,7 +6215,7 @@ export type KnowledgeUpdateDecision = {
 export type AssistantReadiness = {
   status: "incomplete" | "ready" | "suspended";
   items: Array<AssistantReadinessItem>;
-  /** What leaves some conversations without a need's tools but never changes `status` (S63-89): a `selected_projects` connector an audience member's personal space cannot reach (`need_unreachable`), an optional need's closed operations (`need_closed`). */
+  /** What leaves some discussions without a tool the assistant declares but never changes `status` (S63-89): an optional need's closed operations (`need_closed`: forbidden, under approval for a read need, or restricted to groups, which a discussion's personal space never carries), the web the organisation's governed search does not serve to a personal space (`web_not_offered`), the knowledge a house assistant older than `ask` 0.3.2 does not reach (`knowledge_not_offered`), and the audience members whose discussions do not propose a write approved in the console under the connector's own identity because its `selected_projects` connector is not turned on for their personal space (`need_unreachable`). A bound need's reads and inline writes reach its connector whatever the connector's availability. */
   warnings?: Array<AssistantReadinessItem>;
 };
 

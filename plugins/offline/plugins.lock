@@ -5,11 +5,11 @@
 index: ghcr.io/graalsystems/tranibor-agents/index:latest
 plugins:
   ask:
-    version: 0.3.1
-    digest: sha256:6a5c55c6d1a5b327af67aee96af7a788f888fa0e9f70a5796ad290cdb2ecb361
+    version: 0.3.2
+    digest: sha256:7f635dcf85eebe60ac9e9e2c7317d2589acfe8c38f2343873fc2303a3b08aa8e
     source: plugins/ask
     artifact: ''
-    file: ask-0.3.1.tar.gz
+    file: ask-0.3.2.tar.gz
     signature: none, packed from plugins/ask of this repository (nothing pulled, nothing
       verified)
   authoring:

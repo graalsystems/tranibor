@@ -11678,7 +11678,7 @@ components:
         groups: { type: array, items: { type: string } }
         projects: { type: array, items: { type: string } }
         grants: { type: array, items: { $ref: "#/components/schemas/KnowledgeGrant" } }
-        searched_by_ask: { type: boolean }
+        searched_by_ask: { type: boolean, description: "Whether Ask searches the base for the people who may read it: false when it is hidden from Ask, or when the house assistant does not declare `knowledge: [{reach: person}]` (S63-89)." }
     AskKnowledge:
       type: object
       required: [max_bases_per_search, bases]
@@ -13912,7 +13912,7 @@ components:
         name: { type: string }
         type: { type: string }
         enabled: { type: boolean, description: "the binding is switched on" }
-        reachable: { type: boolean, description: "the person's conversations can reach it: it serves every project, or it is turned on for the person's own space" }
+        reachable: { type: boolean, description: "the person's conversations can reach it; since S63-89 a bound connector always is: the binding reaches it from the person's own space whatever its availability (ADR 0133 amendment)" }
         link: { type: boolean, description: "the person may open the connector's page" }
     AssistantKnowledgeNeed:
       type: object
@@ -14115,7 +14115,7 @@ components:
       type: object
       required: [kind, message, fix_by, groups]
       properties:
-        kind: { type: string, enum: [assistant_missing, config_missing, need_unbound, need_not_served, identity_unsupported, need_closed, need_unreachable, launch_unbound, launch_workflow_missing, launch_inputs_mismatch, knowledge_unbound] }
+        kind: { type: string, enum: [assistant_missing, config_missing, need_unbound, need_not_served, identity_unsupported, need_closed, need_unreachable, web_not_offered, knowledge_not_offered, launch_unbound, launch_workflow_missing, launch_inputs_mismatch, knowledge_unbound] }
         need: { type: [string, "null"], description: "The tool need, or for `knowledge_unbound` the knowledge need's name." }
         launch: { type: [string, "null"], description: "The launch, for the `launch_*` kinds (ADR 0158)." }
         key: { type: [string, "null"], description: "The configuration key, for `config_missing`." }
@@ -14157,7 +14157,7 @@ components:
         warnings:
           type: array
           items: { $ref: "#/components/schemas/AssistantReadinessItem" }
-          description: "What leaves some conversations without a need's tools but never changes `status` (S63-89): a `selected_projects` connector an audience member's personal space cannot reach (`need_unreachable`), an optional need's closed operations (`need_closed`)."
+          description: "What leaves some discussions without a tool the assistant declares but never changes `status` (S63-89): an optional need's closed operations (`need_closed`: forbidden, under approval for a read need, or restricted to groups, which a discussion's personal space never carries), the web the organisation's governed search does not serve to a personal space (`web_not_offered`), the knowledge a house assistant older than `ask` 0.3.2 does not reach (`knowledge_not_offered`), and the audience members whose discussions do not propose a write approved in the console under the connector's own identity because its `selected_projects` connector is not turned on for their personal space (`need_unreachable`). A bound need's reads and inline writes reach its connector whatever the connector's availability."
     MachineAccountCreate:
       type: object
       required: [slug]
