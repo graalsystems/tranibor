@@ -9,13 +9,15 @@ import pytest
 from httpx import AsyncClient
 from tranibor_api.routers.webhooks import repository_path
 
+from .github_app_kit import add_organisation, claim_for
+
 ISSUE = {"number": 7, "title": "Fix it", "labels": [{"name": "agent-ready"}]}
 
-TRANIBOR = {
-    "repo": {"name": "tranibor", "url": "https://github.com/graalsystems/tranibor"},
+PLATFORM = {
+    "repo": {"name": "platform", "url": "https://github.com/acme/platform"},
     "repositories": [
-        {"name": "agents", "url": "git@github.com:GraalSystems/tranibor-agents.git"},
-        {"name": "ee", "url": "https://github.com/graalsystems/tranibor-ee.git"},
+        {"name": "agents", "url": "git@github.com:Acme/platform-agents.git"},
+        {"name": "ee", "url": "https://github.com/acme/platform-ee.git"},
     ],
 }
 
@@ -70,30 +72,30 @@ def test_every_way_to_write_a_repository_has_one_path(address: str) -> None:
 
 
 async def test_a_secondary_repository_event_reaches_its_project(client: AsyncClient, admin: str) -> None:
-    project = await _project(client, "tranibor", TRANIBOR)
+    project = await _project(client, "platform", PLATFORM)
     # The API accepts `delivery.repositories` at creation and keeps them.
     assert [r["name"] for r in project["config"]["delivery"]["repositories"]] == ["agents", "ee"]
 
-    await _opened(client, "graalsystems/tranibor-agents", "d-agents")
-    await _opened(client, "graalsystems/tranibor-ee", "d-ee")
-    await _opened(client, "graalsystems/tranibor", "d-primary")
+    await _opened(client, "acme/platform-agents", "d-agents")
+    await _opened(client, "acme/platform-ee", "d-ee")
+    await _opened(client, "acme/platform", "d-primary")
 
     by_key = {i["tracker_key"]: i for i in await _items(client, project)}
     assert set(by_key) == {
-        "graalsystems/tranibor-agents#7",
-        "graalsystems/tranibor-ee#7",
-        "graalsystems/tranibor#7",
+        "acme/platform-agents#7",
+        "acme/platform-ee#7",
+        "acme/platform#7",
     }
-    assert by_key["graalsystems/tranibor-agents#7"]["fields"]["repository"] == "agents"
-    assert by_key["graalsystems/tranibor-ee#7"]["fields"]["repository"] == "ee"
+    assert by_key["acme/platform-agents#7"]["fields"]["repository"] == "agents"
+    assert by_key["acme/platform-ee#7"]["fields"]["repository"] == "ee"
     # The primary is the default: nothing is written.
-    assert "repository" not in by_key["graalsystems/tranibor#7"]["fields"]
+    assert "repository" not in by_key["acme/platform#7"]["fields"]
 
 
 async def test_the_repository_is_matched_whatever_its_case_or_form(client: AsyncClient, admin: str) -> None:
-    project = await _project(client, "tranibor", TRANIBOR)
+    project = await _project(client, "platform", PLATFORM)
 
-    await _opened(client, "GraalSystems/Tranibor-Agents", "d-case")
+    await _opened(client, "Acme/Platform-Agents", "d-case")
 
     assert [i["fields"].get("repository") for i in await _items(client, project)] == ["agents"]
 
@@ -126,3 +128,42 @@ async def test_an_existing_slug_match_still_routes(client: AsyncClient, admin: s
     await _opened(client, "northwind/billing-api", "d-slug")
 
     assert [i["tracker_key"] for i in await _items(client, project)] == ["northwind/billing-api#7"]
+
+
+async def test_another_organisations_installation_keeps_the_repository_from_a_declaring_project(
+    client: AsyncClient, admin: str
+) -> None:
+    """A declared URL is the project's own claim: when another organisation claimed the GitHub App
+    installation on the owner, the repository's events do not reach this one (ADR 0073)."""
+    project = await _project(
+        client,
+        "squatter",
+        {
+            "repo": {"url": "https://github.com/northwind/squatter"},
+            "repositories": [{"name": "theirs", "url": "https://github.com/acme/theirs"}],
+        },
+    )
+    await claim_for(41, "Acme", await add_organisation("acme-org"))
+
+    await _opened(client, "acme/theirs", "d-squat")
+
+    assert await _items(client, project) == []
+
+
+async def test_its_own_organisations_installation_still_routes(client: AsyncClient, admin: str) -> None:
+    project = await _project(client, "platform", PLATFORM)
+    await claim_for(42, "Acme", await _org_id("northwind"))
+
+    await _opened(client, "acme/platform-agents", "d-own")
+
+    assert [i["tracker_key"] for i in await _items(client, project)] == ["acme/platform-agents#7"]
+
+
+async def _org_id(slug: str) -> str:
+    from sqlalchemy import select
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        found = await session.execute(select(Organization.id).where(Organization.slug == slug))
+        return str(found.scalar_one())

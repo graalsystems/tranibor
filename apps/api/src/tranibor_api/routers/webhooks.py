@@ -204,9 +204,34 @@ async def _project_holding(session: Any, full_name: str) -> Project | None:
         )
     ).scalars()
     holders = [p for p in candidates if isinstance(p, Project) and _claims(p, full_name)]
+    holders = await _of_the_claiming_organisations(session, full_name, holders)
     if len(holders) > 1:
         logger.warning("repository held by several projects, not routed", repository=full_name)
     return holders[0] if len(holders) == 1 else None
+
+
+async def _of_the_claiming_organisations(
+    session: Any, full_name: str, holders: list[Project]
+) -> list[Project]:
+    """The holders whose organisation claimed the App installation on the repository's owner (ADR 0073).
+
+    A declared URL is only a claim written by the project: when an organisation has claimed the owner's
+    installation, a project of another organisation declaring the same repository does not receive its events.
+    When no organisation claimed it (a token connector, no App), the declarations alone decide, as before."""
+    from ..db.models import GitHubInstallation
+    from ..db.session import in_platform_scope
+
+    owner = repository_path(full_name).split("/", 1)[0]
+    async with in_platform_scope(session):
+        rows = await session.execute(
+            select(GitHubInstallation.org_id).where(
+                GitHubInstallation.account_key == owner,
+                GitHubInstallation.org_id.is_not(None),
+                GitHubInstallation.suspended_at.is_(None),
+            )
+        )
+        claimed = set(rows.scalars())
+    return [p for p in holders if p.org_id in claimed] if claimed else holders
 
 
 def _host(url: Any) -> str:

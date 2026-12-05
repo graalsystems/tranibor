@@ -15,7 +15,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       templates: vi.fn().mockResolvedValue([]),
       connectorTypes: vi.fn().mockResolvedValue([]),
       workflowCatalogue: vi.fn().mockResolvedValue([]),
-      createProject: vi.fn().mockResolvedValue({ id: "p1", slug: "tranibor" }),
+      createProject: vi.fn().mockResolvedValue({ id: "p1", slug: "platform" }),
       putConnector: vi.fn().mockResolvedValue({}),
       provision: vi.fn(),
       adoptWorkflow: vi.fn(),
@@ -39,8 +39,8 @@ const next = () => fireEvent.click(screen.getByRole("button", { name: "Next" }))
 function toProjectStep() {
   fireEvent.click(screen.getByLabelText(/^Software/));
   next();
-  type("Identifier (slug)", "tranibor");
-  type("Repository", "graalsystems/tranibor");
+  type("Identifier (slug)", "platform");
+  type("Repository", "acme/platform");
 }
 
 describe("creating a project with several repositories (ADR 0124)", () => {
@@ -50,23 +50,23 @@ describe("creating a project with several repositories (ADR 0124)", () => {
     const add = screen.getByRole("button", { name: "Add a repository" });
     fireEvent.click(add);
     fireEvent.click(add);
-    type("URL of repository 2", "graalsystems/tranibor-agents");
+    type("URL of repository 2", "acme/platform-agents");
     type("Name of repository 2", "agents");
     // A name left blank is the URL's last segment.
-    type("URL of repository 3", "https://github.com/graalsystems/tranibor-ee.git");
+    type("URL of repository 3", "https://github.com/acme/platform-ee.git");
     next();
     next();
-    expect(screen.getByTestId("summary")).toHaveTextContent("agents, tranibor-ee");
+    expect(screen.getByTestId("summary")).toHaveTextContent("agents, platform-ee");
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
 
     await waitFor(() => expect(api.createProject).toHaveBeenCalled());
     const config = (vi.mocked(api.createProject).mock.calls[0]![1] as { config: unknown }).config as {
       delivery: { repo: { url: string }; repositories: unknown[] };
     };
-    expect(config.delivery.repo.url).toBe("https://github.com/graalsystems/tranibor.git");
+    expect(config.delivery.repo.url).toBe("https://github.com/acme/platform.git");
     expect(config.delivery.repositories).toEqual([
-      { name: "agents", url: "https://github.com/graalsystems/tranibor-agents.git" },
-      { name: "tranibor-ee", url: "https://github.com/graalsystems/tranibor-ee.git" },
+      { name: "agents", url: "https://github.com/acme/platform-agents.git" },
+      { name: "platform-ee", url: "https://github.com/acme/platform-ee.git" },
     ]);
   });
 
