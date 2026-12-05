@@ -13,6 +13,7 @@ import {
   personName,
 } from "@/components/account/account-menu";
 import { Count, NavigationList } from "@/components/shell/navigation";
+import { WaitingBadge } from "@/components/ask/waiting";
 import { HelpEntry } from "@/components/docs-link";
 import { AboutEntry, EditionBadge } from "@/components/edition";
 import { OrgSwitcher } from "@/components/org-switcher";
@@ -138,6 +139,7 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
           />
         )}
         {badgeDemo}
+        {me && <WaitingBadge org={org} />}
         <HelpEntry />
         {me ? (
           <AccountMenu me={me} onSignOut={() => void deconnecter()} />
@@ -191,6 +193,7 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
                   publisher={edition.data.publisher}
                 />
               )}
+              {me && <WaitingBadge org={org} />}
               {orgChoice}
               {panelSession}
               {badgeDemo}

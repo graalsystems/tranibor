@@ -11,6 +11,8 @@ import { assistantsApi, type Conversation, type ConversationMessage } from "@/li
 import { effortOf } from "@/lib/effort";
 import { useMessages } from "@/lib/i18n";
 import { Composer } from "./composer";
+import { takeFirstQuestion } from "./first-question";
+import { SuggestionChips, useDiscussionSuggestions } from "./suggestions";
 import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
@@ -143,6 +145,22 @@ export function AskThread({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lease, idle]);
 
+  // The question asked on the home is this discussion's first message: sent once, by the discussion's own page,
+  // when the discussion is known to be empty. It is handed over in this tab's storage under the id the home just
+  // created, never read from the address (`first-question.ts`): a link cannot send words in the person's name.
+  const first = useRef(false);
+  useEffect(() => {
+    if (detach || first.current || !conversation || (conversation.messages?.length ?? 0) > 0 || !idle) return;
+    first.current = true;
+    const question = takeFirstQuestion(id);
+    if (question) void turn.send(question);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversation, idle]);
+
+  // An empty discussion offers questions about what it is about (its ticket, its project, or everything).
+  const empty = !!conversation && messages.length === 0 && idle && !turn.pending;
+  const suggestions = useDiscussionSuggestions(conversation, empty);
+
   // The end of the thread stays in view while it grows, unless the person scrolled up to read.
   const end = useRef<HTMLDivElement>(null);
   const { follow: pin } = useAutoScroll(end, `${shown.length}|${turn.pending ?? ""}|${turn.text.length}|${turn.steps.map((s) => s.state).join()}|${turn.sources.length}`);
@@ -232,6 +250,15 @@ export function AskThread({
       />
       {turn.error && <ErrorNote>{turn.error}</ErrorNote>}
       <div ref={end} />
+      {empty && (
+        <SuggestionChips
+          items={suggestions.data?.items ?? []}
+          onChoose={(text) => {
+            pin();
+            void turn.send(text);
+          }}
+        />
+      )}
       {idle && <PrepareAnswer onPrepare={prepare} />}
       <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
         <span>{t("ask.effort")}</span>
