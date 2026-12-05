@@ -1011,7 +1011,7 @@ Usage: tranibor local logs [OPTIONS] [service]
   The stack's logs.
 
 Arguments:
-  service  One service (default: all).
+  service <str>  One service (default: all).
 
 Options:
   -f, --follow
