@@ -25,7 +25,7 @@ REAL_DOCKER = shutil.which("docker")
 VERSION = "1.2.3"
 SHA = "sha256:" + "ab" * 32
 TOKEN = "sk-ant-oat01-" + "Q" * 40
-COMPONENTS = ("api", "orchestrator", "web", "outpost")
+COMPONENTS = ("api", "orchestrator", "web", "outpost", "relay")
 
 
 def cli(*args: str, data: Path) -> Any:

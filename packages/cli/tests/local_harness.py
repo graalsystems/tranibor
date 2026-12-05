@@ -52,6 +52,11 @@ if verb == "ps":
         print("daemon timeout", file=sys.stderr)
         sys.exit(1)
     print(open(os.environ["FAKE_PS"]).read(), end="")
+if verb == "run" and os.environ.get("FAKE_RUN"):
+    # `compose run relay-agent agent pair|forget`: what the agent prints, from a file the test writes.
+    sys.stdout.write(open(os.environ["FAKE_RUN"]).read())
+    sys.stdout.flush()
+    sys.exit(int(os.environ.get("FAKE_RUN_CODE", "0")))
 sys.exit(int(os.environ.get("FAKE_UP_CODE", "0")) if verb == "up" else 0)
 """
 

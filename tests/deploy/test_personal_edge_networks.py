@@ -98,9 +98,16 @@ def _bundle_services() -> dict[str, Any]:
     return dict(yaml.safe_load((BUNDLE / "compose.yaml").read_text(encoding="utf-8"))["services"])
 
 
-def _caddyfile_of(service: dict[str, Any]) -> Path:
+def _caddyfile_of(service: dict[str, Any], tmp: Path) -> Path:
+    """The bundle's Caddyfile for this edge. The relay edge's certificate comes from an ACME authority this
+    test has none of (`tests/relay` proves that); here its `tls` block is Caddy's own internal one, so the
+    listener answers and the routes under test are the bundle's."""
     (source,) = [v.split(":")[0] for v in service["volumes"] if isinstance(v, str) and ":/etc/caddy/" in v]
-    return BUNDLE / source
+    text = (BUNDLE / source).read_text(encoding="utf-8")
+    text = re.sub(r"\ttls \{\n\t\tissuer acme \{.*?\n\t\t\}\n\t\}\n", "\ttls internal\n", text, flags=re.S)
+    out = tmp / f"{Path(source).name}.test"
+    out.write_text(text, encoding="utf-8")
+    return out
 
 
 def _defaults(text: str) -> str:
@@ -109,7 +116,7 @@ def _defaults(text: str) -> str:
 
 
 def _start_edge(
-    name: str, service: dict[str, Any], networks: dict[str, Any], address: str, container: str
+    name: str, service: dict[str, Any], networks: dict[str, Any], address: str, container: str, tmp: Path
 ) -> None:
     """Start one of the bundle's edges as compose places it: its networks, its names and aliases on each,
     its fixed address on `relay` (the test's own subnet instead of the bundle's), its tmpfs and its
@@ -133,7 +140,7 @@ def _start_edge(
         "create", "--name", container, *options,
         "--network", networks[first], "--network-alias", name,
         *(f"--network-alias={alias}" for alias in placed[first].get("aliases") or []),
-        "-v", f"{_caddyfile_of(service)}:/etc/caddy/Caddyfile:ro", str(service["image"]),
+        "-v", f"{_caddyfile_of(service, tmp)}:/etc/caddy/Caddyfile:ro", str(service["image"]),
     )  # fmt: skip
     for network in others:
         aliases = [name, *(placed[network].get("aliases") or [])]
@@ -197,7 +204,7 @@ def test_each_door_is_reached_from_its_own_network_only(networks: dict[str, Any]
     # `platform` and, at its fixed address and by the name `edge`, on `relay`. The fixed address first.
     for service in ("edge-relay", "edge"):
         containers.append(f"{name}-{service}")
-        _start_edge(service, services[service], networks, address, containers[-1])
+        _start_edge(service, services[service], networks, address, containers[-1], tmp_path)
 
     def probe(network: str, *cases: dict[str, Any]) -> list[dict[str, Any]]:
         filled = [{"proxy": None, "tls": False, "wait": False, "timeout": 3, **case} for case in cases]

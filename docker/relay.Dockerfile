@@ -44,12 +44,13 @@ ENV PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH" \
 # Debian's security fixes, applied at build time: the base image (a tag, rebuilt at its own pace)
 # can carry a package already fixed in `bookworm-security`.
 # The metadata lines' directory belongs to the relay's user and to nobody else; a deployment mounts
-# a volume that outlives the container over it.
+# a volume that outlives the container over it. So does the agent's (`tranibor-relay agent`, which a
+# personal installation runs: its key and whom the relay knows it as).
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends ca-certificates tini \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --create-home --shell /usr/sbin/nologin tranibor \
- && install -d -o 1000 -g 1000 -m 0700 /var/lib/tranibor-relay
+ && install -d -o 1000 -g 1000 -m 0700 /var/lib/tranibor-relay /var/lib/tranibor-relay-agent
 COPY --from=builder --chown=1000:1000 /app/.venv /app/.venv
 USER 1000
 # The relay must START in this image and find the contract it was built against: the wheel of

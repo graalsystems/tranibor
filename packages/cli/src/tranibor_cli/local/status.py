@@ -12,6 +12,7 @@ import json
 import socket
 import stat
 import sys
+from datetime import UTC, datetime
 from typing import Any
 
 from tranibor_core.owner_ticket import load_private_key, load_public_key
@@ -36,7 +37,7 @@ def compose_ps(engine: Engine, layout: Layout, settings: Settings) -> list[dict[
     if not layout.release_env.is_file():
         return []  # never started: compose cannot even read the file without the release
     done = run(
-        [*compose_args(engine, layout), "ps", "--all", "--format", "json"],
+        [*compose_args(engine, layout, settings), "ps", "--all", "--format", "json"],
         env=environment(layout, settings, engine),
     )
     if done.returncode != 0:
@@ -194,6 +195,23 @@ def port_free(port: int) -> tuple[bool, str]:
     return True, f"127.0.0.1:{port} is free"
 
 
+def relay_section(layout: Layout, settings: Settings | None) -> dict[str, Any]:
+    """The document's `relay`: off, being paired (`relay enable` is waiting for the owner's code), or on."""
+    if settings is not None and settings.relay_enabled:
+        return {"enabled": True, "hostname": settings.relay_hostname, "pairing": None}
+    pairing = None
+    try:
+        shown = json.loads(layout.relay_pairing.read_text(encoding="utf-8"))
+        pairing = {k: shown[k] for k in ("user_code", "verification_uri", "expires_at") if shown.get(k)}
+        if set(pairing) != {"user_code", "verification_uri", "expires_at"} or (
+            datetime.fromisoformat(pairing["expires_at"].replace("Z", "+00:00")) <= datetime.now(UTC)
+        ):
+            pairing = None  # a code that expired is not one the owner can still enter
+    except (OSError, ValueError, TypeError, KeyError):
+        pairing = None
+    return {"enabled": False, "hostname": None, "pairing": pairing}
+
+
 def build(layout: Layout, *, doctor: bool) -> dict[str, Any]:
     """The whole document: `status` (no checks) or `doctor` (every check)."""
     rows: list[dict[str, Any]] = []
@@ -236,7 +254,7 @@ def build(layout: Layout, *, doctor: bool) -> dict[str, Any]:
         "runner": runner.state(layout, settings)
         if settings is not None
         else {"state": "not_installed", "version": None, "providers": []},
-        "relay": {"enabled": False, "hostname": None, "pairing": None},
+        "relay": relay_section(layout, settings),
         "backups": {"last": None, "location": None},
         "checks": checks,
     }

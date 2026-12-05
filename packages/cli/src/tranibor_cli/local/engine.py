@@ -12,7 +12,8 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import Mapping, Sequence
+import threading
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -54,6 +55,42 @@ def run(
         return subprocess.CompletedProcess(list(argv), 127, "", f"{argv[0]}: not found")
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(list(argv), 124, "", f"{argv[0]}: timed out")
+
+
+def stream(
+    argv: Sequence[str],
+    *,
+    env: Mapping[str, str] | None = None,
+    timeout: float,
+    on_line: Callable[[str], None],
+) -> int:
+    """One child process whose standard output is read line by line as it arrives (a pairing code must reach
+    the owner before the command ends); its exit code. Killed after `timeout` seconds (124), and 127 when
+    the program is not there. Standard error goes to the caller's own."""
+    try:
+        child = subprocess.Popen(  # noqa: S603 - an argument list, no shell
+            list(argv),
+            stdout=subprocess.PIPE,
+            text=True,
+            env=dict(env) if env is not None else None,
+        )
+    except FileNotFoundError:
+        return 127
+    assert child.stdout is not None
+    timer = threading.Timer(timeout, child.kill)
+    timer.start()
+    try:
+        for line in child.stdout:
+            on_line(line.rstrip("\n"))
+        code = child.wait()
+    finally:
+        expired = not timer.is_alive()
+        timer.cancel()
+        child.stdout.close()
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+    return 124 if expired and code < 0 else code
 
 
 def _podman_socket() -> str | None:
@@ -114,14 +151,30 @@ def environment(layout: Layout, settings: Settings, engine: Engine | None = None
 
 def own_variables(layout: Layout, settings: Settings) -> dict[str, str]:
     """The variables `up` sets itself (the data directory, what `init` was told), checked like the files."""
-    return {
+    values = {
         "TRANIBOR_DATA_DIR": str(layout.root),
         "TRANIBOR_OWNER_EMAIL": settings.owner_email,
         "TRANIBOR_LOOPBACK_PORT": str(settings.loopback_port),
     }
+    if settings.relay_enabled:
+        # Paired with a relay: the console names itself by the relay door's hostname, whose certificate the
+        # relay edge obtains, and the agent dials the relay's own host (ADR 0244 §6).
+        assert settings.relay_url is not None and settings.relay_hostname is not None
+        values |= {
+            "TRANIBOR_PUBLIC_URL": settings.public_url,
+            "TRANIBOR_RELAY_HOST": settings.relay_hostname,
+            "TRANIBOR_RELAY_URL": settings.relay_url,
+        }
+    return values
 
 
-def compose_args(engine: Engine, layout: Layout) -> list[str]:
+def profile_args(settings: Settings) -> list[str]:
+    """`--profile relay` once the installation is paired with a relay: the agent and the relay door's edge
+    are services of that profile and run only then."""
+    return ["--profile", "relay"] if settings.relay_enabled else []
+
+
+def compose_args(engine: Engine, layout: Layout, settings: Settings | None = None) -> list[str]:
     """The arguments before the verb, for `up`, `down`, `ps` and `logs` alike: the bundle written under the
     data directory, `secrets.env` first and `release.env` second (`x-release-env`)."""
     return [
@@ -133,4 +186,5 @@ def compose_args(engine: Engine, layout: Layout) -> list[str]:
         str(layout.secrets_env),
         "--env-file",
         str(layout.release_env),
+        *(profile_args(settings) if settings is not None else []),
     ]

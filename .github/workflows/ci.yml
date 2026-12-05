@@ -36,6 +36,7 @@ jobs:
       contracts: ${{ steps.filter.outputs.contracts }}
       docker: ${{ steps.filter.outputs.docker }}
       local-install: ${{ steps.filter.outputs.local-install }}
+      relay-e2e: ${{ steps.filter.outputs.relay-e2e }}
       hosted-build: ${{ steps.filter.outputs.hosted-build }}
       hosted-cosign: ${{ steps.filter.outputs.hosted-cosign }}
       hosted-admission: ${{ steps.filter.outputs.hosted-admission }}
@@ -119,6 +120,18 @@ jobs:
               - 'apps/web/src/app/login/**'
               - 'apps/web/package.json'
               - 'apps/web/next.config.mjs'
+              - 'pyproject.toml'
+              - 'uv.lock'
+            # A phone through a relay, over a certificate its edge obtained from a test CA (S89-43).
+            relay-e2e:
+              - 'packages/sni-relay/**'
+              - 'packages/contracts/relay.yaml'
+              - 'packages/contracts/src/tranibor_contracts/relay.py'
+              - 'packages/contracts/schemas/relay-*.json'
+              - 'deploy/personal/**'
+              - 'docker/relay.Dockerfile'
+              - 'tests/relay/**'
+              - '.github/workflows/ci.yml'
               - 'pyproject.toml'
               - 'uv.lock'
             # What a hosted zip becomes an image through (S41-13): the builder, the template, the
@@ -578,8 +591,8 @@ jobs:
           # The daemon an outpost's operator runs in their own network (ADR 0147, S65-15).
           - image: outpost
             file: docker/outpost.Dockerfile
-          # The relay a personal installation dials out to (ADR 0244, S89-44): built and scanned here;
-          # no release publishes it yet.
+          # The relay a personal installation dials out to, and the agent it runs to dial it (ADR 0244,
+          # S89-44, S89-43): built and scanned here, and published by the release.
           - image: relay
             file: docker/relay.Dockerfile
     steps:
@@ -700,6 +713,37 @@ jobs:
       - name: tear down
         if: always()
         run: docker compose down -v --remove-orphans
+
+  relay-e2e:
+    # A phone reaches an installation through a relay it cannot read, over a certificate the installation's
+    # own edge obtained by ACME TLS-ALPN-01 from a test CA (ADR 0244, S89-43): the relay in the test's
+    # process, the relay's own image as the installation's agent, the bundle's own `Caddyfile.relay` in
+    # Caddy at the bundle's digest, Pebble and its test DNS. A skip is a failure: this job exists to run it.
+    needs: changes
+    if: >-
+      needs.changes.outputs.relay-e2e == 'true'
+      || github.ref == 'refs/heads/main'
+      || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TRANIBOR_RELAY_E2E: "1"
+      TRANIBOR_RELAY_E2E_IMAGE: tranibor-relay:e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with: { enable-cache: true }
+      - run: uv sync --frozen
+      - name: the relay's image, which holds the agent
+        run: docker build -f docker/relay.Dockerfile -t "$TRANIBOR_RELAY_E2E_IMAGE" .
+      - name: a phone through the relay
+        run: |
+          uv run pytest tests/relay -rs 2>&1 | tee pytest.out
+          test "${PIPESTATUS[0]}" -eq 0
+          ! grep -qi skipped pytest.out
+      - name: leftovers of the test
+        if: always()
+        run: docker ps -a --filter name=relay-e2e --format '{{.Names}} {{.Status}}'
 
   hosted-build:
     # A real rootless BuildKit builds the reference zip with the platform's template (S41-13,
@@ -1381,7 +1425,7 @@ jobs:
     # 2026-10-05, the hosted runners stopped acquiring jobs, `python` came back
     # `abandoned`, and a PR's gate was green without a single Python test having run. Whatever
     # GitHub invents tomorrow will close the gate too: we enumerate what passes, not what breaks.
-    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, charts, conformance-backends, images, local-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, cli-binary, secrets, dco, english]
+    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, charts, conformance-backends, images, local-install, relay-e2e, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, cli-binary, secrets, dco, english]
     if: always()
     runs-on: ubuntu-latest
     steps:

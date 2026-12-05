@@ -20,6 +20,10 @@
 #   carry (the development sign-in, the fakes, a superuser, clear Temporal payloads, an unisolated agent).
 # - Only the edge publishes a port, on 127.0.0.1. The API is published nowhere and is not on the `runs`
 #   network: an edge names the door of every request, and the API answers 421 without one.
+# - The relay agent (`--profile relay`, set up by `tranibor local relay enable`) is the only container that
+#   dials out for a phone: it holds its own key, listens on nothing, publishes nothing, and splices what the
+#   relay hands it to `edge:8443`, the relay edge's listener, with the phone's address in a PROXY header.
+#   The relay edge is of that profile too: without a relay there is no name to obtain a certificate for.
 # - One edge per door, each on its door's networks only, since a listener answers on every network its
 #   container joins: `edge` (`Caddyfile`, the loopback door) on `platform` and `runs`; `edge-relay`
 #   (`Caddyfile.relay`, the relay door) on `platform` and `relay`, listening on its own address on `relay`
@@ -71,6 +75,7 @@ x-release-env:
   - TRANIBOR_ORCHESTRATOR_DIGEST
   - TRANIBOR_WEB_DIGEST
   - TRANIBOR_OUTPOST_DIGEST
+  - TRANIBOR_RELAY_DIGEST
 
 # The `relay` network's addresses, fixed so that the relay edge's listener binds its own address there and
 # no other (`Caddyfile.relay`): outside Docker's and Podman's default pools; a computer whose networks
@@ -85,7 +90,7 @@ x-backups:
   # The runner's state holds the subscription token at rest and the runner's identity key; the relay edge's
   # data and configuration hold the relay certificate's key and Caddy's internal CA key, which never leave
   # the edge (ADR 0244 §5). A lost one is made again: the runner is enrolled anew, the certificate issued anew.
-  never: [runner-state, edge-data, edge-config]
+  never: [runner-state, edge-data, edge-config, relay-agent-state]
 
 # What the API and the workers share.
 x-platform-env: &platform-env
@@ -325,15 +330,21 @@ services:
       retries: 30
 
   edge-relay:
-    # The relay door (`Caddyfile.relay`): TLS ended here, a PROXY v2 header required, published nowhere.
+    # Optional (`--profile relay`). The relay door (`Caddyfile.relay`): TLS ended here, a PROXY v2 header
+    # required, published nowhere.
     # Its listener binds the address below on `relay` and nothing else, so only what joins `relay` (the
-    # relay agent, S89-43, which dials `edge:8443` there) reaches it: no run on `runs`, no platform service
+    # relay agent, which dials `edge:8443` there) reaches it: no run on `runs`, no platform service
     # on `platform`, where it only reaches the API and the console.
+    profiles: [relay]
     image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
     restart: unless-stopped
     environment:
-      # The relay door's name, `<id>.<relay-domain>`, once the relay is set up (S89-43).
+      # The relay door's name, `<id>.<relay-domain>`, which `tranibor local relay enable` sets (compose reads
+      # every service's variables, a profile's too, so it has a default that names no one): the edge
+      # obtains its certificate for it by ACME TLS-ALPN-01, through the relay's passthrough (ADR 0244 §5).
       TRANIBOR_RELAY_HOST: ${TRANIBOR_RELAY_HOST:-relay.invalid}
+      # The certificate authority; Let's Encrypt's own unless a relay's operator names another.
+      TRANIBOR_RELAY_ACME_CA: ${TRANIBOR_RELAY_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
       TRANIBOR_RELAY_EDGE_ADDRESS: *relay-edge
     volumes:
       - ./Caddyfile.relay:/etc/caddy/Caddyfile:ro
@@ -371,6 +382,38 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     networks: [platform]
+
+  relay-agent:
+    # Optional (`--profile relay`), started by `tranibor local relay enable` once the owner entered the
+    # pairing code at the relay (ADR 0244). The installation's side of the relay: it dials the relay's own
+    # host (`outside`), holds one signed control session, and for each phone connection the relay announces
+    # it dials back and splices to `edge:8443` (`relay`), the relay edge's listener, behind a PROXY v2
+    # header. It listens on nothing, publishes nothing and mounts nothing but its own state: its key, which
+    # never leaves it and is never backed up. The certificate is the edge's: the agent never sees a key of it.
+    profiles: [relay]
+    image: ghcr.io/graalsystems/tranibor-relay:${TRANIBOR_VERSION:?missing from release.env (tranibor local up writes it)}@${TRANIBOR_RELAY_DIGEST:?missing from release.env (tranibor local up writes it)}
+    restart: unless-stopped
+    command: ["agent", "run"]
+    environment:
+      # The relay's own host, which `tranibor local relay enable` was told (an https origin). Empty, the agent
+      # refuses to start and says so: a relay is named, never assumed.
+      TRANIBOR_RELAY_AGENT_URL: ${TRANIBOR_RELAY_URL:-}
+      TRANIBOR_RELAY_AGENT_TARGET: edge:8443
+      TRANIBOR_RELAY_AGENT_STATE_DIR: /var/lib/tranibor-relay-agent
+    volumes:
+      - relay-agent-state:/var/lib/tranibor-relay-agent
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      - edge-relay
+    networks: [relay, outside]
+    healthcheck:
+      test: ["CMD", "tranibor-relay", "agent", "status"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
 
   runner:
     # Optional (`--profile runner`), for a person without the CLI, which runs the runner beside the stack
@@ -415,8 +458,7 @@ networks:
   # The egress proxy's way out.
   outside:
     name: tranibor-personal-outside
-  # The relay edge's listener and, from S89-43, the relay agent that splices a phone's bytes to it: nothing
-  # else. Its addresses are fixed (`x-relay-network`): the relay listener binds one of them.
+  # The relay edge's listener and the relay agent that splices a phone's bytes to it: nothing else. Its addresses are fixed (`x-relay-network`): the relay listener binds one of them.
   relay:
     name: tranibor-personal-relay
     internal: true
@@ -437,3 +479,6 @@ volumes:
     name: tranibor-personal-edge-config
   runner-state:
     name: tranibor-personal-runner-state
+  # The relay agent's key, and whom the relay knows it as: a secret, never backed up (`x-backups`).
+  relay-agent-state:
+    name: tranibor-personal-relay-agent-state

@@ -97,14 +97,21 @@ RUNNER_PROFILE = "runner"
 #: The release's images the bundle runs (`tranibor_core.publishing.IMAGE_COMPONENTS`).
 PLATFORM_COMPONENTS = ("api", "orchestrator", "web")
 RUNNER_COMPONENTS = ("outpost", "runner")
+#: The relay agent's image: the relay's own, which holds the agent (`tranibor-relay agent`, ADR 0244 §1).
+RELAY_COMPONENTS = ("relay",)
+#: The relay's own host and the relay door's name, as `tranibor local relay enable` gives them (S89-43).
+RELAY_URL = "https://relay.example.org"
+RELAY_HOST = "a2b3c4d5e6f7.relay.example.org"
+#: The relay agent's service, on the `relay` network beside the relay door's edge.
+RELAY_AGENT = "relay-agent"
 #: How the bundle names the release's version: the CLI's own (ADR 0243 §2), never a default.
 VERSION_VARIABLE = "TRANIBOR_VERSION"
 #: The named volumes a backup holds (S89-30): the person's data. A backup holds no secret (ADR 0242 §7).
 BACKED_UP = frozenset({"pgdata", "objectstore"})
 #: The named volumes that hold secrets and are never backed up: the runner's state (the subscription
 #: token at rest, the runner's identity key) and the relay edge's (the relay certificate's key and Caddy's
-#: internal CA key, which never leave the edge, ADR 0244 §5).
-NEVER_BACKED_UP = frozenset({"runner-state", "edge-data", "edge-config"})
+#: internal CA key, which never leave the edge, ADR 0244 §5) and the relay agent's (its key, S89-43).
+NEVER_BACKED_UP = frozenset({"runner-state", "edge-data", "edge-config", "relay-agent-state"})
 #: What a container engine's control socket looks like, whatever the engine and the path.
 SOCKETS = re.compile(r"docker\.sock|podman\.sock|/run/docker|/run/podman|TRANIBOR_DOCKER_SOCKET", re.I)
 #: Where an engine's socket lives on a host: a bind of one of these, or of a directory above one, hands
@@ -376,6 +383,8 @@ def _settings_values(**overrides: str) -> dict[str, str]:
         VERSION_VARIABLE: "0.0.0-test",
         "TRANIBOR_DATA_DIR": "/home/user/.local/share/tranibor",
         "TRANIBOR_OWNER_EMAIL": "owner@example.org",
+        "TRANIBOR_RELAY_URL": RELAY_URL,
+        "TRANIBOR_RELAY_HOST": RELAY_HOST,
         **_sample_secrets(),
         **_sample_release(),
         **overrides,
@@ -574,7 +583,9 @@ def test_only_published_images_and_nothing_is_built() -> None:
     `tests/architecture/test_supply_chain_pinned.py` holds for every compose file)."""
     release = _release_env()
     assert VERSION_VARIABLE in release, "release.env carries the release's version"
-    allowed = {PUBLISHING.image_name(c): c for c in (*PLATFORM_COMPONENTS, *RUNNER_COMPONENTS)}
+    allowed = {
+        PUBLISHING.image_name(c): c for c in (*PLATFORM_COMPONENTS, *RUNNER_COMPONENTS, *RELAY_COMPONENTS)
+    }
     for name, service in _services().items():
         assert "build" not in service, f"{name} is built: the personal bundle runs published images only"
         image = str(service["image"])
@@ -774,16 +785,16 @@ def test_the_runs_network_is_internal_and_holds_no_platform_service_but_the_edge
     assert outside, "the egress proxy is the runs network's one way out"
 
 
-def test_the_relay_network_is_internal_and_holds_the_relay_edge_alone() -> None:
-    """ADR 0242 §6: only the relay agent (S89-43) reaches the relay listener. The `relay` network is
-    internal, its addresses are fixed (the relay listener binds one of them), and no platform service but
-    the relay door's edge is on it: neither the loopback door's edge nor anything a run can reach."""
+def test_the_relay_network_is_internal_and_holds_the_relay_edge_and_the_agent_alone() -> None:
+    """ADR 0242 §6: only the relay agent reaches the relay listener. The `relay` network is internal, its
+    addresses are fixed (the relay listener binds one of them), and no service but the relay door's edge and
+    the agent is on it: neither the loopback door's edge nor anything a run can reach."""
     network = _bundle()["networks"]["relay"]
     assert network.get("internal") is True, "the relay agent's way out is its own network, not this one"
     (pool,) = network["ipam"]["config"]
     ipaddress.ip_network(_resolve(str(pool["subnet"]), {}))
     on_relay = {n for n, s in _platform_services().items() if "relay" in _networks(s)}
-    assert on_relay == {EDGE_RELAY}, f"on the relay network: {sorted(on_relay)}"
+    assert on_relay == {EDGE_RELAY, RELAY_AGENT}, f"on the relay network: {sorted(on_relay)}"
 
 
 def test_the_runs_network_is_the_one_a_runner_s_policy_names_by_default() -> None:
@@ -1421,9 +1432,10 @@ def test_compose_reads_the_bundle(tmp_path: Path) -> None:
         files[file] = tmp_path / file
         files[file].write_text("\n".join(lines) + "\n", encoding="utf-8")
     env |= {"TRANIBOR_DATA_DIR": str(tmp_path), "TRANIBOR_OWNER_EMAIL": "o@example.org"}
+    env |= {"TRANIBOR_RELAY_URL": RELAY_URL, "TRANIBOR_RELAY_HOST": RELAY_HOST}
     release = ["--env-file", str(files["release.env"])]
     base = [docker, "compose", "-f", str(COMPOSE), "--env-file", str(files["secrets.env"]), *release]
-    for profiles in ([], ["--profile", RUNNER_PROFILE, "--profile", "gateway"]):
+    for profiles in ([], ["--profile", RUNNER_PROFILE, "--profile", "gateway", "--profile", "relay"]):
         command = [*base, *profiles, "config", "--quiet"]
         done = subprocess.run(command, check=False, capture_output=True, text=True, env=env)
         assert done.returncode == 0, done.stderr

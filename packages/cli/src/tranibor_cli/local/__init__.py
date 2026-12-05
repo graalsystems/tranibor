@@ -8,8 +8,9 @@ the Docker SDK (`tests/architecture/test_cli_local_imports_no_server.py`): the C
 installation, it runs nothing of its own.
 
 The runner beside the stack (`runner.py`, S89-29) is fetched, enrolled and started by `up`, stopped by `down`.
+The relay is `relay.py` (`tranibor local relay enable | disable | status`, ADR 0244 §6).
 
-Not here yet: backups (S89-30), the relay (S89-43).
+Not here yet: backups (S89-30).
 """
 
 from __future__ import annotations
@@ -64,6 +65,11 @@ def _loaded(layout: Layout) -> Settings:
     if not layout.initialised():
         raise LocalError(f"{layout.root} is not initialised: run `tranibor local init` first")
     return read_settings(layout)
+
+
+from .relay import relay_app  # noqa: E402 - after the helpers it shares
+
+local_app.add_typer(relay_app, name="relay")
 
 
 @local_app.command("init")
@@ -157,7 +163,7 @@ def up(
         envfile.write_private(layout.release_env, release_text, replace=True)
         bundle.extract(layout.bundle)
         env = environment(layout, settings, engine)
-        done = run([*compose_args(engine, layout), "up", "-d"], env=env, capture=False)
+        done = run([*compose_args(engine, layout, settings), "up", "-d"], env=env, capture=False)
         if done.returncode != 0:
             raise LocalError(f"`docker compose up` failed ({done.returncode})")
         _wait(engine, layout, settings, timeout)
@@ -243,7 +249,7 @@ def logs(
             )
         engine = find()
         argv = [
-            *compose_args(engine, layout),
+            *compose_args(engine, layout, settings),
             "logs",
             "--tail",
             str(tail),

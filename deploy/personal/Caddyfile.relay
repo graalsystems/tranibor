@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # The relay door of a personal installation (ADR 0242 §6, ADR 0244), served by the `edge-relay` service of
-# `compose.yaml`: a phone, through the relay agent (S89-43), which splices the phone's bytes here behind a
+# `compose.yaml`: a phone, through the relay agent (`relay-agent`), which splices the phone's bytes here behind a
 # PROXY v2 header carrying the phone's address. The loopback door is `Caddyfile`, served by `edge`.
 #
 # Only the relay agent reaches this listener. `edge-relay` is on `platform` (to reach the API and the
@@ -10,8 +10,11 @@
 # alone (ADR 0244 §3).
 #
 # The listener SETS `X-Tranibor-Door: relay`, replacing whatever the client sent. TLS ends here, with a
-# certificate issued to this edge's own key: until the relay is set up (S89-43, ACME TLS-ALPN-01 through the
-# passthrough) it is the edge's internal one. What only the loopback door reaches answers 404 here, as the
+# certificate issued to this edge's own key by ACME TLS-ALPN-01 (ADR 0244 §5): the certificate authority
+# connects to `<id>.<relay-domain>:443` with the ALPN `acme-tls/1`, the relay routes it like any phone's
+# connection, the agent splices it here behind a PROXY header, and this listener answers it. The account key
+# and the certificate's key are made here (`edge-data`) and never leave. HTTP-01 is off: the relay carries
+# TLS and nothing else. `TRANIBOR_RELAY_ACME_CA` names another authority (a test's, a company's). What only the loopback door reaches answers 404 here, as the
 # API answers it on this door (ADR 0244 §11): the outposts' door (`/outposts`), the run's API
 # (`/api/v1/internal`), the owner's sign-in (`/api/v1/auth/owner`, `doors.LOOPBACK_ONLY`) and the console's
 # page that posts it (`/auth/owner`).
@@ -23,7 +26,7 @@
 	persist_config off
 	# No listener on :80 or :443: the site names its own port.
 	auto_https disable_redirects
-	# The relay listener's certificate is the edge's own; no trust store is touched on the host.
+	# A public name's certificate is not installed in any trust store.
 	skip_install_trust
 	# This file's one server. A `servers` block naming `:8443` would not apply: the site binds an address,
 	# and Caddy matches the block's address against the listener's as written.
@@ -45,7 +48,12 @@
 https://{$TRANIBOR_RELAY_HOST:relay.invalid}:8443 {
 	# Without an address the site listens nowhere (Caddy then serves no HTTP at all): never on every network.
 	bind {$TRANIBOR_RELAY_EDGE_ADDRESS}
-	tls internal
+	tls {
+		issuer acme {
+			dir {$TRANIBOR_RELAY_ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+			disable_http_challenge
+		}
+	}
 	request_header X-Tranibor-Door relay
 
 	@loopback_only path /outposts /outposts/* /api/v1/internal /api/v1/internal/* /api/v1/auth/owner /api/v1/auth/owner/* /auth/owner /auth/owner/*

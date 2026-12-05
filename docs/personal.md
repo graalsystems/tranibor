@@ -21,7 +21,8 @@ Nothing is built on the computer.
 | Service | What it is | Reaches |
 |:--|:--|:--|
 | `edge` | Caddy, the loopback door: the only service that publishes a port, on `127.0.0.1`, and the run door on `runs` | the API and the console |
-| `edge-relay` | Caddy, the relay door: published nowhere, it listens on its own address on the `relay` network alone | the API and the console |
+| `edge-relay` | Caddy, the relay door (profile `relay`, started by `tranibor local relay enable`): published nowhere, it listens on its own address on the `relay` network alone, and obtains its certificate by ACME TLS-ALPN-01 | the API and the console |
+| `relay-agent` | the installation's side of the relay (profile `relay`): dials the relay's own host, holds one signed control session, and splices each phone connection to `edge-relay` behind a PROXY v2 header; it listens on nothing and keeps its key in a volume no backup holds | the relay's own host, `edge-relay` |
 | `api`, `worker`, `migrate` | the platform; the workers place every run at the person's runner (executor `outpost`) and start no container | PostgreSQL, Temporal, the object store |
 | `web` | the console | the API, through the edge |
 | `postgres` | PostgreSQL with pgvector, `fsync` on, on a named volume | — |
@@ -62,10 +63,28 @@ whatever joins `relay` cannot reach the loopback listener.
 | everything else (`/pair` and every page) | the console | the console |
 
 The relay listener (8443 inside `edge-relay`) is published nowhere. It accepts a connection only with a
-PROXY v2 header, which carries the phone's address, and announces no HTTP/3. The relay agent that
-reaches it (on `relay`, by the name `edge`), its certificate by ACME through the passthrough and
-`tranibor local relay` are not built yet (S89-43): until then the listener holds a certificate of the
-edge's own and no phone can reach it. See [Running a relay](relay.md).
+PROXY v2 header, which carries the phone's address, and announces no HTTP/3. The relay agent reaches it
+(on `relay`, by the name `edge`), and the listener's certificate is obtained by ACME TLS-ALPN-01 through the
+relay's passthrough: the certificate authority's validation connection crosses the relay and the agent like a
+phone's. See [Running a relay](relay.md).
+
+### Reaching it from a phone: `tranibor local relay`
+
+```
+tranibor local relay enable --relay https://<the relay's own host>
+tranibor local relay status
+tranibor local relay disable
+```
+
+`enable` runs the agent's pairing in a container of the bundle: it shows a code, you enter it in your relay
+account, the relay draws the installation's name (`<id>.<relay-domain>`, 60 random bits; nobody chooses one)
+and the stack is recreated with `TRANIBOR_PUBLIC_URL` set to it, the relay door's edge and the agent started.
+There is no default relay: the hosted one's address is not decided, and a self-hosted relay is its peer, so
+`--relay` (or `TRANIBOR_RELAY_URL`) names it. `disable` stops both, forgets the agent's key and goes back to
+the loopback URL; remove the installation from your relay account too, which `disable` cannot do.
+**Passkeys are bound to the hostname**: registering, enabling, disabling or changing relay each mean
+registering them again on the name you use. The relay sees your phone's address, the time and the size of
+each connection and never a byte of what is said (ADR 0244).
 
 ## The data directory
 
@@ -265,8 +284,8 @@ not shown to its owner.
   tools.plugins.update_lock --plugin personal-assistant@0.1.0 --plugin requests@1.1.4`, with cosign v3);
   with `requests` 1.1.2 the seed is refused, and says so.
 - `tranibor local init|up|down|status|doctor|open|logs` are built (S89-28); the runner beside the stack is S89-29
-  (`status` reports it `not_installed`, `up` does not start it); backups and their restore are S89-30; the
-  relay is S89-43. The release workflow does not yet write the release manifest (`release-images.json`) into the
+  (`status` reports it `not_installed`, `up` does not start it); backups and their restore are S89-30;
+  `tranibor local relay enable|disable|status` are built (S89-43). The release workflow does not yet write the release manifest (`release-images.json`) into the
   CLI's binary: until it does, `up` needs `cosign` and the registry to name the digests.
 - The relay listener's isolation rests on the container engine keeping its networks apart: proved with
   Docker and the bundle's Caddy by `tests/deploy/test_personal_edge_networks.py` (skipped where no

@@ -51,6 +51,7 @@ from typing import Any, Final
 from tranibor_contracts.relay import RELAY_PROTOCOL, protocol_window
 
 from . import __version__
+from .agent_command import command
 from .limits import RelayLimits
 from .metadata import RelayConfigError
 from .passthrough import Relay, RelayConfig
@@ -231,12 +232,20 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("serve", help="run the relay until SIGTERM")
     commands.add_parser("check", help="read the configuration, say what the relay would serve, and exit")
+    commands.add_parser(
+        "agent",
+        help="the installation's side: `agent pair | run | status | forget` (TRANIBOR_RELAY_AGENT_*)",
+        add_help=False,
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None, environ: Mapping[str, str] | None = None) -> int:
     """Runs the command; its exit code."""
-    arguments = _parser().parse_args(argv)
+    given = list(sys.argv[1:] if argv is None else argv)
+    if given[:1] == ["agent"]:  # the installation's agent: its own configuration, not the relay's
+        return command(given[1:], environ)
+    arguments = _parser().parse_args(given)
     try:
         config = relay_config(os.environ if environ is None else environ)
         if arguments.command == "check":

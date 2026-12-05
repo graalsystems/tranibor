@@ -193,7 +193,7 @@ jobs:
       matrix:
         # `image` carries its own keys through `include`; `platform` is a dimension. Two
         # `include`s that add the same key to every combination would overlap.
-        image: [api, orchestrator, tools, web, runner, laya, outpost]
+        image: [api, orchestrator, tools, web, runner, laya, outpost, relay]
         platform: [amd64, arm64]
         include:
           - { image: api, file: docker/api.Dockerfile, target: api }
@@ -204,6 +204,9 @@ jobs:
           - { image: laya, file: docker/laya.Dockerfile, target: "" }
           # The daemon an outpost's operator runs (ADR 0147): built, signed and attested as its neighbours.
           - { image: outpost, file: docker/outpost.Dockerfile, target: "" }
+          # The relay, and the agent a personal installation runs to dial it (ADR 0244, S89-43): one wheel,
+          # one image. The bundle's `relay-agent` service runs it at the release's digest.
+          - { image: relay, file: docker/relay.Dockerfile, target: "" }
     env:
       # Pushed by digest; the manifest job gives it its tags.
       IMAGE: ghcr.io/graalsystems/tranibor-${{ matrix.image }}
@@ -272,7 +275,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [api, orchestrator, tools, web, runner, laya, outpost]
+        image: [api, orchestrator, tools, web, runner, laya, outpost, relay]
     env:
       IMAGE: ghcr.io/graalsystems/tranibor-${{ matrix.image }}
     steps:

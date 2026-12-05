@@ -173,7 +173,8 @@ def test_status_says_running_when_every_service_is_up(initialised: Path, fakes: 
         "url": "http://127.0.0.1:8700",
     }
     names = {s["name"] for s in document["services"]}
-    assert {"postgres", "api", "worker", "edge", "edge-relay"} <= names and "runner" not in names
+    assert {"postgres", "api", "worker", "edge"} <= names and "runner" not in names
+    assert not names & {"edge-relay", "relay-agent"}, "the relay's services run only once a relay is enabled"
     assert document["runner"]["state"] == "not_installed" and document["checks"] == []
 
 

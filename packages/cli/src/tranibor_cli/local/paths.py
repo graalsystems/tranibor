@@ -58,6 +58,11 @@ class Layout:
         return self.root / "local.json"
 
     @property
+    def relay_pairing(self) -> Path:
+        """What `relay enable` shows while the owner has not entered the code (`local-status` reads it)."""
+        return self.root / "relay-pairing.json"
+
+    @property
     def bundle(self) -> Path:
         """The bundle extracted from the CLI: the compose file and what it mounts, rewritten at each `up`."""
         return self.root / "bundle"
@@ -116,14 +121,42 @@ class Settings:
 
     owner_email: str
     loopback_port: int = DEFAULT_PORT
+    #: The relay's own host (an https origin) and the installation's name there, once `relay enable` paired.
+    relay_url: str | None = None
+    relay_hostname: str | None = None
 
     @property
     def url(self) -> str:
+        """The loopback door's address: the owner's own, whatever the relay says."""
         return f"http://127.0.0.1:{self.loopback_port}"
+
+    @property
+    def relay_enabled(self) -> bool:
+        return self.relay_url is not None and self.relay_hostname is not None
+
+    @property
+    def public_url(self) -> str:
+        """What the console calls itself (`TRANIBOR_PUBLIC_URL`): the relay door's name, else the loopback."""
+        return f"https://{self.relay_hostname}" if self.relay_enabled else self.url
 
 
 def read_settings(layout: Layout) -> Settings:
     data = json.loads(layout.settings.read_text(encoding="utf-8"))
+    relay = data.get("relay") or {}
     return Settings(
-        owner_email=str(data["owner_email"]), loopback_port=int(data.get("loopback_port", DEFAULT_PORT))
+        owner_email=str(data["owner_email"]),
+        loopback_port=int(data.get("loopback_port", DEFAULT_PORT)),
+        relay_url=str(relay["url"]) if relay.get("url") else None,
+        relay_hostname=str(relay["hostname"]) if relay.get("hostname") else None,
     )
+
+
+def write_settings(layout: Layout, settings: Settings) -> None:
+    """`local.json`, replaced whole: what `init` was told, and the relay once paired. No secret is in it."""
+    document: dict[str, object] = {
+        "owner_email": settings.owner_email,
+        "loopback_port": settings.loopback_port,
+    }
+    if settings.relay_enabled:
+        document["relay"] = {"url": settings.relay_url, "hostname": settings.relay_hostname}
+    layout.settings.write_text(json.dumps(document) + "\n", encoding="utf-8")

@@ -263,3 +263,23 @@ Safari and Android browsers through the relay on real phones.
   own check refused there. Both answer 404 at the edge, and `/api/v1/auth/owner` is in `doors.LOOPBACK_ONLY`,
   so the API's door guard refuses it on the relay door before any route (`apps/api/tests/test_owner_sign_in.py`,
   `tests/deploy/test_personal_compose.py`); §11 now names both.
+
+## Amended, 2026-12-05: the agent is the relay's image, a service of the bundle's `relay` profile (S89-43)
+
+- 2026-12-05: §3 and §6 named the agent and `tranibor local relay` without saying where the agent runs. It
+  runs in the relay's own image (`tranibor-relay agent pair | run | status | forget`, one wheel, ADR 0244 §1),
+  as the bundle's `relay-agent` service, which `tranibor local relay enable` starts with `edge-relay` under
+  the compose profile `relay`: neither runs until a relay is paired, since `edge-relay` has no name to obtain
+  a certificate for before. The agent is on `relay` (to reach `edge:8443`) and `outside` (to reach the relay's
+  own host), publishes nothing and mounts only its state volume, which holds its key and is never backed up.
+  The relay's image is therefore one of the release's (`IMAGE_COMPONENTS`): built, signed and pinned in
+  `release.env` by digest like the others, which §12's "image anyone may run" is unchanged by.
+- 2026-12-05: §5's certificate is Caddy's own ACME client in `Caddyfile.relay`, with HTTP-01 off:
+  `TRANIBOR_RELAY_ACME_CA` names another authority (the test's Pebble; the default is Let's Encrypt).
+- 2026-12-05: §6 says "the agent's relay URL is a setting whose default names the hosted instance". It has no
+  default yet: the hosted instance has no address until its operations repository exists, and an installation
+  names its relay (`--relay`, `TRANIBOR_RELAY_URL`) instead of assuming one.
+- Held by `tests/relay/test_relay_end_to_end.py` (§3, §5, §6, §11, with the real agent, the bundle's Caddyfile
+  and a test CA), `packages/sni-relay/tests/test_agent.py` (the agent's state, pairing, reconnection and
+  bounds), `packages/cli/tests/test_local_relay.py` (what `tranibor local relay` asks of Compose and keeps)
+  and `tests/deploy/test_personal_compose.py` (the service, its networks, its image and its volume).

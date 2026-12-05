@@ -223,8 +223,8 @@ existingSecret: relay-own
 
 ## How an installation pairs
 
-1. On the installation, the owner runs `tranibor local relay enable` (S89-43, not built yet). The
-   agent makes its Ed25519 key and asks the relay for a device code
+1. On the installation, the owner runs `tranibor local relay enable --relay https://<the relay's own
+   host>` (S89-43). The agent, in a container of the bundle, makes its Ed25519 key and asks the relay for a device code
    (`POST /relay/v1/pairing`, signed with that key; the request carries no id, and one that names an
    id is refused).
 2. The command shows a user code (`BCDF-GHJK`: eight consonants) and where to enter it, the relay's
@@ -239,9 +239,12 @@ existingSecret: relay-own
    (within 60 seconds of the relay's clock); the edge obtains its certificate through the relay.
    Passkeys are bound to that hostname: a person who changes relay or id registers them again.
 
-An installation points at a relay by its relay URL, a setting of the agent whose default names
-GraalSystems' hosted relay (S89-43). A self-hosted relay is a peer of the hosted one: the installation
-names it instead.
+An installation points at a relay by its relay URL (`--relay`, `TRANIBOR_RELAY_URL`; the agent's
+`TRANIBOR_RELAY_AGENT_URL`). There is no default yet: GraalSystems' hosted relay has no address to name
+until its operations repository exists, and a self-hosted relay is its peer, named the same way.
+The agent's other settings are `TRANIBOR_RELAY_AGENT_TARGET` (`edge:8443`, the one place it splices to),
+`..._STATE_DIR` (its key, its enrollment and a heartbeat file the healthcheck reads) and `..._CA_FILE` (an
+authority for a relay's own host that the system does not know).
 
 ## What is not built yet
 
@@ -257,8 +260,9 @@ Said plainly, because a relay deployed from this chart today cannot do all of th
   off by default ([above](#the-relays-database-and-signing-key)).
 - **No operator interface.** Suspending, resuming or removing an id is a call in the relay's process
   (`Relay.suspend`); the runbook says what to do meanwhile.
-- **No published image or chart.** The CI builds and scans the image (`images` job); the release does
-  not push it or the chart.
+- **No published chart.** The release builds, signs and pushes the relay's image, which is also the
+  installation's agent (`tranibor-relay agent`), and the personal bundle runs it by the release's digest;
+  it does not push the chart.
 - **No watch of Certificate Transparency** for a certificate on an `<id>` name whose key is not the
   edge's (ADR 0244, "Recorded, and not prevented").
 - **One replica.** Control sessions live in one process.
