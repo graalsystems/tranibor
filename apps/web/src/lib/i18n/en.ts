@@ -149,6 +149,10 @@ export const en = {
     "The connection was lost. Check your network and send the question again.",
   "ask.error.tool_failed":
     "This lookup failed, or a source could not be read. The answer may be incomplete: say so if it matters, or try again.",
+  "ask.error.no_access":
+    "You do not have access to this discussion or to something it uses. Ask its owner or an administrator.",
+  "ask.error.not_found":
+    "This discussion was not found, or it is no longer available. Go back to your discussions and start a new one.",
   "ask.error.unknown":
     "Something went wrong and the answer could not be completed. Try again; if it keeps happening, tell an administrator.",
   "ask.prepareMessage": "Prepare my answer for {key}",
@@ -357,7 +361,7 @@ export const en = {
   "ask.research.placeholder": "What should the research find out?",
   "ask.research.startFailed": "The research could not be started.",
   "ask.research.suggestTitle": "Want a deeper look?",
-  "ask.research.suggestBody": "Research takes about 8 minutes, reads the web and your documents, and writes a report.",
+  "ask.research.suggestBody": "Research reads the web and your documents, and writes a report.",
   "ask.research.suggestStart": "Start research",
   "ask.research.suggestLater": "Not now",
   "ask.research.suggestLaterReason": "Not now",
