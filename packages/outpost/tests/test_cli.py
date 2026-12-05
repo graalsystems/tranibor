@@ -25,6 +25,7 @@ from tranibor_outpost import __version__, cli, logs, runhost_docker
 from tranibor_outpost import identity as identities
 from tranibor_outpost import policy as policies
 from tranibor_outpost import secrets as vendor_secrets
+from tranibor_outpost.awake import Awake
 from tranibor_outpost.cli import app
 from tranibor_outpost.daemon import Daemon
 from tranibor_outpost.fakes import FakeDoor
@@ -332,6 +333,7 @@ def test_run_serves_a_persons_runner_on_its_policys_network(
     host = served[0].runs.host if served[0].runs is not None else None
     assert isinstance(host, DockerRunHost) and host.network == RUNS_NETWORK
     assert ["network", "inspect", RUNS_NETWORK] in docker.argvs("network")
+    assert served[0].runs is not None and isinstance(served[0].runs._awake, Awake), "S89-53: a real Awake"
 
 
 @pytest.mark.parametrize(
