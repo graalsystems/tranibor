@@ -247,7 +247,7 @@ export function AskThread({
                     {isLastUser && idle && !reportAfter && (
                       <div className="flex gap-1">
                         <EditButton onEdit={() => setEditing(true)} />
-                        {lastExchangeEnds && !reportAfter && <RetryButton onRetry={() => retry(m.content)} />}
+                        {lastExchangeEnds && <RetryButton onRetry={() => retry(m.content)} />}
                       </div>
                     )}
                   </div>

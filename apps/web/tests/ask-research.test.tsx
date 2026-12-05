@@ -213,7 +213,8 @@ describe("the suggested research", () => {
 
   it("says how long it takes and starts nothing until Start is clicked", async () => {
     const card = await open();
-    expect(card).toHaveTextContent("Research takes about 8 minutes");
+    expect(card).toHaveTextContent("Research reads the web and your documents")
+    expect(card).not.toHaveTextContent(/\d+ minutes/);
     expect(card).toHaveTextContent("Benchmark salaries Lyon vs Paris");
     expect(screen.queryByText("I would like to start a piece of work")).not.toBeInTheDocument();
     expect(mocks.confirmAction).not.toHaveBeenCalled();

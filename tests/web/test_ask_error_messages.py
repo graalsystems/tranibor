@@ -5,7 +5,8 @@ conversation routes and services), the `error.code` of a failed answer (`AgentRe
 the stream's `error` event carries. The console shows a person-sized message for each (`ask.error.<code>` in
 `apps/web/src/lib/i18n/{en,fr}.ts`, mapped by `apps/web/src/lib/ask-errors.ts`). This test reads the API's
 sources for those codes and fails when one has no message in a language, or the console's table lists one
-the API never says (a stale entry), apart from the two only the client can tell.
+the API never says (a stale entry), apart from the ones only the client can tell (a lost network,
+a failed lookup, the HTTP statuses 401, 403 and 404).
 """
 
 from __future__ import annotations
@@ -50,7 +51,7 @@ ACTION_CODES = {
 }
 
 #: Codes only the console can tell (it never receives them from the API).
-CLIENT_ONLY = {"network_lost", "tool_failed"}
+CLIENT_ONLY = {"network_lost", "tool_failed", "no_access", "not_found"}
 
 
 def _api_codes() -> set[str]:
