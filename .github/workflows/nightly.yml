@@ -130,6 +130,11 @@ jobs:
     timeout-minutes: 120
     env:
       TRANIBOR_TEST_CORE_ALONE: "1"
+      # A test still running after this many seconds is named, with its process's stacks, and its worker
+      # exits: run 47540038602 hung at 95 % until the job's timeout and `-q` named nothing (#2801). On the
+      # green runs of 2026-12-05 the four workers never went 50 s without ending 72 tests between them;
+      # ten minutes for one test is a hang, not a slow test. `--durations` keeps the measured times.
+      TRANIBOR_TEST_TIMEOUT_S: "600"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -137,7 +142,7 @@ jobs:
       - name: the core's suite, without the plugins' extensions
         run: |
           mapfile -t ignored < <(grep -v '^#' tests/core_alone/need_the_plugins.txt | grep . | sed 's/^/--ignore=/')
-          uv run --no-sync pytest -n 4 -q -m "not slow" packages apps tests "${ignored[@]}"
+          uv run --no-sync pytest -n 4 -q -m "not slow" --durations=30 packages apps tests "${ignored[@]}"
 
   live:
     # The adapters against the REAL services (LiteLLM, GitLab, Jira, Ecphoria, ACA, Rovo, ServiceNow). A

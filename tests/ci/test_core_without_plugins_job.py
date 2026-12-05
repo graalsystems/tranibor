@@ -58,3 +58,14 @@ def test_the_nightly_job_runs_the_whole_core_suite_less_the_listed_files() -> No
     assert "packages apps tests" in tests and "plugins" not in tests.replace("need_the_plugins", "")
     nightly = yaml.safe_load((ROOT / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8"))
     assert "core-without-plugins" in nightly["jobs"]["alerte"]["needs"]
+
+
+def test_the_nightly_job_names_a_test_that_hangs(request: pytest.FixtureRequest) -> None:
+    """#2801: the job hung at 95 % until its 120-minute timeout, and `-q` named no test. A limit per test
+    (`tranibor_testkit.hang_watch`, registered by the root conftest for every suite) names it and ends its
+    worker; `--durations` keeps in the log the measured times the limit is chosen from."""
+    job = _job("nightly.yml")
+    assert 0 < float(job["env"]["TRANIBOR_TEST_TIMEOUT_S"]) < job["timeout-minutes"] * 60
+    [tests] = [run for run in _runs(job) if "pytest" in run]
+    assert "--durations=" in tests
+    assert request.config.pluginmanager.has_plugin("tranibor_testkit.hang_watch")
