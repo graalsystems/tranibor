@@ -160,6 +160,9 @@ class RunFacts:
     #: The run's deny list: the instance's, the organisation's ceiling and the project's, merged
     #: (`EffectiveNetwork.deny`). A subscription whose provider's host it covers is refused (ADR 0264 §9).
     denied_hosts: tuple[str, ...] = ()
+    #: A deterministic job step (ADR 0056): no model, no vendor CLI, no credential. It runs on the platform
+    #: whatever the policy lists, since it uses no subscription (ADR 0262 §7).
+    job: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -321,7 +324,8 @@ def not_for_a_runner(facts: RunFacts) -> list[str]:
     if facts.llm_guard:
         reasons.append(
             "`sandbox.llm_security_analyzer` masks secrets on the gateway's path, and a subscription run's "
-            "model calls do not cross the gateway (ADR 0084, ADR 0264 §5)"
+            "model calls do not cross the gateway (ADR 0084, ADR 0264 §5): the policy turns it on; write "
+            "`sandbox.llm_security_analyzer: false` in the project's policy to place runs on the runner"
         )
     return reasons
 
@@ -418,6 +422,16 @@ def decide(
             passed_over=passed_over,
         )
 
+    if facts.job:
+        # A job uses no credential: neither the gateway's nor a subscription. It is placed on the platform
+        # under every policy, `required` included, and recorded there for its work owner (ADR 0262 §7).
+        return Placement(
+            executed_at=PLATFORM,
+            credential=RunCredential.GATEWAY,
+            work_owner_user_id=work_owner,
+            policy=policy.placement,
+            why="a job step has no model and no credential: it runs on the platform, never on a subscription",
+        )
     if policy.placement not in {PREFERRED, REQUIRED}:
         return on_the_platform("`sandbox.personal_runner.placement` is `never`")
     obstacles = _obstacles(policy, work_owner, owner_name, runner, facts)

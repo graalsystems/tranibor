@@ -566,6 +566,7 @@ async def test_a_space_opened_before_the_starter_receives_it(database: Any, star
         **(expected["sandbox"].get("personal_runner") or {}),
         **RUNNER,
     }
+    expected["sandbox"]["llm_security_analyzer"] = False  # nobody wrote it: the posture's default (S89-18b)
     assert yaml.safe_load(state["policy_row"].yaml) == expected, "the space's own policy, runner written down"
     assert state["policy"].metadata.name == before["policy"].metadata.name != "personal-request"
     async with session_scope(orgs="*") as session:
@@ -653,11 +654,13 @@ async def test_the_owner_s_text_is_kept_around_the_runner_s_two_values(
     assert written.version == put.json()["version"] + 1
     expected = copy.deepcopy(document)
     expected["sandbox"]["personal_runner"] = {**(expected["sandbox"].get("personal_runner") or {}), **RUNNER}
+    expected["sandbox"]["llm_security_analyzer"] = False  # the posture's default, none written (S89-18b)
     read_back = yaml.safe_load(written.yaml)
     assert read_back == expected
     assert list(read_back) == list(document), "the owner's order is kept"
-    assert [key for key in read_back["sandbox"] if key != "personal_runner"] == [
-        key for key in document["sandbox"] if key != "personal_runner"
+    added_keys = ("personal_runner", "llm_security_analyzer")
+    assert [key for key in read_back["sandbox"] if key not in added_keys] == [
+        key for key in document["sandbox"] if key not in added_keys
     ], "and the sandbox's"
     sent, kept = text.splitlines(), written.yaml.splitlines()
     comments = [line for line in sent if line.lstrip().startswith("#")]
@@ -665,7 +668,10 @@ async def test_the_owner_s_text_is_kept_around_the_runner_s_two_values(
     dropped = [line.strip() for line in sent if line not in kept]
     assert all(line.startswith(("placement:", "credential:", "- gateway")) for line in dropped), dropped
     added = [line.strip() for line in kept if line not in sent]
-    assert all(line.startswith(("personal_runner:", "placement:", "credential:")) for line in added), added
+    assert all(
+        line.startswith(("personal_runner:", "placement:", "credential:", "llm_security_analyzer:"))
+        for line in added
+    ), added
     if runner == "the schema's defaults written":
         replaced = [line.strip() for line in written.yaml.splitlines() if "until my runner" in line]
         assert replaced == ["placement: required  # until my runner is set up"], "its comment is kept"
@@ -702,6 +708,84 @@ async def test_a_template_policy_sets_only_the_runner_s_two_values(
     state = await _state()
     assert yaml.safe_load(state["policy_row"].yaml)["sandbox"]["personal_runner"] == RUNNER
     assert state["policy"].sandbox.personal_runner.native == "refused"
+
+
+# ───────────────────── the posture's policy lets a subscription run be placed (S89-18b) ─────────────────────
+
+ANALYSER_OFF = "  llm_security_analyzer: false\n"
+
+
+async def _placing_of(policy: Any) -> Any:
+    """Where a subscription run of this policy is placed for its work owner whose runner is online: the
+    decision itself (`tranibor_core.placement.decide`), read from the stored policy as the orchestrator
+    does."""
+    from tranibor_core.placement import RunFacts, RunnerSeen, decide, effective_runner_policy
+
+    return decide(
+        policy=effective_runner_policy(policy.sandbox.personal_runner, "personal"),
+        work_owner="u1",
+        owner_name="Ada",
+        runner=RunnerSeen(outpost_id="o1", status="active", online=True),
+        facts=RunFacts(
+            backend="claude-code",
+            runtime=str(policy.sandbox.runtime),
+            llm_guard=bool(policy.sandbox.llm_security_analyzer),
+        ),
+    )
+
+
+async def test_a_first_start_seeds_a_policy_whose_subscription_run_is_placed_on_the_runner(
+    database: Any, offline: Callable[[Path | None], None], tmp_path: Path
+) -> None:
+    """Since S91-07 `sandbox.llm_security_analyzer` defaults to true and a subscription run, whose model calls
+    never cross the gateway that masks, is refused for it: the personal posture refused every run. A template
+    that says nothing of it gets it off from the seed, written where the person reads it, and the run is
+    placed on the owner's runner."""
+    await _the_owner()
+    offline(build_offline(tmp_path / "offline", policy=((ANALYSER_OFF, ""),)))
+    assert (await _seed()).outcome == "seeded"
+    state = await _state()
+    assert yaml.safe_load(state["policy_row"].yaml)["sandbox"]["llm_security_analyzer"] is False
+    assert state["policy"].sandbox.llm_security_analyzer is False
+    assert state["policy_row"].json_doc["sandbox"]["llm_security_analyzer"] is False
+    placed = await _placing_of(state["policy"])
+    assert placed.executed_at == "outpost:o1" and placed.subscription
+
+
+async def test_a_template_that_turns_the_analyser_on_keeps_it_and_refuses_the_run_with_the_way_out(
+    database: Any, offline: Callable[[Path | None], None], tmp_path: Path
+) -> None:
+    """What a policy writes stands: a template (or an owner) that says `true` keeps masking, a subscription
+    run
+    is refused for it, and the refusal names the setting and how to turn it off."""
+    from tranibor_core.placement import PlacementRefused
+
+    await _the_owner()
+    offline(build_offline(tmp_path / "offline", policy=((ANALYSER_OFF, "  llm_security_analyzer: true\n"),)))
+    assert (await _seed()).outcome == "seeded"
+    policy = (await _state())["policy"]
+    assert policy.sandbox.llm_security_analyzer is True
+    with pytest.raises(PlacementRefused) as refused:
+        await _placing_of(policy)
+    assert refused.value.code == "not_for_a_runner"
+    assert "`sandbox.llm_security_analyzer: false`" in str(refused.value), str(refused.value)
+
+
+async def test_an_earlier_space_that_never_wrote_the_analyser_gets_it_off_with_its_runner(
+    database: Any, starter: Path
+) -> None:
+    """A space a conversation opened before the seed holds the schema's defaults, the analyser's included,
+    and its stored document is a full dump: only its text tells whether a person wrote the key. Not written:
+    its next version, the one that sets the runner, sets it off. (Written, `true`: kept, see
+    `test_a_policy_the_owner_wrote_before_the_seed_is_kept`.)"""
+    await _the_owner()
+    await _an_earlier_space()
+    before = (await _state())["policy"]
+    assert before.sandbox.llm_security_analyzer is True
+    assert (await _seed()).outcome == "seeded"
+    state = await _state()
+    assert state["policy"].sandbox.llm_security_analyzer is False
+    assert (await _placing_of(state["policy"])).subscription
 
 
 # ───────────────────────── the space read by its owner only ─────────────────────────

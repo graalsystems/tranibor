@@ -37,13 +37,11 @@ from tranibor_core.redaction import REDACTED
 from ..org_egress import org_runner_hosts
 from .base import declared_artifact_displays, without_secrets
 from .images import named_image
-from .placement import place_run, record_placement
+from .placement import JOB_BACKEND, place_run, record_placement
 from .plan import StagePlan
 from .repositories import fix, target_of
 from .run_network import network_permissions, run_network
 
-#: What `agent.backend` and `run.backend` say for a job: there is no agent backend.
-JOB_BACKEND = "job"
 #: The model placeholder of a job's StageInput: nothing is called, the runner never reads it.
 NO_MODEL = ModelRef(litellm_model="none", base_url="")
 
@@ -79,9 +77,8 @@ async def prepare_job(
     budget = engine.budget_for(plan.role, item.size)
     if plan.max_minutes:
         budget = Budget(usd=budget.usd, max_turns=budget.max_turns, max_minutes=plan.max_minutes)
-    # Placement as for an agent step (ADR 0262 §7): a job has no model and no vendor CLI, so a run that
-    # `required` its work owner's runner is refused (`not_for_a_runner`), never run on the platform silently;
-    # under `preferred` or `never` it is recorded on the platform, on the gateway, for its work owner.
+    # Placement as for an agent step (ADR 0262 §7), recorded below: a job has no model and no credential, so
+    # it uses no subscription and runs on the platform under every policy, `required` included.
     placement = await place_run(
         session,
         bundle,

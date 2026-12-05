@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
-from tranibor_core.policy import load_preset
+from tranibor_core import parse_policy
+from tranibor_core.policy import load_preset, preset_yaml
 from tranibor_core.policy_ceiling import PolicyCeiling, clamp, widenings
 
 
@@ -65,3 +66,11 @@ def test_the_ceiling_carries_rules_and_floors() -> None:
         }
     )
     assert ceiling.permissions is not None and ceiling.content is not None
+
+
+@pytest.mark.parametrize("preset", ["solo", "team", "regulated"])
+def test_no_preset_turns_secret_masking_off(preset: str) -> None:
+    """S89-18b turns masking off for the personal posture's seeded policy only (`personal_seed`); the hosted
+    solo preset, and every other preset, keep main's default (S91-07): a gateway masks."""
+    # Parsed afresh: `load_preset` is cached and `_policy` above mutates what it returns.
+    assert parse_policy(preset_yaml(preset)).sandbox.llm_security_analyzer is True

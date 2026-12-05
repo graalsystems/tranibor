@@ -222,7 +222,7 @@ async def test_the_run_goes_to_its_work_owner_s_runner_never_the_initiator_s(set
 async def test_never_another_persons_runner(setup: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
     """Ada has no runner; Bob, who started the work, has one online. `required` refuses, naming Ada, before
     any model is resolved or anything reserved: never Bob's runner, never the platform instead."""
-    from tranibor_orchestrator.activities import stage, stage_refusals
+    from tranibor_orchestrator.activities import stage
 
     asked: list[str] = []
 
@@ -335,7 +335,7 @@ async def test_placement_table(
     [
         ({"runtime": "gvisor"}, {}, "sandbox.runtime"),
         ({"runtime": "kata"}, {}, "sandbox.runtime"),
-        ({"llm_security_analyzer": True}, {}, "sandbox.llm_security_analyzer"),
+        ({"llm_security_analyzer": True}, {}, "sandbox.llm_security_analyzer: false"),
         ({}, {"backend": "codex"}, "codex"),
     ],
 )
@@ -736,30 +736,22 @@ JOB_PLAN: dict[str, Any] = {
 }
 
 
-async def test_a_job_step_is_placed_like_any_step(setup: Fixture) -> None:
-    """A job has no vendor CLI: under `required` in Ada's personal space it is refused (never silently run on
-    the platform with no placement), under `preferred` and `never` it is recorded on the platform, on the
-    gateway, for its work owner, with its `placement.decided` line."""
+async def test_a_job_step_runs_on_the_platform_and_is_recorded_there_under_every_policy(
+    setup: Fixture,
+) -> None:
+    """A job has no model and no credential, so it uses no subscription and is never refused for lacking one
+    (S89-18b): under `required` in Ada's personal space too, where an agent step would wait for her runner, it
+    is placed on the platform, recorded (`executed_at`, the work owner, `on_behalf_of`) with its
+    `placement.decided` line, and never offered to her runner."""
     from tranibor_api.db.models import RunEvent
     from tranibor_api.db.session import session_scope
 
     ids = await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
-    with pytest.raises(ApplicationError) as refused:
-        await _prepare(project_id=setup.project_id, work_item_id=setup.work_item_id, **JOB_PLAN)
-    assert refused.value.type == "AgentUnavailable" and refused.value.non_retryable
-    assert "not_for_a_runner" in str(refused.value)
-    from tranibor_api.db.models import Run
-
-    async with session_scope() as session:
-        assert (await session.get(Run, f"{setup.work_item_id}-{JOB_PLAN['transition_id']}-1")) is None, (
-            "a refused placement leaves no run behind"
-        )
-
-    for policy in (PREFERRED, GATEWAY_ONLY):
+    for policy in (REQUIRED, PREFERRED, GATEWAY_ONLY):
         await _scene_policy(setup, policy)
         prepared = await _prepare(project_id=setup.project_id, work_item_id=setup.work_item_id, **JOB_PLAN)
         run = await _run(str(prepared["run_id"]))
-        assert (run.executed_at, run.credential) == ("platform", "gateway")
+        assert (run.executed_at, run.credential) == ("platform", "gateway"), policy
         assert run.work_owner_user_id == ids["ada"] and run.on_behalf_of == f"initiator:{ids['bob']}"
         async with session_scope() as session:
             lines = (
@@ -830,3 +822,29 @@ async def test_start_keeps_the_recorded_work_owner_and_names_the_provider(setup:
     [offer] = offers.asked
     assert offer.work_owner_user_id == ids["ada"], "recorded at placement, never recomputed"
     assert offer.provider == "anthropic"
+
+
+def test_a_job_is_placed_on_the_platform_whatever_the_policy_lists() -> None:
+    """The rule itself (`tranibor_core.placement.decide`, S89-18b): a job step uses no credential, so the
+    credential list never refuses it (`required` with `[subscription]` only, no runner, no work owner), and it
+    is never offered to a runner (`preferred` with an online one)."""
+    from tranibor_core.placement import PLATFORM as ON_THE_PLATFORM
+    from tranibor_core.placement import RunFacts, RunnerPolicy, RunnerSeen, decide
+
+    runner = RunnerSeen(outpost_id="o1", status="active", online=True)
+    for placement, credential, seen, owner in (
+        ("required", ("subscription",), None, "u1"),
+        ("required", ("subscription",), runner, "u1"),
+        ("preferred", ("gateway", "subscription"), runner, "u1"),
+        ("required", ("subscription",), None, None),
+        ("never", ("gateway",), None, None),
+    ):
+        placed = decide(
+            policy=RunnerPolicy(placement=placement, credential=credential),
+            work_owner=owner,
+            owner_name="Ada",
+            runner=seen,
+            facts=RunFacts(backend="job", job=True, llm_guard=True, runtime="gvisor"),
+        )
+        assert placed.executed_at == ON_THE_PLATFORM and not placed.subscription
+        assert placed.work_owner_user_id == owner and "job" in placed.why

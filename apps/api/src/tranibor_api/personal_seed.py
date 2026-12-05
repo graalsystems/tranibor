@@ -25,6 +25,12 @@ a member of the bootstrap organisation), it:
   (its comments and layout kept, `_runner_set_in`) and audited `policy.put` by the platform, only while it
   still holds the schema's defaults (`never`, `[gateway]`): any other value there is a person's choice and
   stays;
+- **turns secret masking off where nobody wrote it**: `sandbox.llm_security_analyzer: false` (S89-18b). A
+  gateway guardrail cannot apply to a subscription run, whose model calls never cross the gateway (ADR 0264
+  §5), and since S91-07 the schema's default is `true`, so the posture's every run would be refused. It is
+  decided on what the policy's text says, not on its stored value (a full dump that has lost which keys were
+  written): a text that writes the key, or `content.secrets`, keeps it, `true` included, and a subscription
+  run is then refused with a message naming the setting. The hosted presets keep S91-07's default;
 - **keeps every agent stage of the starter on `claude-code`**, the vendor's own CLI, the only backend a run on
   a person's subscription can be (ADR 0264 §5): every agent actor of its workflows names it itself, which wins
   over its agent's spec and the space's default (`stage_backend._agent_plan`). A starter one of whose agent
@@ -93,6 +99,8 @@ STARTER_TEMPLATE = f"plugin:{STARTER_PLUGIN}/{STARTER_TEMPLATE_NAME}"
 STARTER_BACKEND = "claude-code"
 #: `sandbox.personal_runner` in the personal space: the posture's defaults (ADR 0242 §8), written down.
 PLACEMENT = "required"
+#: `sandbox.llm_security_analyzer` where no policy wrote it: a subscription run cannot be masked (S89-18b).
+ANALYZER = False
 CREDENTIAL: tuple[str, ...] = ("subscription",)
 #: Where the seed records that it ran, in `organizations.settings`.
 RECORD_KEY = "personal_starter"
@@ -480,9 +488,21 @@ def _with_the_runner(text: str) -> tuple[str, Policy]:
         raise _Refused(f"`{STARTER_TEMPLATE}` ships a policy that is not a mapping")
     sandbox: dict[str, Any] = dict(document.get("sandbox") or {})
     sandbox["personal_runner"] = {"placement": PLACEMENT, "credential": list(CREDENTIAL)}
+    if _analyzer_unwritten(document):
+        sandbox["llm_security_analyzer"] = ANALYZER
     document["sandbox"] = sandbox
     written = yaml.safe_dump(document, sort_keys=False, allow_unicode=True, width=110)
     return written, parse_policy(written)
+
+
+def _analyzer_unwritten(document: dict[str, Any]) -> bool:
+    """No text wrote the masking: neither `sandbox.llm_security_analyzer` nor its readable name
+    `content.secrets` (one setting, ADR 0257 §7, whose two names may not differ)."""
+    sandbox = document.get("sandbox") or {}
+    content = document.get("content") or {}
+    return "llm_security_analyzer" not in sandbox and (
+        not isinstance(content, dict) or content.get("secrets") is None
+    )
 
 
 def _refuse_unenforced_guards(policy: Policy) -> None:
@@ -545,6 +565,11 @@ async def _write_the_runner_down(session: AsyncSession, space: Project, current:
     written = _runner_set_in(text, document) or yaml.safe_dump(
         document, sort_keys=False, allow_unicode=True, width=110
     )
+    if _analyzer_unwritten(document):  # `document` is the owner's text, read before the runner's values
+        sandbox["llm_security_analyzer"] = ANALYZER
+        written = _analyzer_set_in(written, document) or yaml.safe_dump(
+            document, sort_keys=False, allow_unicode=True, width=110
+        )
     policy = parse_policy(written)
     current.is_active = False
     await session.flush()
@@ -715,3 +740,23 @@ __all__ = [
     "locked_starter",
     "seed_personal_starter",
 ]
+
+
+def _analyzer_set_in(text: str, wanted: dict[str, Any]) -> str | None:
+    """`text` (the owner's, the runner's values already set) with `sandbox.llm_security_analyzer: false` added
+    as the last key of its block `sandbox`: their comments, order and layout kept. None when `sandbox` is not
+    a block there, or when the edit would not read back as `wanted`: the caller then renders it from data."""
+    lines = text.splitlines()
+    sandboxes = _keys_at(lines, 0, len(lines), 0, "sandbox")
+    if len(sandboxes) != 1 or _content(lines[sandboxes[0]].split(":", 1)[1]):
+        return None
+    start = sandboxes[0]
+    end = _end_of_block(lines, start, 0)
+    children = [i for i in range(start + 1, end) if _content(lines[i])]
+    step = _indent(lines[children[0]]) if children else 2
+    lines.insert(end, f"{' ' * step}llm_security_analyzer: {str(ANALYZER).lower()}")
+    edited = "\n".join(lines) + "\n"
+    try:
+        return edited if yaml.safe_load(edited) == wanted else None
+    except yaml.YAMLError:
+        return None

@@ -48,7 +48,7 @@ from tranibor_core.unified_diff import unified_diff
 from ..config import get_settings
 from ..train_client import signal_findings
 from .base import db, load_work_item, notification_target, project_bundle, work_item_workflow
-from .job import JOB_BACKEND
+from .placement import JOB_BACKEND
 from .remote import declared_cost_usd
 from .repositories import adopt
 from .run_key import release_run_key

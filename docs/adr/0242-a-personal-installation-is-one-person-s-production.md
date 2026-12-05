@@ -180,7 +180,12 @@ rank". A person alone, whose agents propose everything, could approve nothing. A
 8. **The posture sets defaults, not the rule.** In this posture the effective `sandbox.personal_runner` defaults
    to `placement: required` and `credential: [subscription]`. Whether a run may use a subscription is decided by
    ADR 0264 §2 alone, from the run's place and its work owner, never from the environment's name. The starter is
-   seeded into the owner's personal space with the same values (S89-31). Held by
+   seeded into the owner's personal space with the same values (S89-31), and with `sandbox.llm_security_analyzer:
+   false` wherever no policy text wrote it (S89-18b): secret masking is a gateway guardrail (ADR 0084) and a
+   subscription run never crosses the gateway (ADR 0264 §5), so main's default `true` (S91-07) would refuse every
+   run of the posture. A text that writes it, `true` included, or `content.secrets`, keeps it, and a subscription
+   run is then refused with a message that names the setting and says to write `false`. The hosted presets keep
+   the default. Held by
    `apps/orchestrator/tests/test_placement.py` and `apps/api/tests/test_personal_seed.py`.
 9. **No conversion, and community edition.** The posture is recorded once and nothing changes it: no route,
    command or migration turns a personal installation into an organisation's, and the start-up check refuses to

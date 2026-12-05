@@ -59,6 +59,8 @@ logger = structlog.get_logger("tranibor.placement")
 #: The refusal's type: the interpreter escalates it as a configuration a person fixes
 #: (`CONFIGURATION_REFUSALS`).
 REFUSED_TYPE = "AgentUnavailable"
+#: What `agent.backend` and `run.backend` say for a job step (ADR 0056): there is no agent backend.
+JOB_BACKEND = "job"
 
 
 def work_owner(project: Any) -> str | None:
@@ -84,7 +86,8 @@ async def place_run(
     """Where the run executes, or a non-retryable refusal a person reads; see the module. `deny`: the run's
     deny list (`run_network(...).deny`: the instance's, the organisation's ceiling and the project's), which
     wins over its provider's hosts (ADR 0264 §9). It has no default: every caller states it, `()` for a run
-    that has none, so that none skips the rule by leaving it out."""
+    that has none, so that none skips the rule by leaving it out. A deterministic job step (`backend` is
+    `JOB_BACKEND`) uses no credential and is placed on the platform under every policy (ADR 0262 §7)."""
     policy = effective_runner_policy(bundle.policy.sandbox.personal_runner, environment)
     owner = work_owner(bundle.project)
     on_a_runner = owner is not None and policy.placement != NEVER
@@ -96,6 +99,7 @@ async def place_run(
         hosted=hosted,
         llm_guard=bool(bundle.policy.sandbox.llm_security_analyzer),
         denied_hosts=tuple(deny),
+        job=backend == JOB_BACKEND,
     )
     try:
         placed = decide(
@@ -192,6 +196,7 @@ def start_facts(
 
 
 __all__ = [
+    "JOB_BACKEND",
     "REFUSED_TYPE",
     "place_run",
     "placed_mode",
