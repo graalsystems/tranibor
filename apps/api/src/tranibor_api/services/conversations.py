@@ -69,6 +69,7 @@ from .budgets import lock_budget_scopes
 from .conversation_follow import NOTE_PREFIX, is_note
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
+from .conversation_placement import placement_of, refuse_platform_turn
 from .conversation_report import parse_report, report_link_of
 from .conversation_search import days_left
 from .conversation_search import feed as feed_search
@@ -231,6 +232,7 @@ async def _turn(
 
     if record.kind != "conversation" or record.status not in ("open", "idle"):
         raise conflict(f"conversation {record.id} is {record.status} ({record.reason}): open a new one")
+    refuse_platform_turn(record)  # never the gateway for a conversation placed on its owner's runner
     project = await session.get(Project, record.project_id)
     if project is None:
         raise not_found("Project", record.project_id)
@@ -495,6 +497,7 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
         cost_usd=record.cost_usd,
         max_usd=record.max_usd,
         effort=record.effort,
+        placement=placement_of(record),
         created_at=record.created_at,
         last_activity_at=last_activity(record),
         pinned=record.pinned,

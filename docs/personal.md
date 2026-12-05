@@ -215,6 +215,15 @@ any refusal on the way (a requirement the lock cannot meet included) rolls the w
 starter, seeds it. Two starts at once seed once: the seed holds the organisation's row (`FOR NO KEY UPDATE`),
 which leaves every other write for the organisation free meanwhile.
 
+A conversation records where its turns run, once, when it opens (`agent_sessions.placement`, ADR 0262 §11): in
+the posture, `personal_runner`, which reads the same `sandbox.personal_runner` a run does. Opening one asks no
+model gateway: its model is the provider's own id (ADR 0264 §3), and a title, a key and a reservation are not
+made. A hosted, a voice or a JSON agent has no conversation there, and the refusal names the field
+(`runtime.kind`, `runtime.response_format`, `sandbox.personal_runner.credential`); it is never given to the
+platform. A conversation opened before the column was there reads as `platform`. Its turns are offered to the
+runner by S89-37; until then a turn of such a conversation answers 409 `runner_turn_not_served`, and is not
+run on a gateway instead.
+
 The personal space is listed nowhere (ADR 0134): the console has no page for it yet, so the seeded starter is
 not shown to its owner.
 

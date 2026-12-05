@@ -251,6 +251,9 @@ class ConversationSummary(Dto):
     effort: Effort | None = None
     created_at: datetime
     last_activity_at: datetime
+    #: Where the turns run, recorded at the opening for the conversation's whole life (ADR 0262 §11): the
+    #: platform, or its owner's own runner. A conversation opened before it was recorded is `platform`.
+    placement: Literal["platform", "personal_runner"] = "platform"
     #: Kept at the top of the person's list (S63-55).
     pinned: bool = False
     #: An action this conversation proposed waits for the person's Confirm or Cancel (`pending_proposals`).

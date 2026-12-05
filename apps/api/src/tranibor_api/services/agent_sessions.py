@@ -208,6 +208,14 @@ async def open_session(
         raise conflict(str(refusal)) from refusal
     spec = resolved.spec
     kind = spec.runtime.kind if spec.runtime is not None else None
+    # Where a conversation's turns run is decided before a gateway is asked anything (S89-34, ADR 0262 §11).
+    placement: str | None = None
+    if conversation is not None:
+        from . import conversation_placement
+
+        placement = await conversation_placement.decide(
+            session, project, spec, environment=get_settings().env, owner_user_id=principal.user_id
+        )
     if conversation is not None and kind != "prompt":
         raise unprocessable(
             f"`{agent_slug}` is not a prompt agent (runtime `{kind or 'none'}`): a conversation needs one",
@@ -235,10 +243,18 @@ async def open_session(
             )
     # A voice session lives as long as its agent lets it speak, its key with it.
     ttl_s = max(SESSION_TTL_S, getattr(spec.runtime, "max_session_minutes", 0) * 60 + 60)
-    config = ProjectConfig.model_validate(project.config or {})
-    gateway = await session_gateway(session, organisation.id)
-    model = await _resolve_model(session, organisation.id, gateway, spec, config)
-    gateway = await session_gateway(session, organisation.id, model.litellm_model)
+    gateway: GatewayAdapter | None
+    model: Any
+    if placement == "personal_runner":
+        # The vendor's CLI on its owner's runner calls its provider itself: no gateway is asked, no model of
+        # the gateway's is listed, and the model is the provider's own id (ADR 0264 §3).
+        gateway = None
+        model = await conversation_placement.resolve_model(session, project, spec)
+    else:
+        config = ProjectConfig.model_validate(project.config or {})
+        gateway = await session_gateway(session, organisation.id)
+        model = await _resolve_model(session, organisation.id, gateway, spec, config)
+        gateway = await session_gateway(session, organisation.id, model.litellm_model)
     # The model gateway answers to the permission rules too (ADR 0257).
     if (
         model_refused := model_refusal(
@@ -254,7 +270,7 @@ async def open_session(
     # A voice session is measured by its relay (S41-15): its prices are settled before any key.
     terms = (
         await _voice_terms(session, organisation.id, gateway, model.litellm_model)
-        if runtime == "voice"
+        if runtime == "voice" and gateway is not None
         else {}
     )
 
@@ -276,6 +292,7 @@ async def open_session(
     if conversation is not None:
         now = utcnow()
         record.kind = "conversation"
+        record.placement = placement
         record.installation_id = conversation.installation_id
         record.context = conversation.context
         record.scope_kind = conversation.scope_kind
@@ -295,9 +312,15 @@ async def open_session(
             session,
             record,
             "conversation.opened",
-            {"model": record.model, "agent_revision": resolved.version, "max_usd": conversation.max_usd},
+            {
+                "model": record.model,
+                "agent_revision": resolved.version,
+                "max_usd": conversation.max_usd,
+                "placement": placement,
+            },
         )
         return record
+    assert gateway is not None  # only a conversation on a runner has none, and it returned above
     session.add(record)
     await session.flush()
     reservation = await reserve_budget(session, organisation.id, project, resolved.agent.slug, spec, max_usd)
