@@ -478,7 +478,8 @@ def test_restore_asks_before_it_replaces_and_saves_the_present_state(initialised
     assert first.name in listed.output
     refused = cli("restore", data=initialised)
     assert refused.exit_code == 1 and "--yes" in refused.output
-    assert not fakes.compose_verbs("stop"), "nothing is stopped without --yes"
+    quiet = len(fakes.compose_verbs("stop"))  # the backup's own quiet moment
+    assert len(fakes.compose_verbs("stop")) == quiet, "nothing more is stopped without --yes"
     # Another second, so the safety backup has a name of its own.
     import time
 
@@ -487,7 +488,7 @@ def test_restore_asks_before_it_replaces_and_saves_the_present_state(initialised
     assert done.exit_code == 0, done.output
     assert len(_backups(initialised)) == 2, "the present state was saved first"
     assert json.loads((_backups(initialised)[-1] / "MANIFEST.json").read_text())["kind"] == "pre-restore"
-    assert fakes.compose_verbs("stop"), "the writers were stopped"
+    assert len(fakes.compose_verbs("stop")) > quiet, "the writers were stopped"
     assert "tranibor local up" in done.output
 
 
@@ -496,9 +497,10 @@ def test_restore_refuses_a_backup_that_does_not_verify(initialised: Path, fakes:
     assert cli("backup", data=initialised).exit_code == 0
     (saved,) = _backups(initialised)
     (saved / "MANIFEST.json").write_text("{}")
+    quiet = len(fakes.compose_verbs("stop"))  # the backup's own quiet moment
     done = cli("restore", "--yes", data=initialised)
     assert done.exit_code == 1 and "does not verify" in done.output
-    assert not fakes.compose_verbs("stop")
+    assert len(fakes.compose_verbs("stop")) == quiet
 
 
 def test_doctor_warns_of_an_old_backup_and_of_one_on_the_data_disk_without_failing(

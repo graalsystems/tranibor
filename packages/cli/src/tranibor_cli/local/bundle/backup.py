@@ -138,6 +138,24 @@ class Stack:
             self.call("--profile", "*", "stop", *writers)
         return writers
 
+    def running_writers(self) -> list[str]:
+        """The writers that run now (what a quiet moment must start again)."""
+        done = self.call("--profile", "*", "ps", "--services", "--status", "running")
+        return [n for n in done.stdout.split() if n not in DATA_SERVICES]
+
+    @contextlib.contextmanager
+    def quiet(self) -> Iterator[list[str]]:
+        """The writers that run are stopped for the body and started again after it, also on failure: the
+        databases and the bucket are then read at one instant, not one after another under writes."""
+        running = self.running_writers()
+        if running:
+            self.call("--profile", "*", "stop", *running)
+        try:
+            yield running
+        finally:
+            if running:
+                self.call("--profile", "*", "start", *running)
+
 
 # ───────────────────────────── the directory ─────────────────────────────
 
@@ -261,36 +279,39 @@ def create(
         directory.mkdir(mode=0o700)
     except FileExistsError:
         raise BackupError(f"{directory} exists: a backup of this second is already there") from None
-    finished_before = stack.finished_work_items()
-    expected = [f"postgres/{name}.dump" for name in stack.databases] + ["objects/"]
-    _write(
-        directory / MANIFEST,
-        json.dumps(
-            {
-                "format": FORMAT,
-                "stamp": directory.name,
-                "kind": kind,
-                "started_at": started.isoformat(),
-                "version": stack.version,
-                "databases": list(stack.databases),
-                "bucket": stack.bucket,
-                "volumes": list(VOLUMES),
-                "expected": expected,
-                # What was finished when the backup began: the nightly proof finds each in the restore.
-                "finished_work_items": finished_before,
-            },
-            indent=2,
+    with stack.quiet() as paused:
+        finished_before = stack.finished_work_items()
+        expected = [f"postgres/{name}.dump" for name in stack.databases] + ["objects/"]
+        _write(
+            directory / MANIFEST,
+            json.dumps(
+                {
+                    "format": FORMAT,
+                    "stamp": directory.name,
+                    "kind": kind,
+                    "started_at": started.isoformat(),
+                    "version": stack.version,
+                    "databases": list(stack.databases),
+                    "bucket": stack.bucket,
+                    "volumes": list(VOLUMES),
+                    "expected": expected,
+                    # What was finished when the backup began: the nightly proof finds each in the restore.
+                    "finished_work_items": finished_before,
+                    # Every dump and the bucket copy were taken with these services stopped: one instant.
+                    "writers_paused": paused,
+                },
+                indent=2,
+            )
+            + "\n",
         )
-        + "\n",
-    )
-    (directory / "postgres").mkdir(mode=0o700)
-    for name in stack.databases:
-        stack.call(
-            "exec", "-T", "postgres", "pg_dump", "-U", stack.superuser, "-Fc", "--create", name,
-            stdout=directory / "postgres" / f"{name}.dump",
-        )  # fmt: skip
-    (directory / "objects").mkdir(mode=0o700)
-    _objects(stack, directory / "objects", restore=False)
+        (directory / "postgres").mkdir(mode=0o700)
+        for name in stack.databases:
+            stack.call(
+                "exec", "-T", "postgres", "pg_dump", "-U", stack.superuser, "-Fc", "--create", name,
+                stdout=directory / "postgres" / f"{name}.dump",
+            )  # fmt: skip
+        (directory / "objects").mkdir(mode=0o700)
+        _objects(stack, directory / "objects", restore=False)
     files = {p.relative_to(directory).as_posix(): _sha256(p) for p in _files(directory)}
     _write(
         directory / COMPLETE,
@@ -308,8 +329,11 @@ def _objects(stack: Stack, directory: Path, *, restore: bool) -> None:
     if restore:
         words = ["sync", local, f"S3:{stack.bucket}"]
     mount = f"{directory.resolve()}:{local}" + (":ro" if restore else "")
+    # The image runs as root: without `--user` the copy's directories are root's and neither `prune` nor the
+    # person can remove them. A restore only reads the mount, and root reads the person's 0600 files.
+    user = ["--user", f"{os.getuid()}:{os.getgid()}"] if not restore and hasattr(os, "getuid") else []
     stack.call(
-        "run", "--rm", "--no-deps", "-v", mount, "--entrypoint", "rclone", "objectstore-bucket", *words
+        "run", "--rm", "--no-deps", *user, "-v", mount, "--entrypoint", "rclone", "objectstore-bucket", *words
     )
 
 
@@ -325,16 +349,25 @@ def prune(root: Path, *, keep: int | None = None, current: Path | None = None) -
             # A directory without its marker is a crash's leftover, unless it is younger than a day (another
             # process may be writing it).
             age = datetime.now(UTC) - datetime.strptime(info.stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
-            if age > timedelta(days=1):
-                shutil.rmtree(info.path)
+            if age > timedelta(days=1) and _remove(info.path):
                 removed.append(info.path)
             continue
         kind = info.kind if info.kind in KEEP else "manual"
         seen[kind] = seen.get(kind, 0) + 1
-        if seen[kind] > (keep if keep is not None else KEEP[kind]):
-            shutil.rmtree(info.path)
+        if seen[kind] > (keep if keep is not None else KEEP[kind]) and _remove(info.path):
             removed.append(info.path)
     return removed
+
+
+def _remove(path: Path) -> bool:
+    """Remove a backup directory; a refusal (files another user owns) is told on stderr, not raised: a good
+    backup has just been written and a prune must not turn it into a failure."""
+    try:
+        shutil.rmtree(path)
+    except OSError as error:
+        print(f"backup: could not remove {path}: {error}", file=sys.stderr)
+        return False
+    return True
 
 
 # ───────────────────────────── restore ─────────────────────────────

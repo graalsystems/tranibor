@@ -90,6 +90,8 @@ while words and words[0] in ("-f", "--env-file", "--profile"):
 verb = words[0]
 if verb == "config":
     print("postgres\\nobjectstore\\napi\\nworker\\nweb\\nedge")
+elif verb == "ps":
+    print(os.environ.get("FAKE_RUNNING", "postgres\\nobjectstore\\napi\\nworker"))
 elif verb == "exec":
     cmd = words[3:]  # exec -T postgres <cmd...>
     if cmd[0] == "pg_dump":
@@ -171,6 +173,43 @@ def test_a_backup_holds_every_database_and_the_bucket_manifest_first_marker_last
     assert len(work) == 5
     assert all(c["manifest"] and not c["complete"] for c in work), "manifest first, marker last"
     assert backup.inspect(directory).complete and backup.verify(directory) == []
+
+
+def test_the_bucket_copy_runs_as_the_person_not_as_the_images_root(engine: Engine) -> None:
+    backup.create(engine.stack, engine.backups)
+    (copy,) = engine.with_("copy")
+    argv = copy["argv"]
+    assert argv[argv.index("--user") + 1] == f"{os.getuid()}:{os.getgid()}", "else prune cannot remove it"
+    assert argv.index("--user") < argv.index("-v")
+
+
+def test_the_writers_that_run_are_stopped_for_every_dump_and_started_again(engine: Engine) -> None:
+    directory = backup.create(engine.stack, engine.backups, kind="nightly")
+    verbs = {"stop", "start", "pg_dump", "rclone"}
+    names = [next(w for w in c["argv"] if w in verbs) for c in engine.calls() if verbs & set(c["argv"])]
+    assert names == ["stop"] + ["pg_dump"] * 4 + ["rclone", "start"], "one quiet instant"
+    (stop,) = engine.with_("stop")
+    assert stop["argv"][-2:] == ["api", "worker"], "only what ran, not the data services"
+    (start,) = engine.with_("start")
+    assert start["argv"][-2:] == ["api", "worker"]
+    assert json.loads((directory / "MANIFEST.json").read_text())["writers_paused"] == ["api", "worker"]
+
+
+def test_the_writers_are_started_again_when_a_dump_fails(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_FAIL_DUMP", "litellm")
+    with pytest.raises(backup.BackupError):
+        backup.create(engine.stack, engine.backups)
+    assert engine.with_("start"), "a failed backup must not leave the installation stopped"
+
+
+def test_a_stack_with_nothing_running_is_neither_stopped_nor_started(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_RUNNING", "postgres\nobjectstore")
+    backup.create(engine.stack, engine.backups)
+    assert not engine.with_("stop") and not engine.with_("start")
 
 
 def test_a_failed_dump_leaves_a_backup_that_is_not_complete_and_is_never_restored(
@@ -266,6 +305,33 @@ def test_a_prune_keeps_the_newest_of_each_kind_and_drops_old_unfinished_director
     assert set(removed) == {*nightly[7:], *upgrades[3:], stale}
     assert young.exists(), "a directory younger than a day may be being written"
     assert all(p.exists() for p in nightly[:7] + upgrades[:3])
+
+
+def test_a_prune_keeps_three_pre_restore_and_seven_manual_backups(tmp_path: Path) -> None:
+    now = datetime.now(UTC)
+    before = [_fake_backup(tmp_path, now - timedelta(days=d), "pre-restore") for d in range(1, 6)]
+    manual = [_fake_backup(tmp_path, now - timedelta(days=d, hours=1), "manual") for d in range(1, 10)]
+    removed = backup.prune(tmp_path)
+    assert set(removed) == {*before[3:], *manual[7:]}
+    assert all(p.exists() for p in before[:3] + manual[:7])
+
+
+def test_a_prune_that_cannot_remove_a_directory_says_so_and_goes_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    now = datetime.now(UTC)
+    old = [_fake_backup(tmp_path, now - timedelta(days=d), "manual") for d in range(1, 10)]
+    real_rmtree = shutil.rmtree
+
+    def refuse(path: Any, *a: Any, **k: Any) -> None:
+        if Path(path) == old[7]:
+            raise PermissionError(13, "Permission denied", str(path))
+        real_rmtree(path, *a, **k)
+
+    monkeypatch.setattr(backup.shutil, "rmtree", refuse)
+    removed = backup.prune(tmp_path)
+    assert removed == [old[8]], "the other one is still removed"
+    assert "could not remove" in capsys.readouterr().err and old[7].exists()
 
 
 # ───────────────────────────── restore ─────────────────────────────
@@ -403,6 +469,8 @@ def test_the_nightly_proof_restores_a_finished_work_item_and_leaves_nothing_behi
     engine: Engine, real: Real
 ) -> None:
     directory = backup.create(real.stack, engine.backups, kind="nightly")
+    # The live database loses everything after the backup: only the RESTORED copy can still show the item.
+    real.sql(real.platform, "DELETE FROM work_items")
     live = real.sql(real.platform, "SELECT count(*) FROM work_items")
     proof = backup.prove(real.stack, directory)
     assert proof.ok and proof.restored == 1, proof.detail
@@ -422,6 +490,24 @@ def test_the_proof_fails_when_a_finished_work_item_is_not_in_the_dump(
     proof = backup.prove(real.stack, directory)
     assert not proof.ok and "wi-ghost" in proof.detail
     assert f"{real.platform}_proof" not in real.databases(), "dropped on a failed proof too"
+
+
+@real_pg
+def test_the_proof_does_not_take_a_live_item_for_a_restored_one(engine: Engine, real: Real) -> None:
+    """An item finished in the live database after the backup, which the manifest wrongly lists: the dump
+    lacks it, so the proof must fail (reading the live database would find it)."""
+    directory = backup.create(real.stack, engine.backups)
+    real.sql(real.platform, "INSERT INTO work_items VALUES ('wi-late', 'after', now())")
+    manifest = directory / "MANIFEST.json"
+    data = json.loads(manifest.read_text())
+    data["finished_work_items"].append("wi-late")
+    manifest.write_text(json.dumps(data))
+    complete = json.loads((directory / "COMPLETE").read_text())
+    complete["files"]["MANIFEST.json"] = backup._sha256(manifest)
+    (directory / "COMPLETE").write_text(json.dumps(complete))
+    assert backup.verify(directory) == []
+    proof = backup.prove(real.stack, directory)
+    assert not proof.ok and "wi-late" in proof.detail
 
 
 @real_pg
