@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tranibor.dev/schemas/outpost-run.schema.json",
   "title": "OutpostRun",
-  "description": "An offer of the outposts' door's runs lane as a personal outpost sees it once it has opened the envelope with its sealing key (door protocol 2, ADR 0240 §4, ADR 0241 §1): what it runs, where the run's API is, and the run token minted when the instance claimed the offer. It is sealed to that instance only, under the offer's id (`outpost-door.yaml`, `x-sealing`, `run`), and the row the door keeps never holds the token. It carries no gateway key and no subscription's credential: a subscription stays on its owner's runner (ADR 0241 §4). A daemon ignores a field it does not know.",
+  "description": "An offer of the outposts' door's runs lane as a personal outpost sees it once it has opened the envelope with its sealing key (door protocol 2, ADR 0262 §4, ADR 0264 §1): what it runs, where the run's API is, and the run token minted when the instance claimed the offer. It is sealed to that instance only, under the offer's id (`outpost-door.yaml`, `x-sealing`, `run`), and the row the door keeps never holds the token. It carries no gateway key and no subscription's credential: a subscription stays on its owner's runner (ADR 0264 §4). A daemon ignores a field it does not know.",
   "type": "object",
   "required": [
     "id",
@@ -25,7 +25,7 @@
         "stage_run",
         "conversation_turn"
       ],
-      "description": "`stage_run`: a stage's run, which the runner runs as an executor would. `conversation_turn`: one turn of a conversation placed on its owner's runner (ADR 0240 §11). The same kind as the offer carries in clear, or the daemon starts nothing."
+      "description": "`stage_run`: a stage's run, which the runner runs as an executor would. `conversation_turn`: one turn of a conversation placed on its owner's runner (ADR 0262 §11). The same kind as the offer carries in clear, or the daemon starts nothing."
     },
     "run_id": {
       "type": [
@@ -58,13 +58,13 @@
       "type": "string",
       "pattern": "^https?://[^\\s@?#]+$",
       "maxLength": 2000,
-      "description": "Where the runner calls the run's API: a run door (ADR 0144, ADR 0240 §12), in a personal installation its loopback and its `runs` network. Never the outposts' door, which carries assignments and no run API, and never the relay."
+      "description": "Where the runner calls the run's API: a run door (ADR 0144, ADR 0262 §12), in a personal installation its loopback and its `runs` network. Never the outposts' door, which carries assignments and no run API, and never the relay."
     },
     "run_token": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
       "maxLength": 8192,
-      "description": "The run token, minted when the instance claimed the offer and never before (ADR 0240 §4): it speaks for this run, or for this turn on the internal session routes only, and lapses with it, the run's maximum minutes plus 15, a turn's plus 5 (ADR 0240 §11). A daemon hands it to the runner and reads nothing in it."
+      "description": "The run token, minted when the instance claimed the offer and never before (ADR 0262 §4): it speaks for this run, or for this turn on the internal session routes only, and lapses with it, the run's maximum minutes plus 15, a turn's plus 5 (ADR 0262 §11). A daemon hands it to the runner and reads nothing in it."
     },
     "env": {
       "type": "object",
@@ -77,14 +77,14 @@
         "maxLength": 4096
       },
       "default": {},
-      "description": "The runner's environment beyond its id, address and token, by name: what the deployment passes every run (its `TRANIBOR_ENV`, its egress proxy). Never a secret of the platform (an offer carries no gateway key in phase A, ADR 0240 §9) and never a subscription's credential."
+      "description": "The runner's environment beyond its id, address and token, by name: what the deployment passes every run (its `TRANIBOR_ENV`, its egress proxy). Never a secret of the platform (an offer carries no gateway key in phase A, ADR 0262 §9) and never a subscription's credential."
     },
     "credential": {
       "enum": [
         "gateway",
         "subscription"
       ],
-      "description": "Where the run's model credential comes from (ADR 0241 §1), as placement chose it: `subscription`, the sign-in on this runner of the provider below; `gateway`, the platform's, which no offer carries in phase A (ADR 0240 §9)."
+      "description": "Where the run's model credential comes from (ADR 0264 §1), as placement chose it: `subscription`, the sign-in on this runner of the provider below; `gateway`, the platform's, which no offer carries in phase A (ADR 0262 §9)."
     },
     "provider": {
       "type": [
@@ -104,7 +104,7 @@
         "container",
         "process"
       ],
-      "description": "Where the agent runs, as placement chose it for a mode the instance announced (ADR 0240 §10): `container`, the docker mode's container of its own; `process`, the native mode's child process, placed only under the organisation's `native: accepted`."
+      "description": "Where the agent runs, as placement chose it for a mode the instance announced (ADR 0262 §10): `container`, the docker mode's container of its own; `process`, the native mode's child process, placed only under the organisation's `native: accepted`."
     },
     "lease_s": {
       "type": "integer",
@@ -115,7 +115,7 @@
     "max_minutes": {
       "type": "integer",
       "minimum": 1,
-      "description": "The run's maximum minutes, or the turn's: what bounds it with its turns and its tool calls, since a subscription run is under no USD budget (ADR 0241 §7)."
+      "description": "The run's maximum minutes, or the turn's: what bounds it with its turns and its tool calls, since a subscription run is under no USD budget (ADR 0264 §7)."
     }
   },
   "if": {

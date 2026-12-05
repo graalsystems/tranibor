@@ -1,4 +1,4 @@
-"""S89-17 (ADR 0240 §6): the outpost executor offers a run to its work owner's runner, maps the offer to a
+"""S89-17 (ADR 0262 §6): the outpost executor offers a run to its work owner's runner, maps the offer to a
 run's status, withdraws it on cancel, points its logs at the run's journal, and mints nothing."""
 
 from __future__ import annotations
@@ -173,13 +173,13 @@ HOSTED = AgentContainer(image="registry.example/hosted-agent@sha256:" + "0" * 64
         # A hosted agent's container runs beside the platform's runner only (ADR 0080).
         ({"agent_container": HOSTED}, NOT_FOR_A_RUNNER),
         # A job calls no model, and a runner runs subscription runs only: its command would run beside the
-        # person's sign-in (ADR 0240 §9). Nor can an offer carry the image it names.
+        # person's sign-in (ADR 0262 §9). Nor can an offer carry the image it names.
         ({"stage_input": _a_job()}, NOT_FOR_A_RUNNER),
         ({"stage_input": _a_job("registry.example/a-job:1")}, NOT_FOR_A_RUNNER),
         # An image the offer cannot carry: the daemon would run the agent in its own runner image.
         ({"stage_input": _with_agent_image()}, NOT_FOR_A_RUNNER),
         ({"agent_image": "registry.example/code-agent:1"}, NOT_FOR_A_RUNNER),
-        # A runtime the policy requires, which a person's machine has no class for (ADR 0240 §10).
+        # A runtime the policy requires, which a person's machine has no class for (ADR 0262 §10).
         ({"sandbox_runtime": "gvisor"}, NOT_FOR_A_RUNNER),
         ({"sandbox_runtime": "kata"}, NOT_FOR_A_RUNNER),
         # Native mode (the agent beside the runner) waits for S89-51: docker only, whatever the deployment.
@@ -210,7 +210,7 @@ async def test_a_person_without_a_runner_is_refused() -> None:
 
 async def test_the_deployment_s_opt_out_never_offers_a_native_run() -> None:
     """ADR 0222's variable accepts the platform's own executors, never a member's laptop: the opt-out of a
-    runner's native mode is the organisation's policy, placed by S89-51 (ADR 0240 §10, its amended ADR 0222
+    runner's native mode is the organisation's policy, placed by S89-51 (ADR 0262 §10, its amended ADR 0222
     §2). Until then a run whose agent would share the runner's container is offered nowhere, and no line
     says it was accepted."""
     offers = FakeRunOffers()

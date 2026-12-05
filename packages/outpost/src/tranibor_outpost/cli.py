@@ -9,7 +9,7 @@
 - `personal login claude` keeps the token `claude setup-token` printed, read from standard input only, for
   the person's own subscription runs; `personal logout claude` forgets it, and removes the ended runs
   whose container still holds it, but those a running daemon has yet to read the end of: that daemon removes
-  them as it reads it (`secrets.py`, `runhost_docker.py`, `journal.take_lock`, ADR 0241 §4).
+  them as it reads it (`secrets.py`, `runhost_docker.py`, `journal.take_lock`, ADR 0264 §4).
 - `personal enrol --url <platform> --org <org>` enrols this machine as the person's own runner on a hosted
   deployment, through the device flow: the person approves it on the console's `/device` page, and no
   session token is kept (`personal.py`, ADR 0248 §10).

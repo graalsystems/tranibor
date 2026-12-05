@@ -35,7 +35,7 @@ CLAUDE_CODE_QUIET_ENV: dict[str, str] = {
 CONFIG_DIR_VARIABLE = "CLAUDE_CONFIG_DIR"
 #: That directory on a run on its person's subscription: the runner's, under the run's own `$HOME`
 #: (`workspace.agent_home`), never its person's `~/.claude`, whose MCP servers, hooks, plugins and `CLAUDE.md`
-#: would join a governed run (ADR 0241 §5).
+#: would join a governed run (ADR 0264 §5).
 CONFIG_DIR = ".claude-runner"
 #: LiteLLM's route before an Anthropic model's id, as the gateway's catalogue names it
 #: (`anthropic/claude-sonnet-4-5-…`): the provider itself knows the id without it.
@@ -49,6 +49,7 @@ class ClaudeCodeBackend(Backend):
     capabilities: ClassVar[frozenset[str]] = frozenset({"acp", "mcp", "agents_md", "structured_output"})
     model_constraint: ClassVar[tuple[str, ...]] = ("claude", "anthropic")
     subscriptions: ClassVar[frozenset[SubscriptionProvider]] = frozenset({SubscriptionProvider.ANTHROPIC})
+    native_effort: ClassVar[bool] = True
 
     def launch_plan(self, stage_input: StageInput, workspace: Path) -> LaunchPlan:
         # `@agentclientprotocol/claude-agent-acp` installs the `claude-agent-acp` binary (#436). The
@@ -126,15 +127,18 @@ class ClaudeCodeBackend(Backend):
             ),
             model.litellm_model,
         )
+        effort = self.effort_of(model)
         return {
             **pinned,
             **self.anthropic_env(model, key),
             "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "16000",
+            # ADR 0255: the run's effort, on the scale Claude Code itself takes (`low` to `max`).
+            **({"CLAUDE_CODE_EFFORT_LEVEL": effort} if effort else {}),
             **CLAUDE_CODE_QUIET_ENV,
         }
 
     def subscription_model(self, model: ModelRef) -> ModelRef:
-        """The provider's own id for the run's model (ADR 0241 §3): a gateway alias (`platform/standard`)
+        """The provider's own id for the run's model (ADR 0264 §3): a gateway alias (`platform/standard`)
         means nothing to Anthropic. The model the gateway's catalogue resolved it to (`provider_model`, which
         the subscription map of the profiles fills for a subscription run, S89-18) without LiteLLM's route;
         else the run's name as it is. Every alias Claude Code may pick is then pinned to it (`model_env`), and
@@ -143,7 +147,7 @@ class ClaudeCodeBackend(Backend):
         return model.model_copy(update={"litellm_model": provider_id, "provider_model": provider_id})
 
     def subscription_env(self, home: Path) -> dict[str, str]:
-        """The runner's own configuration directory, inside the run's `$HOME` (ADR 0241 §5)."""
+        """The runner's own configuration directory, inside the run's `$HOME` (ADR 0264 §5)."""
         return {CONFIG_DIR_VARIABLE: str(home / CONFIG_DIR)}
 
 

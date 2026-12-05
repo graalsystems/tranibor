@@ -124,7 +124,7 @@ def load_result(
             ),
             raw=raw,
         )
-    # Only the runner says a run's subscription stopped it (ADR 0241 §8): an agent's own result never does,
+    # Only the runner says a run's subscription stopped it (ADR 0264 §8): an agent's own result never does,
     # on a gateway run or on a subscription run, for an ACP agent, a hosted agent or a prompt step alike.
     return ResultLoad(disowned(parsed), raw=raw)
 

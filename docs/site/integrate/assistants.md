@@ -26,14 +26,20 @@ time, send a person to confirm a write, and frame an assistant in your applicati
 
 ### The tools
 
-On `https://tranibor.example.com/mcp`, three tools are announced only to people who are in the audience
+On `https://tranibor.example.com/mcp`, four tools are announced only to people who are in the audience
 of at least one ready assistant:
 
 | Tool | What it does |
 | --- | --- |
 | `list_assistants` | the assistants you may talk to, as `org:slug`, with what each one does |
-| `ask_assistant` | sends a message to one assistant (`assistant` as `org:slug`, `message`, and optionally `conversation_id` to continue, and a `context` object) |
+| `ask_assistant` | sends a message to one assistant (`message`; `assistant` as `org:slug`, which may be left out when only one is open to you; optionally `conversation_id` to continue, a `context` object, and `about`, a work item's key such as `REC-12` or a project as `org:project`, which a new discussion is about) |
+| `list_discussions` | your own discussions, newest first: title, what each is about, last activity and the console link; `q` keeps the titles that hold a text, `about` the discussions about a work item or a project. Read only |
 | `get_conversation` | reads a conversation by its `conversation_id` |
+
+A discussion keeps what its token was. Opened with a token bound to one project, it is about that project by
+default, `about` outside the project is refused as not found, and the assistant's platform tools see that project
+and no other. Opened with a token without `mcp:write`, the assistant proposes nothing on the platform. From the
+terminal, `tranibor ask --about REC-12 "..."` opens, or reuses, the discussion about that work item.
 
 Each installation is also its own connector, with its own address:
 

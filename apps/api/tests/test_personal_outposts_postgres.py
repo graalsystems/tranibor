@@ -1,4 +1,4 @@
-"""Row-level security of a person's runner, on a real PostgreSQL (S89-15, ADR 0240 §1).
+"""Row-level security of a person's runner, on a real PostgreSQL (S89-15, ADR 0262 §1).
 
 A personal outpost's own rows (its instances, its enrolment tokens, its calls) are under a RESTRICTIVE
 policy copied from `projects_personal_owner`: they exist for a session of their owner, for the door that

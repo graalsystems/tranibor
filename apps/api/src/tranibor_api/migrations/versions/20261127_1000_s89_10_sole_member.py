@@ -23,7 +23,7 @@ The downgrade drops the triggers, the functions and the table: the posture is fo
 start of the API of this release records it again from `TRANIBOR_ENV`.
 
 Revision ID: 8a00629d828e
-Revises: 7d2b9e4a1c6f
+Revises: 1c9e5a7d3b42
 Create Date: 2026-11-27 10:00:00+00:00
 """
 
@@ -35,7 +35,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "8a00629d828e"
-down_revision: str | None = "7d2b9e4a1c6f"
+down_revision: str | None = "1c9e5a7d3b42"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

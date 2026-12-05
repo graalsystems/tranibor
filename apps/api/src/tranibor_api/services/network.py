@@ -7,8 +7,8 @@ the instance, the organisation and the project. It is computed here, once, by `t
 for the egress proxy (`GET /internal/runs/{id}/network`), for the console
 (`GET /projects/{id}/network`) and, in the orchestrator, for the run's `Permissions`.
 
-A run on its person's own subscription (`runs.credential`, ADR 0241) also implies its provider's hosts
-(`tranibor_core.placement.provider_hosts`, ADR 0241 §9): its vendor CLI reaches its provider itself, through
+A run on its person's own subscription (`runs.credential`, ADR 0264) also implies its provider's hosts
+(`tranibor_core.placement.provider_hosts`, ADR 0264 §9): its vendor CLI reaches its provider itself, through
 the CONNECT tunnel, which the egress proxy would otherwise refuse. No other run gets them, and every deny list
 wins over them, as the orchestrator's `Permissions` say.
 """
@@ -22,6 +22,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import EventType
+from tranibor_contracts.permissions import RuleSyntaxError, read_rule
 from tranibor_core import aware, placement, utcnow
 from tranibor_core.network import EffectiveNetwork, effective_network, repo_host, unsatisfied
 from tranibor_core.policy_ceiling import PolicyCeiling
@@ -90,7 +91,7 @@ async def project_effective_network(
     """The network a run of this project gets (with the agent's narrowing, when it has one).
     `with_repo`: whether the run clones the repository; one that does not gets no repository host.
     `repo_url`: the repository it clones, the work item's target (ADR 0124); the primary when absent.
-    `provider_hosts`: a subscription run's provider's hosts (ADR 0241 §9); empty for any other run."""
+    `provider_hosts`: a subscription run's provider's hosts (ADR 0264 §9); empty for any other run."""
     policy = await effective_policy(session, project.id)
     ceiling = ceiling_of(await session.get(Organization, project.org_id))
     # The repository's host, and what the organisation opened for its runners (S39-22d): the same
@@ -108,19 +109,29 @@ async def project_effective_network(
     return effective, ceiling
 
 
+async def agent_version_network(
+    session: AsyncSession, slug: str | None, version: int | str | None
+) -> AgentNetwork | None:
+    """The network an agent version declares (`None`: no such version in the registry). The one reader
+    of it, for a run and for a discussion's turn (S63-73)."""
+    if not (slug and version):
+        return None
+    spec = (
+        await session.execute(
+            select(AgentVersion.spec)
+            .join(Agent, Agent.id == AgentVersion.agent_id)
+            .where(Agent.slug == slug, AgentVersion.version == version)
+        )
+    ).scalar_one_or_none()
+    return AgentNetwork.model_validate(spec.get("network") or {}) if spec is not None else None
+
+
 async def _agent_network_of(session: AsyncSession, run: Run) -> AgentNetwork | None:
     """The network the run's agent version declares. A trial (a draft that is no registry version)
     and a job step have no version: the orchestrator wrote what applies into the run's permissions."""
-    if run.agent_slug and run.agent_version:
-        spec = (
-            await session.execute(
-                select(AgentVersion.spec)
-                .join(Agent, Agent.id == AgentVersion.agent_id)
-                .where(Agent.slug == run.agent_slug, AgentVersion.version == run.agent_version)
-            )
-        ).scalar_one_or_none()
-        if spec is not None:
-            return AgentNetwork.model_validate(spec.get("network") or {})
+    declared = await agent_version_network(session, run.agent_slug, run.agent_version)
+    if declared is not None:
+        return declared
     permissions = (run.stage_input or {}).get("permissions") or {}
     if permissions.get("egress") == "listed":
         return AgentNetwork(
@@ -138,9 +149,35 @@ def run_clones_the_repository(run: Run) -> bool:
 
 
 def run_provider_hosts(run: Run) -> tuple[str, ...]:
-    """The provider's hosts the run's egress implies (ADR 0241 §9): its backend's provider's, when placement
+    """The provider's hosts the run's egress implies (ADR 0264 §9): its backend's provider's, when placement
     recorded it on its person's subscription; nothing for a gateway run or a run placed before S89-18."""
     return placement.provider_hosts(run.credential, placement.provider_of(run.backend))
+
+
+async def _rules_of_the_run(session: AsyncSession, run: Run, project: Project) -> tuple[list[str], list[str]]:
+    """The hosts the run's grants open (ADR 0256) and the hosts an `egress(...)` rule closes (ADR 0257): the
+    proxy reads both, `deny` still winning."""
+    from sqlalchemy import select as _select
+
+    from ..db.models import RunCapabilityGrant
+    from .agent_reach import spec_of_run
+    from .permission_rules import levels_for
+
+    rows = await session.execute(
+        _select(RunCapabilityGrant.name).where(
+            RunCapabilityGrant.run_id == run.id, RunCapabilityGrant.kind == "host"
+        )
+    )
+    closed: list[str] = []
+    for level in await levels_for(session, project, await spec_of_run(session, run, project)):
+        for rule in level.permissions.deny if level.permissions else []:
+            try:
+                parsed = read_rule(rule)
+            except RuleSyntaxError:
+                continue
+            if parsed.kind == "egress" and not parsed.conditions:
+                closed.append(parsed.target)
+    return [name for (name,) in rows.all()], closed
 
 
 async def run_network(session: AsyncSession, run: Run) -> RunNetwork:
@@ -159,10 +196,11 @@ async def run_network(session: AsyncSession, run: Run) -> RunNetwork:
         # Its vendor CLI's own way to its provider, for a run on its person's subscription only.
         provider_hosts=run_provider_hosts(run),
     )
+    granted, forbidden = await _rules_of_the_run(session, run, project)
     return RunNetwork(
         run_id=run.id,
-        allow=effective.allow,
-        deny=effective.deny,
+        allow=list(dict.fromkeys([*effective.allow, *granted])),
+        deny=list(dict.fromkeys([*effective.deny, *forbidden])),
         implied=effective.implied,
         per_host_per_minute=effective.per_host_per_minute,
         per_run_per_minute=effective.per_run_per_minute,

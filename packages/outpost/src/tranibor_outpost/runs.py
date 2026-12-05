@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The runs lane of a person's runner: what its daemon announces, and each offer verified, opened,
-journaled, started, watched, stopped and reported (door protocol 2, ADR 0240 §3-§5, §10).
+journaled, started, watched, stopped and reported (door protocol 2, ADR 0262 §3-§5, §10).
 
 **What it announces.** A policy whose `runs` is enabled makes the daemon speak protocol 2 and announce
-`runs`, and nothing else (`protocol_of`, `capabilities_of`; ADR 0240 §1). Each poll says what it takes
+`runs`, and nothing else (`protocol_of`, `capabilities_of`; ADR 0262 §1). Each poll says what it takes
 (`runner`): its mode, the providers whose sign-in it holds at that moment (`secrets.runner_block`), the
 kinds it runs (a stage's run: a conversation's turn is not this daemon's yet) and the room it has left.
 
@@ -17,13 +17,13 @@ kinds it runs (a stage's run: a conversation's turn is not this daemon's yet) an
 3. the envelope is opened with the instance's sealing key under the offer's id, and must hold an
    `OutpostRun` whose id and kind are the offer's (`call_unreadable` otherwise); its kind must be one the
    runner announced, its isolation its mode's (`container` for `docker`), its credential `subscription` (in
-   phase A a runner takes no gateway run, ADR 0240 §9) and its provider one whose sign-in the runner holds
+   phase A a runner takes no gateway run, ADR 0262 §9) and its provider one whose sign-in the runner holds
    now (`unsupported_kind` otherwise); and there must be room (`busy`). A refusal of this step is
    journaled: the door did send it;
 4. it is journaled, on disk, and only then started.
 
 A refused offer is never listed in `runs_running`: its lease lapses and the platform closes the run as
-lost (ADR 0240 §5). The codes are the audit log's closed list, each naming a class and never the check
+lost (ADR 0262 §5). The codes are the audit log's closed list, each naming a class and never the check
 that failed (ADR 0147 §10).
 
 **While it lives** it is listed in `runs_running`, and each poll that lists it renews its lease. Its host
@@ -89,19 +89,19 @@ from .secrets import VendorSecrets, announced, child_environment, runner_block
 
 log = get_logger()
 
-#: The kinds of offer this daemon runs. A conversation's turn (ADR 0240 §11) is not this daemon's yet.
+#: The kinds of offer this daemon runs. A conversation's turn (ADR 0262 §11) is not this daemon's yet.
 OFFER_KINDS: Final = (OfferKind.STAGE_RUN,)
-#: Where each mode runs a run's agent (ADR 0240 §10): an offer's isolation must be its mode's.
+#: Where each mode runs a run's agent (ADR 0262 §10): an offer's isolation must be its mode's.
 ISOLATION_OF_MODE: Final[Mapping[str, str]] = MappingProxyType({"docker": "container", "native": "process"})
 #: The modes this daemon serves. `native`, the runner as a process and the agent its child, is not served by
 #: this version: a policy that names it is refused (`policy.py`).
 SERVED_MODES: Final[tuple[RunnerMode, ...]] = ("docker",)
-#: Docker's own networks, which a run's containers never join (ADR 0240 §10): `host` is the machine's (its
+#: Docker's own networks, which a run's containers never join (ADR 0262 §10): `host` is the machine's (its
 #: loopback, where the door and the internal API listen), `none` reaches nothing, not even the run's API, and
 #: `bridge` and `default` reach outside without the egress proxy. Any other must be internal, which the
 #: docker host checks at start (`runhost_docker.DockerRunHost.network_fault`).
 REFUSED_NETWORKS: Final = frozenset({"host", "none", "bridge", "default"})
-#: The minutes a run token outlives its run's maximum: the door mints it for both (ADR 0240 §4).
+#: The minutes a run token outlives its run's maximum: the door mints it for both (ADR 0262 §4).
 TOKEN_MARGIN_MINUTES: Final = 15
 #: How often the host of a run is asked whether it still lives.
 WATCH_EVERY_S: Final = 2.0
@@ -118,13 +118,13 @@ def runs_on(policy: OutpostPolicy) -> OutpostRunsPolicy | None:
 
 def protocol_of(policy: OutpostPolicy) -> int:
     """The protocol the daemon speaks: 2 for a person's runner, 1 for an outpost of tools, byte for byte as
-    before (ADR 0240 §3)."""
+    before (ADR 0262 §3)."""
     return RUNS_PROTOCOL if runs_on(policy) is not None else PROTOCOL
 
 
 def capabilities_of(policy: OutpostPolicy) -> list[AnnouncedCapability]:
     """What the instance announces, at enrolment and at every poll: `runs` and nothing else for a person's
-    runner, `tools` for an organisation's outpost (ADR 0240 §1)."""
+    runner, `tools` for an organisation's outpost (ADR 0262 §1)."""
     return ["runs"] if runs_on(policy) is not None else ["tools"]
 
 
@@ -339,7 +339,7 @@ class RunLane:
             return OutpostRefusalCode.CALL_UNREADABLE
         if run.kind not in OFFER_KINDS or run.isolation != ISOLATION_OF_MODE[self.settings.mode]:
             return OutpostRefusalCode.UNSUPPORTED_KIND
-        # In phase A a runner takes subscription runs only: an offer carries no gateway key (ADR 0240 §9).
+        # In phase A a runner takes subscription runs only: an offer carries no gateway key (ADR 0262 §9).
         if run.credential is not RunCredential.SUBSCRIPTION or run.provider not in announced(self.secrets):
             return OutpostRefusalCode.UNSUPPORTED_KIND
         if self.free() <= 0:

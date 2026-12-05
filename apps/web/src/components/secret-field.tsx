@@ -4,6 +4,8 @@
 import { useState } from "react";
 import { Button, ErrorNote, Input } from "@/components/ui";
 import { relative } from "@/lib/format";
+import { translate, useMessages } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
 import type { ConnectorSecretState } from "@/lib/types";
 
 /** A secret reference, not a value: `scheme:rest` (`env:JIRA_TOKEN`). */
@@ -19,21 +21,34 @@ export type SecretDraft = { mode: "value" | "reference"; text: string };
 
 export const EMPTY_DRAFT: SecretDraft = { mode: "value", text: "" };
 
+const english: Translate = (key, values) => translate("en", key, values);
+
 /** Why a draft cannot be sent, or null: a reference must look like one, a value must not be empty. */
-export function problemOfDraft(draft: SecretDraft): string | null {
+export function problemOfDraft(
+  draft: SecretDraft,
+  t: Translate = english,
+): string | null {
   if (!draft.text) return null;
   if (draft.mode === "reference" && !isReference(draft.text)) {
-    return "A reference is expected (env:NAME), not a value";
+    return t("partsB.secretField.referenceExpected");
   }
   return null;
 }
 
 /** The line under a configured secret: where it comes from, and when it last changed. Never the value. */
-export function stateLine(state: ConnectorSecretState): string {
-  if (state.source === "reference") return `reference ${state.reference ?? ""}`.trim();
-  if (state.version == null) return "stored value missing: type it again";
-  const by = state.rotated_by ? ` by ${state.rotated_by}` : "";
-  return `set · rotated ${relative(state.rotated_at)}${by}`;
+export function stateLine(
+  state: ConnectorSecretState,
+  t: Translate = english,
+): string {
+  if (state.source === "reference")
+    return t("partsB.secretField.referenceLine", {
+      reference: state.reference ?? "",
+    }).trim();
+  if (state.version == null) return t("partsB.secretField.missing");
+  const when = relative(state.rotated_at);
+  return state.rotated_by
+    ? t("partsB.secretField.rotatedBy", { when, who: state.rotated_by })
+    : t("partsB.secretField.rotated", { when });
 }
 
 function DraftInput({
@@ -49,8 +64,9 @@ function DraftInput({
   allowReference: boolean;
   onEnter?: () => void;
 }) {
+  const { t } = useMessages();
   const label = field.replaceAll("_", " ");
-  const problem = problemOfDraft(draft);
+  const problem = problemOfDraft(draft, t);
   return (
     <div className="space-y-1">
       <Input
@@ -59,8 +75,16 @@ function DraftInput({
         type={draft.mode === "value" ? "password" : "text"}
         autoComplete="new-password"
         spellCheck={false}
-        aria-label={draft.mode === "value" ? `${label} value` : `${label} reference`}
-        placeholder={draft.mode === "value" ? "type the value once" : "env:NAME"}
+        aria-label={
+          draft.mode === "value"
+            ? t("partsB.secretField.valueLabel", { field: label })
+            : t("partsB.secretField.referenceLabel", { field: label })
+        }
+        placeholder={
+          draft.mode === "value"
+            ? t("partsB.secretField.valuePlaceholder")
+            : "env:NAME"
+        }
         value={draft.text}
         onChange={(event) => onChange({ ...draft, text: event.target.value })}
         onKeyDown={(event) => {
@@ -72,14 +96,23 @@ function DraftInput({
         }}
       />
       <p className="text-xs text-ink-muted">
-        {draft.mode === "value" ? "Stored encrypted; it is never shown again." : "The platform reads it when the connector is used."}{" "}
+        {draft.mode === "value"
+          ? t("partsB.secretField.valueHint")
+          : t("partsB.secretField.referenceHint")}{" "}
         {allowReference && (
           <button
             type="button"
             className="underline"
-            onClick={() => onChange({ mode: draft.mode === "value" ? "reference" : "value", text: "" })}
+            onClick={() =>
+              onChange({
+                mode: draft.mode === "value" ? "reference" : "value",
+                text: "",
+              })
+            }
           >
-            {draft.mode === "value" ? "Use a reference instead" : "Type the value instead"}
+            {draft.mode === "value"
+              ? t("partsB.secretField.useReference")
+              : t("partsB.secretField.useValue")}
           </button>
         )}
       </p>
@@ -117,6 +150,7 @@ export function SecretField({
   onClear?: () => Promise<void>;
   allowReference?: boolean;
 }) {
+  const { t } = useMessages();
   const label = field.replaceAll("_", " ");
   const [editing, setEditing] = useState(false);
   const [own, setOwn] = useState<SecretDraft>(EMPTY_DRAFT);
@@ -144,7 +178,11 @@ export function SecretField({
       await action();
       done?.();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("partsB.secretField.refused"),
+      );
     } finally {
       setBusy(false);
     }
@@ -164,18 +202,24 @@ export function SecretField({
       <div className="flex flex-wrap items-center gap-2">
         <span className="w-40 text-xs text-ink-muted">{label}</span>
         <span className="text-sm" data-testid={`secret-state-${field}`}>
-          {state ? stateLine(state) : "not set"}
+          {state ? stateLine(state, t) : t("partsB.secretField.notSet")}
         </span>
         {!editing && (
           <span className="ml-auto inline-flex gap-2">
             {onSave && (
               <Button size="sm" onClick={() => setEditing(true)}>
-                {state ? "Replace" : "Set"}
+                {state
+                  ? t("partsB.secretField.replace")
+                  : t("partsB.secretField.set")}
               </Button>
             )}
             {onClear && state && (
-              <Button size="sm" disabled={busy} onClick={() => void run(onClear)}>
-                Clear
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => void run(onClear)}
+              >
+                {t("partsB.secretField.clear")}
               </Button>
             )}
           </span>
@@ -191,17 +235,17 @@ export function SecretField({
             onChange={setOwn}
             allowReference={allowReference}
             onEnter={() => {
-              if (own.text && problemOfDraft(own) === null) void submit();
+              if (own.text && problemOfDraft(own, t) === null) void submit();
             }}
           />
           <div className="flex gap-2">
             <Button
               size="sm"
               tone="primary"
-              disabled={busy || !own.text || problemOfDraft(own) !== null}
+              disabled={busy || !own.text || problemOfDraft(own, t) !== null}
               onClick={() => void submit()}
             >
-              Save
+              {t("partsB.secretField.save")}
             </Button>
             <Button
               size="sm"
@@ -211,7 +255,7 @@ export function SecretField({
                 setError(null);
               }}
             >
-              Cancel
+              {t("partsB.secretField.cancel")}
             </Button>
           </div>
         </div>
@@ -264,12 +308,31 @@ export function nextSlot(field: string, taken: string[]): string | null {
  * next when one is rate limited or refused. A key is replaced without a gap: add the new one, then
  * clear the old.
  */
-export function AddKey({ field, taken, onAdd }: { field: string; taken: string[]; onAdd: (slot: string) => void }) {
+export function AddKey({
+  field,
+  taken,
+  onAdd,
+}: {
+  field: string;
+  taken: string[];
+  onAdd: (slot: string) => void;
+}) {
+  const { t } = useMessages();
   const slot = nextSlot(field, taken);
-  if (slot === null) return <p className="text-xs text-ink-muted">{field.replaceAll("_", " ")}: ten keys, the most a field holds</p>;
+  const label = field.replaceAll("_", " ");
+  if (slot === null)
+    return (
+      <p className="text-xs text-ink-muted">
+        {t("partsB.secretField.full", { field: label })}
+      </p>
+    );
   return (
-    <Button size="sm" onClick={() => onAdd(slot)} aria-label={`Add a key to ${field.replaceAll("_", " ")}`}>
-      Add a key
+    <Button
+      size="sm"
+      onClick={() => onAdd(slot)}
+      aria-label={t("partsB.secretField.addKeyTo", { field: label })}
+    >
+      {t("partsB.secretField.addKey")}
     </Button>
   );
 }

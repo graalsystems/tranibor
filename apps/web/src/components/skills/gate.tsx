@@ -2,12 +2,31 @@
 "use client";
 
 import { useState } from "react";
-import { egressFlag, useEgressGuard } from "@/components/egress/egress-provider";
-import { Badge, Button, ErrorNote, Field, Input, type Tone } from "@/components/ui";
+import {
+  egressFlag,
+  useEgressGuard,
+} from "@/components/egress/egress-provider";
+import {
+  Badge,
+  Button,
+  ErrorNote,
+  Field,
+  Input,
+  type Tone,
+} from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import { toneOfRisk } from "@/lib/levels";
+import { groupFindings } from "@/lib/skill-contents";
 import { skillSlugError } from "@/lib/skill-slug";
-import type { Skill, SkillCandidate, SkillFinding, SkillGitPreview, SkillUpdate, SkillVersion } from "@/lib/types";
+import type {
+  Skill,
+  SkillCandidate,
+  SkillFinding,
+  SkillGitPreview,
+  SkillUpdate,
+  SkillVersion,
+} from "@/lib/types";
 
 /**
  * The supply-chain gate of a skill, as the console shows it (S32-06, ADR 0050): a risk tier, what
@@ -19,15 +38,35 @@ export type Risk = "low" | "medium" | "high";
 export { toneOfRisk };
 
 /** The badge of a version: its risk, and `pending review` while a high-risk version waits. */
-export function RiskBadge({ risk, reviewStatus }: { risk?: string | null; reviewStatus?: string | null }) {
+/** The words of each risk tier; a tier this console does not know is said as `<Tier> risk`. */
+const RISK: Record<string, MessageKey> = {
+  low: "agents.gate.risk.low",
+  medium: "agents.gate.risk.medium",
+  high: "agents.gate.risk.high",
+};
+
+export function RiskBadge({
+  risk,
+  reviewStatus,
+}: {
+  risk?: string | null;
+  reviewStatus?: string | null;
+}) {
+  const { t } = useMessages();
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <Badge tone={toneOfRisk(risk)} data-testid="risk">
-        {risk ? `${risk[0]!.toUpperCase()}${risk.slice(1)} risk` : "Not assessed"}
+        {risk
+          ? risk in RISK
+            ? t(RISK[risk]!)
+            : t("agents.gate.risk.other", {
+                tier: `${risk[0]!.toUpperCase()}${risk.slice(1)}`,
+              })
+          : t("agents.gate.notAssessed")}
       </Badge>
       {reviewStatus === "pending_review" && (
         <Badge tone="waiting" data-testid="review">
-          Pending review
+          {t("agents.gate.pendingReview")}
         </Badge>
       )}
     </span>
@@ -39,32 +78,114 @@ function sentence(text: string): string {
   return text ? `${text[0]!.toUpperCase()}${text.slice(1)}` : text;
 }
 
-const SEVERITY_TONE: Record<string, Tone> = { critical: "danger", warning: "warn", info: "neutral" };
+const SEVERITY_TONE: Record<string, Tone> = {
+  critical: "danger",
+  warning: "warn",
+  info: "neutral",
+};
 
 /** What the scan found, the most severe first. */
 export function sortFindings(findings: SkillFinding[]): SkillFinding[] {
   const rank: Record<string, number> = { critical: 0, warning: 1, info: 2 };
-  return [...findings].sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3));
+  return [...findings].sort(
+    (a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3),
+  );
 }
 
-export function Findings({ findings }: { findings: SkillFinding[] | null | undefined }) {
-  if (!findings || findings.length === 0) return <p className="text-xs text-ink-muted">The scan found nothing.</p>;
+function where(place: { file: string | null; line: number | null }): string {
+  return `${place.file ?? ""}${place.line ? `:${place.line}` : ""}`;
+}
+
+/**
+ * What the scan found, one line per kind with its count, the most severe first (OR-1204-09): a kind
+ * found once reads in full; a kind found several times folds its details — each distinct one (an
+ * outbound URL's host) with how many files say it, and where.
+ */
+export function Findings({
+  findings,
+}: {
+  findings: SkillFinding[] | null | undefined;
+}) {
+  const { t } = useMessages();
+  if (!findings || findings.length === 0)
+    return (
+      <p className="text-xs text-ink-muted">{t("agents.gate.nothingFound")}</p>
+    );
   return (
     <ul className="space-y-1 text-xs" data-testid="findings">
-      {sortFindings(findings).map((finding, index) => (
-        <li key={`${finding.code}-${finding.file ?? ""}-${index}`} className="flex flex-wrap items-baseline gap-2">
-          <Badge tone={SEVERITY_TONE[finding.severity] ?? "neutral"} dot={false}>
-            {sentence(finding.code.replaceAll("_", " "))}
+      {groupFindings(findings).map((group) => {
+        const badge = (
+          <Badge tone={SEVERITY_TONE[group.severity] ?? "neutral"} dot={false}>
+            {sentence(group.code.replaceAll("_", " "))}
           </Badge>
-          <span>{finding.detail}</span>
-          {finding.file && (
-            <code className="text-ink-muted">
-              {finding.file}
-              {finding.line ? `:${finding.line}` : ""}
-            </code>
-          )}
-        </li>
-      ))}
+        );
+        if (group.count === 1) {
+          const only = group.details[0]!;
+          const place = only.places[0]!;
+          return (
+            <li
+              key={group.code}
+              className="flex flex-wrap items-baseline gap-2"
+              data-testid="finding-group"
+            >
+              {badge}
+              <span>{only.detail}</span>
+              {place.file && (
+                <code className="text-ink-muted">{where(place)}</code>
+              )}
+            </li>
+          );
+        }
+        return (
+          <li key={group.code} data-testid="finding-group">
+            <details className="group">
+              <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-2 marker:hidden [&::-webkit-details-marker]:hidden">
+                <span
+                  aria-hidden
+                  className="text-ink-muted transition-transform group-open:rotate-90"
+                >
+                  ›
+                </span>
+                {badge}
+                <span className="font-medium">×{group.count}</span>
+                <span className="text-ink-muted">
+                  {group.details.length === 1
+                    ? group.details[0]!.detail
+                    : t("agents.gate.distinct", {
+                        count: group.details.length,
+                      })}
+                </span>
+              </summary>
+              <ul className="mt-1 ml-5 space-y-1">
+                {group.details.map((entry) => (
+                  <li key={entry.detail}>
+                    <span>{entry.detail}</span>
+                    <span className="text-ink-muted">
+                      {" · "}
+                      {entry.places.length === 1
+                        ? t("agents.gate.timesOne")
+                        : t("agents.gate.timesMany", {
+                            count: entry.places.length,
+                          })}
+                    </span>
+                    {entry.places.some((p) => p.file) && (
+                      <span className="block break-all text-ink-muted">
+                        {entry.places
+                          .filter((p) => p.file)
+                          .map((p, index) => (
+                            <code key={index} className="mr-2">
+                              {where(p)}
+                            </code>
+                          ))}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -73,9 +194,12 @@ export function Findings({ findings }: { findings: SkillFinding[] | null | undef
  * Why a candidate cannot be imported: the API's problem, or a new skill's reserved slug (S55-17) — a
  * skill the organisation already has under that slug keeps taking its next versions.
  */
-export function candidateProblem(candidate: SkillCandidate): string | undefined {
+export function candidateProblem(
+  candidate: SkillCandidate,
+): string | undefined {
   if (candidate.problem) return candidate.problem;
-  if (candidate.name && !candidate.existing_version) return skillSlugError(candidate.name);
+  if (candidate.name && !candidate.existing_version)
+    return skillSlugError(candidate.name);
   return undefined;
 }
 
@@ -88,7 +212,14 @@ export function importable(candidate: SkillCandidate): boolean {
  * Import from a repository: the preview resolves the reference to a commit and lists the skills
  * found there, each with its risk; the import pins THAT commit, never the branch typed.
  */
-export function GitImport({ org, onImported }: { org: string; onImported?: (skills: Skill[]) => void }) {
+export function GitImport({
+  org,
+  onImported,
+}: {
+  org: string;
+  onImported?: (skills: Skill[]) => void;
+}) {
+  const { t } = useMessages();
   const [repo, setRepo] = useState("https://github.com/anthropics/skills");
   const [ref, setRef] = useState("main");
   const [path, setPath] = useState("skills");
@@ -105,16 +236,29 @@ export function GitImport({ org, onImported }: { org: string; onImported?: (skil
     setBusy(true);
     try {
       setPreview(
-        await guard((allow) => api.previewSkillsFromGit(org, { repo_url: repo, ref, path, ...egressFlag(allow) }), {
-          gesture: `Import skills from ${repo}`,
-          origin: `skill-import:${repo.replace(/^https:\/\//, "").replace(/\.git$/, "")}`,
-          reason: `importing skills from ${repo}`,
-        }),
+        await guard(
+          (allow) =>
+            api.previewSkillsFromGit(org, {
+              repo_url: repo,
+              ref,
+              path,
+              ...egressFlag(allow),
+            }),
+          {
+            gesture: `Import skills from ${repo}`,
+            origin: `skill-import:${repo.replace(/^https:\/\//, "").replace(/\.git$/, "")}`,
+            reason: `importing skills from ${repo}`,
+          },
+        ),
       );
       setChosen([]);
     } catch (cause) {
       setPreview(null);
-      setError(cause instanceof Error ? cause.message : "preview refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("agents.gate.previewRefused"),
+      );
     } finally {
       setBusy(false);
     }
@@ -140,15 +284,28 @@ export function GitImport({ org, onImported }: { org: string; onImported?: (skil
           reason: `importing skills from ${preview.repo}`,
         },
       );
-      const pending = skills.filter((s) => s.review_status === "pending_review").map((s) => s.slug);
+      const pending = skills
+        .filter((s) => s.review_status === "pending_review")
+        .map((s) => s.slug);
       setDone(
-        `${skills.map((s) => `${s.slug} v${s.latest_version}`).join(", ")} imported at ${preview.sha.slice(0, 12)}` +
-          (pending.length ? ` — ${pending.join(", ")} waits for a second reviewer` : ""),
+        t("agents.gate.imported", {
+          skills: skills
+            .map((s) => `${s.slug} v${s.latest_version}`)
+            .join(", "),
+          sha: preview.sha.slice(0, 12),
+        }) +
+          (pending.length
+            ? t("agents.gate.waits", { skills: pending.join(", ") })
+            : ""),
       );
       setChosen([]);
       onImported?.(skills);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "import refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("agents.skills.importRefused"),
+      );
     } finally {
       setBusy(false);
     }
@@ -156,55 +313,93 @@ export function GitImport({ org, onImported }: { org: string; onImported?: (skil
 
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-ink-muted">
-        A public repository on github.com or gitlab.com. The preview resolves the branch to its commit; the import pins
-        that commit, so the skill cannot change under its agents.
-      </p>
+      <p className="text-ink-muted">{t("agents.gate.gitIntro")}</p>
       <div className="grid gap-3 md:grid-cols-[2fr_1fr_1fr]">
-        <Field label="Repository">
-          {(props) => <Input {...props} value={repo} onChange={(e) => setRepo(e.target.value)} />}
+        <Field label={t("agents.gate.repository")}>
+          {(props) => (
+            <Input
+              {...props}
+              value={repo}
+              onChange={(e) => setRepo(e.target.value)}
+            />
+          )}
         </Field>
-        <Field label="Branch, tag or commit">
-          {(props) => <Input {...props} value={ref} onChange={(e) => setRef(e.target.value)} />}
+        <Field label={t("agents.gate.ref")}>
+          {(props) => (
+            <Input
+              {...props}
+              value={ref}
+              onChange={(e) => setRef(e.target.value)}
+            />
+          )}
         </Field>
-        <Field label="Folder">
-          {(props) => <Input {...props} value={path} onChange={(e) => setPath(e.target.value)} />}
+        <Field label={t("agents.gate.folder")}>
+          {(props) => (
+            <Input
+              {...props}
+              value={path}
+              onChange={(e) => setPath(e.target.value)}
+            />
+          )}
         </Field>
       </div>
       <Button onClick={() => void look()} disabled={busy || !repo || !ref}>
-        Preview
+        {t("agents.gate.preview")}
       </Button>
       {preview && (
         <div className="space-y-2" data-testid="preview">
           <p className="text-xs text-ink-muted">
-            <code>{preview.repo}</code> at <code>{preview.sha}</code>
-            {preview.allowed ? " · in the allowlist" : " · not in the allowlist: an administrator imports it"}
+            <code>{preview.repo}</code> {t("agents.gate.at")}{" "}
+            <code>{preview.sha}</code>
+            {preview.allowed
+              ? t("agents.gate.allowed")
+              : t("agents.gate.notAllowed")}
           </p>
           {preview.skills.length === 0 ? (
-            <p className="text-ink-muted">No folder with a SKILL.md here.</p>
+            <p className="text-ink-muted">{t("agents.gate.noFolder")}</p>
           ) : (
             <ul className="space-y-2">
               {preview.skills.map((candidate) => (
-                <li key={candidate.path} className="space-y-1 border-t border-line pt-2">
+                <li
+                  key={candidate.path}
+                  className="space-y-1 border-t border-line pt-2"
+                >
                   <label className="flex flex-wrap items-center gap-2">
                     <input
                       type="checkbox"
                       disabled={!importable(candidate)}
-                      checked={!!candidate.name && chosen.includes(candidate.name)}
+                      checked={
+                        !!candidate.name && chosen.includes(candidate.name)
+                      }
                       onChange={(e) => {
                         const name = candidate.name ?? "";
-                        setChosen((now) => (e.target.checked ? [...now, name] : now.filter((n) => n !== name)));
+                        setChosen((now) =>
+                          e.target.checked
+                            ? [...now, name]
+                            : now.filter((n) => n !== name),
+                        );
                       }}
                     />
-                    <span className="font-medium">{candidate.name ?? candidate.path}</span>
+                    <span className="font-medium">
+                      {candidate.name ?? candidate.path}
+                    </span>
                     <RiskBadge risk={candidate.risk} />
                     <span className="text-xs text-ink-muted">
-                      {candidate.files} files · {candidate.licence ?? "no licence"}
-                      {candidate.existing_version ? ` · next version of v${candidate.existing_version}` : ""}
+                      {t("agents.runtimeForm.filesMany", {
+                        count: candidate.files ?? 0,
+                      })}{" "}
+                      · {candidate.licence ?? t("agents.gate.noLicence")}
+                      {candidate.existing_version
+                        ? t("agents.gate.nextVersion", {
+                            version: candidate.existing_version,
+                          })
+                        : ""}
                     </span>
                   </label>
                   {candidateProblem(candidate) ? (
-                    <p className="text-xs text-danger">{candidateProblem(candidate)}</p>
+                    <p className="text-xs text-danger">
+                      {candidateProblem(candidate)}
+                    </p>
                   ) : (
                     <Findings findings={candidate.findings} />
                   )}
@@ -212,8 +407,15 @@ export function GitImport({ org, onImported }: { org: string; onImported?: (skil
               ))}
             </ul>
           )}
-          <Button tone="accent" onClick={() => void bring()} disabled={busy || chosen.length === 0}>
-            Import {chosen.length || ""} at {preview.sha.slice(0, 12)}
+          <Button
+            tone="accent"
+            onClick={() => void bring()}
+            disabled={busy || chosen.length === 0}
+          >
+            {t("agents.gate.importAt", {
+              count: chosen.length || "",
+              sha: preview.sha.slice(0, 12),
+            })}
           </Button>
         </div>
       )}
@@ -224,8 +426,15 @@ export function GitImport({ org, onImported }: { org: string; onImported?: (skil
 }
 
 /** Who may approve: an administrator — the API decides — who is not the importer. */
-export function canApprove(version: Pick<SkillVersion, "review_status" | "created_by">, me: string | null | undefined): boolean {
-  return version.review_status === "pending_review" && !!me && me.toLowerCase() !== (version.created_by ?? "").toLowerCase();
+export function canApprove(
+  version: Pick<SkillVersion, "review_status" | "created_by">,
+  me: string | null | undefined,
+): boolean {
+  return (
+    version.review_status === "pending_review" &&
+    !!me &&
+    me.toLowerCase() !== (version.created_by ?? "").toLowerCase()
+  );
 }
 
 /** A version's gate: its risk, where it comes from, what the scan found, and the second reviewer. */
@@ -242,6 +451,7 @@ export function VersionGate({
   me?: string | null;
   onChanged?: () => void;
 }) {
+  const { t } = useMessages();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
@@ -249,59 +459,79 @@ export function VersionGate({
     setError(null);
     setBusy(true);
     try {
-      await api.approveSkillVersion(org, slug, version.version, force ? { reason: reason.trim() } : undefined);
+      await api.approveSkillVersion(
+        org,
+        slug,
+        version.version,
+        force ? { reason: reason.trim() } : undefined,
+      );
       onChanged?.();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "approval refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("agents.gate.approvalRefused"),
+      );
     } finally {
       setBusy(false);
     }
   }
-  const mine = version.review_status === "pending_review" && !canApprove(version, me);
+  const mine =
+    version.review_status === "pending_review" && !canApprove(version, me);
   return (
     <div className="space-y-3 text-sm" data-testid="gate">
       <div className="flex flex-wrap items-center gap-2">
         <RiskBadge risk={version.risk} reviewStatus={version.review_status} />
         {version.reviewed_by && (
-          <span className="text-xs text-ink-muted">Approved by {version.reviewed_by}</span>
+          <span className="text-xs text-ink-muted">
+            {t("agents.gate.approvedBy", { who: version.reviewed_by })}
+          </span>
         )}
       </div>
       {version.source && (
         <p className="text-xs text-ink-muted">
-          From <code>{version.source.repo}</code> at <code>{version.source.sha.slice(0, 12)}</code>
+          {t("agents.gate.from")} <code>{version.source.repo}</code>{" "}
+          {t("agents.gate.at")} <code>{version.source.sha.slice(0, 12)}</code>
           {version.source.path ? (
             <>
               {" "}
-              in <code>{version.source.path}</code>
+              {t("agents.gate.in")} <code>{version.source.path}</code>
             </>
           ) : null}{" "}
-          · {version.source.licence ?? "no licence found"}
+          · {version.source.licence ?? t("agents.gate.noLicenceFound")}
         </p>
       )}
       <Findings findings={version.findings} />
       {version.review_status === "pending_review" && (
         <div className="space-y-1">
           <p className="text-xs text-ink-muted">
-            No agent may carry this version until an administrator other than {version.created_by ?? "its importer"} approves
-            it.
+            {t("agents.gate.noAgentUntil", {
+              who: version.created_by ?? t("agents.gate.importer"),
+            })}
           </p>
-          <Button tone="primary" onClick={() => void approve()} disabled={busy || mine}>
-            Approve v{version.version}
+          <Button
+            tone="primary"
+            onClick={() => void approve()}
+            disabled={busy || mine}
+          >
+            {t("agents.gate.approve", { version: version.version })}
           </Button>
           {mine && (
             <div className="space-y-1" data-testid="force-approval">
               <p className="text-xs text-ink-muted">
-                You imported it: a second person approves it. If no one can in time, force it: the audit keeps your
-                reason.
+                {t("agents.gate.youImported")}
               </p>
               <Input
-                aria-label="reason for forcing"
-                placeholder="Why it cannot wait (10 characters at least)"
+                aria-label={t("agents.gate.forceReason")}
+                placeholder={t("agents.gate.forcePlaceholder")}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
-              <Button onClick={() => void approve(true)} disabled={busy || reason.trim().length < 10}>
-                Force the approval of v{version.version}
+              <Button
+                onClick={() => void approve(true)}
+                disabled={busy || reason.trim().length < 10}
+              >
+                {t("agents.gate.force", { version: version.version })}
               </Button>
             </div>
           )}
@@ -314,6 +544,7 @@ export function VersionGate({
 
 /** Whether the repository moved: a proposal — importing its SHA is a separate, deliberate step. */
 export function UpdateCheck({ org, slug }: { org: string; slug: string }) {
+  const { t } = useMessages();
   const [update, setUpdate] = useState<SkillUpdate | null>(null);
   const [error, setError] = useState<string | null>(null);
   async function check() {
@@ -321,25 +552,33 @@ export function UpdateCheck({ org, slug }: { org: string; slug: string }) {
     try {
       setUpdate(await api.checkSkillUpdate(org, slug));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "check refused");
+      setError(
+        cause instanceof Error ? cause.message : t("agents.gate.checkRefused"),
+      );
     }
   }
   return (
     <div className="space-y-2 text-sm">
-      <Button onClick={() => void check()}>Check for an update</Button>
+      <Button onClick={() => void check()}>{t("agents.gate.check")}</Button>
       {update &&
         (update.up_to_date ? (
-          <p role="status">Up to date at {update.sha.slice(0, 12)}.</p>
+          <p role="status">
+            {t("agents.gate.upToDate", { sha: update.sha.slice(0, 12) })}
+          </p>
         ) : (
           <div role="status" className="space-y-1 text-xs">
             <p>
-              {update.ref} is now at <code>{update.sha}</code>
+              {t("agents.gate.nowAt", { ref: update.ref })}{" "}
+              <code>{update.sha}</code>
               {update.problem ? ` — ${update.problem}` : ""}.
             </p>
             {!update.problem && (
               <p className="text-ink-muted">
-                Added {(update.added ?? []).join(", ") || "—"} · modified {(update.modified ?? []).join(", ") || "—"} ·
-                removed {(update.removed ?? []).join(", ") || "—"}. Nothing is applied: import this commit to publish it.
+                {t("agents.gate.changes", {
+                  added: (update.added ?? []).join(", ") || "—",
+                  modified: (update.modified ?? []).join(", ") || "—",
+                  removed: (update.removed ?? []).join(", ") || "—",
+                })}
               </p>
             )}
           </div>

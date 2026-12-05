@@ -29,17 +29,17 @@ class Exit(IntEnum):
     #: The gateway refused the run's key: its budget is spent (S27-01). The result is posted.
     BUDGET_EXCEEDED = 70
     #: A run on its person's own subscription reached a runner its person's outpost did not start
-    #: (`TRANIBOR_RUN_PLACE` is not `outpost:<id>`): refused before anything of it starts (ADR 0241 §2).
+    #: (`TRANIBOR_RUN_PLACE` is not `outpost:<id>`): refused before anything of it starts (ADR 0264 §2).
     SUBSCRIPTION_OFF_RUNNER = 75
     #: The vendor's CLI of a run on its person's own subscription is signed out (ACP `auth_required`, or its
-    #: "Please run /login"): the result is posted, `subscription_login_required` (ADR 0241 §8, S89-22).
+    #: "Please run /login"): the result is posted, `subscription_login_required` (ADR 0264 §8, S89-22).
     SUBSCRIPTION_SIGNED_OUT = 76
     #: The plan of a run on its person's own subscription is at its usage limit (a synthetic message of the
-    #: vendor's CLI): the result is posted, `subscription_limit` (ADR 0241 §8, S89-23).
+    #: vendor's CLI): the result is posted, `subscription_limit` (ADR 0264 §8, S89-23).
     SUBSCRIPTION_LIMIT = 77
     #: The step of a run on its person's own subscription names a launch command other than its backend's own
     #: adapter, which runs the vendor's published CLI: refused before any agent starts, so that nothing the
-    #: step chose runs with its person's token (ADR 0241 §5, S89-22).
+    #: step chose runs with its person's token (ADR 0264 §5, S89-22).
     SUBSCRIPTION_FOREIGN_COMMAND = 78
     #: The context reduction the run requires did not start, and the policy says `fail` (ADR 0055).
     CONTEXT_UNAVAILABLE = 80

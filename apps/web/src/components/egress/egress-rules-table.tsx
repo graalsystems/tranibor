@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+"use client";
+
+import { useCallback } from "react";
+import {
+  DataTable,
+  type BulkAction,
+  type DataColumn,
+} from "@/components/data-table";
+import { Badge, type Tone } from "@/components/ui";
+import { familyLabel, hostLabel } from "@/lib/egress";
+import { relative } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
+import type { EgressRule } from "@/lib/types";
+
+type Status = EgressRule["status"];
+
+export function statusTone(status: Status): Tone {
+  return status === "allowed"
+    ? "ok"
+    : status === "refused"
+      ? "danger"
+      : status === "requested"
+        ? "warn"
+        : "neutral";
+}
+
+/** A rule's status in the rendered locale (the API's word stays searchable). */
+export function useStatusLabel(): (status: Status) => string {
+  const { t } = useMessages();
+  return useCallback(
+    (status: Status) => {
+      switch (status) {
+        case "allowed":
+          return t("admin.egress.status.allowed");
+        case "requested":
+          return t("admin.egress.status.requested");
+        case "refused":
+          return t("admin.egress.status.refused");
+        default:
+          return t("admin.egress.status.revoked");
+      }
+    },
+    [t],
+  );
+}
+
+function hostCell(rule: EgressRule): string {
+  return hostLabel({ host: rule.host, port: rule.ports[0] ?? 443 });
+}
+
+/**
+ * The organisation's hosts as the console's list (OR-1204-16, ADR 0265): searched on the host, the
+ * families, the origin, the reason and who decided; paged; a row opens the rule's page; ticked allowed
+ * hosts are revoked together after a confirmation; Create opens `/admin/egress/new`.
+ */
+export function EgressRulesTable({
+  rules,
+  canDecide,
+  onRevoke,
+}: {
+  rules: readonly EgressRule[];
+  canDecide: boolean;
+  onRevoke: (rules: EgressRule[]) => Promise<void>;
+}) {
+  const { t } = useMessages();
+  const statusLabel = useStatusLabel();
+  const allowed = (rows: EgressRule[]) =>
+    rows.filter((r) => r.status === "allowed");
+  const columns: DataColumn<EgressRule>[] = [
+    {
+      key: "host",
+      header: t("admin.egress.host"),
+      cell: (rule) => (
+        <span>
+          <span data-verbatim>{hostCell(rule)}</span>
+          {rule.ports.length > 1 || (rule.ports[0] ?? 443) !== 443 ? (
+            <span className="text-xs font-normal text-ink-muted">
+              {" "}
+              {t("admin.egress.ports", { ports: rule.ports.join(", ") })}
+            </span>
+          ) : null}
+        </span>
+      ),
+      sortValue: (rule) => rule.host,
+    },
+    {
+      key: "used_by",
+      header: t("admin.egress.calledBy"),
+      cell: (rule) => rule.used_by.map((f) => familyLabel(f)).join(", "),
+      sortValue: (rule) => rule.used_by.join(","),
+    },
+    {
+      key: "status",
+      header: t("admin.egress.status"),
+      cell: (rule) => (
+        <Badge tone={statusTone(rule.status)}>{statusLabel(rule.status)}</Badge>
+      ),
+      sortValue: (rule) => rule.status,
+    },
+    {
+      key: "origin",
+      header: t("admin.egress.origin"),
+      cell: (rule) => (
+        <span className="text-xs" data-verbatim>
+          {rule.origin}
+        </span>
+      ),
+      sortValue: (rule) => rule.origin,
+    },
+    {
+      key: "decided",
+      header: t("admin.egress.decided"),
+      cell: (rule) => (
+        <span className="text-xs">
+          {rule.decided_by
+            ? `${rule.decided_by} ${rule.decided_at ? relative(rule.decided_at) : ""}`
+            : ""}
+        </span>
+      ),
+      sortValue: (rule) => rule.decided_at ?? "",
+    },
+  ];
+  const bulkActions: BulkAction<EgressRule>[] = canDecide
+    ? [
+        {
+          key: "revoke",
+          label: t("admin.egress.revoke"),
+          tone: "danger",
+          disabled: (rows) => allowed(rows).length === 0,
+          confirm: (rows) => {
+            const open = allowed(rows);
+            return open.length === 1
+              ? t("admin.egress.revokeConfirmOne", { host: open[0]!.host })
+              : t("admin.egress.revokeConfirmMany", { count: open.length });
+          },
+          run: (rows) => onRevoke(allowed(rows)),
+        },
+      ]
+    : [];
+  return (
+    <div data-testid="egress-rules">
+      <DataTable
+        rows={rules}
+        columns={columns}
+        rowKey={(rule) => rule.id}
+        searchText={(rule) =>
+          [
+            rule.host,
+            rule.used_by.join(" "),
+            rule.used_by.map((f) => familyLabel(f)).join(" "),
+            rule.status,
+            statusLabel(rule.status),
+            rule.origin,
+            rule.reason ?? "",
+            rule.decided_by ?? "",
+            rule.requested_by ?? "",
+          ].join(" ")
+        }
+        searchPlaceholder={t("admin.egress.search")}
+        rowHref={(rule) => `/admin/egress/${encodeURIComponent(rule.id)}`}
+        bulkActions={bulkActions}
+        createHref="/admin/egress/new"
+        createLabel={t("admin.egress.add")}
+        empty={t("admin.egress.noRule")}
+        caption={t("admin.egress.rules")}
+        initialSort={{ key: "host", direction: "asc" }}
+      />
+    </div>
+  );
+}

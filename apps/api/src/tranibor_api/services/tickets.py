@@ -152,6 +152,7 @@ def run_dto(run: Run, project_slug: str, tool_connectors: list[ToolConnector] | 
         allowed_paths=list(run.allowed_paths or []),
         agent_slug=run.agent_slug,
         agent_version=run.agent_version,
+        effort=run.effort,
         initiated_by=run.initiated_by,
         executed_at=run.executed_at,
         credential=run.credential,

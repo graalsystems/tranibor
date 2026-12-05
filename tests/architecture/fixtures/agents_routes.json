@@ -210,6 +210,13 @@
     "operation_id": "startAgentTrial"
   },
   {
+    "path": "/orgs/{org}/agent-trials/{conversation}",
+    "methods": [
+      "GET"
+    ],
+    "operation_id": "getAgentTrialConversation"
+  },
+  {
     "path": "/orgs/{org}/agent-credentials",
     "methods": [
       "GET"
@@ -257,5 +264,19 @@
       "POST"
     ],
     "operation_id": "connectCatalogueClient"
+  },
+  {
+    "path": "/orgs/{org}/agents/{slug}/capability-requests",
+    "methods": [
+      "GET"
+    ],
+    "operation_id": "listAgentCapabilityRequests"
+  },
+  {
+    "path": "/orgs/{org}/agents/{slug}/capability-requests/propose",
+    "methods": [
+      "POST"
+    ],
+    "operation_id": "proposeAgentCapability"
   }
 ]

@@ -4,7 +4,7 @@
 Run by the subscription's owner, on their own machine, with the token they made themselves
 (`claude setup-token`). The token is read from the environment, given only to the unmodified
 `claude-agent-acp` child, and never written anywhere: the fixtures this writes hold texts, codes and
-host names, and the script checks it before writing (ADR 0241).
+host names, and the script checks it before writing (ADR 0264).
 
 What it measures, in a per-run HOME as the runner's `workspace.agent_home` makes one, with
 `CLAUDE_CODE_QUIET_ENV` and a runner-owned `CLAUDE_CONFIG_DIR`:

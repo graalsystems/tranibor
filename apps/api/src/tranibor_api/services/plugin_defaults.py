@@ -54,12 +54,13 @@ from ..logging import get_logger
 from ..rbac import SYSTEM
 from . import plugin_approvals as approvals
 from . import plugin_installer as installer
-from .plugin_sources import assess_plugin, plugins_config
+from .plugin_sources import plugins_config
 from .plugin_supply import (
     OFFLINE,
     PluginNotFoundError,
     PluginSupply,
     PluginVersionUnsupportedError,
+    obtain_gated,
     plugin_supply,
 )
 
@@ -86,6 +87,15 @@ def check_configuration(settings: Settings | None = None) -> PluginsConfig:
             "Fix the chart's `global.plugins` values; the API does not start with a configuration it "
             "would refuse at every install."
         ) from exc
+    for source in config.sources:
+        if source.approval_single:
+            # ADR 0231 option A: a reviewer of the values must see this is a security decision.
+            log.warning(
+                "plugin.approval.single_configured",
+                source=source.name,
+                plugins=[str(entry) for entry in source.approval_single],
+                detail="one administrator installs these plugins, servers included, with no second person",
+            )
     if settings.plugins_config and settings.plugins_offline:
         try:
             import yaml
@@ -167,44 +177,52 @@ async def reconcile_org(
         try:
             offline = await _offline_version(supply, config, wanted)
             obtained = (
-                supply.obtain(OFFLINE, wanted.name, offline)
+                obtain_gated(supply, OFFLINE, wanted.name, offline)
                 if offline is not None
-                else supply.obtain(wanted.source, wanted.name, wanted.version)
+                else obtain_gated(supply, wanted.source, wanted.name, wanted.version)
             )
-            async with obtained as plugin:
-                gate = assess_plugin(plugin)
-                async with session.begin_nested():
-                    if gate.needs_second_approval and wanted.preapproved:
-                        await record(session, SYSTEM, "plugin.default.preapproved", org_id=org_id,
-                                     target_type="plugin", target_id=plugin.name, version=plugin.version,
-                                     digest=plugin.digest, reasons=list(gate.reasons),
-                                     approved_by="deployment configuration")  # fmt: skip
-                        log.warning(
-                            "plugin.default.preapproved",
-                            org=slug,
-                            plugin=plugin.name,
-                            version=plugin.version,
-                            reasons=list(gate.reasons),
-                        )
-                    elif gate.needs_second_approval:
-                        await installer.check(session, org_id, plugin, settings, replacing=None)
-                        row, _ = await approvals.request(
-                            session, org_id, approvals.INSTALL, wanted.source, plugin, gate.reasons, None,
-                            default=True,
-                        )  # fmt: skip
-                        log.warning(
-                            "plugin.default.pending_approval",
-                            org=slug,
-                            plugin=plugin.name,
-                            version=plugin.version,
-                            approval_id=row.id,
-                            reason=row.reason,
-                        )
-                        outcomes.append(Outcome(slug, plugin.name, PENDING, row.reason))
-                        continue
-                    await installer.install(
-                        session, org_id, plugin, wanted.source, settings, None, default=True
+            async with obtained as (plugin, gate), session.begin_nested():
+                if gate.waived:
+                    # ADR 0231 option A: the operator listed it, no `preapproved` needed.
+                    await approvals.record_waiver(
+                        session, None, org_id, plugin, gate, action=approvals.INSTALL
                     )
+                    log.warning(
+                        "plugin.approval.waived", org=slug, plugin=plugin.name, version=plugin.version,
+                        source=wanted.source, reasons=list(gate.waived),
+                    )  # fmt: skip
+                if gate.needs_second_approval and wanted.preapproved:
+                    await record(session, SYSTEM, "plugin.default.preapproved", org_id=org_id,
+                                 target_type="plugin", target_id=plugin.name, version=plugin.version,
+                                 digest=plugin.digest, reasons=list(gate.reasons),
+                                 approved_by="deployment configuration")  # fmt: skip
+                    log.warning(
+                        "plugin.default.preapproved",
+                        org=slug,
+                        plugin=plugin.name,
+                        version=plugin.version,
+                        reasons=list(gate.reasons),
+                    )
+                elif gate.needs_second_approval:
+                    await installer.check(session, org_id, plugin, settings, replacing=None)
+                    row, _ = await approvals.request(
+                        session, org_id, approvals.INSTALL, wanted.source, plugin, gate.reasons, None,
+                        default=True,
+                    )  # fmt: skip
+                    log.warning(
+                        "plugin.default.pending_approval",
+                        org=slug,
+                        plugin=plugin.name,
+                        version=plugin.version,
+                        approval_id=row.id,
+                        reason=row.reason,
+                    )
+                    outcomes.append(Outcome(slug, plugin.name, PENDING, row.reason))
+                    continue
+                await installer.install(
+                    session, org_id, plugin, wanted.source, settings, None, default=True,
+                    approval=approvals.SOURCE_POLICY if gate.waived else None,
+                )  # fmt: skip
             log.info(
                 "plugin.default.installed",
                 org=slug,
@@ -265,6 +283,14 @@ async def reconcile_in_background(settings: Settings) -> None:
         await reconcile_all(settings)
     except Exception:
         log.exception("plugin.default.reconcile_failed")
+    # The house assistant (ADR 0236, S63-51) comes after the plugins: an organisation whose chart already
+    # lists `ask` keeps that copy.
+    from . import ask_install
+
+    try:
+        await ask_install.reconcile_all(settings)
+    except Exception:
+        log.exception("ask.install.reconcile_failed")
 
 
 __all__ = [

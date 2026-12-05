@@ -62,7 +62,7 @@ def _outpost_tools(cfg: dict[str, Any]) -> Any:
 
 
 def _outpost_runs(cfg: dict[str, Any]) -> Any:
-    """The outpost executor over the door's runs lane (ADR 0240 §6): its offers are rows of `outpost_runs`,
+    """The outpost executor over the door's runs lane (ADR 0262 §6): its offers are rows of `outpost_runs`,
     written under the platform's scope. A configuration has nothing to say to it: whose runner a run goes to
     is the run's work owner, never a connector's field. Imported here, not at the top: the port imports the
     door's service."""

@@ -6,18 +6,26 @@
 # better a missing tracking than an invented repository on which Renovate would open false
 # PRs.
 #
-# The image installs three of these agents (`claude-agent-acp`, `gemini-cli`, `opencode`) and
-# calls each one at build time. The other lines describe supported backends whose
+# The image installs five of these agents (`claude-agent-acp`, `codex-acp`, `gemini-cli`, `goose`,
+# `opencode`) and calls each one at build time. `copilot-cli` describes a supported backend whose
 # binary the image does not carry.
 # OpenHands was removed on 2026-09-21 (docs/adr/0011-openhands-removed.md).
 # npm `@agentclientprotocol/claude-agent-acp`, binary `claude-agent-acp` (#436); it replaces the
 # deprecated `@zed-industries/claude-code-acp`.
 claude-agent-acp=0.85.1
-codex-acp=0.4.2
+# npm `@zed-industries/codex-acp`, binary `codex-acp` (S67-12). The package ships the native binary
+# (its own `@zed-industries/codex-acp-linux-{x64,arm64}` dependency) and embeds codex's core: no
+# separate `codex` CLI is needed. 0.4.2 was never published; 0.16.0 is the release of 2026-06-08.
+# renovate: datasource=npm depName=@zed-industries/codex-acp
+codex-acp=0.16.0
 # renovate: datasource=github-releases depName=google-gemini/gemini-cli
 gemini-cli=0.60.0
 # renovate: datasource=github-releases depName=block/goose
 goose=1.9.0
+# goose is a release tarball, not an npm package: each digest is checked at build time (S67-12), so a
+# bump of `goose` alone fails the build on the old digests rather than shipping an unverified binary.
+goose-sha256-x86_64=d9af311dd5ec875f6f8cf52b82e8d3afc780015c897e6e17499a764d76bca4c5
+goose-sha256-aarch64=1f46aabbc3d054e0a3a1f5e25015d9104100b13ed41fafe2393bdf325eed7cc7
 # renovate: datasource=github-releases depName=sst/opencode
 # 0.8.3 never existed on npm: the 0.8 line of `opencode-ai` stops at 0.8.0. The first
 # image build in a CI said so (`npm error notarget`); nobody had heard it

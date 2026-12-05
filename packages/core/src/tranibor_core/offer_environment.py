@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What a run offered to a person's runner may carry in its environment (ADR 0240 §9, ADR 0241 §4-5).
+"""What a run offered to a person's runner may carry in its environment (ADR 0262 §9, ADR 0264 §4-5).
 
 An offer's `env` is written by the platform (`tranibor_api.services.outpost_runs.offer_run`) and read by the
 daemon of the person's runner (`tranibor_outpost.secrets.child_environment`), which starts the runner with

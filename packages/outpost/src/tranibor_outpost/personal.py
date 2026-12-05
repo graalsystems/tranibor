@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person enrols this machine as their own runner, with the device flow (ADR 0248 §10, ADR 0240 §2).
+"""A person enrols this machine as their own runner, with the device flow (ADR 0248 §10, ADR 0262 §2).
 
 On a hosted deployment nothing hands the daemon an enrolment token: the person does, from their own sign-in,
 and the daemon never sees that sign-in. `tranibor-outpost personal enrol --url <platform> --org <org>`:

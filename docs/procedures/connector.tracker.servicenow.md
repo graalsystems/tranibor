@@ -2,7 +2,7 @@
 
 # Use ServiceNow as the board
 
-For a project owner. Procedure `connector.tracker.servicenow`, version 1, reviewed 2026-11-28 against the vendor's own pages.
+For a project owner. Procedure `connector.tracker.servicenow`, version 1, reviewed 2026-12-01 against the vendor's own pages.
 
 ## Before you start
 
@@ -15,8 +15,9 @@ For a project owner. Procedure `connector.tracker.servicenow`, version 1, review
   skills and its governed ITSM tools (knowledge articles, configuration items, a reply the caller reads).
   A project picks this tracker or the plugin's, not both.
 - This path runs against a live instance (an Australia Personal Developer Instance) every night, by basic
-  authentication and by OAuth client credentials. A request item filed by a catalog order, the Business
-  Rule's delivery to a deployment and a project carried end to end are not proven by a test yet.
+  authentication and by OAuth client credentials, on incidents, changes and a request item ordered from the
+  catalog. The Business Rule's delivery to a deployment and a project carried end to end are not proven by a
+  test yet.
 
 ## At ServiceNow
 
@@ -100,7 +101,12 @@ Table API, under the integration user (or the OAuth client's application user):
 - the **state**, by its label (`In Progress`), matched without case against the table's states; a state
   that closes the item is refused there, since closing is the workflow's close step: an incident is
   **Resolved** with the close code `Solution provided`, a request item **Closed Complete**, a change
-  **Closed** with the close code `successful`;
+  **Closed** with the close code `successful`. A workflow written for any board (the core's
+  `default-request` says `Todo`, `Needs review`, `Done`, `Cancelled`) works on an incident or a request item
+  too: a word that names none of the table's states places the item by the work it says. `Todo`, `To Do`
+  and `Backlog` are the opening state (**New**, a request item **Open**); `Done` closes the item as above;
+  `Cancelled` leaves it open with a work note, for the desk to decide; any other word is work under way
+  (**In Progress**, a request item **Work in Progress**);
 - a change request's state moves only through the Change Management API, to a state its change model
   reaches from where it stands: nothing walks it past its approvals;
 - the fields `impact`, `urgency`, `category`, `subcategory`, `assignment_group`, `assigned_to` and
@@ -143,8 +149,8 @@ Table API, under the integration user (or the OAuth client's application user):
 - `403` on the test: the user cannot read the table or `sys_choice` (step 2).
 - `ServiceNow did not apply <field>`: ServiceNow answered 200 to a write and kept the old value, which it
   does for a field the role cannot write and for a value the field refuses.
-- `"X" is not a state of incident (states: …)`: the workflow names a state the table does not have; the error
-  lists the ones it has. `"X" closes …`: the workflow names a closing state; let its close step close it.
+- `"X" is not a state of change_request (states: …)`: the workflow names a state the change table does not
+  have; the error lists the ones it has (an incident and a request item place such a word instead). `"X" closes …`: the workflow names a closing state; let its close step close it.
 - `"X" is not reachable from "Y" on this change's model`: a change moves only along its model's transitions,
   and closes only from Review, once its approvals are given on the instance.
 - `the Change Management API answered no next state`: give the integration user `sn_change_read`.

@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.30.1 --namespace tranibor --create-namespace \
+  --version 0.30.8 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -397,7 +397,11 @@ budgets sit far above one call's worst case.
 
 **Price sheets.** `tranibor-litellm.models[].modelInfo` is rendered as written, with one change: a price
 `toYaml` would write as `1e-08`, which LiteLLM's YAML 1.1 reader takes for a string, is written `1.0e-08`,
-so every price of a sheet, `tiered_pricing` included, is a float.
+so every price of a sheet, `tiered_pricing` included, is a float. A model routed to an alias at
+another gateway names the provider's model behind it in `modelInfo.provider_model`
+(`anthropic/claude-sonnet-5-5`): the catalogue's sync reads it and the console shows that model, with the
+alias beside it. It is the platform's own key, read by nothing else; LiteLLM's `base_model` is not used
+for it because it also changes how LiteLLM prices a call.
 
 
 ### Self-hosted web search ([ADR 0195](adr/0195-the-core-ships-the-generic-deployment-an-operators-repository-keeps-its-values.md))
@@ -800,7 +804,7 @@ workers read the same setting, and `agent_sandbox` is the default.
 | `aca` | Azure Container Apps job, the agent in a second container of the job (S87-08) | Verified against a real subscription, the agent's container included; runs outside the cluster, so it needs a [run door](#the-runs-api-and-the-run-door) |
 | `local_docker` | A container on the host | Development only |
 | `agent_sandbox` | A claimed sandbox from a warm pool (`kubernetes-sigs/agent-sandbox`) | **The default**; needs the operator (the chart fails at render without it); supports queueing |
-| `outpost` | A person's own machine, through the outposts' door ([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md)) | Offers a personal space's run to its owner's runner, which claims it; no run token at the start, the door mints it at the claim ([A person's own runner](outposts.md#a-persons-own-runner)). The runner calls back from the person's network, so the workers offer a run only at a [run door](#the-runs-api-and-the-run-door) they are given in `TRANIBOR_RUN_DOOR_HOSTS`, over TLS (or the runner's own loopback): an offer to any other address is refused (`no_run_door`). The personal installation's edge is its run door, and its bundle gives the workers the list; the chart gives it to the API only, so on a hosted deployment every offer is refused until personal runners come to the chart (S89-86) |
+| `outpost` | A person's own machine, through the outposts' door ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md)) | Offers a personal space's run to its owner's runner, which claims it; no run token at the start, the door mints it at the claim ([A person's own runner](outposts.md#a-persons-own-runner)). The runner calls back from the person's network, so the workers offer a run only at a [run door](#the-runs-api-and-the-run-door) they are given in `TRANIBOR_RUN_DOOR_HOSTS`, over TLS (or the runner's own loopback): an offer to any other address is refused (`no_run_door`). The personal installation's edge is its run door, and its bundle gives the workers the list; the chart gives it to the API only, so on a hosted deployment every offer is refused until personal runners come to the chart (S89-86) |
 
 ```yaml
 global:
@@ -1031,7 +1035,9 @@ and the launcher's port. Tekton waits for a sidecar to be ready before the first
 after the last step; with Tekton's `enable-kubernetes-sidecar` feature flag (Kubernetes 1.29+) the sidecar
 is a native one. The executor renders the same Task for either: Tekton's controller makes the difference.
 Both were run on kind (runc) and on AKS (Kata) with Tekton Pipelines v1.6.0 (S87-06). Under gVisor
-every step of the agent stage fails, `failed to load /tekton/bin/entrypoint: permission denied` (#2361),
+every step of the agent stage fails, `failed to load /tekton/bin/entrypoint: permission denied` (#2361):
+Tekton copies its entrypoint with mode 0311 and gVisor starts a container's process only from a binary it
+may read (`tests/cluster/test_gvisor_tekton_entrypoint.py`, in the `hosted-cluster` job),
 so the pair is refused before any run: the chart does not render `global.runner.executor: tekton` with a
 gVisor `runtimeClass` (`gvisor`, `runsc`), the executor refuses a run whose pod would name one (a
 `sandbox.runtime: gvisor` policy on a deployment that names no class), `/readiness` lists `runtime-class`
@@ -1487,7 +1493,7 @@ guide for whoever runs an outpost in their own network is [Running an outpost](o
 | `TRANIBOR_OUTPOSTS_CALLS_IN_FLIGHT_PER_ORGANISATION` | `512` | the same bound over all the outposts of one organisation |
 | `TRANIBOR_OUTPOSTS_CALLS_PER_MINUTE_PER_OUTPOST` | `600` | the most calls one outpost is handed in a minute: the calls placed in the last sixty seconds, counted from their rows where the next one is admitted, so every replica reads the same number. One more is refused before anything is written, and the caller is told to come back (a tool error `outpost_not_admitted`, 429) |
 | `TRANIBOR_OUTPOSTS_CALLS_PER_MINUTE_PER_ORGANISATION` | `2400` | the same bound over all the outposts of one organisation |
-| `TRANIBOR_PERSONAL_RUNNERS` | unset | whether a person may enrol their own machines as their personal runner, through `/api/v1/me/runners` ([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md) §2; [Outposts](outposts.md#a-persons-own-runner)). Unset, it follows the posture: on in a personal installation (`TRANIBOR_ENV=personal`), off everywhere else; `on` or `off` overrides it. Off, every route of `/me/runners` answers 404, and so does a device sign-in of kind `runner` (`tranibor-outpost personal enrol`, [ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10), which a personal installation also answers 404, on either door: its runner enrols with an owner ticket on the loopback door. An enrolment token still needs `TRANIBOR_OUTPOSTS` on and the door's signing key |
+| `TRANIBOR_PERSONAL_RUNNERS` | unset | whether a person may enrol their own machines as their personal runner, through `/api/v1/me/runners` ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §2; [Outposts](outposts.md#a-persons-own-runner)). Unset, it follows the posture: on in a personal installation (`TRANIBOR_ENV=personal`), off everywhere else; `on` or `off` overrides it. Off, every route of `/me/runners` answers 404, and so does a device sign-in of kind `runner` (`tranibor-outpost personal enrol`, [ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10), which a personal installation also answers 404, on either door: its runner enrols with an owner ticket on the loopback door. An enrolment token still needs `TRANIBOR_OUTPOSTS` on and the door's signing key |
 
 **With the chart.** `global.outposts` renders these settings, the door's route and, if you ask for it,
 the door's own Deployment. Nothing of it is rendered while `global.outposts.enabled` is false, which
@@ -1672,7 +1678,7 @@ same name, a disruption budget, and the route then leads there.
   the session secret, the run-token key, the gateway's key, the object store's or the identity
   provider's. It mounts no service account token.
 - **Personal runners need the run-token key at the door.** Where `TRANIBOR_PERSONAL_RUNNERS` is on, the
-  door mints the run token of each run a person's machine claims ([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md)
+  door mints the run token of each run a person's machine claims ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md)
   §4) with `TRANIBOR_RUN_TOKEN_PRIVATE_KEY`, the key the API verifies it with. Served alone without it,
   the door does not start in staging, prod or the personal posture. The chart does not give the door's
   own Deployment that key yet: run a deployment with personal runners on with `dedicated: false`, or pass
@@ -1883,7 +1889,7 @@ nothing. Without the egress rule, installing a bundled skill still works and a g
 ### The MCP server catalogue: egress and your own entries
 
 The image ships a catalogue of well-known MCP servers ([ADR 0065](adr/0065-catalogues-of-mcp-servers-and-skills.md));
-an administrator installs an entry from *Library → MCP servers* (it then appears under *Administration → Installed connectors*). Two chart values
+an administrator installs an entry from *Connectors → MCP servers* (it then appears under *Connectors → Installed*). Two chart values
 belong to the deployment:
 
 - `tranibor-api.egressHosts` (a list, `*.` wildcards allowed) declares the hosts the API pod may
@@ -1896,6 +1902,21 @@ belong to the deployment:
   (`entries: [...]`, the fields of the shipped catalogue) that lists **your own** MCP servers, merged
   after the shipped ones and shown as `site` entries. An id already in the shipped catalogue is
   refused, not shadowed, and a malformed file makes the catalogue answer `422` naming the entry.
+- `tranibor-api.mcpCatalogue.feed` keeps the shipped list newer than the image
+  ([ADR 0263](adr/0263-the-mcp-catalogue-may-follow-a-signed-feed-between-releases.md)). **Off by
+  default**: the API then never downloads it. With `enabled: true`, each API replica downloads the
+  project's signed bundle (`url`, by default the `catalogue-feed` pre-release of the repository, and
+  `url` + `.sig`) shortly after start and about every 24 hours
+  (`TRANIBOR_MCP_CATALOGUE_FEED_REFRESH_HOURS`), and serves it only when its Ed25519 signature
+  verifies under the key pinned in the code, it holds only a catalogue and icons, it honours this
+  release's schema and it is newer than the image's list. Anything else (unreachable, refused, older)
+  keeps the image's list and is said under *Library → MCP servers* and in the API's logs
+  (`mcp_catalogue.feed.*`). The last verified bundle is kept in `TRANIBOR_MCP_CATALOGUE_FEED_CACHE`
+  (`/tmp/tranibor-mcp-catalogue`, per replica) and read back at start. When `egressHosts` is set, the
+  feed's host (and GitHub's asset hosts `objects.githubusercontent.com`,
+  `release-assets.githubusercontent.com` for a github.com URL) are added to it; open them in your
+  network policy too. An air-gapped deployment keeps it off, or points `url` at an internal mirror,
+  re-signed with its own key given as `publicKey` (base64 of the 32-byte Ed25519 public key).
 
 A server that authenticates per user with OAuth is listed but cannot be installed yet, and a server
 that runs as a local process (stdio) is listed with what to run: neither is something an install
@@ -1987,9 +2008,18 @@ image, or two different offline directories (`offline` here and `TRANIBOR_PLUGIN
 image's environment; set one) stop the API with a message naming the setting, rather than a 500 at the
 first install.
 
+**The house assistant ships with the core** (ADR 0236, S63-86). The API installs `ask` in every organisation
+whatever the operator's `offline` directory holds: it takes the operator's copy when that directory carries
+`ask`, else the one in the image's own plugin directory (`TRANIBOR_PLUGINS_BUNDLED`),
+under the same checks (`plugins.lock`, content digest, `core` range). Only `ask` is read from there: no other
+bundled plugin becomes installable, and an `offline` directory built from your own plugin list needs no
+`ask` in it. `TRANIBOR_ASK_INSTALL_STOPPED=true` still installs it stopped.
+
 **Default plugins.** Once started, the API installs each `defaultPlugins` entry in every organisation,
 in the background (a slow registry never holds the readiness probe), and in each organisation created
-later, at its creation:
+later, in the background too, right after `POST /orgs` has answered (the new organisation is listed at
+once, its plugins arrive within minutes; a replica stopped meanwhile leaves the rest to the next
+start-up's pass):
 
 - it is idempotent: an organisation that has the plugin, at any version, is left alone; running it
   again changes nothing. Moving to a newer version stays an administrator's gesture (an upgrade);
@@ -2002,7 +2032,10 @@ later, at its creation:
   high-risk skill) is **not** installed by the platform: it waits for an administrator's approval. It is
   logged (`plugin.default.pending_approval`) and listed by `GET /api/v1/orgs/{org}/plugin-approvals`
   with `default: true`; any administrator of the organisation approves it there;
-- **unless the entry says `preapproved: true`**: listing it so is your approval, given through the
+- **unless the source lists the plugin in `approval.single`** (ADR 0231 option A, signed OCI releases
+  only): the reconcile installs it and the audit records `plugin.approval.waived`, see
+  [plugins](plugins.md#one-administrator-for-the-plugins-the-operator-lists-adr-0231-option-a);
+- **or the entry says `preapproved: true`**: listing it so is your approval, given through the
   review of this deployment's values. The plugin is installed and the audit trail records
   `plugin.default.preapproved` with the gate's reasons and `approved_by: deployment configuration`. The
   API offers no such flag. The default `software-delivery` needs it: its `madr-4` skill links to
@@ -2342,7 +2375,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.1 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.8 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -2875,7 +2908,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.30.1","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.30.8","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
@@ -2984,7 +3017,7 @@ is missing where it is stored, not where it is read.
 
 ## Upgrading past 0.30.1: a standing task's run is `subscriber:<email>`, and reads a restricted base only under its delegation
 
-([ADR 0245](adr/0245-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12, S89-59.)
+([ADR 0267](adr/0267-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12, S89-59.)
 A run of an assistant's task that the person did not start at the door — a `schedule` window, a `poll` object,
 an event posted to the task door (`trigger`) — is no longer started by `person:<email>` but by a new initiator
 kind, `subscriber:<email>`: the person's standing subscription, while they were away. A click

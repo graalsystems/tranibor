@@ -34,6 +34,6 @@ does not get through.
   agent is honest.
 - Every gate has a green test and a red test.
 
-## Amendment, 2026-11-26: no budget overrun on a subscription run (ADR 0241)
+## Amendment, 2026-11-26: no budget overrun on a subscription run (ADR 0264)
 
-A subscription run (ADR 0241) has no virtual key and puts no platform money at risk: for it, the row's mechanisms are `TurnGuard`'s `max_turns`, the minutes cap (the orchestrator's timeout, then the outpost's cancel lane) and the tool-call caps, and the run is recorded as a `subscription` ledger line, unmeasured. The guarantee that matters for those runs is "no subscription credential reaches the platform"; its mechanisms are the shape refusals at ingress and on writes, the runner's exact-value scrub and pre-push refusal, and the canary test `tests/e2e/test_subscription_never_reaches_platform.py`.
+A subscription run (ADR 0264) has no virtual key and puts no platform money at risk: for it, the row's mechanisms are `TurnGuard`'s `max_turns`, the minutes cap (the orchestrator's timeout, then the outpost's cancel lane) and the tool-call caps, and the run is recorded as a `subscription` ledger line, unmeasured. The guarantee that matters for those runs is "no subscription credential reaches the platform"; its mechanisms are the shape refusals at ingress and on writes, the runner's exact-value scrub and pre-push refusal, and the canary test `tests/e2e/test_subscription_never_reaches_platform.py`.

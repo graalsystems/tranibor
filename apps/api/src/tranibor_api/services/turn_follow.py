@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from uuid import uuid4
 
 from ..db.session import name_the_user, session_scope
@@ -104,10 +104,18 @@ def position_after(last_event_id: str | None, after_seq: int | None) -> int:
     return 0
 
 
-def start_turn(principal: Principal, conversation_id: str, text: str) -> TurnRun:
+def start_turn(
+    principal: Principal,
+    conversation_id: str,
+    text: str,
+    events: Sequence[str] | None = None,
+    *,
+    replace_last: bool = False,
+) -> TurnRun:
     """Starts the turn as a task of its own and returns the run to read it from."""
     from .assistant_conversations import require_audience
     from .conversation_signals import with_signals
+    from .conversation_steps import wanted
     from .conversations import converse
     from .my_conversations import mine
 
@@ -116,6 +124,9 @@ def start_turn(principal: Principal, conversation_id: str, text: str) -> TurnRun
 
     async def on_delta(chunk: str) -> None:
         await run.publish(DELTA, AgentDelta(response_id=run.response_id, delta=chunk).model_dump_json())
+
+    async def emit(name: str, data: str) -> None:
+        await run.publish(name, data)
 
     async def go() -> None:
         await run.publish(
@@ -129,11 +140,30 @@ def start_turn(principal: Principal, conversation_id: str, text: str) -> TurnRun
                 await name_the_user(session, principal.user_id)
                 record = await mine(session, principal, conversation_id)
                 await require_audience(session, principal, record)
-                answer = await with_signals(session, await converse(session, record, text, on_delta=on_delta))
+                answer = await with_signals(
+                    session,
+                    await converse(
+                        session,
+                        record,
+                        text,
+                        on_delta=on_delta,
+                        emit=emit,
+                        wants=wanted(events),
+                        replace_last=replace_last,
+                    ),
+                )
             await run.publish(f"response.{answer.status}", answer.model_dump_json(), last=True)
         except ApiError as refused:
             await run.publish(
-                "error", json.dumps({"status": refused.status_code, "detail": refused.detail}), last=True
+                "error",
+                json.dumps(
+                    {
+                        "status": refused.status_code,
+                        "detail": refused.detail,
+                        **({"code": refused.extra["code"]} if refused.extra.get("code") else {}),
+                    }
+                ),
+                last=True,
             )
         except asyncio.CancelledError:
             # A cancelled turn settles `failed` / `cancelled` in `converse`; this is the task itself ending.

@@ -21,8 +21,8 @@
   [ADR 0130](0130-a-browser-session-is-recorded-and-its-owner-ends-it.md),
   [ADR 0144](0144-the-run-s-api-answers-only-where-runs-are.md) and
   [ADR 0170](0170-sign-in-security-moves-into-the-core.md). Siblings of the same day: the personal runner
-  ([ADR 0240](0240-a-person-s-own-machine-runs-that-person-s-runs.md)), the subscription
-  ([ADR 0241](0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)), the
+  ([ADR 0262](0262-a-person-s-own-machine-runs-that-person-s-runs.md)), the subscription
+  ([ADR 0264](0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)), the
   surfaces that install it
   ([ADR 0243](0243-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)), the relay
   ([ADR 0244](0244-a-hosted-relay-reaches-a-personal-installation-by-tls-passthrough.md)), Web Push
@@ -37,7 +37,7 @@ console there and from their phone (decisions of 2026-11-26). Three installation
   (`TRANIBOR_DEV_LOGIN_ENABLED: "true"`), PostgreSQL started with `fsync=off`, and a worker that mounts
   `/var/run/docker.sock` for its `local_docker` executor. Once a phone reaches it through a relay (ADR 0244),
   the development sign-in opens it to anyone; and whoever holds the Docker socket can `docker inspect` the
-  container that carries the person's subscription token (ADR 0241 §6).
+  container that carries the person's subscription token (ADR 0264 §6).
 - The single-node profile (ADR 0184) is the chart on one k3s machine of 8 vCPU and 32 GiB, with an OIDC provider
   the site brings. A laptop under Docker Desktop or Podman meets neither condition.
 - The chart on a cluster (plan decision D9) is an organisation's.
@@ -140,7 +140,7 @@ rank". A person alone, whose agents propose everything, could approve nothing. A
    container joins, so each door has its own, on its door's networks only. The loopback door is `edge`
    (`deploy/personal/Caddyfile`): published on `127.0.0.1` only, on `platform` and on the internal `runs`
    network, where the person's runner containers reach it by its service name (the run door, ADR 0144,
-   ADR 0240 §12). The relay door is `edge-relay` (`deploy/personal/Caddyfile.relay`): published nowhere, on
+   ADR 0262 §12). The relay door is `edge-relay` (`deploy/personal/Caddyfile.relay`): published nowhere, on
    `platform` and on the internal `relay` network, named `edge` there (the relay agent's `edge:8443`), its
    listener bound to the fixed address `x-relay-network` gives it on `relay`; only the relay agent reaches it
    (ADR 0244). It requires a PROXY v2 header (`fallback_policy require`) and sets no `allow`: in Caddy 2.10.2 a
@@ -168,7 +168,7 @@ rank". A person alone, whose agents propose everything, could approve nothing. A
    database passwords, `TRANIBOR_SECRETS_KEKS`, the Temporal codec keys, the run-token key pair, the outposts'
    door signing key (`TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY`) and the VAPID keys (ADR 0194). `TRANIBOR_OUTPOSTS` is
    on; `TRANIBOR_RUN_DOOR_HOSTS` names `127.0.0.1`, `localhost` and the edge's name on the `runs` network, under
-   `TRANIBOR_INTERNAL_API_GUARD=enforce`; the orchestrator's executor is `outpost` alone (ADR 0240 §6); the
+   `TRANIBOR_INTERNAL_API_GUARD=enforce`; the orchestrator's executor is `outpost` alone (ADR 0262 §6); the
    `runs` network is internal and reaches outside through the egress proxy only. No platform service mounts the
    Docker socket, and none can be given a subscription variable. A person without the CLI starts the `runner`
    profile, whose one service is their own runner (`tranibor-outpost`): the only container that mounts the
@@ -179,7 +179,7 @@ rank". A person alone, whose agents propose everything, could approve nothing. A
    (S89-32).
 8. **The posture sets defaults, not the rule.** In this posture the effective `sandbox.personal_runner` defaults
    to `placement: required` and `credential: [subscription]`. Whether a run may use a subscription is decided by
-   ADR 0241 §2 alone, from the run's place and its work owner, never from the environment's name. The starter is
+   ADR 0264 §2 alone, from the run's place and its work owner, never from the environment's name. The starter is
    seeded into the owner's personal space with the same values (S89-31). Held by
    `apps/orchestrator/tests/test_placement.py` and `apps/api/tests/test_personal_seed.py`.
 9. **No conversion, and community edition.** The posture is recorded once and nothing changes it: no route,
@@ -239,7 +239,7 @@ Recorded, and not prevented:
 ## Unchanged, on purpose
 
 - **ADR 0147, "A personal device as an execution place of a shared project's workflow"**: not triggered. In
-  phase A a run reaches a runner only from the owner's personal space (ADR 0240 §8), and a personal installation
+  phase A a run reaches a runner only from the owner's personal space (ADR 0262 §8), and a personal installation
   holds one person, so none of its projects is shared: the run's rights, the project's and the machine's are one
   person's.
 - **ADR 0061 §3**: a personal agent still never runs in a project's workflow.
@@ -259,7 +259,7 @@ Recorded, and not prevented:
 | The single-node k3s profile (ADR 0184) | Linux, 8 vCPU and 32 GiB, an OIDC provider on site | a laptop under Docker Desktop or Podman, no identity provider | Kept for organisations |
 | `docker compose up` as it is (`TRANIBOR_ENV=dev`) | a developer's machine nobody else reaches | a phone reaches it: development sign-in, `fsync=off`, fakes allowed | **Refused** for this use |
 | `TRANIBOR_ENV=prod` and a second variable (`TRANIBOR_INSTALLATION=personal`) | no new value to route | two switches, combinations nobody tests; `production.py` keeps one variable | **Refused** |
-| The `local_docker` executor, the socket in the worker | one install, no daemon | the platform can read the person's token and is root on the host | **Refused** (ADR 0241) |
+| The `local_docker` executor, the socket in the worker | one install, no daemon | the platform can read the person's token and is root on the host | **Refused** (ADR 0264) |
 | An embedded identity provider (Keycloak, a passkey-only OIDC provider) | an organisation joins later | one more container and hostname; the two origins still conflict for passkeys | **Refused** |
 | Password accounts | familiar | reset flows and a breach surface | **Refused** |
 | Pairing by a code the phone starts (RFC 8628) | no computer at hand | phishable: the owner approves an attacker's code | **Refused** here; kept for the Android app |
@@ -272,7 +272,7 @@ Recorded, and not prevented:
 - Every refusal added to production from now on reaches a personal installation without a line of its own.
 - The migrations (the `installation` table and its trigger, the owner tickets, the passkeys) are security paths
   owed a human review.
-- In phase A, agent stages run in the owner's personal space: placement names a work owner there only (ADR 0240
+- In phase A, agent stages run in the owner's personal space: placement names a work owner there only (ADR 0262
   §8). A project the owner creates has its agent stages refused by placement, with its reason, until phase C
   names a responsible person (ADR 0247 and ADR 0248, both planned).
 - Stories S89-09 to S89-14, S89-27, S89-28, S89-30, S89-31 and S89-32 build this. The record proves nothing;
@@ -329,7 +329,7 @@ Temporal upgrade on an unattended personal installation.
 - 2026-12-02 (review of S89-31): what the seed writes for its owner, and what it does not.
   - **A policy that exists is kept.** A space the seed creates gets the template's policy with
     `sandbox.personal_runner` exactly `{placement: required, credential: [subscription]}`; the template's
-    other keys there (`native: accepted` included, the organisation's opt-out, ADR 0240 §10) are not written.
+    other keys there (`native: accepted` included, the organisation's opt-out, ADR 0262 §10) are not written.
     A space opened earlier keeps its own policy, whoever wrote it: a person through `PUT
     /projects/{id}/policy`, or the defaults a space receives. Only while its `sandbox.personal_runner` still
     holds the schema's defaults (`never`, `[gateway]`) does the seed write its next version, the same text

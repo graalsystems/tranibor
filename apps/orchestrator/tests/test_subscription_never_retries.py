@@ -1,4 +1,4 @@
-"""A subscription signed out or at its limit stops for its person, and is never retried (S89-23, ADR 0241 §8).
+"""A subscription signed out or at its limit stops for its person, and is never retried (S89-23, ADR 0264 §8).
 
 A run on its person's own subscription has no gateway: when its vendor's CLI is signed out, or its plan is at
 its usage limit, the runner ends it `subscription_login_required` or `subscription_limit` (S89-22, and
@@ -39,7 +39,7 @@ MARKER = "subscription-never-retries"
 #: A synthetic usage-limit message as Claude Code writes it: one of the SDK's prefixes, then when it resets.
 LIMIT = f"{FIXTURE['usage_limit']['prefixes'][0]} limit · resets 3pm (Europe/Paris)"
 SIGNED_OUT = FIXTURE["signed_out"]["result_texts"][-1]
-#: What its person runs on their own machine to sign in again (ADR 0241 §4).
+#: What its person runs on their own machine to sign in again (ADR 0264 §4).
 SIGN_IN = ("claude setup-token", "tranibor-outpost personal login claude")
 
 
@@ -53,7 +53,7 @@ def ended(reason: str, said: str) -> StageResult:
 
 
 async def on_its_person_s_subscription(run_id: str) -> None:
-    """The run's row as placement leaves a run on its person's subscription (ADR 0241 §1): only such a run's
+    """The run's row as placement leaves a run on its person's subscription (ADR 0264 §1): only such a run's
     result keeps a subscription stop once the platform reads it (`_closed`, `post_result`)."""
     from tranibor_api.db.models import Run
     from tranibor_api.db.session import session_scope
@@ -165,7 +165,7 @@ async def test_signed_out_parks_the_work_item_and_says_how_to_sign_in(
     setup: Fixture, temporal_env: Any, worker_factory: Any
 ) -> None:
     """Signed out, the work item waits after one run, and the request names how its person signs in again on
-    their runner: no page of the platform takes a token (ADR 0241 §4)."""
+    their runner: no page of the platform takes a token (ADR 0264 §4)."""
     await use_workflow(setup)
     started = every_run_ends(setup, ended("subscription_login_required", SIGNED_OUT))
     async with worker_factory():
@@ -308,7 +308,7 @@ async def test_a_spent_work_item_budget_still_names_the_subscription_s_remedy(
 ) -> None:
     """The run's tools spent the work item's budget, and the subscription's limit stopped the run: the person
     is asked what the limit asks (replay once the plan resets, at the CLI's time), not the budget's request,
-    which says nothing of the plan or of signing in again (ADR 0241 §8)."""
+    which says nothing of the plan or of signing in again (ADR 0264 §8)."""
     from .test_budget_reservation import _engine, spend
 
     await use_workflow(setup)

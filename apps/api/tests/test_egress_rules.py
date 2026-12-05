@@ -121,6 +121,44 @@ async def test_a_revoked_host_is_no_longer_allowed_by_the_policy(
     assert [r.status for r in await rules_in_db()] == ["revoked", "allowed"]
 
 
+async def test_an_administrator_changes_an_allowed_host_and_it_is_audited(
+    client: AsyncClient, admin: str, enforce: None
+) -> None:
+    """OR-1204-16: a host's ports, families and reason change in place; before, the only way was to
+    revoke it and open it again, and the console offered neither."""
+    rule = (await _create(client, reason="Notion")).json()
+    changed = await client.patch(
+        f"{ORG}/egress/rules/{rule['id']}",
+        json={"ports": [8443, 443, 443], "used_by": ["workers", "api"], "reason": "Notion and its files"},
+    )
+    assert changed.status_code == 200, changed.text
+    body = changed.json()
+    assert (body["id"], body["host"], body["ports"], body["used_by"], body["reason"]) == (
+        rule["id"],
+        "mcp.example.test",
+        [443, 8443],
+        ["api", "workers"],
+        "Notion and its files",
+    )
+    assert body["status"] == "allowed" and body["decided_by"] == admin
+    kept = await client.patch(f"{ORG}/egress/rules/{rule['id']}", json={"reason": "only the reason"})
+    assert (kept.json()["ports"], kept.json()["reason"]) == ([443, 8443], "only the reason")
+    assert (await audit_actions()).count("egress.rule.update") == 2
+    assert (await client.patch(f"{ORG}/egress/rules/{rule['id']}", json={"ports": []})).status_code == 422
+    assert (
+        await client.patch(f"{ORG}/egress/rules/{rule['id']}", json={"ports": [70000]})
+    ).status_code == 422
+    assert (await client.patch(f"{ORG}/egress/rules/nope", json={"reason": "x"})).status_code == 404
+    async with as_person(client, "dev@northwind.dev", "contributor") as dev:
+        assert (
+            await dev.patch(f"{ORG}/egress/rules/{rule['id']}", json={"reason": "mine"})
+        ).status_code == 403
+    await client.delete(f"{ORG}/egress/rules/{rule['id']}")
+    assert (
+        await client.patch(f"{ORG}/egress/rules/{rule['id']}", json={"reason": "late"})
+    ).status_code == 409, "a revoked rule is opened again, not changed"
+
+
 async def test_check_derives_the_hosts_and_reports_both_layers(
     client: AsyncClient, admin: str, enforce: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

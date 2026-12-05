@@ -104,7 +104,7 @@
             "builtin_web_tools": { "type": "string", "enum": ["allow", "deny"], "default": "allow" }
           }
         },
-        "llm_security_analyzer": { "type": "boolean", "default": false },
+        "llm_security_analyzer": { "type": "boolean", "default": true },
         "unknown_requests": {
           "type": "string",
           "enum": ["allow", "reject"],
@@ -114,7 +114,7 @@
         "prompt_injection": {
           "type": "string",
           "enum": ["ignore", "warn", "block"],
-          "default": "warn",
+          "default": "block",
           "description": "A prompt injection spotted in what the agent will read: log it (warn), stop the step (block), do not look (ignore)"
         },
         "suspend_max_hours": {
@@ -126,7 +126,7 @@
         "personal_runner": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Whether a run may execute on its work owner's personal runner, and with what (ADR 0240 §9, ADR 0241 §2). The personal posture's defaults are its own (ADR 0242 §8); these are everyone else's.",
+          "description": "Whether a run may execute on its work owner's personal runner, and with what (ADR 0262 §9, ADR 0264 §2). The personal posture's defaults are its own (ADR 0242 §8); these are everyone else's.",
           "properties": {
             "placement": {
               "type": "string",
@@ -148,13 +148,13 @@
               "maxItems": 2,
               "uniqueItems": true,
               "default": ["gateway"],
-              "description": "The credential sources a run may use: the platform's gateway, and the work owner's own subscription, used only by the vendor's CLI on the work owner's runner (ADR 0241)"
+              "description": "The credential sources a run may use: the platform's gateway, and the work owner's own subscription, used only by the vendor's CLI on the work owner's runner (ADR 0264)"
             },
             "native": {
               "type": "string",
               "enum": ["refused", "accepted"],
               "default": "refused",
-              "description": "Whether a run may execute natively on the runner, outside a container: the organisation's named opt-out of ADR 0222, never the deployment's (ADR 0240 §10)"
+              "description": "Whether a run may execute natively on the runner, outside a container: the organisation's named opt-out of ADR 0222, never the deployment's (ADR 0262 §10)"
             }
           }
         }
@@ -243,6 +243,188 @@
           "default": ["high"] }
       }
     },
+    "permissions": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Rules a person can read (ADR 0257): deny over ask over allow; `default` is what a call matching none gets. Refused when written: a malformed rule, an `ask` on shell/read/egress/model, an `allow` under `default: allow`, a rule written twice.",
+      "additionalProperties": false,
+      "properties": {
+        "deny": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/permissionRule"
+          }
+        },
+        "ask": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/permissionRule"
+          }
+        },
+        "allow": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/permissionRule"
+          }
+        },
+        "default": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "ask",
+            "deny"
+          ],
+          "default": "allow"
+        }
+      }
+    },
+    "content": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Content guardrails as floors a lower level only raises (ADR 0257 §7). `injection` and `secrets` are the readable names of `sandbox.prompt_injection` and `sandbox.llm_security_analyzer`.",
+      "additionalProperties": false,
+      "properties": {
+        "injection": {
+          "enum": [
+            "ignore",
+            "warn",
+            "block",
+            null
+          ]
+        },
+        "secrets": {
+          "enum": [
+            "off",
+            "mask",
+            null
+          ]
+        },
+        "pii": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "off",
+                "mask",
+                "block"
+              ],
+              "default": "off"
+            },
+            "types": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "email",
+                  "phone",
+                  "iban",
+                  "card",
+                  "national_id",
+                  "address",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "moderation": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "off",
+                "warn",
+                "block"
+              ],
+              "default": "off"
+            },
+            "categories": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "threshold": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.5
+            }
+          }
+        },
+        "denied_topics": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "off",
+                "warn",
+                "block"
+              ],
+              "default": "off"
+            },
+            "topics": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          }
+        },
+        "grounding": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "off",
+                "warn",
+                "block"
+              ],
+              "default": "off"
+            },
+            "min_score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.5
+            }
+          }
+        }
+      }
+    },
     "web_search": {
       "type": "object",
       "description": "The built-in web_search tool (ADR 0083): a project can only narrow the organisation's ceiling, which opens it.",
@@ -295,6 +477,35 @@
     }
   },
   "$defs": {
+    "permissionRule": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "One rule: `mcp:<server>/<tool>`, `connector:<type>.<op>[(arg=glob, ...)]`, `shell(<pattern>)`, `read(<glob>)`, `write(<glob>)`, `egress(<host>)` or `model(<provider>/<id>)`; `*` is a wildcard (ADR 0257 §1)"
+        },
+        {
+          "type": "object",
+          "required": [
+            "match",
+            "when"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "match": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            },
+            "when": {
+              "type": "object",
+              "description": "A JSON Schema (draft 2020-12, no reference, 8 KiB) on the call's arguments, with ADR 0250's semantics"
+            }
+          }
+        }
+      ]
+    },
     "approvalRule": {
       "type": "object",
       "required": ["required"],

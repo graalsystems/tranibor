@@ -7,16 +7,28 @@
  * `withEgress` gesture live in `components/egress/`.
  */
 import { ApiError } from "./api";
+import { tl, type MessageKey } from "./i18n";
 import type { EgressOverview, EgressRule, EgressVerdict } from "./types";
 
 export type Family = EgressVerdict["used_by"];
 
-/** The pod family that makes the call, in the words a person uses. */
+/** The pod family that makes the call, in the words a person uses. English: `familyLabel(family)` follows the locale. */
 export const FAMILY_LABEL: Record<Family, string> = {
   api: "the API",
   workers: "the workers",
   runners: "agent pods",
 };
+
+const FAMILY_KEYS: Record<Family, MessageKey> = {
+  api: "lib.egress.family.api",
+  workers: "lib.egress.family.workers",
+  runners: "lib.egress.family.runners",
+};
+
+/** `FAMILY_LABEL[family]` in the rendered locale. */
+export function familyLabel(family: Family): string {
+  return tl(FAMILY_KEYS[family]);
+}
 
 /** The verdicts a 409 `egress_required` carries, or `null` for any other error. */
 export function egressRequired(error: unknown): EgressVerdict[] | null {
@@ -31,20 +43,22 @@ export function hostLabel(verdict: Pick<EgressVerdict, "host" | "port">): string
 
 /** "This organisation": `allowed`, `requested by X on D`, or `not allowed`. */
 export function orgLine(verdict: EgressVerdict): string {
-  if (verdict.org === "allowed") return "allowed";
+  if (verdict.org === "allowed") return tl("lib.egress.org.allowed");
   if (verdict.org === "requested") {
-    const by = verdict.requested_by ? ` by ${verdict.requested_by}` : "";
-    const on = verdict.requested_at ? ` on ${new Date(verdict.requested_at).toISOString().slice(0, 10)}` : "";
-    return `requested${by}${on}, waiting for an administrator`;
+    const by = verdict.requested_by ? tl("lib.egress.org.by", { who: verdict.requested_by }) : "";
+    const on = verdict.requested_at
+      ? tl("lib.egress.org.on", { date: new Date(verdict.requested_at).toISOString().slice(0, 10) })
+      : "";
+    return tl("lib.egress.org.requested", { by, on });
   }
-  return "not allowed";
+  return tl("lib.egress.org.notAllowed");
 }
 
 /** "The platform's network", as this deployment declares it. */
 export function ceilingLine(verdict: EgressVerdict): string {
-  if (verdict.ceiling === "open") return "declared open";
-  if (verdict.ceiling === "outside") return "outside the declared ceiling";
-  return "not declared by this deployment";
+  if (verdict.ceiling === "open") return tl("lib.egress.ceiling.open");
+  if (verdict.ceiling === "outside") return tl("lib.egress.ceiling.outside");
+  return tl("lib.egress.ceiling.undeclared");
 }
 
 /** Whether a host needs a change the platform team makes (the app cannot). */
@@ -93,4 +107,55 @@ export function outsideCeiling(overview: EgressOverview): { rule: EgressRule; fa
     }
   }
   return out;
+}
+
+/** Ports typed with commas or spaces: the valid ones, sorted once each, and a sentence per refusal. */
+export function parsePorts(text: string): { ports: number[]; problems: string[] } {
+  const ports = new Set<number>();
+  const problems: string[] = [];
+  for (const part of text.split(/[\s,]+/).filter(Boolean)) {
+    const port = /^\d+$/.test(part) ? Number(part) : Number.NaN;
+    if (Number.isInteger(port) && port >= 1 && port <= 65535) ports.add(port);
+    else problems.push(tl("admin.egress.badPort", { raw: part }));
+  }
+  return { ports: [...ports].sort((a, b) => a - b), problems };
+}
+
+const FAMILIES: readonly Family[] = ["api", "workers", "runners"];
+
+/**
+ * What a link to `/admin/egress/new` fills in (OR-1204-16): `host` (several, comma-separated),
+ * `reason`, `used_by` and `ports` (comma-separated). Another page sends a person there when a host is
+ * missing, e.g. a linked account that cannot reach its forge: `?host=api.github.com&reason=…`.
+ */
+export function egressPrefill(params: { get(name: string): string | null }): {
+  hosts: string;
+  reason: string;
+  usedBy: Family[];
+  ports: string;
+  prefilled: boolean;
+} {
+  const split = (value: string | null) => (value ?? "").split(/[\s,]+/).map((v) => v.trim()).filter(Boolean);
+  const hosts = split(params.get("host"));
+  const usedBy = split(params.get("used_by")).filter((f): f is Family => (FAMILIES as string[]).includes(f));
+  const ports = split(params.get("ports"));
+  const reason = (params.get("reason") ?? "").slice(0, 500);
+  return {
+    hosts: hosts.join("\n"),
+    reason,
+    usedBy: usedBy.length > 0 ? FAMILIES.filter((f) => usedBy.includes(f)) : ["api"],
+    ports: ports.length > 0 ? ports.join(", ") : "443",
+    prefilled: hosts.length > 0 || reason !== "",
+  };
+}
+
+/** The link that fills `/admin/egress/new` in: what another page hands a person to open hosts. */
+export function egressNewHref(prefill: { hosts?: string[]; reason?: string; usedBy?: Family[]; ports?: number[] }): string {
+  const query = new URLSearchParams();
+  if (prefill.hosts?.length) query.set("host", prefill.hosts.join(","));
+  if (prefill.reason) query.set("reason", prefill.reason);
+  if (prefill.usedBy?.length) query.set("used_by", prefill.usedBy.join(","));
+  if (prefill.ports?.length) query.set("ports", prefill.ports.join(","));
+  const text = query.toString();
+  return text ? `/admin/egress/new?${text}` : "/admin/egress/new";
 }

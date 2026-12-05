@@ -90,6 +90,6 @@ What the platform can see of a request differs by backend (audit of 2026-11-11):
   a breakdown for `code` and `remote`; attributing a CLI's own system prompt and built-in tools to anything
   finer than `backend`; a budget that reads the breakdown.
 
-## Amendment, 2026-11-26: Claude Code on a subscription (ADR 0241)
+## Amendment, 2026-11-26: Claude Code on a subscription (ADR 0264)
 
-The table gains a row: `| Claude Code on a subscription (personal runner, ADR 0241) | the vendor's CLI, on the person's machine | only what the platform supplies (instructions as CLAUDE.md, the MCP tool list); no gateway callback sees the request |`. §4's ACP measurement does not reach it: no `context.breakdown` is emitted, and the screen says context use is not measurable for that run or turn. Its ledger lines are kind `subscription`, unmeasured, and §2's in-flight spend shows "—", never 0.
+The table gains a row: `| Claude Code on a subscription (personal runner, ADR 0264) | the vendor's CLI, on the person's machine | only what the platform supplies (instructions as CLAUDE.md, the MCP tool list); no gateway callback sees the request |`. §4's ACP measurement does not reach it: no `context.breakdown` is emitted, and the screen says context use is not measurable for that run or turn. Its ledger lines are kind `subscription`, unmeasured, and §2's in-flight spend shows "—", never 0.

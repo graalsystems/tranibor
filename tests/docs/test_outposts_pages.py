@@ -234,7 +234,9 @@ def _fault(words: list[str]) -> str | None:
             arguments = [parameter for parameter in current.params if parameter.param_type_name == "argument"]
         elif arguments:
             argument = arguments.pop(0)
-            choices = getattr(argument.type, "choices", None) or _checked_by_hand(argument.name)
+            choices = getattr(getattr(argument, "type", None), "choices", None) or _checked_by_hand(
+                argument.name
+            )
             if choices is not None and word not in choices:
                 return f"`{command}` takes one of {sorted(choices)}, and is given `{word}`"
         else:

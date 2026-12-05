@@ -61,6 +61,7 @@ export type {
   EgressRequestCreate,
   EgressRule,
   EgressRuleCreate,
+  EgressRuleUpdate,
   EgressVerdict,
   PlatformChange,
   CostReport,
@@ -90,6 +91,8 @@ export type {
   HandOffEvent,
   HumanRequest,
   HumanRequestAssignee,
+  PendingItem,
+  PendingList,
   DecisionDraft,
   DecisionDraftVia,
   AssigneeChange,
@@ -98,6 +101,15 @@ export type {
   ModelMatrix,
   PolicyDef,
   PolicyCeilingState,
+  TryAnswer,
+  CapabilityAsked,
+  CapabilitiesAsked,
+  CapabilityProposal,
+  TryRequest,
+  TriedCall,
+  AgentGuardrails,
+  AgentGuardrailRule,
+  AgentGuardrailSetting,
   McpGateway,
   McpGatewayAssertion,
   McpGatewayAssertionKey,
@@ -169,6 +181,7 @@ export type {
   JourneyStep,
   ContextBreakdown,
   RunContext,
+  Effort,
 } from "@tranibor/contracts/api";
 
 import type { Operations } from "@tranibor/contracts/api";
@@ -184,6 +197,10 @@ export type {
   McpCatalogue,
   McpCatalogueEntry,
   McpCatalogueInstall,
+  McpCatalogueUserConsent,
+  McpOAuthClientRequest,
+  McpServerProbe,
+  McpServerProbeRequest,
   SkillCatalogue,
   SkillCatalogueEntry,
   ConnectorDiscovery,
@@ -209,6 +226,13 @@ export type {
   AgentCatalogueConnection,
   AgentCatalogueEntry,
   AgentCreate,
+  AgentImportApply,
+  AgentImportItem,
+  AgentImportItems,
+  AgentImportOutcome,
+  AgentImportResult,
+  AgentImportPreview,
+  AgentImportSource,
   A2aRuntime,
   HostedBuild,
   HostedImageSource,
@@ -266,7 +290,10 @@ export type {
   AgentAccessOrigin,
   AgentComponent,
   AgentTrial,
+  AgentTrialConversation,
   AgentTrialCreate,
+  AgentTrialTurn,
+  TrialMessage,
   AgentVersion,
   AgentVersionPublish,
   AgentVersionRestore,
@@ -297,6 +324,19 @@ export type {
   SkillVersion,
 } from "@tranibor/contracts/api";
 
+/** Model providers, at both levels (ADR 0258). */
+export type {
+  ModelProvider,
+  ModelProviderConflict,
+  ModelProviderCreate,
+  ModelProviderKind,
+  ModelProviderLevel,
+  ModelProviderPage,
+  ModelProviderStatus,
+  ModelProviderTest,
+  ModelProviderUpdate,
+} from "@tranibor/contracts/api";
+
 /** The organisation's model catalogue (ADR 0060). */
 export type {
   ModelCatalogue,
@@ -314,6 +354,8 @@ export type {
 export type { Artifact } from "@tranibor/contracts/schemas";
 /** Knowledge bases (ADR 0051). */
 export type {
+  AskKnowledge,
+  AskKnowledgeBase,
   KnowledgeBase,
   KnowledgeBasePage,
   KnowledgeBaseCreate,
@@ -386,6 +428,7 @@ export type {
   UiManifest as AdminSection,
   UiManifestAction as AdminAction,
   UiManifestForm as AdminForm,
+  UiManifestPreview as AdminPreview,
   UiManifestSecretOnce as AdminSecretOnce,
   UiManifestTable as AdminTable,
 } from "@tranibor/contracts/schemas";
@@ -393,9 +436,10 @@ export type {
 /** The running edition and what it allows itself (ADR 0024): the response of `GET /edition`. */
 export type Edition = Operations["edition"]["response"];
 
-
 /** Who started a run's work item and which earlier runs it read (ADR 0077 §2), from `GET /runs/{id}/access`. */
-export type RunChain = NonNullable<Operations["getRunAccess"]["response"]["chain"]>;
+export type RunChain = NonNullable<
+  Operations["getRunAccess"]["response"]["chain"]
+>;
 
 /** Plugins (ADR 0093): what a deployment's sources offer, what an organisation installed, the second approvals. */
 export type {

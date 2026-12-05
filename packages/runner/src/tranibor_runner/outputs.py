@@ -116,7 +116,7 @@ async def store_outputs(
 
     `screen(file name, bytes)`, when given, may name a reason a file must not leave: it is then not sent
     at all, and the reason is among the failures (a subscription run's file that holds its person's token,
-    ADR 0241 §6: sent scrubbed, it would no longer be the file the agent made, nor match its digest)."""
+    ADR 0264 §6: sent scrubbed, it would no longer be the file the agent made, nor match its digest)."""
     kept, problems = collect(workspace, stage_input)
     stored: dict[str, ArtifactFile] = {}
     for name, type_, path in kept:

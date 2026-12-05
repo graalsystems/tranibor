@@ -203,6 +203,144 @@ async def test_an_administrator_declares_a_link_that_is_not_verified(
     assert len(await _audit("linked_account.declare")) == 2
 
 
+async def test_an_administrator_declares_a_github_account_by_its_login_alone(
+    client: AsyncClient, admin: str, forge: FakeForge
+) -> None:
+    """ADR 0245: the login is all the administrator types; GitHub at github.com is the default, and the
+    forge's public profile gives the numeric id and the login's spelling. Still NOT verified."""
+    dev = await _member(client, "dev@northwind.dev")
+    forge.user("Devon", 583231)
+
+    declared = await client.post(f"{ORG}/members/{dev}/linked-accounts", json={"login": " devon "})
+
+    assert declared.status_code == 201, declared.text
+    body = declared.json()
+    assert (body["provider"], body["base_url"]) == ("github", "https://github.com")
+    assert (body["external_id"], body["login"]) == ("583231", "Devon"), "the forge's id and spelling"
+    assert body["verified"] is False and body["connector"] is None
+    [lookup] = forge.requests
+    assert str(lookup.url) == "https://api.github.com/users/devon"
+    assert "authorization" not in lookup.headers, "the public profile is read without a token"
+    [audited] = await _audit("linked_account.declare")
+    assert audited.payload["external_id"] == "583231"
+
+
+async def test_a_login_is_looked_up_on_the_instance_it_names(
+    client: AsyncClient, admin: str, forge: FakeForge
+) -> None:
+    dev = await _member(client, "dev@northwind.dev")
+    forge.user("devon", 77)
+    on_gitlab = await client.post(
+        f"{ORG}/members/{dev}/linked-accounts",
+        json={"provider": "gitlab", "base_url": "https://gitlab.corp.example", "login": "devon"},
+    )
+    on_forgejo = await client.post(
+        f"{ORG}/members/{dev}/linked-accounts",
+        json={"provider": "forgejo", "base_url": "https://forge.corp.example", "login": "devon"},
+    )
+    on_ghes = await client.post(
+        f"{ORG}/members/{dev}/linked-accounts",
+        json={"provider": "github", "base_url": "https://ghe.corp.example", "login": "devon"},
+    )
+
+    assert [r.status_code for r in (on_gitlab, on_forgejo, on_ghes)] == [201, 201, 201]
+    assert {r.json()["external_id"] for r in (on_gitlab, on_forgejo, on_ghes)} == {"77"}
+    assert [str(r.url) for r in forge.requests] == [
+        "https://gitlab.corp.example/api/v4/users?username=devon",
+        "https://forge.corp.example/api/v1/users/devon",
+        "https://ghe.corp.example/api/v3/users/devon",
+    ]
+
+
+async def test_a_login_the_forge_does_not_know_is_refused_and_nothing_is_written(
+    client: AsyncClient, admin: str, forge: FakeForge
+) -> None:
+    dev = await _member(client, "dev@northwind.dev")
+    unknown = await client.post(f"{ORG}/members/{dev}/linked-accounts", json={"login": "nobody"})
+    unknown_gitlab = await client.post(
+        f"{ORG}/members/{dev}/linked-accounts", json={"provider": "gitlab", "login": "nobody"}
+    )
+    # Not a login any forge accepts, and nothing that could change the path read at the forge.
+    traversal = await client.post(f"{ORG}/members/{dev}/linked-accounts", json={"login": "../orgs/x"})
+
+    assert unknown.status_code == 422 and "nobody" in unknown.json()["detail"]
+    assert unknown_gitlab.status_code == 422
+    assert traversal.status_code == 422
+    assert len(forge.requests) == 2, "the malformed login never reached the forge"
+    listed = await client.get(f"{ORG}/members/{dev}/linked-accounts")
+    assert listed.json()["items"] == []
+    assert await _audit("linked_account.declare") == []
+
+
+async def test_a_forge_the_egress_allowlist_keeps_closed_asks_to_open_its_api_host(
+    client: AsyncClient, admin: str, forge: FakeForge, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OR-1204-17: a host not open is the governed "add"'s 409 `egress_required`, naming the host the read
+    goes to (api.github.com, not github.com), so the console offers to open it; with `allow_egress` the
+    administrator opens it in the same call and the account is declared."""
+    dev = await _member(client, "dev@northwind.dev")
+    from tranibor_api.config import reset_settings_cache
+
+    forge.user("devon", 583231)
+    monkeypatch.setenv("TRANIBOR_EGRESS_MODE", "enforce")
+    reset_settings_cache()
+
+    refused = await client.post(f"{ORG}/members/{dev}/linked-accounts", json={"login": "devon"})
+
+    assert refused.status_code == 409, refused.text
+    problem = refused.json()
+    assert problem["code"] == "egress_required"
+    verdicts = [(v["host"], v["port"], v["used_by"]) for v in problem["verdicts"]]
+    assert verdicts == [("api.github.com", 443, "api")]
+    assert forge.requests == [], "nothing reached the forge"
+    assert await _audit("linked_account.declare") == []
+
+    opened = await client.post(
+        f"{ORG}/members/{dev}/linked-accounts", json={"login": "devon", "allow_egress": True}
+    )
+
+    assert opened.status_code == 201, opened.text
+    assert opened.json()["external_id"] == "583231"
+    rules = (await client.get(f"{ORG}/egress")).json()["rules"]
+    [rule] = [r for r in rules if r["host"] == "api.github.com"]
+    assert rule["status"] == "allowed" and rule["origin"] == "forge-lookup:https://github.com"
+    # Open now: the next declaration needs nothing more.
+    again = await client.post(f"{ORG}/members/{dev}/linked-accounts", json={"login": "devon"})
+    assert again.status_code == 201, again.text
+
+
+async def test_a_declaration_by_numeric_id_needs_no_egress(
+    client: AsyncClient, admin: str, forge: FakeForge, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dev = await _member(client, "dev@northwind.dev")
+    from tranibor_api.config import reset_settings_cache
+
+    monkeypatch.setenv("TRANIBOR_EGRESS_MODE", "enforce")
+    reset_settings_cache()
+
+    declared = await client.post(
+        f"{ORG}/members/{dev}/linked-accounts", json={"login": "devon", "external_id": "583231"}
+    )
+
+    assert declared.status_code == 201, declared.text
+    assert forge.requests == []
+
+
+async def test_a_forge_that_does_not_answer_is_a_bad_gateway(
+    client: AsyncClient, admin: str, forge: FakeForge
+) -> None:
+    import httpx
+    from tranibor_api.services.linked_accounts import set_forge_transport
+
+    dev = await _member(client, "dev@northwind.dev")
+    set_forge_transport(httpx.MockTransport(lambda request: httpx.Response(503, json={})))
+
+    failed = await client.post(f"{ORG}/members/{dev}/linked-accounts", json={"login": "devon"})
+
+    assert failed.status_code == 502, failed.text
+    assert (await client.get(f"{ORG}/members/{dev}/linked-accounts")).json()["items"] == []
+
+
 async def test_one_forge_account_belongs_to_one_member(
     client: AsyncClient, admin: str, forge: FakeForge
 ) -> None:

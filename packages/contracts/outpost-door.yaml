@@ -14,19 +14,19 @@ info:
     - `enrol`: an enrolment token and the instance's public keys; answers a *pending* instance.
     - `poll`: a long poll; answers the calls to make, the cancellations, the door's time, the protocol
       window and a stop flag; from protocol 2, the runs lane's offers and their cancellations too
-      (ADR 0240 §3), with no verb of its own.
+      (ADR 0262 §3), with no verb of its own.
     - `calls/{id}/answer`: the sealed answer of a call the instance claimed; recorded once.
     - `calls/{id}/refuse`: a refusal code from a closed list; recorded once.
 
     The door serves assignments and never MCP: no tool listing of the platform, no JSON-RPC, and no route
     that names a connector or a server (ADR 0148 §12). The one path parameter is a call's `{id}`. A run
-    offered through the runs lane calls the run's API at a run door, never through this one (ADR 0240 §12).
+    offered through the runs lane calls the run's API at a run door, never through this one (ADR 0262 §12).
 
     A request is signed by the instance that sends it (`x-request-signature`). A call is signed by the
     door that hands it over (`x-call-signature`), with a key the outpost's own policy file pins, and an
     outpost makes no other call (ADR 0148 §13). A run's offer is signed by the door in the same way, under
     the same pinned keys and with a type of its own (`x-run-signature`), and a personal outpost starts no
-    other run (ADR 0240 §4).
+    other run (ADR 0262 §4).
 
     Requests are closed shapes: a field the verb does not describe is a 422. Answers are open: a daemon
     ignores a field it does not know, which is how a later need reaches an older daemon before it ever
@@ -53,17 +53,17 @@ x-protocol:
     nothing of protocol 2.
   path_version: >-
     The `v1` of the paths, and `info.version`, name the paths and not the protocol. Protocol 2 adds a lane
-    inside the poll and no verb (ADR 0240 §3, ADR 0148 §3), so its paths are protocol 1's.
+    inside the poll and no verb (ADR 0262 §3, ADR 0148 §3), so its paths are protocol 1's.
   later_kinds: >-
     A call's `kind` is `call_tool` or `list_tools` in protocols 1 and 2. A kind added later does not break a
     daemon of these protocols: it refuses the call with the refusal code `unsupported_kind`. An offer's `kind`
     is one the instance announced in `runner.offer_kinds`, and no other is handed to it.
   capabilities: >-
     `tools` is announced by an organisation's outpost, from protocol 1. `runs` is announced from protocol 2
-    only, by an instance of a personal outpost and of no other (ADR 0240 §1, §3), with `runner`, which says what
+    only, by an instance of a personal outpost and of no other (ADR 0262 §1, §3), with `runner`, which says what
     it takes: no message of protocol 1 carries `runs` or anything of the runs lane (`runner`, `runs_running`,
     `runs_ended`), and a daemon of protocol 1 is handed no offer. No organisation enables `runs`: an outpost's
-    creation in the management API refuses it. Until this door serves the runs lane (ADR 0240 §4, S89-16), it
+    creation in the management API refuses it. Until this door serves the runs lane (ADR 0262 §4, S89-16), it
     refuses an enrolment or a poll that announces `runs` with a 422 `invalid_request`, whichever the outpost.
 
 x-request-signature:
@@ -192,7 +192,7 @@ x-run-signature:
   whose: >-
     The door's, as a call's is (`x-call-signature`), and under the same pinned keys (`door_keys`): every offer
     of the runs lane the door hands over carries it in `signature`, beside `id`, `kind` and `sealed`, and a
-    personal outpost starts only an offer signed by a key its own policy file pins (ADR 0240 §4). It is not
+    personal outpost starts only an offer signed by a key its own policy file pins (ADR 0262 §4). It is not
     the request's signature (`x-request-signature`), which is the instance's.
   format: >-
     A compact JWS (RFC 7515). Protected header, these three members and no other: `alg` `EdDSA` (Ed25519),
@@ -209,7 +209,7 @@ x-run-signature:
   freshness: >-
     There is no `iat`. An offer is as fresh as the run token inside its envelope, which `sealed_sha256` covers
     and which lapses with the run: its maximum minutes plus 15 for a stage's run, plus 5 for a turn
-    (ADR 0240 §4, §11). And a daemon starts an offer's id once, whatever envelope carries it again
+    (ADR 0262 §4, §11). And a daemon starts an offer's id once, whatever envelope carries it again
     (`x-run-lease`, `journal`).
   checks: >-
     The journal decides first, always: an offer whose id the daemon's journal holds is not started again,
@@ -256,7 +256,7 @@ x-sealing:
   run: >-
     From protocol 2, an offer of the runs lane is sealed to the X25519 key the claiming instance enrolled
     (`sealing_key`) when it is claimed, and never before: the run token in it is minted then, and the row the
-    door keeps never holds it (ADR 0240 §4). Its associated data is the offer's id, and its plaintext is
+    door keeps never holds it (ADR 0262 §4). Its associated data is the offer's id, and its plaintext is
     `schemas/outpost-run.schema.json`. Nothing is sealed back: a run reports to the run's API (`api_url`), and
     its end to this door only as an id and an exit code (`runs_ended`).
   origin: >-
@@ -328,7 +328,7 @@ x-run-lease:
   claim: >-
     From protocol 2, an offer of the runs lane is claimed once, by one instance: a poll of that instance hands
     it over, and only an offer of a kind and for a mode the instance announced (`runner`), within its
-    `run_capacity` (ADR 0240 §4). The run token is minted at that claim, never before, and travels only inside
+    `run_capacity` (ADR 0262 §4). The run token is minted at that claim, never before, and travels only inside
     the sealed envelope (`x-sealing`, `run`).
   renewal: >-
     The lease starts at the claim and lasts the envelope's `lease_s`. Each poll of the claiming instance that
@@ -343,7 +343,7 @@ x-run-lease:
     outpost, makes the offer lost, and the run is closed through ADR 0143: from then on the run's API answers
     the late process 409 `run_closed`, and the claiming instance's next poll carries the run in
     `cancel_runs`. A conversation turn whose lease lapses fails, and its partial answer is dropped
-    (ADR 0240 §11).
+    (ADR 0262 §11).
   journal: >-
     A daemon writes an offer's id to its journal before it starts the run, and starts an id once, after a
     restart too: an offer replayed to the same instance, by the door or by whoever sits on the path, starts
@@ -615,7 +615,7 @@ components:
       additionalProperties: false
       description: >-
         How long the instance waits, what it can take and what it holds. Its sequence is in its signature.
-        Protocol 2 adds the runs lane (ADR 0240 §3): `runs` announced with `runner`, `runs_running` and
+        Protocol 2 adds the runs lane (ADR 0262 §3): `runs` announced with `runner`, `runs_running` and
         `runs_ended`. A poll of protocol 1 carries nothing of it.
       required: [protocol, daemon_version, capacity, capabilities]
       properties:
@@ -649,14 +649,14 @@ components:
       type: object
       additionalProperties: false
       description: >-
-        What an instance that announces `runs` takes (protocol 2, ADR 0240 §3, §10): the door hands it only an
+        What an instance that announces `runs` takes (protocol 2, ADR 0262 §3, §10): the door hands it only an
         offer of a kind it names, for a mode it names, within its capacity. A run's credential and its
-        isolation are placement's to choose (ADR 0240 §9, §10); these are the facts it chooses among.
+        isolation are placement's to choose (ADR 0262 §9, §10); these are the facts it chooses among.
       required: [version, modes, offer_kinds, run_capacity]
       properties:
         version: { type: string, pattern: "^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$", description: "The runner's own release, as a fact to show" }
         modes: { type: array, minItems: 1, maxItems: 2, uniqueItems: true, items: { enum: [docker, native] }, description: "`docker`: the agent in a container of its own (isolation `container`); `native`, an opt-in of the daemon's local policy: the runner a process and the agent its child (isolation `process`)" }
-        subscriptions: { type: array, maxItems: 2, uniqueItems: true, default: [], items: { enum: [anthropic, google] }, description: "The providers whose sign-in is present on this runner, and only while it is (ADR 0241 §4): a name, never the credential" }
+        subscriptions: { type: array, maxItems: 2, uniqueItems: true, default: [], items: { enum: [anthropic, google] }, description: "The providers whose sign-in is present on this runner, and only while it is (ADR 0264 §4): a name, never the credential" }
         offer_kinds: { type: array, minItems: 1, maxItems: 2, uniqueItems: true, items: { enum: [stage_run, conversation_turn] }, description: "The kinds of offer it knows; it is handed no other" }
         run_capacity: { type: integer, minimum: 0, maximum: 16, description: "How many more runs it can take now; the door hands over no more offers, and none at 0" }
     RunEnded:
@@ -695,7 +695,7 @@ components:
     SealedRun:
       type: object
       description: >-
-        An offer of the runs lane as it crosses the door (protocol 2, ADR 0240 §4): its id and its kind,
+        An offer of the runs lane as it crosses the door (protocol 2, ADR 0262 §4): its id and its kind,
         everything else sealed to the claiming instance (`x-sealing`, `run`), and the door's signature over the
         id, the instance and the envelope (`x-run-signature`). The envelope's kind is the one that counts: a
         daemon starts nothing whose sealed kind is not this one.

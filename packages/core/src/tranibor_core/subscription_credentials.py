@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's model subscription never reaches the platform (ADR 0241).
+"""A person's model subscription never reaches the platform (ADR 0264).
 
 A Claude or Gemini subscription is the person's own: the vendors' terms let the unmodified vendor CLI,
 signed in by that person on their own machine, use it for their own work, and forbid a platform to
@@ -58,7 +58,7 @@ class SubscriptionCredentialRefusedError(ValueError):
         super().__init__(
             f"{where}: refused, it carries a model subscription credential ({', '.join(labels)}). A "
             "person's Claude or Gemini subscription stays on their own machine, in their personal runner "
-            "(ADR 0241); the platform never stores, relays or forwards one. Use a provider API key through "
+            "(ADR 0264); the platform never stores, relays or forwards one. Use a provider API key through "
             "the model gateway instead."
         )
 
@@ -125,7 +125,7 @@ def refuse_in_environment(process: str, environ: Mapping[str, str] | None = None
     raise SubscriptionCredentialInEnvironmentError(
         f"the {process} refuses to start: its environment holds a model subscription credential in "
         f"{', '.join(named + shaped)}. A person's subscription stays on their own machine, in their "
-        "personal runner (ADR 0241); a platform process never holds one. Remove the variable (a "
+        "personal runner (ADR 0264); a platform process never holds one. Remove the variable (a "
         "Kubernetes Secret or a compose `.env` that carries it), and use a provider API key through the "
         "model gateway for the platform's own model calls."
     )

@@ -239,7 +239,7 @@ FAKE_AGENT_VARIABLES = ("FAKE_AGENT_SCRIPT", "FAKE_AGENT_PROMPTS", "TRANIBOR_WOR
 def scenario_in_the_command(stage_input: StageInput) -> StageInput:
     """The fake agent's scenario moved from the step's launch environment to its command (`env NAME=VALUE
     ... python fake_agent.py`). A subscription run's agent gets nothing of the step's launch environment (ADR
-    0241 §4-5): its command is how the test's scenario still reaches it. Every other variable of the launch
+    0264 §4-5): its command is how the test's scenario still reaches it. Every other variable of the launch
     environment stays where the test put it. Called again, it replaces what it moved before."""
     launch = stage_input.agent.launch
     moved = {name: launch.env.pop(name) for name in FAKE_AGENT_VARIABLES if name in launch.env}
@@ -285,7 +285,7 @@ def scenario_in_the_adapter(stage_input: StageInput) -> StageInput:
     """The fake agent stands in for the backend's own adapter: its command (`scenario_in_the_command`: the
     scenario's variables, then `python fake_agent.py`) is written as an executable named after the adapter,
     in the directory of `adapter_on_the_path`, and the step names no command. A subscription run's agent gets
-    nothing of the step's launch, and a command other than its backend's adapter stops the run (ADR 0241
+    nothing of the step's launch, and a command other than its backend's adapter stops the run (ADR 0264
     §4-5): the runner's `PATH` is then how the test's agent is found. Called once per step."""
     scenario_in_the_command(stage_input)
     launch = stage_input.agent.launch

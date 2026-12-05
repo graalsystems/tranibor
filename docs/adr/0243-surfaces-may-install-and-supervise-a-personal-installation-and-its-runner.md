@@ -17,8 +17,8 @@
   [ADR 0148](0148-the-outpost-door-is-a-third-door-with-its-own-contract.md) §13,
   [ADR 0151](0151-the-cli-ships-as-native-binaries.md),
   [ADR 0193](0193-the-phone-is-a-surface-of-the-platform.md),
-  [ADR 0240](0240-a-person-s-own-machine-runs-that-person-s-runs.md) (the personal runner) and
-  [ADR 0241](0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md) (where
+  [ADR 0262](0262-a-person-s-own-machine-runs-that-person-s-runs.md) (the personal runner) and
+  [ADR 0264](0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md) (where
   the subscription token lives). Siblings of the same day: the personal installation and its owner ticket
   (ADR 0242), the relay (ADR 0244). Stories S89-26 to S89-30, S89-43, S89-48 to S89-50
 
@@ -27,7 +27,7 @@
 The product owner wants one person to download Tranibor and run it for themself, as the CLI, as a desktop app or
 with Docker (decisions of 2026-11-26), with agents on their own machine and their own subscription. A personal
 installation is a Compose stack on published images (ADR 0242) and the agents run in a personal runner, the
-daemon `tranibor-outpost` (ADR 0240). Someone has to create the data directory, start the stack, fetch the
+daemon `tranibor-outpost` (ADR 0262). Someone has to create the data directory, start the stack, fetch the
 runner, write its policy, enrol it and hand it the person's token. The person's own tools are the terminal and,
 for someone who does not live in one, a desktop app.
 
@@ -55,7 +55,7 @@ surface may start.
    edits a file on an agent's behalf, and the processes it starts run what placement sent them. Its "no
    administration screens" stands: `tranibor local` drives the person's own installation from outside it and
    changes none of the platform's members, assistants, needs or budgets. An agent runs where placement put it
-   (ADR 0240 §7): a platform executor or the work owner's runner, never a surface. Held by
+   (ADR 0262 §7): a platform executor or the work owner's runner, never a surface. Held by
    `tests/architecture/test_cli_local_imports_no_server.py`: it imports `tranibor_cli.local` in a subprocess and
    fails if `sys.modules` holds an entry of `FORBIDDEN_MODULES` (read from `tools/cli_binary/build.py`, not
    copied), `tranibor_runner`, `tranibor_outpost` or the Docker SDK (`docker`). The binary's build still fails
@@ -77,7 +77,7 @@ surface may start.
    made executable, and replaces the binary atomically when the stack's version changes. Replacing it is the
    person's gesture on their own machine, not the door's: no verb of the door makes a daemon download or run
    anything (ADR 0147 §9 holds). The desktop app passes its bundled sidecar instead (`up --runner-binary`),
-   checked the same way. Windows has no native runner (ADR 0240 §10): `tranibor local` starts the bundle's
+   checked the same way. Windows has no native runner (ADR 0262 §10): `tranibor local` starts the bundle's
    `runner` profile, whose container is the only one that mounts the Docker socket (S89-27). Held by
    `packages/cli/tests/test_local_runner.py` (`::test_a_binary_whose_digest_differs_is_refused`,
    `::test_a_runner_of_another_version_is_refused`).
@@ -85,9 +85,9 @@ surface may start.
    (`outpost-policy.schema.json`) names the loopback door as `control_plane` and, as `door_keys`, the public
    half of the door signing key that `init` generated into `secrets.env`: computed by the CLI, never learned
    from an answer of the door (ADR 0148 §13). It lists no endpoint, since a personal outpost serves runs, not
-   tools (ADR 0240 §1), and it takes docker mode only; native is the person's explicit choice (ADR 0240 §10).
+   tools (ADR 0262 §1), and it takes docker mode only; native is the person's explicit choice (ADR 0262 §10).
    `up` signs an owner ticket on the loopback door (ADR 0242), creates the enrolment through `/me/runners`
-   (ADR 0240 §2, the one API the CLI and the app share), hands the one-time token to
+   (ADR 0262 §2, the one API the CLI and the app share), hands the one-time token to
    `tranibor-outpost enrol --token-file` through a 0600 file it removes afterwards, and approves the instance
    only when the fingerprint the door lists equals the one the daemon reports from its own identity. Then it
    starts `tranibor-outpost run` as a detached process of its own, with a pid file and a log in the data
@@ -96,7 +96,7 @@ surface may start.
    fake loopback API: `::test_up_enrols_approves_then_starts`, `::test_a_fingerprint_mismatch_is_not_approved`,
    `::test_the_policy_pins_the_key_init_generated`, `::test_down_stops_the_runner_first`).
 5. **`tranibor local runner login claude` passes standard input through and reads nothing.** It starts
-   `tranibor-outpost personal login claude` (ADR 0241 §4) with the CLI's own standard input handed to the child
+   `tranibor-outpost personal login claude` (ADR 0264 §4) with the CLI's own standard input handed to the child
    as it is: the CLI never reads it, writes it or logs it, never puts it in an argument or an environment
    variable, and has no `--token` option. On Windows the same command runs in the runner's container through
    `docker compose exec -T`, standard input attached. Held by
@@ -128,7 +128,7 @@ surface may start.
    input.** The window shows a page the app bundles (content security policy `default-src 'self'`, nothing
    remote), never a page of the console, so no platform-served code can read the field. It tells the person to
    run `claude setup-token` themselves, Anthropic's own sign-in, and to paste what it prints; the app never runs
-   the vendor's sign-in and never offers a Claude.ai login (ADR 0241 §5). Its one command spawns
+   the vendor's sign-in and never offers a Claude.ai login (ADR 0264 §5). Its one command spawns
    `tranibor-outpost personal login claude` (on Windows, `tranibor local runner login claude`) with a pipe as
    standard input, writes the token, closes the pipe, zeroises the Rust buffer and closes the window. The token
    is never in an argument, the environment, a file, a log line or the app's settings. Held by
@@ -159,13 +159,13 @@ surface may start.
 |:--|:--|:--|
 | The surface's process | a server, runner, outpost or Docker SDK module under `tranibor_cli.local`; a forbidden module in the binary | the CLI's own memory, which never holds the token |
 | The runner binary | a digest that differs from the manifest; a version other than the stack's | that the binary is as trustworthy as the image that serves it; the cosign signature is checked only where `cosign` is installed |
-| Enrolment | an approval whose fingerprint differs from the daemon's own; door keys learned from the door | who enrolled and approved (ADR 0240 §2, audit `outpost.approve`) |
+| Enrolment | an approval whose fingerprint differs from the daemon's own; door keys learned from the door | who enrolled and approved (ADR 0262 §2, audit `outpost.approve`) |
 | The token | an argument, an environment variable, a log line, a file or a setting of the CLI or the app | the field's value in the bundled window's JavaScript heap until the window closes: a JavaScript string cannot be zeroised |
 | The console window | any IPC; navigation to another origin; the shell, file-system, HTTP and process plugins | that the console runs the platform's code with the person's session, as a browser does |
 | Updates | an update manifest whose signature fails; a stack upgrade without a backup; a downgrade past a migrated schema | unsigned installers until S62-07, said in the release notes |
 
 The machine is the person's. Whatever runs with their rights can read the runner's keychain entry or its 0600
-file, and the surfaces do not pretend otherwise (ADR 0241, "Recorded, and not prevented").
+file, and the surfaces do not pretend otherwise (ADR 0264, "Recorded, and not prevented").
 
 ## Unchanged, on purpose
 
@@ -184,7 +184,7 @@ file, and the surfaces do not pretend otherwise (ADR 0241, "Recorded, and not pr
 | Alternative | Wins when | Loses when | Verdict |
 |:--|:--|:--|:--|
 | The runner inside the CLI's or the app's process | one binary to ship | a model loop and the token in a surface; the binary carries the runner and the build's forbidden list stops meaning what it says | **Refused** |
-| "Connect Claude" as a field of the console | one screen | the token passes through code the platform serves, over the loopback door or the relay: the platform intermediates it (ADR 0241) | **Refused** |
+| "Connect Claude" as a field of the console | one screen | the token passes through code the platform serves, over the loopback door or the relay: the platform intermediates it (ADR 0264) | **Refused** |
 | Tauri IPC granted to the console origin (`remote` URLs) | the console drives the app | any script the platform serves, or one injected into it, reaches the credential command and the sidecars | **Refused** |
 | The app as a REST client of its own | a native view of the work | a second console to keep, and a session in the app | **Refused**; the console in a WebView |
 | The Docker SDK, or the socket, from the CLI | no `docker` binary needed | the binary grows, the daemon's API version leaks in, and Podman's support differs | **Refused**; Compose by subprocess |
@@ -212,4 +212,4 @@ no real Podman run is in CI. No installer has been signed or notarized.
 
 ## Amendment, 2026-11-30: a runner-only mode for a hosted deployment, and a link that only opens a window (S89-88)
 
-The product owner's decision of 2026-11-30 (scenario 3, a person of an organisation with the runner on their laptop) gives the desktop app a second mode beside §6's supervisor: **runner only**, for a hosted deployment. It runs no `tranibor local`, no Compose and no stack, and opens no console WebView, so no window of the app is a console and §7 has nothing to grant. The person gives the platform's https address (plain http is refused except on the loopback) and their organisation; the app runs its sidecar `tranibor-outpost personal enrol --url <address> --org <organisation> --json`, the device flow of S89-85, shows the user code, the verification address and the fingerprint natively, and opens `/device` in the system browser, where the person signs in afresh and compares the fingerprint before approving: the runner is still enrolled and approved by its owner only (ADR 0240 §2). The daemon's policy then takes its control plane and door keys only from that command's output, which carries what the platform answered with the enrolment token and never what the door answered (ADR 0148 §13), in docker mode; the app starts `tranibor-outpost run` as a supervised process and reads `tranibor-outpost doctor --json` to show Claude connected or not. The output of `personal enrol --json` is a contract addition with a closed schema. Windows has no native runner (ADR 0240 §10): there the mode is refused or uses the outpost image. §8 holds as written: Connect Claude spawns `tranibor-outpost personal login claude` and writes the token to its standard input only. The app also registers the `tranibor://` scheme for the link `tranibor://connect-claude`, which the console's My runner offers (S89-54): the link carries nothing (no token, no code, no parameter) and only opens the native Connect Claude window; any other URL of the scheme, the same one with a query included, is ignored, and never stored or logged. The app still runs no agent (1). Held by `apps/desktop/src-tauri/tests/runner_only.rs`: a fake outpost sidecar records argv, environment and standard input; no `tranibor` sidecar and no docker or compose argv; an http address refused except on the loopback; the policy pins the keys of the enrolment's output; a canary token on standard input only, absent from the log, the settings and the data directory.
+The product owner's decision of 2026-11-30 (scenario 3, a person of an organisation with the runner on their laptop) gives the desktop app a second mode beside §6's supervisor: **runner only**, for a hosted deployment. It runs no `tranibor local`, no Compose and no stack, and opens no console WebView, so no window of the app is a console and §7 has nothing to grant. The person gives the platform's https address (plain http is refused except on the loopback) and their organisation; the app runs its sidecar `tranibor-outpost personal enrol --url <address> --org <organisation> --json`, the device flow of S89-85, shows the user code, the verification address and the fingerprint natively, and opens `/device` in the system browser, where the person signs in afresh and compares the fingerprint before approving: the runner is still enrolled and approved by its owner only (ADR 0262 §2). The daemon's policy then takes its control plane and door keys only from that command's output, which carries what the platform answered with the enrolment token and never what the door answered (ADR 0148 §13), in docker mode; the app starts `tranibor-outpost run` as a supervised process and reads `tranibor-outpost doctor --json` to show Claude connected or not. The output of `personal enrol --json` is a contract addition with a closed schema. Windows has no native runner (ADR 0262 §10): there the mode is refused or uses the outpost image. §8 holds as written: Connect Claude spawns `tranibor-outpost personal login claude` and writes the token to its standard input only. The app also registers the `tranibor://` scheme for the link `tranibor://connect-claude`, which the console's My runner offers (S89-54): the link carries nothing (no token, no code, no parameter) and only opens the native Connect Claude window; any other URL of the scheme, the same one with a query included, is ignored, and never stored or logged. The app still runs no agent (1). Held by `apps/desktop/src-tauri/tests/runner_only.rs`: a fake outpost sidecar records argv, environment and standard input; no `tranibor` sidecar and no docker or compose argv; an http address refused except on the loopback; the policy pins the keys of the enrolment's output; a canary token on standard input only, absent from the log, the settings and the data directory.

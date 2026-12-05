@@ -32,7 +32,7 @@ request would not undo it, and the operator's log should say what it did.
 **Stopping.** `stop()` ends the polling; what the daemon holds has `grace_s` to finish and answer.
 A call still running after that is left as the journal has it, and the next start reports it.
 
-**A person's runner** (ADR 0240). When the policy enables runs, the daemon speaks protocol 2 and
+**A person's runner** (ADR 0262). When the policy enables runs, the daemon speaks protocol 2 and
 announces `runs` and nothing else; the same loop carries the runs lane (`runs.py`): each poll says
 what the runner takes and lists the runs it holds, the offers of its answer are verified, opened,
 journaled and started, `cancel_runs` stops what the door waits for no more, and a run's end goes in

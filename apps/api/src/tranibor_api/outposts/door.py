@@ -16,7 +16,7 @@ its own. It is woken through the relay every replica already runs, and looks aga
 seconds whatever it heard. The slot is given back when the poll answers and when its client goes
 away: a daemon that restarts must not meet its own dead poll.
 
-The runs lane (door protocol 2, ADR 0240 §3-5) rides in the same poll, for an instance of a person's own
+The runs lane (door protocol 2, ADR 0262 §3-5) rides in the same poll, for an instance of a person's own
 outpost only (`runs.serves`): what the instance holds is reported at the first look, offers are claimed and
 cancellations computed at each, and the answer carries `runs` and `cancel_runs`. An organisation's outpost
 announces `tools` and nothing else: an enrolment or a poll that announces `runs` there is refused.
@@ -86,7 +86,7 @@ async def door_session(session: Db) -> AsyncSession:
     """The request's session, marked as the door's before the verb reads anything (`mark_the_door`).
 
     A person's runner's rows exist for the door and for no session that merely names no person
-    (`<table>_personal_owner`, ADR 0240 §1): the door says what it is, in each of its sessions, whether
+    (`<table>_personal_owner`, ADR 0262 §1): the door says what it is, in each of its sessions, whether
     the API serves it or it is served alone (`alone.py` serves this router). The short transactions a
     poll takes for its looks are marked too (`rendezvous.in_scope(..., door=True)`)."""
     await mark_the_door(session)
@@ -99,7 +99,7 @@ DoorDb = Annotated[AsyncSession, Depends(door_session)]
 
 def _runs_only_at_a_personal_outpost(outpost: Outpost, capabilities: list[str]) -> None:
     """Refuse an instance of an organisation's outpost that announces `runs`. Protocol 2 lets a personal
-    outpost's instance announce it, and no other (ADR 0240 §1, §3): an organisation's outpost announces
+    outpost's instance announce it, and no other (ADR 0262 §1, §3): an organisation's outpost announces
     `tools` and nothing else, so an instance that would wait there for an offer is told now, by a 422
     `invalid_request` that says where, rather than left to wait (`outpost-door.yaml`, `x-protocol`,
     `capabilities`)."""

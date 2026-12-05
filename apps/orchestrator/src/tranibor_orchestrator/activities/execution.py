@@ -213,7 +213,7 @@ async def snapshot_live(executor: Any, run: Run | None, ref: ExecRef, status: Ex
 
 
 class _PlacedElsewhereError(ConfigurationError):
-    """The executor that would take the run cannot start it where placement put it (ADR 0240 §9)."""
+    """The executor that would take the run cannot start it where placement put it (ADR 0262 §9)."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -350,13 +350,13 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             environment=settings.env,
             agent_isolation_accepted=settings.agent_isolation == NONE_ACCEPTED,
         )
-        # Whose run, in which mode, how long it waits: as placement decided it (ADR 0240 §7, S89-18).
+        # Whose run, in which mode, how long it waits: as placement decided it (ADR 0262 §7, S89-18).
         queue_bound = int(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES))
         spec = spec.model_copy(update=start_facts(run, bundle, settings.env, queue_bound))
         try:
-            # Where it was placed or not at all, before any key is minted (ADR 0240 §9, ADR 0241 §2).
+            # Where it was placed or not at all, before any key is minted (ADR 0262 §9, ADR 0264 §2).
             _refuse_another_place(bundle.adapters.executor, spec, run)
-            # The executor that takes THIS run claims it at a person's runner (ADR 0240 §4): no token, no key.
+            # The executor that takes THIS run claims it at a person's runner (ADR 0262 §4): no token, no key.
             claims = CLAIM in _capabilities_to_start(bundle.adapters.executor, spec)
         except ConfigurationError as refusal:
             await _fail_run_on_configuration(session, bundle, run, payload, stage_input.run_id, refusal)
@@ -367,8 +367,8 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         # short-lived, for the run's Secret only. The provider rotates the refresh token at every
         # exchange: the new one is committed BEFORE the executor starts, so that a failure after
         # this line cannot lose it. A run offered to a person's runner gets no gateway key: the runner runs
-        # subscription runs only and an offer carries none (ADR 0240 §9), and a live key would wait, with
-        # the budget it holds, for a laptop that may sleep for hours (ADR 0240, consequences).
+        # subscription runs only and an offer carries none (ADR 0262 §9), and a live key would wait, with
+        # the budget it holds, for a laptop that may sleep for hours (ADR 0262, consequences).
         spec = spec.model_copy(
             update={
                 "gateway_key": None if claims else await _gateway_key(session, bundle, run, stage_input),
@@ -380,7 +380,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             # The scope of the transaction ended with the commit (RLS is transaction-local).
             await limit_to_organisations(session, "*")
         try:
-            # A run claimed by the place that runs it has its token minted at that claim, never here (ADR 0240
+            # A run claimed by the place that runs it has its token minted at that claim, never here (ADR 0262
             # §4): a token minted now would wait, valid, for a laptop that may sleep for hours.
             if not claims:
                 spec = spec.model_copy(update={"run_token": _run_token(bundle, stage_input)})
@@ -468,7 +468,7 @@ async def _gateway_key(session: Any, bundle: Any, run: Run | None, stage_input: 
     A job (ADR 0056) calls no model: it gets no key, minted or legacy. Nor does a remote agent
     (ADR 0062): it brings its own model. Nor does a run placed on a person's runner: it runs on that
     person's own subscription, through the vendor's CLI, and no key of the organisation's gateway is minted
-    for it, not even one the offer would then drop (ADR 0241 §3).
+    for it, not even one the offer would then drop (ADR 0264 §3).
     """
     if stage_input.job is not None or stage_input.remote is not None or placed_on_a_runner(run):
         return None
@@ -525,7 +525,7 @@ def _resumed_wait() -> _Resumed:
     """Where the previous attempt of this wait left it (its last heartbeat): the seconds it counted in the
     queue, and whether the run had left the queue. A first attempt, or one outside an activity, starts from
     nothing. Without the queue count every retry (a worker restarted, a heartbeat missed) started the queue's
-    bound over, and an offer to a sleeping laptop was never withdrawn at its bound (ADR 0240 §6). Without
+    bound over, and an offer to a sleeping laptop was never withdrawn at its bound (ADR 0262 §6). Without
     `has_run` a retry forgot that the run had been admitted: a Job re-queued after it ran, found `pending`,
     was counted back into a queue near its bound and abandoned as never admitted. A heartbeat of an attempt
     before `RAN_DETAIL` says the run ran by a budget already counted (`waited_s`)."""
@@ -640,7 +640,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                 if fetched is not None:
                     return await _closed(session, run, "finished", fetched, status_of(fetched))
                 # The executor's own queue bound passed first (an offer to a person's runner that nobody
-                # claimed, ADR 0240 §6): never admitted, closed as the bound below closes a queued run.
+                # claimed, ADR 0262 §6): never admitted, closed as the bound below closes a queued run.
                 if status.reason == QUEUE_TIMEOUT:
                     never_admitted = StageResult(
                         status=StageStatus.FAILED,
@@ -746,7 +746,7 @@ async def _closed(
 
     The row and the workflow never tell two stories: what is returned is what is stored. A result read from
     the run's journal or from its executor, for a run that is not on its person's subscription, loses a
-    subscription stop as a posted one does (`post_result`, ADR 0241 §8): it would park the stage, never
+    subscription stop as a posted one does (`post_result`, ADR 0264 §8): it would park the stage, never
     retried, for a sign-in or a plan the run never used.
     """
     run = await _for_closing(session, run)

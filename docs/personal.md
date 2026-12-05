@@ -34,7 +34,7 @@ Nothing is built on the computer.
 No platform container reaches the Docker socket, by a mount, a directory above it, the runner's mounts
 or namespaces, a device or a capability: whoever holds it can `docker inspect` the container that
 carries the person's subscription token
-([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+([ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
 §6). The subscription itself lives in the runner's own store, given on standard input, and at rest on
 the runner's volume, which no other container mounts; no file of the bundle names it, and no service can
 be handed one (no `env_file`, no pass-through variable).
@@ -130,7 +130,7 @@ bundle from a shell that exports none.
 ## What a run on the subscription spends
 
 A run placed on the person's runner, on their own subscription
-([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+([ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
 §3 and §7), costs the installation nothing it can measure, and the platform does not pretend to:
 
 - Nothing is reserved and no gateway key is minted: the run offered to the runner carries none, and its
@@ -182,7 +182,7 @@ owner's personal space (`tranibor_api/personal_seed.py`), in the personal postur
   the owner's choice and nothing is written. The template's own network restrictions are not imposed on such
   a space. Either way its runs go to the owner's runner, on their subscription, and nowhere else: without a
   runner a run is refused, never run on the platform
-  ([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+  ([ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
   §2);
 - every agent stage of the starter runs on `claude-code`, the vendor's own CLI, because each agent actor of
   its workflows names it itself. The starter is read from its verified archive and checked before anything is

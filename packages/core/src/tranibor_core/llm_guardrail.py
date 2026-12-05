@@ -40,16 +40,22 @@ Stdlib only: LiteLLM's image has no Tranibor package. When LiteLLM is importable
 
 from __future__ import annotations
 
+import copy
 import importlib
 import json
 import logging
 import re
-from collections.abc import AsyncIterator, Callable
-from typing import Any
+from collections.abc import AsyncIterator, Callable, Iterable
+from contextvars import ContextVar
+from typing import Any, NamedTuple
 
 #: The key metadata entry the guard reads, and the one value that turns it on.
 GUARD_METADATA_KEY = "choregos_llm_guard"
 GUARD_REDACT = "redact"
+
+#: A key's personal-data guard, `mode:type,type` (`mask:email,phone`, `block:iban`), written like
+#: `choregos_llm_guard` at mint time from the policy's `content.pii` (ADR 0257 section 7, S91-26).
+PII_METADATA_KEY = "choregos_llm_pii"
 
 #: What a masked value becomes (the same marker as `tranibor_core.redaction`).
 REDACTED = "[REDACTED]"
@@ -63,7 +69,7 @@ KNOWN_SHAPES: tuple[str, ...] = (
     r"sk-(?:proj-)?[A-Za-z0-9]{32,}",
     r"xox[baprs]-[A-Za-z0-9-]{10,}",
     r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
-    # A person's Google subscription tokens (ADR 0241); the Claude ones are `sk-ant-` above.
+    # A person's Google subscription tokens (ADR 0264); the Claude ones are `sk-ant-` above.
     r"\bya29\.[A-Za-z0-9_-]{20,}",
     r"(?<![A-Za-z0-9])1//0[A-Za-z0-9_-]{30,}",
 )
@@ -74,6 +80,113 @@ _SCHEME_CREDENTIALS = re.compile(r"(?i)\b(bearer|basic)\s+(?=[A-Za-z0-9._~+/=-]*
 
 #: `scheme://user:password@` with a literal password: `{password}` or `$(PASSWORD)` stays a template.
 _URL_USERINFO = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[A-Za-z0-9._~%!*+-]+:[A-Za-z0-9._~%!*+-]+@")
+
+#: The types whose value has a shape a pattern can check (ADR 0257 section 7, S91-26).
+DETECTABLE: tuple[str, ...] = ("email", "phone", "iban", "card", "national_id")
+#: The types a pattern cannot tell from prose: asked for, never found here.
+UNDETECTABLE: tuple[str, ...] = ("address", "name")
+
+
+_EMAIL = re.compile(r"(?<![\w.+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+#: `+33 6 12 34 56 78`, `06 12 34 56 78`, `(415) 555-0132`: 9 to 15 digits, with the separators people use.
+_PHONE = re.compile(r"(?<![\w.])(?:\+|00)?\d(?:[\s.-]?\(?\d{1,4}\)?){7,14}(?![\w.])")
+_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b")
+_CARD = re.compile(r"(?<![\d-])\d(?:[ -]?\d){12,18}(?![\d-])")
+_FR_ID = re.compile(
+    r"(?<!\d)[12]\s?\d{2}\s?(?:0[1-9]|1[0-2]|[2-9]\d)\s?(?:\d{2}|2[AB])\s?\d{3}\s?\d{3}\s?\d{2}(?!\d)"
+)
+_US_ID = re.compile(r"(?<!\d)(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?!\d)")
+
+
+def _luhn(digits: str) -> bool:
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        n = int(ch)
+        if i % 2:
+            n = n * 2 - 9 if n * 2 > 9 else n * 2
+        total += n
+    return total % 10 == 0
+
+
+def _iban_ok(text: str) -> bool:
+    flat = text.replace(" ", "")
+    if not 15 <= len(flat) <= 34:
+        return False
+    moved = flat[4:] + flat[:4]
+    number = "".join(str(int(c, 36)) for c in moved)
+    return int(number) % 97 == 1
+
+
+def _fr_id_ok(text: str) -> bool:
+    flat = text.replace(" ", "")
+    body, key = flat[:13], flat[13:]
+    try:
+        value = int(body.replace("2A", "19").replace("2B", "18"))
+    except ValueError:
+        return False
+    return 97 - value % 97 == int(key)
+
+
+# A NamedTuple, not a dataclass: litellm execs this file without registering it in sys.modules,
+# which `dataclasses` cannot survive under `from __future__ import annotations`.
+class PiiFinding(NamedTuple):
+    type: str
+    start: int
+    end: int
+
+
+def detect_pii(text: str, types: Iterable[str]) -> list[PiiFinding]:
+    """Every value of the asked types in `text`, in order, without overlaps. A card or an IBAN is a
+    finding only when its check digit holds, so an order number is not one."""
+    wanted = set(types)
+    found: list[PiiFinding] = []
+    if "email" in wanted:
+        found += [PiiFinding("email", m.start(), m.end()) for m in _EMAIL.finditer(text)]
+    if "iban" in wanted:
+        found += [PiiFinding("iban", m.start(), m.end()) for m in _IBAN.finditer(text) if _iban_ok(m.group())]
+    if "national_id" in wanted:
+        found += [
+            PiiFinding("national_id", m.start(), m.end())
+            for m in _FR_ID.finditer(text)
+            if _fr_id_ok(m.group())
+        ]
+        found += [PiiFinding("national_id", m.start(), m.end()) for m in _US_ID.finditer(text)]
+    if "card" in wanted:
+        for m in _CARD.finditer(text):
+            digits = re.sub(r"\D", "", m.group())
+            if 13 <= len(digits) <= 19 and _luhn(digits):
+                found.append(PiiFinding("card", m.start(), m.end()))
+    if "phone" in wanted:
+        for m in _PHONE.finditer(text):
+            digits = re.sub(r"\D", "", m.group())
+            if 9 <= len(digits) <= 15 and not _luhn_card_shaped(digits):
+                found.append(PiiFinding("phone", m.start(), m.end()))
+    found.sort(key=lambda f: (f.start, -(f.end - f.start)))
+    clean: list[PiiFinding] = []
+    for finding in found:
+        if clean and finding.start < clean[-1].end:
+            continue
+        clean.append(finding)
+    return clean
+
+
+def _luhn_card_shaped(digits: str) -> bool:
+    return len(digits) >= 13 and _luhn(digits)
+
+
+def mask_pii(text: str, types: Iterable[str]) -> tuple[str, dict[str, int]]:
+    """`text` with each value replaced by `[PII:type]`, and how many of each type."""
+    counts: dict[str, int] = {}
+    out: list[str] = []
+    cursor = 0
+    for finding in detect_pii(text, types):
+        out.append(text[cursor : finding.start])
+        out.append(f"[PII:{finding.type}]")
+        counts[finding.type] = counts.get(finding.type, 0) + 1
+        cursor = finding.end
+    out.append(text[cursor:])
+    return "".join(out), counts
+
 
 #: The request fields a provider reads as text, across the OpenAI and Anthropic shapes.
 _TEXT_FIELDS = ("messages", "system", "input", "prompt", "instructions")
@@ -100,8 +213,27 @@ _OPAQUE_FIELDS: dict[str, frozenset[str]] = {
 }
 
 
+#: The personal-data types the current request is guarded for, and a tally of what was found: set by
+#: the hooks (each runs in its own task), read by `mask`, so the walkers stay unchanged.
+_pii_types: ContextVar[tuple[str, ...]] = ContextVar("choregos_pii_types", default=())
+_pii_tally: ContextVar[list[int] | None] = ContextVar("choregos_pii_tally", default=None)
+
+
+def pii_setting(key_metadata: Any) -> tuple[str, tuple[str, ...]] | None:
+    """`(mode, types)` from the key's metadata, `None` when the key asks for no personal-data guard."""
+    if not isinstance(key_metadata, dict):
+        return None
+    raw = key_metadata.get(PII_METADATA_KEY)
+    if not isinstance(raw, str) or ":" not in raw:
+        return None
+    mode, _, listed = raw.partition(":")
+    types = tuple(t for t in listed.split(",") if t in DETECTABLE)
+    return (mode, types) if mode in ("mask", "block") and types else None
+
+
 def mask(text: str) -> tuple[str, int]:
-    """`text` with every high-precision secret replaced by `REDACTED`, and how many were."""
+    """`text` with every high-precision secret replaced by `REDACTED`, and how many were.
+    Personal data of the types the request is guarded for is masked too (`[PII:type]`)."""
     count = 0
 
     def _counted(replacement: str) -> Callable[[re.Match[str]], str]:
@@ -116,6 +248,13 @@ def mask(text: str) -> tuple[str, int]:
     masked = _URL_USERINFO.sub(_counted(rf"\1{REDACTED}@"), masked)
     for shape in _SHAPES:
         masked = shape.sub(_counted(REDACTED), masked)
+    types = _pii_types.get()
+    if types:
+        masked, found = mask_pii(masked, types)
+        tally = _pii_tally.get()
+        if tally is not None:
+            tally[0] += sum(found.values())
+        count += sum(found.values())
     return masked, count
 
 
@@ -500,6 +639,18 @@ class StreamGuard:
         return self.ready()
 
 
+def _scan(run: Callable[[], Any], types: tuple[str, ...]) -> int:
+    """How many personal-data values `run` (a guard over a copy) found for `types`."""
+    tally = [0]
+    types_token, tally_token = _pii_types.set(types), _pii_tally.set(tally)
+    try:
+        run()
+    finally:
+        _pii_types.reset(types_token)
+        _pii_tally.reset(tally_token)
+    return tally[0]
+
+
 def is_on(key_metadata: Any) -> bool:
     """Whether the key's metadata — the platform's, set at mint time — asks for the guard."""
     return isinstance(key_metadata, dict) and key_metadata.get(GUARD_METADATA_KEY) == GUARD_REDACT
@@ -534,8 +685,15 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
     async def async_pre_call_hook(
         self, user_api_key_dict: Any, cache: Any, data: dict[str, Any], call_type: Any
     ) -> Any:
-        if not is_on(getattr(user_api_key_dict, "metadata", None)):
+        metadata = getattr(user_api_key_dict, "metadata", None)
+        pii = pii_setting(metadata)
+        if pii is not None and pii[0] == "block":
+            probe = copy.deepcopy(data)
+            if _scan(lambda: guard_request(probe), pii[1]):
+                raise ValueError("request stopped: it holds personal data (policy content.pii: block)")
+        if not is_on(metadata) and pii is None:
             return data
+        _pii_types.set(pii[1] if pii and pii[0] == "mask" else ())
         masked = guard_request(data)
         if masked:
             # A count, never the values. Not written into the request: `metadata` reaches the provider.
@@ -543,8 +701,17 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
         return data
 
     async def async_post_call_success_hook(self, data: Any, user_api_key_dict: Any, response: Any) -> Any:
-        if not is_on(getattr(user_api_key_dict, "metadata", None)):
+        metadata = getattr(user_api_key_dict, "metadata", None)
+        pii = pii_setting(metadata)
+        if (
+            pii is not None
+            and pii[0] == "block"
+            and _scan(lambda: guard_response(copy.deepcopy(response)), pii[1])
+        ):
+            raise ValueError("answer stopped: it holds personal data (policy content.pii: block)")
+        if not is_on(metadata) and pii is None:
             return response
+        _pii_types.set(pii[1] if pii and pii[0] == "mask" else ())
         masked = guard_response(response)
         if masked:
             _logger.info("choregos llm guard masked %d secret(s) in an answer", masked)
@@ -553,10 +720,14 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
     async def async_post_call_streaming_iterator_hook(
         self, user_api_key_dict: Any, response: Any, request_data: Any
     ) -> AsyncIterator[Any]:
-        if not is_on(getattr(user_api_key_dict, "metadata", None)):
+        metadata = getattr(user_api_key_dict, "metadata", None)
+        pii = pii_setting(metadata)
+        if not is_on(metadata) and pii is None:
             async for chunk in response:
                 yield chunk
             return
+        # A block cannot be honoured on a stream already on its way: it is masked instead.
+        _pii_types.set(pii[1] if pii else ())
         guard = StreamGuard()
         async for chunk in response:
             guard.feed(chunk)
@@ -577,11 +748,15 @@ __all__ = [
     "GUARD_REDACT",
     "HOLD_MAX",
     "KNOWN_SHAPES",
+    "PII_METADATA_KEY",
     "REDACTED",
     "ChoregosGuardrail",
     "StreamGuard",
+    "detect_pii",
     "guard_request",
     "guard_response",
     "is_on",
     "mask",
+    "mask_pii",
+    "pii_setting",
 ]

@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Bot, Plug, ShieldCheck, SlidersHorizontal, TriangleAlert, Users, type LucideIcon } from "lucide-react";
+import {
+  Bot,
+  Plug,
+  ShieldCheck,
+  SlidersHorizontal,
+  TriangleAlert,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import type { MessageKey } from "@/lib/i18n";
 import type { Hue } from "@/lib/workflow-hue";
 
 /**
@@ -9,84 +18,92 @@ import type { Hue } from "@/lib/workflow-hue";
  */
 export interface SettingsGroup {
   id: string;
-  label: string;
+  /** Catalogue keys (ADR 0241): translated where they are shown. */
+  label: MessageKey;
   /** One line: what the group is for. */
-  lead: string;
+  lead: MessageKey;
   icon: LucideIcon;
   /** The group's hue; the danger zone has none, it is red. */
   hue?: Hue;
   /** The sections it shows, by their anchor, in order. */
-  sections: { id: string; label: string }[];
+  sections: { id: string; label: MessageKey }[];
 }
 
 export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     id: "general",
-    label: "General",
-    lead: "The project's name, status, repository and the checks it runs.",
+    label: "project.groups.general",
+    lead: "project.groups.generalLead",
     icon: SlidersHorizontal,
     hue: 1,
-    sections: [{ id: "general", label: "General" }],
+    sections: [{ id: "general", label: "project.groups.general" }],
   },
   {
     id: "connections",
-    label: "Connections",
-    lead: "The tracker, repository, CD and runtime the project works through, and where it notifies.",
+    label: "project.groups.connections",
+    lead: "project.groups.connectionsLead",
     icon: Plug,
     hue: 5,
     sections: [
-      { id: "connections", label: "Connections" },
-      { id: "notifications", label: "Notifications" },
+      { id: "connections", label: "project.groups.connections" },
+      { id: "notifications", label: "project.groups.notifications" },
     ],
   },
   {
     id: "agents",
-    label: "Agents",
-    lead: "The backend and models agents run on, the tools they may call, what they know.",
+    label: "project.groups.agents",
+    lead: "project.groups.agentsLead",
     icon: Bot,
     hue: 8,
     sections: [
-      { id: "agents-models", label: "Agents & models" },
-      { id: "tools", label: "Tools" },
-      { id: "a2a", label: "A2A" },
-      { id: "knowledge-memory", label: "Knowledge & memory" },
+      { id: "agents-models", label: "project.groups.agentsModels" },
+      { id: "tools", label: "project.groups.tools" },
+      { id: "a2a", label: "project.groups.a2a" },
+      { id: "knowledge-memory", label: "project.groups.knowledgeMemory" },
+      { id: "ask-notes", label: "project.groups.askNotes" },
     ],
   },
   {
     id: "security",
-    label: "Guardrails",
-    lead: "The limits a run cannot cross and the hosts it may reach.",
+    label: "project.groups.guardrails",
+    lead: "project.groups.guardrailsLead",
     icon: ShieldCheck,
     hue: 6,
     sections: [
-      { id: "guardrails", label: "Guardrails" },
-      { id: "network", label: "Network" },
+      { id: "guardrails", label: "project.groups.guardrails" },
+      { id: "network", label: "project.groups.network" },
     ],
   },
   {
     id: "people",
-    label: "People",
-    lead: "Who works on the project, and in which role.",
+    label: "project.groups.people",
+    lead: "project.groups.peopleLead",
     icon: Users,
     hue: 3,
-    sections: [{ id: "people", label: "People" }],
+    sections: [{ id: "people", label: "project.groups.people" }],
   },
   {
     id: "danger",
-    label: "Danger zone",
-    lead: "Suspend or archive the project.",
+    label: "project.groups.danger",
+    lead: "project.groups.dangerLead",
     icon: TriangleAlert,
-    sections: [{ id: "danger-zone", label: "Danger zone" }],
+    sections: [{ id: "danger-zone", label: "project.groups.danger" }],
   },
 ];
 
 /** Anchors the API or older links name that are not a section's own id. */
-const ALIASES: Record<string, string> = { agents: "agents-models", policy: "guardrails" };
+const ALIASES: Record<string, string> = {
+  agents: "agents-models",
+  policy: "guardrails",
+};
 
 /** The group an anchor belongs to (`#tools` → agents), or undefined for an anchor no section has. */
 export function groupOfAnchor(anchor: string): SettingsGroup | undefined {
   const id = ALIASES[anchor] ?? anchor;
-  return SETTINGS_GROUPS.find((group) => group.id === id || group.sections.some((section) => section.id === id));
+  return SETTINGS_GROUPS.find(
+    (group) =>
+      group.id === id || group.sections.some((section) => section.id === id),
+  );
 }
 
 /** Where a settings anchor lives now: `/p/<slug>/settings/<group>#<section>`. */
@@ -95,8 +112,8 @@ export function settingsHref(slug: string, anchor: string): string {
   const group = groupOfAnchor(anchor);
   if (!group) return base;
   const id = ALIASES[anchor] ?? anchor;
-  return group.sections.some((section) => section.id === id) && group.sections.length > 1
+  return group.sections.some((section) => section.id === id) &&
+    group.sections.length > 1
     ? `${base}/${group.id}#${id}`
     : `${base}/${group.id}`;
 }
-

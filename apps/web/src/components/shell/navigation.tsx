@@ -18,11 +18,11 @@ import {
   Bot,
   Brain,
   Cpu,
+  PlugZap,
   ChevronsUpDown,
   FolderKanban,
   Inbox,
   Cable,
-  ServerCog,
   Library,
   LayoutDashboard,
   Globe,
@@ -44,6 +44,7 @@ import {
   Zap,
   BadgeCheck,
   GitBranch,
+  MessageSquareText,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -53,50 +54,149 @@ import { api } from "@/lib/api";
 import { canManageOutposts } from "@/lib/memberships";
 import { hasReleaseTrain } from "@/lib/release-train";
 import { cn } from "@/lib/cn";
-import { HUE_CLASSES, type Hue } from "@/lib/workflow-hue";
+import type { Hue } from "@/lib/workflow-hue";
 import type { BreadcrumbStep } from "@/components/ui";
 import { useSession } from "@/lib/session";
 import type { AdminSection } from "@/lib/types";
+import { translate, useMessages, type MessageKey } from "@/lib/i18n";
+
+/** A translator, `useMessages().t` in a component (ADR 0241); English when none is given. */
+export type Translate = (
+  key: MessageKey,
+  values?: Record<string, string | number>,
+) => string;
+const english: Translate = (key, values) => translate("en", key, values);
 
 // Skills have their own entry (review of 7 Oct: "there is no direct link in the menu"). The
 // `/integrations` page is where a person connects their AI assistant to Tranibor through the MCP
 // door (inbound, whereas the connectors in the administration are where Tranibor reaches out). It
 // bears the name of the project's own entry, "Integrations", and sits in the Organisation group:
 // it is how the organisation's people plug in, not something agents use (S40-08).
-export const NAV: { href: string; label: string; icone: LucideIcon }[] = [
-  { href: "/", label: "Projects", icone: FolderKanban },
-  { href: "/agents", label: "Agents", icone: Bot },
-  { href: "/skills", label: "Skills", icone: BookOpen },
-  { href: "/knowledge", label: "Knowledge", icone: Library },
-  { href: "/memories", label: "Memories", icone: Brain },
-  { href: "/library/mcp-servers", label: "MCP servers", icone: ServerCog },
-  { href: "/library/connectors", label: "Connector types", icone: Cable },
-  { href: "/library/plugins", label: "Plugins", icone: Puzzle },
-  { href: "/assistants", label: "Assistants", icone: MessagesSquare },
-  { href: "/inbox", label: "Inbox", icone: Inbox },
+// `label` is the English one; `key` is its message, translated at render (ADR 0241).
+export const NAV: {
+  href: string;
+  label: string;
+  key: MessageKey;
+  icone: LucideIcon;
+}[] = [
+  // Ask comes first: it is where a person starts (S63-55).
+  {
+    href: "/ask",
+    label: "Ask",
+    key: "shell.nav.ask",
+    icone: MessageSquareText,
+  },
+  {
+    href: "/",
+    label: "Projects",
+    key: "shell.nav.projects",
+    icone: FolderKanban,
+  },
+  { href: "/agents", label: "Agents", key: "shell.nav.agents", icone: Bot },
+  {
+    href: "/skills",
+    label: "Skills",
+    key: "shell.nav.skills",
+    icone: BookOpen,
+  },
+  {
+    href: "/knowledge",
+    label: "Knowledge",
+    key: "shell.nav.knowledge",
+    icone: Library,
+  },
+  {
+    href: "/memories",
+    label: "Memories",
+    key: "shell.nav.memories",
+    icone: Brain,
+  },
+  // What agents reach (2026-12-02): installed connectors, MCP servers and connector types, one space.
+  {
+    href: "/connectors",
+    label: "Connectors",
+    key: "shell.nav.connectors",
+    icone: Cable,
+  },
+  {
+    href: "/library/plugins",
+    label: "Plugins",
+    key: "shell.nav.plugins",
+    icone: Puzzle,
+  },
+  {
+    href: "/assistants",
+    label: "Assistants",
+    key: "shell.nav.assistants",
+    icone: MessagesSquare,
+  },
+  { href: "/inbox", label: "Inbox", key: "shell.nav.inbox", icone: Inbox },
   // What is running now, and stopping it (S64-06, ADR 0142 §1).
-  { href: "/activity", label: "Activity", icone: Activity },
-  { href: "/integrations", label: "Integrations", icone: Plug },
-  { href: "/costs", label: "Spend", icone: Wallet },
-  { href: "/admin", label: "Admin", icone: Settings },
+  {
+    href: "/activity",
+    label: "Activity",
+    key: "shell.nav.activity",
+    icone: Activity,
+  },
+  {
+    href: "/integrations",
+    label: "Integrations",
+    key: "shell.nav.integrations",
+    icone: Plug,
+  },
+  { href: "/costs", label: "Spend", key: "shell.nav.spend", icone: Wallet },
+  { href: "/admin", label: "Admin", key: "shell.nav.admin", icone: Settings },
 ];
 
 export function isActiveEntry(href: string, pathname: string): boolean {
-  return href === "/" ? pathname === "/" || pathname.startsWith("/p/") : pathname.startsWith(href);
+  return href === "/"
+    ? pathname === "/" || pathname.startsWith("/p/")
+    : pathname.startsWith(href);
 }
 
 /**
  * The hue of each family of sections (ADR 0120): what one works in, what one defines, what one
- * configures. It tints the icons of the navigation and the header of every page in the family, so the
- * colour says where one stands before the label does.
+ * configures. It tints the header of every page in the family. It no longer tints the navigation
+ * itself: the tiles carry one accent (ADR 0259).
  */
-export const GROUP_HUES = { work: 1, define: 2, configure: 7 } as const satisfies Record<string, Hue>;
+export const GROUP_HUES = {
+  work: 1,
+  define: 2,
+  configure: 7,
+} as const satisfies Record<string, Hue>;
 
 /** The entries, grouped: the work, what agents use, the organisation (S40-08). */
-export const GROUPS: { titre: string; hue: Hue; entrees: string[] }[] = [
-  { titre: "Work", hue: GROUP_HUES.work, entrees: ["/", "/assistants", "/inbox", "/activity"] },
-  { titre: "Library", hue: GROUP_HUES.define, entrees: ["/agents", "/skills", "/knowledge", "/memories", "/library/mcp-servers", "/library/connectors", "/library/plugins"] },
-  { titre: "Organisation", hue: GROUP_HUES.configure, entrees: ["/integrations", "/costs", "/admin"] },
+export const GROUPS: {
+  titre: string;
+  key: MessageKey;
+  hue: Hue;
+  entrees: string[];
+}[] = [
+  {
+    titre: "Work",
+    key: "shell.nav.groupWork",
+    hue: GROUP_HUES.work,
+    entrees: ["/ask", "/", "/assistants", "/inbox", "/activity"],
+  },
+  {
+    titre: "Library",
+    key: "shell.nav.groupLibrary",
+    hue: GROUP_HUES.define,
+    entrees: [
+      "/agents",
+      "/skills",
+      "/knowledge",
+      "/memories",
+      "/connectors",
+      "/library/plugins",
+    ],
+  },
+  {
+    titre: "Organisation",
+    key: "shell.nav.groupOrganisation",
+    hue: GROUP_HUES.configure,
+    entrees: ["/integrations", "/costs", "/admin"],
+  },
 ];
 
 // ───────────────────────────── scopes (S30-03) ─────────────────────────────
@@ -107,12 +207,17 @@ export const GROUPS: { titre: string; hue: Hue; entrees: string[] }[] = [
  * sections; inside the administration, its sections. The tab rows of the project and of the
  * administration are gone: this list and the breadcrumbs carry the hierarchy.
  */
-export type Scope = { kind: "org" } | { kind: "project"; slug: string } | { kind: "admin" };
+export type Scope =
+  | { kind: "org" }
+  | { kind: "project"; slug: string }
+  | { kind: "admin" };
 
 export function scopeOf(pathname: string): Scope {
   const project = /^\/p\/([^/]+)/.exec(pathname);
-  if (project) return { kind: "project", slug: decodeURIComponent(project[1]!) };
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) return { kind: "admin" };
+  if (project)
+    return { kind: "project", slug: decodeURIComponent(project[1]!) };
+  if (pathname === "/admin" || pathname.startsWith("/admin/"))
+    return { kind: "admin" };
   return { kind: "org" };
 }
 
@@ -137,15 +242,15 @@ export interface ProjectFeatures {
   trains?: boolean;
 }
 
-export function orgGroups(): NavGroup[] {
+export function orgGroups(t: Translate = english): NavGroup[] {
   return GROUPS.map((group) => ({
-    title: group.titre,
+    title: t(group.key),
     hue: group.hue,
     entries: group.entrees.map((href) => {
       const navEntry = NAV.find((n) => n.href === href)!;
       return {
         href,
-        label: navEntry.label,
+        label: t(navEntry.key),
         icon: navEntry.icone,
         counts: href === "/inbox",
         active: (pathname: string) => isActiveEntry(href, pathname),
@@ -158,59 +263,78 @@ export function orgGroups(): NavGroup[] {
  * A project's sections, grouped: Work, Define, Configure (plan item 11). Only routes that exist
  * are linked: costs have no page of their own yet — they are on the overview, which leads the list.
  */
-export function projectGroups(slug: string, features: ProjectFeatures = {}): NavGroup[] {
+export function projectGroups(
+  slug: string,
+  features: ProjectFeatures = {},
+  t: Translate = english,
+): NavGroup[] {
   const base = `/p/${encodeURIComponent(slug)}`;
-  const section = (suffix: string, label: string, icon: LucideIcon, also: string[] = []): NavEntry => ({
+  const section = (
+    suffix: string,
+    label: string,
+    icon: LucideIcon,
+    also: string[] = [],
+  ): NavEntry => ({
     href: `${base}${suffix}`,
     label,
     icon,
     active: (pathname: string) =>
       suffix === ""
         ? pathname === base
-        : [suffix, ...also].some((s) => pathname === `${base}${s}` || pathname.startsWith(`${base}${s}/`)),
+        : [suffix, ...also].some(
+            (s) =>
+              pathname === `${base}${s}` || pathname.startsWith(`${base}${s}/`),
+          ),
   });
   const trains = features.trains ?? true;
   return [
     {
-      title: "Work",
+      title: t("shell.nav.groupWork"),
       hue: GROUP_HUES.work,
       entries: [
-        section("", "Overview", LayoutDashboard),
+        section("", t("shell.nav.overview"), LayoutDashboard),
         // A ticket and its runs belong to the board (S23-12).
-        section("/board", "Board", SquareKanban, ["/items", "/runs"]),
+        section("/board", t("shell.nav.board"), SquareKanban, [
+          "/items",
+          "/runs",
+        ]),
         // The workflow as a line, with the tickets travelling through it (S67-29).
-        section("/flow", "Flow", Route),
-        { ...section("/inbox", "Inbox", Inbox), counts: true },
+        section("/flow", t("shell.nav.flow"), Route),
+        { ...section("/inbox", t("shell.nav.inbox"), Inbox), counts: true },
         // The organisation's Activity narrowed to the project (S64-06): one screen, not a route per
         // project, which cost the bundle a second copy of the screen's chunks.
         {
           href: `/activity?project=${encodeURIComponent(slug)}`,
-          label: "Activity",
+          label: t("shell.nav.activity"),
           icon: Activity,
           active: () => false,
         },
-        ...(trains ? [section("/trains", "Trains", TrainFront)] : []),
-        section("/findings", "Findings", TriangleAlert),
+        ...(trains
+          ? [section("/trains", t("shell.nav.trains"), TrainFront)]
+          : []),
+        section("/findings", t("shell.nav.findings"), TriangleAlert),
       ],
     },
     {
-      title: "Define",
+      title: t("shell.nav.groupDefine"),
       hue: GROUP_HUES.define,
       entries: [
-        section("/workflows", "Workflows", Workflow, ["/workflow"]),
-        section("/agents", "Agents", Bot),
-        section("/knowledge", "Knowledge", Library),
-        section("/actions", "Actions", Zap),
-        section("/memory", "Memory", Brain),
+        section("/workflows", t("shell.nav.workflows"), Workflow, [
+          "/workflow",
+        ]),
+        section("/agents", t("shell.nav.agents"), Bot),
+        section("/knowledge", t("shell.nav.knowledge"), Library),
+        section("/actions", t("shell.nav.actions"), Zap),
+        section("/memory", t("shell.nav.memory"), Brain),
       ],
     },
     {
-      title: "Configure",
+      title: t("shell.nav.groupConfigure"),
       hue: GROUP_HUES.configure,
       entries: [
-        section("/integrations", "Integrations", Plug),
-        section("/members", "Members", Users),
-        section("/settings", "Settings", Settings),
+        section("/integrations", t("shell.nav.integrations"), Plug),
+        section("/members", t("shell.nav.members"), Users),
+        section("/settings", t("shell.nav.settings"), Settings),
       ],
     },
   ];
@@ -221,7 +345,10 @@ export function projectGroups(slug: string, features: ProjectFeatures = {}): Nav
  * the console draws itself, so an extension never ships an asset. An absent or unknown name is the
  * generic settings icon.
  */
-export const SECTION_ICONS: Record<NonNullable<AdminSection["icon"]>, LucideIcon> = {
+export const SECTION_ICONS: Record<
+  NonNullable<AdminSection["icon"]>,
+  LucideIcon
+> = {
   building: Building2,
   shield: ShieldCheck,
   gauge: Gauge,
@@ -242,7 +369,9 @@ export const SECTION_ICONS: Record<NonNullable<AdminSection["icon"]>, LucideIcon
 };
 
 export function sectionIcon(name: string | undefined): LucideIcon {
-  return (name && SECTION_ICONS[name as keyof typeof SECTION_ICONS]) || Settings;
+  return (
+    (name && SECTION_ICONS[name as keyof typeof SECTION_ICONS]) || Settings
+  );
 }
 
 /**
@@ -251,9 +380,14 @@ export function sectionIcon(name: string | undefined): LucideIcon {
  * an extension could declare two identity sections next to the Platform page's own sign-in card: three
  * places for one subject, two of them showing the same rows.
  */
-export const IDENTITY_ICONS: readonly NonNullable<AdminSection["icon"]>[] = ["fingerprint", "log-in"];
+export const IDENTITY_ICONS: readonly NonNullable<AdminSection["icon"]>[] = [
+  "fingerprint",
+  "log-in",
+];
 
-export function isIdentitySection(section: { icon?: AdminSection["icon"] }): boolean {
+export function isIdentitySection(section: {
+  icon?: AdminSection["icon"];
+}): boolean {
   return !!section.icon && IDENTITY_ICONS.includes(section.icon);
 }
 
@@ -270,8 +404,14 @@ export function isIdentitySection(section: { icon?: AdminSection["icon"] }): boo
  * every route behind that page refuses anyone else, so the entry would lead to a refusal.
  */
 export function adminGroups(
-  extensionSections: { id: string; title: string; icon?: AdminSection["icon"]; scope?: AdminSection["scope"] }[] = [],
+  extensionSections: {
+    id: string;
+    title: string;
+    icon?: AdminSection["icon"];
+    scope?: AdminSection["scope"];
+  }[] = [],
   can: { outposts?: boolean } = {},
+  t: Translate = english,
 ): NavGroup[] {
   const page = (href: string, label: string, icon: LucideIcon): NavEntry => ({
     href,
@@ -282,35 +422,43 @@ export function adminGroups(
   // A page that has pages below it (one outpost): the entry stays the current one there.
   const pages = (href: string, label: string, icon: LucideIcon): NavEntry => ({
     ...page(href, label, icon),
-    active: (pathname: string) => pathname === href || pathname.startsWith(`${href}/`),
+    active: (pathname: string) =>
+      pathname === href || pathname.startsWith(`${href}/`),
   });
-  const extension = (s: { id: string; title: string; icon?: AdminSection["icon"] }) => page(`/admin/x/${s.id}`, s.title, sectionIcon(s.icon));
+  const extension = (s: {
+    id: string;
+    title: string;
+    icon?: AdminSection["icon"];
+  }) => page(`/admin/x/${s.id}`, s.title, sectionIcon(s.icon));
   const shown = extensionSections.filter((s) => !isIdentitySection(s));
   return [
     {
-      title: "Administration",
+      title: t("shell.nav.groupAdministration"),
       // What one configures (S55-11): the administration wears the hue of Admin in the sidebar.
       hue: GROUP_HUES.configure,
       entries: [
-        page("/admin", "Overview", LayoutDashboard),
-        pages("/admin/members", "Members", Users),
-        pages("/admin/groups", "Groups", UsersRound),
-        page("/admin/connectors", "Installed connectors", Plug),
-        page("/admin/models", "Models", Cpu),
-        page("/admin/remote-agents", "Remote agents", Bot),
-        page("/admin/egress", "Network", Globe),
-        ...(can.outposts ? [pages("/admin/outposts", "Outposts", RadioTower)] : []),
-        page("/admin/identity", "Identity", Fingerprint),
-        page("/admin/audit", "Audit", ScrollText),
+        page("/admin", t("shell.nav.overview"), LayoutDashboard),
+        pages("/admin/members", t("shell.nav.members"), Users),
+        pages("/admin/groups", t("shell.nav.groups"), UsersRound),
+        page("/admin/ask", t("shell.nav.askReach"), MessageSquareText),
+        page("/admin/models", t("shell.nav.models"), Cpu),
+        page("/admin/models/providers", t("shell.nav.providers"), PlugZap),
+        page("/admin/remote-agents", t("shell.nav.remoteAgents"), Bot),
+        page("/admin/egress", t("shell.nav.network"), Globe),
+        ...(can.outposts
+          ? [pages("/admin/outposts", t("shell.nav.outposts"), RadioTower)]
+          : []),
+        page("/admin/identity", t("shell.nav.identity"), Fingerprint),
+        page("/admin/audit", t("shell.nav.audit"), ScrollText),
         ...shown.filter((s) => s.scope !== "platform").map(extension),
       ],
     },
     {
-      title: "Instance (all organisations)",
+      title: t("shell.nav.groupInstance"),
       entries: [
-        page("/admin/platform", "Platform", Server),
-        page("/admin/github-app", "GitHub App", GitBranch),
-        page("/admin/edition", "Edition", BadgeCheck),
+        page("/admin/platform", t("shell.nav.platform"), Server),
+        page("/admin/github-app", t("shell.nav.githubApp"), GitBranch),
+        page("/admin/edition", t("shell.nav.edition"), BadgeCheck),
         ...shown.filter((s) => s.scope === "platform").map(extension),
       ],
     },
@@ -318,63 +466,105 @@ export function adminGroups(
 }
 
 /** The label of the section a path is in, for the breadcrumbs. */
-export function sectionOf(pathname: string, groups: NavGroup[]): NavEntry | undefined {
-  return groups.flatMap((g) => g.entries).find((e) => e.href !== "/inbox" && e.active(pathname));
+export function sectionOf(
+  pathname: string,
+  groups: NavGroup[],
+): NavEntry | undefined {
+  return groups
+    .flatMap((g) => g.entries)
+    .find((e) => e.href !== "/inbox" && e.active(pathname));
 }
 
 /**
  * The steps of an administration page below "Administration": its section, then, on a page below
  * the section (one outpost), what that page is: an identifier, shown as written.
  */
-export function adminTrail(pathname: string, section: NavEntry | undefined): BreadcrumbStep[] {
+export function adminTrail(
+  pathname: string,
+  section: NavEntry | undefined,
+  t: Translate = english,
+): BreadcrumbStep[] {
   if (!section || section.href === "/admin") return [];
   const below = pathname.slice(section.href.length).split("/").filter(Boolean);
   if (below.length === 0) return [{ label: section.label }];
   // A member's page is named by an opaque id: the trail says what it is, the page says whose (ADR 0162).
-  if (section.href === "/admin/members") return [{ href: section.href, label: section.label }, { label: "Profile" }];
-  return [{ href: section.href, label: section.label }, { label: <span data-verbatim>{decodeURIComponent(below[0]!)}</span> }];
+  if (section.href === "/admin/members")
+    return [
+      { href: section.href, label: section.label },
+      // The invitation page is the list's creation page (OR-1204-14).
+      {
+        label:
+          below[0] === "new" ? t("partsB.memberInvite.title") : t("shell.nav.profile"),
+      },
+    ];
+  // A host's rule is named by an opaque id too, and its creation page is not a host (OR-1204-16).
+  if (section.href === "/admin/egress")
+    return [
+      { href: section.href, label: section.label },
+      {
+        label:
+          below[0] === "new"
+            ? t("admin.egress.newTitle")
+            : t("admin.egress.ruleTitle"),
+      },
+    ];
+  return [
+    { href: section.href, label: section.label },
+    { label: <span data-verbatim>{decodeURIComponent(below[0]!)}</span> },
+  ];
 }
 
 /**
  * The steps below a project's section, from its path: a workflow, an action, a client — an
  * identifier, shown as written. A ticket and a run write their own trail (they know its key).
  */
-export function projectTrail(slug: string, pathname: string): BreadcrumbStep[] | null {
+export function projectTrail(
+  slug: string,
+  pathname: string,
+  t: Translate = english,
+): BreadcrumbStep[] | null {
   const base = `/p/${encodeURIComponent(slug)}`;
   if (/\/(items|runs)\//.test(pathname.slice(base.length))) return null;
-  const section = sectionOf(pathname, projectGroups(slug));
+  const section = sectionOf(pathname, projectGroups(slug, {}, t));
   if (!section || section.href === base) return [];
   const reste = pathname.slice(section.href.length).split("/").filter(Boolean);
   if (reste.length === 0) return [{ label: section.label }];
-  const page = PAGES_OF_A_SECTION[`${section.href.slice(base.length)}/${reste[0]}`];
+  const pageKey =
+    PAGES_OF_A_SECTION[`${section.href.slice(base.length)}/${reste[0]}`];
+  const page = pageKey ? t(pageKey) : undefined;
   return [
     { href: section.href, label: section.label },
     // A page the console names ("Library") is written as a label; anything else is data — a
     // workflow's name, an action's id — shown as written.
-    { label: page ?? <span data-verbatim>{decodeURIComponent(reste[0]!)}</span> },
+    {
+      label: page ?? <span data-verbatim>{decodeURIComponent(reste[0]!)}</span>,
+    },
   ];
 }
 
 /** The fixed pages under a section, by their path below the project: named, never shown as a raw segment. */
-const PAGES_OF_A_SECTION: Record<string, string> = {
-  "/workflows/library": "Library",
-  "/workflows/new": "New workflow",
+const PAGES_OF_A_SECTION: Record<string, MessageKey> = {
+  "/workflows/library": "shell.nav.pageLibrary",
+  "/workflows/new": "shell.nav.pageNewWorkflow",
   // The settings' groups (S55-07, `components/project-settings/groups.tsx`).
-  "/settings/general": "General",
-  "/settings/connections": "Connections",
-  "/settings/agents": "Agents",
-  "/settings/security": "Guardrails",
-  "/settings/people": "People",
-  "/settings/danger": "Danger zone",
+  "/settings/general": "shell.nav.pageGeneral",
+  "/settings/connections": "shell.nav.pageConnections",
+  "/settings/agents": "shell.nav.agents",
+  "/settings/security": "shell.nav.pageGuardrails",
+  "/settings/people": "shell.nav.pagePeople",
+  "/settings/danger": "shell.nav.pageDangerZone",
 };
 
 /**
  * The organisation's page a path is in, with its family's hue (S55-11): the header of an organisation
  * page wears the icon and the colour of its entry in the sidebar, as a project's pages do.
  */
-export function orgSection(pathname: string): { entry: NavEntry; hue?: Hue } | undefined {
+export function orgSection(
+  pathname: string,
+  t: Translate = english,
+): { entry: NavEntry; hue?: Hue } | undefined {
   if (scopeOf(pathname).kind === "project") return undefined;
-  for (const group of orgGroups()) {
+  for (const group of orgGroups(t)) {
     const entry = group.entries.find((e) => e.active(pathname));
     if (entry) return { entry, hue: group.hue };
   }
@@ -382,8 +572,12 @@ export function orgSection(pathname: string): { entry: NavEntry; hue?: Hue } | u
 }
 
 /** The section a project path is in, with its family's hue: what a page's header shows (S55-02). */
-export function projectSection(slug: string, pathname: string): { entry: NavEntry; hue?: Hue } | undefined {
-  for (const group of projectGroups(slug)) {
+export function projectSection(
+  slug: string,
+  pathname: string,
+  t: Translate = english,
+): { entry: NavEntry; hue?: Hue } | undefined {
+  for (const group of projectGroups(slug, {}, t)) {
     const entry = group.entries.find((e) => e.active(pathname));
     if (entry) return { entry, hue: group.hue };
   }
@@ -391,9 +585,13 @@ export function projectSection(slug: string, pathname: string): { entry: NavEntr
 }
 
 /** The groups of the current scope; the queries are those the pages read too (one request each). */
-export function useNavGroups(pathname: string, features?: ProjectFeatures): { scope: Scope; groups: NavGroup[] } {
+export function useNavGroups(
+  pathname: string,
+  features?: ProjectFeatures,
+): { scope: Scope; groups: NavGroup[] } {
   const scope = scopeOf(pathname);
   const { org, me } = useSession();
+  const { t } = useMessages();
   const sections = useQuery({
     queryKey: ["admin-sections", org],
     queryFn: () => api.adminSections(org),
@@ -409,10 +607,21 @@ export function useNavGroups(pathname: string, features?: ProjectFeatures): { sc
   });
   const groups =
     scope.kind === "project"
-      ? projectGroups(scope.slug, { trains: project.data === undefined || hasReleaseTrain(project.data), ...features })
+      ? projectGroups(
+          scope.slug,
+          {
+            trains: project.data === undefined || hasReleaseTrain(project.data),
+            ...features,
+          },
+          t,
+        )
       : scope.kind === "admin"
-        ? adminGroups(sections.data ?? [], { outposts: canManageOutposts(me?.memberships ?? [], org) })
-        : orgGroups();
+        ? adminGroups(
+            sections.data ?? [],
+            { outposts: canManageOutposts(me?.memberships ?? [], org) },
+            t,
+          )
+        : orgGroups(t);
   return { scope, groups };
 }
 
@@ -420,6 +629,7 @@ export function useNavGroups(pathname: string, features?: ProjectFeatures): { sc
 
 /** The number of things waiting for someone: read aloud as such, not as a bare digit. */
 export function Count({ n, className }: { n: number; className?: string }) {
+  const { t } = useMessages();
   return (
     <span
       className={cn(
@@ -428,7 +638,7 @@ export function Count({ n, className }: { n: number; className?: string }) {
       )}
     >
       <span aria-hidden>{n}</span>
-      <span className="sr-only">, {n} waiting</span>
+      <span className="sr-only">, {t("shell.nav.waiting", { n })}</span>
     </span>
   );
 }
@@ -438,8 +648,17 @@ export function Count({ n, className }: { n: number; className?: string }) {
  * inside the administration, the way back. A `<details>` menu of links: no script, a keyboard
  * opens it with Enter.
  */
-function ScopeHeader({ scope, compact, rail }: { scope: Scope; compact: boolean; rail: boolean }) {
+function ScopeHeader({
+  scope,
+  compact,
+  rail,
+}: {
+  scope: Scope;
+  compact: boolean;
+  rail: boolean;
+}) {
   const { org } = useSession();
+  const { t } = useMessages();
   const projects = useQuery({
     queryKey: ["projects", org],
     queryFn: () => api.projects(org),
@@ -454,15 +673,20 @@ function ScopeHeader({ scope, compact, rail }: { scope: Scope; compact: boolean;
   const back = (
     <Link
       href="/"
-      title={rail ? `All of ${org}` : undefined}
+      title={rail ? t("shell.nav.allOfTitle", { org }) : undefined}
       className={cn(
         "flex items-center gap-2 rounded px-2 text-xs text-ink-muted no-underline hover:bg-surface-muted hover:text-ink",
-        compact ? "h-7 pointer-coarse:min-h-11 rail:justify-center rail:px-0" : "min-h-11",
+        compact
+          ? "h-7 pointer-coarse:min-h-11 rail:justify-center rail:px-0"
+          : "min-h-11",
       )}
     >
       <ArrowLeft aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
       <span className={cn(compact && "rail:sr-only")}>
-        All of <span data-verbatim className="font-mono">{org}</span>
+        {t("shell.nav.allOf")}{" "}
+        <span data-verbatim className="font-mono">
+          {org}
+        </span>
       </span>
     </Link>
   );
@@ -474,16 +698,24 @@ function ScopeHeader({ scope, compact, rail }: { scope: Scope; compact: boolean;
       <details className={cn("group relative", compact && "rail:hidden")}>
         <summary
           className="flex cursor-pointer list-none items-center gap-2 rounded border border-line px-2 py-1.5 text-sm font-medium text-ink hover:bg-surface-muted [&::-webkit-details-marker]:hidden"
-          aria-label={`Project ${name}: switch project`}
+          aria-label={t("shell.nav.projectSwitchLabel", { name })}
         >
-          <FolderKanban aria-hidden className="size-4 shrink-0 text-ink-muted" strokeWidth={1.75} />
+          <FolderKanban
+            aria-hidden
+            className="size-4 shrink-0 text-ink-muted"
+            strokeWidth={1.75}
+          />
           <span data-verbatim className="min-w-0 flex-1 truncate">
             {name}
           </span>
-          <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-ink-muted" strokeWidth={1.75} />
+          <ChevronsUpDown
+            aria-hidden
+            className="size-4 shrink-0 text-ink-muted"
+            strokeWidth={1.75}
+          />
         </summary>
         <ul
-          aria-label="Switch project"
+          aria-label={t("shell.nav.switchProject")}
           className="raised absolute inset-x-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-md border border-line p-1 shadow-raised"
         >
           {(projects.data?.items ?? []).map((p) => (
@@ -493,7 +725,9 @@ function ScopeHeader({ scope, compact, rail }: { scope: Scope; compact: boolean;
                 aria-current={p.slug === scope.slug ? "true" : undefined}
                 className={cn(
                   "flex min-h-8 items-center rounded px-2 text-sm no-underline hover:bg-surface-muted",
-                  p.slug === scope.slug ? "font-medium text-ink" : "text-ink-muted",
+                  p.slug === scope.slug
+                    ? "font-medium text-ink"
+                    : "text-ink-muted",
                 )}
               >
                 <span data-verbatim>{p.name ?? p.slug}</span>
@@ -542,10 +776,16 @@ export function NavigationList({
         return (
           <div key={group.title} className={barre ? "mb-3" : "mt-4"}>
             {/* A caption, not a heading: the page carries its only h1 and its sections. */}
-            <p id={titleId} className={cn("px-2 pb-1 text-xs font-medium text-ink-muted", barre && "rail:sr-only")}>
+            <p
+              id={titleId}
+              className={cn(
+                "px-2 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted",
+                barre && "rail:sr-only",
+              )}
+            >
               {group.title}
             </p>
-            <ul aria-labelledby={titleId}>
+            <ul aria-labelledby={titleId} className="space-y-0.5">
               {group.entries.map((entry) => {
                 const Icone = entry.icon;
                 const active = entry.active(pathname);
@@ -555,26 +795,43 @@ export function NavigationList({
                       href={entry.href}
                       aria-current={active ? "page" : undefined}
                       title={barre && rail ? entry.label : undefined}
+                      data-nav-row
                       className={cn(
-                        "relative flex items-center rounded no-underline",
+                        "relative flex items-center rounded-nav-item no-underline",
                         barre
-                          ? "h-7 gap-2.5 px-2 text-[13px] pointer-coarse:min-h-11 rail:justify-center rail:px-0"
-                          : "min-h-11 gap-3 px-3 text-sm",
-                        active ? "bg-accent-soft font-medium text-ink" : "text-ink-muted hover:bg-surface-muted hover:text-ink",
+                          ? "h-9 gap-2.5 px-1.5 text-[13.5px] pointer-coarse:min-h-11 rail:justify-center rail:px-0"
+                          : "min-h-11 gap-3 px-2 text-sm",
+                        active
+                          ? "bg-surface-muted font-semibold text-ink"
+                          : "text-ink-muted hover:bg-surface-muted/60 hover:text-ink",
                       )}
                     >
-                      <Icone
-                        aria-hidden
-                        className={cn("size-4 shrink-0", group.hue && HUE_CLASSES[group.hue].ink)}
-                        strokeWidth={1.75}
-                      />
-                      <span className={cn(barre && "rail:sr-only")}>{entry.label}</span>
+                      {/* The tile (ADR 0259): neutral, and filled with the accent when the row is the current one. */}
+                      <span
+                        data-nav-tile
+                        className={cn(
+                          "grid size-[26px] shrink-0 place-items-center rounded-tile border",
+                          active
+                            ? "border-accent bg-accent text-accent-ink"
+                            : "border-line bg-surface-muted text-ink-muted",
+                        )}
+                      >
+                        <Icone
+                          aria-hidden
+                          className="size-[15px]"
+                          strokeWidth={1.75}
+                        />
+                      </span>
+                      <span className={cn(barre && "rail:sr-only")}>
+                        {entry.label}
+                      </span>
                       {entry.counts && aDecider > 0 && (
                         <Count
                           n={aDecider}
                           className={cn(
                             "ml-auto",
-                            barre && "rail:absolute rail:top-0 rail:right-0.5 rail:min-w-4 rail:px-1 rail:text-[10px]",
+                            barre &&
+                              "rail:absolute rail:-top-0.5 rail:right-0 rail:ml-0 rail:min-w-4 rail:px-1 rail:text-[10px]",
                           )}
                         />
                       )}

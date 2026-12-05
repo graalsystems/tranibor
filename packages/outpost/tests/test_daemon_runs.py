@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""S89-25: the daemon runs a person's runs, and never one run twice (ADR 0240 §3-§5, §10; door protocol 2).
+"""S89-25: the daemon runs a person's runs, and never one run twice (ADR 0262 §3-§5, §10; door protocol 2).
 
 A personal runner's daemon speaks protocol 2 when its policy enables runs: it announces `runs` and nothing
 else, and says what it takes (`runner`: its mode, the providers whose sign-in it holds, the kinds it runs, its
@@ -204,7 +204,7 @@ async def test_a_run_journalled_and_never_started_is_not_started_after_a_restart
     await until(lambda: len(b.polls()) >= before + 3)
     await b.stop()
     # Whether Docker started it is unknown, and nothing is there: it is not started again, nor listed. Its
-    # lease lapses and the platform closes the run as lost (ADR 0240 §5).
+    # lease lapses and the platform closes the run as lost (ADR 0262 §5).
     assert b.host.attempts == [offer.id] and b.host.started == []
     assert not any(b.listed(offer.id)[before:])
     assert b.logged("run.lost")
@@ -657,7 +657,7 @@ def _x25519() -> Any:
         ("a kind it does not run", "unsupported_kind"),
         ("an isolation of a mode it does not run", "unsupported_kind"),
         ("a provider it holds no sign-in for", "unsupported_kind"),
-        # In phase A a runner takes subscription runs only (ADR 0240 §9): it repeats the door's rule.
+        # In phase A a runner takes subscription runs only (ADR 0262 §9): it repeats the door's rule.
         ("a gateway run", "unsupported_kind"),
     ],
 )
@@ -706,7 +706,7 @@ def test_a_network_that_shares_the_machines_or_reaches_out_unproxied_is_refused(
     tmp_path: Path, network: str
 ) -> None:
     """With `host` the agent's container would share the machine's loopback, where the door and the internal
-    API listen; `bridge` and `default` reach outside without the egress proxy (ADR 0240 §10)."""
+    API listen; `bridge` and `default` reach outside without the egress proxy (ADR 0262 §10)."""
     faults = _faults(tmp_path, runs_policy(FakeDoor(personal=True), tmp_path, network=network))
     (fault,) = [fault for fault in faults if fault.startswith("runs.network:")]
     assert network in fault and "internal" in fault

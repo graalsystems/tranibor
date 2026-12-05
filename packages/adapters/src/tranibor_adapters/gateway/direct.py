@@ -29,7 +29,7 @@ class DirectGateway:
     capabilities: frozenset[str] = frozenset()
 
     def __init__(self, key: str = "", *, models: list[str] | None = None) -> None:
-        # A person's subscription is never a gateway key, in any environment (ADR 0241): the platform would
+        # A person's subscription is never a gateway key, in any environment (ADR 0264): the platform would
         # hold it in the run's Secret and in Temporal's payloads.
         refuse_subscription(key, where="connector `gateway: direct`, its key")
         self.key = key

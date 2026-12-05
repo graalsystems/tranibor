@@ -32,7 +32,7 @@ test("install waits for a second administrator, who approves; a server links to 
   const server = page.getByTestId("installed-servicenow").getByTestId("server-servicenow");
   await expect(server).toContainText("unconfigured");
   await server.getByRole("link", { name: "Configure" }).click();
-  await expect(page).toHaveURL(/\/admin\/connectors\?connector=servicenow$/);
+  await expect(page).toHaveURL(/\/connectors\/installed\/servicenow\?settings=open$/);
   const card = page.getByTestId("connector-servicenow");
   await expect(card.getByTestId("plugin-server-servicenow")).toBeVisible();
   await expect(card.getByLabel(/instance url/)).toBeVisible();

@@ -359,7 +359,7 @@ async def mark_the_door(session: AsyncSession) -> None:
     """Set `app.current_door` to `outposts`: the session is the outposts' door's, for THE current
     transaction only (`release_connection` carries it to the next).
 
-    A person's runner is an outpost one person owns (ADR 0240 §1). Its own rows (instances, enrolment
+    A person's runner is an outpost one person owns (ADR 0262 §1). Its own rows (instances, enrolment
     tokens, calls) are under a restrictive policy, `<table>_personal_owner`: they exist under the platform
     scope, for a session of their owner, and for the door, which works for an instance and never for a
     person. The policy knows the door by this marker, which the door's own code sets in each of its

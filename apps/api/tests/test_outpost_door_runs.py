@@ -1,4 +1,4 @@
-"""The door's runs lane: an offer claimed once, the run token minted at the claim (S89-16, ADR 0240 §3-5).
+"""The door's runs lane: an offer claimed once, the run token minted at the claim (S89-16, ADR 0262 §3-5).
 
 A run placed on a person's runner is a row of `outpost_runs`, an offer. A poll of door protocol 2 from an
 instance of that person's runner, which announces `runs` and says what it takes (`runner`), claims offers
@@ -358,7 +358,7 @@ async def test_an_instance_without_the_provider_never_claims_a_subscription_offe
 async def test_offer_run_refuses_what_a_runner_must_never_receive(client: AsyncClient, ada: str) -> None:
     """An offer carries no secret: a subscription credential or a visible secret in its environment is
     refused, as an envelope above the door's bound; and in phase A an offer is a subscription run, never a
-    gateway one, whose key a sleeping laptop would hold (ADR 0240 §9)."""
+    gateway one, whose key a sleeping laptop would hold (ADR 0262 §9)."""
     from tranibor_api.services import outpost_runs
 
     await runs_kit.runner_daemon(client)
@@ -417,7 +417,7 @@ async def test_offer_run_writes_no_variable_a_runner_does_not_take(client: Async
 async def test_a_run_is_offered_to_its_work_owner_s_runner_and_no_other_person_s(
     client: AsyncClient, org: str
 ) -> None:
-    """Invariant 4 (ADR 0240 §8, §11): a run goes to the runner of its work owner, the owner of the personal
+    """Invariant 4 (ADR 0262 §8, §11): a run goes to the runner of its work owner, the owner of the personal
     space it belongs to, in the runner's organisation; a conversation's turn to the runner of the person who
     opened the conversation there. At Ada's runner each of these is refused, and nothing is written: another
     person as work owner, a stage's run that names no project or another project's slug, Bob's run, Bob's
@@ -491,7 +491,7 @@ async def test_a_run_is_offered_to_its_work_owner_s_runner_and_no_other_person_s
 
 
 async def test_an_organisation_outpost_is_still_refused(client: AsyncClient, admin: str) -> None:
-    """An organisation's outpost announces `tools` and nothing else (ADR 0240 §1): an enrolment or a poll of
+    """An organisation's outpost announces `tools` and nothing else (ADR 0262 §1): an enrolment or a poll of
     protocol 2 that announces `runs` there is refused, the contract taking the body and the door refusing
     it; and no offer is placed on it."""
     from tranibor_api.db.session import session_scope

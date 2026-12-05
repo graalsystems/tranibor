@@ -1,4 +1,4 @@
-"""S89-18 (ADR 0240 §7-10, ADR 0241 §2-3, ADR 0242 §8): a run is placed on its work owner's runner, or
+"""S89-18 (ADR 0262 §7-10, ADR 0264 §2-3, ADR 0242 §8): a run is placed on its work owner's runner, or
 refused, never downgraded.
 
 `place_run` is the first decision of `prepare_stage` once the step is known, before the model is resolved and
@@ -241,7 +241,7 @@ async def test_never_another_persons_runner(setup: Fixture, monkeypatch: pytest.
 
 
 async def test_a_shared_project_never_places_on_a_runner_in_phase_a(setup: Fixture) -> None:
-    """A team's project has no work owner in phase A (ADR 0240 §8): `required` refuses, whatever its policy
+    """A team's project has no work owner in phase A (ADR 0262 §8): `required` refuses, whatever its policy
     says, and `preferred` stays on the platform, on the gateway, Bob's online runner notwithstanding."""
     await _scene(setup, personal=False, ada_runner=None, bob_runner="online", personal_runner=REQUIRED)
     error = await _refused(setup)
@@ -351,7 +351,7 @@ async def test_preferred_keeps_on_the_platform_what_a_runner_cannot_honour(setup
 def test_a_remote_or_hosted_agent_and_another_provider_are_not_for_a_runner() -> None:
     """The rule itself (`tranibor_core.placement.decide`): an A2A step calls its agent from the platform, a
     hosted agent's container runs beside the platform's runner, and the `google` provider waits for its own
-    record (ADR 0241 §12). Each is refused under `required` and kept on the platform under `preferred`."""
+    record (ADR 0264 §12). Each is refused under `required` and kept on the platform under `preferred`."""
     from tranibor_core.placement import (
         PLATFORM as ON_THE_PLATFORM,
     )
@@ -461,7 +461,7 @@ async def test_a_subscription_run_names_the_provider_s_model_and_asks_no_gateway
     setup: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """`platform/standard` means nothing to Anthropic: a subscription run's model is the provider's own id
-    (ADR 0241 §3), resolved without asking the gateway for its catalogue."""
+    (ADR 0264 §3), resolved without asking the gateway for its catalogue."""
     from tranibor_orchestrator.activities import stage
 
     async def no_gateway(*_: Any) -> list[Any]:
@@ -584,7 +584,7 @@ PROVIDER_HOST = "api.anthropic.com"
 async def test_a_subscription_run_s_permissions_name_its_provider_s_host_and_a_gateway_run_s_do_not(
     setup: Fixture,
 ) -> None:
-    """ADR 0241 §9: the run's `Permissions` are what the runner's CONNECT listener enforces
+    """ADR 0264 §9: the run's `Permissions` are what the runner's CONNECT listener enforces
     (`loopback/connect.py`): without the provider's host there, the vendor CLI's tunnel to its provider is
     refused. A subscription run gets it, beside the repository's host; the same step on the gateway does
     not."""
@@ -666,7 +666,7 @@ async def test_a_denied_provider_host_refuses_under_required_and_keeps_preferred
 
 def test_every_caller_of_place_run_states_the_run_s_deny_list() -> None:
     """`place_run`'s `deny` has no default: a caller that left it out would skip the rule that a deny list
-    covering the provider's host refuses the subscription (ADR 0241 §9), and nothing would fail. Every
+    covering the provider's host refuses the subscription (ADR 0264 §9), and nothing would fail. Every
     caller (the stage today, a runner-placed conversation turn tomorrow) states the run's deny list, `()`
     when it has none."""
     import inspect

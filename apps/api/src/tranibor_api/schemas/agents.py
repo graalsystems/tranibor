@@ -16,7 +16,8 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
-from tranibor_contracts import OutpostStatus
+from tranibor_contracts import Effort, OutpostStatus
+from tranibor_contracts.permissions import ContentPolicy, Permissions
 from tranibor_contracts.policy import ToolScriptsMode
 from tranibor_core.argument_grants import constraint_error
 from tranibor_core.memory_bindings import Binding, binding_problems, effective_bindings
@@ -534,6 +535,9 @@ class AgentSpec(Dto):
 
     instructions: str = Field(default="", max_length=65_536)
     model: str | None = None
+    #: How hard the model thinks (ADR 0255): `auto`, `low`, `medium`, `high` or `max`. A workflow step's
+    #: own `effort` wins over it; absent means `auto`, and is left out of the stored spec.
+    effort: Effort | None = None
     backend: str | None = None
     #: How the version runs (ADR 0063); absent means `acp` with `backend`.
     runtime: AgentRuntime | None = None
@@ -567,6 +571,13 @@ class AgentSpec(Dto):
     #: Absent: English, the frame unchanged. The result's keys, identifiers and enum values stay English.
     language: str | None = Field(default=None, pattern=LANGUAGE_TAG)
 
+    #: Rules a person can read (ADR 0257): what this version may never do, must ask for, or is allowed.
+    #: A level only tightens the organisation's and the project's. Absent: none written.
+    permissions: Permissions | None = None
+
+    #: Content floors this version raises above its project's (ADR 0257 §7). Absent: none written.
+    content: ContentPolicy | None = None
+
     @model_validator(mode="after")
     def _memories_are_coherent(self) -> AgentSpec:
         if self.memories is None:
@@ -579,10 +590,11 @@ class AgentSpec(Dto):
 
     @model_serializer(mode="wrap")
     def _leave_out_absent_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
-        """`memories`, `workspace`, `tools` and `language` are left out while unset: a version published
-        before the fields existed keeps its stored spec, its digest and its response byte for byte."""
+        """`memories`, `workspace`, `tools`, `language`, `effort`, `permissions` and `content` are left out
+        while unset: a version published before the fields existed keeps its stored spec, its digest and its
+        response byte for byte."""
         data: dict[str, object] = handler(self)
-        for name in ("memories", "workspace", "tools", "language"):
+        for name in ("memories", "workspace", "tools", "language", "effort", "permissions", "content"):
             if data.get(name) is None:
                 data.pop(name, None)
         return data
@@ -861,6 +873,13 @@ class ProjectAgentChannel(Dto):
     channel: Channel
 
 
+class TrialMessage(Dto):
+    """One message of a trial conversation: what the person wrote, or what the draft answered."""
+
+    role: Literal["user", "agent"]
+    content: str = Field(max_length=8_000)
+
+
 class AgentTrialCreate(Dto):
     """Try a draft version on a sample input, in one project, under a capped budget (S32-03)."""
 
@@ -870,6 +889,11 @@ class AgentTrialCreate(Dto):
     budget_usd: float | None = Field(default=None, gt=0)
     #: The agent the draft would become a version of: its published suite runs too.
     agent: str | None = None
+    #: A conversation with the draft (S91-28): the identifier the console chose for it. Every turn of
+    #: one conversation shares the one trial cap; none, and the trial is a single run as before.
+    conversation: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{7,62}$")
+    #: What was said so far in that conversation, oldest first: the draft answers the new message knowing it.
+    history: list[TrialMessage] = Field(default_factory=list, max_length=40)
 
 
 class AgentTrial(Dto):
@@ -879,6 +903,33 @@ class AgentTrial(Dto):
     budget_usd: float
     status: str
     evals: list[AgentEvalResult] = Field(default_factory=list)
+    conversation: str | None = None
+    #: The turn's number in its conversation, from 1; null for a single trial.
+    turn: int | None = None
+    #: The trial cap not yet committed once this turn has its budget (null for a single trial).
+    remaining_usd: float | None = None
+
+
+class AgentTrialTurn(Dto):
+    turn: int
+    run_id: str
+    work_item_id: str
+    project: str
+    budget_usd: float
+    status: str
+    #: What the turn spent, once its run ended and its spend was collected; null before.
+    cost_usd: float | None = None
+
+
+class AgentTrialConversation(Dto):
+    """A trial conversation's turns and what is left of its cap (S91-28)."""
+
+    conversation: str
+    cap_usd: float
+    #: What the turns spent when they are over, and their budget while they are not: the cap holds on this.
+    committed_usd: float
+    remaining_usd: float
+    turns: list[AgentTrialTurn] = Field(default_factory=list)
 
 
 #: Slugs no agent may take: `/agents/new` is a static page of the console and would shadow it (S39-05).
@@ -1447,6 +1498,37 @@ class AgentAccessItem(Dto):
     reason: str | None = None
 
 
+class AgentGuardrailRule(Dto):
+    """One permission rule in force for the version, with the level it is written at (ADR 0257 §9)."""
+
+    effect: Literal["deny", "ask", "allow"]
+    #: The rule as written, in the grammar of ADR 0257.
+    rule: str
+    level: Literal["ceiling", "project", "agent"]
+    #: `legacy`: compiled from a list the policy already had (`scope.deny_paths`, `sandbox.deny_commands`).
+    source: Literal["rule", "legacy"] = "rule"
+    #: Written by the organisation: neither the project nor the agent can change it.
+    locked: bool = False
+
+
+class AgentGuardrailSetting(Dto):
+    """A content check, a `default` or a limit, with where it comes from."""
+
+    name: str
+    value: str
+    level: Literal["ceiling", "project", "agent", "platform"]
+    locked: bool = False
+
+
+class AgentGuardrails(Dto):
+    """The guardrails a version runs under in one project: the answer to "what guardrails does it have"."""
+
+    rules: list[AgentGuardrailRule] = Field(default_factory=list)
+    defaults: list[AgentGuardrailSetting] = Field(default_factory=list)
+    content: list[AgentGuardrailSetting] = Field(default_factory=list)
+    limits: list[AgentGuardrailSetting] = Field(default_factory=list)
+
+
 class AgentAccess(Dto):
     """What one version reaches in one project, with the origin of each thing (ADR 0127)."""
 
@@ -1459,6 +1541,7 @@ class AgentAccess(Dto):
     tools: list[AgentAccessTool]
     knowledge: list[AgentAccessItem]
     memories: list[AgentAccessItem]
+    guardrails: AgentGuardrails = Field(default_factory=AgentGuardrails)
 
 
 class AgentMetrics(Dto):
@@ -1697,3 +1780,106 @@ class AgentOwnerChange(Dto):
     """The new owner, a member of the organisation; the agent keeps its credentials."""
 
     email: str = Field(min_length=3, max_length=320)
+
+
+class AgentImportSource(Dto):
+    """Where an import reads: a repository at a reference (or, to apply, a commit), or an upload."""
+
+    url: str | None = Field(
+        default=None,
+        max_length=500,
+        description="https://github.com/<owner>/<project> or a gitlab.com project",
+    )
+    path: str = Field(default="", max_length=500)
+    ref: str | None = Field(
+        default=None, min_length=1, max_length=200, description="a branch, a tag or a commit; preview only"
+    )
+    sha: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+        description="the full commit the preview pinned; apply only",
+    )
+    document: str | None = Field(
+        default=None, max_length=262_144, description="an uploaded agent definition (YAML or JSON text)"
+    )
+    allow_egress: bool = False
+
+    @model_validator(mode="after")
+    def _one_source(self) -> AgentImportSource:
+        if (self.url is None) == (self.document is None):
+            raise ValueError("give `url` or `document`, not both and not neither")
+        return self
+
+
+class AgentImportItem(Dto):
+    shape: Literal["declarative_agent", "plugin", "a2a_card", "hosted_sources", "skill"]
+    path: str
+    name: str | None = None
+    #: `one_administrator`: an administrator applies it here. `second_person`: it keeps the second person.
+    gate: Literal["one_administrator", "second_person"]
+    why: str
+    notes: list[str] = Field(default_factory=list)
+    problem: str | None = None
+    #: What an `AgentExport` carried that the import computes itself and so dropped.
+    ignored: list[str] = Field(default_factory=list)
+    risk: str | None = None
+    content: str
+    #: Whether `apply` can create it on this route.
+    applicable: bool
+    #: What `apply-items` does with it: `creates` it, `waits` for a second person (a pending review or
+    #: approval is created, never the item), or leaves it `listed` (it has no import route yet).
+    outcome: Literal["creates", "waits", "listed"] = "listed"
+
+
+class AgentImportPreview(Dto):
+    url: str | None = None
+    ref: str | None = None
+    sha: str | None = None
+    path: str = ""
+    digest: str
+    items: list[AgentImportItem]
+
+
+class AgentImportApply(AgentImportSource):
+    #: The digest the preview returned; a different one means the source moved (409).
+    digest: str = Field(min_length=1, max_length=100)
+    #: The item to create, by its `path` in the preview.
+    item: str = Field(min_length=1, max_length=500)
+    scope: CreatableScope = "org"
+    project: str | None = Field(default=None, min_length=1)
+    slug: str | None = Field(
+        default=None, pattern=SLUG, description="overrides the slug the definition declares"
+    )
+
+
+class AgentImportItems(AgentImportSource):
+    """Apply several items of one preview, each through its own gate (ADR 0260 point 5)."""
+
+    digest: str = Field(min_length=1, max_length=100)
+    #: The items to apply, by `path` in the preview.
+    items: list[str] = Field(min_length=1, max_length=50)
+    scope: CreatableScope = "org"
+    project: str | None = Field(default=None, min_length=1)
+
+
+class AgentImportOutcome(Dto):
+    path: str
+    shape: Literal["declarative_agent", "plugin", "a2a_card", "hosted_sources", "skill"]
+    #: The agent or skill that exists now, or the one a pending request is about.
+    ref: str | None = None
+    #: What was done, in a line.
+    detail: str
+    #: For an item that waits: who must act (`a second administrator`, ...).
+    waits_for: str | None = None
+    #: For an item that waits: the id of the request, when there is one.
+    request: str | None = None
+
+
+class AgentImportResult(Dto):
+    #: What exists now.
+    created: list[AgentImportOutcome] = Field(default_factory=list)
+    #: What waits for a person other than the importer, and for whom.
+    waiting: list[AgentImportOutcome] = Field(default_factory=list)
+    #: What was not applied, and why.
+    refused: list[AgentImportOutcome] = Field(default_factory=list)

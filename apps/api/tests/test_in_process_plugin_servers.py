@@ -19,6 +19,7 @@ import httpx
 import pytest
 import yaml
 from httpx import AsyncClient
+from sqlalchemy import select
 from tranibor_adapters.fakes.kubernetes import FakeKubernetesApi
 from tranibor_adapters.plugin_servers import PluginServerRuntime
 
@@ -172,6 +173,63 @@ async def test_the_server_is_started_again_when_the_process_forgot_it(
 
     assert (await _install(client)).status_code == 200
     await stop_in_process_servers()  # what a restart of the API does to the process's memory
+    base, headers = await _run_tools(client, project)
+    read = await client.post(f"{base}/demo-itsm__search_records", headers=headers, json={})
+    assert read.json()["status_code"] == 200, read.text
+    assert read.json()["result"]["structuredContent"]["records"] == SEED
+
+
+def _restart_the_api_process() -> None:
+    """What a restart of the API does in a demonstration (#2396): the database survives, the in-memory
+    secret store does not (the in-process servers are stopped by the caller)."""
+    from tranibor_api.secret_store import reset_fake_store
+
+    reset_fake_store()
+
+
+async def test_a_configuration_after_a_restart_mints_the_lost_server_token(
+    client: AsyncClient, admin: str, project: dict[str, Any], demo: FakeKubernetesApi
+) -> None:
+    """The row still names `store:connector/demo-itsm/_server_token`, the store lost it: the platform's
+    own token is minted again, as at the first configuration, instead of a 422 nobody can clear."""
+    from tranibor_api.db.models import OrgConnector
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.secret_store import get_secret_store
+    from tranibor_api.services.plugin_servers import stop_in_process_servers
+
+    assert (await _install(client)).status_code == 200
+    await stop_in_process_servers()
+    _restart_the_api_process()
+
+    changed = await client.patch(
+        f"{ORG}/connectors/demo-itsm", json={"config": {"base_url": "https://itsm.example"}}
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["status"] == "deployed"
+    async with session_scope() as session:
+        row = (
+            await session.execute(select(OrgConnector).where(OrgConnector.name == "demo-itsm"))
+        ).scalar_one()
+        name = row.secret_refs["_server_token"].removeprefix("store:")
+        stored = await get_secret_store().get_many(session, row.org_id, [name])
+    assert name == "connector/demo-itsm/_server_token" and stored[name], "the new token is in the store"
+
+    base, headers = await _run_tools(client, project)
+    read = await client.post(f"{base}/demo-itsm__search_records", headers=headers, json={})
+    assert read.json()["status_code"] == 200, "the server answers behind the new token"
+
+
+async def test_a_broker_call_after_a_restart_mints_the_lost_server_token(
+    client: AsyncClient, admin: str, project: dict[str, Any], demo: FakeKubernetesApi
+) -> None:
+    """No configuration change after the restart: the first broker call starts the server again, with a
+    token minted in place of the lost one."""
+    from tranibor_api.services.plugin_servers import stop_in_process_servers
+
+    assert (await _install(client)).status_code == 200
+    await stop_in_process_servers()
+    _restart_the_api_process()
+
     base, headers = await _run_tools(client, project)
     read = await client.post(f"{base}/demo-itsm__search_records", headers=headers, json={})
     assert read.json()["status_code"] == 200, read.text

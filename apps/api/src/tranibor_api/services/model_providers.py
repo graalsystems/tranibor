@@ -1,0 +1,309 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Model providers declared in the console (ADR 0258): declaring, sealing the key, testing.
+
+The key is typed through its own route, sealed at once under the deployment's key (ADR 0058) and never
+read back by anything but `open_key`, which only the platform's own call sites use to build an adapter.
+Nothing here puts a key in an answer, a log line, an audit row or `last_error`.
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Any
+from urllib.parse import urlparse
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core import utcnow
+from tranibor_core.production import is_production
+from tranibor_core.redaction import remember_secret
+
+from ..config import get_settings
+from ..db.models import ModelCatalogueRow, ModelProviderRow
+from ..errors import ApiError, conflict, unprocessable
+from ..schemas.providers import ModelProvider, ModelProviderKey, ModelProviderTest
+from ..secret_store import (
+    NO_KEY_MESSAGE,
+    Sealed,
+    SecretStoreUnavailable,
+    active_key_wrapper,
+    open_sealed,
+    seal,
+)
+
+#: The pseudo-organisation of the envelope's additional data for a platform provider. An organisation id
+#: is a UUID, so no organisation's sealed key can be moved onto it.
+PLATFORM_SCOPE = "platform"
+OPENROUTER_HOST = "openrouter.ai"
+NEEDS_BASE_URL = {"litellm", "openai-compatible", "direct"}
+#: What each kind's adapter reads today (ADR 0060); a test narrows it to what it observed.
+KIND_CAPABILITIES: dict[str, list[str]] = {
+    "litellm": ["list_models", "virtual_keys", "hard_budget", "spend_readback", "teams", "pricing"],
+    "openai-compatible": ["list_models"],
+    "openrouter": ["list_models", "virtual_keys", "hard_budget", "spend_readback", "pricing"],
+    "direct": ["list_models"],
+}
+
+
+def provider_conflict(code: str, detail: str, *, entries: list[str] | None = None) -> ApiError:
+    """A 409 whose body names its `code` (the contract's `ModelProviderConflict`)."""
+    extra: dict[str, Any] = {"code": code}
+    if entries is not None:
+        extra["entries"] = entries
+    return conflict(detail, extra=extra)
+
+
+def level_of(row: ModelProviderRow) -> str:
+    return "platform" if row.org_id is None else "organisation"
+
+
+def status_of(row: ModelProviderRow) -> str:
+    if not row.enabled:
+        return "disabled"
+    if row.key_version == 0 or row.ciphertext is None:
+        return "no_key"
+    return row.test_status
+
+
+def host_of(kind: str, base_url: str | None) -> str | None:
+    if kind == "openrouter":
+        return OPENROUTER_HOST
+    return urlparse(base_url).hostname if base_url else None
+
+
+def check_declaration(kind: str, base_url: str | None) -> str | None:
+    """The base URL to keep (normalised), or a 422 naming what is wrong."""
+    if kind == "openrouter":
+        if base_url:
+            raise unprocessable("`openrouter` has a fixed host: leave `base_url` empty")
+        return None
+    if kind in NEEDS_BASE_URL and not base_url:
+        raise unprocessable(f"`{kind}` needs a `base_url`")
+    parsed = urlparse(base_url or "")
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise unprocessable("`base_url` must be an http(s) address with a host")
+    if parsed.username or parsed.password:
+        raise unprocessable("`base_url` must not carry credentials: the key is typed apart")
+    return (base_url or "").rstrip("/")
+
+
+def refuse_direct(kind: str) -> None:
+    """The `direct` provider hands out the key it was given: no key per run, no cap (ADR 0109)."""
+    if kind == "direct" and is_production(get_settings().env):
+        raise provider_conflict(
+            "direct_refused",
+            "a `direct` provider is refused in this environment: it measures no cost and enforces no cap. "
+            "Use `litellm` or `openrouter`.",
+        )
+
+
+def to_dto(
+    row: ModelProviderRow, *, show_address: bool = True, model_count: int | None = None
+) -> ModelProvider:
+    return ModelProvider(
+        name=row.name,
+        display_name=row.display_name,
+        kind=row.kind,
+        level=level_of(row),
+        base_url=row.base_url if show_address else None,
+        enabled=row.enabled,
+        status=status_of(row),
+        key=ModelProviderKey(
+            set=row.key_version > 0 and row.ciphertext is not None,
+            set_at=row.key_set_at,
+            set_by=row.key_set_by,
+        ),
+        capabilities=list(row.capabilities or []),
+        egress_host=row.egress_host,
+        last_error=row.last_error,
+        last_tested_at=row.last_tested_at,
+        model_count=model_count,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def _scope(row: ModelProviderRow) -> str:
+    return row.org_id or PLATFORM_SCOPE
+
+
+def _envelope_name(name: str) -> str:
+    return f"provider/{name}/key"
+
+
+def set_key(row: ModelProviderRow, value: str, actor: str | None) -> None:
+    """Seal `value` into the row, replacing any earlier key. 409 when the deployment holds no key."""
+    wrapper = active_key_wrapper()
+    if wrapper is None:
+        raise conflict(NO_KEY_MESSAGE)
+    version = row.key_version + 1
+    try:
+        sealed = seal(value, wrapper, _scope(row), _envelope_name(row.name), version)
+    except SecretStoreUnavailable as refusal:
+        raise conflict(str(refusal)) from refusal
+    row.ciphertext, row.nonce = sealed.ciphertext, sealed.nonce
+    row.wrapped_dek, row.dek_nonce, row.kek_id = sealed.wrapped_dek, sealed.dek_nonce, sealed.kek_id
+    row.key_version, row.key_set_at, row.key_set_by = version, utcnow(), actor
+    row.test_status, row.last_error, row.last_tested_at = "untested", None, None
+    remember_secret(value)
+
+
+def clear_key(row: ModelProviderRow) -> None:
+    row.ciphertext = row.nonce = row.wrapped_dek = row.dek_nonce = row.kek_id = None
+    row.key_set_at = row.key_set_by = None
+    row.test_status, row.last_error, row.last_tested_at = "untested", None, None
+    # The version is kept: a later key never reuses an envelope's additional data.
+
+
+def open_key(row: ModelProviderRow) -> str | None:
+    """The key, for the platform's own call sites; `None` when none is set."""
+    if row.ciphertext is None or row.nonce is None or row.wrapped_dek is None or row.dek_nonce is None:
+        return None
+    wrapper = active_key_wrapper()
+    if wrapper is None:
+        raise SecretStoreUnavailable(NO_KEY_MESSAGE)
+    assert row.kek_id is not None
+    sealed = Sealed(row.ciphertext, row.nonce, row.wrapped_dek, row.dek_nonce, row.kek_id)
+    return open_sealed(sealed, wrapper, _scope(row), _envelope_name(row.name), row.key_version)
+
+
+async def rewrap(session: AsyncSession, wrapper: Any) -> int:
+    """Re-wrap every provider's data key under the wrapper's active key (after a rotation, ADR 0058)."""
+    changed = 0
+    rows = (
+        await session.execute(select(ModelProviderRow).where(ModelProviderRow.ciphertext.is_not(None)))
+    ).scalars()
+    for row in rows:
+        if row.kek_id == wrapper.active_id:
+            continue
+        value = open_key(row)
+        assert value is not None
+        sealed = seal(value, wrapper, _scope(row), _envelope_name(row.name), row.key_version)
+        row.ciphertext, row.nonce = sealed.ciphertext, sealed.nonce
+        row.wrapped_dek, row.dek_nonce, row.kek_id = sealed.wrapped_dek, sealed.dek_nonce, sealed.kek_id
+        changed += 1
+    return changed
+
+
+def build_gateway(row: ModelProviderRow, key: str) -> Any:
+    """The adapter a test calls (the seam the tests replace). `openrouter` has its own adapter (S91-22)."""
+    from tranibor_adapters.gateway.litellm import LiteLlmGateway
+    from tranibor_adapters.gateway.openai_compatible import OpenAiCompatibleGateway
+    from tranibor_adapters.gateway.openrouter import OpenRouterGateway
+
+    if row.kind == "openrouter":  # the host is fixed by the kind: no base URL to type
+        return OpenRouterGateway(key)
+    assert row.base_url is not None
+    if row.kind == "litellm":
+        return LiteLlmGateway(row.base_url, key)
+    return OpenAiCompatibleGateway(row.base_url, api_key=key)
+
+
+async def run_test(row: ModelProviderRow) -> ModelProviderTest:
+    """Call the provider once with its key and record what came back. A refusal never carries the key."""
+    key = open_key(row)
+    now = utcnow()
+    result: ModelProviderTest
+    if key is None:
+        result = ModelProviderTest(ok=False, capabilities=[], error="no key is set")
+    else:
+        gateway = build_gateway(row, key)
+        started = time.monotonic()
+        try:
+            probe = await gateway.test()
+            result = ModelProviderTest(
+                ok=bool(probe.get("ok")),
+                capabilities=sorted(getattr(gateway, "capabilities", [])),
+                model_count=probe.get("models"),
+                latency_ms=int((time.monotonic() - started) * 1000),
+                error=None if probe.get("ok") else "the provider lists no model",
+            )
+        except Exception as failure:
+            text = str(failure).replace(key, "[redacted]")
+            result = ModelProviderTest(ok=False, capabilities=[], error=text[:300] or type(failure).__name__)
+        finally:
+            close = getattr(gateway, "aclose", None)
+            if close is not None:
+                await close()
+    row.test_status = "ok" if result.ok else "error"
+    row.last_error, row.last_tested_at = result.error, now
+    row.capabilities = result.capabilities if result.ok else row.capabilities
+    return result
+
+
+async def visible_provider(session: AsyncSession, org_id: str, name: str) -> ModelProviderRow | None:
+    """The provider `name` as an organisation sees it: its own or the platform's."""
+    return (
+        await session.execute(
+            select(ModelProviderRow).where(
+                ModelProviderRow.name == name,
+                or_(ModelProviderRow.org_id.is_(None), ModelProviderRow.org_id == org_id),
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def entries_using(session: AsyncSession, name: str, org_id: str | None = None) -> list[str]:
+    """The catalogue entries that name the provider: one organisation's (`org_id`, by model name), or,
+    from the platform's view (`org_id` None), every organisation's (`organisation/model`)."""
+    from ..db.models import Organization
+
+    query = (
+        select(Organization.slug, ModelCatalogueRow.model_name)
+        .join(Organization, Organization.id == ModelCatalogueRow.org_id)
+        .where(ModelCatalogueRow.provider_name == name)
+        .order_by(Organization.slug, ModelCatalogueRow.model_name)
+    )
+    if org_id is not None:
+        query = query.where(ModelCatalogueRow.org_id == org_id)
+    rows = (await session.execute(query)).all()
+    return [model if org_id is not None else f"{slug}/{model}" for slug, model in rows]
+
+
+async def model_counts(session: AsyncSession, names: list[str], org_id: str | None = None) -> dict[str, int]:
+    """How many catalogue entries name each provider: one organisation's (`org_id`), or, from the
+    platform's view (`org_id` None), every organisation's."""
+    if not names:
+        return {}
+    query = (
+        select(ModelCatalogueRow.provider_name, func.count())
+        .where(ModelCatalogueRow.provider_name.in_(names))
+        .group_by(ModelCatalogueRow.provider_name)
+    )
+    if org_id is not None:
+        query = query.where(ModelCatalogueRow.org_id == org_id)
+    rows = await session.execute(query)
+    return {name: count for name, count in rows.all() if name is not None}
+
+
+async def provider_for_model(
+    session: AsyncSession, org_id: str, model: str, *, settling: bool = False
+) -> ModelProviderRow | None:
+    """The provider a model runs through, or `None` for an entry that names none (the legacy gateway).
+
+    An entry that names a provider runs through that one and no other: a provider that is gone, disabled,
+    without a key or whose last test failed refuses the run, naming it (ADR 0258 §5).
+    """
+    name = (
+        await session.execute(
+            select(ModelCatalogueRow.provider_name).where(
+                ModelCatalogueRow.org_id == org_id, ModelCatalogueRow.model_name == model
+            )
+        )
+    ).scalar_one_or_none()
+    if name is None:
+        return None
+    row = await visible_provider(session, org_id, name)
+    if row is None:
+        raise conflict(f"`{model}` is served by the provider `{name}`, which no longer exists")
+    state = status_of(row)
+    if (
+        settling
+    ):  # closing a key: read its spend and revoke it where it was minted, even when the provider is off
+        return row
+    if state in {"disabled", "no_key", "error"}:
+        why = {"disabled": "is disabled", "no_key": "has no key", "error": "failed its last test"}[state]
+        raise conflict(
+            f"`{model}` is served by the provider `{name}`, which {why}; the run does not fall to another"
+        )
+    return row

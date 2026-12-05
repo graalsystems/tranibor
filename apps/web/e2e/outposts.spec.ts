@@ -101,8 +101,10 @@ test("the recent calls read as states and refusal codes, never as a payload", as
 });
 
 test("a connector at an outpost: the outpost and its alias are chosen, and the request carries no URL and no secret", async ({ page }) => {
-  await page.goto("/admin/connectors");
+  // A connector's route is on its own page, the declaration form on a page of its own (OR-1204-22).
+  await page.goto("/connectors/installed/tracker-onsite");
   await expect(page.getByTestId("route-tracker-onsite")).toContainText("at outpost: factory-floor/tracker");
+  await page.goto("/connectors/installed/new");
   const form = page.locator("#declare");
   await form.getByPlaceholder("entra-acme").fill("warehouse-plant");
   await form.getByLabel("Type").selectOption("mcp/mcp-outpost");
@@ -118,13 +120,14 @@ test("a connector at an outpost: the outpost and its alias are chosen, and the r
 });
 
 test("discovering where nobody polls says the outpost is offline; an outpost that announces no alias yet lets it be typed", async ({ page }) => {
-  await page.goto("/admin/connectors");
+  await page.goto("/connectors/installed/erp-branch");
   const card = page.getByTestId("connector-erp-branch");
   await card.getByRole("button", { name: "Discover" }).click();
   const refusal = card.getByTestId("outpost-route-refusal");
   await expect(refusal).toContainText("The outpost is offline");
   await expect(refusal).toContainText("outpost_offline");
   await expect(refusal).toContainText("Alias erp");
+  await page.goto("/connectors/installed/new");
   const form = page.locator("#declare");
   await form.getByLabel("Type").selectOption("mcp/mcp-outpost");
   const fields = form.getByTestId("outpost-connector-fields");

@@ -27,7 +27,7 @@ GATE_OUTCOME = "gate.outcome"
 MEMORY_SKIPPED = "memory.skipped"
 
 #: Where the platform placed the run, on which credential and for whom, before it started: the line
-#: ADR 0240 §7 calls `run.placement`. Under a namespace of its own, since `run.` is the run's (`run.result`).
+#: ADR 0262 §7 calls `run.placement`. Under a namespace of its own, since `run.` is the run's (`run.result`).
 RUN_PLACEMENT = "placement.decided"
 
 #: An agent's `mcp_servers` entry names a profile that opened no tool for this run, and why (ADR 0224 §4).

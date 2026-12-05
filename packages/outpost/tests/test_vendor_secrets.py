@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""S89-22: a person's Claude sign-in, kept on their runner, handed to their subscription runs (ADR 0241 §4).
+"""S89-22: a person's Claude sign-in, kept on their runner, handed to their subscription runs (ADR 0264 §4).
 
 `tranibor-outpost personal login claude` reads what `claude setup-token` printed from standard input, and from
 nowhere else: not an argument, which the shell's history and the process list keep, not an environment

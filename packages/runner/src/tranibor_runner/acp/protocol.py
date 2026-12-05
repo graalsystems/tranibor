@@ -28,12 +28,20 @@ SESSION_REQUEST_PERMISSION = "session/request_permission"
 FS_READ_TEXT_FILE = "fs/read_text_file"
 FS_WRITE_TEXT_FILE = "fs/write_text_file"
 
+#: JSON-RPC code of ACP's `auth_required`: `session/new` before `authenticate`.
+AUTH_REQUIRED = -32000
+
 STOP_REASONS = frozenset({"end_turn", "max_tokens", "max_turn_requests", "refusal", "cancelled"})
+
+
+#: A JSON-RPC id: a number or a string, opaque to the runner. codex-acp 0.16.0 sends a UUID for the
+#: requests it makes to the client (a tool's permission, #2752); the runner's own are integers.
+RequestId = int | str
 
 
 @dataclass(slots=True)
 class Request:
-    id: int
+    id: RequestId
     method: str
     params: dict[str, Any] = field(default_factory=dict)
 
@@ -52,7 +60,7 @@ class Notification:
 
 @dataclass(slots=True)
 class Response:
-    id: int
+    id: RequestId
     result: dict[str, Any] | None = None
     error: dict[str, Any] | None = None
 
@@ -87,17 +95,28 @@ def decode(line: bytes | str) -> Request | Response | Notification | None:
     if not isinstance(payload, dict):
         return None
     if "method" in payload and "id" in payload:
-        return Request(
-            id=int(payload["id"]), method=str(payload["method"]), params=payload.get("params") or {}
-        )
+        request_id = _request_id(payload["id"])
+        if request_id is None:
+            return None
+        return Request(id=request_id, method=str(payload["method"]), params=payload.get("params") or {})
     if "method" in payload:
         return Notification(method=str(payload["method"]), params=payload.get("params") or {})
     if "id" in payload:
-        return Response(id=int(payload["id"]), result=payload.get("result"), error=payload.get("error"))
+        request_id = _request_id(payload["id"])
+        if request_id is None:
+            return None
+        return Response(id=request_id, result=payload.get("result"), error=payload.get("error"))
     return None
 
 
-def error_response(request_id: int, code: int, message: str) -> Response:
+def _request_id(raw: Any) -> RequestId | None:
+    """The id as received (an int or a str, echoed back unchanged), or `None` for a null or odd one."""
+    if isinstance(raw, bool) or not isinstance(raw, (int, str)):
+        return None
+    return raw
+
+
+def error_response(request_id: RequestId, code: int, message: str) -> Response:
     return Response(id=request_id, error={"code": code, "message": message})
 
 

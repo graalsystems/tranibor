@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A run on its person's own subscription that stopped for its person (ADR 0241 §8): its reasons, and what the
+"""A run on its person's own subscription that stopped for its person (ADR 0264 §8): its reasons, and what the
 person is asked.
 
 One definition for both sides, as `run_stop` is for a run a person stopped: the runner ends a subscription run
@@ -20,7 +20,7 @@ from tranibor_contracts import StageResult, StageStatus
 from tranibor_contracts.enums import SubscriptionProvider
 
 #: The vendor's CLI of a subscription run is signed out: its person signs in again on their runner, and
-#: nothing else can (ADR 0241 §4: no page of the platform takes a token).
+#: nothing else can (ADR 0264 §4: no page of the platform takes a token).
 SUBSCRIPTION_LOGIN_REQUIRED = "subscription_login_required"
 #: The person's plan is at its usage limit: the run waits for its person, and for the plan to reset.
 SUBSCRIPTION_LIMIT = "subscription_limit"
@@ -60,7 +60,7 @@ def stopped_on_its_subscription(result: StageResult) -> bool:
 
 def disowned(result: StageResult) -> StageResult:
     """`result` without a subscription stop it could not carry: only the runner of a run on its person's
-    subscription ends it so (ADR 0241 §8). An agent that writes either reason in its own result, or a result
+    subscription ends it so (ADR 0264 §8). An agent that writes either reason in its own result, or a result
     posted for a run that is not on a subscription, keeps its status and its words, which say what was
     claimed, and loses the reason, which would park the stage, never retried, and ask its person, in the
     platform's voice, to sign in again or to wait for a plan the run may never have used."""
@@ -87,7 +87,7 @@ def subscription_question(
 ) -> str:
     """What its person is asked when their subscription stopped the run: the remedy, on their own runner.
 
-    `provider` is Claude's while it is the only one a run may be placed on (ADR 0241 §12)."""
+    `provider` is Claude's while it is the only one a run may be placed on (ADR 0264 §12)."""
     unmoved = "The run is not retried, nor moved to the organisation's gateway, which would change who pays."
     if result.reason == SUBSCRIPTION_LOGIN_REQUIRED:
         how = SIGN_IN.get(provider)

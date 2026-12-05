@@ -28,7 +28,7 @@ except _metadata.PackageNotFoundError:  # a source tree that was not installed
 #: stops polling, and says so: nobody upgrades it for its operator. The door's window still serves it.
 PROTOCOL = 1
 #: The protocol a person's runner speaks, when its policy enables runs (`runs.protocol_of`): protocol 1
-#: and the runs lane inside the poll (ADR 0240 §3).
+#: and the runs lane inside the poll (ADR 0262 §3).
 RUNS_PROTOCOL = 2
 assert PROTOCOL < RUNS_PROTOCOL <= OUTPOST_PROTOCOL, (
     "a daemon speaks no protocol its contract does not describe"

@@ -15,6 +15,7 @@ import { proceduresApi } from "@/mocks/procedures";
 const { api, session, push } = vi.hoisted(() => ({
   api: {
     plugins: vi.fn(),
+    checkPluginUpdates: vi.fn(),
     pluginSources: vi.fn(),
     pluginApprovals: vi.fn(),
     pluginProfiles: vi.fn(),
@@ -89,6 +90,7 @@ const SOURCES: PluginSource[] = [
       { name: "triage", description: null, versions: [{ version: "1.2.0", core: ">=0.20.0", admissible: true }] },
     ],
     error: null,
+    approval: { single: [] },
   },
   {
     name: "partner",
@@ -96,6 +98,7 @@ const SOURCES: PluginSource[] = [
     trust: { mode: "key", key_fingerprint: "sha256:9c2e" },
     plugins: [],
     error: "fetch: plugins.partner.example did not answer",
+    approval: { single: [] },
   },
 ];
 
@@ -200,7 +203,7 @@ describe("Catalogue → Plugins", () => {
     const line = await within(server).findByTestId("instance-servicenow");
     expect(line).toHaveTextContent("unconfigured");
     expect(line).toHaveTextContent("Default");
-    expect(within(line).getByRole("link", { name: "Configure" })).toHaveAttribute("href", "/admin/connectors?connector=servicenow");
+    expect(within(line).getByRole("link", { name: "Configure" })).toHaveAttribute("href", "/connectors/installed/servicenow?settings=open");
 
     expect(screen.getByTestId("trust-northwind")).toHaveTextContent("keyless");
     expect(screen.getByTestId("source-partner")).toHaveTextContent("did not answer");
@@ -211,6 +214,20 @@ describe("Catalogue → Plugins", () => {
     const triage = screen.getByTestId("entry-northwind-triage");
     expect(within(triage).queryByRole("button", { name: "Install" })).toBeNull();
     expect(triage).toHaveTextContent("Installed (1.0.0)");
+  });
+
+  it("shows the shape of the lists while they are read, then the plugins (OR-1204-13)", async () => {
+    let answer: (value: { items: InstalledPlugin[] }) => void = () => undefined;
+    api.plugins.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    api.pluginSources.mockReturnValue(new Promise(() => undefined));
+    page();
+    const skeletons = await screen.findAllByTestId("plugins-skeleton");
+    expect(skeletons).toHaveLength(2);
+    expect(skeletons[0]).toHaveAttribute("aria-busy", "true");
+    expect(skeletons[0]).toHaveAccessibleName(/installed plugins/i);
+    answer({ items: [SERVICENOW] });
+    expect(await screen.findByTestId("installed-servicenow")).toBeInTheDocument();
+    expect(screen.getAllByTestId("plugins-skeleton")).toHaveLength(1);
   });
 
   it("an install answered 201 says it is installed", async () => {
@@ -300,9 +317,12 @@ describe("Catalogue → Plugins", () => {
     const reason = screen.getByTestId("plugins-rights");
     expect(reason).toHaveTextContent("Only an organisation administrator");
     const gestures = [
-      ...screen.getAllByRole("button", { name: /^(Install|Uninstall|Upgrade to .*|Approve and install)$/ }),
+      ...screen.getAllByRole("button", {
+        name: /^(Install|Uninstall|Upgrade to .*|Approve and install|Check for updates)$/,
+      }),
     ];
-    expect(gestures.length).toBeGreaterThanOrEqual(6);
+    expect(gestures.length).toBeGreaterThanOrEqual(7);
+    expect(screen.getByRole("button", { name: "Check for updates" })).toBeDisabled();
     for (const button of gestures) {
       expect(button).toBeDisabled();
       expect(button).toHaveAttribute("aria-describedby", "plugins-not-admin");
@@ -310,6 +330,43 @@ describe("Catalogue → Plugins", () => {
     expect(screen.queryByRole("link", { name: "Configure" })).toBeNull();
     expect(screen.getByRole("link", { name: "View its connector" })).toBeInTheDocument();
     expect(api.installPlugin).not.toHaveBeenCalled();
+    expect(api.checkPluginUpdates).not.toHaveBeenCalled();
+  });
+});
+
+describe("checking the sources for new versions", () => {
+  it("reads the sources now and offers the upgrade the kept copy did not know", async () => {
+    api.plugins.mockResolvedValue({ items: [installed("notes")] });
+    api.checkPluginUpdates.mockResolvedValue({ items: [installed("notes", { latest: "1.1.0" })] });
+    page();
+    const card = await screen.findByTestId("installed-notes");
+    expect(within(card).queryByRole("button", { name: /^Upgrade to/ })).toBeNull();
+    const sourcesRead = api.pluginSources.mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByTestId("outcome-checked")).toHaveTextContent("Available: notes 1.1.0.");
+    expect(api.checkPluginUpdates).toHaveBeenCalledWith("acme");
+    expect(await within(card).findByRole("button", { name: "Upgrade to 1.1.0" })).toBeEnabled();
+    expect(card).toHaveTextContent("1.1.0 available");
+    await waitFor(() => expect(api.pluginSources.mock.calls.length).toBeGreaterThan(sourcesRead));
+  });
+
+  it("says so when every plugin is at its newest version", async () => {
+    api.checkPluginUpdates.mockResolvedValue({ items: [installed("notes")] });
+    page();
+    await screen.findByTestId("installed-servicenow");
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByTestId("outcome-checked")).toHaveTextContent("Every installed plugin is at the newest");
+  });
+
+  it("shows the API's refusal and keeps the list it had", async () => {
+    api.checkPluginUpdates.mockRejectedValue(new ApiError(403, { title: "Forbidden", detail: "the administrator's" }));
+    page();
+    await screen.findByTestId("installed-servicenow");
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText("the administrator's")).toBeInTheDocument();
+    expect(screen.getByTestId("installed-servicenow")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check for updates" })).toBeEnabled();
   });
 });
 
@@ -396,7 +453,7 @@ describe("profiles, servers and instances (S86-05, ADR 0224)", () => {
     await waitFor(() =>
       expect(api.createPluginServerInstance).toHaveBeenCalledWith("acme", "servicenow", "servicenow", { name: "servicenow-eu" }),
     );
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/connectors?connector=servicenow-eu"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/connectors/installed/servicenow-eu?settings=open"));
   });
 
   it("says why the API refused a name and stays on the page", async () => {

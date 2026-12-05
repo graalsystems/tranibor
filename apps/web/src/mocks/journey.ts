@@ -13,7 +13,27 @@ import type { JourneyMove, JourneyStep, WorkItemJourney } from "@/lib/types";
 import devComplex from "./dev-complex.json";
 
 type MapSource = Pick<WorkItemJourney, "workflow_name" | "workflow_version" | "initial" | "graph" | "process">;
-const MAP_SOURCE = devComplex as unknown as MapSource;
+/** What the API resolves per step (S91-16, S91-21): the demonstration says which model and effort each agent runs. */
+const DEMO_FACTS: Record<string, { resolved_model: string; provider: string; resolved_effort: string }> = {
+  "t-triage": { resolved_model: "anthropic/claude-haiku-4-5", provider: "anthropic", resolved_effort: "low" },
+  "t-specify": { resolved_model: "anthropic/claude-sonnet-5", provider: "anthropic", resolved_effort: "medium" },
+  "t-plan": { resolved_model: "openai/gpt-5", provider: "openai", resolved_effort: "high" },
+  "t-implement": { resolved_model: "anthropic/claude-sonnet-5", provider: "anthropic", resolved_effort: "high" },
+  "t-test": { resolved_model: "anthropic/claude-haiku-4-5", provider: "anthropic", resolved_effort: "auto" },
+  "t-review": { resolved_model: "anthropic/claude-opus-5", provider: "anthropic", resolved_effort: "max" },
+  "t-security-review": { resolved_model: "google/gemini-3-pro", provider: "google", resolved_effort: "high" },
+};
+const MAP_SOURCE = (() => {
+  const base = devComplex as unknown as MapSource;
+  return {
+    ...base,
+    process: (base.process ?? []).map((step) => ({
+      ...step,
+      ...(DEMO_FACTS[step.id] ?? {}),
+      ...(step.actor_type === "human" ? { sla_hours: 24 } : {}),
+    })),
+  } as MapSource;
+})();
 
 const ACTORS: Record<string, [string, string]> = {
   "t-triage": ["triager", "triage"],

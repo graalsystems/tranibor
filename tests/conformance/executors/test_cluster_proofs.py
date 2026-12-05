@@ -40,7 +40,7 @@ WITHOUT_CLUSTER_TEST: Mapping[tuple[str, str], str] = {
 }
 
 #: An executor that runs on NO cluster: the outpost executor offers a run to a person's own machine
-#: (ADR 0240), which no cluster test can be; each of its capabilities is proved where it holds, by the test
+#: (ADR 0262), which no cluster test can be; each of its capabilities is proved where it holds, by the test
 #: named here, which must exist. This is not an exemption from a proof, and it is closed: only an executor
 #: that runs on no cluster has a line (`test_only_an_executor_off_any_cluster_is_proved_elsewhere`).
 PROVED_OFF_CLUSTER: Mapping[tuple[str, str], str] = {
@@ -157,7 +157,7 @@ def test_only_an_executor_off_any_cluster_is_proved_elsewhere(monkeypatch: pytes
 def test_the_outpost_s_separate_agent_is_proved_where_the_agent_starts() -> None:
     """`separate_agent` lets `/readiness` and `refuse_unless_separate` count on the agent being apart from
     the runner's credentials (ADR 0146 §9, ADR 0222). On a person's runner the daemon starts the agent (ADR
-    0240 §10): the proof is a test of its docker host, which fails when the agent shares the runner's
+    0262 §10): the proof is a test of its docker host, which fails when the agent shares the runner's
     container or a native offer is run, never a test of the offer's label, which every runner could ignore."""
     proof = PROVED_OFF_CLUSTER[("outpost", "separate_agent")]
     assert proof.startswith("packages/outpost/tests/test_runhost_docker.py::"), proof

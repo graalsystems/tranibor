@@ -1,17 +1,20 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
 import { api } from "@/lib/api";
 import type { ConnectorType } from "@/lib/types";
 import { serverConnectorOf } from "@/mocks/plugins";
 import { proceduresApi } from "@/mocks/procedures";
+import { showConnector } from "./installed-connector-kit";
 
 /**
  * S84-06 (ADR 0215): the connector of a plugin's server is an `mcp/mcp` connector, and its settings show
  * its plugin's own setup procedure (`connector: mcp/servicenow`), not the generic MCP server one.
  */
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/connectors/installed",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -25,6 +28,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
         items: [server("servicenow", "0.1.0", "servicenow")],
         meta: { has_more: false, next_cursor: null },
       }),
+      orgConnector: vi.fn(async () => server("servicenow", "0.1.0", "servicenow")),
       projects: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false } }),
       connectors: vi.fn().mockResolvedValue([]),
       connectorTypes: vi.fn().mockResolvedValue([
@@ -43,11 +47,7 @@ describe("a plugin server's connector (S84-06)", () => {
   it("shows its plugin's setup procedure", async () => {
     expect(serverConnectorOf("servicenow", "0.1.0", "servicenow").server?.plugin).toBe("servicenow");
     expect(proceduresApi("GET", "/procedures/connector.mcp.servicenow")).toBeTruthy();
-    render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <OrgConnectorsPage />
-      </QueryClientProvider>,
-    );
+    showConnector("servicenow");
     const card = await screen.findByTestId("connector-servicenow");
     fireEvent.click(await within(card).findByRole("button", { name: "How to set this up" }));
     const panel = screen.getByTestId("procedure-panel");

@@ -33,7 +33,9 @@ exactly like Jira, from the tracker connector's form.
    servicenow/server`, Apache-2.0), moved into the core with its rules: the key is the record's number; every
    text is a **work note**, never a customer-visible comment; `priority` is never written; a creation files an
    incident, idempotent by `correlation_id = tranibor:<key>`; a state is a label matched case-blind against
-   `sys_choice`, a closing state is refused there and closing is `close_item`'s, with its close code; a
+   `sys_choice`, a closing state is refused there and closing is `close_item`'s, with its close code (on an
+  incident or a request item, a generic board word that names no state places the item, and `Done` closes it
+  through `close_item`: see "Amendment, 2026-12-01" below); a
    change request moves only through the Change Management API, to a state its model reaches; the poll's
    candidates are the open items of the assignment groups, newest first, bounded; every read names its
    fields and every write is checked against the answer (ServiceNow answers 200 to a write it did not apply);
@@ -82,11 +84,27 @@ tracker's check refuses.
 - The adapter is proven against a scripted instance, and against a live one every night since #2385 (the
   nightly's `servicenow-live` job, `docs/runbooks/servicenow-nightly.md`): an incident carried by basic
   authentication and by OAuth client credentials, a token the instance refuses renewed once, a change moved
-  through its model, a delivery shaped as the Business Rule's verified. Not proven by a test of this
-  repository: a request item filed by a catalog order (proven once by hand, filed by an admin), the Business
-  Rule's own delivery to a deployment, and a project carried end to end by the platform on this tracker.
+  through its model, a delivery shaped as the Business Rule's verified, a request item ordered from the
+  catalog by the CI user and closed complete. Not proven by a test of this repository: the Business Rule's own
+  delivery to a deployment, and a project carried end to end by the platform on this tracker.
 - A route was added to the API contract (`servicenowWebhook`), and the procedures' webhook sources gained
   `servicenow`.
+
+## Amendment, 2026-12-01: a generic board on a table of six states
+
+The first project carried on this tracker in production (`servicenow-e2e`) showed that the core's own
+`default-request`, the default workflow of a project without a repository, could not run here: its first
+state mirrors `Todo`, which is no state of an incident, so `set_state` raised, the stage failed and the poll
+started the interpreter again, every few minutes, on an item that never moved. Its terminal state says
+`Done`, which no incident state bears either, and `close_item` is only called after a release train or an
+"already fixed" exit: nothing resolved the incident at the end.
+
+On an incident and a request item, a status that names none of the table's states is now a board word, placed
+by the work it says: `Todo`, `To Do`, `Backlog` are the opening state; `Done` is `close_item`, with its close
+code; `Cancelled` leaves the item open with one work note (Tranibor does not decide a desk's cancellation);
+any other word is the state of work under way. A state named by its own label still wins, and a closing label
+is still refused. A change request is left out: its model decides where it may go, so an unknown word there
+still raises and names the states it has.
 
 ## Rejected alternatives
 

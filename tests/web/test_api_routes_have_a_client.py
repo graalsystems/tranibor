@@ -111,21 +111,21 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
     "revisions (/work-items/{id}/artifacts) and downloads one through .../{ref}/content",
     "/releases/{id}": "one release by id, for API callers; the console reads a project's releases "
     "(/projects/{id}/releases) and acts on one through /releases/{id}/approve and /abort",
+    "/orgs/{org}/policy-ceiling/presets/{name}": "a ceiling to start from (`regulated`), for API callers "
+    "that edit it before `putPolicyCeiling`; the console's ceiling card has no preset picker yet (S91-19)",
     "/orgs/{org}/skills/{slug}/versions": "publishes a version from its files as JSON, for API callers; the "
     "console publishes through the zip import (/skills/import) and the git import (/skills/import-git)",
 }
 
 #: Paths whose console screen is a story still to come: that story removes its entries.
 NO_CLIENT_YET: dict[str, str] = {
-    "/me/conversations/{conversation_id}/events": "followed from another surface (ADR 0154 §4, G2): "
-    "`tranibor chat` (S67-09) and the editor extension (S68) are its clients; S67-08 serves it",
     "/orgs/{org}/security": "the organisation's re-authentication setting (ADR 0170, D5) is "
     "API-only in the core; the enterprise edition's console section writes it today",
     "/orgs/{org}/members/{email}/sessions/revocation": "ending a member's sessions (ADR 0170, D5) "
     "is API-only in the core; the enterprise edition's platform route has no console screen either",
     "/orgs/{org}/saml": "the organisation's SAML provider (ADR 0170, D5) is API-only in the core; the "
     "enterprise edition's console section writes it today",
-    # S89-08: a person's own runner (ADR 0240 §2), served by S89-15.
+    # S89-08: a person's own runner (ADR 0262 §2), served by S89-15.
     "/me/runners": "the console's My runner (S89-54) and `tranibor local status` (S89-29) read it; S89-15 "
     "serves it",
     "/me/runners/{org}/enrolments": "`tranibor local up` (S89-29) and My runner (S89-54) create the "

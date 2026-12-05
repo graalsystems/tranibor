@@ -44,7 +44,7 @@ class CostLedger(Base, PkMixin):
     )
     # `model`, `tool` or `distill` (S42-10e): one ledger carries what a model call, a catalogue tool
     # call and a knowledge distillation cost. Without this column, the per-model totals would count
-    # tools as models. `subscription` (S89-19, ADR 0241 §7) is a run on its work owner's own
+    # tools as models. `subscription` (S89-19, ADR 0264 §7) is a run on its work owner's own
     # subscription: cost 0, unmeasured, counted by no USD cap.
     kind: Mapped[str] = mapped_column(String(16), default="model", index=True)
     provider: Mapped[str] = mapped_column(String(64), default="")

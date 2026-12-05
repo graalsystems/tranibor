@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InstallAssistant, groupsOf } from "@/components/assistants/install-assistant";
 import { InstallationDetail } from "@/components/assistants/installation-detail";
-import { InstallationsList } from "@/components/assistants/installations-list";
+import { InstallationsList, NewInstallation } from "@/components/assistants/installations-list";
 import { api, ApiError } from "@/lib/api";
 import { mockCostReport } from "@/mocks/data";
 import { pageOf } from "./page";
@@ -28,6 +28,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       knowledgeBases: vi.fn(),
       agents: vi.fn(),
       orgCosts: vi.fn(),
+      updateConnectorOperation: vi.fn(),
     },
   };
 });
@@ -37,11 +38,14 @@ const mocks = vi.hoisted(() => ({
   installationMemory: vi.fn(),
   installationMemoryAction: vi.fn(),
   installations: vi.fn(),
+  defaults: vi.fn(),
+  setDefaults: vi.fn(),
   installation: vi.fn(),
   install: vi.fn(),
   update: vi.fn(),
   uninstall: vi.fn(),
   readiness: vi.fn(),
+  madeOf: vi.fn(),
   bind: vi.fn(),
   bindKnowledge: vi.fn(),
   knowledgeUpdates: vi.fn(),
@@ -104,6 +108,30 @@ const installed = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+const MADE_OF = {
+  plugin: "investment-assistant",
+  plugin_version: "1.0.0",
+  agent: {
+    slug: "investment-analyst",
+    version: 3,
+    model: { requested: "profile:standard", resolved: "tranibor-standard", origin: "agent" },
+    run_budget_usd: 3,
+    refused: null,
+  },
+  caps: { per_user_month_usd: 20, per_conversation_usd: 2 },
+  conversation: { max_turns: 60, retention_days: 30 },
+  space: "personal-1",
+  guardrails: {
+    rules: [],
+    defaults: [],
+    content: [
+      { name: "injection", value: "block", level: "ceiling", locked: true },
+      { name: "secrets", value: "mask", level: "project", locked: false },
+    ],
+    limits: [],
+  },
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   roles.admin = true;
@@ -116,6 +144,7 @@ beforeEach(() => {
     status: "incomplete",
     items: [{ kind: "need_unbound", need: "news", key: null, message: "need `news` is not bound", fix_by: "owners", groups: [] }],
   });
+  mocks.madeOf.mockResolvedValue(MADE_OF);
   mocks.knowledgeUpdates.mockResolvedValue({ items: [] });
   mocks.reads.mockResolvedValue({ items: [], meta: { has_more: false } });
   mocks.feedbackCandidates.mockResolvedValue({ items: [], meta: { has_more: false } });
@@ -192,16 +221,64 @@ describe("installing an assistant", () => {
 });
 
 describe("the installations", () => {
-  it("lists what I manage, and offers the form to an administrator only", async () => {
-    mocks.installations.mockResolvedValue({ items: [installed()] });
+  it("lists what I manage as a table whose rows open the installation; Create opens its own page, for an administrator only (ADR 0265)", async () => {
+    mocks.installations.mockResolvedValue({ items: [installed(), installed({ slug: "hr", display_name: "HR helper", plugin: "people" })] });
     const admin = wrap(<InstallationsList />);
-    expect(await screen.findByRole("link", { name: "Open" })).toHaveAttribute("href", "/assistants/manage/invest");
-    expect(await screen.findByText("Install an assistant")).toBeInTheDocument();
+    const table = await screen.findByRole("table", { name: "Assistant installations" });
+    expect(within(table).getByRole("link", { name: "Investment assistant" })).toHaveAttribute("href", "/assistants/manage/invest");
+    expect(within(table).getByRole("link", { name: "HR helper" })).toHaveAttribute("href", "/assistants/manage/hr");
+    expect(screen.getByRole("link", { name: "Create an assistant" })).toHaveAttribute("href", "/assistants/manage/new");
+    // No creation form folds into the list any more.
+    expect(screen.queryByText("Install an assistant")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "people" } });
+    expect(within(table).queryByRole("link", { name: "Investment assistant" })).not.toBeInTheDocument();
+    expect(within(table).getByRole("link", { name: "HR helper" })).toBeInTheDocument();
     admin.unmount();
     roles.admin = false;
     wrap(<InstallationsList />);
-    await screen.findByRole("link", { name: "Open" });
-    expect(screen.queryByText("Install an assistant")).not.toBeInTheDocument();
+    await screen.findByRole("table", { name: "Assistant installations" });
+    expect(screen.queryByRole("link", { name: "Create an assistant" })).not.toBeInTheDocument();
+  });
+
+  it("calls the reserved audience `@members` \"All members\", never its raw name", async () => {
+    mocks.installations.mockResolvedValue({ items: [installed({ audience_groups: ["@members"], owner_groups: [] })] });
+    wrap(<InstallationsList />);
+    expect(await screen.findByText("All members")).toBeInTheDocument();
+    expect(screen.queryByText(/@members/)).not.toBeInTheDocument();
+  });
+
+  it("creates an assistant on its own page and lands on its manage page; refuses anyone but an administrator", async () => {
+    mocks.install.mockResolvedValue(installed());
+    const admin = wrap(<NewInstallation />);
+    expect(await screen.findByRole("heading", { name: "Create an assistant" })).toBeInTheDocument();
+    await screen.findByRole("option", { name: /investment-assistant 1.0.0/ });
+    fireEvent.change(screen.getByLabelText("Plugin"), { target: { value: "investment-assistant" } });
+    await screen.findByRole("option", { name: "Investment assistant" });
+    fireEvent.change(screen.getByLabelText("Assistant"), { target: { value: "investment-assistant" } });
+    fireEvent.change(await screen.findByLabelText(/house name/i), { target: { value: "Northwind" } });
+    fireEvent.click(screen.getByRole("button", { name: "Install" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/assistants/manage/invest"));
+    expect(screen.getByRole("link", { name: "the plugin library" })).toHaveAttribute("href", "/library/plugins");
+    admin.unmount();
+    roles.admin = false;
+    wrap(<NewInstallation />);
+    expect(await screen.findByText("Only an administrator of the organisation creates an assistant.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Plugin")).not.toBeInTheDocument();
+  });
+
+  it("lets an administrator choose which assistant answers each kind of discussion, in plain words", async () => {
+    mocks.installations.mockResolvedValue({ items: [installed()] });
+    mocks.defaults.mockResolvedValue({ organisation: null, project: null, work_item: null });
+    mocks.setDefaults.mockResolvedValue({});
+    wrap(<InstallationsList />);
+    const ticket = await screen.findByLabelText("A discussion about a ticket");
+    expect(screen.queryByText(/work_item/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.change(ticket, { target: { value: "invest" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(mocks.setDefaults).toHaveBeenCalledWith("northwind", { organisation: null, project: null, work_item: "invest" }),
+    );
   });
 
   it("says when there is none", async () => {
@@ -213,6 +290,37 @@ describe("the installations", () => {
 });
 
 describe("one installation, for its owners", () => {
+  it("says what it is made of and where each part is changed: agent, model, plugin, connectors, budgets, guardrails", async () => {
+    mocks.installation.mockResolvedValue(
+      installed({ bindings: [{ need: "news", connector: "news-feed", operations: ["search_news"], identity: "service", enabled: true }] }),
+    );
+    wrap(<InstallationDetail slug="invest" />);
+    const card = (await screen.findByRole("heading", { name: "Made of" })).closest("section")!;
+    const made = within(card as HTMLElement);
+    expect(await made.findByRole("link", { name: "investment-analyst" })).toHaveAttribute("href", "/agents/investment-analyst");
+    expect(made.getByText("v3")).toBeInTheDocument();
+    expect(made.getByText("profile:standard")).toBeInTheDocument();
+    expect(made.getByText("tranibor-standard")).toBeInTheDocument();
+    expect(made.getByText("At most $3 per answer")).toBeInTheDocument();
+    expect(made.getByRole("link", { name: "investment-assistant 1.0.0" })).toHaveAttribute("href", "/library/plugins");
+    expect(made.getByRole("link", { name: "news-feed" })).toHaveAttribute("href", "/connectors/installed/news-feed");
+    expect(made.getByText("per user month usd")).toBeInTheDocument();
+    expect(made.getByText("$20")).toBeInTheDocument();
+    expect(made.getByText("block")).toBeInTheDocument();
+    expect(made.getByText("(set by the organisation)")).toBeInTheDocument();
+    expect(made.getAllByText("Changed by a new plugin version")).toHaveLength(2);
+    expect(made.getByRole("link", { name: "Changed in the organisation's policy" })).toHaveAttribute("href", "/admin");
+    expect(made.getByText(/read in your personal space/)).toBeInTheDocument();
+  });
+
+  it("says the model and guardrails come once the reader has a personal space", async () => {
+    mocks.madeOf.mockResolvedValue({ ...MADE_OF, agent: { slug: "investment-analyst" }, space: null, guardrails: null });
+    wrap(<InstallationDetail slug="invest" />);
+    const card = (await screen.findByRole("heading", { name: "Made of" })).closest("section")!;
+    expect(await within(card as HTMLElement).findByText(/Shown once you have a personal space/)).toBeInTheDocument();
+    expect(within(card as HTMLElement).getByText("No need is bound yet.")).toBeInTheDocument();
+  });
+
   it("shows the readiness items and binds a need to a connector", async () => {
     mocks.bind.mockResolvedValue(installed());
     wrap(<InstallationDetail slug="invest" />);
@@ -383,6 +491,89 @@ describe("one installation, for its owners", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     await waitFor(() => expect(mocks.deleteTeamsDelivery).toHaveBeenCalledWith("northwind", "invest"));
     expect(await screen.findByText("Not configured")).toBeInTheDocument();
+  });
+
+  it("sets the operations of a bound source: an administrator tightens one at once, through the connector's rule (OR-1204-21)", async () => {
+    mocks.pluginAssistants.mockResolvedValue({
+      items: [
+        {
+          ...shipped.items[0],
+          needs: [
+            {
+              need: "news",
+              identity: "service",
+              access: "read",
+              required: true,
+              operations: [
+                { name: "search_news", access: "read" },
+                { name: "get_article", access: "read" },
+                { name: "archive", access: "read" },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    mocks.installation.mockResolvedValue(
+      installed({
+        bindings: [{ need: "news", connector: "news-feed", operations: ["search_news", "get_article", "archive"], identity: "service", approval: null, enabled: true }],
+      }),
+    );
+    vi.mocked(api.orgConnectors).mockResolvedValue(
+      pageOf([
+        {
+          name: "news-feed",
+          kind: "mcp",
+          type: "mcp",
+          operations: [
+            { name: "search_news", access: "read", policy: "allowed", groups: [] },
+            { name: "get_article", access: "read", policy: "forbidden", groups: [] },
+            { name: "delete_feed", access: "write", policy: "forbidden", groups: [] },
+          ],
+        },
+      ] as never),
+    );
+    vi.mocked(api.updateConnectorOperation).mockResolvedValue({} as never);
+    const admin = wrap(<InstallationDetail slug="invest" />);
+    const card = await screen.findByRole("region", { name: "Operations of news" });
+    expect(within(card).getByText(/the organisation's rule for the connector news-feed/)).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "Open news-feed" })).toHaveAttribute("href", "/connectors/installed/news-feed");
+    // Only the operations the source uses, not every tool of the connector.
+    expect(within(card).getByText("search_news")).toBeInTheDocument();
+    expect(within(card).queryByText("delete_feed")).not.toBeInTheDocument();
+    expect(within(card).getByText("news-feed does not serve: archive.")).toBeInTheDocument();
+    const rule = within(card).getByRole("radiogroup", { name: /search_news/ });
+    fireEvent.click(within(rule).getByLabelText("Forbidden"));
+    await waitFor(() =>
+      expect(api.updateConnectorOperation).toHaveBeenCalledWith("northwind", "news-feed", "search_news", { policy: "forbidden" }),
+    );
+    admin.unmount();
+    roles.admin = false;
+    wrap(<InstallationDetail slug="invest" />);
+    const read = await screen.findByRole("region", { name: "Operations of news" });
+    expect(within(read).queryByRole("radiogroup")).not.toBeInTheDocument();
+    expect(within(read).getByText("An administrator of the organisation changes these rules.")).toBeInTheDocument();
+    expect(within(read).getByText("Allowed")).toBeInTheDocument();
+  });
+
+  it("switches an optional source off and on; a required one has no switch", async () => {
+    mocks.installation.mockResolvedValue(
+      installed({
+        bindings: [
+          { need: "news", connector: "news-feed", operations: [], identity: "service", approval: null, enabled: true },
+          { need: "orders", connector: "broker", operations: [], identity: "user_consent", approval: "console", enabled: true },
+        ],
+      }),
+    );
+    mocks.bind.mockResolvedValue(installed());
+    wrap(<InstallationDetail slug="invest" />);
+    const sources = await screen.findByRole("region", { name: "Sources and operations" });
+    fireEvent.click(await within(sources).findByLabelText("orders switched on"));
+    expect(within(sources).queryByLabelText("news switched on")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(mocks.bind).toHaveBeenCalledWith("northwind", "invest", "orders", { connector: "broker", enabled: false, approval: "console" }),
+    );
+    expect(screen.getByRole("link", { name: "Assistant's page" })).toHaveAttribute("href", "/assistants/northwind/invest");
   });
 
   it("sets the approval of a write need once bound, and shows a refused binding", async () => {

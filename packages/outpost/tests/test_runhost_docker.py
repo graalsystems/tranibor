@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""S89-25: the docker host starts a run's runner with its agent in a container of its own (ADR 0146, ADR 0240
+"""S89-25: the docker host starts a run's runner with its agent in a container of its own (ADR 0146, ADR 0262
 §10), and passes every secret by name (#439).
 
 The runner's container joins the runs network; the agent's container (the launcher) joins the runner's
@@ -216,7 +216,7 @@ async def test_a_docker_run_that_outlives_its_time_is_killed(
 
 async def test_the_runs_network_must_be_internal(tmp_path: Path) -> None:
     """The agent's container shares the runner's network: on a network that reaches outside, it would
-    reach outside without the egress proxy (ADR 0240 §10)."""
+    reach outside without the egress proxy (ADR 0262 §10)."""
     docker = Docker(tmp_path / "docker")
     docker.network("outside", internal=False)
     assert await DockerRunHost(network=NETWORK, image="r:1", docker=str(docker.path)).network_fault() is None
@@ -281,7 +281,7 @@ async def test_signing_out_removes_the_ended_runs_that_still_hold_the_token(tmp_
 
 
 async def test_the_agent_runs_in_a_container_of_its_own_or_not_at_all(tmp_path: Path) -> None:
-    """The outpost executor's `separate_agent` (S89-17, ADR 0146 §9, ADR 0240 §10), where it holds: the
+    """The outpost executor's `separate_agent` (S89-17, ADR 0146 §9, ADR 0262 §10), where it holds: the
     daemon's docker host starts a `container` offer's agent in a container of its own, beside the runner's
     and not in it (its network namespace only, another user, read-only, none of the run's secrets), and
     refuses a `process` offer before Docker is asked anything."""
@@ -325,7 +325,7 @@ def _named(argv: list[str]) -> dict[str, str]:
 
 
 async def test_a_run_reaches_out_through_the_policy_s_egress_proxy_and_nowhere_else(tmp_path: Path) -> None:
-    """ADR 0241 §9, plan decision D6: a subscription run's vendor CLI reaches its provider through an egress
+    """ADR 0264 §9, plan decision D6: a subscription run's vendor CLI reaches its provider through an egress
     the runner controls. The runner is handed the policy's proxy on the runs network, under every name a
     client reads, with the run door and the loopback around it, and told to present its run's own
     credentials there (`TRANIBOR_EGRESS_AUTH=run`); a proxy the offer named on the runner's loopback, which

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The door's runs lane: `outpost_runs`, an offer claimed once (S89-16, ADR 0240 §4-5)
+"""The door's runs lane: `outpost_runs`, an offer claimed once (S89-16, ADR 0262 §4-5)
 
 A run placed on a person's runner is a row of `outpost_runs`: its id is the run's (or a conversation turn's),
 its outpost the work owner's personal outpost, its state `offered` until one instance claims it, then
@@ -124,7 +124,7 @@ BEGIN
      OR NEW.max_minutes IS DISTINCT FROM OLD.max_minutes
      OR NEW.lease_s IS DISTINCT FROM OLD.lease_s
      OR NEW.expires_at IS DISTINCT FROM OLD.expires_at THEN
-    RAISE EXCEPTION 'outpost_runs: what an offer names is written once, at its placement (ADR 0240 §4)'
+    RAISE EXCEPTION 'outpost_runs: what an offer names is written once, at its placement (ADR 0262 §4)'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
   RETURN NEW;

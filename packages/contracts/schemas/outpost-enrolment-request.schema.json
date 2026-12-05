@@ -48,7 +48,7 @@
           "runs"
         ]
       },
-      "description": "What the instance can do (ADR 0147 §11). `tools`, from protocol 1, is an organisation's outpost's; `runs` is announced from protocol 2 only, by an instance of a personal outpost (ADR 0240 §1, §3), and no enrolment of protocol 1 carries it."
+      "description": "What the instance can do (ADR 0147 §11). `tools`, from protocol 1, is an organisation's outpost's; `runs` is announced from protocol 2 only, by an instance of a personal outpost (ADR 0262 §1, §3), and no enrolment of protocol 1 carries it."
     },
     "facts": {
       "type": "object",

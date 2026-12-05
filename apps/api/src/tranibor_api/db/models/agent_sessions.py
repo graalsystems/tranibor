@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -64,6 +66,9 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     #: The installation an assistant's conversation belongs to. No foreign key until the installations
     #: table (S63-02) and this one are both on the branch: the key is added then.
     installation_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    #: The conversation's reasoning effort (ADR 0255, S91-15), over the agent version's, for this conversation
+    #: only; null: the version's.
+    effort: Mapped[str | None] = mapped_column(String(8), nullable=True)
     #: Generated from the first exchange; null until then.
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: What the surface that opened the conversation told the agent: a hint, never a resolved subject.
@@ -73,6 +78,12 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     #: never changed.
     scope_kind: Mapped[str] = mapped_column(String(16), default="organisation", server_default="organisation")
     scope_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    #: The restriction the door that opened the conversation carried (S63-48, ADR 0235):
+    #: `{"project_id": the project a project-bound MCP token is bound to, "writes": whether its scopes hold
+    #: `mcp:write`}`. Null for the console and for a token with no restriction. The discussion's platform
+    #: tools act as the person narrowed by it, never wider (`conversation_launches.person_of`); a caller
+    #: never gives it.
+    origin: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: The subjects a resolver tool attested in this conversation, indexed for erasure.
     resolved_subjects: Mapped[list[dict[str, Any]]] = mapped_column(Json, default=list, server_default="[]")
     last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -96,6 +107,13 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     turn_lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: Set by a cancel that reached a replica other than the one running the turn; the turn polls it (S63-23).
     turn_cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Kept at the top of the person's list (S63-55): theirs alone, set by `PATCH /me/conversations/{id}`.
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: What the person's search reads (S63-55, ADR 0236): their messages and the assistant's final answers,
+    #: appended at each turn's end, never tool output, capped at `SEARCH_TEXT_CAP`; erased with the row.
+    #: PostgreSQL searches it through a GIN index on `to_tsvector('simple', search_text)` (the migration
+    #: makes it; SQLite has no such function and uses LIKE). Never loaded with a list's rows.
+    search_text: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class AgentSessionEvent(Base, PkMixin):

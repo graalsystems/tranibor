@@ -197,7 +197,7 @@ async def run_worker(queues: list[str]) -> None:
     settings = get_settings()
     # Before anything connects: no fakes in staging and prod (S80-03).
     settings.refuse_fakes_in_production()
-    # A person's model subscription is never a platform process's (ADR 0241).
+    # A person's model subscription is never a platform process's (ADR 0264).
     from tranibor_core.subscription_credentials import refuse_in_environment
 
     refuse_in_environment("orchestrator's workers")

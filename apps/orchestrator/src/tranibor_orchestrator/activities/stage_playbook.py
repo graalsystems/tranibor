@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The prompt of an agent step: its role's playbook, or its agent's instructions, rendered with what the work
-item holds.
+"""The text of a stage's playbook: the work item's variables rendered into the agent's instructions.
 
-Helpers of `stage`, which keeps `_render_playbook` (it adds a person's answer); moved as they were from
-`activities/stage.py`. None of them is a Temporal activity.
+Helpers of `stage`, which re-exports them; none of them is a Temporal activity.
 """
 
 from __future__ import annotations

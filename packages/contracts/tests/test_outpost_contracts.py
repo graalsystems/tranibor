@@ -7,7 +7,7 @@ Contract only: no route serves any of this yet (`CONTRACT_ONLY` in
 that the three forms a daemon and a door will read (JSON Schema, Python model, the door's own
 document) cannot drift apart. `tests/docs/test_outpost_door_contract.py` holds what needs the
 cryptography: the signatures (a request's, the instance's; a call's and a run's offer's, the door's) and
-the sealed envelopes. Protocol 2 (S89-08, ADR 0240 §3) adds the runs lane inside the poll.
+the sealed envelopes. Protocol 2 (S89-08, ADR 0262 §3) adds the runs lane inside the poll.
 """
 
 from __future__ import annotations
@@ -801,7 +801,7 @@ def test_an_enrolment_is_read_the_same_by_the_schema_and_the_model() -> None:
     accepted = [
         request,
         _without(request, "facts"),
-        # A personal outpost's instance announces `runs`, from protocol 2 (ADR 0240 §3).
+        # A personal outpost's instance announces `runs`, from protocol 2 (ADR 0262 §3).
         request | {"protocol": 2, "capabilities": ["runs"]},
         request | {"protocol": 2},
     ]
@@ -948,7 +948,7 @@ def test_the_enumerations_are_the_documents_lists() -> None:
 
 
 def test_runs_is_announced_from_protocol_2_only() -> None:
-    """ADR 0240 §3 (S89-08): `runs` is announced from protocol 2, by an instance of a personal outpost; no
+    """ADR 0262 §3 (S89-08): `runs` is announced from protocol 2, by an instance of a personal outpost; no
     message of protocol 1 carries it, and no organisation enables it: `OutpostCreate` still refuses it."""
     assert [c.value for c in OutpostCapability] == ["tools", "runs"]
     assert outpost.RUNS_PROTOCOL == outpost.OUTPOST_PROTOCOL == 2
@@ -1015,7 +1015,7 @@ def test_a_poll_of_protocol_1_is_written_byte_for_byte_as_protocol_1_wrote_it() 
 
 
 def test_an_offer_is_read_the_same_by_the_schema_and_the_model() -> None:
-    """`outpost-run.schema.json` (ADR 0240 §4, ADR 0241 §1): a stage's run names its run, a turn its
+    """`outpost-run.schema.json` (ADR 0262 §4, ADR 0264 §1): a stage's run names its run, a turn its
     conversation and its turn; a subscription run names its provider, and a gateway run none."""
     run, turn = _json("outpost-run.example.json"), _json("outpost-run.conversation-turn.example.json")
     accepted = [
@@ -1305,7 +1305,7 @@ def test_the_call_signature_is_described_as_the_helpers_build_it() -> None:
 
 
 def test_the_run_signature_is_described_as_the_helpers_build_it() -> None:
-    """ADR 0240 §4: an offer is signed by the door as a call is, under the same pinned keys, and neither
+    """ADR 0262 §4: an offer is signed by the door as a call is, under the same pinned keys, and neither
     signature passes for the other."""
     signature = DOOR["x-run-signature"]
     assert "door's" in signature["whose"] and "`x-call-signature`" in signature["whose"]
@@ -1357,7 +1357,7 @@ def test_the_run_signature_is_described_as_the_helpers_build_it() -> None:
 
 
 def test_a_run_is_claimed_once_and_its_lease_renewed_by_the_claiming_instances_poll_only() -> None:
-    """ADR 0240 §4, §5: what the runs lane promises a daemon, and what it never does."""
+    """ADR 0262 §4, §5: what the runs lane promises a daemon, and what it never does."""
     lease = {name: " ".join(text.split()) for name, text in DOOR["x-run-lease"].items()}
     assert "claimed once, by one instance" in lease["claim"] and "minted at that claim" in lease["claim"]
     assert "lists the offer in `runs_running`" in lease["renewal"]

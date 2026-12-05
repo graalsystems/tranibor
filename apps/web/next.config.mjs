@@ -25,7 +25,10 @@ const nextConfig = {
     // to nine times — 160 kB of copies, measured on 2026-10-13. Small modules now stay in chunks of
     // their own, shared by the routes: a page loads a few more files, of the same total size, and
     // the build ships about 145 kB less (bundle budget, `scripts/bundle-budget.mjs`).
-    turbopackChunking: { maxMergeChunkSize: 5_000, minChunkSize: 5_000 },
+    // 2026-12-02: 5 kB -> 1 kB. Main measured 2819 kB, 19 kB over the budget, with modules of 1 to 5 kB
+    // still copied into several chunks; at 1 kB the same code measures 2657 kB (2643 at 1 byte, 3432 at
+    // 50 kB / 20 kB), for about 25 more small files. The budget stays at 2800 kB.
+    turbopackChunking: { maxMergeChunkSize: 1_000, minChunkSize: 1_000 },
   },
   // A live build does not ship the demo fixtures: the bundler emits the chunk of every `import()`
   // it sees, even behind `IS_MOCK` — 80 kB of fake data in every live console. The demo build
@@ -64,6 +67,10 @@ const nextConfig = {
       { source: "/p/:slug/proposals/:id", destination: "/p/:slug/actions/:id", permanent: true },
       // The decisions box became the inbox (S23-02): tickets AND actions that wait for someone.
       { source: "/approvals", destination: "/inbox", permanent: true },
+      // The discussions are Ask's left column now (S63-55): the old list and a conversation's page lead to
+      // it, the id and the query (`?assistant=org/slug`) kept.
+      { source: "/conversations", destination: "/ask", permanent: true },
+      { source: "/conversations/:id", destination: "/ask/:id", permanent: true },
       // The workflow catalogue is the workflow library (S55-04): the word read as French.
       { source: "/p/:slug/workflows/catalogue", destination: "/p/:slug/workflows/library", permanent: true },
       // The organisation's catalogues followed (S55-15): MCP servers, connector types, plugins and the
@@ -71,7 +78,12 @@ const nextConfig = {
       { source: "/catalogue/:path*", destination: "/library/:path*", permanent: true },
       { source: "/skills/catalogue/:path*", destination: "/skills/library/:path*", permanent: true },
       // The administration's path of the MCP catalogue (ADR 0074), a page that only redirected until S55-15.
-      { source: "/admin/connectors/catalogue", destination: "/library/mcp-servers", permanent: true },
+      { source: "/admin/connectors/catalogue", destination: "/connectors/mcp-servers", permanent: true },
+      // One Connectors space (2026-12-02): what is installed, the MCP servers and the connector types, which
+      // lived in the administration and in the library, are its three tabs; the query (`?type=`, `?q=`) kept.
+      { source: "/admin/connectors", destination: "/connectors/installed", permanent: true },
+      { source: "/library/mcp-servers", destination: "/connectors/mcp-servers", permanent: true },
+      { source: "/library/connectors", destination: "/connectors/types", permanent: true },
       // A workflow opens on its graph (S55-06): the map is the workflow's page, its query (`?view=list`) kept.
       { source: "/p/:slug/workflows/:name/map", destination: "/p/:slug/workflows/:name", permanent: true },
     ];

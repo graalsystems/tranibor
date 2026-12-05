@@ -1,6 +1,6 @@
 # Trial 2026-12: Claude Code on a person's own subscription (S89-07)
 
-Story S89-07 measures what the runner needs to run Claude Code on its owner's subscription (ADR 0240, ADR 0241):
+Story S89-07 measures what the runner needs to run Claude Code on its owner's subscription (ADR 0262, ADR 0264):
 which variables the CLI reads, what it answers when it is signed out or at a usage limit, whether a conversation
 reloads, and which hosts it reaches. Half of it is read from the pinned packages' source, here, without a token; the
 other half needs the subscription's owner and their own token, on their own machine.

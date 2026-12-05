@@ -5,21 +5,35 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { UpdateCheck, VersionGate } from "@/components/skills/gate";
-import { Breadcrumbs, Card, Empty, ErrorNote, Select } from "@/components/ui";
+import { SkillPreview, SkillRaw } from "@/components/skills/skill-contents";
+import {
+  Breadcrumbs,
+  Card,
+  Empty,
+  ErrorNote,
+  Select,
+  Tabs,
+  tabClasses,
+} from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
 import { relative } from "@/lib/format";
-import { skillFileLabel } from "@/lib/skill-files";
+import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 /**
- * A skill: its versions, the files of each, and the agents that carry it. Shown by its page
+ * A skill: its versions, the files of each (a Preview that reads them for a person, a Raw view that
+ * shows them as stored, OR-1204-09), and the agents that carry it. Shown by its page
  * (`/skills/<slug>`), and by the skills list for a skill whose slug a console page took (S55-18).
  */
 export function SkillView({ slug }: { slug: string }) {
+  const { t } = useMessages();
   const { org, me } = useSession();
   const client = useQueryClient();
-  const skill = useQuery({ queryKey: ["skill", org, slug], queryFn: () => api.skill(org, slug) });
+  const skill = useQuery({
+    queryKey: ["skill", org, slug],
+    queryFn: () => api.skill(org, slug),
+  });
   const [chosen, setChosen] = useState<number | null>(null);
   const versionNumber = chosen ?? skill.data?.latest_version ?? null;
   const version = useQuery({
@@ -28,20 +42,26 @@ export function SkillView({ slug }: { slug: string }) {
     enabled: versionNumber !== null,
   });
   const [picked, setPicked] = useState<string | null>(null);
+  const [mode, setMode] = useState<"preview" | "raw">("preview");
   if (skill.error) return <ErrorNote>{String(skill.error)}</ErrorNote>;
-  if (!skill.data) return <Empty>Reading the skill…</Empty>;
-  const files = Object.keys(version.data?.files ?? {}).sort();
-  const shown = picked && files.includes(picked) ? picked : (files.find((f) => f === "SKILL.md") ?? files[0]);
+  if (!skill.data) return <Empty>{t("agents.skill.reading")}</Empty>;
   return (
     <div className="space-y-6">
-      <Breadcrumbs steps={[{ href: "/skills", label: "Skills" }, { label: <span data-verbatim>{skill.data.slug}</span> }]} />
+      <Breadcrumbs
+        steps={[
+          { href: "/skills", label: t("agents.composition.skills") },
+          { label: <span data-verbatim>{skill.data.slug}</span> },
+        ]}
+      />
       <OrgPageHeader
         title={<span data-verbatim>{skill.data.slug}</span>}
-        eyebrow={`Version ${skill.data.latest_version}`}
+        eyebrow={`${t("agents.definition.version")} ${skill.data.latest_version}`}
         description={skill.data.description || undefined}
       />
       {version.data && (
-        <Card title={`Gate of v${version.data.version}`}>
+        <Card
+          title={t("agents.skill.gateOf", { version: version.data.version })}
+        >
           <VersionGate
             org={org}
             slug={slug}
@@ -49,7 +69,9 @@ export function SkillView({ slug }: { slug: string }) {
             me={me?.email}
             onChanged={() => {
               void client.invalidateQueries({ queryKey: ["skill", org, slug] });
-              void client.invalidateQueries({ queryKey: ["skill-version", org, slug] });
+              void client.invalidateQueries({
+                queryKey: ["skill-version", org, slug],
+              });
             }}
           />
           {version.data.source && (
@@ -60,13 +82,15 @@ export function SkillView({ slug }: { slug: string }) {
         </Card>
       )}
       <Card
-        title="Files"
+        title={t("agents.skill.content")}
         action={
           (skill.data.versions ?? []).length > 1 ? (
             <label className="flex items-center gap-2 text-xs">
-              <span className="text-ink-muted">Version</span>
+              <span className="text-ink-muted">
+                {t("agents.definition.version")}
+              </span>
               <Select
-                aria-label="Version to see"
+                aria-label={t("agents.skill.versionToSee")}
                 className="w-auto"
                 value={versionNumber ?? ""}
                 onChange={(e) => setChosen(Number(e.target.value))}
@@ -84,46 +108,62 @@ export function SkillView({ slug }: { slug: string }) {
         }
       >
         {!version.data ? (
-          <p className="text-sm text-ink-muted">Reading the files…</p>
+          <p className="text-sm text-ink-muted">
+            {t("agents.skill.readingFiles")}
+          </p>
         ) : (
-          <div className="grid gap-4 md:grid-cols-[14rem_1fr]" data-testid="files">
-            <ul className="space-y-1 text-xs">
-              {files.map((name) => (
-                <li key={name}>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <Tabs aria-label={t("agents.skill.mode")} className="gap-4">
+                {(["preview", "raw"] as const).map((each) => (
                   <button
+                    key={each}
                     type="button"
-                    aria-current={name === shown ? "true" : undefined}
-                    className={`text-left hover:underline ${name === shown ? "font-semibold" : ""}`}
-                    onClick={() => setPicked(name)}
+                    aria-pressed={mode === each}
+                    className={tabClasses(mode === each)}
+                    onClick={() => setMode(each)}
                   >
-                    {name}
+                    {t(each === "preview" ? "agents.skill.preview" : "agents.skill.raw")}
                   </button>
-                </li>
-              ))}
-            </ul>
-            <div className="space-y-2">
+                ))}
+              </Tabs>
               <p className="text-xs text-ink-muted">
                 {version.data.digest.slice(0, 23)}…
                 {version.data.created_by ? ` · ${version.data.created_by}` : ""}
-                {version.data.created_at ? ` · ${relative(version.data.created_at)}` : ""}
+                {version.data.created_at
+                  ? ` · ${relative(version.data.created_at)}`
+                  : ""}
               </p>
-              {shown && (
-                <pre aria-label={shown} className="whitespace-pre-wrap break-words rounded bg-surface-muted p-3 text-xs">
-                  {skillFileLabel(shown, version.data.files?.[shown]) ?? version.data.files?.[shown]}
-                </pre>
-              )}
             </div>
+            {mode === "preview" ? (
+              <SkillPreview
+                files={version.data.files ?? {}}
+                onOpen={(path) => {
+                  setPicked(path);
+                  setMode("raw");
+                }}
+              />
+            ) : (
+              <SkillRaw
+                files={version.data.files ?? {}}
+                selected={picked}
+                onSelect={setPicked}
+              />
+            )}
           </div>
         )}
       </Card>
-      <Card title="Carried by">
+      <Card title={t("agents.skill.carriedBy")}>
         {(skill.data.used_by ?? []).length === 0 ? (
-          <p className="text-sm text-ink-muted">No agent names it yet.</p>
+          <p className="text-sm text-ink-muted">{t("agents.skill.noAgent")}</p>
         ) : (
           <ul className="flex flex-wrap gap-3 text-sm">
             {(skill.data.used_by ?? []).map((agent) => (
               <li key={agent}>
-                <Link href={`/agents/${agent.split("@")[0]}`} className="underline">
+                <Link
+                  href={`/agents/${agent.split("@")[0]}`}
+                  className="underline"
+                >
                   {agent}
                 </Link>
               </li>

@@ -1,9 +1,9 @@
-"""Only a run on its person's subscription ends with a subscription stop (S89-23, ADR 0241 §8).
+"""Only a run on its person's subscription ends with a subscription stop (S89-23, ADR 0264 §8).
 
 The runner ends a subscription run `subscription_login_required` or `subscription_limit` when its vendor's
 CLI is signed out or at its plan's limit, and the interpreter then sends the stage to its person, never
 retried, with a request that names the remedy. A run's result posted with either reason for a run that is
-not on a subscription (a gateway run, or one placed before ADR 0241) is not believed: the reason is dropped,
+not on a subscription (a gateway run, or one placed before ADR 0264) is not believed: the reason is dropped,
 and the claim stays readable in the summary, so the stage fails as any failure does.
 """
 

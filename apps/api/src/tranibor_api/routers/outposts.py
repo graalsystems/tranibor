@@ -8,10 +8,10 @@ platform stores no address of one. Creating an outpost or an enrolment token is 
 deployment keeps outposts switched off (`TRANIBOR_OUTPOSTS`); everything else still answers, so that
 what exists can be read, revoked and removed.
 
-A person's own runner is an outpost of the organisation too (ADR 0240 §1), and its owner manages it
+A person's own runner is an outpost of the organisation too (ADR 0262 §1), and its owner manages it
 through `/me/runners` (`routers/me_runners.py`). Here, the routes on the outpost itself accept it (list,
 get, pause, resume an administrator's pause, revoke, delete); every route that reaches its instances, its
-enrolment tokens or its calls refuses it, 403 `personal_outpost` (`service.refuse_personal`, ADR 0240 §2):
+enrolment tokens or its calls refuses it, 403 `personal_outpost` (`service.refuse_personal`, ADR 0262 §2):
 an administrator who could enrol a machine of theirs into it, or approve one, would receive that person's
 runs. `apps/api/tests/test_personal_outposts.py` classifies every route of this router.
 """
@@ -145,7 +145,7 @@ async def pause_outpost(org: str, slug: Slug, session: Db, principal: Me) -> Out
 @router.post("/orgs/{org}/outposts/{slug}/resume", response_model=OutpostDto, operation_id="resumeOutpost")
 async def resume_outpost(org: str, slug: Slug, session: Db, principal: Me) -> OutpostDto:
     """Lifts an administrator's pause; a person's runner its owner paused is theirs to resume (403
-    `personal_outpost`, ADR 0240 §2)."""
+    `personal_outpost`, ADR 0262 §2)."""
     organisation = await _managed(session, principal, org)
     outpost = await service.outpost_by_slug(session, organisation, slug)
     if await service.resume_outpost(session, outpost, service.ADMINISTRATOR):

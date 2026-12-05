@@ -426,9 +426,9 @@ the ones the door signs with, and whether anything enforces the limits of your n
 
 ### A person's own runner: the vendor sign-in
 
-On a person's own runner ([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md)), the runs
+On a person's own runner ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md)), the runs
 placed on the person's subscription use the vendor's own CLI, signed in by that person
-([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)):
+([ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)):
 
 ```bash
 claude setup-token                          # on this machine, signed in to your own Claude account
@@ -486,14 +486,14 @@ audit: { file: /var/lib/tranibor-outpost/audit.jsonl }   # the state directory o
 
 `network` is the network a run's containers join, and it keeps the agent in: it must exist and be internal,
 so that a run reaches outside only through the egress proxy
-([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md) §10). Docker's own networks are
+([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §10). Docker's own networks are
 refused in the policy file (`host` would give the agent the machine's loopback, where the door and the
 internal API listen; `none`, `bridge` and `default` either reach nothing or reach outside directly), and
 `run` does not start when Docker says the network is missing or not internal. When Docker does not answer
 yet, the daemon starts all the same, and each run's start checks the network again.
 
 With `runs.enabled`, the daemon enrols and polls with door protocol 2 and announces `runs` and nothing else
-([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md) §1, §3). Each poll says what it takes:
+([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §1, §3). Each poll says what it takes:
 its mode, the providers whose sign-in it holds at that moment ([above](#a-persons-own-runner-the-vendor-sign-in)),
 the runs of a stage it knows, and the room it has left (`max_concurrent` less what it runs). A policy that
 enables runs and lists endpoints, or that names `mode: native`, is refused at start: the native mode, the
@@ -530,7 +530,7 @@ named is never kept, whether the policy names one or not. The proxy's port is 1 
 runner's network namespace, gets the runner's loopback CONNECT listener as its proxy, which lets through
 only the hosts of the run's `Permissions`; the proxy then asks the API what the run may reach. A run on its
 person's subscription may reach its provider's host (`api.anthropic.com` for Claude), and no other run may
-([ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+([ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
 §9). With `egress_proxy: null` the runs get no proxy at all, the offer's included, and reach nothing outside
 the runs network.
 
@@ -630,7 +630,7 @@ How long you keep it is your decision. Mind where it lives: when its disk is ful
 
 ## The native binary, on Linux and macOS
 
-A person's runner ([ADR 0240](adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md)) runs on that person's
+A person's runner ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md)) runs on that person's
 own computer, which may have no Python. For it the daemon is also built as **one native file**, with Nuitka, as
 the `tranibor` command line is ([ADR 0151](adr/0151-the-cli-ships-as-native-binaries.md)): nothing to install
 beside it. Four files, one per platform, under names that carry no version:
@@ -643,7 +643,7 @@ beside it. Four files, one per platform, under names that carry no version:
 | `tranibor-outpost-macos-x86_64` | macOS on Intel |
 
 The file holds the daemon and the runner it starts for each run in native mode, the agent its child
-(ADR 0240 §10): called with the word `runner` first, the same file is the runner. Native mode itself is not
+(ADR 0262 §10): called with the word `runner` first, the same file is the runner. Native mode itself is not
 served by this version (S89-51); docker mode does not use that word. Copy the file somewhere on your PATH under
 the daemon's own name, and every command of this page works as written:
 
@@ -660,7 +660,7 @@ read again afterwards. Each built file is then started where no Python is, and m
 `doctor --json` with the checks of its policy, its records, a door and the clock passing, and run the runner's
 commands from the same file.
 
-**Windows has no native binary.** The daemon's journal and the runner's launcher are POSIX-only (ADR 0240
+**Windows has no native binary.** The daemon's journal and the runner's launcher are POSIX-only (ADR 0262
 §10). On Windows, run `tranibor-outpost-linux-x86_64` inside WSL2, or the runner's container in docker mode,
 which `tranibor local up` starts there ([ADR 0243](adr/0243-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)
 §3). The build refuses a Windows target and says the same.

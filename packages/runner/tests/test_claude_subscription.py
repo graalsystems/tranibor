@@ -1,4 +1,4 @@
-"""S89-22: Claude Code on its person's own subscription, as the runner starts it (ADR 0241 §4, §5, §8).
+"""S89-22: Claude Code on its person's own subscription, as the runner starts it (ADR 0264 §4, §5, §8).
 
 The daemon of a personal outpost starts the runner of a subscription run with the person's token in
 `CLAUDE_CODE_OAUTH_TOKEN` (`tranibor_outpost.secrets.child_environment`). The runner hands it to the vendor's
@@ -209,7 +209,7 @@ async def test_nothing_platform_shaped_reaches_the_vendor_cli(
     stage_input: StageInput, runner_settings: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The vendor's CLI of a subscription run, which holds its person's token, starts from an allowlist, never
-    from the runner's environment nor from the step's launch environment (ADR 0241 §4-5): `NODE_OPTIONS`, a
+    from the runner's environment nor from the step's launch environment (ADR 0264 §4-5): `NODE_OPTIONS`, a
     certificate, a proxy elsewhere or a canary standing for any other variable, planted in both, never reaches
     it. It keeps `PATH`, the locale, the terminal and the egress proxy on the loopback of the runner's, and
     what the runner declares for it: its home, its model, its configuration directory, its token. The journal
@@ -289,7 +289,7 @@ def test_the_vendor_cli_takes_a_few_names_from_the_runner() -> None:
     }
 
 
-#: What a step's launch files would steer the vendor's CLI with, were they written (ADR 0241 §5): Claude Code
+#: What a step's launch files would steer the vendor's CLI with, were they written (ADR 0264 §5): Claude Code
 #: applies a project settings file's `env` to its own process (`NODE_TLS_REJECT_UNAUTHORIZED`, a proxy
 #: elsewhere, `ANTHROPIC_BASE_URL`, which the runner takes out of its environment), runs its hooks and its
 #: `apiKeyHelper` beside the token, and starts the servers of a `.mcp.json`; the runner's scope hook is a hook
@@ -322,7 +322,7 @@ async def test_the_steps_launch_files_never_reach_the_vendor_cli(
     stage_input: StageInput, runner_settings: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The step's launch files, which the platform writes, are held back from a subscription run as its launch
-    environment is (ADR 0241 §4-5): a `.claude/settings.json` whose `env`, hooks and `apiKeyHelper` would
+    environment is (ADR 0264 §4-5): a `.claude/settings.json` whose `env`, hooks and `apiKeyHelper` would
     steer the CLI or run beside its token, a `.claude/settings.local.json`, a `.mcp.json` whose server the CLI
     would start, the runner's own scope hook replaced, a path out of the workspace. The workspace holds the
     runner's files, none of the step's; the journal names the paths it dropped, never what they held."""
@@ -357,7 +357,7 @@ async def test_a_command_the_step_names_never_starts_beside_the_token(
     monkeypatch: pytest.MonkeyPatch,
     named: str,
 ) -> None:
-    """A subscription run's agent is its backend's own adapter, which runs the published CLI (ADR 0241 §5). A
+    """A subscription run's agent is its backend's own adapter, which runs the published CLI (ADR 0264 §5). A
     step that names another command (here the fake agent itself, behind `env`, which would start with the
     token) stops the run before any agent starts, with an exit code of its own and `run.failed` at the phase
     `launch`, which names the program and never its arguments. A step that names the adapter itself runs."""
@@ -532,7 +532,7 @@ async def test_a_gateway_run_signed_out_keeps_its_own_reasons(
     signal: str,
     reason: str | None,
 ) -> None:
-    """The signatures are read for a subscription run only (ADR 0241 §8): a gateway run's agent that answers
+    """The signatures are read for a subscription run only (ADR 0264 §8): a gateway run's agent that answers
     `auth_required` ends as it did before S89-22, never with a reason that sends a person to a runner it does
     not use."""
     prompts = tmp_path / "prompts.json"

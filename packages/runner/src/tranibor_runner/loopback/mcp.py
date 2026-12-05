@@ -7,7 +7,7 @@ container. A server the step was not granted is not served. Every `tools/call` i
 guard rails, as an ACP permission request is, and journaled; a refusal answers the container with a
 tool error and never reaches the server.
 
-For a run on its person's own subscription (ADR 0241 §6), what the agent sends a server leaves without its
+For a run on its person's own subscription (ADR 0264 §6), what the agent sends a server leaves without its
 person's token: the run's `Scrubber` takes the token's exact value and the subscription shapes out of every
 forwarded URL and body (a `RewritingClient`, as the runner's client to the platform does) and out of the
 headers the agent chose. Its targets include platform services (the project's memory server).
@@ -53,7 +53,7 @@ class McpProxy:
         exactly as the step declared them, as the agent would have sent them itself. The listener still
         judges every `tools/call`: that is what a `curl` from the agent's shell cannot go around.
 
-        `scrubber`: a run on its person's subscription (ADR 0241 §6), in either mode. Every request to a
+        `scrubber`: a run on its person's subscription (ADR 0264 §6), in either mode. Every request to a
         server goes through it before it leaves, and the headers the agent chose too; the server's own
         credentials are the runner's, added after."""
         self.verbatim = verbatim

@@ -416,6 +416,28 @@ def bundled_tree(bundles: dict[str, dict[str, Any]]) -> dict[Path, bytes]:
     return tree
 
 
+PROVIDER_MARKS_NOTICE = [
+    "## Providers' marks in the console",
+    "",
+    "The console draws the mark of each model provider beside the provider's name",
+    "([ADR 0259](docs/adr/0259-the-console-s-navigation-is-tiles-with-one-accent-and-providers-show-their-marks.md)).",  # noqa: E501
+    "The marks are bundled as inline SVG path data in `apps/web/src/components/provider-marks.ts`; nothing is",  # noqa: E501
+    "fetched at run time.",
+    "",
+    "### @lobehub/icons-static-svg",
+    "",
+    "- Source: <https://github.com/lobehub/lobe-icons> (npm `@lobehub/icons-static-svg` 1.107.0)",
+    "- Licence: MIT, Copyright (c) 2023 LobeHub",
+    "- Marks used (monochrome variant, paths unmodified): `openai.svg`, `anthropic.svg`, `mistral.svg`,",
+    "  `google.svg`, `azure.svg`, `bedrock.svg`, `ollama.svg`, `vllm.svg`, `openrouter.svg`",
+    "- The local provider uses a glyph of lucide-react (ISC), not a mark.",
+    "",
+    "The MIT licence covers the file, not the mark: each mark is the trademark of its owner. It is shown",
+    "only to say which provider serves a model, never to suggest an endorsement of Tranibor.",
+    "",
+]
+
+
 def notices(document: dict[str, Any]) -> str:
     """THIRD_PARTY_NOTICES.md: what the image redistributes, from whom, under which licence."""
     by_repo: dict[str, list[dict[str, Any]]] = {}
@@ -443,6 +465,7 @@ def notices(document: dict[str, Any]) -> str:
             f"- Skills: {', '.join(f'`{e["id"]}`' for e in sorted(entries, key=lambda e: e['id']))}",
             "",
         ]
+    lines += PROVIDER_MARKS_NOTICE
     return "\n".join(lines)
 
 

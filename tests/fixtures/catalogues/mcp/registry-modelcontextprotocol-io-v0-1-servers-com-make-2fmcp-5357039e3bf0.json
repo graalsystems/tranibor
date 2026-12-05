@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.make/mcp-server\",\"description\":\"Build, run and debug Make automation scenarios.\",\"title\":\"Make\",\"repository\":{\"url\":\"https://github.com/integromat/make-skills\",\"source\":\"github\"},\"version\":\"2.0.0\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.make.com/v2\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-10-29T15:41:56.058984Z\",\"publishedAt\":\"2026-10-29T15:41:56.058984Z\",\"updatedAt\":\"2026-10-29T15:41:56.058984Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.make%2Fmcp-server/versions/latest"
+}

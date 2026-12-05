@@ -1,14 +1,21 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
+import NewConnectorPage from "@/app/connectors/installed/new/page";
+import OrgConnectorsPage from "@/app/connectors/installed/page";
+import { InstalledConnectorView } from "@/components/connectors/installed-connector";
 import { deliveryRows, groupConnectors } from "@/components/org-connectors";
-import { ApiError } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { kindLabel } from "@/lib/connector-kinds";
+import { legacyTarget } from "@/lib/installed-connectors";
 import type { ConnectorDto, ConnectorType, OrgConnector } from "@/lib/types";
 
 const { params } = vi.hoisted(() => ({ params: new URLSearchParams() }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => params }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/connectors/installed",
+  useSearchParams: () => params,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 
 const { annuaire, parc, fournisseur, outil, type } = vi.hoisted(() => ({
@@ -27,6 +34,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...reel.api,
       orgConnectors: vi.fn().mockResolvedValue({ items: [annuaire, fournisseur, parc], meta: { has_more: false, next_cursor: null } }),
+      orgConnector: vi.fn(async (_org: string, name: string) => [annuaire, fournisseur, parc].find((c) => c.name === name)),
       projects: vi.fn().mockResolvedValue({
         items: [
           { slug: "billing-api", name: "Billing API" },
@@ -77,24 +85,29 @@ describe("the connectors, sorted by what they are (S21-04)", () => {
     expect(rows[1]!.tools).toHaveLength(1);
   });
 
-  it("each section says what it contains, and declaring does not offer a project's delivery tools", async () => {
+  it("is one table of every installed connector, the delivery tools folded until asked for", async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <OrgConnectorsPage />
       </QueryClientProvider>,
     );
-    const business = screen.getByTestId("business-section");
-    const mcp = screen.getByTestId("section-mcp");
-    expect(within(business).getByRole("heading", { name: /^Business systems \(API\) \(\d+\)$/ })).toBeInTheDocument();
-    expect(await within(business).findByText(/entra-acme/)).toBeInTheDocument();
-    expect(within(business).getByText(/parc/)).toBeInTheDocument();
-    expect(within(business).queryByText(/supplier-agent/)).toBeNull();
-    expect(await within(mcp).findByText(/supplier-agent/)).toBeInTheDocument();
-    expect(mcp).toHaveTextContent("A supplier's agent served over MCP is declared here");
-    // The delivery tools, read-only, and the refused project does not hide the other.
+    const table = await screen.findByRole("table", { name: "Installed connectors" });
+    for (const name of ["entra-acme", "parc", "supplier-agent"])
+      expect(within(table).getByRole("link", { name })).toHaveAttribute("href", `/connectors/installed/${name}`);
+    expect(within(table).getAllByText("MCP server")).toHaveLength(1);
+    // Each project's delivery tools are read one project at a time: not before the fold is opened.
+    expect(api.connectors).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Project delivery tools — configured in each project"));
     expect(await screen.findByTestId("delivery-billing-api")).toHaveTextContent("Work tracker: jira");
     expect(await screen.findByText("No access")).toBeInTheDocument();
-    // The choice of type: families, never a tracker (it is set in the project).
+  });
+
+  it("declaring offers families of types, never a project's delivery tool (it is set in the project)", async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NewConnectorPage />
+      </QueryClientProvider>,
+    );
     await screen.findAllByRole("option", { name: /entra/ });
     const groups = [...document.querySelectorAll("optgroup")].map((g) => g.getAttribute("label"));
     expect(groups).toEqual(["Business systems (API)", "MCP servers"]);
@@ -106,7 +119,7 @@ describe("the connectors, sorted by what they are (S21-04)", () => {
     try {
       render(
         <QueryClientProvider client={new QueryClient()}>
-          <OrgConnectorsPage />
+          <NewConnectorPage />
         </QueryClientProvider>,
       );
       await screen.findAllByRole("option", { name: /sharepoint/ });
@@ -117,7 +130,7 @@ describe("the connectors, sorted by what they are (S21-04)", () => {
     }
   });
 
-  it("names the page Installed connectors and points to the catalogues instead of a Catalogue line (S42-06)", async () => {
+  it("names the page Installed connectors, points to the catalogues, and adds on a page of its own (S42-06, ADR 0265)", async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <OrgConnectorsPage />
@@ -125,30 +138,48 @@ describe("the connectors, sorted by what they are (S21-04)", () => {
     );
     expect(screen.getByRole("heading", { level: 1, name: "Installed connectors" })).toBeInTheDocument();
     expect(screen.queryByText(/Catalogue:/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Browse MCP servers" })).toHaveAttribute("href", "/connectors/mcp-servers");
+    expect(screen.getByRole("link", { name: "Browse connector types" })).toHaveAttribute("href", "/connectors/types");
+    expect(screen.getByText(/Connectors this organisation has installed/)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Add a connector" })).toHaveAttribute("href", "/connectors/installed/new");
+    // No declaration form folds into the list any more.
+    expect(screen.queryByRole("heading", { name: "Declare a connector" })).toBeNull();
+  });
+
+  it("the page that adds one points to the libraries and holds the declaration", async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NewConnectorPage />
+      </QueryClientProvider>,
+    );
     const callout = screen.getByTestId("add-from-catalogues");
     expect(callout).toHaveTextContent("Add from the library");
-    expect(within(callout).getByRole("link", { name: "Browse MCP servers" })).toHaveAttribute("href", "/library/mcp-servers");
-    expect(within(callout).getByRole("link", { name: "Browse connector types" })).toHaveAttribute("href", "/library/connectors");
-    expect(screen.getByText(/Connectors this organisation has installed/)).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "Project delivery tools — configured in each project" })).toBeInTheDocument();
+    expect(within(callout).getByRole("link", { name: "Browse MCP servers" })).toHaveAttribute("href", "/connectors/mcp-servers");
+    expect(within(callout).getByRole("link", { name: "Browse connector types" })).toHaveAttribute("href", "/connectors/types");
     expect(screen.getByRole("heading", { name: "Declare a connector" })).toBeInTheDocument();
   });
 
-  it("a source's link marks a business system's card too (?connector=), not only an MCP server's", async () => {
-    window.history.pushState({}, "", "/admin/connectors?connector=entra-acme");
-    try {
-      render(
-        <QueryClientProvider client={new QueryClient()}>
-          <OrgConnectorsPage />
-        </QueryClientProvider>,
-      );
-      const card = await screen.findByTestId("connector-entra-acme");
-      expect(card).toHaveAttribute("aria-current", "true");
-      expect(card).toHaveAttribute("id", "connector-card-entra-acme");
-      expect(screen.getByTestId("connector-parc")).not.toHaveAttribute("aria-current");
-    } finally {
-      window.history.pushState({}, "", "/admin/connectors");
-    }
+  it("a connector on in many selected projects names three at most, all of them in its title", async () => {
+    vi.mocked(api.orgConnector).mockResolvedValueOnce({
+      ...annuaire,
+      availability: "selected_projects",
+      enabled_projects: ["alpha", "bravo", "charlie", "delta"],
+    } as OrgConnector);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <InstalledConnectorView org="acme" name="entra-acme" />
+      </QueryClientProvider>,
+    );
+    const note = await screen.findByTestId("on-in-entra-acme");
+    expect(note).toHaveTextContent("on in alpha, bravo and 2 more");
+    expect(note).toHaveAttribute("title", "alpha, bravo, charlie, delta");
+  });
+
+  it("a link written for the former page of cards finds the connector's own page", () => {
+    expect(legacyTarget("?connector=entra-acme")).toBe("/connectors/installed/entra-acme?settings=open");
+    expect(legacyTarget("?name=github&discovery=3%20tools")).toBe("/connectors/installed/github?discovery=3%20tools");
+    expect(legacyTarget("?type=documents/sharepoint")).toBe("/connectors/installed/new?type=documents%2Fsharepoint");
+    expect(legacyTarget("")).toBeNull();
   });
 
   it("says the name's rule and keeps Declare off for a name the API refuses, not a bare 422", async () => {
@@ -156,7 +187,7 @@ describe("the connectors, sorted by what they are (S21-04)", () => {
     try {
       render(
         <QueryClientProvider client={new QueryClient()}>
-          <OrgConnectorsPage />
+          <NewConnectorPage />
         </QueryClientProvider>,
       );
       await screen.findAllByRole("option", { name: /sharepoint/ });

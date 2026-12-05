@@ -99,7 +99,7 @@ describe("my account, your roles", () => {
     wrap();
     expect(screen.getByRole("heading", { level: 1, name: "My account" })).toBeTruthy();
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(titles).toEqual(["Profile", "Sessions", "Access tokens", "Linked accounts", "Roles", "Preferences"]);
+    expect(titles).toEqual(["Profile", "Sessions", "Access tokens", "Linked forge accounts", "Roles", "Preferences"]);
     // The side index leads to each of them.
     const index = screen.getByRole("navigation", { name: "Account sections" });
     expect(within(index).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([

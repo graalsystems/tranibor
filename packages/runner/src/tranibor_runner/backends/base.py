@@ -14,6 +14,7 @@ from typing import Any, ClassVar
 
 from tranibor_contracts import ApiFormat, ModelRef, StageInput
 from tranibor_contracts.enums import SubscriptionProvider
+from tranibor_core.effort import LEVELS
 from tranibor_core.models import BACKEND_MODEL_CONSTRAINT_REASONS
 
 
@@ -56,6 +57,14 @@ class LaunchPlan:
         return written
 
 
+def openai_v1_base_url(base_url: str) -> str:
+    """The gateway's OpenAI base URL, ending in `/v1`. The platform names its gateway by its root
+    (`http://litellm:4000`); a client that appends `/responses` to what it is given needs the `/v1`
+    (the loopback listener does the same, `loopback/model.py`)."""
+    base = base_url.rstrip("/")
+    return base if base.endswith("/v1") else f"{base}/v1"
+
+
 class Backend:
     """Contract of an ACP backend."""
 
@@ -72,9 +81,19 @@ class Backend:
     #: it serves the OpenAI, Anthropic and Gemini shapes, so a backend that speaks another keeps the
     #: run's key in its container, and the run says so.
     loopback_model: ClassVar[bool] = True
-    #: The providers whose subscription the backend's agent is the vendor's own CLI for (ADR 0241 §5): Claude
+    #: The providers whose subscription the backend's agent is the vendor's own CLI for (ADR 0264 §5): Claude
     #: Code's `anthropic`, and no other backend's. Placement offers a subscription run to no other backend.
     subscriptions: ClassVar[frozenset[SubscriptionProvider]] = frozenset()
+    #: Whether the backend's own configuration carries the run's reasoning effort (ADR 0255 §4). Inside a
+    #: container the loopback listener writes it into the model call whatever the backend; a backend that
+    #: is neither carries nothing, and the run says `backend_without_effort`.
+    native_effort: ClassVar[bool] = False
+
+    @staticmethod
+    def effort_of(model: ModelRef) -> str | None:
+        """The run's applied effort (`low` to `max`), or `None` for `auto` (ADR 0255)."""
+        value = model.params.get("effort")
+        return value if value in LEVELS else None
 
     def launch_plan(self, stage_input: StageInput, workspace: Path) -> LaunchPlan:
         raise NotImplementedError
@@ -84,7 +103,7 @@ class Backend:
 
     def subscription_model(self, model: ModelRef) -> ModelRef:
         """The run's model as the backend's vendor knows it, for a run on its person's own subscription
-        (ADR 0241 §3): the model the launch plan and `model_env` then pin. As it is for a backend that is no
+        (ADR 0264 §3): the model the launch plan and `model_env` then pin. As it is for a backend that is no
         vendor's CLI (`subscriptions` is empty)."""
         return model
 

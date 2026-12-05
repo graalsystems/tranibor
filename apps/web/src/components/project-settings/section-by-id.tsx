@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import { A2aSection } from "@/components/project-settings/a2a-section";
 import { AgentsModelsSection } from "@/components/project-settings/agents-models-section";
+import { AskNotesSection } from "@/components/project-settings/ask-notes-section";
 import { ConnectionsSection } from "@/components/project-settings/connections-section";
 import { DangerZoneSection } from "@/components/project-settings/danger-zone-section";
 import { GeneralSection } from "@/components/project-settings/general-section";
@@ -14,9 +15,17 @@ import { PeopleSection } from "@/components/project-settings/people-section";
 import { SettingsSection } from "@/components/project-settings/section";
 import { ToolsSection } from "@/components/project-settings/tools-section";
 import { ProjectNetworkCard } from "@/components/project/network-card";
+import { useMessages } from "@/lib/i18n";
 
 /** The section components, by anchor: a group page composes them, one file each, as before. */
-export function SettingsSectionById({ id, slug }: { id: string; slug: string }): ReactNode {
+export function SettingsSectionById({
+  id,
+  slug,
+}: {
+  id: string;
+  slug: string;
+}): ReactNode {
+  const { t } = useMessages();
   switch (id) {
     case "general":
       return <GeneralSection slug={slug} />;
@@ -32,14 +41,16 @@ export function SettingsSectionById({ id, slug }: { id: string; slug: string }):
       return <A2aSection slug={slug} />;
     case "knowledge-memory":
       return <KnowledgeMemorySection slug={slug} />;
+    case "ask-notes":
+      return <AskNotesSection slug={slug} />;
     case "guardrails":
       return <GuardrailsSection slug={slug} />;
     case "network":
       return (
         <SettingsSection
           id="network"
-          title="Network"
-          lead="The hosts this project's runs may reach, within what the organisation allows."
+          title={t("project.groups.network")}
+          lead={t("project.sections.networkLead")}
         >
           <ProjectNetworkCard slug={slug} />
         </SettingsSection>

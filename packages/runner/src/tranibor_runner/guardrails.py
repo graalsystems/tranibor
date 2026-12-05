@@ -10,13 +10,14 @@ from __future__ import annotations
 import re
 import shlex
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from tranibor_contracts import Permissions
 from tranibor_contracts.wire import run_relative
 from tranibor_core import matches_any
 from tranibor_core.network import allowed as host_allowed
 from tranibor_core.network import validate_pattern
+from tranibor_core.permissions import Call, Level, decide
 
 from .tool_scripts import is_under
 
@@ -45,7 +46,7 @@ RTK_RENAMES: dict[str, tuple[str, ...]] = {
 _RTK = re.compile(r"(^|[\s;&|(])(?:\S*/)?rtk\s+(\S+)")
 
 #: Files an agent never reads or writes. The last two hold a person's model subscription: Claude Code's
-#: credentials file and gemini-cli's cached Google sign-in (ADR 0241).
+#: credentials file and gemini-cli's cached Google sign-in (ADR 0264).
 SECRET_FILE_PATTERNS = (
     ".env",
     ".git-credentials",
@@ -178,6 +179,8 @@ class GuardRails:
             decision = self.check_write(path)
         elif url:
             decision = self.check_network(url)
+        elif kind == "read" and path and (refused := self.check_read(path)) is not None:
+            decision = refused
         elif kind in {"read", "search", "fetch", "think", "other"}:
             decision = Decision(True, "read or search: allowed", kind, path or title)
         elif not kind and self.permissions.unknown_requests == "reject":
@@ -235,6 +238,8 @@ class GuardRails:
             )
         if (denied := self.denied_by(normalized)) is not None:
             return Decision(False, denied_reason(path, denied), "write", path)
+        if (refused := self.by_rules("write", normalized, f"writing `{path}` is")) is not None:
+            return Decision(False, refused.reason, "write", path)
         if not self.allowed_paths:
             return Decision(True, "no scope declared: write allowed", "write", path)
         if matches_any(normalized, self.allowed_paths):
@@ -268,6 +273,32 @@ class GuardRails:
             path = path[len(root) :]
         return path.removeprefix("./").lstrip("/")  # `lstrip(".")` would mangle `.tranibor`
 
+    def check_read(self, path: str) -> Decision | None:
+        """A refusal when the permission rules forbid reading this workspace path, nothing otherwise."""
+        return self.by_rules("read", self._relatif(path), f"reading `{path}` is")
+
+    def by_rules(self, kind: Literal["shell", "read", "write"], target: str, action: str) -> Decision | None:
+        """What the permission rules (ADR 0257) say about this call: a refusal naming the rule, or nothing.
+        `ask` is a refusal here, said as one the agent can answer (`request_capability`): the runner has
+        nobody to ask, and a grant of the run reaches it as an `allow` rule only once the step restarts."""
+        if not self.permissions.rule_levels:
+            return None
+        levels = [Level(level.name, level.rules) for level in self.permissions.rule_levels]
+        decision = decide(Call(kind, target), levels)
+        if decision.effect == "allow":
+            return None
+        how = (
+            "forbidden by the permission rules"
+            if decision.effect == "deny"
+            else "needs an approval the permission rules ask for (`request_capability` asks for it)"
+        )
+        return Decision(
+            False,
+            f"{action} {how}: {decision.sentence()}",
+            "execute" if kind == "shell" else kind,
+            target[:200],
+        )
+
     def check_command(self, command: str) -> Decision:
         """Judges the command, and every form the agent may have written before rtk rewrote it
         (ADR 0055): a command refused as written stays refused once rewritten."""
@@ -281,6 +312,8 @@ class GuardRails:
                     return Decision(
                         False, f"command forbidden by the policy: `{denied}`", "execute", command[:200]
                     )
+            if (refused := self.by_rules("shell", form, "the command is")) is not None:
+                return Decision(False, refused.reason, "execute", command[:200])
         return Decision(True, "command allowed", "execute", command[:200])
 
     def check_network(self, url: str) -> Decision:

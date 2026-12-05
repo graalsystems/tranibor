@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Literal, get_args
 
 
 class Size(StrEnum):
@@ -144,6 +145,8 @@ class HumanRequestKind(StrEnum):
     #: A gesture a person DOES (handing over a badge, unpacking a workstation), with its values and
     #: what they attest (S20-06).
     TASK = "task"
+    #: An agent asks for a capability it lacks: a tool, an operation, a host or a scope (ADR 0256).
+    CAPABILITY = "capability"
 
 
 class MemoryKind(StrEnum):
@@ -164,10 +167,16 @@ class ExecutorKind(StrEnum):
     #: kubernetes-sigs/agent-sandbox: warm pool, suspend across a human question (ADR 0016).
     AGENT_SANDBOX = "agent_sandbox"
     FAKE = "fake"
-    #: A person's own machine, through the outposts' door (ADR 0240 §6): the run is offered to the
+    #: A person's own machine, through the outposts' door (ADR 0262 §6): the run is offered to the
     #: personal outpost of its work owner and claimed once by one of its instances, and its run token
     #: is minted at that claim, never at the start.
     OUTPOST = "outpost"
+
+
+#: How hard a model thinks before it answers (ADR 0255): the platform's scale, never a provider's
+#: parameter. `auto` (what an absent value means) sends nothing and leaves the choice to the model.
+Effort = Literal["auto", "low", "medium", "high", "max"]
+EFFORTS: tuple[str, ...] = get_args(Effort)
 
 
 class ApiFormat(StrEnum):
@@ -216,6 +225,9 @@ class EventType(StrEnum):
     #: Prompt-injection patterns in what the agent was about to read (ticket, documents,
     #: memory): always logged, blocking according to `sandbox.prompt_injection`.
     SECURITY_INJECTION_SUSPECTED = "tranibor.security.injection_suspected"
+    #: A content guard (personal data, moderation, denied topics, grounding) looked at a text and did
+    #: something other than nothing: masked, warned or blocked (ADR 0257 §7). Never the text.
+    SECURITY_CONTENT_CHECKED = "tranibor.security.content_checked"
     COST_RECORDED = "tranibor.cost.recorded"
     COST_ALERT = "tranibor.cost.alert"
     PROVISIONING_STEP = "tranibor.project.provisioning.step"
@@ -315,7 +327,7 @@ class OutpostCapability(StrEnum):
     """What an instance may announce and an organisation enable (ADR 0147 §11)."""
 
     TOOLS = "tools"
-    #: A person's own runs (ADR 0240 §1, §3): announced from protocol 2 only, by an instance of a
+    #: A person's own runs (ADR 0262 §1, §3): announced from protocol 2 only, by an instance of a
     #: personal outpost and of no other, with what the instance takes (`runner`). No organisation
     #: enables it: an organisation's outpost announces `tools` and its creation refuses `runs`. The
     #: door refuses an enrolment or a poll that announces it until it serves the runs lane (S89-16).
@@ -332,34 +344,34 @@ class OutpostCallKind(StrEnum):
 
 
 class OfferKind(StrEnum):
-    """What an offer of the door's runs lane asks of a personal outpost (door protocol 2, ADR 0240 §3,
+    """What an offer of the door's runs lane asks of a personal outpost (door protocol 2, ADR 0262 §3,
     §11). An instance announces the kinds it knows (`runner.offer_kinds`) and is handed no other."""
 
     #: A stage's run: the runner runs it as an executor would, and calls the run's API back.
     STAGE_RUN = "stage_run"
     #: One turn of a conversation placed on its owner's runner: one offer per turn, never queued
-    #: across a sleep (ADR 0240 §11).
+    #: across a sleep (ADR 0262 §11).
     CONVERSATION_TURN = "conversation_turn"
 
 
 class RunCredential(StrEnum):
-    """Where a run's model credential comes from (ADR 0241 §1). It travels in the sealed offer
+    """Where a run's model credential comes from (ADR 0264 §1). It travels in the sealed offer
     (`outpost-run.schema.json`) and on the run's row, never in `StageInput`."""
 
-    #: The platform's gateway, with a key it mints and a budget it reserves: every run until ADR 0241.
+    #: The platform's gateway, with a key it mints and a budget it reserves: every run until ADR 0264.
     GATEWAY = "gateway"
     #: The work owner's own subscription, used only by the vendor's CLI on that person's runner: the
-    #: platform reserves nothing, mints no key and books a `subscription` line (ADR 0241 §2, §3, §7).
+    #: platform reserves nothing, mints no key and books a `subscription` line (ADR 0264 §2, §3, §7).
     SUBSCRIPTION = "subscription"
 
 
 class SubscriptionProvider(StrEnum):
-    """A vendor whose subscription a person's runner may hold (ADR 0241 §4, §12). A daemon announces a
+    """A vendor whose subscription a person's runner may hold (ADR 0264 §4, §12). A daemon announces a
     provider only while a sign-in to it is present on the runner."""
 
     ANTHROPIC = "anthropic"
     #: Named, and refused by placement until a record decides how a Google sign-in may be used
-    #: (ADR 0241 §12).
+    #: (ADR 0264 §12).
     GOOGLE = "google"
 
 

@@ -1,4 +1,4 @@
-"""A person's own outpost, enrolled and approved by its owner only (S89-15, ADR 0240 §1-2).
+"""A person's own outpost, enrolled and approved by its owner only (S89-15, ADR 0262 §1-2).
 
 A personal runner is a personal outpost: an outpost of the organisation that one person owns
 (`outposts.owner_user_id`), one per person and organisation, announcing `runs` and nothing else. Its owner
@@ -32,7 +32,7 @@ ADA = "ada@northwind.dev"
 BOB = "bob@northwind.dev"
 FINGERPRINT = {"fingerprint": "SHA256:" + "a" * 43}
 
-#: How every administrator route of `routers/outposts.py` treats a person's runner (ADR 0240 §2), by
+#: How every administrator route of `routers/outposts.py` treats a person's runner (ADR 0262 §2), by
 #: operation: refused, because it reaches an instance, an enrolment token or a call of the runner; or
 #: accepted, because it is a route on the outpost itself (or names none). A route added to the router and
 #: left out of both sets turns `test_every_admin_route_is_classified_for_a_personal_outpost` red.

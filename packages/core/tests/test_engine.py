@@ -135,7 +135,7 @@ def test_budget_exceeded_without_any_default_escalates(simple: WorkflowEngine) -
 
 
 def test_a_subscription_stop_escalates_only_where_nothing_runs_by_itself(simple: WorkflowEngine) -> None:
-    """S89-23, ADR 0241 §8: a stage its person's subscription stopped goes to the question state first.
+    """S89-23, ADR 0264 §8: a stage its person's subscription stopped goes to the question state first.
     Without one, it takes `escalate_to` when a person acts there (`needs_human`), and holds where it started
     when an agent's step leaves that state (`refining`, `t-refine-again`): nothing refuses that run, as a
     reservation refuses a run over budget, and it would start at once on the same sign-out or limit."""

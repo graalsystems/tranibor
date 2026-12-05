@@ -144,7 +144,7 @@ def test_a_field_the_shape_does_not_describe_is_refused_at_every_level() -> None
 
 
 def test_a_runner_announces_its_providers_by_name_and_never_a_credential() -> None:
-    """ADR 0241: the subscription's token lives with the runner; what the status says is a name."""
+    """ADR 0264: the subscription's token lives with the runner; what the status says is a name."""
     status = _json("local-status.example.json")
     for name in ("claude", "codex", "a-provider"):
         assert _both(_changed(status, ("runner", "providers"), [name])) == (True, True), name

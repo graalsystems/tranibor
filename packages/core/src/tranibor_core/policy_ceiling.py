@@ -20,11 +20,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from tranibor_contracts import Policy
 from tranibor_contracts.delivery import CeilingDelivery, refuse_former_ceiling
+from tranibor_contracts.permissions import ContentPolicy, Permissions, PiiGuard
 from tranibor_contracts.policy import ToolScriptsMode
 
 from .network import covered, outside, validate_pattern
@@ -103,6 +104,15 @@ class CeilingTools(_Strict):
     scripts: ToolScriptsMode | None = None
 
 
+class CeilingGuardrails(_Strict):
+    """What a project may not loosen of the run's own protections (ADR 0257 §6)."""
+
+    #: The loosest `sandbox.prompt_injection` a project may set: `warn` forbids `ignore`, `block` both.
+    prompt_injection: Literal["warn", "block"] | None = None
+    #: `required`: a project may not turn secret masking off.
+    secret_masking: Literal["required"] | None = None
+
+
 class PolicyCeiling(_Strict):
     """The caps an organisation sets on every project policy."""
 
@@ -116,6 +126,12 @@ class PolicyCeiling(_Strict):
     #: The software-delivery plugin's section (ADR 0181, S83-13), marked `x-plugin` in the REST contract:
     #: it caps the policy's `delivery` section, field by field (`_section_excesses`).
     delivery: CeilingDelivery = Field(default_factory=CeilingDelivery)
+    #: Rules the organisation writes once for every project and agent (ADR 0257 §4): a level only tightens.
+    permissions: Permissions | None = None
+    #: Content floors every project and agent version may only raise (ADR 0257 §7).
+    content: ContentPolicy | None = None
+    #: Keys that forbid a project to loosen the injection block and secret masking (ADR 0257 §6).
+    guardrails: CeilingGuardrails = Field(default_factory=CeilingGuardrails)
 
     @model_validator(mode="before")
     @classmethod
@@ -393,7 +409,49 @@ def _tools_excesses(policy: Policy, ceiling: PolicyCeiling) -> Iterator[Excess]:
             yield Excess(f"tools.per_role.{role}.scripts", "offer", "off", _scripts_off(role), refused)
 
 
+_INJECTION_STRICTNESS = {"ignore": 0, "warn": 1, "block": 2}
+
+
+def _set_sandbox(name: str, value: bool | str) -> Callable[[Policy], None]:
+    def lower(p: Policy) -> None:
+        setattr(p.sandbox, name, value)
+
+    return lower
+
+
+def _guardrail_excesses(policy: Policy, ceiling: PolicyCeiling) -> Iterator[Excess]:
+    """A project may not loosen the injection block or turn secret masking off, under the keys that say so
+    (ADR 0257 §6). The injection mode is compared as applied (its default is `warn`); masking is compared as
+    written, because its default is off: a policy that says nothing is brought to `required` where it runs."""
+    floor = ceiling.guardrails.prompt_injection
+    if (
+        floor is not None
+        and _INJECTION_STRICTNESS[policy.sandbox.prompt_injection] < _INJECTION_STRICTNESS[floor]
+    ):
+        yield Excess(
+            "sandbox.prompt_injection",
+            policy.sandbox.prompt_injection,
+            floor,
+            _set_sandbox("prompt_injection", floor),
+            f"`{policy.sandbox.prompt_injection}` is refused, the organisation's floor is `{floor}`",
+        )
+    masking_required = ceiling.guardrails.secret_masking is not None
+    written_off = (
+        "llm_security_analyzer" in policy.sandbox.model_fields_set
+        and not policy.sandbox.llm_security_analyzer
+    )
+    if masking_required and written_off:
+        yield Excess(
+            "sandbox.llm_security_analyzer",
+            "false",
+            "true",
+            _set_sandbox("llm_security_analyzer", True),
+            "`false` is refused, the organisation requires secret masking",
+        )
+
+
 def _excesses(policy: Policy, ceiling: PolicyCeiling) -> Iterator[Excess]:
+    yield from _guardrail_excesses(policy, ceiling)
     yield from _budget_excesses(policy, ceiling)
     yield from _other_excesses(policy, ceiling)
     yield from _network_excesses(policy, ceiling)
@@ -421,6 +479,18 @@ def clamp(policy: Policy, ceiling: PolicyCeiling | None) -> tuple[Policy, list[s
             break
         said.append(excess.message())
         excess.lower(clamped)
+    # The organisation's content floors hold under the project's: the strictest wins (ADR 0257 §7).
+    if ceiling.content is not None:
+        from tranibor_core.content_guard import merge_content
+
+        clamped.content = merge_content(ceiling.content, clamped.content)
+        # `content.injection` and `content.secrets` are names of two sandbox fields: the run reads those.
+        order = {"ignore": 0, "warn": 1, "block": 2}
+        floor = clamped.content.injection
+        if floor is not None and order[floor] > order[clamped.sandbox.prompt_injection]:
+            clamped.sandbox.prompt_injection = floor
+        if clamped.content.secrets == "mask":
+            clamped.sandbox.llm_security_analyzer = True
     # The organisation's deny list holds for every run: it is merged in, not an excess.
     denied = clamped.sandbox.network.deny_domains
     merged = list(dict.fromkeys([*denied, *ceiling.network.deny_domains]))
@@ -429,11 +499,32 @@ def clamp(policy: Policy, ceiling: PolicyCeiling | None) -> tuple[Policy, list[s
     return clamped, said
 
 
+CEILING_PRESET_NAMES: Final = ("regulated",)
+
+
+def ceiling_preset(name: str) -> PolicyCeiling:
+    """A ceiling an organisation can start from (ADR 0257 §6). `regulated`: no project may loosen the
+    injection block or secret masking, and the content floors mask personal data a pattern can find (email,
+    phone, IBAN, card, national id) in what the agents read and say; a person edits it from there."""
+    if name != "regulated":
+        raise ValueError(f"unknown ceiling preset `{name}` (known: {', '.join(CEILING_PRESET_NAMES)})")
+    return PolicyCeiling(
+        guardrails=CeilingGuardrails(prompt_injection="block", secret_masking="required"),  # noqa: S106 - a policy key, not a password
+        content=ContentPolicy(
+            injection="block",
+            secrets="mask",
+            pii=PiiGuard(mode="mask", types=["email", "phone", "iban", "card", "national_id"]),
+        ),
+    )
+
+
 __all__ = [
+    "CEILING_PRESET_NAMES",
     "CeilingNetwork",
     "CeilingTools",
     "CeilingWebSearch",
     "PolicyCeiling",
+    "ceiling_preset",
     "clamp",
     "forbids_tool_scripts",
     "widenings",

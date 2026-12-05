@@ -59,6 +59,6 @@ tranibor-orchestrator:
     envFromSecrets:
       # Optional, and only in direct mode (DEMO_GATEWAY=direct): the `agent-provider-key`
       # secret then carries ANTHROPIC_API_KEY, a provider key. Never a person's subscription,
-      # which no cluster holds (ADR 0241). With the gateway, the agent receives a PER-RUN key
+      # which no cluster holds (ADR 0264). With the gateway, the agent receives a PER-RUN key
       # and needs nothing else.
       - agent-provider-key

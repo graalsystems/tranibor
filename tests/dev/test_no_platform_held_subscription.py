@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""S89-56: no deployment file holds a person's model subscription (ADR 0241).
+"""S89-56: no deployment file holds a person's model subscription (ADR 0264).
 
 The demonstration bench used to copy a person's Claude Code token from their local credentials file into
 a cluster-wide secret, `agent-creds`, that every run's pod mounted: one person's subscription serving
@@ -55,5 +55,5 @@ def test_no_deployment_file_names_a_subscription_secret() -> None:
     ]
     assert not offences, (
         "a deployment file holds a person's model subscription; a subscription stays on its owner's machine, "
-        f"in their personal runner (ADR 0241): {offences}"
+        f"in their personal runner (ADR 0264): {offences}"
     )

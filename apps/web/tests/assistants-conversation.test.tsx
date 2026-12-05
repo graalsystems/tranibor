@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AssistantsList } from "@/components/assistants/assistants-list";
-import { ConversationList } from "@/components/assistants/conversation-list";
 import { ConversationView } from "@/components/assistants/conversation-view";
+import { LOCALE_KEY } from "@/lib/i18n";
+import { ApiError } from "@/lib/api";
+import { en } from "@/lib/i18n/en";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/assistants" }));
@@ -12,14 +14,12 @@ vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: { m
 const mocks = vi.hoisted(() => ({
   myAssistants: vi.fn(),
   openConversation: vi.fn(),
-  myConversations: vi.fn(),
-  deleteConversation: vi.fn(),
   conversation: vi.fn(),
   conversationActions: vi.fn(),
   confirmAction: vi.fn(),
   refuseAction: vi.fn(),
   cancelTurn: vi.fn(),
-  feedback: vi.fn(),
+  conversationFeedback: vi.fn(),
   memory: vi.fn(),
   memoryAction: vi.fn(),
   streamTurn: vi.fn(),
@@ -62,7 +62,7 @@ describe("the assistants of my audience", () => {
     wrap(<AssistantsList />);
     expect(await screen.findByText("Investment assistant")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Converse" }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/conversations/c9"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/ask/c9"));
     expect(mocks.openConversation).toHaveBeenCalledWith("northwind", "invest");
     expect(screen.getByRole("link", { name: "Memory, accounts and tasks" })).toHaveAttribute("href", "/assistants/northwind/invest");
   });
@@ -77,28 +77,29 @@ describe("the assistants of my audience", () => {
     expect(await screen.findByText("No assistant yet")).toBeInTheDocument();
   });
 
+  it("opens an assistant's page from its title, and offers to manage it only to those who manage it", async () => {
+    mocks.myAssistants.mockResolvedValue({
+      items: [
+        { ...assistant(), can_manage: true },
+        { ...assistant(), slug: "other", display_name: "Other assistant", can_manage: false },
+      ],
+    });
+    wrap(<AssistantsList />);
+    expect(await screen.findByRole("link", { name: "Investment assistant" })).toHaveAttribute(
+      "href",
+      "/assistants/northwind/invest",
+    );
+    expect(screen.getByRole("link", { name: "Other assistant" })).toHaveAttribute("href", "/assistants/northwind/other");
+    const manage = screen.getAllByRole("link", { name: "Manage" });
+    expect(manage).toHaveLength(1);
+    expect(manage[0]).toHaveAttribute("href", "/assistants/manage/invest");
+  });
+
   it("shows a refusal to open", async () => {
     mocks.openConversation.mockRejectedValue(new Error("not in the audience"));
     wrap(<AssistantsList />);
     fireEvent.click(await screen.findByRole("button", { name: "Converse" }));
     expect(await screen.findByText("not in the audience")).toBeInTheDocument();
-  });
-});
-
-describe("my conversations", () => {
-  it("lists and deletes", async () => {
-    mocks.myConversations.mockResolvedValue({ items: [summary], meta: { has_more: false } });
-    mocks.deleteConversation.mockResolvedValue(undefined);
-    wrap(<ConversationList />);
-    expect(await screen.findByRole("link", { name: "Rates" })).toHaveAttribute("href", "/conversations/c1");
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(mocks.deleteConversation).toHaveBeenCalledWith("c1"));
-  });
-
-  it("says when there is none", async () => {
-    mocks.myConversations.mockResolvedValue({ items: [], meta: { has_more: false } });
-    wrap(<ConversationList />);
-    expect(await screen.findByText("No conversation yet")).toBeInTheDocument();
   });
 });
 
@@ -113,28 +114,29 @@ describe("a conversation", () => {
 
   it("renders markdown, citations, a connect link, and sends a thumb with its comment", async () => {
     mocks.conversation.mockResolvedValue(said);
-    mocks.feedback.mockResolvedValue({});
+    mocks.conversationFeedback.mockResolvedValue({});
     wrap(<ConversationView id="c1" />);
     expect(await screen.findByText("Rates rose", { selector: "strong" })).toBeInTheDocument();
     expect(screen.getByLabelText("Citations")).toHaveTextContent("Investment policy · v3");
-    expect(screen.getByRole("link", { name: "Connect your bank account" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Connect Bank" })).toHaveAttribute(
       "href",
-      "/me/connected-accounts/bank/connect?org=northwind",
+      "/me/connected-accounts/bank/connect?org=northwind&return=%2Fassistants",
     );
     fireEvent.click(screen.getByRole("button", { name: "Bad answer" }));
     fireEvent.change(screen.getByLabelText("Comment"), { target: { value: "wrong rate" } });
     fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
-    await waitFor(() => expect(mocks.feedback).toHaveBeenCalledWith("northwind", "c1", { rating: "down", comment: "wrong rate" }));
+    await waitFor(() => expect(mocks.conversationFeedback).toHaveBeenCalledWith("c1", { rating: "down", comment: "wrong rate" }));
     expect(await screen.findByText("Thank you for your feedback.")).toBeInTheDocument();
   });
 
-  it("sends the feedback to the conversation's organisation, not the session's", async () => {
-    mocks.conversation.mockResolvedValue({ ...said, org: "acme" });
-    mocks.feedback.mockResolvedValue({});
+  it("names the answer a thumb is for by its number, so a replaced exchange does not shift it", async () => {
+    mocks.conversation.mockResolvedValue({ ...said, messages: [...said.messages, { role: "user", content: "And now?" }, { role: "assistant", content: "Flat.", response: 3 }] });
+    mocks.conversationFeedback.mockResolvedValue({});
     wrap(<ConversationView id="c1" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Good answer" }));
+    await screen.findByText("Flat.");
+    fireEvent.click(screen.getAllByRole("button", { name: "Good answer" })[1]!);
     fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
-    await waitFor(() => expect(mocks.feedback).toHaveBeenCalledWith("acme", "c1", { rating: "up", comment: null }));
+    await waitFor(() => expect(mocks.conversationFeedback).toHaveBeenCalledWith("c1", { rating: "up", comment: null, response: 3 }));
   });
 
   it("shows the memory proposals of the assistant the conversation carries, with no hint in the link", async () => {
@@ -152,11 +154,11 @@ describe("a conversation", () => {
 
   it("shows a refused thumb", async () => {
     mocks.conversation.mockResolvedValue(said);
-    mocks.feedback.mockRejectedValue(new Error("session closed"));
+    mocks.conversationFeedback.mockRejectedValue(new Error("session closed"));
     wrap(<ConversationView id="c1" />);
     fireEvent.click(await screen.findByRole("button", { name: "Good answer" }));
     fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
-    expect(await screen.findByText("session closed")).toBeInTheDocument();
+    expect(await screen.findByText("Your feedback could not be sent.")).toBeInTheDocument();
   });
 
   it("streams the answer as it comes, then reads the conversation again", async () => {
@@ -175,10 +177,10 @@ describe("a conversation", () => {
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("world", { selector: "strong" })).toBeInTheDocument();
-    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "hi", expect.anything(), expect.anything());
+    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "hi", expect.anything(), expect.anything(), {});
     mocks.conversation.mockResolvedValue({ ...summary, messages: [{ role: "user", content: "hi" }, { role: "assistant", content: "Hello **world**" }] });
     finish();
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument());
     expect(mocks.conversation).toHaveBeenCalledTimes(2);
   });
 
@@ -192,69 +194,284 @@ describe("a conversation", () => {
     wrap(<ConversationView id="c1" />);
     fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
     await waitFor(() => expect(mocks.cancelTurn).toHaveBeenCalledWith("c1"));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows a failed turn and the accounts an answer asks to connect", async () => {
     mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
     mocks.streamTurn.mockImplementation(
-      async (_i: string, _t: string, h: { onDone: (a: unknown) => void; onError: (m: string) => void }) => {
+      async (_i: string, _t: string, h: { onDone: (a: unknown) => void; onError: (m: string, code?: string) => void }) => {
         h.onDone({ status: "failed", missing_accounts: [{ need: "bank", connect_url: "https://x/me/connected-accounts/bank/connect?org=northwind" }] });
-        h.onError("the turn failed");
+        h.onError("the turn failed", "budget_exhausted");
       },
     );
     wrap(<ConversationView id="c1" />);
     fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("the turn failed")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Connect your bank account" })).toBeInTheDocument();
+    // The server's English is not shown: the code has its own message, with what the person can do (S63-47).
+    expect(await screen.findByText(en["ask.error.budget_exhausted"])).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Connect Bank" })).toBeInTheDocument();
   });
 
   it("shows a refusal raised before the stream", async () => {
     mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
-    mocks.streamTurn.mockRejectedValue(new Error("not in the audience any more"));
+    mocks.streamTurn.mockRejectedValue(new ApiError(409, { title: "Assistant unavailable", detail: "not in the audience any more", code: "assistant_unavailable" }));
     wrap(<ConversationView id="c1" />);
     fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("not in the audience any more")).toBeInTheDocument();
+    expect(await screen.findByText(en["ask.error.assistant_unavailable"])).toBeInTheDocument();
+    expect(screen.queryByText("not in the audience any more")).not.toBeInTheDocument();
   });
 
-  it("shows a write as a card to confirm, and another to refuse", async () => {
+  const action = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    conversation_id: "c1",
+    need: "orders",
+    operation: "place_order",
+    arguments: { isin: "FR001" },
+    summary: `Buy ${id}`,
+    status: "proposed",
+    created_at: "2026-11-10T08:00:00Z",
+    ...extra,
+  });
+  const preview = (title: string, extra: Record<string, unknown> = {}) => ({
+    title,
+    lines: [{ label: "Where", value: "Orders" }],
+    form: null,
+    warnings: [],
+    restricted: false,
+    ...extra,
+  });
+
+  it("shows each proposal as its own card with one Confirm, and no batch control", async () => {
     mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
-    const action = (id: string) => ({ id, conversation_id: "c1", need: "orders", operation: "place_order", arguments: { isin: "FR001" }, summary: `Buy ${id}`, status: "proposed", created_at: "2026-11-10T08:00:00Z" });
-    mocks.conversationActions.mockResolvedValue({ items: [action("a1"), action("a2"), { ...action("a3"), status: "executed" }] });
+    mocks.conversationActions.mockResolvedValue({
+      items: [action("a1", { preview: preview("Buy one") }), action("a2", { preview: preview("Buy two") }), action("a3", { status: "executed" })],
+    });
     mocks.confirmAction.mockResolvedValue({});
+    wrap(<ConversationView id="c1" />);
+    expect(await screen.findByText("Buy one")).toBeInTheDocument();
+    const cards = screen.getAllByTestId("proposal-card");
+    expect(cards).toHaveLength(2);
+    for (const card of cards) expect(within(card).getAllByRole("button", { name: "Confirm" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Confirm" })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /all|batch|every/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("Buy a3")).not.toBeInTheDocument();
+    fireEvent.click(within(cards[0]!).getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(mocks.confirmAction).toHaveBeenCalledWith("c1", "a1", undefined));
+    expect(mocks.confirmAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("says a proposal in plain words: the server's preview, never the tool name nor JSON", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    mocks.conversationActions.mockResolvedValue({
+      items: [action("a1", { preview: preview("Create a work item", { warnings: ["Restricted knowledge"], restricted: true }) }), action("a2")],
+    });
+    wrap(<ConversationView id="c1" />);
+    await screen.findByText("Create a work item");
+    const [withPreview, without] = screen.getAllByTestId("proposal-card");
+    const text = withPreview!.textContent ?? "";
+    expect(text).toContain("Restricted knowledge");
+    // A card without a preview falls back to the assistant's summary, still without tool names.
+    expect(without!.textContent).toContain("Buy a2");
+    expect(without!.textContent).not.toContain("place_order");
+    for (const banned of ["place_order", "orders ·", "FR001", "{", "}", "create_work_item", "item_action", "save_to_ticket", "propose_work_item"]) {
+      expect(text).not.toContain(banned);
+    }
+    expect(screen.queryByTestId("action-diff")).not.toBeInTheDocument();
+  });
+
+  it("cancels with a quick reason in English, or with a typed one that is required", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: preview("Buy one") }), action("a2", { preview: preview("Buy two") })] });
+    mocks.refuseAction.mockResolvedValue({});
+    wrap(<ConversationView id="c1" />);
+    await screen.findByText("Buy one");
+    const [first, second] = screen.getAllByTestId("proposal-card");
+    fireEvent.click(within(first!).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(within(first!).getByRole("button", { name: "Wrong project" }));
+    await waitFor(() => expect(mocks.refuseAction).toHaveBeenCalledWith("c1", "a1", "Wrong project"));
+    fireEvent.click(within(second!).getByRole("button", { name: "Cancel" }));
+    for (const quick of ["Not now", "Wrong project", "Wrong details"]) expect(within(second!).getByRole("button", { name: quick })).toBeInTheDocument();
+    fireEvent.click(within(second!).getByRole("button", { name: "Other…" }));
+    const send = within(second!).getByRole("button", { name: "Cancel with this reason" });
+    expect(send).toBeDisabled();
+    fireEvent.change(within(second!).getByLabelText("Your reason"), { target: { value: "  budget is frozen " } });
+    fireEvent.click(send);
+    await waitFor(() => expect(mocks.refuseAction).toHaveBeenCalledWith("c1", "a2", "budget is frozen"));
+  });
+
+  it("shows a refused cancellation's error on the card", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: preview("Buy one") })] });
     mocks.refuseAction.mockRejectedValue(new Error("already decided"));
     wrap(<ConversationView id="c1" />);
-    expect(await screen.findByText("Buy a1")).toBeInTheDocument();
-    expect(screen.queryByText("Buy a3")).not.toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "Confirm" })[0]!);
-    await waitFor(() => expect(mocks.confirmAction).toHaveBeenCalledWith("c1", "a1"));
-    fireEvent.click(screen.getAllByRole("button", { name: "Refuse" })[1]!);
-    // A refusal says why: the button that runs it is dead until a reason is typed (ADR 0154 §7).
-    const confirmation = within(screen.getByTestId("confirmation"));
-    const run = confirmation.getByRole("button", { name: "Refuse" });
-    expect(run).toBeDisabled();
-    fireEvent.click(run);
-    expect(mocks.refuseAction).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText(/Why you refuse it/), { target: { value: "  wrong supplier " } });
-    fireEvent.click(confirmation.getByRole("button", { name: "Refuse" }));
-    await waitFor(() => expect(mocks.refuseAction).toHaveBeenCalledWith("c1", "a2", "wrong supplier"));
+    await screen.findByText("Buy one");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(await screen.findByText("already decided")).toBeInTheDocument();
   });
 
-  it("shows the diff the source previewed on a write's card, and none when there is none", async () => {
+  it("sends the edits of the form with Confirm, and blocks Confirm while a required field is empty", async () => {
     mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
-    const action = (id: string, diff: unknown) => ({ id, conversation_id: "c1", need: "orders", operation: "place_order", arguments: {}, summary: `Buy ${id}`, status: "proposed", diff, created_at: "2026-11-10T08:00:00Z" });
-    mocks.conversationActions.mockResolvedValue({ items: [action("a1", { cash: { before: 100, after: 40 } }), action("a2", null)] });
+    const form = {
+      title: "Renew the lease",
+      title_max: 200,
+      fields: [
+        { name: "amount", label: "Amount", type: "number", required: true, value: 12 },
+        { name: "note", label: "Note", type: "string", required: false, value: "first" },
+      ],
+    };
+    mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: preview("Create a work item", { form }) })] });
+    mocks.confirmAction.mockResolvedValue({});
     wrap(<ConversationView id="c1" />);
-    await screen.findByText("Buy a1");
-    const diffs = screen.getAllByTestId("action-diff");
-    expect(diffs).toHaveLength(1);
-    expect(diffs[0]).toHaveTextContent('"after": 40');
+    await screen.findByText("Create a work item");
+    fireEvent.change(screen.getByLabelText("Amount *"), { target: { value: "" } });
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Amount *"), { target: { value: "30" } });
+    fireEvent.change(screen.getByLabelText("Title *"), { target: { value: "Renew it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(mocks.confirmAction).toHaveBeenCalledWith("c1", "a1", { title: "Renew it", fields: { amount: 30, note: "first" } }),
+    );
+  });
+
+  it("shows a receipt with a link once it is done", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    mocks.conversationActions.mockResolvedValue({
+      items: [action("a1", { status: "executed", receipt: { text: "Created LEG-88", href: "/p/legal/items/w1" } }), action("a2", { status: "executed" })],
+    });
+    wrap(<ConversationView id="c1" />);
+    const receipt = await screen.findByTestId("proposal-receipt");
+    expect(receipt).toHaveTextContent("Created LEG-88 · Open");
+    expect(within(receipt).getByRole("link", { name: "Open" })).toHaveAttribute("href", "/p/legal/items/w1");
+    expect(screen.getByText("Done from this conversation")).toBeInTheDocument();
+    expect(screen.getAllByTestId("proposal-receipt")).toHaveLength(1);
+  });
+
+  describe("in the person's language (S63-96)", () => {
+    // What the server sends for a request in a project (S63-95): the English text and, next to it, the keys.
+    const phrased = preview("Create a request in Legal", {
+      title_phrase: { key: "title.create_request_in", params: { where: "Legal" } },
+      lines: [
+        { label: "Where", value: "Legal", label_key: "label.where" },
+        { label: "Requester", value: "You", label_key: "label.requester", value_phrase: { key: "value.you", params: {} } },
+        {
+          label: "What happens",
+          value: "A ticket is created in the project and its first step starts. You are the requester.",
+          label_key: "label.what_happens",
+          value_phrase: { key: "value.work_item_happens", params: { where: "" } },
+        },
+        { label: "Due date", value: "2026-12-24" },
+      ],
+      warnings: ["May contain content from “HR”. The new ticket will be marked restricted."],
+      warning_phrases: [{ key: "warning.restricted_content", params: { names: "“HR”" } }],
+      restricted: true,
+    });
+
+    function inFrench(run: () => Promise<void>) {
+      return async () => {
+        window.localStorage.setItem(LOCALE_KEY, "fr");
+        try {
+          await run();
+        } finally {
+          window.localStorage.removeItem(LOCALE_KEY);
+        }
+      };
+    }
+
+    it(
+      "says the server's title, labels, values and warnings from their keys, never its English",
+      inFrench(async () => {
+        mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+        mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: phrased })] });
+        wrap(<ConversationView id="c1" />);
+        const card = await screen.findByTestId("proposal-card");
+        const text = card.textContent ?? "";
+        expect(text).toContain("Créer une demande dans Legal"); // lang: fr-ok
+        expect(text).toContain("Demandeur"); // lang: fr-ok
+        expect(text).toContain("Vous"); // lang: fr-ok
+        // an empty parameter reads as the catalogue's words, not as a hole
+        expect(text).toContain("Un ticket est créé dans le projet et sa première étape démarre."); // lang: fr-ok
+        expect(text).toContain("Peut contenir du contenu de “HR”. Le nouveau ticket sera marqué restreint."); // lang: fr-ok
+        expect(text).toContain("Restreint"); // lang: fr-ok
+        // the person's own words and a label made from a field's name stay as the server sent them
+        expect(text).toContain("Due date");
+        expect(text).toContain("Legal");
+        for (const english of ["Create a request", "Requester", "What happens", "May contain content", "You are the requester"]) {
+          expect(text).not.toContain(english);
+        }
+      }),
+    );
+
+    it("keeps the server's English for a key the catalogue does not know, and when no key came", async () => {
+      mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+      mocks.conversationActions.mockResolvedValue({
+        items: [
+          action("a1", {
+            preview: preview("Archive the board", {
+              title_phrase: { key: "title.archive_board", params: {} },
+              lines: [{ label: "Board", value: "Q4", label_key: "label.board", value_phrase: { key: "value.board", params: {} } }],
+              warnings: ["Ask the owner first."],
+              warning_phrases: [],
+            }),
+          }),
+        ],
+      });
+      wrap(<ConversationView id="c1" />);
+      const card = await screen.findByTestId("proposal-card");
+      expect(card).toHaveTextContent("Archive the board");
+      expect(card).toHaveTextContent("Board");
+      expect(card).toHaveTextContent("Q4");
+      expect(card).toHaveTextContent("Ask the owner first.");
+      expect(card.textContent).not.toContain("ask.phrase");
+    });
+
+    it(
+      "says a receipt from its key",
+      inFrench(async () => {
+        mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+        mocks.conversationActions.mockResolvedValue({
+          items: [
+            action("a1", {
+              status: "executed",
+              receipt: { text: "Created LEG-88", href: "/p/legal/items/w1", phrase: { key: "receipt.created", params: { key: "LEG-88" } } },
+            }),
+          ],
+        });
+        wrap(<ConversationView id="c1" />);
+        const receipt = await screen.findByTestId("proposal-receipt");
+        expect(receipt).toHaveTextContent("LEG-88 créé · Ouvrir"); // lang: fr-ok
+        expect(receipt.textContent).not.toContain("Created");
+      }),
+    );
+
+    it(
+      "shows the restricted mark of a proposal drafted after a restricted read in the person's language, not the summary's English one",
+      inFrench(async () => {
+        mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+        mocks.conversationActions.mockResolvedValue({
+          items: [action("a1", { summary: "Pause LEG-88 [drafted after reading restricted content]", tainted_restricted: true })],
+        });
+        wrap(<ConversationView id="c1" />);
+        const card = await screen.findByTestId("proposal-card");
+        expect(card).toHaveTextContent("Pause LEG-88");
+        expect(card).toHaveTextContent("Restreint"); // lang: fr-ok
+        expect(card.textContent).not.toContain("drafted after reading restricted content");
+      }),
+    );
+
+    it("leaves a summary alone when the action does not say it is marked", async () => {
+      mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+      mocks.conversationActions.mockResolvedValue({ items: [action("a1", { summary: "Quote [drafted after reading restricted content]" })] });
+      wrap(<ConversationView id="c1" />);
+      const card = await screen.findByTestId("proposal-card");
+      expect(card).toHaveTextContent("Quote [drafted after reading restricted content]");
+      expect(within(card).queryByText("Restricted")).not.toBeInTheDocument();
+    });
   });
 
   it("shows what the assistant proposes to remember, and decides it", async () => {

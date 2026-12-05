@@ -38,7 +38,7 @@ def agent_base_environment(environ: Mapping[str, str] | None = None) -> dict[str
     credentials in its settings, read before anything starts, and hands one on by name only where
     it means to: a job's run token (ADR 0056), the gateway key under the backend's own variable
     (`Backend.model_env`), and its person's subscription token (`SUBSCRIPTION_VARIABLES`), which the daemon of
-    a personal outpost put here for the vendor's CLI of a subscription run alone (ADR 0241 §4: the runner
+    a personal outpost put here for the vendor's CLI of a subscription run alone (ADR 0264 §4: the runner
     hands it to that agent by name). `os.environ` is left as it is: the settings may be read again
     (`reset_settings_cache`), and removing a variable would not erase it from
     `/proc/<runner>/environ`, which the confinement keeps out of the agent's reach (ADR 0094).
@@ -69,9 +69,9 @@ class RunnerSettings(BaseSettings):
     #: StageInput: the orchestrator exchanged the credential's refresh token for it, short-lived.
     remote_token: str = Field(default="", validation_alias="TRANIBOR_RUN_REMOTE_TOKEN")
     #: Where the run executes, as the daemon of a personal outpost says it when it starts the runner for a run
-    #: it claimed (ADR 0240, ADR 0241 §2): `outpost:<id>`. No other executor sets it.
+    #: it claimed (ADR 0262, ADR 0264 §2): `outpost:<id>`. No other executor sets it.
     run_place: str = Field(default="", validation_alias="TRANIBOR_RUN_PLACE")
-    #: Where the run's model credential comes from (ADR 0241 §1): `gateway`, every run but one, or
+    #: Where the run's model credential comes from (ADR 0264 §1): `gateway`, every run but one, or
     #: `subscription`, its person's own, which the runner refuses anywhere but at an outpost (`run_place`) and
     #: whose token never reaches the platform (`tranibor_runner.subscription`).
     run_credential: RunCredential = Field(

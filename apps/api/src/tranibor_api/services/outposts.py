@@ -2,7 +2,7 @@
 """Outposts: the platform's records of them and what moves those records (ADRs 0147, 0148).
 
 Three callers. The management routes (`routers/outposts.py`) act for a person who holds
-`outpost:manage`. The routes of a person's own runner (`routers/me_runners.py`, ADR 0240 §2) act for
+`outpost:manage`. The routes of a person's own runner (`routers/me_runners.py`, ADR 0262 §2) act for
 its owner, on an outpost that person owns (`owner_user_id`), which the management routes reach only on
 the outpost itself (`refuse_personal`). The outposts' door (`outposts/`) acts for an instance:
 `admit_enrolment` and `enrol` are what it calls before it knows who is speaking, and
@@ -116,14 +116,14 @@ APPROVAL_REQUIRES_SESSION: Final = "approval_requires_session"
 #: The audit event the door raises when a second poll arrives under a key that already has one
 #: waiting (ADR 0148 §7): what a stolen key looks like. `/metrics` counts them.
 POLL_CONFLICT: Final = "outpost.poll_conflict"
-#: The code of the 403 an administrator route answers on a person's own runner (ADR 0240 §2).
+#: The code of the 403 an administrator route answers on a person's own runner (ADR 0262 §2).
 PERSONAL_OUTPOST: Final = "personal_outpost"
 #: The code of the 403 its owner meets when they try to lift a pause an administrator made.
 PAUSED_BY_ADMINISTRATOR: Final = "paused_by_administrator"
 #: The slugs of personal runners (`personal_runners.runner_slug`); an organisation's outpost may not take
 #: one, which would leave its person without a runner.
 PERSONAL_PREFIX: Final = "personal-"
-#: The two sides that pause an outpost, each the side that lifts its own pause (ADR 0240 §2).
+#: The two sides that pause an outpost, each the side that lifts its own pause (ADR 0262 §2).
 ADMINISTRATOR: Final = "administrator"
 OWNER: Final = "owner"
 
@@ -188,7 +188,7 @@ def _disabled() -> ApiError:
 
 
 def is_personal(outpost: Outpost) -> bool:
-    """A person's own runner (ADR 0240 §1), as opposed to an organisation's outpost."""
+    """A person's own runner (ADR 0262 §1), as opposed to an organisation's outpost."""
     return outpost.owner_user_id is not None
 
 
@@ -202,14 +202,14 @@ def personal_outpost_refusal(outpost: Outpost, gesture: str | None = None) -> Ap
     return ApiError(
         403,
         "Forbidden",
-        f"`{outpost.slug}` is a person's own runner: {detail} (ADR 0240 §2)",
+        f"`{outpost.slug}` is a person's own runner: {detail} (ADR 0262 §2)",
         extra={"code": PERSONAL_OUTPOST, "outpost": outpost.slug},
     )
 
 
 def refuse_personal(outpost: Outpost) -> None:
     """What every administrator route that reaches an outpost's instances, enrolment tokens or calls asks
-    first (ADR 0240 §2): an administrator who could enrol a machine of theirs into a person's runner, or
+    first (ADR 0262 §2): an administrator who could enrol a machine of theirs into a person's runner, or
     approve one, would receive that person's runs."""
     if is_personal(outpost):
         raise personal_outpost_refusal(outpost)
@@ -568,7 +568,7 @@ async def create_outpost(
     if not get_settings().outposts:
         raise _disabled()
     if body.slug.startswith(PERSONAL_PREFIX):
-        # A person's runner's (ADR 0240 §1): taken first, it would leave that person without one.
+        # A person's runner's (ADR 0262 §1): taken first, it would leave that person without one.
         raise unprocessable(
             f"`{body.slug}` is reserved: an outpost's slug may not start with `{PERSONAL_PREFIX}`"
         )
@@ -601,7 +601,7 @@ async def create_outpost(
 
 
 def paused_by(outpost: Outpost) -> Literal["owner", "administrator"] | None:
-    """The side that paused a paused outpost, which is the side that lifts the pause (ADR 0240 §2); `None`
+    """The side that paused a paused outpost, which is the side that lifts the pause (ADR 0262 §2); `None`
     when it is not paused. A pause recorded before the side was (no `paused_by`) is an administrator's:
     only they paused outposts then."""
     if outpost.status != _PAUSED:
@@ -611,13 +611,13 @@ def paused_by(outpost: Outpost) -> Literal["owner", "administrator"] | None:
 
 def side_of(outpost: Outpost, side: str) -> dict[str, str]:
     """What the audit entry of a pause or a resume says of the side that made it: only a person's runner
-    has two sides (ADR 0240 §2), and an organisation's outpost's entries stay as they were."""
+    has two sides (ADR 0262 §2), and an organisation's outpost's entries stay as they were."""
     return {"side": side} if is_personal(outpost) else {}
 
 
 async def pause_outpost(session: AsyncSession, outpost: Outpost, side: str = ADMINISTRATOR) -> bool:
     """Whether it changed anything: pausing a paused outpost does not, except that an administrator's
-    pause takes over its owner's, which the owner then cannot lift (ADR 0240 §2)."""
+    pause takes over its owner's, which the owner then cannot lift (ADR 0262 §2)."""
     await _locked(session, outpost)
     if outpost.status == _REVOKED:
         raise refusal("outpost_revoked", f"`{outpost.slug}` is revoked: that is final", outpost.slug)
@@ -635,7 +635,7 @@ async def pause_outpost(session: AsyncSession, outpost: Outpost, side: str = ADM
 
 async def resume_outpost(session: AsyncSession, outpost: Outpost, side: str = ADMINISTRATOR) -> bool:
     """Whether it changed anything: resuming an outpost that is not paused does not. A pause is lifted
-    by the side that made it (ADR 0240 §2): 403 for the other."""
+    by the side that made it (ADR 0262 §2): 403 for the other."""
     await _locked(session, outpost)
     if outpost.status == _REVOKED:
         raise refusal("outpost_revoked", f"`{outpost.slug}` is revoked: that is final", outpost.slug)
@@ -650,7 +650,7 @@ async def resume_outpost(session: AsyncSession, outpost: Outpost, side: str = AD
             403,
             "Forbidden",
             "an administrator of the organisation paused this runner: only an administrator lifts that "
-            "pause (ADR 0240 §2)",
+            "pause (ADR 0262 §2)",
             extra={"code": PAUSED_BY_ADMINISTRATOR},
         )
     outpost.status = _ACTIVE
@@ -664,11 +664,11 @@ async def revoke_outpost(session: AsyncSession, outpost: Outpost, principal: Pri
     it changed anything: revoking a revoked outpost does not, and does not move the epoch again.
 
     At a person's runner, the offers its machines held are lost at once, and their runs closed through
-    ADR 0143's closure (ADR 0240 §5): a revoked machine's late process meets 409 `run_closed`."""
+    ADR 0143's closure (ADR 0262 §5): a revoked machine's late process meets 409 `run_closed`."""
     await _locked(session, outpost)
     if outpost.status == _REVOKED:
         return False
-    # A person's runner's instances are hidden from every other person (ADR 0240 §1), its administrator
+    # A person's runner's instances are hidden from every other person (ADR 0262 §1), its administrator
     # included, and its revocation must still reach each of them: the write is made under the platform
     # scope, and reads nothing back.
     personal: AbstractAsyncContextManager[None] = (
@@ -865,7 +865,7 @@ async def revoke_instance(
             instance.revoked_by = principal.email
             instance.revoked_at = utcnow()
             await session.flush()
-            # The offers it held are lost at once (ADR 0240 §5); their runs close where this session sees
+            # The offers it held are lost at once (ADR 0262 §5); their runs close where this session sees
             # them, and at the platform's next sweep otherwise.
             await outpost_runs.lose_held(
                 session, outpost.id, instance_id=instance.id, now=instance.revoked_at

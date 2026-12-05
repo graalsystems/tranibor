@@ -51,6 +51,8 @@ from ..schemas.tickets import WorkItemCreate
 from ..tenant_host import org_base_url, org_base_url_of_id
 from . import assistant_launches, assistants
 from .agent_sessions import journal
+from .conversation_follow import start_following
+from .conversation_web import carry_mark
 
 #: The tools of a launch are `launch__<name>`; a need may not be called `launch` (ADR 0158 point 1).
 PREFIX = "launch__"
@@ -123,7 +125,8 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
 
 async def person_of(session: AsyncSession, record: AgentSessionRecord) -> Principal | None:
     """The conversation's owner with their roles in the organisation and its projects, as a request of theirs
-    would carry them; `None` once they are no longer a member."""
+    would carry them, narrowed by the door that opened the discussion (`conversation_origin`); `None` once
+    they are no longer a member."""
     user = await session.get(User, record.user_id) if record.user_id else None
     organisation = await session.get(Organization, record.org_id)
     if user is None or organisation is None:
@@ -142,7 +145,7 @@ async def person_of(session: AsyncSession, record: AgentSessionRecord) -> Princi
             org_roles[organisation.slug] = Role(role)
     if not org_roles and not project_roles:
         return None
-    return Principal(
+    person = Principal(
         user_id=user.id,
         email=user.email,
         display_name=user.display_name or "",
@@ -150,6 +153,10 @@ async def person_of(session: AsyncSession, record: AgentSessionRecord) -> Princi
         project_roles=project_roles,
         groups=[str(g) for g in (user.groups or [])],
     )
+    # S63-48: a discussion opened through a project-bound token stays within that project (never wider).
+    from .conversation_origin import narrowed
+
+    return await narrowed(session, person, record)
 
 
 def _journal_line(
@@ -229,13 +236,20 @@ async def _propose(
         summary=summary_of(launch_name, project.slug, binding.workflow, title.strip()),
         target={"project_id": project.id, "project": project.slug, "workflow": binding.workflow},
     )
+    marked = carry_mark(record, action)
     session.add(action)
     await session.flush()
     await journal(
         session,
         record,
         "action.proposed",
-        {"action_id": action.id, "need": launch_name, "operation": START, "summary": action.summary},
+        {
+            "action_id": action.id,
+            "need": launch_name,
+            "operation": START,
+            "summary": action.summary,
+            **marked,
+        },
     )
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. NOTHING "
@@ -300,6 +314,7 @@ async def confirm(
         canal="assistant",
     )
     now = utcnow()
+    await start_following(session, record, item)
     action.confirmed_by, action.confirmed_at = principal.user_id, now
     action.status, action.executed_at = "executed", now
     action.result = {
@@ -358,6 +373,7 @@ async def _confirm_task(
         conversation_id=record.id,
     )
     now = utcnow()
+    await start_following(session, record, item)
     action.confirmed_by, action.confirmed_at = principal.user_id, now
     action.status, action.executed_at = "executed", now
     action.result = {

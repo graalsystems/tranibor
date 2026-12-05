@@ -113,7 +113,8 @@ async def create_org(body: OrgCreate, session: Db, principal: Me) -> OrgDto:
 
     Reserved to whoever already administers an organisation. The very first one comes from the bootstrap
     (`TRANIBOR_BOOTSTRAP_ORG`): before 2026-09-24, no route, no command and
-    no screen could create one.
+    no screen could create one. The default plugins and the house assistant are installed after the
+    answer, in the background (`services/org_setup.py`).
     """
     # Creating an organisation is an INSTANCE gesture: it takes administering the instance, not one
     # organisation among others.
@@ -147,12 +148,17 @@ async def create_org(body: OrgCreate, session: Db, principal: Me) -> OrgDto:
     await record(
         session, principal, "org.create", org_id=org.id, target_type="org", target_id=org.id, slug=body.slug
     )
-    # The deployment's default plugins (ADR 0093 §5): a new organisation gets them as the others did at
-    # start-up; one that brings a server waits for an administrator's approval.
-    from ..services.plugin_defaults import reconcile_org
+    # The deployment's default plugins (ADR 0093 §5) and the house assistant (ADR 0236): a new organisation
+    # gets them as the others did at start-up, AFTER this answer (OR-1204-18). Installed here, twenty-five
+    # plugins held the request for three minutes with nothing on screen.
+    from ..services import org_setup
 
-    await reconcile_org(session, org.id)
+    org_setup.schedule(session, org.id)
     return OrgDto(slug=org.slug, name=org.name, role=Role.ORG_ADMIN, **_display_fields(org))
+
+
+#: Where an organisation keeps its console's language (ADR 0241), in `organizations.settings`.
+LANGUAGE_SETTING = "language"
 
 
 def moneta(organisation: Organization) -> str:
@@ -163,7 +169,13 @@ def moneta(organisation: Organization) -> str:
 def _display_fields(organisation: Organization) -> dict[str, Any]:
     """The organisation's display currency and, for a non-ledger one, the rate it declared (ADR 0214)."""
     display = read_display_currency(organisation.settings)
-    return {"currency": display.code, "fx_rate": display.rate, "fx_rate_set_on": display.set_on}
+    language = (organisation.settings or {}).get(LANGUAGE_SETTING)
+    return {
+        "currency": display.code,
+        "fx_rate": display.rate,
+        "fx_rate_set_on": display.set_on,
+        "language": language if language in ("en", "fr") else None,
+    }
 
 
 def _display_currency_change(settings: dict[str, Any] | None, body: OrgUpdate) -> dict[str, Any]:
@@ -204,6 +216,7 @@ def _audited(organisation: Organization) -> dict[str, Any]:
         "tool_scripts": org_tool_scripts(organisation.settings),
         "complete_agents": "required" if org_requires_complete(organisation.settings) else None,
         "start_workflows": start_workflows_of(organisation.settings),
+        "language": (organisation.settings or {}).get(LANGUAGE_SETTING),
     }
 
 
@@ -298,6 +311,7 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
         ("tool_scripts", TOOL_SCRIPTS_SETTING),
         ("complete_agents", COMPLETE_AGENTS_SETTING),
         ("start_workflows", START_WORKFLOWS_SETTING),
+        ("language", LANGUAGE_SETTING),
     ):
         if field in body.model_fields_set:
             settings = {k: v for k, v in (organisation.settings or {}).items() if k != key}
@@ -541,6 +555,13 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
             # control — a project owner could thus open the tools of another trade.
             ctx.require(Permission.TOOLS_GRANT)
         ctx.project.config = body.config.model_dump(mode="json", exclude_none=True)
+    notes_changed = False
+    if "assistant_notes" in body.model_fields_set:
+        # Whoever may edit the project's settings (the gate above) may write them: nobody else. A blank
+        # text clears them; the content is not copied into the audit line, only the fact.
+        notes = (body.assistant_notes or "").strip() or None
+        notes_changed = notes != ctx.project.assistant_notes
+        ctx.project.assistant_notes = notes
     config_after = ctx.project.config or {}
     await record(
         session,
@@ -555,6 +576,7 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
             if config_before.get(key) != config_after.get(key)
         },
         name_changed=ctx.project.name != name_before,
+        assistant_notes_changed=notes_changed,
     )
     return await project_dto(session, ctx.project, ctx.org_slug)
 

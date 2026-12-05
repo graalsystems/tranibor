@@ -113,9 +113,9 @@ devices and access alike. The product owner chose to widen the scope further.
   ADR 0028 gave: that fight is about capital, and it is already absorbed by identity, network and
   data vendors.
 
-## Amendment, 2026-11-26: a person's own vendor credential on their own runner (ADR 0241)
+## Amendment, 2026-11-26: a person's own vendor credential on their own runner (ADR 0264)
 
-One bounded exception: in a subscription run executed at that person's own personal outpost (ADR 0240, ADR 0241), the person's own vendor credential reaches the environment of the vendor's CLI there (in docker mode the agent's container, passed by name). It never comes from the platform and never reaches a pod the platform runs; ADR 0146 §7 journals the case. Every credential of the platform's (run token, gateway key, git token, egress token) stays out of the agent's reach as before.
+One bounded exception: in a subscription run executed at that person's own personal outpost (ADR 0262, ADR 0264), the person's own vendor credential reaches the environment of the vendor's CLI there (in docker mode the agent's container, passed by name). It never comes from the platform and never reaches a pod the platform runs; ADR 0146 §7 journals the case. Every credential of the platform's (run token, gateway key, git token, egress token) stays out of the agent's reach as before.
 
 ## Amendment, 2026-11-26: the sole member of a personal installation decides alone (ADR 0242)
 

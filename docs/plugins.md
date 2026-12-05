@@ -301,7 +301,7 @@ A task of an assistant ([ADR 0137](adr/0137-a-standing-read-only-delegation.md) 
 workflow of the plugin run in the SUBSCRIBER's personal space: one work item per run (`tracker: internal`, the
 subscriber as initiator, `documents.task` naming the task and the installation), the workflow published in the
 space from the plugin's file when it is not there at that text. The initiator follows the trigger
-([ADR 0245](adr/0245-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12): a click is
+([ADR 0267](adr/0267-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12): a click is
 `person:<email>`; a schedule, a poll or an event is `subscriber:<email>`, which reads a restricted knowledge
 base on the person's behalf only while the task's standing delegation holds. A person in the audience subscribes
 with `PUT /me/assistants/{org}/{slug}/tasks/{task}` (`kind` one of the task's triggers, `timezone` an IANA name,
@@ -401,6 +401,11 @@ A knowledge need (`knowledge: [{name, bind: {description, required}}]`, S66-12,
 [ADR 0159](adr/0159-an-assistant-may-read-the-organisation-s-knowledge-bases-by-reference.md)) is bound to
 existing knowledge bases of the organisation, by reference: one `assistant_knowledge_bindings` row per base,
 nothing copied, and the base keeps its owners, grants, reach, sources and serving mode.
+
+A third form, `knowledge: [{reach: person}]` (S63-71, additive, ADR 0168), names no base: at each turn the
+assistant is offered every base the person asking may read, minus those an administrator hid from Ask
+(`hidden_from_ask`) and discussion files, ranked by the project in focus, searching at most 8 per call and
+naming the ones it left out. Permissions are per base, not per document.
 
 - **Binding.** At install, `knowledge_bindings: {name: [base slug, ...]}` in the body of
   `POST /orgs/{org}/assistants`; later, `PUT /orgs/{org}/assistants/{slug}/knowledge-bindings/{name}` with
@@ -786,6 +791,7 @@ An organisation administrator installs, upgrades and uninstalls (ADR 0074); ever
 
 ```
 GET    /api/v1/orgs/{org}/plugins
+POST   /api/v1/orgs/{org}/plugins/check-updates  # the same list, its sources' indexes read now
 POST   /api/v1/orgs/{org}/plugins/install        {"source": "tranibor", "name": "hello", "version": "^1"}
 POST   /api/v1/orgs/{org}/plugins/{name}/upgrade {"version": "1.1.0"}   # absent: the newest
 DELETE /api/v1/orgs/{org}/plugins/{name}
@@ -795,6 +801,25 @@ POST   /api/v1/orgs/{org}/plugin-approvals/{id}/approve
 
 In the console: **Library → Plugins** (sources, what they offer, what is installed, the requests waiting
 for a second administrator).
+
+**How a new version shows.** Each installed plugin's `latest` is the newest version its source's index
+offers to this core, as the API last read that index; the console shows it as "X available" with an
+"Upgrade to X" button. The list never waits for a source: each API replica keeps each remote index ten
+minutes, reads every remote index when it starts and every ten minutes after (`index_refresh_loop`), so a
+newly published version shows within ten minutes whether or not anybody opened the page. **Check for
+updates** (`POST …/plugins/check-updates`, the administrator's) reads the indexes of the installed
+plugins' sources at once and answers the list; a source read in the last thirty seconds is not read again.
+The offline directory's index (every plugin opened, validated and digested: about a second) is kept until
+one of its files changes, a swapped volume included, and read when the API starts; an install still checks
+the lock and the digest of the plugin it takes. The **Sources** section reads the same ten-minute copy of
+each remote index (a source that could not be read keeps its reason), so **Check for updates** refreshes it
+too.
+
+**Where the MCP servers are.** A card lists what the plugin itself brought. A profile plugin (`dns`,
+`identity`, `gitops`…) brings the profile, the agents, skills, templates and evals, and no server: its
+servers are in the plugins that implement the profile (`dns-ovh`, `identity-keycloak`, `gitops-argocd`…),
+whose cards list them under *Servers* with their instances. An agent that calls an organisation's
+connector (GitHub, Jira…) names it in its spec; the plugin does not bring it.
 
 `source` is one the deployment declares ([Sources and trust](#sources-and-trust)), or `offline`; the
 version is exact or a range, and the newest version inside it that this core admits is installed. Every
@@ -1267,8 +1292,8 @@ agents bound to the profile.
 
 A deployment lists plugins every organisation gets (`defaultPlugins`, the chart's
 `global.plugins.defaultPlugins`, see [deployment](deployment.md#plugins)). The API installs them at
-start-up in every organisation and in each organisation created later, idempotently, through the same
-checks; they are listed with `default: true` and `installed_by: null`. One the gate sends to a second
+start-up in every organisation and in each organisation created later (after `POST /orgs` has answered,
+in the background), idempotently, through the same checks; they are listed with `default: true` and `installed_by: null`. One the gate sends to a second
 administrator (a server, a high-risk skill) is not installed by the platform: it waits in
 `GET …/plugin-approvals` (`default: true`, no `requested_by`) until an administrator of the organisation
 approves it — unless the entry says `preapproved: true`.
@@ -1346,6 +1371,10 @@ Every source has a trust policy; there is no unsigned source. `GET /orgs/{org}/p
 the sources, the offline directory as the source `offline`, each with what its index offers and
 whether this core is inside each version's `core` range. A source whose index cannot be read is listed
 with the reason.
+
+The house assistant `ask` is the one plugin that does not depend on your `offline` directory: the core ships it
+in the image (its plugin directory, `TRANIBOR_PLUGINS_BUNDLED` to point elsewhere) and installs it in every organisation from
+there when your directory does not carry it (your copy wins when it does). The same lock and digest checks apply.
 
 ### What a fetch checks
 

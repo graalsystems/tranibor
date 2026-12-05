@@ -119,7 +119,7 @@ async def test_the_kind_filter_separates_models_from_tools(
 
 
 async def _subscription_line(project_id: str) -> None:
-    """A run on its work owner's subscription, as `book_spend` books it (ADR 0241 §7): kind `subscription`, at
+    """A run on its work owner's subscription, as `book_spend` books it (ADR 0264 §7): kind `subscription`, at
     0, unmeasured, the provider named and the model marked."""
     from tranibor_api.db.models import CostLedger
     from tranibor_api.db.session import session_scope

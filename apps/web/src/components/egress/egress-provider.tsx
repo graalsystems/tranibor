@@ -2,8 +2,16 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import { EgressCancelled, EgressRequested, egressRequired } from "@/lib/egress";
 import { useSession } from "@/lib/session";
 import type { EgressVerdict } from "@/lib/types";
@@ -23,7 +31,10 @@ export interface EgressGesture {
  * the API answers 409 `egress_required`, the modal opens; an administrator who allows retries with
  * `call(true)`, anyone else files a request and the add is abandoned (`EgressRequested`).
  */
-export type EgressGuard = <T>(call: (allowEgress: boolean) => Promise<T>, gesture: EgressGesture) => Promise<T>;
+export type EgressGuard = <T>(
+  call: (allowEgress: boolean) => Promise<T>,
+  gesture: EgressGesture,
+) => Promise<T>;
 
 /** Without a provider (a component rendered alone) the add just runs: a 409 is then an ordinary error. */
 const PASS_THROUGH: EgressGuard = (call) => call(false);
@@ -48,6 +59,7 @@ interface Pending extends EgressGesture {
 export function EgressProvider({ children }: { children: ReactNode }) {
   const { org } = useSession();
   const queryClient = useQueryClient();
+  const { t } = useMessages();
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +106,9 @@ export function EgressProvider({ children }: { children: ReactNode }) {
         const key = `${v.host}:${v.port}`;
         if (v.org !== "absent" || seen.has(key)) continue;
         seen.add(key);
-        const same = pending.verdicts.filter((o) => o.host === v.host && o.port === v.port);
+        const same = pending.verdicts.filter(
+          (o) => o.host === v.host && o.port === v.port,
+        );
         await api.requestOrgEgress(org, {
           host: v.host,
           ports: [v.port],
@@ -105,10 +119,19 @@ export function EgressProvider({ children }: { children: ReactNode }) {
       }
       // The inbox of those who decide, and its counter, read the list: it changed.
       await queryClient.invalidateQueries({ queryKey: ["egress", org] });
-      close(() => new EgressRequested([...new Set(pending.verdicts.map((v) => v.host))]));
+      close(
+        () =>
+          new EgressRequested([
+            ...new Set(pending.verdicts.map((v) => v.host)),
+          ]),
+      );
     } catch (cause) {
       setBusy(false);
-      setError(cause instanceof Error ? cause.message : "the request was refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("admin.egressProvider.refused"),
+      );
     }
   }
 

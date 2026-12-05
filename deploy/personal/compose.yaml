@@ -26,14 +26,14 @@
 #   alone. A run cannot reach the relay listener, nor the relay agent the loopback one.
 # - No platform service reaches the Docker socket, by a mount, a directory above it, the runner's mounts
 #   or namespaces, a device or a capability: its holder could `docker inspect` the container that carries
-#   a person's subscription (ADR 0241 §6). The `runner` profile's one service, the person's own runner, is
+#   a person's subscription (ADR 0264 §6). The `runner` profile's one service, the person's own runner, is
 #   the only container that mounts it, and the only one that mounts its state.
 # - PostgreSQL keeps fsync (and synchronous commits and full-page writes): this is the person's data.
 # - No secret is written here. Each one is a variable of `secrets.env`, which `tranibor local init`
 #   generates and compose reads with `--env-file`; each service names exactly the ones it needs, so the
 #   superuser's password reaches PostgreSQL alone. No `env_file` and no pass-through entry: nothing reaches
 #   a container that this file does not name.
-# - The orchestrator places runs at the person's runner only (executor `outpost`, ADR 0240 §6). Runs and
+# - The orchestrator places runs at the person's runner only (executor `outpost`, ADR 0262 §6). Runs and
 #   the runner reach the platform on the internal `runs` network, through the edge (the run door and the
 #   outposts' door), and nothing outside but the egress proxy.
 name: tranibor-personal
@@ -105,7 +105,7 @@ x-platform-env: &platform-env
   TRANIBOR_INTERNAL_API_URL: http://edge:8080
   # The run doors (ADR 0144): where the run's API answers (the computer's loopback and the edge's name on
   # `runs`; under any public name, the relay's, it answers 404), and the only addresses the workers send a
-  # person's runner to (ADR 0240 §12).
+  # person's runner to (ADR 0262 §12).
   TRANIBOR_RUN_DOOR_HOSTS: '["127.0.0.1", "localhost", "edge"]'
   TRANIBOR_GATEWAY_URL: http://litellm:4000
   TRANIBOR_GATEWAY_MASTER_KEY: ${TRANIBOR_GATEWAY_MASTER_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
@@ -230,7 +230,7 @@ services:
       TRANIBOR_BOOTSTRAP_ORG: ${TRANIBOR_BOOTSTRAP_ORG:-personal}
       TRANIBOR_BOOTSTRAP_ORG_NAME: ${TRANIBOR_BOOTSTRAP_ORG_NAME:-Personal}
       TRANIBOR_BOOTSTRAP_ADMINS: ${TRANIBOR_OWNER_EMAIL:?the owner's address (tranibor local init asks it)}
-      # The person's runner is a personal outpost (ADR 0240): the outposts' door, at the root, on the
+      # The person's runner is a personal outpost (ADR 0262): the outposts' door, at the root, on the
       # loopback door only, as the runner reaches it on the `runs` network.
       TRANIBOR_OUTPOSTS: "on"
       TRANIBOR_OUTPOSTS_DOOR_URL: ${TRANIBOR_OUTPOSTS_DOOR_URL:-http://edge:8080}
@@ -351,7 +351,7 @@ services:
 
   litellm:
     # Optional (`--profile gateway`): the platform's own model gateway, for gateway runs. A personal
-    # installation's runs use the person's subscription at their runner and need none (ADR 0241 §10).
+    # installation's runs use the person's subscription at their runner and need none (ADR 0264 §10).
     profiles: [gateway]
     image: ghcr.io/berriai/litellm-database:v1.108.12@sha256:1a5e629eee10f0a38a4eb276afea812411ed6c27031b826525134730c57f05ce
     restart: unless-stopped
@@ -374,7 +374,7 @@ services:
 
   runner:
     # Optional (`--profile runner`), for a person without the CLI, which runs the runner beside the stack
-    # itself (S89-29): the person's own runner, `tranibor-outpost` (ADR 0240). It is the ONLY container
+    # itself (S89-29): the person's own runner, `tranibor-outpost` (ADR 0262). It is the ONLY container
     # that mounts the Docker socket: it starts the person's runs, each agent in a container of its own,
     # on the `runs` network. It is the person's, not the platform's: it holds the person's subscription in
     # its own store, never in this file, and the platform cannot reach the socket through it.

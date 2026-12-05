@@ -8,7 +8,7 @@ a connector or a server (ADR 0148 §12), that every answer has a schema and ever
 that the signatures and the envelope it describes are the ones the code already makes
 (`tranibor_adapters.sealing`, the installed PyJWT). A request's signature is the instance's (ADR 0148
 §4); a call's is the door's, under a key the outpost's policy file pins (ADR 0148 §13), and from protocol 2
-so is a run's offer's (ADR 0240 §4, S89-08). The two vectors are what S65-12 and S65-15 are built against:
+so is a run's offer's (ADR 0262 §4, S89-08). The two vectors are what S65-12 and S65-15 are built against:
 a door and a daemon that agree with them agree with each other.
 """
 
@@ -802,7 +802,7 @@ def test_nothing_else_of_an_answer_is_signed_and_the_document_says_so_in_one_pla
     assert "signature" not in answer["properties"]
 
 
-# ───────────────────── a run's offer is sealed and signed by the door (ADR 0240 §4) ─────────────────────
+# ───────────────────── a run's offer is sealed and signed by the door (ADR 0262 §4) ─────────────────────
 
 
 def _offer() -> dict[str, Any]:

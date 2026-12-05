@@ -257,7 +257,7 @@ async def in_scope(outpost_id: str, *, door: bool = False) -> AsyncIterator[Scop
     The scope is S65-11's (`scope_to_outpost`): the outpost is named first, its organisation read
     from it, and the session narrowed to that organisation before anything else runs. It names no
     person, which does not make it the door: a person's runner's rows are hidden from it
-    (`<table>_personal_owner`, ADR 0240 §1) unless the door takes it, `door=True`, which marks the
+    (`<table>_personal_owner`, ADR 0262 §1) unless the door takes it, `door=True`, which marks the
     session as the door's (`mark_the_door`)."""
     async with get_sessionmaker()() as session:
         try:
@@ -303,7 +303,7 @@ def sign_call(private_pem: str, *, call_id: str, instance_id: str, sealed: str) 
 
 
 def sign_run(private_pem: str, *, run_id: str, instance_id: str, sealed: str) -> str:
-    """The door's signature of an offer of the runs lane it hands over (`x-run-signature`, ADR 0240 §4): a
+    """The door's signature of an offer of the runs lane it hands over (`x-run-signature`, ADR 0262 §4): a
     call's, under the same key, with the run's `typ` and first claim, so that neither passes for the other.
     A personal outpost starts only an offer signed this way by a key its policy file pins."""
     return jwt.encode(
@@ -1184,7 +1184,7 @@ async def sweep(now: datetime | None = None) -> int:
     that scope no outpost's row exists until an outpost is named (ADR 0148 §6), so the registry is
     listed first and each outpost is named in turn, in a transaction of its own. Each stays under the
     platform's scope: a person's runner's rows are hidden from a session that names no person and is not
-    the door (`<table>_personal_owner`, ADR 0240 §1), and the sweep is neither.
+    the door (`<table>_personal_owner`, ADR 0262 §1), and the sweep is neither.
 
     At a person's runner it does the same for the runs lane (`outpost_runs.sweep_outpost`): an offer whose
     lease lapsed is lost, one nobody claimed in time expired, and the run of a lost offer is closed through

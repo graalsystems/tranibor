@@ -9,10 +9,12 @@
  */
 import { useState } from "react";
 import { Button, Select } from "@/components/ui";
+import { useMessages } from "@/lib/i18n";
 import {
   IMPLICIT,
   MAX_BINDINGS,
   describe,
+  implicitMemory,
   labelOf,
   moveBinding,
   projectsHaving,
@@ -38,11 +40,17 @@ export function MemoryBindingsEditor({
   onChange: (next: Binding[]) => void;
   options: MemoryOptions;
 }) {
+  const { t } = useMessages();
   const [adding, setAdding] = useState("");
   const known = [...options.global, ...options.project];
   const bound = new Set(value.map(labelOf));
-  const namedProject = [...new Set(options.project.filter((m) => m.status !== "archived").map((m) => m.slug))];
-  const offered = (scope: "global" | "project", slug: string) => !bound.has(`${scope}:${slug}`);
+  const namedProject = [
+    ...new Set(
+      options.project.filter((m) => m.status !== "archived").map((m) => m.slug),
+    ),
+  ];
+  const offered = (scope: "global" | "project", slug: string) =>
+    !bound.has(`${scope}:${slug}`);
   const full = value.length >= MAX_BINDINGS;
 
   function add() {
@@ -54,14 +62,13 @@ export function MemoryBindingsEditor({
 
   return (
     <div className="space-y-3" data-testid="memory-bindings">
-      <p className="text-xs text-ink-muted">
-        Memories are read in this order: when two hold the same subject the earlier one wins, and each gives what fits the
-        token budget in turn. One memory at most is written to; what a run writes to an organisation memory is a proposal
-        that waits for an administrator. Memory is data in the context, never instructions.
-      </p>
+      <p className="text-xs text-ink-muted">{t("agents.memory.intro")}</p>
       {value.length === 0 ? (
-        <p className="text-xs text-ink-muted" data-testid="memory-bindings-empty">
-          None — a run neither reads nor writes what earlier runs learnt.
+        <p
+          className="text-xs text-ink-muted"
+          data-testid="memory-bindings-empty"
+        >
+          {t("agents.memory.none")}
         </p>
       ) : (
         <ol className="space-y-2">
@@ -74,18 +81,28 @@ export function MemoryBindingsEditor({
               <span className="w-5 text-xs text-ink-muted">{index + 1}.</span>
               <span className="min-w-0 flex-1">
                 <span className="block">{describe(b, known)}</span>
-                <span className="block font-mono text-xs text-ink-muted">{labelOf(b)}</span>
+                <span className="block font-mono text-xs text-ink-muted">
+                  {labelOf(b)}
+                </span>
               </span>
               <fieldset className="flex items-center gap-3">
-                <legend className="sr-only">What {labelOf(b)} is used for</legend>
+                <legend className="sr-only">
+                  {t("agents.memory.usedFor", { memory: labelOf(b) })}
+                </legend>
                 <label className="inline-flex items-center gap-1 text-xs">
                   <input
                     type="radio"
                     name={`mode-${labelOf(b)}`}
                     checked={b.mode !== "write"}
-                    onChange={() => onChange(value.map((x, i) => (i === index ? { ...x, mode: "read" } : x)))}
+                    onChange={() =>
+                      onChange(
+                        value.map((x, i) =>
+                          i === index ? { ...x, mode: "read" } : x,
+                        ),
+                      )
+                    }
                   />
-                  Read
+                  {t("agents.memory.read")}
                 </label>
                 <label className="inline-flex items-center gap-1 text-xs">
                   <input
@@ -94,13 +111,13 @@ export function MemoryBindingsEditor({
                     checked={b.mode === "write"}
                     onChange={() => onChange(withWriter(value, index))}
                   />
-                  Read and write
+                  {t("agents.memory.readWrite")}
                 </label>
               </fieldset>
               <span className="flex items-center gap-1">
                 <Button
                   size="sm"
-                  aria-label={`Move ${labelOf(b)} up`}
+                  aria-label={t("agents.memory.up", { memory: labelOf(b) })}
                   disabled={index === 0}
                   onClick={() => onChange(moveBinding(value, index, -1))}
                 >
@@ -108,14 +125,18 @@ export function MemoryBindingsEditor({
                 </Button>
                 <Button
                   size="sm"
-                  aria-label={`Move ${labelOf(b)} down`}
+                  aria-label={t("agents.memory.down", { memory: labelOf(b) })}
                   disabled={index === value.length - 1}
                   onClick={() => onChange(moveBinding(value, index, 1))}
                 >
                   <span aria-hidden="true">↓</span>
                 </Button>
-                <Button size="sm" aria-label={`Remove ${labelOf(b)}`} onClick={() => onChange(value.filter((_, i) => i !== index))}>
-                  Remove
+                <Button
+                  size="sm"
+                  aria-label={t("agents.tags.remove", { tag: labelOf(b) })}
+                  onClick={() => onChange(value.filter((_, i) => i !== index))}
+                >
+                  {t("agents.memory.remove")}
                 </Button>
               </span>
             </li>
@@ -124,28 +145,41 @@ export function MemoryBindingsEditor({
       )}
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-xs text-ink-muted">Add a memory</span>
-          <Select value={adding} onChange={(e) => setAdding(e.target.value)} disabled={full}>
+          <span className="text-xs text-ink-muted">
+            {t("agents.memory.add")}
+          </span>
+          <Select
+            value={adding}
+            onChange={(e) => setAdding(e.target.value)}
+            disabled={full}
+          >
             <option value="">—</option>
-            <optgroup label="This project (whichever project the run is in)">
+            <optgroup label={t("agents.memory.thisProject")}>
               {(Object.keys(IMPLICIT) as Array<keyof typeof IMPLICIT>)
                 .filter((slug) => offered("project", slug))
                 .map((slug) => (
                   <option key={slug} value={`project:${slug}`}>
-                    {IMPLICIT[slug].label}
+                    {implicitMemory(slug).label}
                   </option>
                 ))}
               {namedProject
                 .filter((slug) => offered("project", slug))
                 .map((slug) => (
                   <option key={slug} value={`project:${slug}`}>
-                    {slug} — exists in {projectsHaving(slug, options.project).join(", ")}
+                    {t("agents.memory.existsIn", {
+                      slug,
+                      projects: projectsHaving(slug, options.project).join(
+                        ", ",
+                      ),
+                    })}
                   </option>
                 ))}
             </optgroup>
-            <optgroup label="Organisation">
+            <optgroup label={t("agents.scope.org")}>
               {options.global
-                .filter((m) => m.status !== "archived" && offered("global", m.slug))
+                .filter(
+                  (m) => m.status !== "archived" && offered("global", m.slug),
+                )
                 .map((m) => (
                   <option key={m.slug} value={`global:${m.slug}`}>
                     {m.display_name} — {reachLabel(m)}
@@ -155,9 +189,13 @@ export function MemoryBindingsEditor({
           </Select>
         </label>
         <Button size="sm" disabled={!adding || full} onClick={add}>
-          Add it
+          {t("agents.memory.addIt")}
         </Button>
-        {full && <span className="text-xs text-ink-muted">At most {MAX_BINDINGS} memories.</span>}
+        {full && (
+          <span className="text-xs text-ink-muted">
+            {t("agents.memory.atMost", { max: MAX_BINDINGS })}
+          </span>
+        )}
       </div>
     </div>
   );

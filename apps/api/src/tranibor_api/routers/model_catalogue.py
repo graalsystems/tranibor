@@ -95,6 +95,7 @@ def _dto(row: ModelCatalogueRow) -> ModelCatalogueEntry:
         display_name=row.display_name or row.model_name,
         source=row.source,
         enabled=row.enabled,
+        provider_name=row.provider_name,
         allowed_roles=list(row.allowed_roles or []),
         usages=list(row.usages or []),
         price_override=override,
@@ -108,6 +109,13 @@ def _dto(row: ModelCatalogueRow) -> ModelCatalogueEntry:
         updated_by=row.updated_by,
         updated_at=row.updated_at,
     )
+
+
+async def _check_provider(session: AsyncSession, organisation: Organization, name: str) -> None:
+    from ..services.model_providers import visible_provider
+
+    if await visible_provider(session, organisation.id, name) is None:
+        raise unprocessable(f"no provider named `{name}` is visible to this organisation")
 
 
 async def _rows(session: AsyncSession, organisation: Organization) -> list[ModelCatalogueRow]:
@@ -246,12 +254,15 @@ async def add_entry(
     organisation = await organisation_by_slug(session, org)
     if any(r.model_name == body.model_name for r in await _rows(session, organisation)):
         raise conflict(f"`{body.model_name}` is already in the catalogue")
+    if body.provider_name is not None:
+        await _check_provider(session, organisation, body.provider_name)
     row = ModelCatalogueRow(
         org_id=organisation.id,
         model_name=body.model_name,
         display_name=body.display_name or body.model_name,
         source="manual",
         enabled=body.enabled,
+        provider_name=body.provider_name,
         allowed_roles=list(body.allowed_roles),
         usages=list(body.usages),
         input_per_1k_override=body.price_override.input_per_1k if body.price_override else None,
@@ -286,7 +297,12 @@ async def update_entry(
     row = await _row(session, organisation, entry_id)
     changes = body.model_dump(
         exclude_unset=True,
-        exclude={"clear_price_override", "clear_max_usd_per_minute", "clear_cache_multipliers"},
+        exclude={
+            "clear_price_override",
+            "clear_max_usd_per_minute",
+            "clear_cache_multipliers",
+            "clear_provider_name",
+        },
     )
     if body.display_name is not None:
         row.display_name = body.display_name
@@ -298,6 +314,11 @@ async def update_entry(
         row.usages = list(body.usages)
     if body.notes is not None:
         row.notes = body.notes
+    if body.clear_provider_name:
+        row.provider_name = None
+    elif body.provider_name is not None:
+        await _check_provider(session, organisation, body.provider_name)
+        row.provider_name = body.provider_name
     if body.clear_price_override:
         row.input_per_1k_override = row.output_per_1k_override = None
     elif body.price_override is not None:
@@ -382,6 +403,7 @@ async def usable_models(
                 live[m.model_name] = ModelGatewayFacts(
                     provider=m.provider,
                     upstream_model=m.litellm_model,
+                    provider_model=m.provider_model,
                     input_cost_per_1k=m.input_cost_per_1k,
                     output_cost_per_1k=m.output_cost_per_1k,
                     max_input_tokens=m.max_input_tokens,
@@ -417,6 +439,7 @@ async def usable_models(
                 model_name=name,
                 display_name=(entry.display_name if entry else name),
                 provider=facts.provider if facts else "",
+                provider_name=entry.provider_name if entry else None,
                 input_cost_per_1k=price.input_per_1k,
                 output_cost_per_1k=price.output_per_1k,
                 priced_by=price.priced_by,

@@ -31,7 +31,14 @@ import { cn } from "@/lib/cn";
 import type { LucideIcon } from "lucide-react";
 import { HUE_CLASSES, type Hue } from "@/lib/workflow-hue";
 import { useServedTheme } from "@/components/served-theme";
-import { toSentenceCase, libelleDeCode, segmentsDeCode, tokens, usd } from "@/lib/format";
+import {
+  toSentenceCase,
+  libelleDeCode,
+  segmentsDeCode,
+  tokens,
+  usd,
+} from "@/lib/format";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 
 // ───────────────────────────── tons ─────────────────────────────
 
@@ -108,9 +115,27 @@ const TEXT: Record<Tone, string> = {
 // ───────────────────────────── dots, pills, legends ─────────────────────────────
 
 /** A state's dot: round (the square bullet was the publisher's editorial signature). */
-export function Dot({ tone = "ink", size = 6, className }: { tone?: Tone; size?: 4 | 6 | 8; className?: string }) {
+export function Dot({
+  tone = "ink",
+  size = 6,
+  className,
+}: {
+  tone?: Tone;
+  size?: 4 | 6 | 8;
+  className?: string;
+}) {
   const dimension = { 4: "size-1", 6: "size-1.5", 8: "size-2" }[size];
-  return <span aria-hidden className={cn("inline-block shrink-0 rounded-full", dimension, POINT[tone], className)} />;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "inline-block shrink-0 rounded-full",
+        dimension,
+        POINT[tone],
+        className,
+      )}
+    />
+  );
 }
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
@@ -121,12 +146,21 @@ export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 /** A state pill: rounded, tinted, its dot; the state is read in the word, never by colour alone. */
-export function Badge({ tone = "neutral", variant = "outline", dot = true, className, children, ...props }: BadgeProps) {
+export function Badge({
+  tone = "neutral",
+  variant = "outline",
+  dot = true,
+  className,
+  children,
+  ...props
+}: BadgeProps) {
   return (
     <span
       className={cn(
         "inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap",
-        variant === "plain" ? TEXT[tone] : cn("rounded-pill border px-2 py-0.5 leading-4", PASTILLE[tone]),
+        variant === "plain"
+          ? TEXT[tone]
+          : cn("rounded-pill border px-2 py-0.5 leading-4", PASTILLE[tone]),
         className,
       )}
       {...props}
@@ -144,9 +178,19 @@ export function Badge({ tone = "neutral", variant = "outline", dot = true, class
 export const LEGENDE = "text-xs font-medium text-ink-muted";
 
 /** A caption above a title: small, muted, no frame. */
-export function Eyebrow({ children, tone, className }: { children: ReactNode; tone?: Tone; className?: string }) {
+export function Eyebrow({
+  children,
+  tone,
+  className,
+}: {
+  children: ReactNode;
+  tone?: Tone;
+  className?: string;
+}) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5", LEGENDE, className)}>
+    <span
+      className={cn("inline-flex items-center gap-1.5", LEGENDE, className)}
+    >
       {tone && <Dot tone={tone} size={4} />}
       {children}
     </span>
@@ -171,41 +215,88 @@ export function Heading({
   size = "lg",
   className,
   ...props
-}: HTMLAttributes<HTMLHeadingElement> & { as?: ElementType; size?: keyof typeof HEADING }) {
-  return <Tag className={cn("tracking-tight text-ink", HEADING[size], className)} {...props} />;
+}: HTMLAttributes<HTMLHeadingElement> & {
+  as?: ElementType;
+  size?: keyof typeof HEADING;
+}) {
+  return (
+    <Tag
+      className={cn("tracking-tight text-ink", HEADING[size], className)}
+      {...props}
+    />
+  );
 }
 
 /** What follows a page title: a sentence, discreet. */
-export function Lead({ className, ...props }: HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={cn("max-w-3xl text-sm text-ink-muted", className)} {...props} />;
+export function Lead({
+  className,
+  ...props
+}: HTMLAttributes<HTMLParagraphElement>) {
+  return (
+    <p
+      className={cn("max-w-3xl text-sm text-ink-muted", className)}
+      {...props}
+    />
+  );
 }
 
 // ───────────────────────────── tableaux ─────────────────────────────
 
 /** A dense table: 13 px, rows of about 32 px, headers in a small sans caption. */
-export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
+export function Table({
+  className,
+  ...props
+}: HTMLAttributes<HTMLTableElement>) {
   return (
     // Focusable, so that a keyboard can scroll a table that is wider than its screen (axe: scrollable-region-focusable).
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroller must be reachable by keyboard
     <div className="w-full overflow-x-auto" tabIndex={0}>
-      <table className={cn("w-full border-collapse text-left text-[13px] tabular-nums", className)} {...props} />
+      <table
+        className={cn(
+          "w-full border-collapse text-left text-[13px] tabular-nums",
+          className,
+        )}
+        {...props}
+      />
     </div>
   );
 }
 
-export function THead({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
+export function THead({
+  className,
+  ...props
+}: HTMLAttributes<HTMLTableSectionElement>) {
   return <thead className={cn("border-b border-line", className)} {...props} />;
 }
 
-export function TBody({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
+export function TBody({
+  className,
+  ...props
+}: HTMLAttributes<HTMLTableSectionElement>) {
   return <tbody className={cn("divide-y divide-line", className)} {...props} />;
 }
 
-export function TR({ className, interactive, ...props }: HTMLAttributes<HTMLTableRowElement> & { interactive?: boolean }) {
-  return <tr className={cn(interactive && "transition-colors hover:bg-surface-muted", className)} {...props} />;
+export function TR({
+  className,
+  interactive,
+  ...props
+}: HTMLAttributes<HTMLTableRowElement> & { interactive?: boolean }) {
+  return (
+    <tr
+      className={cn(
+        interactive && "transition-colors hover:bg-surface-muted",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
-export function TH({ className, align = "left", ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
+export function TH({
+  className,
+  align = "left",
+  ...props
+}: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
       className={cn(
@@ -218,15 +309,36 @@ export function TH({ className, align = "left", ...props }: ThHTMLAttributes<HTM
   );
 }
 
-export function TD({ className, align = "left", ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("px-3 py-1.5 align-top", align === "right" && "text-right", className)} {...props} />;
+export function TD({
+  className,
+  align = "left",
+  ...props
+}: TdHTMLAttributes<HTMLTableCellElement>) {
+  return (
+    <td
+      className={cn(
+        "px-3 py-1.5 align-top",
+        align === "right" && "text-right",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 // ───────────────────────────── chiffres ─────────────────────────────
 
 /** A field's or a figure's label: small, in `ink-muted`. */
-export function Label({ className, ...props }: HTMLAttributes<HTMLSpanElement>) {
-  return <span className={cn("block text-xs text-ink-muted", className)} {...props} />;
+export function Label({
+  className,
+  ...props
+}: HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <span
+      className={cn("block text-xs text-ink-muted", className)}
+      {...props}
+    />
+  );
 }
 
 /** A number put forward: in Geist Mono (a number is compared), aligned; its label below. */
@@ -234,7 +346,15 @@ export function Label({ className, ...props }: HTMLAttributes<HTMLSpanElement>) 
  * An icon on a tint of its hue (ADR 0120): what a card, a figure or an empty state is about, seen
  * before it is read. Decorative: the words beside it say the same.
  */
-export function IconTile({ icon: Icon, hue, size = "sm" }: { icon: LucideIcon; hue?: Hue; size?: "sm" | "md" | "lg" }) {
+export function IconTile({
+  icon: Icon,
+  hue,
+  size = "sm",
+}: {
+  icon: LucideIcon;
+  hue?: Hue;
+  size?: "sm" | "md" | "lg";
+}) {
   const classes = hue ? HUE_CLASSES[hue] : undefined;
   return (
     <span
@@ -243,10 +363,15 @@ export function IconTile({ icon: Icon, hue, size = "sm" }: { icon: LucideIcon; h
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-md border",
         { sm: "size-6", md: "size-8", lg: "size-11 rounded-full" }[size],
-        classes ? cn(classes.soft, classes.line, classes.ink) : "border-line bg-surface-muted text-ink-muted",
+        classes
+          ? cn(classes.soft, classes.line, classes.ink)
+          : "border-line bg-surface-muted text-ink-muted",
       )}
     >
-      <Icon className={{ sm: "size-3.5", md: "size-4", lg: "size-5" }[size]} strokeWidth={1.75} />
+      <Icon
+        className={{ sm: "size-3.5", md: "size-4", lg: "size-5" }[size]}
+        strokeWidth={1.75}
+      />
     </span>
   );
 }
@@ -276,7 +401,12 @@ export function Stat({
           <IconTile icon={icon} hue={hue} size="md" />
         </div>
       )}
-      <div className={cn("font-mono text-2xl leading-none font-light tabular-nums", tone === "ink" ? "text-ink" : TEXT[tone])}>
+      <div
+        className={cn(
+          "font-mono text-2xl leading-none font-light tabular-nums",
+          tone === "ink" ? "text-ink" : TEXT[tone],
+        )}
+      >
         {value}
       </div>
       <Label>{label}</Label>
@@ -287,17 +417,26 @@ export function Stat({
 
 // ───────────────────────────── boutons et onglets ─────────────────────────────
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "accent" | "danger";
+export type ButtonVariant =
+  | "primary"
+  | "secondary"
+  | "ghost"
+  | "accent"
+  | "danger";
 export type ButtonSize = "sm" | "md" | "lg";
 
 const VARIANTES: Record<ButtonVariant, string> = {
   // The action: iris, one per view; the inverted fill (white in dark) no longer exists.
-  primary: "border-inverse bg-inverse text-inverse-ink hover:border-inverse-hover hover:bg-inverse-hover",
-  accent: "border-accent bg-accent text-accent-ink hover:border-accent-hover hover:bg-accent-hover",
+  primary:
+    "border-inverse bg-inverse text-inverse-ink hover:border-inverse-hover hover:bg-inverse-hover",
+  accent:
+    "border-accent bg-accent text-accent-ink hover:border-accent-hover hover:bg-accent-hover",
   secondary: "border-line-strong bg-raised text-ink hover:bg-surface-muted",
-  ghost: "border-transparent bg-transparent text-ink-muted hover:bg-surface-muted hover:text-ink",
+  ghost:
+    "border-transparent bg-transparent text-ink-muted hover:bg-surface-muted hover:text-ink",
   // Destroying is said in red, with no fill: a red background on hover made the text unreadable.
-  danger: "border-failed-line bg-transparent text-failed-ink hover:bg-failed-soft",
+  danger:
+    "border-failed-line bg-transparent text-failed-ink hover:bg-failed-soft",
 };
 
 const TAILLES: Record<ButtonSize, string> = {
@@ -310,7 +449,11 @@ const TAILLES: Record<ButtonSize, string> = {
  * A button's classes, to dress something other than a `<button>` — a Next `Link`, typically. In
  * sans, with 4 px corners (ADR 0048). For a finger, 44 px high at least (WCAG 2.5.8, S23-11).
  */
-export function buttonClasses(variant: ButtonVariant = "secondary", size: ButtonSize = "md", className?: string) {
+export function buttonClasses(
+  variant: ButtonVariant = "secondary",
+  size: ButtonSize = "md",
+  className?: string,
+) {
   return cn(
     "inline-flex shrink-0 items-center justify-center rounded border font-medium no-underline whitespace-nowrap",
     "transition-colors duration-200 ease-standard pointer-coarse:min-h-11",
@@ -325,7 +468,9 @@ export function buttonClasses(variant: ButtonVariant = "secondary", size: Button
 export function tabClasses(active: boolean, className?: string) {
   return cn(
     "-mb-px inline-flex items-center gap-2 border-b-2 py-2.5 text-sm whitespace-nowrap no-underline transition-colors duration-200",
-    active ? "border-accent font-medium text-ink" : "border-transparent text-ink-muted hover:text-ink",
+    active
+      ? "border-accent font-medium text-ink"
+      : "border-transparent text-ink-muted hover:text-ink",
     className,
   );
 }
@@ -338,25 +483,33 @@ export const FIELD =
   "hover:border-ink-subtle focus:border-accent focus:outline-none pointer-coarse:min-h-11 " +
   "disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-subtle aria-invalid:border-danger";
 
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
-  { className, ...props },
-  ref,
-) {
+export const Input = forwardRef<
+  HTMLInputElement,
+  InputHTMLAttributes<HTMLInputElement>
+>(function Input({ className, ...props }, ref) {
   return <input ref={ref} className={cn(FIELD, "h-8", className)} {...props} />;
 });
 
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea(
-  { className, ...props },
-  ref,
-) {
-  return <textarea ref={ref} className={cn(FIELD, "min-h-24 py-2 leading-relaxed", className)} {...props} />;
+export const Textarea = forwardRef<
+  HTMLTextAreaElement,
+  TextareaHTMLAttributes<HTMLTextAreaElement>
+>(function Textarea({ className, ...props }, ref) {
+  return (
+    <textarea
+      ref={ref}
+      className={cn(FIELD, "min-h-24 py-2 leading-relaxed", className)}
+      {...props}
+    />
+  );
 });
 
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select(
-  { className, ...props },
-  ref,
-) {
-  return <select ref={ref} className={cn(FIELD, "h-8 pr-7", className)} {...props} />;
+export const Select = forwardRef<
+  HTMLSelectElement,
+  SelectHTMLAttributes<HTMLSelectElement>
+>(function Select({ className, ...props }, ref) {
+  return (
+    <select ref={ref} className={cn(FIELD, "h-8 pr-7", className)} {...props} />
+  );
 });
 
 /**
@@ -373,7 +526,11 @@ export function Field({
   label: ReactNode;
   hint?: ReactNode;
   error?: ReactNode;
-  children: (props: { id: string; "aria-describedby"?: string; "aria-invalid"?: boolean }) => ReactNode;
+  children: (props: {
+    id: string;
+    "aria-describedby"?: string;
+    "aria-invalid"?: boolean;
+  }) => ReactNode;
   className?: string;
 }) {
   const id = useId();
@@ -390,7 +547,10 @@ export function Field({
         "aria-invalid": error ? true : undefined,
       })}
       {message && (
-        <p id={messageId} className={cn("text-xs", error ? "text-danger" : "text-ink-muted")}>
+        <p
+          id={messageId}
+          className={cn("text-xs", error ? "text-danger" : "text-ink-muted")}
+        >
           {message}
         </p>
       )}
@@ -417,7 +577,9 @@ const STATE_TONES: Record<string, Tone> = {
  * the green of a success; `declined` and `cancelled` keep their own kinds.
  */
 export function kindOfOutcome(outcome?: string | null): string {
-  return outcome === "declined" || outcome === "cancelled" ? outcome : "terminal";
+  return outcome === "declined" || outcome === "cancelled"
+    ? outcome
+    : "terminal";
 }
 
 /**
@@ -429,15 +591,19 @@ export function kindOfOutcome(outcome?: string | null): string {
 function inferKind(state: string): string {
   const s = state.toLowerCase();
   if (/(blocked|failed|rejected|error)/.test(s)) return "blocked";
-  if (/(deployed|merged|done|closed|released|resolved)/.test(s)) return "terminal";
-  if (/(awaiting|needs_human|approval|review|pending|draft|open)/.test(s)) return "wait";
+  if (/(deployed|merged|done|closed|released|resolved)/.test(s))
+    return "terminal";
+  if (/(awaiting|needs_human|approval|review|pending|draft|open)/.test(s))
+    return "wait";
   return "work";
 }
 
 /** A workflow state's tone: that of its pill, of its dot on the board. */
 export function toneOfState(state: string, kind?: string): Tone {
   const resolved = kind ?? inferKind(state);
-  return state.includes("needs_human") || state.includes("blocked") ? "failed" : (STATE_TONES[resolved] ?? "running");
+  return state.includes("needs_human") || state.includes("blocked")
+    ? "failed"
+    : (STATE_TONES[resolved] ?? "running");
 }
 
 export function StateBadge({
@@ -452,10 +618,15 @@ export function StateBadge({
   /** A work item's `state_outcome`: set only when its state is terminal, it decides the badge's tone. */
   outcome?: string | null;
 }) {
-  const tone = toneOfState(state, kind ?? (outcome ? kindOfOutcome(outcome) : undefined));
+  const tone = toneOfState(
+    state,
+    kind ?? (outcome ? kindOfOutcome(outcome) : undefined),
+  );
   return (
     <Badge tone={tone} title={state}>
-      {display && display !== state ? display : toSentenceCase(libelleDeCode(state))}
+      {display && display !== state
+        ? display
+        : toSentenceCase(libelleDeCode(state))}
     </Badge>
   );
 }
@@ -476,32 +647,43 @@ export function CostChip({
   tokensOut?: number;
   budgetUsd?: number | null;
 }) {
+  const { t } = useMessages();
   const over = budgetUsd != null && costUsd != null && costUsd > budgetUsd;
   const title =
-    tokensIn || tokensOut ? `${tokens(tokensIn)} tokens in / ${tokens(tokensOut)} out` : undefined;
+    tokensIn || tokensOut
+      ? t("partsB.ui.tokensInOut", {
+          in: tokens(tokensIn),
+          out: tokens(tokensOut),
+        })
+      : undefined;
   return (
     <span
       title={title}
-      className={cn("inline-flex items-baseline gap-1 text-xs tabular-nums", over ? "text-danger" : "text-ink")}
+      className={cn(
+        "inline-flex items-baseline gap-1 text-xs tabular-nums",
+        over ? "text-danger" : "text-ink",
+      )}
     >
       {usd(costUsd)}
-      {budgetUsd != null && <span className="text-ink-muted">/ {usd(budgetUsd)}</span>}
+      {budgetUsd != null && (
+        <span className="text-ink-muted">/ {usd(budgetUsd)}</span>
+      )}
     </span>
   );
 }
 
 // The cards' colours (S24-04): plum the agent, blue the person, slate the platform, green the
 // train. The person used to be an ink dot, pure white in dark.
-const ACTORS: Record<string, { tone: Tone; label: string }> = {
-  agent: { tone: "agent", label: "Agent" },
-  user: { tone: "running", label: "Human" },
-  human: { tone: "running", label: "Human" },
-  system: { tone: "neutral", label: "System" },
+const ACTORS: Record<string, { tone: Tone; label: MessageKey }> = {
+  agent: { tone: "agent", label: "partsB.ui.actor.agent" },
+  user: { tone: "running", label: "partsB.ui.actor.human" },
+  human: { tone: "running", label: "partsB.ui.actor.human" },
+  system: { tone: "neutral", label: "partsB.ui.actor.system" },
   // A job is deterministic code the platform runs (ADR 0056): it reads as the platform, not as a model.
-  job: { tone: "neutral", label: "Job" },
-  train: { tone: "succeeded", label: "Release train" },
+  job: { tone: "neutral", label: "partsB.ui.actor.job" },
+  train: { tone: "succeeded", label: "partsB.ui.actor.train" },
   // A decision model answering typed questions (ADR 0121): neither a person nor the platform's code.
-  decision: { tone: "neutral", label: "Decision" },
+  decision: { tone: "neutral", label: "partsB.ui.actor.decision" },
 };
 
 /** An actor's tone: that of its dot, in a ticket's timeline as next to its name. */
@@ -514,10 +696,26 @@ export function tonDActeur(kind: string): Tone {
  * screen reader does not see it, and a colour-blind person confuses plum and grey: the actor's
  * type is always spelled out in full words.
  */
-export function ActorIcon({ kind, name, point = true }: { kind: string; name?: string | null; point?: boolean }) {
-  const actor = ACTORS[kind] ?? { tone: "neutral" as Tone, label: "System" };
+export function ActorIcon({
+  kind,
+  name,
+  point = true,
+}: {
+  kind: string;
+  name?: string | null;
+  point?: boolean;
+}) {
+  const { t } = useMessages();
+  const known = ACTORS[kind] ?? {
+    tone: "neutral" as Tone,
+    label: "partsB.ui.actor.system",
+  };
+  const actor = { tone: known.tone, label: t(known.label) };
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted" title={actor.label}>
+    <span
+      className="inline-flex items-center gap-1.5 text-xs text-ink-muted"
+      title={actor.label}
+    >
       {/* No dot when another already carries it: the rail of a ticket's timeline. */}
       {point && <Dot tone={actor.tone} size={6} />}
       {name ? (
@@ -574,20 +772,34 @@ export function Card({
     <section
       className={cn(
         "raised rounded-md border border-line",
-        interactive && "transition-colors duration-200 ease-standard hover:border-line-strong",
+        interactive &&
+          "transition-colors duration-200 ease-standard hover:border-line-strong",
         CARD_PADDINGS[padding],
         className,
       )}
       {...props}
     >
       {hasHeader && (
-        <header className={cn("mb-4 flex items-start justify-between gap-4", padding === "none" && "px-5 pt-5")}>
-          <div className={cn("min-w-0", icon ? "flex items-start gap-2.5" : "space-y-1")}>
+        <header
+          className={cn(
+            "mb-4 flex items-start justify-between gap-4",
+            padding === "none" && "px-5 pt-5",
+          )}
+        >
+          <div
+            className={cn(
+              "min-w-0",
+              icon ? "flex items-start gap-2.5" : "space-y-1",
+            )}
+          >
             {icon && <IconTile icon={icon} hue={hue} />}
             <div className="min-w-0 space-y-1">
               {eyebrow != null && <Label>{eyebrow}</Label>}
               {typeof title === "string" ? (
-                <h2 className="text-sm font-semibold text-ink" data-verbatim={verbatimTitle || undefined}>
+                <h2
+                  className="text-sm font-semibold text-ink"
+                  data-verbatim={verbatimTitle || undefined}
+                >
                   {title}
                 </h2>
               ) : (
@@ -604,19 +816,40 @@ export function Card({
 }
 
 /** The width of a page: centred, 1400 px at most (`wide`), with its side gutter. */
-const PAGE_WIDTHS = { text: "max-w-3xl", page: "max-w-6xl", wide: "max-w-[1400px]" } as const;
+const PAGE_WIDTHS = {
+  text: "max-w-3xl",
+  page: "max-w-6xl",
+  wide: "max-w-[1400px]",
+} as const;
 
 export function Container({
   size = "page",
   className,
   ...props
 }: HTMLAttributes<HTMLDivElement> & { size?: keyof typeof PAGE_WIDTHS }) {
-  return <div className={cn("mx-auto w-full px-4 sm:px-6", PAGE_WIDTHS[size], className)} {...props} />;
+  return (
+    <div
+      className={cn(
+        "mx-auto w-full px-4 sm:px-6",
+        PAGE_WIDTHS[size],
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 /** Inline code: an identifier, a path, a command — in mono, on a sunken chip. */
 export function Code({ className, ...props }: HTMLAttributes<HTMLElement>) {
-  return <code className={cn("rounded-sm bg-surface-sunken px-1 py-0.5 font-mono text-[0.85em] text-ink", className)} {...props} />;
+  return (
+    <code
+      className={cn(
+        "rounded-sm bg-surface-sunken px-1 py-0.5 font-mono text-[0.85em] text-ink",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 /**
@@ -637,7 +870,11 @@ export function Alert({
   return (
     <div
       role={tone === "danger" || tone === "failed" ? "alert" : "status"}
-      className={cn("rounded-md border px-3 py-2.5 text-sm", PASTILLE[tone], className)}
+      className={cn(
+        "rounded-md border px-3 py-2.5 text-sm",
+        PASTILLE[tone],
+        className,
+      )}
     >
       {title && (
         <p className="mb-0.5 flex items-center gap-2 font-medium">
@@ -645,7 +882,9 @@ export function Alert({
           {title}
         </p>
       )}
-      {children && <div className={title ? "text-ink-muted" : undefined}>{children}</div>}
+      {children && (
+        <div className={title ? "text-ink-muted" : undefined}>{children}</div>
+      )}
     </div>
   );
 }
@@ -679,15 +918,22 @@ export function Disclosure({
     <details
       id={id}
       open={open ?? defaultOpen}
-      onToggle={onToggle ? (event) => onToggle(event.currentTarget.open) : undefined}
+      onToggle={
+        onToggle ? (event) => onToggle(event.currentTarget.open) : undefined
+      }
       className={cn("group rounded-md border border-line", className)}
     >
       <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-0.5 rounded-md px-4 py-3 text-sm marker:hidden [&::-webkit-details-marker]:hidden pointer-coarse:min-h-11">
-        <span aria-hidden className="text-ink-muted transition-transform duration-200 group-open:rotate-90">
+        <span
+          aria-hidden
+          className="text-ink-muted transition-transform duration-200 group-open:rotate-90"
+        >
           ›
         </span>
         <span className="font-semibold text-ink">{title}</span>
-        {summary != null && <span className="min-w-0 text-xs text-ink-muted">{summary}</span>}
+        {summary != null && (
+          <span className="min-w-0 text-xs text-ink-muted">{summary}</span>
+        )}
       </summary>
       <div className="space-y-3 border-t border-line p-4">{children}</div>
     </details>
@@ -698,19 +944,37 @@ export function Disclosure({
  * A box that is ticked or not — a step done, a criterion met. It shows a state; it is not a control
  * (a form's checkbox is a native `<input type="checkbox">`).
  */
-export function Checkbox({ checked = true, className }: { checked?: boolean; className?: string }) {
+export function Checkbox({
+  checked = true,
+  className,
+}: {
+  checked?: boolean;
+  className?: string;
+}) {
   return (
     <span
       aria-hidden
       className={cn(
         "inline-flex size-4 shrink-0 items-center justify-center rounded-sm border",
-        checked ? "border-accent bg-accent text-accent-ink" : "border-line-strong bg-surface",
+        checked
+          ? "border-accent bg-accent text-accent-ink"
+          : "border-line-strong bg-surface",
         className,
       )}
     >
       {checked && (
-        <svg viewBox="0 0 10 10" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="1.6">
-          <path d="M1.5 5.2L4 7.5L8.5 2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <svg
+          viewBox="0 0 10 10"
+          className="size-2.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+        >
+          <path
+            d="M1.5 5.2L4 7.5L8.5 2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       )}
     </span>
@@ -718,7 +982,13 @@ export function Checkbox({ checked = true, className }: { checked?: boolean; cla
 }
 
 /** The number of a step in a sequence (1, 2, 3): a round chip, mono digits. */
-export function StepNumber({ value, className }: { value: number | string; className?: string }) {
+export function StepNumber({
+  value,
+  className,
+}: {
+  value: number | string;
+  className?: string;
+}) {
   return (
     <span
       className={cn(
@@ -735,13 +1005,27 @@ export function StepNumber({ value, className }: { value: number | string; class
  * The console's wordmark: the product's name, in its own letters — not the publisher's mark (ADR
  * 0048). The glyph is a plain geometric figure (a stage and its next step), drawn here.
  */
-export function Wordmark({ className, compact = false }: { className?: string; compact?: boolean }) {
+export function Wordmark({
+  className,
+  compact = false,
+  tile = false,
+}: {
+  className?: string;
+  compact?: boolean;
+  /** The default glyph as a 26 px square filled with the accent (the navigation's header, ADR 0259). */
+  tile?: boolean;
+}) {
   const theme = useServedTheme();
   // `logo` is drawn on the light mode, `logo_dark` on the dark one; one alone serves both.
   const light = theme.logo ?? theme.logo_dark;
   const dark = theme.logo_dark ?? theme.logo;
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-2 text-ink", className)}>
+    <span
+      className={cn(
+        "inline-flex min-w-0 items-center gap-2 text-ink",
+        className,
+      )}
+    >
       {light && dark ? (
         <>
           {/* A served file: `next/image` would add an optimiser in front of a same-origin asset. */}
@@ -760,16 +1044,57 @@ export function Wordmark({ className, compact = false }: { className?: string; c
             className="hidden h-5 w-auto max-w-32 shrink-0 [:root[data-theme=light]_&]:block"
           />
         </>
+      ) : tile ? (
+        <span
+          data-testid="wordmark-tile"
+          className="grid size-[26px] shrink-0 place-items-center rounded-tile bg-accent text-accent-ink"
+        >
+          <svg
+            aria-hidden
+            viewBox="0 0 20 20"
+            className="size-[18px]"
+            fill="none"
+          >
+            <circle cx="6.5" cy="10" r="2.5" fill="currentColor" />
+            <path
+              d="M10.5 10h5"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+            />
+          </svg>
+        </span>
       ) : (
-        <svg aria-hidden viewBox="0 0 20 20" className="size-5 shrink-0" fill="none">
-          <rect x="1.5" y="1.5" width="17" height="17" rx="4" stroke="currentColor" strokeOpacity="0.35" />
+        <svg
+          aria-hidden
+          viewBox="0 0 20 20"
+          className="size-5 shrink-0"
+          fill="none"
+        >
+          <rect
+            x="1.5"
+            y="1.5"
+            width="17"
+            height="17"
+            rx="4"
+            stroke="currentColor"
+            strokeOpacity="0.35"
+          />
           <circle cx="7" cy="10" r="2.5" fill="var(--tranibor-accent)" />
-          <path d="M10.5 10h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <path
+            d="M10.5 10h5"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
         </svg>
       )}
       {/* An organisation chooses its own name (up to 40 characters): a long one is cut, and the title says it whole. */}
       <span
-        className={cn("max-w-[14rem] truncate text-[15px] font-semibold tracking-tight", compact && "sr-only")}
+        className={cn(
+          "min-w-0 max-w-[14rem] truncate text-[15px] font-semibold tracking-tight",
+          compact && "sr-only",
+        )}
         title={theme.product_name}
       >
         {theme.product_name}
@@ -864,10 +1189,11 @@ export const BreadcrumbBase = createContext<BreadcrumbStep[]>([]);
  * carries the hierarchy. The steps of the enclosing layout (`BreadcrumbBase`) come first.
  */
 export function Breadcrumbs({ steps }: { steps: BreadcrumbStep[] }) {
+  const { t } = useMessages();
   const base = useContext(BreadcrumbBase);
   const trail = [...base, ...steps];
   return (
-    <nav aria-label="Breadcrumb" className="text-sm">
+    <nav aria-label={t("partsB.ui.breadcrumb")} className="text-sm">
       <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ink-muted">
         {trail.map((step, index) => (
           <li key={index} className="flex min-w-0 items-center gap-2">
@@ -904,6 +1230,7 @@ export function Drawer({
   title: string;
   children: ReactNode;
 }) {
+  const { t } = useMessages();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -933,8 +1260,12 @@ export function Drawer({
             <h2 id={titleId} className="text-base font-semibold text-ink">
               {title}
             </h2>
-            <button type="button" onClick={onClose} className={buttonClasses("ghost", "sm")}>
-              Close
+            <button
+              type="button"
+              onClick={onClose}
+              className={buttonClasses("ghost", "sm")}
+            >
+              {t("common.close")}
             </button>
           </div>
           {children}
@@ -967,7 +1298,11 @@ export function Empty({
         </div>
       )}
       {title && <p className="text-sm font-medium text-ink">{title}</p>}
-      {children && <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">{children}</p>}
+      {children && (
+        <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
+          {children}
+        </p>
+      )}
       {action && <div className="mt-4 flex justify-center">{action}</div>}
     </div>
   );
@@ -988,17 +1323,39 @@ export function ReadState({
   lecture,
   quoi,
 }: {
-  lecture: { data: unknown; error: unknown; fetchStatus: string; refetch: () => unknown; isRefetching?: boolean };
+  lecture: {
+    data: unknown;
+    error: unknown;
+    fetchStatus: string;
+    refetch: () => unknown;
+    isRefetching?: boolean;
+  };
   /** What is read, in a sentence: "the costs", "the batches". */
   quoi: string;
 }) {
+  const { t } = useMessages();
   if (lecture.error) {
-    const message = lecture.error instanceof Error ? lecture.error.message : String(lecture.error);
+    const message =
+      lecture.error instanceof Error
+        ? lecture.error.message
+        : String(lecture.error);
     return (
       <ErrorNote>
-        Could not {lecture.data === undefined ? "read" : "refresh"} {quoi}: {message}.{" "}
-        <button type="button" className="underline" onClick={() => void lecture.refetch()} disabled={lecture.isRefetching}>
-          {lecture.isRefetching ? "Retrying…" : "Retry"}
+        {t(
+          lecture.data === undefined
+            ? "partsB.ui.couldNotRead"
+            : "partsB.ui.couldNotRefresh",
+          { what: quoi, message },
+        )}{" "}
+        <button
+          type="button"
+          className="underline"
+          onClick={() => void lecture.refetch()}
+          disabled={lecture.isRefetching}
+        >
+          {lecture.isRefetching
+            ? t("partsB.ui.retrying")
+            : t("partsB.ui.retry")}
         </button>
       </ErrorNote>
     );
@@ -1006,7 +1363,7 @@ export function ReadState({
   if (lecture.data === undefined && lecture.fetchStatus !== "idle") {
     return (
       <p className="text-sm text-ink-muted" role="status">
-        Reading {quoi}…
+        {t("partsB.ui.reading", { what: quoi })}
       </p>
     );
   }
@@ -1023,6 +1380,13 @@ export function ReadState({
  * (`pb-px`) takes it.
  */
 export function Tabs({ className, ...props }: HTMLAttributes<HTMLElement>) {
-  return <nav className={cn("flex gap-6 overflow-x-auto border-b border-line pb-px", className)} {...props} />;
+  return (
+    <nav
+      className={cn(
+        "flex gap-6 overflow-x-auto border-b border-line pb-px",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
-

@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The outpost executor's port over the door's runs lane (ADR 0240 §6).
+"""The outpost executor's port over the door's runs lane (ADR 0262 §6).
 
 `tranibor_adapters.executor.outpost_runs.OutpostRunExecutor` offers a run to its work owner's runner through
 a `RunOffers` port; this is the platform's, over `services.outpost_runs` (`offer_run`, `status`,
 `withdraw`). Each call is a transaction of its own under the platform's scope, as the orchestrator works,
 committed before it returns: an offer exists for the door from then on, and a replayed start meets it.
 
-Whose runner: the work owner's, in the run's organisation, and no one else's (ADR 0240 §8). The offer is
+Whose runner: the work owner's, in the run's organisation, and no one else's (ADR 0262 §8). The offer is
 placed on the personal outpost whose `owner_user_id` is the work owner the executor names, and `offer_run`
 checks that again. A person without a runner there is refused, not retried.
 

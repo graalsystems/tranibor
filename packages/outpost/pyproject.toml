@@ -1,6 +1,6 @@
 [project]
 name = "tranibor-outpost"
-version = "0.30.1"
+version = "0.30.8"
 description = "The daemon an outpost's operator installs: it only dials out, and makes the calls its own policy allows"
 requires-python = ">=3.12,<3.13"
 license = { text = "Apache-2.0" }
@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The OS keychain (macOS Keychain, Secret Service) for a person's vendor token (ADR 0241 §4). Without it,
+# The OS keychain (macOS Keychain, Secret Service) for a person's vendor token (ADR 0264 §4). Without it,
 # or without a backend on the machine, the token is kept in a file only the daemon reads (`secrets.py`).
 keychain = ["keyring>=25.0"]
 

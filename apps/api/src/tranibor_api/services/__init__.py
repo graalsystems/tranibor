@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..tenant_host import org_base_url
+from .capabilities import expire_pending
 from .costs import (
     estimate_cost,
     record_cost,
@@ -124,6 +125,7 @@ __all__ = [
     "effective_policy_and_clamps",
     "ensure_defaults",
     "estimate_cost",
+    "expire_pending",
     "first_pass_merge_rate",
     "human_request_dto",
     "internal_work_item_key",

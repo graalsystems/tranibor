@@ -101,7 +101,7 @@ describe("who writes, and with which account (S42-06g, ADR 0107)", () => {
   it("an initiator reads in words", () => {
     expect(initiatorInWords("mcp:vincent@acme.example")).toBe("vincent@acme.example, through MCP");
     expect(initiatorInWords("schedule:nightly")).toBe("the schedule nightly");
-    // A run of a person's standing task or rule is not the person at the door (ADR 0245 §12, S89-59).
+    // A run of a person's standing task or rule is not the person at the door (ADR 0267 §12, S89-59).
     expect(initiatorInWords("subscriber:paris@acme.example")).toBe("a standing task or rule of paris@acme.example");
     expect(initiatorInWords("person:paris@acme.example")).toBe("paris@acme.example");
     expect(initiatorInWords(null)).toBeNull();
@@ -130,7 +130,7 @@ describe("who writes, and with which account (S42-06g, ADR 0107)", () => {
     const atlassian = screen.getByTestId("tool-connector-atlassian");
     expect(within(atlassian).getByRole("link", { name: "atlassian" })).toHaveAttribute(
       "href",
-      "/admin/connectors?connector=atlassian",
+      "/connectors/installed/atlassian",
     );
     expect(atlassian).toHaveTextContent("as svc-tranibor@acme.example");
     expect(screen.getByTestId("tool-connector-supplier")).toHaveTextContent("as the connector's key");

@@ -16,6 +16,9 @@ import {
 import { createPortal } from "react-dom";
 import { API_BASE, api } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { intlLocale } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
 import {
   applyEvent,
   applyItems,
@@ -63,7 +66,7 @@ export function liveMoney(
   } as const;
   const value = converted ? usd * (usdTo ?? 1) : usd;
   try {
-    return new Intl.NumberFormat("en-GB", options).format(value);
+    return new Intl.NumberFormat(intlLocale(), options).format(value);
   } catch {
     return `${code} ${value.toFixed(2)}`;
   }
@@ -132,7 +135,10 @@ export function useFlip(
 
 export type Connection = "live" | "reconnecting";
 
-type Listener = (name: "activity.upsert" | "activity.ended", entry: LiveEntry) => void;
+type Listener = (
+  name: "activity.upsert" | "activity.ended",
+  entry: LiveEntry,
+) => void;
 
 /** The organisation's activity stream, read once for the project and handed to every workflow on the page. */
 export interface Feed {
@@ -150,7 +156,8 @@ export function useActivityFeed({
   slug,
   demo,
 }: {
-  org: string;
+  /** `null` while the session still reads the organisation: the stream opens once it is named (#2402). */
+  org: string | null;
   slug: string;
   demo: boolean;
 }): Feed {
@@ -164,7 +171,9 @@ export function useActivityFeed({
   }, []);
 
   useEffect(() => {
-    if (demo || typeof EventSource === "undefined") return;
+    // Opened on the default organisation before the session had named the real one, the stream got a
+    // 403 and the board said RECONNECTING until the organisation changed (#2402).
+    if (demo || org === null || typeof EventSource === "undefined") return;
     const reread = () => {
       clearTimeout(refresh.current);
       refresh.current = setTimeout(
@@ -181,23 +190,28 @@ export function useActivityFeed({
       reread();
     };
     source.onerror = () => setConnected(false);
-    const attached = (["activity.upsert", "activity.ended"] as const).map((name) => {
-      const listener = (message: Event) => {
-        let entry: LiveEntry;
-        try {
-          entry = JSON.parse((message as MessageEvent<string>).data) as LiveEntry;
-        } catch {
-          return;
-        }
-        for (const fn of listeners.current) fn(name, entry);
-        if (name === "activity.ended") reread();
-      };
-      source.addEventListener(name, listener);
-      return [name, listener] as const;
-    });
+    const attached = (["activity.upsert", "activity.ended"] as const).map(
+      (name) => {
+        const listener = (message: Event) => {
+          let entry: LiveEntry;
+          try {
+            entry = JSON.parse(
+              (message as MessageEvent<string>).data,
+            ) as LiveEntry;
+          } catch {
+            return;
+          }
+          for (const fn of listeners.current) fn(name, entry);
+          if (name === "activity.ended") reread();
+        };
+        source.addEventListener(name, listener);
+        return [name, listener] as const;
+      },
+    );
     return () => {
       clearTimeout(refresh.current);
-      for (const [name, listener] of attached) source.removeEventListener(name, listener);
+      for (const [name, listener] of attached)
+        source.removeEventListener(name, listener);
       source.close();
       setConnected(false);
     };
@@ -265,19 +279,25 @@ export function useLiveFlow({
   // The validator answers after the page has rendered: the flow starts again on the graph it read.
   if (box.graph !== graph) setBox(start());
   // Every change goes through here: a card whose lane changed is remembered as just arrived.
-  const setState = useCallback((next: (s: LiveState) => LiveState, played?: WorkItemDto[]) => {
-    setBox((b) => {
-      const state = next(b.state);
-      if (state === b.state && !played) return b;
-      const before = new Map(b.state.slots.map((slot) => [slot.id, slot.lane]));
-      const arrived = { ...b.arrived };
-      for (const slot of state.slots) {
-        const was = before.get(slot.id);
-        if (was !== undefined && was !== slot.lane) arrived[slot.id] = Date.now();
-      }
-      return { state, arrived, played: played ?? b.played, graph: b.graph };
-    });
-  }, []);
+  const setState = useCallback(
+    (next: (s: LiveState) => LiveState, played?: WorkItemDto[]) => {
+      setBox((b) => {
+        const state = next(b.state);
+        if (state === b.state && !played) return b;
+        const before = new Map(
+          b.state.slots.map((slot) => [slot.id, slot.lane]),
+        );
+        const arrived = { ...b.arrived };
+        for (const slot of state.slots) {
+          const was = before.get(slot.id);
+          if (was !== undefined && was !== slot.lane)
+            arrived[slot.id] = Date.now();
+        }
+        return { state, arrived, played: played ?? b.played, graph: b.graph };
+      });
+    },
+    [],
+  );
   const now = useNow();
 
   // A fresh read of the items: a card whose state changed moves.
@@ -289,7 +309,10 @@ export function useLiveFlow({
   }, [items, demo, setState]);
 
   useEffect(
-    () => feed.subscribe((name, entry) => setState((s) => applyEvent(s, name, entry))),
+    () =>
+      feed.subscribe((name, entry) =>
+        setState((s) => applyEvent(s, name, entry)),
+      ),
     [feed, setState],
   );
 
@@ -333,7 +356,10 @@ export function useLiveFlow({
     };
   }, [demo, graph, workflow, story, setState]);
 
-  const flow = useMemo(() => view(box.state, new Date(now).toISOString()), [box.state, now]);
+  const flow = useMemo(
+    () => view(box.state, new Date(now).toISOString()),
+    [box.state, now],
+  );
   const arrived = useMemo(
     () =>
       new Set(
@@ -344,7 +370,12 @@ export function useLiveFlow({
     [box.arrived, now],
   );
   // The demo's tickets come on top of the ones the mock API has, so that nothing of the demo goes missing.
-  return { flow, arrived, now, items: demo ? [...items, ...box.played] : items };
+  return {
+    flow,
+    arrived,
+    now,
+    items: demo ? [...items, ...box.played] : items,
+  };
 }
 
 export function LiveIndicator({
@@ -354,6 +385,7 @@ export function LiveIndicator({
   connection: Connection;
   wall: boolean;
 }) {
+  const { t } = useMessages();
   const live = connection === "live";
   return (
     <span
@@ -374,7 +406,7 @@ export function LiveIndicator({
           live ? "live-dot bg-succeeded" : "bg-waiting",
         )}
       />
-      {live ? "LIVE" : "RECONNECTING"}
+      {live ? t("board.live") : t("board.reconnecting")}
     </span>
   );
 }
@@ -383,21 +415,35 @@ function laneName(lanes: LiveLane[], state: string | null): string {
   return lanes.find((lane) => lane.state === state)?.display ?? state ?? "";
 }
 
-function tickerText(entry: TickerEntry, lanes: LiveLane[]): string {
+function tickerText(
+  entry: TickerEntry,
+  lanes: LiveLane[],
+  t: Translate,
+): string {
   const stage = entry.stage ? ` ${entry.stage}` : "";
   switch (entry.kind) {
     case "started":
-      return `started${stage}`;
+      return t("workflow.live.started", { stage });
     case "succeeded":
-      return `finished${stage}`;
+      return t("workflow.live.finished", { stage });
     case "failed":
-      return `failed${stage}${entry.reason ? ` (${entry.reason.replace(/_/g, " ")})` : ""}`;
+      return entry.reason
+        ? t("workflow.live.failedWhy", {
+            stage,
+            reason: entry.reason.replace(/_/g, " "),
+          })
+        : t("workflow.live.failed", { stage });
     case "cancelled":
-      return `cancelled${stage}`;
+      return t("workflow.live.cancelled", { stage });
     case "moved":
-      return `moved ${laneName(lanes, entry.from)} to ${laneName(lanes, entry.to)}`;
+      return t("workflow.live.moved", {
+        from: laneName(lanes, entry.from),
+        to: laneName(lanes, entry.to),
+      });
     case "decided":
-      return `${entry.reason ?? "request"} decided`;
+      return entry.reason
+        ? t("workflow.live.decided", { what: entry.reason })
+        : t("workflow.live.requestDecided");
   }
 }
 
@@ -419,10 +465,11 @@ export function Ticker({
   lanes: LiveLane[];
   wall: boolean;
 }) {
+  const { t } = useMessages();
   return (
     <ol
       role="log"
-      aria-label="Latest events"
+      aria-label={t("workflow.live.latestEvents")}
       data-testid="live-ticker"
       className={cn(
         "flex min-h-10 items-center gap-6 overflow-hidden rounded-md border border-line bg-surface px-4 py-2 whitespace-nowrap",
@@ -430,7 +477,7 @@ export function Ticker({
       )}
     >
       {entries.length === 0 && (
-        <li className="text-ink-subtle">Waiting for the first event.</li>
+        <li className="text-ink-subtle">{t("workflow.live.waitingFirst")}</li>
       )}
       {entries.map((entry, index) => (
         <li
@@ -445,14 +492,14 @@ export function Ticker({
             className={cn("size-1.5 rounded-full", TICKER_TONE[entry.kind])}
           />
           <span className="font-mono text-ink-subtle">
-            {new Date(entry.at).toLocaleTimeString("en-GB", {
+            {new Date(entry.at).toLocaleTimeString(intlLocale(), {
               hour: "2-digit",
               minute: "2-digit",
               second: "2-digit",
             })}
           </span>
           <span className="font-mono">{entry.key}</span>
-          <span>{tickerText(entry, lanes)}</span>
+          <span>{tickerText(entry, lanes, t)}</span>
         </li>
       ))}
     </ol>
@@ -481,10 +528,18 @@ function Figure({
 }) {
   return (
     <div className="flex items-baseline gap-2" data-testid={testid}>
-      <dd className={cn("font-semibold tabular-nums", tone, wall ? "text-3xl" : "text-lg")}>
+      <dd
+        className={cn(
+          "font-semibold tabular-nums",
+          tone,
+          wall ? "text-3xl" : "text-lg",
+        )}
+      >
         {value}
       </dd>
-      <dt className={cn("text-ink-muted", wall ? "text-base" : "text-xs")}>{label}</dt>
+      <dt className={cn("text-ink-muted", wall ? "text-base" : "text-xs")}>
+        {label}
+      </dt>
     </div>
   );
 }
@@ -499,23 +554,55 @@ export function Summary({
   spent: string | null;
   wall: boolean;
 }) {
+  const { t } = useMessages();
   const count = (status: LiveCard["status"]) =>
     flow.cards.filter((card) => card.status === status).length;
   const done = flow.lanes.reduce((sum, lane) => sum + lane.closed_today, 0);
   return (
     <dl
       data-testid="live-summary"
-      aria-label="Summary"
+      aria-label={t("workflow.live.summary")}
       className={cn(
         "flex flex-wrap items-baseline rounded-md border border-line bg-surface px-4 py-2",
         wall ? "gap-x-10 gap-y-2" : "gap-x-8 gap-y-1",
       )}
     >
-      <Figure testid="sum-running" label="In flight" value={String(count("running"))} tone="text-running-ink" wall={wall} />
-      <Figure testid="sum-waiting" label="Waiting for a person" value={String(count("waiting"))} tone="text-waiting-ink" wall={wall} />
-      <Figure testid="sum-failed" label="Failed" value={String(count("failed"))} tone="text-failed-ink" wall={wall} />
-      <Figure testid="sum-done" label="Done today" value={String(done)} tone="text-succeeded-ink" wall={wall} />
-      {spent !== null && <Figure testid="sum-spend" label="Spent today" value={spent} wall={wall} />}
+      <Figure
+        testid="sum-running"
+        label={t("board.inFlight")}
+        value={String(count("running"))}
+        tone="text-running-ink"
+        wall={wall}
+      />
+      <Figure
+        testid="sum-waiting"
+        label={t("board.waitingForPerson")}
+        value={String(count("waiting"))}
+        tone="text-waiting-ink"
+        wall={wall}
+      />
+      <Figure
+        testid="sum-failed"
+        label={t("board.failed")}
+        value={String(count("failed"))}
+        tone="text-failed-ink"
+        wall={wall}
+      />
+      <Figure
+        testid="sum-done"
+        label={t("board.doneToday")}
+        value={String(done)}
+        tone="text-succeeded-ink"
+        wall={wall}
+      />
+      {spent !== null && (
+        <Figure
+          testid="sum-spend"
+          label={t("board.spentToday")}
+          value={spent}
+          wall={wall}
+        />
+      )}
     </dl>
   );
 }
@@ -528,7 +615,7 @@ export function Clock({ now }: { now: number }) {
       dateTime={new Date(now).toISOString()}
       className="font-mono text-4xl tabular-nums text-ink-muted"
     >
-      {new Date(now).toLocaleTimeString("en-GB", {
+      {new Date(now).toLocaleTimeString(intlLocale(), {
         hour: "2-digit",
         minute: "2-digit",
       })}

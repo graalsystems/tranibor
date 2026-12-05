@@ -144,7 +144,7 @@
     },
     "runner": {
       "type": "object",
-      "description": "The personal runner, `tranibor-outpost` (ADR 0240), from its pid file and its presence in `/me/runners` (ADR 0243 §4).",
+      "description": "The personal runner, `tranibor-outpost` (ADR 0262), from its pid file and its presence in `/me/runners` (ADR 0243 §4).",
       "required": [
         "state"
       ],
@@ -178,7 +178,7 @@
             "pattern": "^[a-z][a-z0-9-]{0,31}$"
           },
           "default": [],
-          "description": "The providers its instance announces, by name only (`claude`): never a credential (ADR 0241)."
+          "description": "The providers its instance announces, by name only (`claude`): never a credential (ADR 0264)."
         }
       }
     },

@@ -29,7 +29,7 @@ def agent_view(
 ) -> StageInput:
     """`stage_input` as the agent may see it. `model=False`: the backend cannot speak to the model
     listener, so its model is left as it is (and the run's key with it). A run on its person's subscription
-    (ADR 0241 §5) has no model listener and no gateway: its model is left as it is, and a gateway key the step
+    (ADR 0264 §5) has no model listener and no gateway: its model is left as it is, and a gateway key the step
     may carry is not handed on."""
     model_port, mcp_port, _ = ports
     update: dict[str, object] = {}

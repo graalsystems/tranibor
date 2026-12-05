@@ -20,9 +20,10 @@ idempotent: a session closed twice is closed once.
 
 from __future__ import annotations
 
+import functools
 import json
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import uuid4
@@ -36,6 +37,7 @@ from tranibor_core import GatewayModel, ModelResolutionError, ModelResolver, Spe
 from tranibor_core.context_breakdown import EVENT as CONTEXT_BREAKDOWN
 from tranibor_core.context_breakdown import ContextMeter
 from tranibor_core.domain import aware
+from tranibor_core.permissions import model_refusal
 from tranibor_core.prompt_loop import LoopOutcome, LoopRequest, LoopTool, run_loop
 from tranibor_core.tool_answer import render_text
 
@@ -67,8 +69,10 @@ from ..schemas.agent_sessions import (
     AgentSessionEventDto,
 )
 from ..secret_store import get_secret_store
+from .conversation_steps import Emit, finished, note_proposal, observing, shown
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
 from .model_stream import OnDelta, StreamRefused, stream_completion
+from .permission_rules import levels_for
 
 if TYPE_CHECKING:
     from tranibor_adapters.base import GatewayAdapter
@@ -77,6 +81,7 @@ if TYPE_CHECKING:
     from ..rbac import Principal
     from ..schemas import AgentSpec
     from .broker import BrokerTool
+    from .conversation_extras import ConversationExtras
 
 log = get_logger(__name__)
 
@@ -135,7 +140,9 @@ def set_model_transport(transport: httpx.AsyncBaseTransport | None) -> None:
         _OVERRIDES["transport"] = transport
 
 
-async def session_gateway(session: AsyncSession, org_id: str) -> GatewayAdapter:
+async def session_gateway(
+    session: AsyncSession, org_id: str, model: str | None = None, *, settling: bool = False
+) -> GatewayAdapter:
     if "gateway" in _OVERRIDES:
         found: GatewayAdapter = _OVERRIDES["gateway"]
         return found
@@ -144,6 +151,16 @@ async def session_gateway(session: AsyncSession, org_id: str) -> GatewayAdapter:
         from tranibor_adapters.fakes import FakeGateway
 
         return _OVERRIDES.setdefault("gateway", FakeGateway())  # type: ignore[no-any-return]
+    if model is not None:
+        # A model whose catalogue entry names a provider runs through it, and through no other (ADR 0258).
+        from .model_providers import build_gateway, open_key, provider_for_model
+
+        provider = await provider_for_model(session, org_id, model, settling=settling)
+        if provider is not None:
+            key = open_key(provider)
+            if key is None:
+                raise conflict(f"the provider `{provider.name}` has no key")
+            return build_gateway(provider, key)  # type: ignore[no-any-return]
     from .gateway import org_gateway
 
     return await org_gateway(session, org_id)
@@ -221,6 +238,19 @@ async def open_session(
     config = ProjectConfig.model_validate(project.config or {})
     gateway = await session_gateway(session, organisation.id)
     model = await _resolve_model(session, organisation.id, gateway, spec, config)
+    gateway = await session_gateway(session, organisation.id, model.litellm_model)
+    # The model gateway answers to the permission rules too (ADR 0257).
+    if (
+        model_refused := model_refusal(
+            await levels_for(
+                session,
+                project,
+                {"permissions": spec.permissions.model_dump(mode="json")} if spec.permissions else None,
+            ),
+            model.litellm_model,
+        )
+    ) is not None:
+        raise unprocessable(model_refused, [{"loc": ["agent", "model"], "msg": model_refused}])
     # A voice session is measured by its relay (S41-15): its prices are settled before any key.
     terms = (
         await _voice_terms(session, organisation.id, gateway, model.litellm_model)
@@ -332,16 +362,23 @@ async def mint_key(
         "session_id": record.id,
         "user": record.user_id,
     }
-    if policy.sandbox.llm_security_analyzer:
+    from tranibor_adapters.base import llm_guard_plan
+
+    mask, unguarded = llm_guard_plan(policy.sandbox, gateway)
+    if mask:
         # The gateway's guard masks secrets for this key, as for a run's (ADR 0084).
-        from tranibor_adapters.base import llm_guard_refusal
         from tranibor_core.llm_guardrail import GUARD_METADATA_KEY, GUARD_REDACT
 
-        if (unguarded := llm_guard_refusal(gateway)) is not None:
+        if unguarded is not None:
             raise unprocessable(
                 unguarded, [{"loc": ["policy", "sandbox", "llm_security_analyzer"], "msg": unguarded}]
             )
         key_metadata[GUARD_METADATA_KEY] = GUARD_REDACT
+    from tranibor_core.content_guard import pii_metadata
+    from tranibor_core.llm_guardrail import PII_METADATA_KEY
+
+    if policy.content is not None and (pii := pii_metadata(policy.content)):
+        key_metadata[PII_METADATA_KEY] = pii  # the gateway masks or blocks personal data (ADR 0257 §7)
     key = await gateway.mint_key(
         key_metadata, budget_usd=budget_usd, ttl_s=ttl_s, models=[record.model], team_id=team_id
     )
@@ -370,7 +407,9 @@ async def _resolve_model(
         catalogue=await load_policy(session, org_id),
     )
     try:
-        return resolver.resolve(spec.model or "profile:by_size", project=config, backend="prompt")
+        return resolver.resolve(
+            spec.model or "profile:by_size", project=config, backend="prompt", effort=spec.effort
+        )
     except ModelResolutionError as refusal:
         raise unprocessable(str(refusal), [{"loc": ["agent", "model"], "msg": str(refusal)}]) from refusal
 
@@ -473,6 +512,32 @@ async def reserve_budget(
 # ───────────────────────────── responding ─────────────────────────────
 
 
+async def _effort_writer(
+    session: AsyncSession, record: AgentSessionRecord, spec: AgentSpec, project: Project
+) -> Callable[[dict[str, Any]], None]:
+    """ADR 0255: the version's effort, or the conversation's over it, reaches the model as the provider's own
+    parameter. A model that does not reason runs at `auto` (the resolver says so) and nothing is sent."""
+    if not spec.effort or spec.effort == "auto":
+        return lambda body: None
+    from tranibor_core.effort import apply_to_body
+
+    ref = (
+        await _resolve_model(
+            session,
+            record.org_id,
+            await session_gateway(session, record.org_id),
+            spec,
+            ProjectConfig.model_validate(project.config or {}),
+        )
+    ).to_ref()
+    applied, model = str(ref.params.get("effort")), ref.provider_model or ref.litellm_model
+
+    def write(body: dict[str, Any]) -> None:
+        apply_to_body(body, applied, model, "chat")
+
+    return write
+
+
 async def respond(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -481,6 +546,8 @@ async def respond(
     *,
     turn_key: str | None = None,
     on_delta: OnDelta | None = None,
+    emit: Emit | None = None,
+    wants: frozenset[str] = frozenset(),
 ) -> AgentResponse:
     """One response of the session: the person's input, the agent's loop, what it said.
 
@@ -505,6 +572,8 @@ async def respond(
         session, record.org_id, project.id, f"{record.agent_slug}@{record.agent_version}"
     )
     spec: AgentSpec = resolved.spec
+    if record.effort:  # the conversation's own choice wins over the version's (ADR 0255)
+        spec = spec.model_copy(update={"effort": record.effort})
     runtime = spec.runtime
     if runtime is not None and runtime.kind == "hosted":
         from .agent_hosted_sessions import respond_hosted
@@ -525,6 +594,9 @@ async def respond(
     from .conversation_actions import offered_writes
 
     extras.actions = await offered_writes(session, record, spec, project)
+    from .conversation_web import offered as offered_web
+
+    extras.web = await offered_web(session, record, spec, project)
     for text in inputs:
         messages.append({"role": "user", "content": text})
         await journal(session, record, "input.text", {"text": text[:2000]})
@@ -535,12 +607,19 @@ async def respond(
     gateway_url = await org_gateway_url(session, record.org_id) or get_settings().gateway_url
     #: What the response asked for, said when its booking fails after the calls were made.
     made = {"model_calls": 0, "tool_calls": 0}
+    sends_effort = await _effort_writer(session, record, spec, project)
 
     from .conversation_turns import cancel_if_requested
 
     async def complete(body: dict[str, Any]) -> dict[str, Any]:
         await cancel_if_requested(session, record)  # a turn asked to stop ends before its next call
+        from .conversation_platform_reads import focused
+
+        body = focused(
+            body, extras.focus, bool(extras.reads)
+        )  # S63-45: the focus card is the last message of every call
         # Up to 300 s: the request's transaction does not wait for it on a pooled connection.
+        sends_effort(body)
         async with (
             outside_the_transaction(session),
             httpx.AsyncClient(transport=_OVERRIDES.get("transport"), timeout=300) as http,
@@ -571,17 +650,16 @@ async def respond(
 
     identities = await identities_of(session, record, spec)
 
+    # S63-52: a conversation shows its work (steps, numbered sources, proposals) and journals it as labels.
+    observer = observing(record, session, extras, emit, wants, connector_tools=tools)
+
+    dispatch = _dispatcher(session, record, project, tools, extras, identities)
+
     async def call_tool(name: str, arguments: dict[str, Any]) -> str:
         await cancel_if_requested(session, record)
         turn_calls = made["tool_calls"]  # the calls of THIS turn so far: what the cap counts (S63-41)
         made["tool_calls"] += 1
-        if extras.serves(name):
-            from .conversation_booking import call_extra
-
-            return await call_extra(session, record, project, extras, name, arguments, turn_calls=turn_calls)
-        return await call_session_tool(
-            session, record, project, tools[name], arguments, identities, turn_calls
-        )
+        return await shown(observer, name, arguments, functools.partial(dispatch, turn_calls=turn_calls))
 
     async def on_event(type_: str, payload: dict[str, Any]) -> None:
         await journal(session, record, type_, payload)
@@ -623,6 +701,7 @@ async def respond(
             code = "budget_exceeded" if budget_refusal(str(exc)) else "model_error"
             error = AgentResponseError(code=code, message=str(exc)[:500])
         await meter.close()
+        await finished(observer)
         return await _book_the_response(session, record, response_id, messages, outcome, error)
     except Exception as failure:
         # Calls were made (and the journal may hold their lines) but the response is not booked:
@@ -636,6 +715,28 @@ async def respond(
             **made,
         )
         raise
+
+
+def _dispatcher(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    tools: dict[str, Any],
+    extras: ConversationExtras,
+    identities: Mapping[str, str],
+) -> Callable[..., Awaitable[str]]:
+    """One tool call of the turn: the conversation's own tools, else the session's."""
+
+    async def dispatch(name: str, arguments: dict[str, Any], *, turn_calls: int) -> str:
+        if extras.serves(name):
+            from .conversation_booking import call_extra
+
+            return await call_extra(session, record, project, extras, name, arguments, turn_calls=turn_calls)
+        return await call_session_tool(
+            session, record, project, tools[name], arguments, identities, turn_calls
+        )
+
+    return dispatch
 
 
 async def _gateway_key(session: AsyncSession, record: AgentSessionRecord, turn_key: str | None) -> str:
@@ -791,6 +892,11 @@ async def answer_session_tool(
         )
         if release_allowed(session):
             await release_connection(session)
+        if tool.operation.name == "web_fetch" and answer.status_code < 400 and arguments.get("url"):
+            # S63-52: a page the turn read is a numbered source and counts as a page read.
+            from .conversation_steps import number_web_page
+
+            answer = replace(answer, text=number_web_page(str(arguments["url"]), answer.text))
     except Exception as failure:
         # The call was made and is not booked: said here, with what its line would have held,
         # besides the error its caller gets.
@@ -883,7 +989,7 @@ async def close_session(session: AsyncSession, record: AgentSessionRecord, *, re
     from .costs import record_cost
     from .model_catalogue import priced_spend
 
-    gateway = await session_gateway(session, record.org_id)
+    gateway = await session_gateway(session, record.org_id, record.model, settling=True)
     settings = get_settings()
     key_row = None
     priced: dict[str, Any] = {}
@@ -1026,6 +1132,8 @@ async def journal(
         )
     )
     await session.flush()
+    if type_ == "action.proposed":  # every proposal, whichever tool made it, is shown (S63-52)
+        note_proposal(str(payload.get("action_id") or ""), str(payload.get("summary") or ""))
 
 
 async def _calls_so_far(session: AsyncSession, record: AgentSessionRecord) -> int:

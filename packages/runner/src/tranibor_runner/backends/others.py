@@ -10,37 +10,59 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any, ClassVar
+from urllib.parse import urlsplit
 
 from tranibor_contracts import ModelRef, StageInput
+from tranibor_core.effort import openai_level
 
-from .base import Backend, LaunchPlan
+from .base import Backend, LaunchPlan, openai_v1_base_url
+
+#: The id of the gateway in codex's `[model_providers.<id>]`.
+CODEX_PROVIDER = "tranibor"
 
 
 class CodexBackend(Backend):
     name: ClassVar[str] = "codex"
     skills_dir: ClassVar[str | None] = ".agents/skills"
     capabilities: ClassVar[frozenset[str]] = frozenset({"acp", "mcp", "agents_md"})
+    native_effort: ClassVar[bool] = True
 
     def launch_plan(self, stage_input: StageInput, workspace: Path) -> LaunchPlan:
         command = list(stage_input.agent.launch.command) or ["codex-acp"]
-        config = "\n".join(
-            [
-                "[model]",
-                f'name = "{stage_input.model.litellm_model}"',
-                f'base_url = "{stage_input.model.base_url}"',
-                "",
-                "[sandbox]",
-                'mode = "workspace-write"',
-            ]
+        effort = self.effort_of(stage_input.model)
+        level = openai_level(
+            effort or "high", stage_input.model.provider_model or stage_input.model.litellm_model
         )
+        # Written in codex's USER configuration (`$HOME/.codex/config.toml`), not in the workspace's:
+        # codex-acp 0.16.0 reads a project's `.codex/config.toml` only for a folder it trusts, and
+        # over ACP nobody trusts it (#2673, measured: with the provider in the workspace file the
+        # prompt went to api.openai.com). The runner's old `[model] base_url` was not codex's schema
+        # either: codex ignored `OPENAI_BASE_URL` and the table alike. The gateway is a provider
+        # (`model_provider` + `[model_providers.<id>]`), keyed by the run's `OPENAI_API_KEY`.
+        lines = [
+            # ADR 0255: a top-level key, so before the first table.
+            *([f'model_reasoning_effort = "{level}"'] if effort else []),
+            f"model = {json.dumps(stage_input.model.litellm_model)}",
+        ]
+        if stage_input.gateway_key:
+            lines += [
+                f"model_provider = {json.dumps(CODEX_PROVIDER)}",
+                "",
+                f"[model_providers.{CODEX_PROVIDER}]",
+                'name = "Tranibor gateway"',
+                f"base_url = {json.dumps(openai_v1_base_url(stage_input.model.base_url))}",
+                'env_key = "OPENAI_API_KEY"',
+                'wire_api = "responses"',
+            ]
+        config = "\n".join(lines) + "\n"
         return LaunchPlan(
             command=command,
             env=dict(stage_input.agent.launch.env),
             files={
-                ".codex/config.toml": config,
                 ".mcp.json": self.mcp_config_json(stage_input),
                 **stage_input.agent.launch.files,
             },
+            home_files={".codex/config.toml": config},
             mcp_servers=self.mcp_servers(stage_input),
         )
 
@@ -106,6 +128,23 @@ class GeminiCliBackend(Backend):
         }
 
 
+def goose_gateway_env(base_url: str) -> dict[str, str]:
+    """The gateway as goose's openai provider wants it: `OPENAI_HOST` is the origin and
+    `OPENAI_BASE_PATH` the whole path of the chat endpoint, `v1/chat/completions` by default.
+
+    The platform names its gateway by its root (`http://litellm:4000`) or by its `/v1`; a host that
+    kept the `/v1` made goose call `/v1/v1/chat/completions` (measured on 1.9.0).
+    """
+    parts = urlsplit(base_url)
+    path = parts.path.strip("/")
+    if path != "v1" and not path.endswith("/v1"):
+        path = f"{path}/v1" if path else "v1"
+    return {
+        "OPENAI_HOST": f"{parts.scheme}://{parts.netloc}",
+        "OPENAI_BASE_PATH": f"{path}/chat/completions",
+    }
+
+
 class GooseBackend(Backend):
     name: ClassVar[str] = "goose"
     skills_dir: ClassVar[str | None] = ".goose/skills"
@@ -134,6 +173,10 @@ class GooseBackend(Backend):
     def model_env(self, model: ModelRef, key: str | None) -> dict[str, str]:
         return {
             **self.openai_env(model, key),
+            # goose's openai provider ignores `OPENAI_BASE_URL` (#2674, goose 1.9.0): it reads
+            # `OPENAI_HOST` and `OPENAI_BASE_PATH`. Without them it calls api.openai.com. As in
+            # `openai_env`, no run key means no gateway: the pod's own settings are left alone.
+            **(goose_gateway_env(model.base_url) if key else {}),
             "GOOSE_PROVIDER": "openai",
             "GOOSE_MODEL": model.litellm_model,
         }
@@ -185,6 +228,7 @@ class OpenCodeBackend(Backend):
     name: ClassVar[str] = "opencode"
     skills_dir: ClassVar[str | None] = ".opencode/skills"
     capabilities: ClassVar[frozenset[str]] = frozenset({"acp", "mcp"})
+    native_effort: ClassVar[bool] = True
 
     def launch_plan(self, stage_input: StageInput, workspace: Path) -> LaunchPlan:
         # `opencode acp` serves its sessions from an HTTP server of its own, on loopback, and connects to
@@ -212,7 +256,7 @@ class OpenCodeBackend(Backend):
                         # returns `pong` with it, on the same model and the same gateway.
                         "apiKey": "{env:OPENAI_API_KEY}",
                     },
-                    "models": {stage_input.model.litellm_model: {"name": stage_input.model.litellm_model}},
+                    "models": {stage_input.model.litellm_model: self._model_entry(stage_input.model)},
                 }
             },
             "model": f"choregos/{stage_input.model.litellm_model}",
@@ -232,6 +276,15 @@ class OpenCodeBackend(Backend):
             mcp_servers=self.mcp_servers(stage_input),
             local_ports=() if custom else (OPENCODE_SERVER_PORT,),
         )
+
+    def _model_entry(self, model: ModelRef) -> dict[str, Any]:
+        entry: dict[str, Any] = {"name": model.litellm_model}
+        if effort := self.effort_of(model):
+            # ADR 0255: opencode's per-model option for the OpenAI-compatible provider.
+            entry["options"] = {
+                "reasoningEffort": openai_level(effort, model.provider_model or model.litellm_model)
+            }
+        return entry
 
     @staticmethod
     def _bash_deny(stage_input: StageInput) -> dict[str, str]:

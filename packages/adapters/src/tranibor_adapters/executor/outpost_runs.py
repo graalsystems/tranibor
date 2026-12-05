@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The outpost executor: a run offered to its work owner's own machine, claimed once, minted nothing.
 
-A person's runner (ADR 0240 §1) dials the outposts' door; the platform calls nothing on that machine. So
-this executor starts nothing (ADR 0240 §6). `start` writes an offer through a `RunOffers` port and returns:
+A person's runner (ADR 0262 §1) dials the outposts' door; the platform calls nothing on that machine. So
+this executor starts nothing (ADR 0262 §6). `start` writes an offer through a `RunOffers` port and returns:
 one of the owner's machines claims it at its next poll, and only then does the door mint the run's token,
 seal it to that machine and hand it over (S89-16). This executor never holds a token, and the orchestrator
 mints none for it, because it declares `claim` (`start_run`).
@@ -15,7 +15,7 @@ mints none for it, because it declares `claim` (`start_run`).
 - `logs` points at the run's journal: the platform reads nothing of that machine but what its runner posts.
 
 Its capabilities are `queue` (an offer waits without anything running), `claim` (the token is the claim's)
-and `separate_agent` (the docker mode starts the agent in a container of its own, ADR 0240 §10). Every run is
+and `separate_agent` (the docker mode starts the agent in a container of its own, ADR 0262 §10). Every run is
 offered as `container`, whatever the deployment's setting or its opt-out: a machine claims it only in docker
 mode (`outposts/runs.py`, `ISOLATION_OF_MODE`), whose host refuses anything else
 (`tranibor_outpost.runhost_docker`). Native mode is placed under the organisation's policy (S89-51), never
@@ -60,10 +60,10 @@ CANCELLED: Final = "cancelled"
 EXPIRED: Final = "expired"
 OFFER_STATES: Final = (OFFERED, CLAIMED, ENDED, LOST, CANCELLED, EXPIRED)
 
-#: Why a claimed run failed when its machine stopped renewing its lease, or was revoked (ADR 0240 §5).
+#: Why a claimed run failed when its machine stopped renewing its lease, or was revoked (ADR 0262 §5).
 RUNNER_LEASE_LOST: Final = "runner_lease_lost"
 
-#: Why `start` offered nothing: the run has no work owner (a shared project's, ADR 0240 §8).
+#: Why `start` offered nothing: the run has no work owner (a shared project's, ADR 0262 §8).
 NO_WORK_OWNER: Final = "no_work_owner"
 #: ... or its work owner has no runner in the run's organisation: the port's word, the fake's as the
 #: platform's (`DatabaseRunOffers`, ADR 0005).
@@ -80,14 +80,14 @@ _SEPARATOR: Final = "/"
 @dataclass(frozen=True, slots=True)
 class RunOffer:
     """What `start` offers: the run, whose it is, where it calls back and how it runs. No token, no key: the
-    token is minted at the claim, and a runner takes subscription runs only (ADR 0240 §9)."""
+    token is minted at the claim, and a runner takes subscription runs only (ADR 0262 §9)."""
 
     run_id: str
     project_slug: str
     work_item_key: str
-    #: The person whose runner it is offered to (ADR 0240 §8): the port refuses any other person's runner.
+    #: The person whose runner it is offered to (ADR 0262 §8): the port refuses any other person's runner.
     work_owner_user_id: str
-    #: A run door (ADR 0240 §12).
+    #: A run door (ADR 0262 §12).
     api_url: str
     isolation: Literal["container", "process"]
     max_minutes: int
@@ -155,7 +155,7 @@ def located(ref: ExecRef) -> tuple[str, str] | None:
 
 
 def status_of(seen: OfferSeen | None) -> ExecStatus:
-    """The run's status from its offer (ADR 0240 §6)."""
+    """The run's status from its offer (ADR 0262 §6)."""
     if seen is None:
         return ExecStatus(state="unknown", message="no offer of this run at its owner's runner")
     started, ended = seen.claimed_at, seen.finished_at
@@ -202,7 +202,7 @@ def status_of(seen: OfferSeen | None) -> ExecStatus:
 
 
 class OutpostRunExecutor:
-    """Offers a run to its work owner's runner (ADR 0240 §6); see the module."""
+    """Offers a run to its work owner's runner (ADR 0262 §6); see the module."""
 
     kind = ExecutorKind.OUTPOST
     capabilities: frozenset[str] = frozenset({"queue", CLAIM, SEPARATE_AGENT})
@@ -212,7 +212,7 @@ class OutpostRunExecutor:
     ) -> None:
         self.offers = offers
         #: The vendor whose sign-in on the runner a run uses when its placement named none: Anthropic, the
-        #: only one placement accepts in phase A (ADR 0241 §12). Placement names it per run
+        #: only one placement accepts in phase A (ADR 0264 §12). Placement names it per run
         #: (`StageJobSpec.subscription_provider`, S89-18).
         self.provider = SubscriptionProvider(provider)
 
@@ -245,7 +245,7 @@ class OutpostRunExecutor:
             raise RunNotOffered(
                 NOT_FOR_A_RUNNER,
                 "a job is not offered to a person's runner: it calls no model, and a runner runs "
-                "subscription runs only, whose environment holds the person's sign-in (ADR 0240 §9)",
+                "subscription runs only, whose environment holds the person's sign-in (ADR 0262 §9)",
             )
         if step.agent.image or spec.agent_image:
             raise RunNotOffered(
@@ -257,12 +257,12 @@ class OutpostRunExecutor:
             raise RunNotOffered(
                 NOT_FOR_A_RUNNER,
                 f"the policy's `sandbox.runtime` is `{spec.sandbox_runtime}`: a person's machine has no such "
-                "runtime class, and the run is not offered there without it (ADR 0240 §10)",
+                "runtime class, and the run is not offered there without it (ADR 0262 §10)",
             )
         if spec.agent_isolation != "container":
             raise RunNotOffered(
                 NOT_FOR_A_RUNNER,
-                "a person's runner runs the agent in a container of its own (docker mode, ADR 0240 §10): its "
+                "a person's runner runs the agent in a container of its own (docker mode, ADR 0262 §10): its "
                 "native mode, the agent beside the runner, is placed under the organisation's "
                 "`sandbox.personal_runner.native` only (S89-51), never under the deployment's "
                 "TRANIBOR_AGENT_ISOLATION",
@@ -271,14 +271,14 @@ class OutpostRunExecutor:
             raise RunNotOffered(
                 NO_WORK_OWNER,
                 "the run has no work owner: only a run of a person's own space is offered to that person's "
-                "runner (ADR 0240 §8), never a shared project's",
+                "runner (ADR 0262 §8), never a shared project's",
             )
         return step
 
     async def start(self, spec: StageJobSpec) -> ExecRef:
         """Offer the run; start nothing, mint nothing. Replayable: a second start meets the first offer."""
         # The deployment's opt-out (`TRANIBOR_AGENT_ISOLATION=none-accepted`) accepts the platform's own
-        # executors, never a member's laptop (ADR 0240 §10 and its amended ADR 0222 §2): it is not read here.
+        # executors, never a member's laptop (ADR 0262 §10 and its amended ADR 0222 §2): it is not read here.
         refuse_unless_separate(
             str(self.kind), self.capabilities, spec.model_copy(update={"agent_isolation_accepted": False})
         )

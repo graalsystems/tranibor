@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.wolfram/mcp\",\"description\":\"Integrates Wolfram Language and Wolfram|Alpha accessing curated data and sophisticated algorithms.\",\"version\":\"1.0.1\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://agenttools.wolfram.com/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-05-08T15:04:35.522954Z\",\"publishedAt\":\"2026-05-08T15:04:35.522954Z\",\"updatedAt\":\"2026-05-08T15:04:35.522954Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.wolfram%2Fmcp/versions/latest"
+}

@@ -90,7 +90,7 @@ class TrackerAdapter(Protocol):
 #:                ADR 0146 §9). A property of `start`, like `queue`: no method. Under `container` an
 #:                executor without it refuses the run (`tranibor_core.agent_isolation`).
 #: - `claim`    : the place that runs the run claims it, and the run's token is minted at that claim, never
-#:                at the start (ADR 0240 §4): the orchestrator mints none for such an executor, so none
+#:                at the start (ADR 0262 §4): the orchestrator mints none for such an executor, so none
 #:                waits, valid, in a queue or crosses a payload. A property of `start`, like `queue`: no
 #:                method. The outpost executor's (`executor/outpost_runs.py`).
 EXECUTOR_CAPABILITIES: frozenset[str] = frozenset(
@@ -205,6 +205,27 @@ def llm_guard_refusal(gateway: Any) -> str | None:
         f"`{type(gateway).__name__}` gateway declares no `llm_guard`: use the LiteLLM gateway, "
         "or turn the analyzer off"
     )
+
+
+def llm_guard_plan(sandbox: Any, gateway: Any) -> tuple[bool, str | None]:
+    """What a run does about the LLM guard: `(mask, refusal)`.
+
+    Masking is on by default (S91-07), so a gateway without the guard (`direct`,
+    `openai-compatible`) must not refuse every run of a project that never asked for it:
+    - the policy turned masking off: `(False, None)`;
+    - the gateway holds the guard: `(True, None)`;
+    - no guard, and the policy WROTE `llm_security_analyzer: true`: `(True, refusal)`, the run is refused;
+    - no guard, and the value is the default: `(False, reason)`, the run goes on unmasked and the
+      caller logs the reason as a warning.
+    """
+    if not getattr(sandbox, "llm_security_analyzer", False):
+        return False, None
+    refusal = llm_guard_refusal(gateway)
+    if refusal is None:
+        return True, None
+    if "llm_security_analyzer" in getattr(sandbox, "model_fields_set", ()):
+        return True, refusal
+    return False, refusal
 
 
 def decision_route_refusal(gateway: Any) -> str | None:

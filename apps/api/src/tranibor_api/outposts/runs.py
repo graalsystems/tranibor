@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The runs lane of the outposts' door: an offer claimed once, the run token minted at the claim (door
-protocol 2, ADR 0240 §3-5).
+protocol 2, ADR 0262 §3-5).
 
 The lane lives inside the poll, with no verb of its own (ADR 0148 §3). It is served to an instance of a
 **personal** outpost that polls with protocol 2 (`serves`); an organisation's outpost announces `tools` and
@@ -62,7 +62,7 @@ from . import rendezvous
 
 logger = get_logger("tranibor.outposts.runs")
 
-#: The isolation each mode of a runner runs an agent in (ADR 0240 §10).
+#: The isolation each mode of a runner runs an agent in (ADR 0262 §10).
 ISOLATION_OF_MODE: Final[dict[str, str]] = {"docker": "container", "native": "process"}
 _RUNS = OutpostCapability.RUNS.value
 _ACTIVE = OutpostStatus.ACTIVE.value
@@ -80,7 +80,7 @@ def serves(outpost: Outpost, body: OutpostPollRequest) -> bool:
 
 
 def check_the_runs_lane(settings: Settings) -> None:
-    """The door mints run tokens when personal runners are on (ADR 0240 §4), so the process that serves it
+    """The door mints run tokens when personal runners are on (ADR 0262 §4), so the process that serves it
     holds the run-token key the API verifies them with. Without it, a door served alone would sign with a
     key of its own that no API knows, and every run a person's machine starts would be refused: refused at
     start-up in staging, prod and the personal posture, naming the setting."""

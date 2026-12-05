@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A run offered to a person's runner: the platform's side of the door's runs lane (ADR 0240 §4-6).
+"""A run offered to a person's runner: the platform's side of the door's runs lane (ADR 0262 §4-6).
 
 A run placed on a person's runner is a row of `outpost_runs`, an offer, under the run's id (or a
 conversation turn's). Two sides meet on it, as a call's two sides meet on a row of `outpost_calls`:
@@ -20,9 +20,9 @@ by a revocation, each under a scope that sees the run's row. The door marks an o
 the run: it works under one organisation's scope and names no person (ADR 0148 §6), so the run's row in a
 personal space is not visible to it. From the close on, the run's API answers 409 `run_closed`
 (ADR 0143 §5); the claimed process can still call in between, the same window any executor's lost run has
-(ADR 0240 §5).
+(ADR 0262 §5).
 
-Row-level security (ADR 0148 §6, ADR 0240 §1). Every statement here names the offer's outpost
+Row-level security (ADR 0148 §6, ADR 0262 §1). Every statement here names the offer's outpost
 (`in_outpost_scope`); a personal outpost's offers exist only under the platform's scope, for the door, and
 for a session of their owner (`outpost_runs_personal_owner`). Only the platform's scope places one
 (`outpost_runs_insert_platform`); the platform and the door move one, the owner's session only to `lost`
@@ -67,7 +67,7 @@ logger = get_logger("tranibor.outposts.runs")
 
 
 class OutpostRunState(StrEnum):
-    """The life of an offer of the runs lane (ADR 0240 §4-6)."""
+    """The life of an offer of the runs lane (ADR 0262 §4-6)."""
 
     OFFERED = "offered"
     CLAIMED = "claimed"
@@ -85,7 +85,7 @@ DEFAULT_LEASE_S: Final = 120
 #: How long an offer waits for a claim when its placement names no bound: the orchestrator's queue bound
 #: (`QUEUE_MAX_MINUTES`).
 DEFAULT_QUEUE_MINUTES: Final = 360
-#: What a run token minted at the claim adds to the offer's maximum minutes (ADR 0240 §4, §11).
+#: What a run token minted at the claim adds to the offer's maximum minutes (ADR 0262 §4, §11).
 TOKEN_MARGIN_MINUTES: Final[dict[OfferKind, int]] = {OfferKind.STAGE_RUN: 15, OfferKind.CONVERSATION_TURN: 5}
 #: The reason a run whose offer was lost is closed with (ADR 0143 §2).
 LOST_REASON: Final = "lost"
@@ -130,7 +130,7 @@ def _named(host: str, doors: Iterable[str]) -> bool:
 
 
 def run_door_refusal(api_url: str, *, doors: Iterable[str], environment: str | None) -> str | None:
-    """Why a person's runner may not be told to call the run's API at `api_url`, None when it may (ADR 0240
+    """Why a person's runner may not be told to call the run's API at `api_url`, None when it may (ADR 0262
     §12, ADR 0144). The runner calls back from the person's own network, which the platform does not know:
 
     - a run door (`TRANIBOR_RUN_DOOR_HOSTS`), never the cluster's own address (the chart's callback,
@@ -153,13 +153,13 @@ def run_door_refusal(api_url: str, *, doors: Iterable[str], environment: str | N
         return (
             f"the run's API is at `{host}`, which is no run door (TRANIBOR_RUN_DOOR_HOSTS, the chart's "
             "`runDoor.hostnames`): a person's runner calls the run's API at a run door only, never at the "
-            "cluster's own address, which its network may resolve to anyone (ADR 0240 §12)"
+            "cluster's own address, which its network may resolve to anyone (ADR 0262 §12)"
         )
     if parts.scheme != "https" and not is_personal(environment):
         return (
             f"the run door `{host}` is reached over plain HTTP: outside a personal installation, whose "
             "`runs` network is one machine's, the run token minted at the claim would cross the person's "
-            "network in the clear (ADR 0240 §12)"
+            "network in the clear (ADR 0262 §12)"
         )
     return None
 
@@ -247,8 +247,8 @@ def would_weigh(row: OutpostRun) -> int:
 
 
 def _refuse_secrets(env: Mapping[str, str]) -> None:
-    """An offer carries no secret of the platform's and no subscription's credential (ADR 0240 §9,
-    ADR 0241 §4): a value that holds a subscription's shape, a variable that holds one by name, or a
+    """An offer carries no secret of the platform's and no subscription's credential (ADR 0262 §9,
+    ADR 0264 §4): a value that holds a subscription's shape, a variable that holds one by name, or a
     value the log redaction would mask is refused. The refusal names the variable, never its value."""
     for name, value in env.items():
         assignment = f"{name}={value}"
@@ -262,7 +262,7 @@ def _refuse_secrets(env: Mapping[str, str]) -> None:
 
 def _refuse_other_variables(env: Mapping[str, str]) -> None:
     """An offer's environment holds the names `tranibor_core.offer_environment` lists, each value checked,
-    and nothing else (ADR 0241 §4-5): the person's runner hands its environment to the vendor's CLI, which
+    and nothing else (ADR 0264 §4-5): the person's runner hands its environment to the vendor's CLI, which
     holds their subscription token, and a variable such as `NODE_EXTRA_CA_CERTS`, `NODE_OPTIONS` or a proxy
     off the runner's loopback would let a platform component end that CLI's TLS or run beside it. The daemon
     drops any other name it receives; the platform does not write one. The refusal names the variables and
@@ -289,7 +289,7 @@ async def _refuse_another_persons_work(
     project_slug: str,
     conversation_id: str | None,
 ) -> None:
-    """A run goes to its work owner's runner and to no other person's (ADR 0240 §8, §11): the outpost's
+    """A run goes to its work owner's runner and to no other person's (ADR 0262 §8, §11): the outpost's
     owner is the run's work owner, and the work is that person's own, in the outpost's organisation. A
     stage's run is of a personal space whose owner is the outpost's (in phase A a shared project never places
     on a runner, whatever its policy: a team's project has no owner, `projects.personal_has_owner`), and the
@@ -370,15 +370,15 @@ async def offer_run(  # noqa: PLR0913 - one offer is these facts, keyword-only
     now: datetime | None = None,
 ) -> Offer:
     """Offer a run to a person's runner, and wake its polls. Nothing is minted here: the run token is the
-    claim's (ADR 0240 §4). `work_owner_user_id` is whose run it is, and must be the outpost's owner: a run is
-    never offered to another person's runner (ADR 0240 §8).
+    claim's (ADR 0262 §4). `work_owner_user_id` is whose run it is, and must be the outpost's owner: a run is
+    never offered to another person's runner (ADR 0262 §8).
 
     Replayable (ADR 0008): an offer is under its run's id, and placing it again meets the first row
     (`Offer.created` is false), whatever became of it. `NotOffered` when the outpost is an organisation's or
     revoked, when the offer is not a subscription run (an offer carries no gateway key in phase A,
-    ADR 0240 §9), when the outpost's owner is not the run's work owner or the work is not theirs
+    ADR 0262 §9), when the outpost's owner is not the run's work owner or the work is not theirs
     (`not_work_owner`: a stage's run of their personal space, `project_id` required; a turn of a
-    conversation they opened; ADR 0240 §8, §11), when its `api_url` is no run door the runner may call
+    conversation they opened; ADR 0262 §8, §11), when its `api_url` is no run door the runner may call
     (`no_run_door`, `run_door_refusal`), when its plaintext is not the contract's, when its environment
     carries a secret or a variable an offer does not carry (`tranibor_core.offer_environment`), when it
     would weigh more than the door carries, or when its id is another offer's."""
@@ -389,7 +389,7 @@ async def offer_run(  # noqa: PLR0913 - one offer is these facts, keyword-only
     if RunCredential(credential) is not RunCredential.SUBSCRIPTION:
         raise NotOffered(
             NOT_SUBSCRIPTION,
-            "a person's runner takes subscription runs only: an offer carries no gateway key (ADR 0240 §9)",
+            "a person's runner takes subscription runs only: an offer carries no gateway key (ADR 0262 §9)",
         )
     kind = OfferKind(kind)
     subject = token_subject or (offer_id if kind is OfferKind.STAGE_RUN else None)
@@ -573,7 +573,7 @@ async def lapse(session: AsyncSession, outpost_id: str, now: datetime, *, offer_
 async def lose_held(
     session: AsyncSession, outpost_id: str, *, instance_id: str | None = None, now: datetime | None = None
 ) -> int:
-    """A revocation loses the offers its instances held, at once (ADR 0240 §5): those of one instance, or of
+    """A revocation loses the offers its instances held, at once (ADR 0262 §5): those of one instance, or of
     every instance of the outpost. The session names the outpost. Returns how many were lost."""
     conditions = [OutpostRun.outpost_id == outpost_id, OutpostRun.state == CLAIMED.value]
     if instance_id is not None:

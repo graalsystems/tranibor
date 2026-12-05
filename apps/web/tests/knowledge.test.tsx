@@ -4,19 +4,27 @@ import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import KnowledgeBasePage from "@/app/knowledge/[slug]/page";
 import KnowledgePage from "@/app/knowledge/page";
+import NewKnowledgeBasePage from "@/app/knowledge/new/page";
 import { api } from "@/lib/api";
 import { scopeLabel, statusSummary, stillConverting } from "@/lib/knowledge";
 import { documentsServer } from "./page";
 import type { KnowledgeBase } from "@/lib/types";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace: vi.fn() }),
+  usePathname: () => "/knowledge",
+}));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...real,
     api: {
       ...real.api,
-      knowledgeBasesPage: vi.fn(),
+      knowledgeBases: vi.fn(),
+      updateKnowledgeBase: vi.fn(),
+      syncKnowledgeBase: vi.fn(),
       projects: vi.fn(),
       knowledgeBase: vi.fn(),
       knowledgeDocuments: vi.fn(),
@@ -26,11 +34,6 @@ vi.mock("@/lib/api", async (importOriginal) => {
       convertKnowledgeDocument: vi.fn(),
     },
   };
-});
-
-const pageOf = (items: KnowledgeBase[], next: string | null = null) => ({
-  items,
-  meta: { has_more: next !== null, next_cursor: next },
 });
 
 const base: KnowledgeBase = {
@@ -70,6 +73,7 @@ describe("what the knowledge pages say", () => {
 
 describe("the knowledge page (S33-01)", () => {
   beforeEach(() => {
+    push.mockClear();
     vi.mocked(api.projects).mockResolvedValue({
       items: [
         { slug: "billing-api", name: "Billing API" },
@@ -78,23 +82,25 @@ describe("the knowledge page (S33-01)", () => {
     } as never);
   });
 
-  it("lists the bases with their scope and documents, and creates one", async () => {
-    vi.mocked(api.knowledgeBasesPage).mockResolvedValue(pageOf([{ ...base, documents: null }]));
-    vi.mocked(api.createKnowledgeBase).mockResolvedValue(base);
+  it("lists the bases with their scope and documents, and Create opens a page of its own", async () => {
+    vi.mocked(api.knowledgeBases).mockResolvedValue([{ ...base, documents: null }]);
     wrap(<KnowledgePage />);
     const table = await screen.findByTestId("knowledge-bases");
-    expect(table).toHaveTextContent("Architecture framework");
+    expect(await within(table).findByText("Architecture framework")).toBeInTheDocument();
     expect(table).toHaveTextContent("Billing API");
     expect(within(table).getByRole("link", { name: "Billing API" })).toHaveAttribute("href", "/p/billing-api/knowledge");
     expect(table).toHaveTextContent("1 ready · 1 failed");
+    expect(screen.getByRole("link", { name: "Create" })).toHaveAttribute("href", "/knowledge/new");
+    // No creation form folds into the list any more (ADR 0265 §4).
+    expect(screen.queryByPlaceholderText("architecture-framework")).toBeNull();
+  });
 
-    fireEvent.change(screen.getByPlaceholderText("architecture-framework"), { target: { value: "security" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
-    await waitFor(() => expect(api.createKnowledgeBase).toHaveBeenCalled());
-    expect(vi.mocked(api.createKnowledgeBase).mock.calls[0]).toEqual([
-      "northwind",
-      { slug: "security", name: "security", scope: "org", serving_mode: "files", projects: [], groups: [] },
-    ]);
+  it("a base serving many projects links three at most, then to its own page for the rest", async () => {
+    vi.mocked(api.knowledgeBases).mockResolvedValue([{ ...base, documents: null, projects: ["alpha", "bravo", "charlie", "delta", "echo"] }]);
+    wrap(<KnowledgePage />);
+    const used = await screen.findByTestId(`used-by-${base.slug}`);
+    expect(within(used).getAllByRole("link").map((link) => link.textContent)).toEqual(["alpha", "bravo", "and 3 more"]);
+    expect(within(used).getByRole("link", { name: "and 3 more" })).toHaveAttribute("href", `/knowledge/${base.slug}`);
   });
 
   it("a base shows each document's status, the reason of a failure, and its markdown", async () => {
@@ -149,10 +155,7 @@ describe("the registry's scope (S39-14)", () => {
         { slug: "checkout-web", name: "Checkout web" },
       ],
     } as never);
-    // The server filters by scope (ADR 0206): the mock does too, as the route does.
-    vi.mocked(api.knowledgeBasesPage).mockImplementation(async (_org, params) =>
-      pageOf([org, base, people].filter((b) => !params?.scope || b.scope === params.scope).map((b) => ({ ...b, documents: null }))),
-    );
+    vi.mocked(api.knowledgeBases).mockResolvedValue([org, base, people].map((b) => ({ ...b, documents: null })));
     vi.mocked(api.createKnowledgeBase).mockResolvedValue(base);
     window.history.replaceState(null, "", "/knowledge");
   });
@@ -160,20 +163,19 @@ describe("the registry's scope (S39-14)", () => {
   it("filters by scope and says who uses each base", async () => {
     wrap(<KnowledgePage />);
     const table = await screen.findByTestId("knowledge-bases");
-    expect(table).toHaveTextContent("Every project");
+    await waitFor(() => expect(table).toHaveTextContent("Every project"));
     expect(table).toHaveTextContent("People in groups auditors (never agents)");
     fireEvent.click(screen.getByRole("button", { name: "Group" }));
     await waitFor(() => expect(table).not.toHaveTextContent("Security policy"));
     expect(table).toHaveTextContent("Audit notes");
-    expect(api.knowledgeBasesPage).toHaveBeenLastCalledWith("northwind", { scope: "groups", cursor: undefined, limit: 50 });
     expect(window.location.search).toBe("?scope=groups");
     fireEvent.click(screen.getByRole("button", { name: "All" }));
     await waitFor(() => expect(table).toHaveTextContent("Security policy"));
   });
 
-  it("picks the projects from a list, not from typed slugs", async () => {
-    wrap(<KnowledgePage />);
-    await screen.findByTestId("knowledge-bases");
+  it("picks the projects from a list, not from typed slugs, and opens the base it created", async () => {
+    push.mockClear();
+    wrap(<NewKnowledgeBasePage />);
     fireEvent.change(screen.getByRole("combobox", { name: "Scope" }), { target: { value: "projects" } });
     expect(screen.queryByText(/comma-separated/)).toBeNull();
     fireEvent.click(await screen.findByRole("checkbox", { name: /Checkout web/ }));
@@ -182,25 +184,137 @@ describe("the registry's scope (S39-14)", () => {
     await waitFor(() => expect(api.createKnowledgeBase).toHaveBeenCalled());
     expect(vi.mocked(api.createKnowledgeBase).mock.calls[0]![1]).toMatchObject({ scope: "projects", projects: ["checkout-web"] });
     expect(screen.getByText(/create it from the project's Knowledge page/)).toBeInTheDocument();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/knowledge/architecture"));
   });
 });
 
-describe("the knowledge page is paged by the server (ADR 0206)", () => {
-  it("reads one page, and More asks for the next by its cursor", async () => {
+describe("the knowledge base creation page (OR-1204-24)", () => {
+  beforeEach(() => {
+    push.mockClear();
+    vi.mocked(api.createKnowledgeBase).mockReset();
     vi.mocked(api.projects).mockResolvedValue({ items: [] } as never);
-    const first = { ...base, slug: "a-base", name: "First base", documents: null };
-    const second = { ...base, slug: "b-base", name: "Second base", documents: null };
-    vi.mocked(api.knowledgeBasesPage).mockImplementation(async (_org, params) =>
-      params?.cursor === "a-base" ? pageOf([second]) : pageOf([first], "a-base"),
-    );
+  });
+
+  it("creates an organisation-wide base with its description and opens it", async () => {
+    vi.mocked(api.createKnowledgeBase).mockResolvedValue({ ...base, slug: "security" });
+    wrap(<NewKnowledgeBasePage />);
+    fireEvent.change(screen.getByPlaceholderText("architecture-framework"), { target: { value: "security" } });
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "  The security policy  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.createKnowledgeBase).toHaveBeenCalled());
+    expect(vi.mocked(api.createKnowledgeBase).mock.calls[0]).toEqual([
+      "northwind",
+      { slug: "security", name: "security", description: "The security policy", scope: "org", serving_mode: "files", projects: [], groups: [] },
+    ]);
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/knowledge/security"));
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute("href", "/knowledge");
+  });
+
+  it("refuses the slug the creation page itself uses, and says the server's refusal", async () => {
+    wrap(<NewKnowledgeBasePage />);
+    fireEvent.change(screen.getByPlaceholderText("architecture-framework"), { target: { value: "new" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText(/`new` is reserved/)).toBeInTheDocument();
+    expect(api.createKnowledgeBase).not.toHaveBeenCalled();
+
+    vi.mocked(api.createKnowledgeBase).mockRejectedValue(new Error("knowledge base `cos` already exists"));
+    fireEvent.change(screen.getByPlaceholderText("architecture-framework"), { target: { value: "cos" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(await screen.findByText("knowledge base `cos` already exists")).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe("the knowledge list is the console's table (OR-1204-24, ADR 0265)", () => {
+  const archived: KnowledgeBase = { ...base, slug: "old-policy", name: "Old policy", scope: "org", projects: [], status: "archived" };
+  const many: KnowledgeBase[] = Array.from({ length: 30 }, (_, n) => ({
+    ...base,
+    slug: `base-${String(n).padStart(2, "0")}`,
+    name: `Base ${String(n).padStart(2, "0")}`,
+    scope: "org",
+    projects: [],
+    documents: null,
+    created_at: "2026-11-08T22:04:18Z",
+    updated_at: "2026-11-08T22:04:33Z",
+  }));
+  beforeEach(() => {
+    push.mockClear();
+    vi.mocked(api.projects).mockResolvedValue({ items: [] } as never);
+    vi.mocked(api.updateKnowledgeBase).mockReset();
+    vi.mocked(api.syncKnowledgeBase).mockReset();
+    window.history.replaceState(null, "", "/knowledge");
+  });
+
+  it("pages 25 rows, searches every base loaded, and a row opens its base", async () => {
+    vi.mocked(api.knowledgeBases).mockResolvedValue(many);
     wrap(<KnowledgePage />);
     const table = await screen.findByTestId("knowledge-bases");
-    expect(table).toHaveTextContent("First base");
-    expect(table).not.toHaveTextContent("Second base");
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
-    await waitFor(() => expect(table).toHaveTextContent("Second base"));
-    expect(table).toHaveTextContent("First base");
-    expect(api.knowledgeBasesPage).toHaveBeenLastCalledWith("northwind", { scope: undefined, cursor: "a-base", limit: 50 });
-    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    await waitFor(() => expect(table).toHaveTextContent("1–25 of 30"));
+    expect(table).not.toHaveTextContent("Base 29");
+    fireEvent.change(screen.getByPlaceholderText(/Search by name/), { target: { value: "base-29" } });
+    expect(table).toHaveTextContent("1–1 of 1");
+    expect(within(table).getByRole("link", { name: /Base 29/ })).toHaveAttribute("href", "/knowledge/base-29");
+    fireEvent.click(within(table).getByText(/^\d{2}\/\d{2}\/\d{2,4}/));
+    expect(push).toHaveBeenCalledWith("/knowledge/base-29");
+  });
+
+  it("syncs the ticked bases and says which one the server refused", async () => {
+    vi.mocked(api.knowledgeBases).mockResolvedValue(many.slice(0, 3));
+    vi.mocked(api.syncKnowledgeBase).mockImplementation(async (_org, slug) => {
+      if (slug === "base-01") throw new Error("you cannot edit this base");
+      return base;
+    });
+    wrap(<KnowledgePage />);
+    const table = await screen.findByTestId("knowledge-bases");
+    const sync = await within(table).findByRole("button", { name: "Sync now" });
+    expect(sync).toBeDisabled();
+    const ticks = within(table).getAllByRole("checkbox", { name: "Select this row" });
+    fireEvent.click(ticks[0]!);
+    fireEvent.click(ticks[1]!);
+    fireEvent.click(sync);
+    await waitFor(() => expect(api.syncKnowledgeBase).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.syncKnowledgeBase).mock.calls.map((call) => call[1])).toEqual(["base-00", "base-01"]);
+    const outcome = await screen.findByTestId("knowledge-bulk-outcome");
+    expect(outcome).toHaveTextContent("Done for 1 knowledge base(s).");
+    expect(outcome).toHaveTextContent("base-01: you cannot edit this base");
+  });
+
+  it("archives only after a confirmation, and restores an archived base", async () => {
+    vi.mocked(api.knowledgeBases).mockResolvedValue([{ ...base, documents: null }, archived]);
+    vi.mocked(api.updateKnowledgeBase).mockResolvedValue(base);
+    wrap(<KnowledgePage />);
+    const table = await screen.findByTestId("knowledge-bases");
+    await waitFor(() => expect(table).toHaveTextContent("Archived"));
+    const [first, second] = within(table).getAllByRole("checkbox", { name: "Select this row" });
+    // Sorted by name: Architecture framework, then Old policy.
+    fireEvent.click(first!);
+    expect(within(table).getByRole("button", { name: "Restore" })).toBeDisabled();
+    fireEvent.click(within(table).getByRole("button", { name: "Archive" }));
+    expect(api.updateKnowledgeBase).not.toHaveBeenCalled();
+    expect(await within(table).findByText(/Archive 1 knowledge base\(s\) \(architecture\)/)).toBeInTheDocument();
+    // The confirmation sits above the table: its button comes first.
+    const confirm = within(table).getAllByRole("button", { name: "Archive" })[0]!;
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(api.updateKnowledgeBase).toHaveBeenCalledWith("northwind", "architecture", { status: "archived" }),
+    );
+
+    vi.mocked(api.updateKnowledgeBase).mockClear();
+    fireEvent.click(second!);
+    expect(within(table).getByRole("button", { name: "Archive" })).toBeDisabled();
+    fireEvent.click(within(table).getByRole("button", { name: "Restore" }));
+    await waitFor(() =>
+      expect(api.updateKnowledgeBase).toHaveBeenCalledWith("northwind", "old-policy", { status: "active" }),
+    );
+  });
+
+  it("a base the caller may not archive cannot be ticked into Archive", async () => {
+    const readOnly = { ...base, documents: null, can: { edit: false, distill: false, share: false, archive: false, widen: false } };
+    vi.mocked(api.knowledgeBases).mockResolvedValue([readOnly]);
+    wrap(<KnowledgePage />);
+    const table = await screen.findByTestId("knowledge-bases");
+    fireEvent.click(await within(table).findByRole("checkbox", { name: "Select this row" }));
+    expect(within(table).getByRole("button", { name: "Archive" })).toBeDisabled();
+    expect(within(table).getByRole("button", { name: "Sync now" })).toBeDisabled();
   });
 });

@@ -100,6 +100,8 @@ DERIVED: tuple[str, ...] = (
     "charts/tranibor/Chart.yaml",
     "charts/tranibor/charts/ecphoria/Chart.yaml",
     "charts/tranibor/charts/ecphoria/values.yaml",
+    # The MCP catalogue feed's default URL, the source repository's `catalogue-feed` release (ADR 0263).
+    "charts/tranibor/charts/api/values.yaml",
     "charts/tranibor/templates/_helpers.tpl",
     "charts/tranibor/tests/tenant_test.yaml",
     "charts/tranibor/values.yaml",
@@ -157,6 +159,7 @@ DERIVED: tuple[str, ...] = (
     "docs/deployment.md",
     "docs/development.md",
     "docs/getting-started.md",
+    "docs/outposts.md",
     "docs/integrations.md",
     # A measured result names the repository and the images it was measured on.
     "docs/load-testing.md",
@@ -166,6 +169,7 @@ DERIVED: tuple[str, ...] = (
     "docs/site/README.md",
     ".github/workflows/docs-site.yml",
     "docs/site/build/agents.md",
+    "docs/site/build/generic-mcp-servers.md",
     "docs/site/cli/install.md",
     "docs/site/get-started.md",
     "docs/site/host/index.md",

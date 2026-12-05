@@ -1,4 +1,4 @@
-"""S89-19 (ADR 0241 §7): a subscription run's free tool calls raise no budget alert and suspend no agent.
+"""S89-19 (ADR 0264 §7): a subscription run's free tool calls raise no budget alert and suspend no agent.
 
 The registry agent's gateway runs spent 5 USD this month, and its monthly cap was lowered to 4 (or a person
 resumed it after its 100 % stop). A gateway run of that agent is refused before it starts (`_daily_budget`);

@@ -16,30 +16,37 @@ from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Header, Query, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import case, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from sse_starlette.sse import EventSourceResponse
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
 
-from ..db.models import AgentSessionRecord, Organization
+from ..db.models import AgentSessionRecord, ConversationAction, Organization
 from ..db.session import release_connection
 from ..deps import Db, Me, Pagination
-from ..errors import ApiError, conflict
+from ..errors import ApiError, conflict, unprocessable
 from ..keyset import keyset_page
 from ..schemas.agent_sessions import (
     AgentResponse,
     Conversation,
+    ConversationFeedbackCreate,
+    ConversationFeedbackDto,
     ConversationMessageCreate,
     ConversationPage,
     ConversationSummary,
+    ConversationUpdate,
 )
 from ..services.assistant_conversations import require_audience
 from ..services.conversation_assistant import with_assistant
+from ..services.conversation_feedback import feedback_dto, give_feedback
+from ..services.conversation_follow import append_notes
 from ..services.conversation_scope import scope_filter
+from ..services.conversation_search import matching
 from ..services.conversation_signals import with_signals
-from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed
+from ..services.conversation_steps import attach_to_messages
+from ..services.conversation_turns import cancel_turn, refuse_if_not_allowed, refuse_if_nothing_to_replace
 from ..services.conversations import (
     conversation_of,
     converse,
@@ -60,14 +67,41 @@ async def list_my_conversations(
     page: Pagination,
     scope_kind: Annotated[Literal["organisation", "project", "work_item"] | None, Query()] = None,
     scope_ref: Annotated[str | None, Query(max_length=255)] = None,
+    q: Annotated[
+        str | None,
+        Query(
+            max_length=200,
+            description="Words of the title, the person's questions or the answers (never tool output); "
+            "every word must be found (S63-55)",
+        ),
+    ] = None,
+    pinned: Annotated[
+        bool | None, Query(description="Only the pinned ones (true) or only the others (false)")
+    ] = None,
+    needs_ok: Annotated[
+        bool | None, Query(description="Only those with an action waiting for the person's Confirm or Cancel")
+    ] = None,
 ) -> ConversationPage:
-    """The caller's conversations, newest first; `scope_kind` and `scope_ref` keep those about one thing
-    (a project's id or slug, a work item's id or key, looked up in the caller's
-    organisations; ADR 0230)."""
+    """The caller's conversations, the pinned ones first, then newest first; `scope_kind` and `scope_ref`
+    keep those about one thing (a project's id or slug, a work item's id or key, looked up in the caller's
+    organisations; ADR 0230: this is the `about` filter); `q` searches, `pinned` and `needs_ok` filter
+    (S63-55)."""
     wanted = [AgentSessionRecord.scope_kind == scope_kind] if scope_kind else []
     if scope_ref:
         wanted.append(await scope_filter(session, principal, scope_kind, scope_ref))
+    if q and q.strip():
+        wanted.append(matching(q))
+    if pinned is not None:
+        wanted.append(AgentSessionRecord.pinned.is_(pinned))
+    if needs_ok is not None:
+        waiting = exists().where(
+            ConversationAction.conversation_id == AgentSessionRecord.id,
+            ConversationAction.status == "proposed",
+        )
+        wanted.append(waiting if needs_ok else ~waiting)
     last_active = func.coalesce(AgentSessionRecord.last_activity_at, AgentSessionRecord.created_at)
+    # Pinned ones first on every page, then the newest activity: the cursor carries both (S63-55).
+    pinned_first = case((AgentSessionRecord.pinned.is_(True), 1), else_=0)
     window, meta = await keyset_page(
         session,
         (
@@ -83,9 +117,11 @@ async def list_my_conversations(
                 defer(AgentSessionRecord.messages),
                 defer(AgentSessionRecord.context),
                 defer(AgentSessionRecord.stage_input),
+                defer(AgentSessionRecord.search_text),
             )
         ),
-        sort=last_active,
+        sort=pinned_first,
+        then=[last_active],
         tiebreak=AgentSessionRecord.id,
         page=page,
         tiebreak_descending=False,
@@ -101,7 +137,34 @@ async def list_my_conversations(
 )
 async def get_my_conversation(conversation_id: str, session: Db, principal: Me) -> Conversation:
     record = await mine(session, principal, conversation_id)
-    return (await with_assistant(session, principal, [record], [conversation_of(record)]))[0]
+    await append_notes(session, principal, record)
+    conversation = conversation_of(record)
+    await attach_to_messages(session, conversation)
+    return (await with_assistant(session, principal, [record], [conversation]))[0]
+
+
+@router.patch(
+    "/me/conversations/{conversation_id}", response_model=Conversation, operation_id="updateMyConversation"
+)
+async def update_my_conversation(
+    conversation_id: str, body: ConversationUpdate, session: Db, principal: Me
+) -> Conversation:
+    """Renames the caller's conversation or pins it (S63-55). Theirs alone: it moves nothing else, not even
+    `last_activity_at`."""
+    record = await mine(session, principal, conversation_id)
+    if body.title is not None:
+        title = " ".join(body.title.split())
+        if not title:
+            raise unprocessable("the title is empty")
+        record.title = title
+    if body.pinned is not None:
+        record.pinned = body.pinned
+    if "effort" in body.model_fields_set:
+        record.effort = body.effort
+    await session.flush()
+    conversation = conversation_of(record)
+    await attach_to_messages(session, conversation)
+    return (await with_assistant(session, principal, [record], [conversation]))[0]
 
 
 @router.delete(
@@ -126,6 +189,11 @@ async def send_my_conversation_message(
     record = await mine(session, principal, conversation_id)
     # The audience is read again at every turn (S63-15): leaving the group cuts the next one.
     await require_audience(session, principal, record)
+    if body.effort is not None:  # ADR 0255: from this turn on, and kept
+        record.effort = body.effort
+        # A plain commit would end the transaction that carries the RLS scope: the turn would then
+        # find no project on PostgreSQL. `release_connection` commits and keeps the scope.
+        await release_connection(session)
     # S63-69: the turn is told the attached files' names, titles and outlines, never their bytes.
     text = with_attachments(
         body.input,
@@ -133,14 +201,24 @@ async def send_my_conversation_message(
             session, conversation_id, await own_ready_ids(session, conversation_id, body.files or [])
         ),
     )
+    if body.replace_last:
+        if is_running(conversation_id):
+            raise conflict(
+                f"a turn of conversation {conversation_id} is already running", extra={"code": "turn_running"}
+            )
+        refuse_if_nothing_to_replace(record)  # the cut itself is made by the turn, once it is admitted
     if not body.stream and not body.detach:
-        return await with_signals(session, await converse(session, record, text))
+        return await with_signals(
+            session, await converse(session, record, text, replace_last=body.replace_last)
+        )
     # What a turn refuses first is refused before anything starts (409, not an event).
     refuse_if_not_allowed(record)
     if is_running(conversation_id):
-        raise conflict(f"a turn of conversation {conversation_id} is already running")
+        raise conflict(
+            f"a turn of conversation {conversation_id} is already running", extra={"code": "turn_running"}
+        )
     await release_connection(session)  # the turn reads the conversation from a session of its own
-    run = start_turn(principal, conversation_id, text)
+    run = start_turn(principal, conversation_id, text, body.events, replace_last=body.replace_last)
     if body.stream:
         return EventSourceResponse(_sent(run, detach=body.detach))
     return await _answered(run)
@@ -154,7 +232,12 @@ async def _answered(run: TurnRun) -> AgentResponse:
     name, data = run.events[-1]
     if name == "error":
         detail = json.loads(data)
-        raise ApiError(int(detail["status"]), "Turn refused", str(detail["detail"]))
+        raise ApiError(
+            int(detail["status"]),
+            "Turn refused",
+            str(detail["detail"]),
+            extra={"code": detail["code"]} if detail.get("code") else None,
+        )
     return AgentResponse.model_validate_json(data)
 
 
@@ -192,7 +275,8 @@ async def follow_my_conversation_turn(
     lease = aware(record.turn_lease_until)
     if lease is not None and lease > utcnow():
         raise conflict(
-            f"the turn of conversation {conversation_id} runs on another replica: not followable here"
+            f"the turn of conversation {conversation_id} runs on another replica: not followable here",
+            extra={"code": "turn_on_another_replica"},
         )
     return EventSourceResponse(_settled(await _latest_answer(session, record), after))
 
@@ -238,3 +322,17 @@ async def cancel_my_conversation_turn(
         raise conflict(f"no turn of conversation {conversation_id} is running")
     await session.refresh(record)
     return (await with_assistant(session, principal, [record], [summary_of(record)]))[0]
+
+
+@router.post(
+    "/me/conversations/{conversation_id}/feedback",
+    response_model=ConversationFeedbackDto,
+    operation_id="giveMyConversationFeedback",
+)
+async def give_my_conversation_feedback(
+    conversation_id: str, body: ConversationFeedbackCreate, session: Db, principal: Me
+) -> ConversationFeedbackDto:
+    """A thumb up or down on one answer of the caller's own conversation (S63-54): the same thumb as
+    `POST /orgs/{org}/agent-sessions/{id}/feedback`, which answers 404 for a conversation. `response` is
+    `messages[].response` of `GET /me/conversations/{id}`; absent, the latest answer."""
+    return feedback_dto(await give_feedback(session, await mine(session, principal, conversation_id), body))

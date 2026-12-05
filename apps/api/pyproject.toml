@@ -1,6 +1,6 @@
 [project]
 name = "tranibor-api"
-version = "0.30.1"
+version = "0.30.8"
 description = "API Choregos (FastAPI)"
 requires-python = ">=3.12,<3.13"
 license = { text = "Apache-2.0" }
@@ -33,7 +33,7 @@ dependencies = [
     # extra (MIT-CMU).
     "pillow>=13.0",
     # SAML sign-in (ADR 0170): XML-signature verification (Apache-2.0); lxml and cryptography were already locked.
-    "signxml==5.1.0",
+    "signxml==5.3.1",
     # Passkeys on a personal installation's relay door (ADR 0242 §4): WebAuthn's registration and assertion
     # verification (BSD-3-Clause), with cbor2 (MIT), pyasn1 (BSD-2-Clause) and pyOpenSSL (Apache-2.0).
     "webauthn==3.0.1",

@@ -1,4 +1,4 @@
-"""S89-17 (ADR 0240 §4, §6): a run on its work owner's runner is offered, waits under that person's name, and
+"""S89-17 (ADR 0262 §4, §6): a run on its work owner's runner is offered, waits under that person's name, and
 is minted nothing when it starts.
 
 The outpost executor declares `claim`: the run token is the door's, minted when one of the owner's machines
@@ -115,7 +115,7 @@ async def _run(run_id: str) -> Any:
 
 
 async def test_no_run_token_is_minted_at_start(setup: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The token is the claim's (ADR 0240 §4): `start_run` mints none for an executor that declares `claim`,
+    """The token is the claim's (ADR 0262 §4): `start_run` mints none for an executor that declares `claim`,
     none reaches the workflow's history, and the offer the door will hand over holds none."""
     _, runner_id = await _ada_s_space_and_runner(setup)
     run_id, started, minted = await _started_on_the_runner(setup, monkeypatch)
@@ -164,7 +164,7 @@ async def test_an_executor_without_claim_still_gets_its_token(
 
 async def test_queued_with_the_owner_named(setup: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
     """An offer nobody claimed yet is a run in the queue, waiting for its owner's runner: the run is
-    `queued`, not `running`, and its timeline says for whom it waits (ADR 0240 §6)."""
+    `queued`, not `running`, and its timeline says for whom it waits (ADR 0262 §6)."""
     from tranibor_api.db.models import Event
     from tranibor_api.db.session import session_scope
 
@@ -256,7 +256,7 @@ async def test_the_offer_waits_the_run_s_own_queue_bound(
 
 
 async def test_an_offer_holds_no_gateway_key(setup: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A run waiting for an offline runner holds no key (ADR 0240, consequences): a runner runs subscription
+    """A run waiting for an offline runner holds no key (ADR 0262, consequences): a runner runs subscription
     runs only and an offer carries none (§9), so none is minted while the offer waits, possibly for hours.
     Its reservation is S89-19's."""
     await _ada_s_space_and_runner(setup)
@@ -295,7 +295,7 @@ async def test_a_retried_wait_keeps_what_it_waited_in_the_queue(
     setup: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A retried `await_run` (a worker restarted, a heartbeat missed) goes on counting the queue from its last
-    heartbeat: the queue bound is the run's, not each attempt's (ADR 0240 §6)."""
+    heartbeat: the queue bound is the run's, not each attempt's (ADR 0262 §6)."""
     from temporalio.testing import ActivityEnvironment
     from tranibor_orchestrator.activities import execution
     from tranibor_orchestrator.activities import stage as activities
@@ -440,7 +440,7 @@ async def test_the_offer_is_written_with_no_connection_of_start_run_held(
 async def test_a_policy_that_asks_a_runtime_class_is_never_offered(
     setup: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The executor is the last gate (ADR 0240 §10): a policy whose `sandbox.runtime` became `gvisor` after
+    """The executor is the last gate (ADR 0262 §10): a policy whose `sandbox.runtime` became `gvisor` after
     the run was placed on Ada's runner reaches `start_run`, which hands the executor what the policy asks of
     the place (`sandbox_runtime`), apart from the deployment's class. A person's machine has no such class:
     the run is refused `not_for_a_runner` and closed, and nothing is written for a machine to claim."""

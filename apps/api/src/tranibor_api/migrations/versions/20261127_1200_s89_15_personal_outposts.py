@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Personal outposts: `outposts.owner_user_id`, `outposts.paused_by` and the owner's policy (S89-15, ADR 0240)
+"""Personal outposts: `outposts.owner_user_id`, `outposts.paused_by` and the owner's policy (S89-15, ADR 0262)
 
-A person's runner is an outpost of the organisation that one person owns (ADR 0240 §1): `owner_user_id`
+A person's runner is an outpost of the organisation that one person owns (ADR 0262 §1): `owner_user_id`
 names them, and a unique index on (`org_id`, `owner_user_id`) keeps one per person and organisation, as
 `uq_projects_personal_owner` keeps one personal space. Every existing outpost is an organisation's: the
 column is null for all of them. `paused_by` records which side paused an outpost, `administrator` or
-`owner`, which is the side that lifts the pause (ADR 0240 §2); null for every existing row, which an
+`owner`, which is the side that lifts the pause (ADR 0262 §2); null for every existing row, which an
 administrator paused if it is paused, and which an administrator therefore resumes.
 
 The `outposts` row stays an organisation row, under `outposts_org_isolation`: its administrators list,

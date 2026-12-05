@@ -45,6 +45,8 @@ def test_the_api_reads_the_offline_directory_against_its_lock() -> None:
 
     index = offline_index(OFFLINE)
     assert {name: sorted(v) for name, v in index.releases.items()} == {
+        # The house assistant (S63-50, ADR 0236): packed from plugins/ask, not pulled.
+        "ask": ["0.3.1"],
         "authoring": ["1.1.2"],
         # The investment research template's plugin (S83-07), from the graalsystems index.
         "investment-research": ["0.1.2"],

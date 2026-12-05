@@ -16,24 +16,31 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from tranibor_adapters.fakes import FakeObjectStore
-from tranibor_testkit.workflows import CORE_SIMPLE
 
 from .agent_scopes_kit import add_member, as_user
 from .kits.assistant_install import offline  # noqa: F401
-from .kits.assistant_launches import AUDIENCE, install, installation_id, set_groups
-from .kits.conversations import _open, _say
+from .kits.assistant_launches import installation_id
+from .kits.conversation_proposals import (
+    ADMIN,
+    FORM,
+    INPUTS,
+    MARKDOWN,
+    ME,
+    _confirm,
+    _conversation,
+    _propose,
+    _publish,
+    _ready,
+    _set_up,
+)
+from .kits.conversations import _say
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
 from .test_agent_sessions import Upstream, _agent, upstream  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("synthetic_installation")
-
-ME = "/api/v1/me/conversations"
-ADMIN = "admin@northwind.dev"
-MARKDOWN = "# Findings\n\nThe supplier is late twice."
 
 
 @pytest.fixture
@@ -44,48 +51,6 @@ def store() -> Iterator[FakeObjectStore]:
     use_object_store(fake)
     yield fake
     use_object_store(None)
-
-
-async def _workflow(client: AsyncClient, project: dict[str, Any], attachments: dict[str, Any] | None) -> None:
-    tracker = await client.put(
-        f"/api/v1/projects/{project['id']}/connectors/tracker", json={"type": "internal", "config": {}}
-    )
-    assert tracker.status_code == 200, tracker.text
-    document = yaml.safe_load(CORE_SIMPLE)
-    if attachments is not None:
-        document["metadata"]["attachments"] = attachments
-    published = await client.put(
-        f"/api/v1/projects/{project['id']}/workflow", json={"yaml": yaml.safe_dump(document, sort_keys=False)}
-    )
-    assert published.status_code == 200, published.text
-
-
-async def _ready(
-    client: AsyncClient, project: dict[str, Any], offline: Path, attachments: dict[str, Any] | None = None
-) -> dict[str, Any]:
-    """The assistant installed, the project's workflow published, a work item filed; as the administrator."""
-    await install(client, offline)
-    await _agent(client)
-    await _workflow(client, project, attachments)
-    created = await client.post(
-        f"/api/v1/projects/{project['id']}/work-items", json={"title": "Late supplier"}
-    )
-    assert created.status_code == 201, created.text
-    return dict(created.json())
-
-
-async def _conversation(email: str = ADMIN) -> str:
-    await set_groups(email, [AUDIENCE])
-    return await _open("northwind", email, installation_id=await installation_id())
-
-
-async def _propose(
-    client: AsyncClient, upstream: Upstream, conversation: str, tool: str, arguments: dict[str, Any]
-) -> list[dict[str, Any]]:
-    upstream.model.call(tool, arguments).say("I proposed it; please confirm.")
-    answer = await _say(client, conversation, "Please do that on the ticket.")
-    assert answer.status_code == 200, answer.text
-    return list((await client.get(f"{ME}/{conversation}/actions")).json()["items"])
 
 
 def _told(upstream: Upstream) -> str:
@@ -382,37 +347,6 @@ async def test_a_person_who_does_not_read_the_work_item_cannot_save_to_it(
 
 # ---- S63-61: propose_work_item, a form from metadata.inputs, confirmed through tickets.create_work_item ----
 
-INPUTS = {
-    "type": "object",
-    "properties": {
-        "supplier": {"type": "string", "description": "Who is late"},
-        "days": {"type": "integer", "default": 2},
-    },
-    "required": ["supplier"],
-    "additionalProperties": False,
-}
-FORM = {"project": "billing-api", "workflow": "core-simple", "title": "Chase the supplier"}
-
-
-async def _publish(client: AsyncClient, project: dict[str, Any], **metadata: Any) -> None:
-    """The project's workflow republished with `metadata` added: a new version, the active one."""
-    await client.put(
-        f"/api/v1/projects/{project['id']}/connectors/tracker", json={"type": "internal", "config": {}}
-    )
-    document = yaml.safe_load(CORE_SIMPLE)
-    document["metadata"].update(metadata)
-    published = await client.put(
-        f"/api/v1/projects/{project['id']}/workflow", json={"yaml": yaml.safe_dump(document, sort_keys=False)}
-    )
-    assert published.status_code == 200, published.text
-
-
-async def _set_up(client: AsyncClient, project: dict[str, Any], offline: Path, **metadata: Any) -> None:
-    """The assistant installed and a workflow with inputs published, as the administrator."""
-    await install(client, offline)
-    await _agent(client)
-    await _publish(client, project, **({"inputs": INPUTS} | metadata))
-
 
 async def _items() -> list[str]:
     from tranibor_api.db.models import WorkItem
@@ -437,12 +371,6 @@ async def _call_directly(conversation: str, arguments: dict[str, Any]) -> str:
 async def _tools(upstream: Upstream) -> set[str]:
     (_, first) = upstream.model.requests[0]
     return {t["function"]["name"] for t in first["tools"]}
-
-
-async def _confirm(
-    client: AsyncClient, conversation: str, action: dict[str, Any], body: dict[str, Any] | None = None
-) -> Any:
-    return await client.post(f"{ME}/{conversation}/actions/{action['id']}/confirm", json=body)
 
 
 async def test_a_work_item_is_proposed_with_a_form_and_nothing_is_created(
@@ -665,7 +593,12 @@ async def test_a_workflow_that_hides_itself_is_not_offered_and_not_confirmed(
     assert "`core-simple`" not in listed["function"]["description"], (
         "the hidden workflow is not in the catalogue"
     )
-    assert "`default-simple`" in listed["function"]["description"], "the others still are"
+    # The project's own default: `default-simple` with the `software-delivery` plugin's extension,
+    # `default-request` without it (the nightly's `core-without-plugins`, ADR 0181 round D).
+    from tranibor_api.services.templates import workflow_without_template
+
+    default = workflow_without_template(has_repository=True).removeprefix("template:").partition("@")[0]
+    assert f"`{default}`" in listed["function"]["description"], "the others still are"
 
 
 async def test_a_bound_organisation_is_offered_no_generic_proposal(
@@ -749,3 +682,43 @@ async def test_two_proposals_are_two_cards_and_confirming_one_leaves_the_other(
     after = (await client.get(f"{ME}/{conversation}/actions")).json()["items"]
     assert sorted(a["status"] for a in after) == ["executed", "proposed"]
     assert len(await _items()) == len(before) + 1
+
+
+@pytest.mark.parametrize("tool", ["propose_item_action", "save_to_ticket"])
+async def test_a_platform_proposal_made_after_a_restricted_read_carries_the_mark(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, tool: str
+) -> None:
+    from tranibor_api.services.conversation_web import MARKED_SUMMARY
+
+    from .kits.conversations import proposed_events, taint
+
+    item = await _ready(client, project, offline)
+    conversation = await _conversation()
+    await taint(conversation)
+    arguments = (
+        _pause(item)
+        if tool == "propose_item_action"
+        else {"work_item": item["tracker_key"], "title": "Supplier findings", "markdown": MARKDOWN}
+    )
+    (action,) = await _propose(client, upstream, conversation, tool, arguments)
+    assert action["summary"].endswith(MARKED_SUMMARY), action["summary"]
+    (event,) = await proposed_events(conversation)
+    assert event["tainted_restricted"] is True and event["summary"].endswith(MARKED_SUMMARY)
+
+
+async def test_a_work_item_proposed_after_a_restricted_read_carries_the_mark(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    from tranibor_api.services.conversation_web import MARKED_SUMMARY
+
+    from .kits.conversations import proposed_events, taint
+
+    await _set_up(client, project, offline)
+    conversation = await _conversation()
+    await taint(conversation)
+    (action,) = await _propose(
+        client, upstream, conversation, "propose_work_item", FORM | {"fields": {"supplier": "Acme"}}
+    )
+    assert action["summary"].endswith(MARKED_SUMMARY), action["summary"]
+    (event,) = await proposed_events(conversation)
+    assert event["tainted_restricted"] is True and event["summary"].endswith(MARKED_SUMMARY)

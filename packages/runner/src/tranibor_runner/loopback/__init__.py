@@ -18,7 +18,7 @@ Record = Callable[[str, dict[str, Any]], Awaitable[None]]
 class Loopback:
     """The three listeners, started together and stopped together. `model=None`: no model listener, for a run
     on its person's subscription, whose vendor CLI reaches its provider itself, through the CONNECT tunnel
-    (ADR 0241 §5)."""
+    (ADR 0264 §5)."""
 
     def __init__(
         self,

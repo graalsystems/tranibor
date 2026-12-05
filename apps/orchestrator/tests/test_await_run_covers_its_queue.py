@@ -1,4 +1,4 @@
-"""S89-17 (ADR 0240 §6): a run queued at its start is awaited for its queue bound, on top of its budget.
+"""S89-17 (ADR 0262 §6): a run queued at its start is awaited for its queue bound, on top of its budget.
 
 `await_run` closes a run that waited in the queue past its bound (`QUEUE_MAX_MINUTES`, six hours) as
 `queue_timeout`, and withdraws an offer to a person's runner at it. The interpreter gave the activity its

@@ -1,13 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { Button, buttonClasses, Code, ErrorNote, Heading, Input, Lead } from "@/components/ui";
+import {
+  Button,
+  buttonClasses,
+  Code,
+  ErrorNote,
+  Heading,
+  Input,
+  Lead,
+} from "@/components/ui";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { useHostOrg } from "@/components/served-theme";
 import { api, ApiError, IS_MOCK } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import { nextPath } from "@/lib/owner-sign-in";
-import { ceremonyFailure, getAssertion, passkeysSupported } from "@/lib/passkeys";
+import {
+  ceremonyFailure,
+  getAssertion,
+  passkeysSupported,
+} from "@/lib/passkeys";
 import type { AuthMethods } from "@/lib/types";
 
 /**
@@ -32,11 +45,17 @@ export default function LoginPage() {
 
 function Connexion() {
   const params = useSearchParams();
+  const { t } = useMessages();
   const devLogin = process.env.NEXT_PUBLIC_DEV_LOGIN === "true";
   // The local install (`compose.yaml`) bakes the demo admin and the demo project in: one click on
   // "enter" and the first sign-in lands on a project with a work item, not on an empty page.
-  const next = params.get("next") || (devLogin && process.env.NEXT_PUBLIC_DEV_LOGIN_NEXT) || "/";
-  const [email, setEmail] = useState(devLogin ? (process.env.NEXT_PUBLIC_DEV_LOGIN_EMAIL ?? "") : "");
+  const next =
+    params.get("next") ||
+    (devLogin && process.env.NEXT_PUBLIC_DEV_LOGIN_NEXT) ||
+    "/";
+  const [email, setEmail] = useState(
+    devLogin ? (process.env.NEXT_PUBLIC_DEV_LOGIN_EMAIL ?? "") : "",
+  );
   // A sign-in link per organisation (`/login?org=acme`) goes to that organisation's own provider.
   // On a host an organisation owns (`agentic.client.com`), the sign-in implies that organisation (ADR 0175).
   const hostOrg = useHostOrg();
@@ -44,19 +63,24 @@ function Connexion() {
   const [workEmail, setWorkEmail] = useState("");
   const methods = useAuthMethods();
   if (methods?.posture === "personal") {
-    return <PersonalSignIn methods={methods} reauth={params.get("reauth") === "passkey"} />;
+    return (
+      <PersonalSignIn
+        methods={methods}
+        reauth={params.get("reauth") === "passkey"}
+      />
+    );
   }
 
   return (
     <div className="mx-auto max-w-md space-y-8 py-12">
       <div className="space-y-3">
         <Heading as="h1" size="xl">
-          Sign in
+          {t("shell.login.title")}
         </Heading>
-        <Lead>A ticket goes in, a controlled production release comes out. But first, who are you?</Lead>
+        <Lead>{t("shell.login.lead")}</Lead>
       </div>
       {IS_MOCK ? (
-        <p className="text-sm text-ink-muted">Demo mode: the session is simulated, nothing to do here.</p>
+        <p className="text-sm text-ink-muted">{t("shell.login.demo")}</p>
       ) : (
         <div className="space-y-4">
           <form
@@ -64,24 +88,32 @@ function Connexion() {
             onSubmit={(event) => {
               event.preventDefault();
               // The address's domain picks the organisation's own provider, if it has one (ADR 0108).
-              window.location.assign(api.loginUrl(next, undefined, false, { org, loginHint: workEmail.trim() }));
+              window.location.assign(
+                api.loginUrl(next, undefined, false, {
+                  org,
+                  loginHint: workEmail.trim(),
+                }),
+              );
             }}
           >
             <Input
-              aria-label="Work e-mail"
+              aria-label={t("shell.login.workEmail")}
               type="email"
               autoComplete="username"
               value={workEmail}
               onChange={(event) => setWorkEmail(event.target.value)}
-              placeholder="you@company.com"
+              placeholder={t("shell.login.workEmailPlaceholder")}
               className="w-full"
             />
             <button type="submit" className={buttonClasses("primary", "md")}>
-              Continue
+              {t("shell.login.continue")}
             </button>
           </form>
-          <a href={api.loginUrl(next, undefined, false, { org })} className={buttonClasses("secondary", "sm")}>
-            Continue with the identity provider
+          <a
+            href={api.loginUrl(next, undefined, false, { org })}
+            className={buttonClasses("secondary", "sm")}
+          >
+            {t("shell.login.withIdp")}
           </a>
         </div>
       )}
@@ -93,16 +125,16 @@ function Connexion() {
             if (email) window.location.assign(api.loginUrl(next, email));
           }}
         >
-          <p className="text-xs text-ink-muted">Development login — this bench has no IdP</p>
+          <p className="text-xs text-ink-muted">{t("shell.login.devTitle")}</p>
           <Input
-            aria-label="Development e-mail"
+            aria-label={t("shell.login.devEmail")}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             placeholder="admin@acme.dev"
             className="w-full"
           />
           <button type="submit" className={buttonClasses("secondary", "sm")}>
-            Enter
+            {t("shell.login.enter")}
           </button>
         </form>
       )}
@@ -130,9 +162,16 @@ function useAuthMethods(): AuthMethods | null {
 }
 
 /** A personal installation's sign-in: no identity provider, no password, one way in per door (ADR 0242 §4). */
-function PersonalSignIn({ methods, reauth }: { methods: AuthMethods; reauth: boolean }) {
+function PersonalSignIn({
+  methods,
+  reauth,
+}: {
+  methods: AuthMethods;
+  reauth: boolean;
+}) {
   const owner = methods.methods.includes("owner");
-  const passkey = methods.door === "relay" && methods.methods.includes("passkey");
+  const passkey =
+    methods.door === "relay" && methods.methods.includes("passkey");
   return (
     <div className="mx-auto max-w-md space-y-8 py-12">
       <div className="space-y-3">
@@ -149,27 +188,36 @@ function PersonalSignIn({ methods, reauth }: { methods: AuthMethods; reauth: boo
       {owner ? (
         <div className="space-y-2 text-sm">
           <p>
-            On this computer, run <Code>tranibor local open</Code>, or open the desktop app: it signs you in with
-            this installation&apos;s owner key and opens the console.
+            On this computer, run <Code>tranibor local open</Code>, or open the
+            desktop app: it signs you in with this installation&apos;s owner key
+            and opens the console.
           </p>
-          <p className="text-xs text-ink-muted">The link it opens is valid for one minute, once.</p>
+          <p className="text-xs text-ink-muted">
+            The link it opens is valid for one minute, once.
+          </p>
         </div>
-      ) : methods.door === "relay" && methods.methods.includes("device_pairing") ? (
+      ) : methods.door === "relay" &&
+        methods.methods.includes("device_pairing") ? (
         <div className="space-y-2 text-sm">
           <p>
-            {passkey ? "No passkey on this device yet? " : ""}Pair this phone from your computer: open the console
-            there, go to My account › Devices, show a pairing code and scan it with this phone&apos;s camera.
+            {passkey ? "No passkey on this device yet? " : ""}Pair this phone
+            from your computer: open the console there, go to My account ›
+            Devices, show a pairing code and scan it with this phone&apos;s
+            camera.
           </p>
-          <p className="text-xs text-ink-muted">The code is valid for five minutes, once.</p>
+          <p className="text-xs text-ink-muted">
+            The code is valid for five minutes, once.
+          </p>
         </div>
       ) : methods.door === "relay" ? (
         <p className="text-sm">
-          Signing in through the relay is not available yet: open the console on the computer the installation
-          runs on.
+          Signing in through the relay is not available yet: open the console on
+          the computer the installation runs on.
         </p>
       ) : (
         <p className="text-sm">
-          This installation has no owner key yet: run <Code>tranibor local init</Code> on its computer.
+          This installation has no owner key yet: run{" "}
+          <Code>tranibor local init</Code> on its computer.
         </p>
       )}
     </div>
@@ -193,20 +241,30 @@ function PasskeySignIn({ reauth }: { reauth: boolean }) {
       await api.signInWithPasskey(credential);
       window.location.assign(nextPath(window.location.search));
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : ceremonyFailure(failure));
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : ceremonyFailure(failure),
+      );
       setBusy(false);
     }
   }
 
   if (!passkeysSupported()) {
-    return <p className="text-sm">This browser cannot use passkeys: open the console in a recent browser.</p>;
+    return (
+      <p className="text-sm">
+        This browser cannot use passkeys: open the console in a recent browser.
+      </p>
+    );
   }
   return (
     <div className="space-y-3 text-sm" data-testid="passkey-sign-in">
       <Button tone="primary" onClick={() => void signIn()} disabled={busy}>
         {reauth ? "Confirm with a passkey" : "Sign in with a passkey"}
       </Button>
-      <p className="text-xs text-ink-muted">Your device asks for its screen lock: fingerprint, face or PIN.</p>
+      <p className="text-xs text-ink-muted">
+        Your device asks for its screen lock: fingerprint, face or PIN.
+      </p>
       {error && <ErrorNote>{error}</ErrorNote>}
     </div>
   );

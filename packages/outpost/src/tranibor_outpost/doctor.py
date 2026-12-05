@@ -6,7 +6,7 @@ One check each, and each says what to do when it fails:
 - `policy`: the policy file is valid, `door_keys` included (each entry parses as a key);
 - `identity`: the instance's keys are there and are the daemon's alone;
 - `subscription <provider>`: a person's own runner holds a usable vendor sign-in, and where (the OS keychain
-  or a file only its owner reads): whether it is there, never what it is (ADR 0241 §4, `secrets.py`);
+  or a file only its owner reads): whether it is there, never what it is (ADR 0264 §4, `secrets.py`);
 - `records`: the audit log and the journal can be written (the daemon does not serve without them);
 - `dns`: the name the daemon dials resolves, the outbound proxy's when there is one;
 - `proxy`: the outbound proxy opens a tunnel to the door;

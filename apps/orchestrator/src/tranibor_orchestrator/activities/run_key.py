@@ -12,7 +12,7 @@
   run prepared before #523). `collect_spend` calls it at the end of every run that gets there;
   `cancel_run` and a dying interpreter (`record_workflow_failure`) get there too.
 
-A run placed on its work owner's own subscription has none of this (ADR 0241 §3, S89-19):
+A run placed on its work owner's own subscription has none of this (ADR 0264 §3, S89-19):
 `prepare_stage` reserves nothing, `start_run` mints nothing, and `release_run_key` finds nothing
 to revoke or close.
 """
@@ -24,12 +24,13 @@ from typing import Any
 
 import structlog
 from sqlalchemy import select
-from tranibor_adapters.base import llm_guard_refusal
+from tranibor_adapters.base import llm_guard_plan
 from tranibor_adapters.errors import ConfigurationError
 from tranibor_api.db.models import GatewayKeyRow, Run
 from tranibor_contracts import Budget, StageInput
 from tranibor_core import utcnow
 from tranibor_core.llm_guardrail import GUARD_METADATA_KEY, GUARD_REDACT
+from tranibor_core.permissions import Level, model_refusal
 
 from .base import without_secrets
 
@@ -85,12 +86,21 @@ async def mint_key(
     (S27-10): the reservation is the platform's read of it, the team is the hard stop. A resumed
     run's key joins it too, so the continuation counts against the project's day like any run.
     """
-    if getattr(bundle.policy.sandbox, "llm_security_analyzer", False):
+    mask, refusal = llm_guard_plan(bundle.policy.sandbox, bundle.adapters.gateway)
+    if mask:
         # The gateway's guard masks secrets for this key only (ADR 0084). Key metadata is the
         # platform's: the agent holds the key, never the right to rewrite it.
-        if (refusal := llm_guard_refusal(bundle.adapters.gateway)) is not None:
+        if refusal is not None:
             raise ConfigurationError(refusal)
         metadata = {**metadata, GUARD_METADATA_KEY: GUARD_REDACT}
+    elif refusal is not None:
+        # Masking is on by default and this gateway cannot do it: the run goes on unmasked (S91-07).
+        logger.warning("llm_guard_unavailable", project=bundle.slug, reason=refusal)
+    # Personal data, by the floors of the organisation and the project (the agent's own are checked by the
+    # orchestrator, which knows the agent): the gateway masks or blocks it for this key (ADR 0257 §7).
+    from .content_guard import effective_content, with_pii_metadata
+
+    metadata = with_pii_metadata(metadata, effective_content(bundle))
     team_id = None
     if (daily := bundle.engine.daily_budget()) is not None:
         from .provisioning import project_team_id
@@ -111,6 +121,15 @@ async def mint_run_key(session: Any, bundle: Any, run: Run, stage_input: StageIn
     and the first key is revoked at the gateway (best effort: otherwise it dies at its TTL).
     """
     budget = stage_input.budget
+    # The model gateway answers to the permission rules too (ADR 0257): a `model(...)` rule that forbids the
+    # step's model stops the run before a key exists.
+    if (
+        refusal := model_refusal(
+            [Level(level.name, level.rules) for level in stage_input.permissions.rule_levels],
+            stage_input.model.litellm_model,
+        )
+    ) is not None:
+        raise ConfigurationError(refusal)
     key = await mint_key(
         bundle,
         {

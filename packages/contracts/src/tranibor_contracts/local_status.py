@@ -40,7 +40,7 @@ StackState = Literal["not_initialised", "unavailable", "stopped", "starting", "r
 #: A service's container as Compose reports it, or `missing`: the bundle declares it, no container is.
 ServiceState = Literal["running", "created", "restarting", "paused", "exited", "dead", "removing", "missing"]
 ServiceHealth = Literal["healthy", "unhealthy", "starting"]
-#: The personal runner (ADR 0240), from its pid file and its presence in `/me/runners` (ADR 0243 §4).
+#: The personal runner (ADR 0262), from its pid file and its presence in `/me/runners` (ADR 0243 §4).
 RunnerState = Literal[
     "not_installed", "not_enrolled", "pending_approval", "stopped", "running", "disconnected"
 ]
@@ -74,13 +74,13 @@ class LocalService(Strict):
 
 
 class LocalRunner(Strict):
-    """The personal runner, `tranibor-outpost` (ADR 0240), as `tranibor local` supervises it."""
+    """The personal runner, `tranibor-outpost` (ADR 0262), as `tranibor local` supervises it."""
 
     state: RunnerState
     #: The daemon's own release; null when it is not installed.
     version: Version | None = None
     #: The providers its instance announces, by name only (`claude`): never a credential, never a
-    #: token's shape (ADR 0241).
+    #: token's shape (ADR 0264).
     providers: Annotated[list[ProviderName], Field(max_length=16)] = Field(default_factory=list)
 
     @field_validator("providers")

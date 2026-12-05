@@ -86,7 +86,7 @@ async def test_each_subscriber_runs_at_their_own_local_hour_once(
     runs = await _runs()
     assert sorted(o for _, o in runs) == ["bogota@northwind.dev", "paris@northwind.dev"]
     paris_run = (await _runs("paris@northwind.dev"))[0][0]
-    # A schedule is the person's standing subscription, never the person at the door (ADR 0245 §12, S89-59).
+    # A schedule is the person's standing subscription, never the person at the door (ADR 0267 §12, S89-59).
     assert paris_run.initiated_by == "subscriber:paris@northwind.dev"
     assert paris_run.documents["task"]["task"] == "morning_brief"
     assert paris_run.documents["labels"] == ["task:investment-assistant:morning_brief"]

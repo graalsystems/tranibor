@@ -532,7 +532,7 @@ class Workspace:
         self, stage_input: StageInput, context: ContextPack | None, *, subscription: bool = False
     ) -> None:
         """Write `.tranibor/task.md` and `.tranibor/context.md`: what the agent must read. A run on its
-        person's own subscription (`subscription`) is told its turns and minutes, and no dollar (ADR 0241
+        person's own subscription (`subscription`) is told its turns and minutes, and no dollar (ADR 0264
         §3)."""
         # On a workspace kept across a person's answer the agent has already worked here: it may have left a
         # link or a second name in place of one of these files. `safe_files` follows neither (S65-04b).
@@ -645,7 +645,7 @@ class Workspace:
     async def patch_since(self, ref: str) -> CommandResult:
         """Everything a push of the commits since `ref` would carry, as text: each commit's author,
         committer, message and patch, then the whole difference between `ref` and `HEAD`, binary files as
-        text. What a subscription run's push is read for before it leaves (ADR 0241 §6); no textconv nor
+        text. What a subscription run's push is read for before it leaves (ADR 0264 §6); no textconv nor
         external diff driver runs (`git` neutralises the repository's own).
 
         A merge commit is shown against its first parent (`--diff-merges=first-parent`): plain `log
@@ -734,7 +734,7 @@ def _redact(text: str, token: str | None) -> str:
 
 def _budget_line(stage_input: StageInput, *, subscription: bool) -> str:
     """The step's bounds as the agent reads them. A run on its person's own subscription keeps a nominal
-    `budget.usd` the contract requires, which nothing measures or enforces (ADR 0241 §3): its agent is told
+    `budget.usd` the contract requires, which nothing measures or enforces (ADR 0264 §3): its agent is told
     its turns and minutes only, so it plans around no dollar limit."""
     budget = stage_input.budget
     bounds = f"{budget.max_turns} turns · {budget.max_minutes} minutes"

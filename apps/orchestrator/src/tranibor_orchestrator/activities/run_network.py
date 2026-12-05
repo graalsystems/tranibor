@@ -11,7 +11,7 @@ organisation OPENED for its runners in its egress allowlist (`org_egress_rules` 
 `used_by: runners`, S39-22d, ADR 0066): an opening is the organisation's own grant to every run, so
 it joins the run like the repository does, and every deny list (instance, organisation ceiling,
 project) still wins over it (ADR 0070, amended). A run on its person's subscription also gets its
-provider's hosts (`tranibor_core.placement.provider_hosts`, ADR 0241 §9), which its vendor CLI reaches
+provider's hosts (`tranibor_core.placement.provider_hosts`, ADR 0264 §9), which its vendor CLI reaches
 itself, and no other run does; the API implies the same ones for the egress proxy.
 """
 
@@ -22,6 +22,7 @@ from typing import Any
 
 from temporalio.exceptions import ApplicationError
 from tranibor_contracts import Permissions
+from tranibor_contracts.stage import RuleLevel
 from tranibor_core.network import EffectiveNetwork, effective_network, repo_host, unsatisfied
 
 from .base import ProjectBundle
@@ -63,7 +64,7 @@ def run_network(
     `with_repo`: whether the run clones the repository; a run that does not gets no repository host.
     `repo_url`: the repository it clones, the work item's target (ADR 0124); the primary when absent.
     `provider_hosts`: a subscription run's provider's hosts (`tranibor_core.placement.provider_hosts`, ADR
-    0241 §9); empty for any other run."""
+    0264 §9); empty for any other run."""
     ceiling = bundle.ceiling.network if bundle.ceiling else None
     return effective_network(
         bundle.policy.sandbox.network,
@@ -118,3 +119,16 @@ def network_permissions(effective: EffectiveNetwork, **rest: Any) -> Permissions
         builtin_web_tools=effective.builtin_web_tools,
         **rest,
     )
+
+
+def rule_levels_of(bundle: Any, agent: Any | None = None) -> list[RuleLevel]:
+    """The permission rules the runner decides shell, read and write calls with (ADR 0257): the
+    organisation's ceiling, the project's policy and the agent version's, each only the levels that wrote
+    some. The lists the policy compiles from (`deny_paths`, `deny_commands`) travel apart and enforce too."""
+    spec = getattr(agent, "spec", None)
+    named = (
+        ("ceiling", bundle.ceiling.permissions if bundle.ceiling else None),
+        ("project", bundle.policy.permissions),
+        ("agent", getattr(spec, "permissions", None)),
+    )
+    return [RuleLevel(name=name, rules=rules) for name, rules in named if rules is not None]

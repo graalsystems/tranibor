@@ -81,7 +81,6 @@ sandbox:
     - githubusercontent.com
     - registry.npmjs.org
     deny_by_default: true
-  llm_security_analyzer: false
 findings:
   max_per_run: 5
   dedupe_threshold: 0.86

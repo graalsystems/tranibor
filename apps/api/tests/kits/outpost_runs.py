@@ -196,7 +196,7 @@ async def a_run_of(email: str = ADA, org: str = kit.ORG) -> PersonalRun:
 
 async def a_team_run(owner_email: str = ADA, org: str = kit.ORG) -> PersonalRun:
     """A queued run of a team's project (a `standard` one), as if it were offered for `owner_email`: in
-    phase A it never places on a person's runner (ADR 0240 §8)."""
+    phase A it never places on a person's runner (ADR 0262 §8)."""
     from tranibor_api.db.models import Organization, Project, Run, User, WorkItem
     from tranibor_api.db.session import session_scope
 

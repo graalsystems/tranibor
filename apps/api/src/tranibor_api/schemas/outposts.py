@@ -194,7 +194,7 @@ class OutpostCallPage(Dto):
     meta: PageMeta
 
 
-# ───────────────────────── a person's own runner (ADR 0240 §1-2) ─────────────────────────
+# ───────────────────────── a person's own runner (ADR 0262 §1-2) ─────────────────────────
 
 
 class PersonalRunnerInstanceDto(Dto):
@@ -206,9 +206,9 @@ class PersonalRunnerInstanceDto(Dto):
     fingerprint: str
     daemon_version: str
     protocol: int
-    #: How it said it runs a run, in its last poll of door protocol 2 (ADR 0240 §10).
+    #: How it said it runs a run, in its last poll of door protocol 2 (ADR 0262 §10).
     modes: list[Literal["docker", "native"]]
-    #: The providers whose sign-in it holds, as its last poll announced them: names only (ADR 0241 §4).
+    #: The providers whose sign-in it holds, as its last poll announced them: names only (ADR 0264 §4).
     providers: list[str]
     #: How many runs it said it takes at once.
     capacity: Annotated[int, Field(ge=0)]

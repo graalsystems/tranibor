@@ -419,7 +419,7 @@ async def test_a_sessions_model_reads_the_flag_the_failure_and_the_calls_left(
     """A prompt session's tool message says what a hosted session's container reads (#1349): the
     guard's reasons first, the calls left last; and a status of 400 or more, which a chat tool
     message has no flag for, said first."""
-    await _policy(client, project, budgets={"tool_calls_per_run": 2})
+    await _policy(client, project, budgets={"tool_calls_per_run": 2}, sandbox={"prompt_injection": "warn"})
     supplier.answers["suivi_commande"] = INJECTION
     supplier.gestures["stock"] = _refuses
     await _supplier(client)

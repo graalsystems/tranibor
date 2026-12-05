@@ -681,7 +681,7 @@ def _register_runtimes() -> None:
     register("runtime", "local_docker", _SHIPPED_SPECS[("runtime", "local_docker")])(
         lambda cfg: LocalDockerExecutor(network=cfg.get("network", "choregos_default"))
     )
-    # A person's own runner (ADR 0240 §6): the platform replaces this factory with the one that supplies the
+    # A person's own runner (ADR 0262 §6): the platform replaces this factory with the one that supplies the
     # door's runs lane.
     register("runtime", "outpost")(_outpost_run_executor)
 

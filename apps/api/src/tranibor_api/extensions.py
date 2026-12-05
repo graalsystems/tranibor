@@ -92,8 +92,11 @@ _SECTIONS: list[dict[str, Any]] = []
 # What the core's section manifests support, so an extension detects a feature without parsing versions
 # (S42-02). `block_permission`: a block may carry its own `permission`. `asset_upload` (S42-13): a form
 # property of `format: "asset"` uploads its file to its `x-upload` path. `section_icon` (S42-15): a
-# section may name its navigation icon from the schema's closed `icon` vocabulary.
-SECTION_FEATURES: frozenset[str] = frozenset({"block_permission", "asset_upload", "section_icon"})
+# section may name its navigation icon from the schema's closed `icon` vocabulary. `theme_preview`
+# (S91-31b): a `preview` block draws a mock of the console in light and dark from tokens it is given.
+SECTION_FEATURES: frozenset[str] = frozenset(
+    {"block_permission", "asset_upload", "section_icon", "theme_preview"}
+)
 
 #: The identity functions the core serves itself since ADR 0170, so that an extension that used to provide
 #: them detects it by announcement, never by version: `approval_freshness` (the organisation's demand for
@@ -154,9 +157,9 @@ def section_paths(manifest: dict[str, Any]) -> list[tuple[str, str]]:
             paths.append(("GET", str(block["read"])))
             paths.append((str(block.get("write_method") or "PUT"), str(block["write"])))
             paths.extend(_uploads(block.get("schema")))
-        elif kind == "table":
+        elif kind in {"table", "preview"}:
             paths.append(("GET", str(block["list"])))
-            for row in block.get("row_actions", []):
+            for row in block.get("row_actions", []):  # a preview has none
                 action(row)
         elif kind in {"action", "secret_once"}:
             action(block)

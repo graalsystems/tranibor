@@ -49,6 +49,16 @@ describe("network activity (ADR 0070)", () => {
     expect(screen.getByText("billing-api, checkout-web")).toBeInTheDocument();
   });
 
+  it("a host reached from many projects names three at most, all of them in the cell's title", async () => {
+    vi.mocked(api.networkActivity).mockResolvedValue({
+      ...ROWS,
+      rows: [{ ...ROWS.rows[0]!, projects: ["alpha", "bravo", "charlie", "delta", "echo"] }],
+    });
+    wrap(<NetworkActivityCard org="acme" />);
+    const cell = await screen.findByText("alpha, bravo and 3 more");
+    expect(cell).toHaveAttribute("title", "alpha, bravo, charlie, delta, echo");
+  });
+
   it("asks the API for the chosen period", async () => {
     wrap(<NetworkActivityCard org="acme" />);
     await screen.findByRole("table");

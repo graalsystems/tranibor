@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """S89-08, the REST half: personal runners, a personal installation's sign-in, subscription runs and the
-turns a runner serves (ADRs 0240, 0241 and 0242).
+turns a runner serves (ADRs 0262, 0264 and 0242).
 
 Contract only: no route serves any of this yet. Each operation is in `CONTRACT_ONLY` of
 `apps/api/tests/test_contract_conformance.py` with the story that serves it, and each new `/me` and `/auth`
@@ -77,7 +77,7 @@ def _instance(**over: Any) -> dict[str, Any]:
 
 
 def test_a_personal_runner_is_managed_by_its_owner_under_me_and_never_under_outposts() -> None:
-    """ADR 0240 §2: the six routes of `/me/runners`; an administrator's routes live under `/outposts`."""
+    """ADR 0262 §2: the six routes of `/me/runners`; an administrator's routes live under `/outposts`."""
     assert _operations("/me/runners") == {
         "listMyRunners": ("/me/runners", "get"),
         "createMyRunnerEnrolment": ("/me/runners/{org}/enrolments", "post"),
@@ -203,7 +203,7 @@ def test_a_personal_installation_signs_in_without_a_password_by_door() -> None:
 
 
 def test_a_run_says_where_it_executed_and_on_which_credential() -> None:
-    """ADR 0240 §7 and ADR 0241 §1: recorded facts, optional, so a run recorded before validates."""
+    """ADR 0262 §7 and ADR 0264 §1: recorded facts, optional, so a run recorded before validates."""
     run = SCHEMAS["Run"]["allOf"][1]
     assert "required" not in run
     older = {"id": "r1", "status": "succeeded", "stage_role": "build"}
@@ -227,7 +227,7 @@ def test_a_conversation_records_where_its_turns_run() -> None:
 
 
 def test_a_runner_turn_carries_its_number_history_and_limits_and_a_hosted_turn_is_unchanged() -> None:
-    """ADR 0240 §11: the platform's history is the source of truth; the runner keeps nothing between turns."""
+    """ADR 0262 §11: the platform's history is the source of truth; the runner keeps nothing between turns."""
     hosted = {"turn_id": "t1", "input": "hello", "protocol": "responses"}
     assert _valid("AgentSessionTurn", hosted)
     assert SCHEMAS["AgentSessionTurn"]["required"] == ["turn_id", "input", "protocol"]
@@ -260,7 +260,7 @@ def test_a_turn_result_names_how_a_subscription_turn_ends_and_how_the_runner_joi
 
 
 def test_a_runner_streams_a_turn_in_bounded_numbered_batches_under_its_lease() -> None:
-    """ADR 0240 §11 and ADR 0241 (amending ADR 0134 §6): numbered per turn, refused once the lease is lost."""
+    """ADR 0262 §11 and ADR 0264 (amending ADR 0134 §6): numbered per turn, refused once the lease is lost."""
     path = "/internal/agent-sessions/{id}/turns/{turn_id}/deltas"
     deltas = PATHS[path]["post"]
     assert deltas["operationId"] == "postAgentSessionTurnDeltas"

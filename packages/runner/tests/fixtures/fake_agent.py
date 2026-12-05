@@ -282,7 +282,7 @@ def _new_session(message_id: Any, script: dict[str, Any]) -> None:
 def _from_environment(value: Any) -> Any:
     """The scenario with every `{env:NAME}` replaced by that variable of the agent's own environment
     (empty when unset): what an agent that read a credential it was given would then say or write
-    (ADR 0241, the subscription canary)."""
+    (ADR 0264, the subscription canary)."""
     if isinstance(value, str):
         return re.sub(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}", lambda m: os.environ.get(m.group(1), ""), value)
     if isinstance(value, list):

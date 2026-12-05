@@ -1,0 +1,599 @@
+// SPDX-License-Identifier: Apache-2.0
+// The French messages of the shell, the top-level pages, activity, spend and account (ADR 0241). The whole-file marker below covers the ratchet; the added-lines
+// check of a pull request does not read it, so every message line also carries `lang: fr-ok`.
+// lang: fr-ok-file
+import type { shell as english } from "./shell.en";
+
+export const shell: Record<keyof typeof english, string> = {
+  "shell.nav.ask": "Ask", // lang: fr-ok
+  "shell.nav.projects": "Projets", // lang: fr-ok
+  "shell.nav.agents": "Agents", // lang: fr-ok
+  "shell.nav.skills": "Compétences", // lang: fr-ok
+  "shell.nav.knowledge": "Connaissances", // lang: fr-ok
+  "shell.nav.memories": "Mémoires", // lang: fr-ok
+  "shell.nav.mcpServers": "Serveurs MCP", // lang: fr-ok
+  "shell.nav.connectorTypes": "Types de connecteurs", // lang: fr-ok
+  "shell.nav.plugins": "Extensions", // lang: fr-ok
+  "shell.nav.assistants": "Assistants", // lang: fr-ok
+  "shell.nav.inbox": "Boîte de réception", // lang: fr-ok
+  "shell.nav.activity": "Activité", // lang: fr-ok
+  "shell.nav.integrations": "Intégrations", // lang: fr-ok
+  "shell.nav.spend": "Dépenses", // lang: fr-ok
+  "shell.nav.admin": "Administration", // lang: fr-ok
+  "shell.nav.groupWork": "Travail", // lang: fr-ok
+  "shell.nav.groupLibrary": "Bibliothèque", // lang: fr-ok
+  "shell.nav.groupOrganisation": "Organisation", // lang: fr-ok
+  "shell.nav.groupDefine": "Définir", // lang: fr-ok
+  "shell.nav.groupConfigure": "Configurer", // lang: fr-ok
+  "shell.nav.overview": "Vue d'ensemble", // lang: fr-ok
+  "shell.nav.board": "Tableau", // lang: fr-ok
+  "shell.nav.flow": "Flux", // lang: fr-ok
+  "shell.nav.trains": "Trains de livraison", // lang: fr-ok
+  "shell.nav.findings": "Constats", // lang: fr-ok
+  "shell.nav.workflows": "Workflows", // lang: fr-ok
+  "shell.nav.actions": "Actions", // lang: fr-ok
+  "shell.nav.memory": "Mémoire", // lang: fr-ok
+  "shell.nav.members": "Membres", // lang: fr-ok
+  "shell.nav.settings": "Paramètres", // lang: fr-ok
+  "shell.nav.groupAdministration": "Administration", // lang: fr-ok
+  "shell.nav.groups": "Groupes", // lang: fr-ok
+  "shell.nav.askReach": "Ce que Ask peut lire", // lang: fr-ok
+  "shell.nav.installedConnectors": "Connecteurs installés", // lang: fr-ok
+  "shell.nav.models": "Modèles", // lang: fr-ok
+  "shell.nav.remoteAgents": "Agents distants", // lang: fr-ok
+  "shell.nav.network": "Réseau", // lang: fr-ok
+  "shell.nav.outposts": "Avant-postes", // lang: fr-ok
+  "shell.nav.identity": "Identité", // lang: fr-ok
+  "shell.nav.audit": "Journal d'audit", // lang: fr-ok
+  "shell.nav.groupInstance": "Instance (toutes les organisations)", // lang: fr-ok
+  "shell.nav.platform": "Plateforme", // lang: fr-ok
+  "shell.nav.githubApp": "Application GitHub", // lang: fr-ok
+  "shell.nav.edition": "Édition", // lang: fr-ok
+  "shell.nav.profile": "Profil", // lang: fr-ok
+  "shell.nav.pageLibrary": "Bibliothèque", // lang: fr-ok
+  "shell.nav.pageNewWorkflow": "Nouveau workflow", // lang: fr-ok
+  "shell.nav.pageGeneral": "Général", // lang: fr-ok
+  "shell.nav.pageConnections": "Connexions", // lang: fr-ok
+  "shell.nav.pageGuardrails": "Garde-fous", // lang: fr-ok
+  "shell.nav.pagePeople": "Personnes", // lang: fr-ok
+  "shell.nav.pageDangerZone": "Zone de danger", // lang: fr-ok
+  "shell.nav.waiting": "{n} en attente", // lang: fr-ok
+  "shell.nav.allOf": "Retour à", // lang: fr-ok
+  "shell.nav.allOfTitle": "Retour à {org}", // lang: fr-ok
+  "shell.nav.projectSwitchLabel": "Projet {name} : changer de projet", // lang: fr-ok
+  "shell.nav.switchProject": "Changer de projet", // lang: fr-ok
+  "shell.sidebar.label": "Barre latérale", // lang: fr-ok
+  "shell.sidebar.mainNavigation": "Navigation principale", // lang: fr-ok
+  "shell.sidebar.expand": "Déplier la barre latérale", // lang: fr-ok
+  "shell.sidebar.collapse": "Replier la barre latérale", // lang: fr-ok
+  "shell.topNav.currentOrg": "Organisation actuelle", // lang: fr-ok
+  "shell.topNav.org": "Org. {org}", // lang: fr-ok
+  "shell.topNav.signIn": "Se connecter", // lang: fr-ok
+  "shell.topNav.demo": "Démo · données fictives", // lang: fr-ok
+  "shell.topNav.menu": "Menu", // lang: fr-ok
+  "shell.account.label": "Compte de {name}", // lang: fr-ok
+  "shell.account.blockLabel": "{name}, {organisation} : menu du compte", // lang: fr-ok
+  "shell.account.blockLabelAlone": "{name} : menu du compte", // lang: fr-ok
+  "shell.account.myAccount": "Mon compte", // lang: fr-ok
+  "shell.account.mySessions": "Mes sessions", // lang: fr-ok
+  "shell.account.myTokens": "Mes jetons d'accès", // lang: fr-ok
+  "shell.account.theme": "Thème", // lang: fr-ok
+  "shell.account.signOut": "Se déconnecter", // lang: fr-ok
+  "shell.language.label": "Langue", // lang: fr-ok
+  "shell.title.ticket": "dossier", // lang: fr-ok
+  "shell.title.run": "exécution", // lang: fr-ok
+  "shell.title.action": "action", // lang: fr-ok
+  "shell.title.section": "rubrique", // lang: fr-ok
+  "shell.title.projects": "projets", // lang: fr-ok
+  "shell.activity.filters": "Filtres", // lang: fr-ok
+  "shell.activity.agent": "Agent", // lang: fr-ok
+  "shell.activity.everyAgent": "Tous les agents", // lang: fr-ok
+  "shell.activity.assistant": "Assistant", // lang: fr-ok
+  "shell.activity.installationId": "Identifiant d'installation", // lang: fr-ok
+  "shell.activity.kind": "Type", // lang: fr-ok
+  "shell.activity.everything": "Tout", // lang: fr-ok
+  "shell.activity.runs": "Exécutions", // lang: fr-ok
+  "shell.activity.turns": "Tours de conversation", // lang: fr-ok
+  "shell.activity.live": "En direct", // lang: fr-ok
+  "shell.activity.polled": "Relu toutes les {seconds} s", // lang: fr-ok
+  "shell.activity.readWhat": "ce qui tourne", // lang: fr-ok
+  "shell.activity.inFlight": "En cours ({count})", // lang: fr-ok
+  "shell.activity.finished": "Terminés ({count})", // lang: fr-ok
+  "shell.activity.nothingRunning": "Rien ne tourne.", // lang: fr-ok
+  "shell.activity.nothingEnded":
+    "Rien ne s'est terminé dans la dernière heure.", // lang: fr-ok
+  "shell.activity.stepsOf": "Étapes de {label}", // lang: fr-ok
+  "shell.activity.model": "Modèle", // lang: fr-ok
+  "shell.activity.elapsed": "Durée écoulée", // lang: fr-ok
+  "shell.activity.tokensSoFar": "Jetons à ce stade", // lang: fr-ok
+  "shell.activity.costSoFar": "Coût à ce stade", // lang: fr-ok
+  "shell.activity.stopBefore": "Arrêter", // lang: fr-ok
+  "shell.activity.stopAfter":
+    "maintenant ? L'exécution est annulée là où elle en est ; son dossier attend une personne, qui relance l'étape, arrête le dossier ou le fait avancer.", // lang: fr-ok
+  "shell.activity.stopConfirm": "Arrêter l'exécution", // lang: fr-ok
+  "shell.activity.of": "de", // lang: fr-ok
+  "shell.activity.onlyThisAssistant": "Seulement les tours de cet assistant", // lang: fr-ok
+  "shell.activity.onlyTurnsOf": "Seulement les tours de {name}", // lang: fr-ok
+  "shell.activity.for": "pour", // lang: fr-ok
+  "shell.activity.readSteps": "les étapes de l'exécution", // lang: fr-ok
+  "shell.activity.noStep": "Aucune étape enregistrée pour l'instant.", // lang: fr-ok
+  "shell.stop.button": "Arrêter", // lang: fr-ok
+  "shell.stop.reason": "Pourquoi il est arrêté", // lang: fr-ok
+  "shell.spend.rowTokens":
+    "{input} en entrée · {output} en sortie · {cached} en cache · {cacheWrite} écrits en cache", // lang: fr-ok
+  "shell.spend.nothingSpent": "Rien n'a été dépensé ici sur cette période.", // lang: fr-ok
+  "shell.spend.doorModel": "Modèle", // lang: fr-ok
+  "shell.spend.doorModelMeaning": "Les appels d'outils de l'agent lui-même", // lang: fr-ok
+  "shell.spend.doorScript": "Script", // lang: fr-ok
+  "shell.spend.doorScriptMeaning":
+    "Appels d'un script écrit par l'agent, via la passerelle d'outils", // lang: fr-ok
+  "shell.spend.doorJob": "Tâche planifiée", // lang: fr-ok
+  "shell.spend.doorJobMeaning": "Appels d'une étape de tâche planifiée", // lang: fr-ok
+  "shell.spend.doorNone": "Aucune enregistrée", // lang: fr-ok
+  "shell.spend.doorNoneMeaning":
+    "Appels comptabilisés avant que la porte ne soit enregistrée", // lang: fr-ok
+  "shell.spend.byDoor": "Appels d'outils par porte", // lang: fr-ok
+  "shell.spend.byDoorRead": "les appels d'outils par porte", // lang: fr-ok
+  "shell.spend.door": "Porte", // lang: fr-ok
+  "shell.spend.shareOfCalls": "Part des appels", // lang: fr-ok
+  "shell.spend.calls": "Appels", // lang: fr-ok
+  "shell.spend.cost": "Coût", // lang: fr-ok
+  "shell.spend.callsOne": "{count} appel", // lang: fr-ok
+  "shell.spend.callsMany": "{count} appels", // lang: fr-ok
+  "shell.spend.doorNote":
+    "Chaque appel est gouverné de la même façon, quelle que soit sa porte : la porte dit qui l'a fait, jamais ce qu'il peut faire.", // lang: fr-ok
+  "shell.month.title": "Ce mois-ci", // lang: fr-ok
+  "shell.month.read": "les dépenses de ce mois-ci", // lang: fr-ok
+  "shell.month.eyebrow": "Budget et réalisé", // lang: fr-ok
+  "shell.month.spentIn": "Dépensé en {elapsed} jours sur {days}", // lang: fr-ok
+  "shell.month.forecast": "Prévision à la fin du mois (linéaire)", // lang: fr-ok
+  "shell.month.over": "Budget dépassé", // lang: fr-ok
+  "shell.month.overByEnd": "Budget dépassé d'ici la fin du mois", // lang: fr-ok
+  "shell.month.share": "{percent} % du budget dépensé", // lang: fr-ok
+  "shell.month.defaultProject":
+    "Personne n'a fixé de budget quotidien pour l'organisation. Ce qui borne la dépense est le plafond quotidien de la politique du projet ({cap} par jour), tel que son modèle ou le préréglage de la plateforme l'a écrit, sauf si quelqu'un a modifié la politique. Un administrateur fixe un budget dans le plafond de politique de l'organisation (Administration, « Dépense quotidienne par projet »).", // lang: fr-ok
+  "shell.month.defaultOrg":
+    "Personne n'a fixé de budget quotidien pour l'organisation. Ce qui borne la dépense est le plafond quotidien de la politique de chaque projet ({cap} par jour en tout), tel que son modèle ou le préréglage de la plateforme l'a écrit, sauf si quelqu'un a modifié la politique. Un administrateur fixe un budget dans le plafond de politique de l'organisation (Administration, « Dépense quotidienne par projet »).", // lang: fr-ok
+  "shell.month.budgetSet": "Budget : budget quotidien × jours du mois", // lang: fr-ok
+  "shell.month.noBudget": "Aucun budget fixé", // lang: fr-ok
+  "shell.month.defaultCap":
+    "Le plafond par défaut de {cap} par jour s'applique", // lang: fr-ok
+  "shell.month.reading": "Lecture : un budget a-t-il été fixé ?", // lang: fr-ok
+  "shell.month.unknown": "Impossible de savoir si un budget a été fixé", // lang: fr-ok
+  "shell.month.noDailyBudget": "Aucun budget quotidien fixé", // lang: fr-ok
+  "shell.tokens.byModel": "Par modèle", // lang: fr-ok
+  "shell.tokens.byStage": "Par étape", // lang: fr-ok
+  "shell.tokens.byAgent": "Par agent", // lang: fr-ok
+  "shell.tokens.byWorkflow": "Par workflow", // lang: fr-ok
+  "shell.tokens.byRun": "Par exécution", // lang: fr-ok
+  "shell.tokens.byAssistant": "Par assistant", // lang: fr-ok
+  "shell.tokens.cost": "Coût", // lang: fr-ok
+  "shell.tokens.tokens": "Jetons", // lang: fr-ok
+  "shell.tokens.lastDays": "{days} derniers jours", // lang: fr-ok
+  "shell.tokens.title": "Jetons et coût", // lang: fr-ok
+  "shell.tokens.read": "les jetons et le coût", // lang: fr-ok
+  "shell.tokens.input": "Jetons en entrée", // lang: fr-ok
+  "shell.tokens.output": "Jetons en sortie", // lang: fr-ok
+  "shell.tokens.cached": "Jetons d'entrée en cache", // lang: fr-ok
+  "shell.tokens.cachedHint":
+    "Une partie de l'entrée, lue dans le cache du modèle", // lang: fr-ok
+  "shell.tokens.cacheWrite": "Jetons d'entrée écrits en cache", // lang: fr-ok
+  "shell.tokens.cacheWriteHint":
+    "Une partie de l'entrée, écrite dans le cache du modèle : plus chère qu'un jeton d'entrée neuf", // lang: fr-ok
+  "shell.tokens.groupBy": "Regrouper par", // lang: fr-ok
+  "shell.tokens.measure": "Mesure", // lang: fr-ok
+  "shell.tokens.tableLabel": "Jetons et coût, {group}", // lang: fr-ok
+  "shell.tokensCard.refused": "jeton refusé", // lang: fr-ok
+  "shell.tokensCard.title": "Jetons d'accès", // lang: fr-ok
+  "shell.tokensCard.introBefore":
+    "Tous les jetons que vous détenez : pour l'API et la CLI, ou pour un client d'IA à la porte MCP (créés depuis", // lang: fr-ok
+  "shell.tokensCard.or": "ou", // lang: fr-ok
+  "shell.tokensCard.copyNow": "Copiez-le maintenant : il ne sera plus affiché", // lang: fr-ok
+  "shell.tokensCard.name": "Nom du jeton", // lang: fr-ok
+  "shell.tokensCard.create": "Créer un jeton d'API (90 jours)", // lang: fr-ok
+  "shell.tokensCard.yours": "Vos jetons d'accès", // lang: fr-ok
+  "shell.tokensCard.expiredBadge": "Expiré", // lang: fr-ok
+  "shell.tokensCard.expiredOn": "a expiré le {date}", // lang: fr-ok
+  "shell.tokensCard.expiresOn": "expire le {date}", // lang: fr-ok
+  "shell.tokensCard.expiresNever": "n'expire jamais", // lang: fr-ok
+  "shell.tokensCard.lastUsedOn": "dernière utilisation {when}", // lang: fr-ok
+  "shell.tokensCard.lastUsedNever": "jamais utilisé", // lang: fr-ok
+  "shell.tokensCard.by": "par", // lang: fr-ok
+  "shell.tokensCard.revokeQuestion":
+    "Révoquer {name} ? Chaque client qui l'utilise est refusé dès son prochain appel ; un jeton révoqué ne revient pas.", // lang: fr-ok
+  "shell.tokensCard.revokeConfirm": "Révoquer {name}", // lang: fr-ok
+  "shell.tokensCard.revoke": "Révoquer", // lang: fr-ok
+  "shell.tokensCard.read": "vos jetons d'accès", // lang: fr-ok
+  "shell.tokensCard.none": "Aucun jeton", // lang: fr-ok
+  "shell.common.more": "Plus", // lang: fr-ok
+  "shell.tokensCard.scopeMcpWrite": "Client d'IA, peut ouvrir des dossiers", // lang: fr-ok
+  "shell.tokensCard.scopeMcpRead": "Client d'IA, lecture seule", // lang: fr-ok
+  "shell.tokensCard.scopeApi": "API et CLI", // lang: fr-ok
+  "shell.avatar.wrongType": "Une photo est une image PNG, JPEG ou WebP.", // lang: fr-ok
+  "shell.avatar.tooLarge": "Une photo fait au plus 2 Mio.", // lang: fr-ok
+  "shell.avatar.refused": "Refusé", // lang: fr-ok
+  "shell.avatar.choose": "Choisir une photo", // lang: fr-ok
+  "shell.avatar.change": "Changer de photo", // lang: fr-ok
+  "shell.avatar.upload": "Téléverser une photo", // lang: fr-ok
+  "shell.avatar.remove": "Retirer la photo", // lang: fr-ok
+  "shell.avatar.hint":
+    "PNG, JPEG ou WebP, 2 Mio au plus. Les membres de vos organisations la voient.", // lang: fr-ok
+  "shell.sessions.channelOidc": "authentification unique", // lang: fr-ok
+  "shell.sessions.channelDevice": "un code approuvé dans la console", // lang: fr-ok
+  "shell.sessions.channelSaml": "authentification unique SAML", // lang: fr-ok
+  "shell.sessions.channelPairing":
+    "un code d'appairage affiché sur l'ordinateur", // lang: fr-ok
+  "shell.sessions.channelPasskey": "une clé d'accès", // lang: fr-ok
+  "shell.sessions.channelOwner": "la clé du propriétaire", // lang: fr-ok
+  "shell.sessions.channelRenewed": "renouvelée à la fin des autres sessions", // lang: fr-ok
+  "shell.sessions.signOutOthersQuestionOne":
+    "Vous déconnecter de votre autre session ? Ce navigateur devra se reconnecter à son prochain clic ; celui-ci reste connecté.", // lang: fr-ok
+  "shell.sessions.signOutOthersQuestionMany":
+    "Vous déconnecter de vos autres sessions ? Chacun de ces navigateurs devra se reconnecter à son prochain clic ; celui-ci reste connecté.", // lang: fr-ok
+  "shell.sessions.signOutOthersConfirm": "Se déconnecter des autres sessions", // lang: fr-ok
+  "shell.sessions.signOutOthers":
+    "Se déconnecter de toutes les autres sessions", // lang: fr-ok
+  "shell.sessions.intro":
+    "Les navigateurs où vous êtes connecté. Une session dure huit heures au plus ; y mettre fin déconnecte ce navigateur à son prochain clic.", // lang: fr-ok
+  "shell.sessions.yours": "Vos sessions", // lang: fr-ok
+  "shell.sessions.notListed":
+    "Ce navigateur s'est connecté avant que les sessions soient listées : il n'apparaît donc pas ici. Sa session prend fin d'elle-même sous huit heures ; se déconnecter des autres sessions le laisse connecté.", // lang: fr-ok
+  "shell.sessions.read": "vos sessions", // lang: fr-ok
+  "shell.sessions.commandLine": "Ligne de commande", // lang: fr-ok
+  "shell.sessions.editor": "Éditeur", // lang: fr-ok
+  "shell.sessions.surfaceCli": "{name} (ligne de commande)", // lang: fr-ok
+  "shell.sessions.surfaceEditor": "{name} (éditeur)", // lang: fr-ok
+  "shell.sessions.unknownBrowser": "Un navigateur pas encore vu", // lang: fr-ok
+  "shell.sessions.signedIn": "connecté le {date} via {channel}", // lang: fr-ok
+  "shell.sessions.activeNow": "actif maintenant", // lang: fr-ok
+  "shell.sessions.active": "actif {when}", // lang: fr-ok
+  "shell.sessions.idleUntil": "déconnecté en cas d'inactivité après le {date}", // lang: fr-ok
+  "shell.sessions.ends": "prend fin le {date}", // lang: fr-ok
+  "shell.sessions.thisSession": "Cette session", // lang: fr-ok
+  "shell.sessions.endQuestion":
+    "Mettre fin à cette session ({label}) ? Ce navigateur devra se reconnecter à son prochain clic.", // lang: fr-ok
+  "shell.sessions.endConfirm": "Mettre fin à la session", // lang: fr-ok
+  "shell.sessions.end": "Terminer", // lang: fr-ok
+  "shell.home.title": "Projets", // lang: fr-ok
+  "shell.home.eyebrow": "Organisation {org}", // lang: fr-ok
+  "shell.home.description":
+    "Chaque projet fait tourner ses propres workflows : une demande arrive, des agents et des personnes la font avancer selon les règles que vous fixez, et chaque étape laisse sa preuve.", // lang: fr-ok
+  "shell.home.newProject": "Nouveau projet", // lang: fr-ok
+  "shell.home.loading": "Chargement…", // lang: fr-ok
+  "shell.home.noProject": "Aucun projet", // lang: fr-ok
+  "shell.home.createFirst": "Créer le premier", // lang: fr-ok
+  "shell.home.emptyBody":
+    "Un projet réunit ses workflows, les outils dont ils ont besoin et les personnes qui décident. Le provisionnement fait le reste.", // lang: fr-ok
+  "shell.home.ticketsInFlight": "Dossiers en cours", // lang: fr-ok
+  "shell.home.spentThisMonth": "Dépensé ce mois-ci", // lang: fr-ok
+  "shell.home.activeTickets": "Dossiers actifs", // lang: fr-ok
+  "shell.home.ofBudget": "sur {budget}", // lang: fr-ok
+  "shell.home.costThisMonth": "Coût ce mois-ci", // lang: fr-ok
+  "shell.home.prsFirstPass": "PR acceptées du premier coup", // lang: fr-ok
+  "shell.home.trainsInFlight": "Trains en cours", // lang: fr-ok
+  "shell.inboxPage.project": "Projet", // lang: fr-ok
+  "shell.inboxPage.allProjects": "Tous les projets", // lang: fr-ok
+  "shell.activityPage.title": "Activité", // lang: fr-ok
+  "shell.activityPage.eyebrow": "Ce qui tourne", // lang: fr-ok
+  "shell.activityPage.description":
+    "Les exécutions, sessions d'agents et tours de conversation en cours, puis ceux terminés dans la dernière heure, avec ce que chacun a dépensé jusqu'ici. Une exécution peut être arrêtée ici, avec un motif.", // lang: fr-ok
+  "shell.scope.label": "Périmètre", // lang: fr-ok
+  "shell.scope.wholeOrg": "Toute l'organisation", // lang: fr-ok
+  "shell.activityPage.reading": "Lecture de ce qui tourne…", // lang: fr-ok
+  "shell.login.title": "Connexion", // lang: fr-ok
+  "shell.login.lead":
+    "Un dossier entre, une mise en production maîtrisée en sort. Mais d'abord, qui êtes-vous ?", // lang: fr-ok
+  "shell.login.demo": "Mode démo : la session est simulée, rien à faire ici.", // lang: fr-ok
+  "shell.login.workEmail": "Adresse e-mail professionnelle", // lang: fr-ok
+  "shell.login.workEmailPlaceholder": "vous@entreprise.com", // lang: fr-ok
+  "shell.login.continue": "Continuer", // lang: fr-ok
+  "shell.login.withIdp": "Continuer avec le fournisseur d'identité", // lang: fr-ok
+  "shell.login.devTitle": "Connexion de développement : ce banc n'a pas d'IdP", // lang: fr-ok
+  "shell.login.devEmail": "Adresse e-mail de développement", // lang: fr-ok
+  "shell.login.enter": "Entrer", // lang: fr-ok
+  "shell.device.kindCli": "la ligne de commande", // lang: fr-ok
+  "shell.device.kindEditor": "un éditeur", // lang: fr-ok
+  "shell.device.kindBrowser": "un navigateur", // lang: fr-ok
+  "shell.device.kindRunner": "un runner personnel", // lang: fr-ok
+  "shell.device.titleRunner": "Enrôler un runner personnel", // lang: fr-ok
+  "shell.device.runnerLead":
+    "Une machine demande à devenir votre runner personnel : il exécutera vos exécutions avec votre propre abonnement. Ne l'approuvez que si l'empreinte ci-dessous est exactement celle que cette machine a affichée.", // lang: fr-ok
+  "shell.device.approvedRunner":
+    "Approuvé. La machine s'enrôle comme votre runner personnel, puis sa connexion prend fin. Révoquez-le quand vous voulez depuis Mon runner.", // lang: fr-ok
+  "shell.device.refusedRunner": "Refusé. La machine n'est pas enrôlée.", // lang: fr-ok
+  "shell.device.fingerprint": "Empreinte de la machine", // lang: fr-ok
+  "shell.device.title": "Connecter un outil de développement", // lang: fr-ok
+  "shell.device.lead":
+    "N'approuvez qu'un code qu'un de vos outils vous affiche en ce moment.", // lang: fr-ok
+  "shell.device.unknownCode":
+    "Ce code est inconnu, expiré ou déjà utilisé. Demandez-en un nouveau à l'outil.", // lang: fr-ok
+  "shell.device.code": "Code", // lang: fr-ok
+  "shell.device.continue": "Continuer", // lang: fr-ok
+  "shell.device.approved":
+    "Approuvé. Vous pouvez revenir à l'outil : il est connecté en votre nom. Mettez-y fin quand vous voulez depuis Mon compte.", // lang: fr-ok
+  "shell.device.refused": "Refusé. L'outil n'est pas connecté.", // lang: fr-ok
+  "shell.device.read": "cette demande de connexion", // lang: fr-ok
+  "shell.device.asking": "Demandeur", // lang: fr-ok
+  "shell.device.aTool": "Un outil", // lang: fr-ok
+  "shell.device.validUntil": "Code valable jusqu'au", // lang: fr-ok
+  "shell.device.approve": "Approuver", // lang: fr-ok
+  "shell.device.refuse": "Refuser", // lang: fr-ok
+  "shell.accountPage.profile": "Profil", // lang: fr-ok
+  "shell.accountPage.tokens": "Jetons d'accès", // lang: fr-ok
+  "shell.accountPage.linkedAccounts": "Comptes liés", // lang: fr-ok
+  "shell.accountPage.roles": "Rôles", // lang: fr-ok
+  "shell.accountPage.preferences": "Préférences", // lang: fr-ok
+  "shell.accountPage.title": "Mon compte", // lang: fr-ok
+  "shell.accountPage.description":
+    "Qui vous êtes ici, où vous êtes connecté, les jetons que vous détenez et l'apparence de la console pour vous.", // lang: fr-ok
+  "shell.accountPage.sectionsLabel": "Sections du compte", // lang: fr-ok
+  "shell.accountPage.viewProfile": "Voir mon profil", // lang: fr-ok
+  "shell.accountPage.fullName": "Nom complet", // lang: fr-ok
+  "shell.accountPage.organisations": "Organisations", // lang: fr-ok
+  "shell.accountPage.lastSignIn": "Dernière connexion", // lang: fr-ok
+  "shell.accountPage.fromIdp":
+    "Votre nom, votre adresse, votre fonction et votre service viennent de votre fournisseur d'identité : ils sont actualisés à chaque connexion. Votre photo est celle que vous téléversez ici.", // lang: fr-ok
+  "shell.accountPage.rolesIn": "Vos rôles dans {org}", // lang: fr-ok
+  "shell.accountPage.yourRoles": "Vos rôles", // lang: fr-ok
+  "shell.accountPage.theme": "Thème", // lang: fr-ok
+  "shell.accountPage.keptHere":
+    "Conservé dans ce navigateur : un autre navigateur garde le sien.", // lang: fr-ok
+  "shell.knowledgeBase.back": "Connaissances", // lang: fr-ok
+  "shell.connectedAccounts.title": "Comptes connectés", // lang: fr-ok
+  "shell.costs.thisMonth": "Ce mois-ci", // lang: fr-ok
+  "shell.costs.last30": "30 derniers jours", // lang: fr-ok
+  "shell.costs.last90": "90 derniers jours", // lang: fr-ok
+  "shell.costs.title": "Dépenses", // lang: fr-ok
+  "shell.costs.eyebrow": "Où va l'argent", // lang: fr-ok
+  "shell.costs.description":
+    "Lu dans le registre des coûts, qu'alimentent les dépenses de la passerelle. Affiché en {currency}, la devise de l'organisation ; le CSV de chaque ventilation porte les montants en USD et en EUR tels que mesurés (et la colonne convertie quand la devise est déclarée).", // lang: fr-ok
+  "shell.costs.period": "Période", // lang: fr-ok
+  "shell.costs.measure": "Mesure", // lang: fr-ok
+  "shell.costs.cost": "Coût", // lang: fr-ok
+  "shell.costs.tokens": "Jetons", // lang: fr-ok
+  "shell.costs.overTime": "Dépenses dans le temps", // lang: fr-ok
+  "shell.costs.readSpend": "les dépenses", // lang: fr-ok
+  "shell.costs.noSpend": "Aucune dépense enregistrée sur cette période.", // lang: fr-ok
+  "shell.costs.total": "Total : {amount}", // lang: fr-ok
+  "shell.costs.topAgents": "Agents les plus coûteux", // lang: fr-ok
+  "shell.costs.topWorkflows": "Workflows les plus coûteux", // lang: fr-ok
+  "shell.costs.topWorkItems": "Dossiers les plus coûteux", // lang: fr-ok
+  "shell.costs.topRuns": "Exécutions les plus coûteuses", // lang: fr-ok
+  "shell.costs.topAssistants": "Assistants les plus coûteux", // lang: fr-ok
+  "shell.costs.projects": "Projets", // lang: fr-ok
+  "shell.costs.byModel": "Par modèle", // lang: fr-ok
+  "shell.costs.byTool": "Par outil", // lang: fr-ok
+  "shell.costs.distillations": "Distillations de connaissances", // lang: fr-ok
+  "shell.costs.periodTokens":
+    "{input} jetons en entrée, dont {cached} en cache et {cacheWrite} écrits en cache · {output} jetons en sortie", // lang: fr-ok
+  "shell.costs.reading": "Lecture des dépenses…", // lang: fr-ok
+  "shell.memories.creationRefused": "Création refusée", // lang: fr-ok
+  "shell.memories.title": "Mémoires", // lang: fr-ok
+  "shell.memories.eyebrow": "Ce que les agents apprennent", // lang: fr-ok
+  "shell.memories.description":
+    "Des faits appris du travail, partagés entre projets. Un agent lie celles qu'il lit, dans l'ordre, et au plus une où il écrit ; ce qu'il y écrit est une proposition qu'un administrateur accepte. Les mémoires propres à un projet sont dans le projet.", // lang: fr-ok
+  "shell.memories.orgMemories": "Mémoires de l'organisation", // lang: fr-ok
+  "shell.memories.newMemory": "Nouvelle mémoire", // lang: fr-ok
+  "shell.memories.reading": "Lecture des mémoires…", // lang: fr-ok
+  "shell.memories.none": "Aucune mémoire d'organisation pour l'instant", // lang: fr-ok
+  "shell.memories.noneAdmin":
+    "Créez-en une : les agents la lient ensuite, et les projets à sa portée la lisent.", // lang: fr-ok
+  "shell.memories.noneOther": "Un administrateur de l'organisation les crée.", // lang: fr-ok
+  "shell.memories.memory": "Mémoire", // lang: fr-ok
+  "shell.memories.reach": "Portée", // lang: fr-ok
+  "shell.memories.status": "Statut", // lang: fr-ok
+  "shell.memories.usedBy": "Utilisée par", // lang: fr-ok
+  "shell.memories.noAgent": "aucun agent", // lang: fr-ok
+  "shell.memories.newOrgMemory": "Nouvelle mémoire d'organisation", // lang: fr-ok
+  "shell.memories.slug": "Identifiant", // lang: fr-ok
+  "shell.memories.name": "Nom", // lang: fr-ok
+  "shell.memories.namePlaceholder": "Leçons de sécurité", // lang: fr-ok
+  "shell.memories.descriptionLabel": "Description", // lang: fr-ok
+  "shell.memories.everyProject": "Tous les projets", // lang: fr-ok
+  "shell.memories.someProjects": "Certains projets", // lang: fr-ok
+  "shell.memories.projectsReading": "Projets qui la lisent", // lang: fr-ok
+  "shell.memories.create": "Créer", // lang: fr-ok
+  "shell.memory.decisionRefused": "décision refusée", // lang: fr-ok
+  "shell.memory.changeRefused": "changement refusé", // lang: fr-ok
+  "shell.memory.eyebrow": "Mémoire d'organisation", // lang: fr-ok
+  "shell.memory.archived": " · archivée", // lang: fr-ok
+  "shell.memory.search": "Rechercher", // lang: fr-ok
+  "shell.memory.searchLabel": "Rechercher dans cette mémoire", // lang: fr-ok
+  "shell.memory.searchPlaceholder": "TLS, incident, règle…", // lang: fr-ok
+  "shell.memory.validFrom": "Valable depuis le {date}", // lang: fr-ok
+  "shell.memory.read": "la mémoire", // lang: fr-ok
+  "shell.memory.noFact": "Aucun fait pour « {query} »", // lang: fr-ok
+  "shell.memory.proposed": "Proposé par les agents", // lang: fr-ok
+  "shell.memory.adminDecides":
+    "Un administrateur de l'organisation décide de ce que les agents proposent à cette mémoire.", // lang: fr-ok
+  "shell.memory.proposedBy": "Proposé par l'exécution {run}", // lang: fr-ok
+  "shell.memory.accept": "Accepter", // lang: fr-ok
+  "shell.memory.reject": "Rejeter", // lang: fr-ok
+  "shell.memory.readProposals": "les propositions", // lang: fr-ok
+  "shell.memory.nothingWaits": "Rien n'attend de décision", // lang: fr-ok
+  "shell.memory.reachAndUse": "Portée et usage", // lang: fr-ok
+  "shell.memory.readByBefore": "Lue par les exécutions de", // lang: fr-ok
+  "shell.memory.saveReach": "Enregistrer la portée", // lang: fr-ok
+  "shell.memory.restore": "Restaurer", // lang: fr-ok
+  "shell.memory.archive": "Archiver", // lang: fr-ok
+  "shell.memory.noAgentBinds": "Aucun agent ne la lie pour l'instant.", // lang: fr-ok
+  "shell.knowledge.filterAll": "Toutes", // lang: fr-ok
+  "shell.knowledge.filterOrg": "Toute l'organisation", // lang: fr-ok
+  "shell.knowledge.filterProject": "Projet", // lang: fr-ok
+  "shell.knowledge.filterGroup": "Groupe", // lang: fr-ok
+  "shell.knowledge.creationRefused": "Création refusée", // lang: fr-ok
+  "shell.knowledge.title": "Connaissances", // lang: fr-ok
+  "shell.knowledge.eyebrow": "Ce que lisent les agents", // lang: fr-ok
+  "shell.knowledge.descBefore":
+    "Des documents que vous choisissez, convertis en markdown. Les agents les lisent, sans jamais les écrire : montés comme", // lang: fr-ok
+  "shell.knowledge.descFiles": "fichiers", // lang: fr-ok
+  "shell.knowledge.descMiddle": ", ou recherchés dans un", // lang: fr-ok
+  "shell.knowledge.descIndex": "index", // lang: fr-ok
+  "shell.knowledge.descAfter": "avec citations.", // lang: fr-ok
+  "shell.knowledge.bases": "Bases de connaissances", // lang: fr-ok
+  "shell.knowledge.reading": "lecture des bases de connaissances…", // lang: fr-ok
+  "shell.knowledge.none": "Aucune base de connaissances pour l'instant", // lang: fr-ok
+  "shell.knowledge.noneBody": "Créez-en une, puis téléversez ses documents.", // lang: fr-ok
+  "shell.knowledge.filterLabel": "Filtrer par périmètre", // lang: fr-ok
+  "shell.knowledge.noneInScope":
+    "Aucune base de connaissances avec ce périmètre.", // lang: fr-ok
+  "shell.knowledge.base": "Base", // lang: fr-ok
+  "shell.knowledge.usedBy": "Utilisée par", // lang: fr-ok
+  "shell.knowledge.servedAs": "Servie comme", // lang: fr-ok
+  "shell.knowledge.documents": "Documents", // lang: fr-ok
+  "shell.knowledge.create": "Créer une base de connaissances", // lang: fr-ok
+  "shell.knowledge.slug": "Identifiant", // lang: fr-ok
+  "shell.knowledge.name": "Nom", // lang: fr-ok
+  "shell.knowledge.namePlaceholder": "Cadre d'architecture", // lang: fr-ok
+  "shell.knowledge.scope": "Périmètre", // lang: fr-ok
+  "shell.knowledge.scopeOrg": "Toute l'organisation", // lang: fr-ok
+  "shell.knowledge.scopeProjects": "Certains projets", // lang: fr-ok
+  "shell.knowledge.scopeGroups":
+    "Certains groupes (des personnes seulement, jamais une exécution)", // lang: fr-ok
+  "shell.knowledge.projectsServed": "Projets servis", // lang: fr-ok
+  "shell.knowledge.idpGroups": "Groupes de l'IdP, séparés par des virgules", // lang: fr-ok
+  "shell.knowledge.servedFiles": "Fichiers : montés dans l'espace de travail", // lang: fr-ok
+  "shell.knowledge.servedIndex": "Index : recherché, avec citations", // lang: fr-ok
+  "shell.knowledge.projectOwn":
+    "Pour donner à un projet ses propres connaissances, créez-les depuis la page Connaissances du projet.", // lang: fr-ok
+  "shell.knowledge.createButton": "Créer", // lang: fr-ok
+  "shell.knowledge.andMore": "et {count} de plus", // lang: fr-ok
+  "shell.knowledge.search":
+    "Rechercher par nom, identifiant, projet, groupe, auteur", // lang: fr-ok
+  "shell.knowledge.state": "État", // lang: fr-ok
+  "shell.knowledge.stateActive": "En service", // lang: fr-ok
+  "shell.knowledge.stateArchived": "Archivée", // lang: fr-ok
+  "shell.knowledge.created": "Créée", // lang: fr-ok
+  "shell.knowledge.updated": "Modifiée", // lang: fr-ok
+  "shell.knowledge.syncNow": "Synchroniser", // lang: fr-ok
+  "shell.knowledge.archive": "Archiver", // lang: fr-ok
+  "shell.knowledge.restore": "Restaurer", // lang: fr-ok
+  "shell.knowledge.archiveQuestion":
+    "Archiver {n} base(s) de connaissances ({names}) ? Plus aucun agent ni aucune conversation ne les reçoit ; Restaurer les rétablit.", // lang: fr-ok
+  "shell.knowledge.bulkDone": "Fait pour {n} base(s) de connaissances.", // lang: fr-ok
+  "shell.knowledge.bulkRefused": "{slug} : {reason}", // lang: fr-ok
+  "shell.knowledge.createIntro":
+    "Une base naît vide : une fois créée, sa page reçoit ses documents et les sources qu'elle synchronise.", // lang: fr-ok
+  "shell.knowledge.description": "Présentation", // lang: fr-ok
+  "shell.knowledge.slugReserved":
+    "« {slug} » est réservé par les adresses de la console : choisissez un autre identifiant.", // lang: fr-ok
+  "shell.newProject.stepTemplate": "modèle", // lang: fr-ok
+  "shell.newProject.stepProject": "projet", // lang: fr-ok
+  "shell.newProject.stepConnectors": "connecteurs", // lang: fr-ok
+  "shell.newProject.stepSummary": "récapitulatif", // lang: fr-ok
+  "shell.newProject.trackerInternal":
+    "Tranibor (les demandes sont déposées ici)", // lang: fr-ok
+  "shell.newProject.refused": "refusé", // lang: fr-ok
+  "shell.newProject.failedProvisioning":
+    "{slug} a été créé, mais le provisionnement a échoué : {message}", // lang: fr-ok
+  "shell.newProject.failedTracker":
+    "{slug} a été créé, mais la connexion de son outil de suivi a échoué : {message}", // lang: fr-ok
+  "shell.newProject.creationRefused": "création refusée : {message}", // lang: fr-ok
+  "shell.newProject.waitKind": "Indiquez ce que livre le projet pour continuer", // lang: fr-ok
+  "shell.newProject.waitSlug": "Un identifiant est nécessaire pour continuer", // lang: fr-ok
+  "shell.newProject.waitSlugInvalid": "L'identifiant n'est pas encore valide", // lang: fr-ok
+  "shell.newProject.waitRepoInvalid": "Le dépôt n'est pas encore valide", // lang: fr-ok
+  "shell.newProject.waitRepo":
+    "Un dépôt est nécessaire, ou choisissez un processus métier à la première étape", // lang: fr-ok
+  "shell.newProject.waitTracker":
+    "Renseignez les paramètres de l'outil de suivi et enregistrez-les pour continuer", // lang: fr-ok
+  "shell.newProject.sumTemplate": "Modèle", // lang: fr-ok
+  "shell.newProject.sumNoRepo": "Aucun : pas de dépôt de code", // lang: fr-ok
+  "shell.newProject.none": "Aucun", // lang: fr-ok
+  "shell.newProject.automatic": "Automatique", // lang: fr-ok
+  "shell.newProject.sumIdentifier": "Identifiant", // lang: fr-ok
+  "shell.newProject.sumDisplayName": "Nom affiché", // lang: fr-ok
+  "shell.newProject.sumRepository": "Dépôt", // lang: fr-ok
+  "shell.newProject.sumLanguage": "Langage principal", // lang: fr-ok
+  "shell.newProject.sumTracker": "Outil de suivi", // lang: fr-ok
+  "shell.newProject.sumGitops": "Dépôt GitOps", // lang: fr-ok
+  "shell.newProject.sumSlack": "Canal Slack", // lang: fr-ok
+  "shell.newProject.title": "Nouveau projet", // lang: fr-ok
+  "shell.newProject.kindQuestion": "Que livre ce projet ?", // lang: fr-ok
+  "shell.newProject.kindProcess": "Un processus métier, sans dépôt de code", // lang: fr-ok
+  "shell.newProject.kindProcessHint":
+    "Arrivées et départs RH, achats, juridique, support : des demandes traitées par des agents et des personnes.", // lang: fr-ok
+  "shell.newProject.kindSoftware": "Du logiciel, à partir d'un dépôt de code", // lang: fr-ok
+  "shell.newProject.kindSoftwareHint":
+    "Des agents planifient, modifient et livrent le code d'un dépôt.", // lang: fr-ok
+  "shell.newProject.stackTemplate": "Modèle de pile technique", // lang: fr-ok
+  "shell.newProject.noTemplate": "Aucun : je branche mes connecteurs moi-même", // lang: fr-ok
+  "shell.newProject.unpublished": " (non publié)", // lang: fr-ok
+  "shell.newProject.templateHint":
+    "Un modèle installe les étiquettes, le tableau, les webhooks, les espaces de noms et la CI.", // lang: fr-ok
+  "shell.newProject.automaticRequest":
+    "Automatique : default-request (sans dépôt)", // lang: fr-ok
+  "shell.newProject.automaticSimple":
+    "Automatique : default-simple (livre du code)", // lang: fr-ok
+  "shell.newProject.agentMissing": " (un agent manque)", // lang: fr-ok
+  "shell.newProject.workflowHint":
+    "Tiré de la bibliothèque de workflows ; il devient celui du projet par défaut. D'autres peuvent être adoptés plus tard.", // lang: fr-ok
+  "shell.newProject.slugLabel": "Identifiant (slug)", // lang: fr-ok
+  "shell.newProject.slugInvalid":
+    "Lettres minuscules, chiffres et tirets uniquement", // lang: fr-ok
+  "shell.newProject.slugProcess": "arrivee-salarie", // lang: fr-ok
+  "shell.newProject.nameProcess": "Arrivée d'un salarié", // lang: fr-ok
+  "shell.newProject.repoInvalid": "Attendu : `owner/repo` ou une URL https", // lang: fr-ok
+  "shell.newProject.trackerLabel":
+    "Outil de suivi (d'où viennent les dossiers)", // lang: fr-ok
+  "shell.newProject.settingsKept":
+    "Paramètres conservés : ils sont écrits avec le projet, ses secrets scellés, jamais réaffichés.", // lang: fr-ok
+  "shell.newProject.gitopsLabel": "Dépôt GitOps (environnements)", // lang: fr-ok
+  "shell.newProject.slackLabel":
+    "Canal Slack pour les notifications (facultatif)", // lang: fr-ok
+  "shell.newProject.secretsNote":
+    "Les secrets d'un outil de suivi externe sont saisis une fois ci-dessus et scellés ; ceux des autres connecteurs se règlent dans les paramètres du projet.", // lang: fr-ok
+  "shell.newProject.otherProcess":
+    "D'autres connecteurs (un stockage de documents, un SIRH ou un outil de tickets, des notifications) s'ajoutent dans les paramètres du projet.", // lang: fr-ok
+  "shell.newProject.otherSoftware":
+    "Les autres connecteurs (SCM, CI, CD, passerelle) se règlent dans les paramètres du projet.", // lang: fr-ok
+  "shell.newProject.retryNote":
+    "— une nouvelle tentative reprend à partir de là, ou", // lang: fr-ok
+  "shell.newProject.openProject": "ouvrez le projet", // lang: fr-ok
+  "shell.newProject.previous": "Précédent", // lang: fr-ok
+  "shell.newProject.next": "Suivant", // lang: fr-ok
+  "shell.newProject.retry": "Réessayer", // lang: fr-ok
+  "shell.newProject.createProvision": "Créer et provisionner", // lang: fr-ok
+  "shell.newProject.create": "Créer", // lang: fr-ok
+  "shell.common.workflow": "Workflow", // lang: fr-ok
+  "shell.common.sessions": "Sessions", // lang: fr-ok
+  "shell.common.organisation": "Organisation", // lang: fr-ok
+  "shell.sidebar.createAgent": "Créer un agent", // lang: fr-ok
+  "shell.nav.providers": "Fournisseurs", // lang: fr-ok
+  "shell.nav.connectors": "Connecteurs", // lang: fr-ok
+  "shell.connectors.tabs": "Connecteurs", // lang: fr-ok
+  "shell.connectors.installed": "Installés", // lang: fr-ok
+  "shell.search.close": "Fermer la recherche", // lang: fr-ok
+  "shell.search.title": "Recherche", // lang: fr-ok
+  "shell.search.label": "Rechercher ou demander", // lang: fr-ok
+  "shell.search.placeholder":
+    "Rechercher des projets, tickets, agents, pages… ou poser une question", // lang: fr-ok
+  "shell.search.hint":
+    "Tapez pour chercher tout ce que vous pouvez ouvrir. Entrée ouvre, Ctrl+Entrée demande à l'assistant.", // lang: fr-ok
+  "shell.search.results": "Résultats", // lang: fr-ok
+  "shell.search.pages": "Pages", // lang: fr-ok
+  "shell.search.ask": "Demander à l'assistant : « {question} »", // lang: fr-ok
+  "shell.search.askGroup": "Demander à l'assistant", // lang: fr-ok
+  "shell.search.askShortcut": "Ctrl Entrée", // lang: fr-ok
+  "shell.search.asking": "Ouverture…", // lang: fr-ok
+  "shell.search.askFailed": "La discussion n'a pas pu être ouverte.", // lang: fr-ok
+  "shell.search.searching": "Recherche…", // lang: fr-ok
+  "shell.search.nothing":
+    "Aucun résultat. Vous pouvez toujours demander à l'assistant.", // lang: fr-ok
+  "shell.search.failed":
+    "La recherche a échoué : les pages ci-dessus restent proposées.", // lang: fr-ok
+  "shell.search.more": "D'autres résultats existent : précisez les mots.", // lang: fr-ok
+  "shell.search.keysMove": "↑ ↓ pour se déplacer", // lang: fr-ok
+  "shell.search.keysOpen": "Entrée pour ouvrir", // lang: fr-ok
+  "shell.search.keysAsk": "Ctrl+Entrée pour demander", // lang: fr-ok
+  "shell.search.keysClose": "Échap pour fermer", // lang: fr-ok
+  "shell.search.kindProject": "Projets", // lang: fr-ok
+  "shell.search.kindWorkItem": "Tickets", // lang: fr-ok
+  "shell.search.kindAgent": "Agents", // lang: fr-ok
+  "shell.search.kindAssistant": "Assistants", // lang: fr-ok
+  "shell.search.kindWorkflow": "Workflows", // lang: fr-ok
+  "shell.search.kindSkill": "Compétences", // lang: fr-ok
+  "shell.search.kindKnowledgeBase": "Bases de connaissances", // lang: fr-ok
+  "shell.search.kindConnector": "Connecteurs et serveurs MCP", // lang: fr-ok
+  "shell.search.kindMember": "Membres", // lang: fr-ok
+};

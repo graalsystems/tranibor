@@ -1,7 +1,7 @@
 """The identifiers of a shipped template are English (ADR 0039, amended by S39-11).
 
 ADR 0039 left identifiers alone ("keys, not text"). They are visible all the same: a state id is on
-the map and in the YAML editor, a connector name in `/admin/connectors` and in the tool the agent
+the map and in the YAML editor, a connector name in `/connectors/installed` and in the tool the agent
 calls, an agent slug in the URL `/agents/<slug>`, an action kind in `/actions`. The prose of a
 template is read by `tools/check_english.py` (the `templates/` directory is scanned); here, every
 KEY and every VALUE of every YAML document of every template, and every path, is split into words

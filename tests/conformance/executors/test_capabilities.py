@@ -27,7 +27,7 @@ pytestmark = pytest.mark.conformance
 #: sandbox made from the template, never a used one), proved by the executor's own tests.
 #: `separate_agent` neither (ADR 0146 §9): a property of `start` too, the agent's own container in the
 #: run's pod; an executor without it refuses a run under `container` (`test_agent_isolation_refusal.py`).
-#: `claim` neither (ADR 0240 §4): the run's token is minted when the place that runs it claims it, so
+#: `claim` neither (ADR 0262 §4): the run's token is minted when the place that runs it claims it, so
 #: `start_run` mints none (`apps/orchestrator/tests/test_start_run_on_outpost.py`).
 EXPECTED_METHOD = {"renew": "renew", "suspend": "suspend", "resume": "resume"}
 
@@ -59,7 +59,7 @@ def test_the_vocabulary_stays_closed() -> None:
 
 
 def test_only_the_outpost_executor_claims(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A FACT, not a rule: `claim` means the orchestrator mints no token at the start (ADR 0240 §4). An
+    """A FACT, not a rule: `claim` means the orchestrator mints no token at the start (ADR 0262 §4). An
     executor that announced it and started a pod would start its runner without a token."""
     monkeypatch.delenv("TRANIBOR_FAKES", raising=False)
     claiming = [
@@ -67,7 +67,7 @@ def test_only_the_outpost_executor_claims(monkeypatch: pytest.MonkeyPatch) -> No
         for name in _executors()
         if "claim" in getattr(build("runtime", name, CONFIGS.get(name, {})), "capabilities", frozenset())
     ]
-    assert claiming == ["outpost"], f"{claiming} announce `claim`: re-read docs/adr/0240 §4 and §6"
+    assert claiming == ["outpost"], f"{claiming} announce `claim`: re-read docs/adr/0262 §4 and §6"
 
 
 @pytest.mark.parametrize("name", _executors())

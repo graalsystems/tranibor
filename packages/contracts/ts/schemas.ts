@@ -97,8 +97,8 @@ export type AssistantSubject = {
 
 export type AssistantMemory = unknown & unknown & unknown;
 
-/** knowledge the assistant offers: a `seed` the installation copies (ADR 0138), or a `bind` need the installation binds to existing bases of the organisation, by reference (ADR 0159); exactly one of the two */
-export type AssistantKnowledge = unknown | unknown;
+/** knowledge the assistant offers: a `seed` the installation copies (ADR 0138), a `bind` need the installation binds to existing bases of the organisation, by reference (ADR 0159), or `reach: person`, which lets the assistant search every base of the organisation its person may read at that turn (ADR 0238); exactly one of the three */
+export type AssistantKnowledge = unknown | unknown | unknown;
 
 /** a need the installation binds to one or more existing knowledge bases of the organisation (ADR 0159): no copy, the base keeps its owners, rights and sources, and a person reads it in a conversation only when they may read the base */
 export type AssistantKnowledgeBind = {
@@ -180,7 +180,7 @@ export type ContextPack = {
   generated_at?: string;
 };
 
-/** `<need>__<operation>`, the `launch__<name>` of a launch, or `launch_status` (ADR 0158) */
+/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), and the web tools `web_search` and `web_fetch` (ADR 0238, S63-81) */
 export type ConversationEvalsTool = string;
 
 /** a word or phrase (case-insensitive, whole words) or an object with a regular expression */
@@ -464,7 +464,7 @@ export type Event = {
   id: string;
   /** /tranibor/orchestrator, /tranibor/api, /tranibor/runner/<run_id>… */
   source: string;
-  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the release train's `tranibor.release.*` are the software-delivery plugin's since round D). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
+  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the release train's `tranibor.release.*` are the software-delivery plugin's since round D). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
   type: string;
   subject?: string | null;
   time: string;
@@ -491,7 +491,7 @@ export type Finding = {
 /** A person's decision, routed to a WorkflowInterpreter (console, board, comment, Slack, CLI). */
 export type HumanDecision = {
   request_id?: string | null;
-  kind: "approval" | "question" | "scope_change" | "task";
+  kind: "approval" | "question" | "scope_change" | "task" | "capability";
   approved?: boolean | null;
   answer?: string | null;
   granted_paths?: Array<string>;
@@ -546,13 +546,13 @@ export type LocalStatusService = {
   health?: "healthy" | "unhealthy" | "starting" | null;
 };
 
-/** The personal runner, `tranibor-outpost` (ADR 0240), from its pid file and its presence in `/me/runners` (ADR 0243 §4). */
+/** The personal runner, `tranibor-outpost` (ADR 0262), from its pid file and its presence in `/me/runners` (ADR 0243 §4). */
 export type LocalStatusRunner = {
   /** `disconnected`: its process runs, and the door does not see it. */
   state: "not_installed" | "not_enrolled" | "pending_approval" | "stopped" | "running" | "disconnected";
   /** The daemon's own release; null when it is not installed. */
   version?: string | null;
-  /** The providers its instance announces, by name only (`claude`): never a credential (ADR 0241). */
+  /** The providers its instance announces, by name only (`claude`): never a credential (ADR 0264). */
   providers?: Array<string>;
 };
 
@@ -766,7 +766,7 @@ export type OutpostEnrolmentRequest = {
   sealing_key: string;
   /** The daemon's own release, as a fact to show. */
   daemon_version: string;
-  /** What the instance can do (ADR 0147 §11). `tools`, from protocol 1, is an organisation's outpost's; `runs` is announced from protocol 2 only, by an instance of a personal outpost (ADR 0240 §1, §3), and no enrolment of protocol 1 carries it. */
+  /** What the instance can do (ADR 0147 §11). `tools`, from protocol 1, is an organisation's outpost's; `runs` is announced from protocol 2 only, by an instance of a personal outpost (ADR 0262 §1, §3), and no enrolment of protocol 1 carries it. */
   capabilities: Array<"tools" | "runs">;
   /** Facts about the instance for the person who approves it (a host name, a platform): bounded, stored as data, never interpreted (ADR 0148 §9). */
   facts?: {
@@ -801,11 +801,11 @@ export type OutpostPolicyAudit = {
   file: string;
 };
 
-/** The runs a person's runner takes (door protocol 2, ADR 0240 §3, §10), read by its daemon alone. The daemon announces `runs` and nothing else, the mode below, the kinds it runs, the providers whose sign-in it holds and the room it has left; a policy that enables runs serves no endpoint (ADR 0240 §1). */
+/** The runs a person's runner takes (door protocol 2, ADR 0262 §3, §10), read by its daemon alone. The daemon announces `runs` and nothing else, the mode below, the kinds it runs, the providers whose sign-in it holds and the room it has left; a policy that enables runs serves no endpoint (ADR 0262 §1). */
 export type OutpostPolicyRuns = {
   /** The daemon speaks protocol 2 and announces `runs`. */
   enabled?: boolean;
-  /** `docker`: each run's runner in a container on `network`, and its agent in a container of its own (`separate_agent`, ADR 0146), its secrets passed by name. `native`, the runner as a process (ADR 0240 §10), is not served by this version of the daemon, which refuses a policy that names it. */
+  /** `docker`: each run's runner in a container on `network`, and its agent in a container of its own (`separate_agent`, ADR 0146), its secrets passed by name. `native`, the runner as a process (ADR 0262 §10), is not served by this version of the daemon, which refuses a policy that names it. */
   mode?: "docker" | "native";
   /** Runs at once. The daemon announces what is left as its `run_capacity`, and the door hands it no more. */
   max_concurrent?: number;
@@ -813,7 +813,7 @@ export type OutpostPolicyRuns = {
   image?: string | null;
   /** The Docker network a run's runner container joins in docker mode: the personal installation's `runs` network, which reaches the run door and, outside, the egress proxy only (ADR 0242 §7). The daemon starts no run on a network Docker does not keep internal: a run reaches nothing outside but through `egress_proxy`. */
   network?: string;
-  /** The egress proxy on `network` a run reaches the internet through in docker mode (ADR 0070, ADR 0241 §9): the personal installation's `egress` service by default. The daemon hands it to each run's runner, which presents the run's own credentials to it and sends its agent's tunnels there through its loopback CONNECT listener; the proxy lets a run reach what the API says that run may reach, its provider's hosts for a subscription run included. A host and a port from 1 to 65535, no credential or path. Null: the runs get no proxy, and reach nothing outside. */
+  /** The egress proxy on `network` a run reaches the internet through in docker mode (ADR 0070, ADR 0264 §9): the personal installation's `egress` service by default. The daemon hands it to each run's runner, which presents the run's own credentials to it and sends its agent's tunnels there through its loopback CONNECT listener; the proxy lets a run reach what the API says that run may reach, its provider's hosts for a subscription run included. A host and a port from 1 to 65535, no credential or path. Null: the runs get no proxy, and reach nothing outside. */
   egress_proxy?: string | null;
 };
 
@@ -830,7 +830,7 @@ export type OutpostPolicy = {
   /** Calls in progress at once, all endpoints together; beyond it a call is refused `busy`. */
   concurrency?: number;
   audit: OutpostPolicyAudit;
-  /** A person's own runner (ADR 0240): the runs it takes, which its daemon announces from door protocol 2. Absent, or not `enabled`, the outpost serves tools only and speaks protocol 1 as before. */
+  /** A person's own runner (ADR 0262): the runs it takes, which its daemon announces from door protocol 2. Absent, or not `enabled`, the outpost serves tools only and speaks protocol 1 as before. */
   runs?: OutpostPolicyRuns;
 };
 
@@ -840,11 +840,11 @@ export type OutpostRefusal = {
   code: "unknown_endpoint" | "tool_not_allowed" | "write_denied" | "payload_too_large" | "busy" | "endpoint_unavailable" | "cannot_record" | "unsupported_kind" | "signature_refused" | "call_unreadable" | "deadline_passed" | "cancelled";
 };
 
-/** An offer of the outposts' door's runs lane as a personal outpost sees it once it has opened the envelope with its sealing key (door protocol 2, ADR 0240 §4, ADR 0241 §1): what it runs, where the run's API is, and the run token minted when the instance claimed the offer. It is sealed to that instance only, under the offer's id (`outpost-door.yaml`, `x-sealing`, `run`), and the row the door keeps never holds the token. It carries no gateway key and no subscription's credential: a subscription stays on its owner's runner (ADR 0241 §4). A daemon ignores a field it does not know. */
+/** An offer of the outposts' door's runs lane as a personal outpost sees it once it has opened the envelope with its sealing key (door protocol 2, ADR 0262 §4, ADR 0264 §1): what it runs, where the run's API is, and the run token minted when the instance claimed the offer. It is sealed to that instance only, under the offer's id (`outpost-door.yaml`, `x-sealing`, `run`), and the row the door keeps never holds the token. It carries no gateway key and no subscription's credential: a subscription stays on its owner's runner (ADR 0264 §4). A daemon ignores a field it does not know. */
 export type OutpostRun = {
   /** The offer's id: the envelope's too, and the associated data it was sealed under. The run's id for a stage's run (`run_id`), the turn's id for a conversation turn (`turn_id`). A daemon starts nothing whose id is not its envelope's. */
   id: string;
-  /** `stage_run`: a stage's run, which the runner runs as an executor would. `conversation_turn`: one turn of a conversation placed on its owner's runner (ADR 0240 §11). The same kind as the offer carries in clear, or the daemon starts nothing. */
+  /** `stage_run`: a stage's run, which the runner runs as an executor would. `conversation_turn`: one turn of a conversation placed on its owner's runner (ADR 0262 §11). The same kind as the offer carries in clear, or the daemon starts nothing. */
   kind: "stage_run" | "conversation_turn";
   /** `stage_run`: the run's id, which the runner reports under. Null for a turn. */
   run_id?: string | null;
@@ -852,23 +852,23 @@ export type OutpostRun = {
   conversation_id?: string | null;
   /** `conversation_turn`: the turn the offer runs, one offer per turn. */
   turn_id?: string | null;
-  /** Where the runner calls the run's API: a run door (ADR 0144, ADR 0240 §12), in a personal installation its loopback and its `runs` network. Never the outposts' door, which carries assignments and no run API, and never the relay. */
+  /** Where the runner calls the run's API: a run door (ADR 0144, ADR 0262 §12), in a personal installation its loopback and its `runs` network. Never the outposts' door, which carries assignments and no run API, and never the relay. */
   api_url: string;
-  /** The run token, minted when the instance claimed the offer and never before (ADR 0240 §4): it speaks for this run, or for this turn on the internal session routes only, and lapses with it, the run's maximum minutes plus 15, a turn's plus 5 (ADR 0240 §11). A daemon hands it to the runner and reads nothing in it. */
+  /** The run token, minted when the instance claimed the offer and never before (ADR 0262 §4): it speaks for this run, or for this turn on the internal session routes only, and lapses with it, the run's maximum minutes plus 15, a turn's plus 5 (ADR 0262 §11). A daemon hands it to the runner and reads nothing in it. */
   run_token: string;
-  /** The runner's environment beyond its id, address and token, by name: what the deployment passes every run (its `TRANIBOR_ENV`, its egress proxy). Never a secret of the platform (an offer carries no gateway key in phase A, ADR 0240 §9) and never a subscription's credential. */
+  /** The runner's environment beyond its id, address and token, by name: what the deployment passes every run (its `TRANIBOR_ENV`, its egress proxy). Never a secret of the platform (an offer carries no gateway key in phase A, ADR 0262 §9) and never a subscription's credential. */
   env?: {
     [key: string]: string;
   };
-  /** Where the run's model credential comes from (ADR 0241 §1), as placement chose it: `subscription`, the sign-in on this runner of the provider below; `gateway`, the platform's, which no offer carries in phase A (ADR 0240 §9). */
+  /** Where the run's model credential comes from (ADR 0264 §1), as placement chose it: `subscription`, the sign-in on this runner of the provider below; `gateway`, the platform's, which no offer carries in phase A (ADR 0262 §9). */
   credential: "gateway" | "subscription";
   /** `subscription`: the vendor whose sign-in on this runner the run uses, one the instance announced (`runner.subscriptions`). Null for a gateway run. */
   provider?: "anthropic" | "google" | null;
-  /** Where the agent runs, as placement chose it for a mode the instance announced (ADR 0240 §10): `container`, the docker mode's container of its own; `process`, the native mode's child process, placed only under the organisation's `native: accepted`. */
+  /** Where the agent runs, as placement chose it for a mode the instance announced (ADR 0262 §10): `container`, the docker mode's container of its own; `process`, the native mode's child process, placed only under the organisation's `native: accepted`. */
   isolation: "container" | "process";
   /** The lease the claiming instance's polls renew by listing the run in `runs_running` (`x-run-lease`): longer than a poll's longest wait, and never past the claim plus `max_minutes`. */
   lease_s: number;
-  /** The run's maximum minutes, or the turn's: what bounds it with its turns and its tool calls, since a subscription run is under no USD budget (ADR 0241 §7). */
+  /** The run's maximum minutes, or the turn's: what bounds it with its turns and its tool calls, since a subscription run is under no USD budget (ADR 0264 §7). */
   max_minutes: number;
 };
 
@@ -1274,6 +1274,14 @@ export type Plugin = {
   };
 };
 
+export type PolicyPermissionRule = string | {
+  match: string;
+  /** A JSON Schema (draft 2020-12, no reference, 8 KiB) on the call's arguments, with ADR 0250's semantics */
+  when: {
+    [key: string]: unknown;
+  };
+};
+
 export type PolicyApprovalRule = {
   required: "always" | "never" | "by_size" | "by_risk";
   group?: string;
@@ -1399,15 +1407,15 @@ export type Policy = {
     prompt_injection?: "ignore" | "warn" | "block";
     /** How long a sandbox may stay suspended while a person answers its agent's question, with an executor that can suspend (agent_sandbox). Beyond it the sandbox is destroyed and the stage replays. 0: never suspend */
     suspend_max_hours?: number;
-    /** Whether a run may execute on its work owner's personal runner, and with what (ADR 0240 §9, ADR 0241 §2). The personal posture's defaults are its own (ADR 0242 §8); these are everyone else's. */
+    /** Whether a run may execute on its work owner's personal runner, and with what (ADR 0262 §9, ADR 0264 §2). The personal posture's defaults are its own (ADR 0242 §8); these are everyone else's. */
     personal_runner?: {
       /** never: the platform runs it. preferred: the work owner's runner when it is present and can honour the run, otherwise the platform after prefer_wait_minutes at most. required: the work owner's runner or nothing; a work owner without one is refused */
       placement?: "never" | "preferred" | "required";
       /** preferred: how long a run waits for the work owner's runner before the platform takes it */
       prefer_wait_minutes?: number;
-      /** The credential sources a run may use: the platform's gateway, and the work owner's own subscription, used only by the vendor's CLI on the work owner's runner (ADR 0241) */
+      /** The credential sources a run may use: the platform's gateway, and the work owner's own subscription, used only by the vendor's CLI on the work owner's runner (ADR 0264) */
       credential?: Array<"gateway" | "subscription">;
-      /** Whether a run may execute natively on the runner, outside a container: the organisation's named opt-out of ADR 0222, never the deployment's (ADR 0240 §10) */
+      /** Whether a run may execute natively on the runner, outside a container: the organisation's named opt-out of ADR 0222, never the deployment's (ADR 0262 §10) */
       native?: "refused" | "accepted";
     };
   };
@@ -1463,6 +1471,35 @@ export type Policy = {
     cross_backend?: boolean;
     require_human_for_risk?: Array<"low" | "medium" | "high" | "critical">;
   };
+  /** Rules a person can read (ADR 0257): deny over ask over allow; `default` is what a call matching none gets. Refused when written: a malformed rule, an `ask` on shell/read/egress/model, an `allow` under `default: allow`, a rule written twice. */
+  permissions?: {
+    deny?: Array<PolicyPermissionRule>;
+    ask?: Array<PolicyPermissionRule>;
+    allow?: Array<PolicyPermissionRule>;
+    default?: "allow" | "ask" | "deny";
+  } | null;
+  /** Content guardrails as floors a lower level only raises (ADR 0257 §7). `injection` and `secrets` are the readable names of `sandbox.prompt_injection` and `sandbox.llm_security_analyzer`. */
+  content?: {
+    injection?: "ignore" | "warn" | "block" | null;
+    secrets?: "off" | "mask" | null;
+    pii?: {
+      mode?: "off" | "mask" | "block";
+      types?: Array<"email" | "phone" | "iban" | "card" | "national_id" | "address" | "name">;
+    } | null;
+    moderation?: {
+      mode?: "off" | "warn" | "block";
+      categories?: Array<string>;
+      threshold?: number;
+    } | null;
+    denied_topics?: {
+      mode?: "off" | "warn" | "block";
+      topics?: Array<string>;
+    } | null;
+    grounding?: {
+      mode?: "off" | "warn" | "block";
+      min_score?: number;
+    } | null;
+  } | null;
   /** The built-in web_search tool (ADR 0083): a project can only narrow the organisation's ceiling, which opens it. */
   web_search?: {
     mode?: "allow" | "deny";
@@ -1769,9 +1806,12 @@ export type StageInput = {
     litellm_model: string;
     base_url: string;
     api_format: "openai" | "anthropic" | "gemini";
+    /** Call parameters. `effort` (ADR 0255) carries the run's resolved reasoning effort, a value of the platform's scale (`auto`, `low`, `medium`, `high`, `max`), never a provider's parameter; absent means `auto`. */
     params?: {
       [key: string]: unknown;
     };
+    /** The declared model provider the run's key comes from (ADR 0258); null when the run reaches the deployment's gateway or a project's own. */
+    provider_name?: string | null;
     /** The real model behind the platform alias: what a constrained backend checks. */
     provider_model?: string | null;
   };
@@ -1807,6 +1847,31 @@ export type StageInput = {
     } | null;
   };
   permissions?: {
+    /** The permission rules of the levels that wrote some (ADR 0257), strictest answer wins: the runner decides shell, read and write calls with them. Empty before the field existed. */
+    rule_levels?: Array<{
+      name: "ceiling" | "project" | "agent";
+      rules: {
+        deny?: Array<string | {
+          match: string;
+          when: {
+            [key: string]: unknown;
+          };
+        }>;
+        ask?: Array<string | {
+          match: string;
+          when: {
+            [key: string]: unknown;
+          };
+        }>;
+        allow?: Array<string | {
+          match: string;
+          when: {
+            [key: string]: unknown;
+          };
+        }>;
+        default?: "allow" | "ask" | "deny";
+      };
+    }>;
     write_paths?: Array<string>;
     /** Paths the run must never write, the project policy's scope.deny_paths: a deny wins over write_paths, and no scope change grants one. */
     deny_paths?: Array<string>;
@@ -2162,6 +2227,15 @@ export type UiManifestAction = {
   };
 };
 
+/** A small mock of the console's shell (sidebar tiles, a card, a button, an accent) drawn in light and in dark for each item of the list, from the item's own tokens and radii (S91-31b). The console draws it from data with inline styles; colours must be `#rrggbb` and radii whole numbers, anything else is ignored. `list` answers `{items: [...]}` (or an array); an item is `{key, label, active?, product_name?, radius?: {control, surface, pill}, tokens?: {light: {role: "#rrggbb"}, dark: {...}}}` where the tokens are the colours to draw (a role it omits takes the colour of the page). Announced by `theme_preview` in `SECTION_FEATURES`. */
+export type UiManifestPreview = {
+  kind: "preview";
+  permission?: UiManifestBlockPermission;
+  title: string;
+  description?: string;
+  list: UiManifestPath;
+};
+
 export type UiManifestSecretOnce = {
   kind: "secret_once";
   permission?: UiManifestBlockPermission;
@@ -2187,7 +2261,7 @@ export type UiManifest = {
   scope: "platform" | "organisation";
   /** a core permission, e.g. member:manage; platform:admin for the platform scope */
   permission: string;
-  blocks: Array<UiManifestForm | UiManifestTable | UiManifestAction | UiManifestSecretOnce>;
+  blocks: Array<UiManifestForm | UiManifestTable | UiManifestAction | UiManifestSecretOnce | UiManifestPreview>;
 };
 
 /** What a workflow says of one output name: its type, its scale, where it is seen (ADR 0129). */
@@ -2224,6 +2298,8 @@ export type WorkflowAgentActor = {
   role: string;
   /** profile:<name>, profile:by_size, or a direct LiteLLM identifier. */
   model?: string;
+  /** How hard the model thinks (ADR 0255), on the platform's scale; wins over the agent version's. Absent means the version's, else `auto`. */
+  effort?: "auto" | "low" | "medium" | "high" | "max";
   /** The ACP backend to use (otherwise the project's default). */
   backend?: string;
   fresh_context?: boolean;
@@ -2405,6 +2481,8 @@ export type WorkflowDecisionActor = {
   role: string;
   /** A model catalogue entry with the `decide` usage (ADR 0060), routed by the project's gateway. */
   model?: string;
+  /** How hard the model thinks (ADR 0255), on the platform's scale; absent means `auto`. */
+  effort?: "auto" | "low" | "medium" | "high" | "max";
   /** What is sent to the model, and nothing else: the work item's title, description, labels and type, its fields (`fields.<name>`) and the last stage's outputs (`outputs.<name>`). */
   state: Array<string>;
   /** Output name → question. The name is the output that carries the answer; `<name>_confidence` carries its probability. */

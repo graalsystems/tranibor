@@ -5,7 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { Select } from "@/components/ui";
+import { withNodes } from "@/components/workflows/decision-calibration";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import { canControlItems } from "@/lib/memberships";
 
 /**
@@ -31,18 +33,42 @@ export function ChangeWorkflow({
   ended: boolean;
   onDone: () => unknown;
 }) {
+  const { t } = useMessages();
   const id = useId();
   // The same reads as the session and the workflows page: one request each, shared through the cache.
-  const me = useQuery({ queryKey: ["me"], queryFn: () => api.me(), retry: false, enabled: !ended });
-  const project = useQuery({ queryKey: ["project", slug], queryFn: () => api.project(slug), enabled: !ended });
-  const workflows = useQuery({ queryKey: ["workflows", slug], queryFn: () => api.workflows(slug), enabled: !ended });
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: () => api.me(),
+    retry: false,
+    enabled: !ended,
+  });
+  const project = useQuery({
+    queryKey: ["project", slug],
+    queryFn: () => api.project(slug),
+    enabled: !ended,
+  });
+  const workflows = useQuery({
+    queryKey: ["workflows", slug],
+    queryFn: () => api.workflows(slug),
+    enabled: !ended,
+  });
   const [chosen, setChosen] = useState<string | null>(null);
 
   if (ended || !me.data || !project.data || !workflows.data) return null;
-  if (!canControlItems(me.data.memberships ?? [], project.data.org, project.data.slug)) return null;
-  const others = workflows.data.map((workflow) => workflow.name).filter((name) => name !== current);
+  if (
+    !canControlItems(
+      me.data.memberships ?? [],
+      project.data.org,
+      project.data.slug,
+    )
+  )
+    return null;
+  const others = workflows.data
+    .map((workflow) => workflow.name)
+    .filter((name) => name !== current);
   if (others.length === 0) return null;
-  const target = chosen !== null && others.includes(chosen) ? chosen : others[0]!;
+  const target =
+    chosen !== null && others.includes(chosen) ? chosen : others[0]!;
 
   return (
     <ConfirmedGesture
@@ -50,7 +76,7 @@ export function ChangeWorkflow({
       question={
         <>
           <label htmlFor={`${id}-workflow`} className="mr-2">
-            Move this ticket to
+            {t("workflow.changeWorkflow.moveTo")}
           </label>
           <Select
             id={`${id}-workflow`}
@@ -65,21 +91,26 @@ export function ChangeWorkflow({
             ))}
           </Select>
           <span className="mt-1 block text-ink-muted">
-            It leaves {current ? <code>{current}</code> : "its workflow"} and starts again at the first step of{" "}
-            <code>{target}</code>; a person&apos;s pending request is closed, judging nothing. Refused while an agent runs:
-            stop the ticket or let the run finish first.
+            {withNodes(t("workflow.changeWorkflow.explain"), {
+              current: current ? (
+                <code>{current}</code>
+              ) : (
+                t("workflow.changeWorkflow.itsWorkflow")
+              ),
+              target: <code>{target}</code>,
+            })}
           </span>
         </>
       }
-      confirmer="Change the workflow"
-      reason={{ label: "Why (optional, kept in the audit log)" }}
+      confirmer={t("workflow.changeWorkflow.confirm")}
+      reason={{ label: t("workflow.changeWorkflow.why") }}
       action={(reason) => api.reroute(itemId, target, reason || undefined)}
       onDone={() => {
         setChosen(null);
         void onDone();
       }}
     >
-      Change workflow
+      {t("workflow.changeWorkflow.button")}
     </ConfirmedGesture>
   );
 }

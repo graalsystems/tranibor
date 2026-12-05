@@ -221,6 +221,7 @@ class WorkflowEngine:
                 "role": str(agent.role),
                 "backend": agent.backend,
                 "model_request": agent.model,
+                "effort": agent.effort,
                 "fresh_context": agent.fresh_context,
                 "max_turns": agent.max_turns,
                 "max_minutes": agent.max_minutes,
@@ -361,7 +362,7 @@ class WorkflowEngine:
 
     def after_subscription_stopped(self, transition: Transition, reason: str) -> Decision:
         """A run its person's own subscription stopped, signed out or at its usage limit, goes to that person,
-        **never** to a retry (ADR 0241 §8): `on_question`, where a person is asked, else the retry policy's
+        **never** to a retry (ADR 0264 §8): `on_question`, where a person is asked, else the retry policy's
         `escalate_to`, else the state the stage started from. The question state comes first, as for a
         budget: an `escalate_to` that names an agent's state would run the stage again by another name. So it
         is taken only when no step a runner executes (an agent's or a job's) leaves that state: nothing would

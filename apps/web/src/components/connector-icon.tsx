@@ -8,7 +8,7 @@
  * (simple-icons DISCLAIMER). Slack and every Microsoft product are absent from simple-icons, as are
  * OpenAI and LiteLLM: they take a capability icon.
  *
- * Used by the project settings page, and meant for the catalogue and `/admin/connectors`.
+ * Used by the project settings page, and meant for the catalogue and `/connectors/installed`.
  */
 import {
   Bell,
@@ -73,7 +73,7 @@ const LUCIDE_OF_TYPE: Record<string, LucideIcon> = {
   // A site behind a login: no product of its own, the web.
   web: Globe,
   entra: IdCard,
-  // A person's own runner (ADR 0240): their machine, no product of its own.
+  // A person's own runner (ADR 0262): their machine, no product of its own.
   outpost: Laptop,
 };
 

@@ -82,7 +82,7 @@ _CALL_PATH = re.compile(
 #: The label the fake door's signing key is derived from, as the contract's vectors derive theirs.
 DOOR_KEY_LABEL = "choregos-outpost fake door: signing key"
 _TITLES = {401: "Not authenticated", 403: "Forbidden", 404: "Not found", 409: "Conflict"}
-#: Where each mode of a runner runs an agent (ADR 0240 §10), as the real door matches an offer to a runner.
+#: Where each mode of a runner runs an agent (ADR 0262 §10), as the real door matches an offer to a runner.
 _ISOLATION_OF_MODE = {"docker": "container", "native": "process"}
 
 
@@ -194,7 +194,7 @@ class FakeDoor:
         self.origin = origin.rstrip("/")
         self.organisation = organisation
         self.outpost = outpost
-        #: A person's own outpost (ADR 0240 §1): it takes the runs lane, and only it does.
+        #: A person's own outpost (ADR 0262 §1): it takes the runs lane, and only it does.
         self.personal = personal
         self._now = now
         #: A poll waits this long at most, whatever the daemon asks: a test does not wait 25 seconds.
@@ -714,7 +714,7 @@ class FakeDoor:
 
     def _report_runs(self, instance: FakeInstance, document: dict[str, Any]) -> None:
         """What a poll says of the offers its instance holds, taken at its first look: what ran out of time is
-        lost first, then the listed offers are renewed and the ended ones recorded (ADR 0240 §5)."""
+        lost first, then the listed offers are renewed and the ended ones recorded (ADR 0262 §5)."""
         now = self.now()
         for lapsing in self.runs.values():
             if lapsing.state == "claimed" and lapsing.lease_until is not None and lapsing.lease_until <= now:

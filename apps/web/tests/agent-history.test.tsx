@@ -214,7 +214,7 @@ describe("the Definition tab", () => {
     expect(href(/Those of the platform/)).toBe("/p/billing-api/settings#tools");
     expect(href(/the project's hosts/)).toBe("/p/billing-api/settings#network");
     expect(href(/Organisation tiers/)).toBe("/admin/models");
-    expect(href(/MCP servers/)).toBe("/library/mcp-servers");
+    expect(href(/MCP servers/)).toBe("/connectors/mcp-servers");
   });
 
   it("says a tool source the version names, and that an empty list closes it, instead of None (S60-03)", async () => {
@@ -349,6 +349,19 @@ describe("the History tab", () => {
     expect(screen.getByTestId("revision-1").textContent).toContain("No message");
     expect(list.querySelectorAll("li")).toHaveLength(3);
     expect(screen.queryByRole("button", { name: "Restore v3" })).toBeNull();
+  });
+
+  it("a revision pinned by many projects names three at most, all of them in its title", async () => {
+    query.current = new URLSearchParams("tab=history");
+    vi.mocked(api.agent).mockResolvedValue(
+      architect({
+        latest_version: 1,
+        versions: [{ version: 1, spec: { instructions: "Write the ADR." }, checksum: "sha256:1", pinned_by: ["alpha", "bravo", "charlie", "delta", "echo"] }],
+      }),
+    );
+    await open(page());
+    const pinned = within(await screen.findByTestId("revision-1")).getByText("Pinned by alpha, bravo and 3 more");
+    expect(pinned.closest("[title]")).toHaveAttribute("title", "alpha, bravo, charlie, delta, echo");
   });
 
   it("shows each revision's channels beside the latest one, and says what production runs (S40-02 x S40-12)", async () => {

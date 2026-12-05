@@ -17,7 +17,7 @@ Throughout, agents run on the person's own machine (a **personal runner**, also 
 machine) with the person's **own subscription** (`claude setup-token` gives `CLAUDE_CODE_OAUTH_TOKEN`, valid one
 year).
 
-Stream number: **S89**. ADR numbers: **0240** to **0248**, and the reserved **0194**. Before each ADR-creating story,
+Stream number: **S89**. ADR numbers: **0262** to **0248**, and the reserved **0194**. Before each ADR-creating story,
 list `docs/adr/` on `main` and take the next free number if another session took one.
 
 ## 0. The constraint that shapes everything
@@ -80,13 +80,13 @@ the app opens its native Connect Claude window from the exact link `tranibor://c
 
 ## 3. The architecture, in one page
 
-1. **The personal runner is a personal outpost** (ADR 0240). An outpost gains an owner; each machine is an
+1. **The personal runner is a personal outpost** (ADR 0262). An outpost gains an owner; each machine is an
    instance; only its owner enrols and approves it. Door protocol 2 adds a runs lane inside the poll, with no new
    verb. An offer is claimed once, the run token is minted at claim and sealed to the instance key, the poll renews
    the lease, and a lapsed lease closes the run through ADR 0143. `executed_at` records where a run executed.
    Placement happens before model resolution and reservation; the run goes to its **work owner** (the personal
    space's owner, later the accepted responsible person), never to the initiator and never to another person.
-2. **A subscription stays on its owner's machine** (ADR 0241). The credential source travels in the sealed offer,
+2. **A subscription stays on its owner's machine** (ADR 0264). The credential source travels in the sealed offer,
    never in `StageInput`. The platform reserves nothing, mints no key and books a `subscription` line. Shapes are
    refused at every platform ingress, the runner scrubs every body it sends by exact value, no platform container
    mounts the Docker socket where subscription runs are allowed, and a canary searches everything.
@@ -99,7 +99,7 @@ the app opens its native Connect Claude window from the exact link `tranibor://c
    TLS and never carries the runner's traffic.
 6. **Web Push** (ADR 0194) tells the person a decision waits, straight from the installation to the push service.
 7. **Conversations run on the runner too**: one offer per turn, Claude Code with only the platform's tools.
-8. **Phase B** adds proven chat accounts and a chat door (ADR 0245) and personal notices (ADR 0246); **phase C**
+8. **Phase B** adds proven chat accounts and a chat door (ADR 0267) and personal notices (ADR 0246); **phase C**
    adds the responsible person (ADR 0247) and runs their steps at their runner, under their rights (ADR 0248);
    that runner is enrolled on a hosted deployment with the device flow, from the daemon or from the desktop app
    with no local stack (S89-85, S89-86, S89-88).
@@ -155,7 +155,7 @@ Acceptance:
 - The record is indexed as proposed and quotes each clause it amends: ADR 0147 §1, §11 and its refused personal device, ADR 0149 §12, ADR 0222 §2
 - Each amended record carries a dated amendment note pointing back
 
-Where: `docs/adr/0240-a-person-s-own-machine-runs-that-person-s-runs.md`, `docs/adr/README.md`.
+Where: `docs/adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md`, `docs/adr/README.md`.
 
 The test that fails without it: `tests/docs/test_adr_index.py`.
 
@@ -170,7 +170,7 @@ Acceptance:
 - The record is indexed as proposed, starts from the vendor terms and names every mechanism with the test that will hold it
 - Plan decision D6 is amended in docs/plan/00-index.md for subscription runs only; ADR 0107 §6-7, 0004, 0047 §1, 0010, 0029 §5, 0134 §3/§5/§6, 0080 §10 and the 0141 table carry amendment notes
 
-Where: `docs/adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md`, `docs/plan/00-index.md`.
+Where: `docs/adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md`, `docs/plan/00-index.md`.
 
 The test that fails without it: `tests/docs/test_adr_index.py`.
 
@@ -430,7 +430,7 @@ Where: `packages/core/src/tranibor_core/subscription_credentials.py`, `packages/
 
 The test that fails without it: `packages/core/tests/test_subscription_credentials.py`.
 
-No Temporal scrub codec (ADR 0241).
+No Temporal scrub codec (ADR 0264).
 
 ### S89-21 · feat(runner): the personal-runner mode, subscription only at an outpost, scrubbed by exact value
 
@@ -950,7 +950,7 @@ Acceptance:
 
 - Indexed as proposed; amendment notes on ADR 0161, 0102, 0137, 0097 and 0077; a third party's event may only notify or propose
 
-Where: `docs/adr/0245-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md`.
+Where: `docs/adr/0267-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md`.
 
 The test that fails without it: `tests/docs/test_adr_index.py`.
 
@@ -1347,7 +1347,7 @@ Acceptance:
 - Once enrolled it writes the daemon's policy (control plane and door keys from the enrolment's answer only, docker mode), starts tranibor-outpost run supervised, and shows Claude connected or not from tranibor-outpost doctor --json
 - Connect Claude and the tranibor://connect-claude deep link (from the hosted console's My runner, S89-54) spawn tranibor-outpost personal login claude and write the setup token to its standard input only; the token is never typed in a page the platform serves
 - contract-change: the machine-readable output of personal enrol --json, an addition with a closed schema
-- Windows has no native runner (ADR 0240 §10): the mode is refused there or uses the outpost image, and the status row says which
+- Windows has no native runner (ADR 0262 §10): the mode is refused there or uses the outpost image, and the status row says which
 - Invariants: enrolment by the owner only (device flow, fresh authentication, fingerprint compared by the person); no console IPC, since this mode opens no console WebView; no subscription credential on the platform side; the app runs no agent
 
 Where: `apps/desktop/src-tauri/src/runner_only.rs`, `packages/outpost/src/tranibor_outpost/cli.py`, `packages/contracts/schemas/outpost-personal-enrol.schema.json`.

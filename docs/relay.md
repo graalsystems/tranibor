@@ -94,7 +94,7 @@ it came from. Nothing about a connection.
   wildcard certificate `*.<relay-domain>` at the relay is refused by ADR 0244, since that would be
   terminating TLS by another name. Its own host has a certificate of its own, for its own name only.
 - **It never carries a runner's traffic**, the run's API or the outposts' door. A personal runner
-  calls its installation on loopback (ADR 0240). Where TLS ends, the installation answers 404 to
+  calls its installation on loopback (ADR 0262). Where TLS ends, the installation answers 404 to
   `/api/v1/internal/*`, `/outposts/*` and `/auth/owner` for a request that came through the relay,
   decided by the door it came in by and never by `Host`
   (`apps/api/tests/test_owner_sign_in.py::test_the_relay_door_does_not_reach_the_runs_api_or_the_outposts_door`).

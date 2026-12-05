@@ -1,4 +1,4 @@
-"""A person's model subscription never reaches the platform: every door refuses it (S89-20, ADR 0241).
+"""A person's model subscription never reaches the platform: every door refuses it (S89-20, ADR 0264).
 
 The run's API refuses a body that carries one before any route reads it; a connector, a secret and an
 agent's environment refuse one when written; the `direct` gateway refuses one as its key in every

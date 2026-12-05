@@ -4,6 +4,14 @@
 # whose content digest differs; `tests/tools/test_update_plugins_lock.py` checks the archives.
 index: ghcr.io/graalsystems/tranibor-agents/index:latest
 plugins:
+  ask:
+    version: 0.3.1
+    digest: sha256:6a5c55c6d1a5b327af67aee96af7a788f888fa0e9f70a5796ad290cdb2ecb361
+    source: plugins/ask
+    artifact: ''
+    file: ask-0.3.1.tar.gz
+    signature: none, packed from plugins/ask of this repository (nothing pulled, nothing
+      verified)
   authoring:
     version: 1.1.2
     digest: sha256:bcbb2fc34caa36f7f0939918763b035b62934aa2c73df608483fae6901a6d7af

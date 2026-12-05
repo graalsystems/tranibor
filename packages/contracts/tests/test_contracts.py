@@ -816,7 +816,7 @@ def test_the_distillation_job_is_in_the_contract() -> None:
         "/orgs/{org}/costs.csv",
     ):
         kind = next(p for p in paths[route]["get"]["parameters"] if p.get("name") == "kind")
-        # S89-08: a run on a person's own subscription books a line of its own (ADR 0241 §7).
+        # S89-08: a run on a person's own subscription books a line of its own (ADR 0264 §7).
         assert kind["schema"]["enum"] == ["model", "tool", "distill", "subscription"], route
 
 
@@ -998,11 +998,19 @@ def test_the_primary_is_named_after_its_url_and_a_branch_takes_its_repository_s_
         ("launch_status", True),
         ("launch_statuses", False),
         ("get_quote", False),
+        ("platform_whats_waiting", True),
+        ("platform_get_work_item", True),
+        ("knowledge_search", True),
+        ("knowledge_list", True),
+        ("knowledge_delete", False),
+        ("Platform_whats_waiting", False),
     ],
 )
 def test_a_suite_names_a_need_operation_or_a_launch_tool(tool: str, valid: bool) -> None:
     """ADR 0158: a launch gives the agent `launch__<name>` and `launch_status`; a suite may name both, in an
-    assertion and in the fakes' answers, and still refuses any other name without `__` (#1726)."""
+    assertion and in the fakes' answers, and still refuses any other name without `__` (#1726). The
+    platform's own tools, offered to every conversation (ADR 0235), have no need: a suite names them as the
+    chat does, `platform_<reader>` and `knowledge_<op>`."""
     suite = _load("conversation-evals.example.json")
     case = suite["cases"][0]
     case["assert"] = {"must_call": [{"tool": tool, "before": "any"}]}
@@ -1061,7 +1069,7 @@ def test_a_session_has_a_kind_and_surfaces_are_cli_editor_or_runner() -> None:
     session = schemas["BrowserSession"]
     assert session["properties"]["kind"]["enum"] == ["browser", "cli", "editor", "runner"]
     assert "kind" in session["required"]
-    # S89-08: a personal runner's daemon may start a device sign-in (ADR 0240 §2); a phone never does, its
+    # S89-08: a personal runner's daemon may start a device sign-in (ADR 0262 §2); a phone never does, its
     # device authorization is created on the computer, already approved (ADR 0242 §4).
     start = schemas["DeviceAuthorizationRequest"]
     assert start["properties"]["client_kind"]["enum"] == ["cli", "editor", "runner"]

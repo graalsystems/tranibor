@@ -92,7 +92,7 @@ Usage: tranibor a2a cancel [OPTIONS] {task}
   Stop a task: its work item is stopped, as from the console.
 
 Arguments:
-  task  the task id `send` printed  [required]
+  task <str>  the task id `send` printed  [required]
 
 Options:
   --org <str>    the organisation; the profile's otherwise
@@ -114,7 +114,7 @@ Usage: tranibor a2a follow [OPTIONS] {task}
   the task waits for it.
 
 Arguments:
-  task  the task id `send` printed  [required]
+  task <str>  the task id `send` printed  [required]
 
 Options:
   --out <path>   write the artefacts of a completed task in this directory
@@ -133,7 +133,7 @@ Usage: tranibor a2a get [OPTIONS] {task}
   Read a task once: its state, the decision it waits for, its artefacts.
 
 Arguments:
-  task  the task id `send` printed  [required]
+  task <str>  the task id `send` printed  [required]
 
 Options:
   --out <path>   write the artefacts of a completed task in this directory
@@ -153,17 +153,17 @@ Usage: tranibor a2a send [OPTIONS] {skill}
   printed first.
 
 Arguments:
-  skill  the skill, `project/skill` as `tranibor a2a skills` lists it
-         [required]
+  skill <str>  the skill, `project/skill` as `tranibor a2a skills` lists it
+               [required]
 
 Options:
-  --text <str>          the request in words, the work item's body
+  --text <list[str]>    the request in words, the work item's body
                         (repeatable)
-  --field <str>         `key=value` (repeatable), a value read as JSON when it
+  --field <list[str]>   `key=value` (repeatable), a value read as JSON when it
                         is JSON
   --fields-json <path>  a file holding the fields as one JSON object (`-` for
                         stdin)
-  --file <str>          `PATH` or `PATH;type=MEDIA/TYPE`, sent in base64
+  --file <list[str]>    `PATH` or `PATH;type=MEDIA/TYPE`, sent in base64
                         (repeatable)
   --message-id <str>    the idempotency key; by default a digest of the
                         message, so the same command finds the same task
@@ -310,6 +310,35 @@ Options:
   --help           Show this message and exit.
 ```
 
+## `tranibor agent`
+
+Agents: import one from a repository or a file (ADR 0260)
+
+### `tranibor agent import`
+
+```text
+Usage: tranibor agent import [OPTIONS] {source}
+
+  Preview what a repository or a file holds, then apply it item by item. Each
+  item goes through its own gate: created, waiting for a second person, or
+  refused; a script skill is only listed.
+
+Arguments:
+  source <str>  A github.com or gitlab.com repository URL, or a YAML/JSON
+                file.  [required]
+
+Options:
+  --ref <str>         A branch, a tag or a commit (repository only).
+                      [default: HEAD]
+  --path <str>        A folder of the repository.
+  --item <list[str]>  An item to apply (repeatable). Default: every item with
+                      a gate.
+  --slug <str>        Override the declared slug (one item).
+  --org <str>         The organisation (default: the profile's).
+  --dry-run           Preview only, create nothing.
+  --help              Show this message and exit.
+```
+
 ## `tranibor artifacts`
 
 A work item's artefacts, your inbox and a run's diff: list, download, open, compare.
@@ -323,9 +352,9 @@ Usage: tranibor artifacts compare [OPTIONS] {work_item} {before} {after}
   diff route).
 
 Arguments:
-  work_item  the work item's id  [required]
-  before     `name@version`  [required]
-  after      `name@version`, or `name` for the latest  [required]
+  work_item <str>  the work item's id  [required]
+  before <str>     `name@version`  [required]
+  after <str>      `name@version`, or `name` for the latest  [required]
 
 Options:
   --help  Show this message and exit.
@@ -339,7 +368,7 @@ Usage: tranibor artifacts diff [OPTIONS] {run_id}
   What a run changed: its files and their patches.
 
 Arguments:
-  run_id  the run's id  [required]
+  run_id <str>  the run's id  [required]
 
 Options:
   --json  print the API's summary as JSON
@@ -355,10 +384,10 @@ Usage: tranibor artifacts download [OPTIONS] {work_item} {ref} [path]
   is kept without --force.
 
 Arguments:
-  work_item  the work item's id  [required]
-  ref        `name` for the latest revision, `name@version` for one
-             [required]
-  path       where to write; a directory, or the artefact's name
+  work_item <str>  the work item's id  [required]
+  ref <str>        `name` for the latest revision, `name@version` for one
+                   [required]
+  path <path>      where to write; a directory, or the artefact's name
 
 Options:
   --force  overwrite an existing file
@@ -386,7 +415,7 @@ Usage: tranibor artifacts list [OPTIONS] {work_item}
   Every revision of every artefact of a work item.
 
 Arguments:
-  work_item  the work item's id  [required]
+  work_item <str>  the work item's id  [required]
 
 Options:
   --json  print the API's list as JSON
@@ -401,9 +430,9 @@ Usage: tranibor artifacts open [OPTIONS] {work_item} {ref}
   Open an artefact with the system's viewer, from a temporary copy.
 
 Arguments:
-  work_item  the work item's id  [required]
-  ref        `name` for the latest revision, `name@version` for one
-             [required]
+  work_item <str>  the work item's id  [required]
+  ref <str>        `name` for the latest revision, `name@version` for one
+                   [required]
 
 Options:
   --help  Show this message and exit.
@@ -421,13 +450,16 @@ Usage: tranibor ask [OPTIONS] [message]
   standard error. Exit code 0 when the turn completed, 1 otherwise.
 
 Arguments:
-  message  what to say; `-` or nothing reads it from standard input
+  message <str>  what to say; `-` or nothing reads it from standard input
 
 Options:
   -a, --assistant <str>     the assistant's slug; the only one ready for you
                             otherwise
   -c, --conversation <str>  continue this conversation (its id)
   --continue                continue the assistant's most recent conversation
+  --about <str>             what the discussion is about: a work item's key
+                            (REC-12) or a project (`org:project`); reuses the
+                            most recent open discussion about it, or opens one
   --json                    print one JSON object once the turn ended, nothing
                             while it runs
   --org <str>               the organisation; the profile's otherwise
@@ -471,7 +503,7 @@ Usage: tranibor cluster check [OPTIONS]
   pods), deleted at the end.
 
 Options:
-  -f, --values <file>             the chart's values file(s), as `helm -f`:
+  -f, --values <list[Path]>       the chart's values file(s), as `helm -f`:
                                   the settings below are read from them
   --executor <str>                `global.runner.executor` (default
                                   `agent_sandbox`)
@@ -517,7 +549,7 @@ Usage: tranibor decide answer [OPTIONS] {ID}
   Answer a workflow's question.
 
 Arguments:
-  ID  a question of a workflow, by its id  [required]
+  ID <str>  a question of a workflow, by its id  [required]
 
 Options:
   -a, --answer <str>  the answer; asked for when it is not given
@@ -533,7 +565,7 @@ Usage: tranibor decide approve [OPTIONS] {ID}
   one, after seeing it.
 
 Arguments:
-  ID  one thing, by its id  [required]
+  ID <str>  one thing, by its id  [required]
 
 Options:
   --help  Show this message and exit.
@@ -560,7 +592,7 @@ Usage: tranibor decide reject [OPTIONS] {ID}
   one, with a reason.
 
 Arguments:
-  ID  one thing, by its id  [required]
+  ID <str>  one thing, by its id  [required]
 
 Options:
   -r, --reason <str>  why; asked for when it is not given
@@ -575,7 +607,7 @@ Usage: tranibor decide show [OPTIONS] {ID}
   Show what one thing asks, with its arguments and diff, and decide nothing.
 
 Arguments:
-  ID  what waits, by its id  [required]
+  ID <str>  what waits, by its id  [required]
 
 Options:
   --help  Show this message and exit.
@@ -598,8 +630,8 @@ Usage: tranibor demo import [OPTIONS] {project} {file}
   writes is marked imported; the same file again changes nothing.
 
 Arguments:
-  project  The project: `org/slug` or its id.  [required]
-  file     A demonstration history, YAML or JSON.  [required]
+  project <str>  The project: `org/slug` or its id.  [required]
+  file <path>    A demonstration history, YAML or JSON.  [required]
 
 Options:
   --help  Show this message and exit.
@@ -619,7 +651,7 @@ Usage: tranibor demo remove [OPTIONS] {project}
   staging and prod); the removal is audited, and a second one removes nothing.
 
 Arguments:
-  project  The project: `org/slug` or its id.  [required]
+  project <str>  The project: `org/slug` or its id.  [required]
 
 Options:
   --help  Show this message and exit.
@@ -681,8 +713,9 @@ Findings
 Usage: tranibor findings action [OPTIONS] {finding_id} {action}
 
 Arguments:
-  finding_id  [required]
-  action      create_ticket|mark_duplicate|dismiss|agent_ready  [required]
+  finding_id <str>  [required]
+  action <str>      create_ticket|mark_duplicate|dismiss|agent_ready
+                    [required]
 
 Options:
   --help  Show this message and exit.
@@ -694,7 +727,7 @@ Options:
 Usage: tranibor findings list [OPTIONS] {project}
 
 Arguments:
-  project  [required]
+  project <str>  [required]
 
 Options:
   --status <str>
@@ -711,8 +744,8 @@ Work items
 Usage: tranibor items action [OPTIONS] {item_id} {action}
 
 Arguments:
-  item_id  [required]
-  action   pause|resume|stop|rerun_stage|mark_agent_ready  [required]
+  item_id <str>  [required]
+  action <str>   pause|resume|stop|rerun_stage|mark_agent_ready  [required]
 
 Options:
   --top-up <float>  rerun_stage: USD granted on top of a spent budget
@@ -726,8 +759,8 @@ Options:
 Usage: tranibor items answer [OPTIONS] {item_id} {answer}
 
 Arguments:
-  item_id  [required]
-  answer   [required]
+  item_id <str>  [required]
+  answer <str>   [required]
 
 Options:
   --help  Show this message and exit.
@@ -739,7 +772,7 @@ Options:
 Usage: tranibor items approve [OPTIONS] {item_id}
 
 Arguments:
-  item_id  [required]
+  item_id <str>  [required]
 
 Options:
   --reason <str>
@@ -755,8 +788,8 @@ Usage: tranibor items attach [OPTIONS] {work_item} {files}...
   step reads them as inputs.
 
 Arguments:
-  work_item  the work item's id  [required]
-  files...   the files to hand to it  [required]
+  work_item <str>        the work item's id  [required]
+  files... <list[Path]>  the files to hand to it  [required]
 
 Options:
   --json  print the API's list as JSON
@@ -772,19 +805,19 @@ Usage: tranibor items create [OPTIONS] {project}
   its interpreter.
 
 Arguments:
-  project  [required]
+  project <str>  [required]
 
 Options:
-  --title <str>     [required]
+  --title <str>        [required]
   --body <str>
-  --size <str>      S, M, L or XL
-  --no-start        file it without starting the interpreter
-  --workflow <str>  the workflow the request is born in; otherwise the
-                    project's routing, then its default
-  --label <str>     a label (repeatable), read by the routing
-  --field <str>     `key=value` (repeatable), validated by the workflow's
-                    `inputs`
-  --help            Show this message and exit.
+  --size <str>         S, M, L or XL
+  --no-start           file it without starting the interpreter
+  --workflow <str>     the workflow the request is born in; otherwise the
+                       project's routing, then its default
+  --label <list[str]>  a label (repeatable), read by the routing
+  --field <list[str]>  `key=value` (repeatable), validated by the workflow's
+                       `inputs`
+  --help               Show this message and exit.
 ```
 
 ### `tranibor items files`
@@ -796,7 +829,7 @@ Usage: tranibor items files [OPTIONS] {work_item}
   outputs are not listed).
 
 Arguments:
-  work_item  the work item's id  [required]
+  work_item <str>  the work item's id  [required]
 
 Options:
   --json  print the artefacts as JSON
@@ -809,7 +842,7 @@ Options:
 Usage: tranibor items list [OPTIONS] {project}
 
 Arguments:
-  project  [required]
+  project <str>  [required]
 
 Options:
   --state <str>
@@ -822,7 +855,7 @@ Options:
 Usage: tranibor items reject [OPTIONS] {item_id}
 
 Arguments:
-  item_id  [required]
+  item_id <str>  [required]
 
 Options:
   --reason <str>  [required]
@@ -837,7 +870,7 @@ Usage: tranibor items show [OPTIONS] {item_id}
   A work item in detail: state, costs, timeline.
 
 Arguments:
-  item_id  [required]
+  item_id <str>  [required]
 
 Options:
   --help  Show this message and exit.
@@ -874,7 +907,7 @@ Usage: tranibor knowledge eval [OPTIONS] {slug}
   sections found.
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --org <str>
@@ -889,7 +922,7 @@ Usage: tranibor knowledge sync [OPTIONS] {slug}
   Sync every source of a base now.
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --org <str>
@@ -974,8 +1007,8 @@ Usage: tranibor machines create [OPTIONS] {project} {slug}
   decision.
 
 Arguments:
-  project  [required]
-  slug     [required]
+  project <str>  [required]
+  slug <str>     [required]
 
 Options:
   --display-name <str>    what people read; the slug otherwise
@@ -991,7 +1024,7 @@ Usage: tranibor machines list [OPTIONS] {project}
   A project's applications and their tokens, never a token's value.
 
 Arguments:
-  project  [required]
+  project <str>  [required]
 
 Options:
   --help  Show this message and exit.
@@ -1006,8 +1039,8 @@ Usage: tranibor machines remove [OPTIONS] {project} {slug}
   reused.
 
 Arguments:
-  project  [required]
-  slug     [required]
+  project <str>  [required]
+  slug <str>     [required]
 
 Options:
   --help  Show this message and exit.
@@ -1021,9 +1054,9 @@ Usage: tranibor machines revoke [OPTIONS] {project} {slug} {token_id}
   Revoke one of the application's tokens.
 
 Arguments:
-  project   [required]
-  slug      [required]
-  token_id  [required]
+  project <str>   [required]
+  slug <str>      [required]
+  token_id <str>  [required]
 
 Options:
   --help  Show this message and exit.
@@ -1037,8 +1070,8 @@ Usage: tranibor machines token [OPTIONS] {project} {slug}
   Issue an `a2a` token for the application. The secret is shown HERE, once.
 
 Arguments:
-  project  [required]
-  slug     [required]
+  project <str>  [required]
+  slug <str>     [required]
 
 Options:
   --name <str>             [required]
@@ -1058,7 +1091,7 @@ Usage: tranibor orgs create [OPTIONS] {slug}
   Create an organisation (requires being an admin of an organisation already).
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --name <str>
@@ -1091,9 +1124,9 @@ Usage: tranibor outposts approve [OPTIONS] {slug} {instance}
   the instance in the console, under Administration → Outposts.
 
 Arguments:
-  slug      [required]
-  instance  the instance's id, as `tranibor outposts instances` shows it
-            [required]
+  slug <str>      [required]
+  instance <str>  the instance's id, as `tranibor outposts instances` shows it
+                  [required]
 
 Options:
   --fingerprint <str>  the fingerprint `tranibor-outpost enrol` printed on the
@@ -1114,7 +1147,7 @@ Usage: tranibor outposts calls [OPTIONS] {slug}
   page at a time: `--cursor` reads the older calls, down to the oldest one.
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --state <str>   pending, claimed, answered, refused, expired, timed_out or
@@ -1138,9 +1171,9 @@ Usage: tranibor outposts cancel-token [OPTIONS] {slug} {enrolment}
   instance`).
 
 Arguments:
-  slug       [required]
-  enrolment  the token's id, as `tranibor outposts tokens` shows it
-             [required]
+  slug <str>       [required]
+  enrolment <str>  the token's id, as `tranibor outposts tokens` shows it
+                   [required]
 
 Options:
   --org <str>  the organisation; the profile's otherwise
@@ -1158,7 +1191,7 @@ Usage: tranibor outposts create [OPTIONS] {slug}
   person's approval. Refused while the deployment keeps outposts switched off.
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --display-name <str>  what people read; the slug otherwise
@@ -1177,7 +1210,7 @@ Usage: tranibor outposts delete [OPTIONS] {slug}
   them), and while it is not revoked.
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --org <str>  the organisation; the profile's otherwise
@@ -1193,7 +1226,7 @@ Usage: tranibor outposts instances [OPTIONS] {slug}
   its signing key.
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --org <str>  the organisation; the profile's otherwise
@@ -1224,7 +1257,7 @@ Usage: tranibor outposts pause [OPTIONS] {slug}
   that may be stolen.
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --org <str>  the organisation; the profile's otherwise
@@ -1239,7 +1272,7 @@ Usage: tranibor outposts resume [OPTIONS] {slug}
   Resume a paused outpost.
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --org <str>  the organisation; the profile's otherwise
@@ -1258,7 +1291,7 @@ Usage: tranibor outposts revoke [OPTIONS] {slug}
   elsewhere.
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --org <str>  the organisation; the profile's otherwise
@@ -1277,9 +1310,9 @@ Usage: tranibor outposts revoke-instance [OPTIONS] {slug} {instance}
   outpost exists.
 
 Arguments:
-  slug      [required]
-  instance  the instance's id, as `tranibor outposts instances` shows it
-            [required]
+  slug <str>      [required]
+  instance <str>  the instance's id, as `tranibor outposts instances` shows it
+                  [required]
 
 Options:
   --org <str>  the organisation; the profile's otherwise
@@ -1294,7 +1327,7 @@ Usage: tranibor outposts show [OPTIONS] {slug}
   One outpost, and the door's keys to pin in its policy file.
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --org <str>  the organisation; the profile's otherwise
@@ -1316,7 +1349,7 @@ Usage: tranibor outposts token [OPTIONS] {slug}
   approves it in the console.
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --expires-in-minutes <int>  how long the token lives: 1 to 15 minutes, 15 by
@@ -1337,7 +1370,7 @@ Usage: tranibor outposts tokens [OPTIONS] {slug}
   the token it enrolled with (`tranibor outposts instances`).
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --org <str>  the organisation; the profile's otherwise
@@ -1357,7 +1390,7 @@ Usage: tranibor plugin index [OPTIONS] {directory}
   DIRECTORY, located either in an OCI repository or in a git commit.
 
 Arguments:
-  directory  A directory whose subdirectories are plugins.  [required]
+  directory <dir>  A directory whose subdirectories are plugins.  [required]
 
 Options:
   -o, --output <path>     The index to write (index.yaml).  [required]
@@ -1381,7 +1414,7 @@ Usage: tranibor plugin pack [OPTIONS] {directory}
   bytes, and the printed digest is the one an index records.
 
 Arguments:
-  directory  The plugin directory.  [required]
+  directory <dir>  The plugin directory.  [required]
 
 Options:
   -o, --output <path>  The archive to write (.tar.gz).  [required]
@@ -1399,14 +1432,15 @@ Usage: tranibor plugin validate [OPTIONS] {path}
   and a server that implements a profile is checked against it.
 
 Arguments:
-  path  A plugin directory or a packed .tar.gz.  [required]
+  path <path>  A plugin directory or a packed .tar.gz.  [required]
 
 Options:
-  --profiles-from <directory>  A plugin directory, or a directory of them,
-                               whose profiles a server of this plugin
-                               implements (ADR 0224); repeat it. Without it,
-                               those profiles are not checked, and it says so.
-  --help                       Show this message and exit.
+  --profiles-from <list[Path]>  A plugin directory, or a directory of them,
+                                whose profiles a server of this plugin
+                                implements (ADR 0224); repeat it. Without it,
+                                those profiles are not checked, and it says
+                                so.
+  --help                        Show this message and exit.
 ```
 
 ## `tranibor projects`
@@ -1424,7 +1458,7 @@ Usage: tranibor projects create [OPTIONS] {slug}
   in an empty directory, and requests are filed with `tranibor items create`.
 
 Arguments:
-  slug  [required]
+  slug <str>  [required]
 
 Options:
   --repo <str>              URL of the application repository (optional: work
@@ -1461,7 +1495,7 @@ Usage: tranibor projects provision [OPTIONS] {project}
   Start (or restart) the provisioning, and follow it live with `--follow`.
 
 Arguments:
-  project  [required]
+  project <str>  [required]
 
 Options:
   --follow
@@ -1477,7 +1511,7 @@ Usage: tranibor projects readiness [OPTIONS] {project}
   while something is to do.
 
 Arguments:
-  project  [required]
+  project <str>  [required]
 
 Options:
   --help  Show this message and exit.
@@ -1493,7 +1527,7 @@ Runs
 Usage: tranibor runs diff [OPTIONS] {run_id}
 
 Arguments:
-  run_id  [required]
+  run_id <str>  [required]
 
 Options:
   --help  Show this message and exit.
@@ -1505,7 +1539,7 @@ Options:
 Usage: tranibor runs list [OPTIONS] {item_id}
 
 Arguments:
-  item_id  [required]
+  item_id <str>  [required]
 
 Options:
   --help  Show this message and exit.
@@ -1519,7 +1553,7 @@ Usage: tranibor runs tail [OPTIONS] {run_id}
   Follow a run's ACP journal live (SSE).
 
 Arguments:
-  run_id  [required]
+  run_id <str>  [required]
 
 Options:
   --help  Show this message and exit.
@@ -1563,7 +1597,7 @@ Usage: tranibor tokens create [OPTIONS]
 Options:
   --name <str>             [required]
   --expires-in-days <int>  [default: 90]
-  --scope <str>            `*` (REST API and CLI, the default), `mcp:read` /
+  --scope <list[str]>      `*` (REST API and CLI, the default), `mcp:read` /
                            `mcp:write` (MCP gate), or `a2a` (A2A door)
   --project <str>          `org:slug`: limits an MCP or A2A token to one
                            project
@@ -1585,7 +1619,7 @@ Options:
 Usage: tranibor tokens revoke [OPTIONS] {token_id}
 
 Arguments:
-  token_id  [required]
+  token_id <str>  [required]
 
 Options:
   --help  Show this message and exit.
@@ -1601,7 +1635,7 @@ Release trains
 Usage: tranibor trains approve [OPTIONS] {release_id}
 
 Arguments:
-  release_id  [required]
+  release_id <str>  [required]
 
 Options:
   --note <str>
@@ -1614,7 +1648,7 @@ Options:
 Usage: tranibor trains depart [OPTIONS] {project}
 
 Arguments:
-  project  [required]
+  project <str>  [required]
 
 Options:
   --env <str>  [default: prod]
@@ -1627,7 +1661,7 @@ Options:
 Usage: tranibor trains freeze [OPTIONS] {project}
 
 Arguments:
-  project  [required]
+  project <str>  [required]
 
 Options:
   --reason <str>  [required]
@@ -1641,7 +1675,7 @@ Options:
 Usage: tranibor trains status [OPTIONS] {project}
 
 Arguments:
-  project  [required]
+  project <str>  [required]
 
 Options:
   --env <str>  [default: prod]
@@ -1654,7 +1688,7 @@ Options:
 Usage: tranibor trains unfreeze [OPTIONS] {project}
 
 Arguments:
-  project  [required]
+  project <str>  [required]
 
 Options:
   --env <str>  [default: prod]
@@ -1685,7 +1719,7 @@ Usage: tranibor workflow list [OPTIONS] {project}
   work items.
 
 Arguments:
-  project  [required]
+  project <str>  [required]
 
 Options:
   --help  Show this message and exit.
@@ -1703,8 +1737,8 @@ Usage: tranibor workflow push [OPTIONS] {project} [path]
   finishes on its version.
 
 Arguments:
-  project  [required]
-  path     [default: .tranibor/workflow.yaml]
+  project <str>  [required]
+  path <path>    [default: .tranibor/workflow.yaml]
 
 Options:
   --base-version <int>  the active version you read: 409 if another one
@@ -1721,7 +1755,7 @@ Usage: tranibor workflow show [OPTIONS] [path]
   plain words.
 
 Arguments:
-  path  [default: .tranibor/workflow.yaml]
+  path <path>  [default: .tranibor/workflow.yaml]
 
 Options:
   --mermaid
@@ -1747,7 +1781,7 @@ Usage: tranibor workflow validate [OPTIONS] [path]
   offline.
 
 Arguments:
-  path  [default: .tranibor/workflow.yaml]
+  path <path>  [default: .tranibor/workflow.yaml]
 
 Options:
   --remote  validate through the API rather than locally

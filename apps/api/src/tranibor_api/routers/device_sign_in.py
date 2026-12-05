@@ -30,7 +30,7 @@ door's cookie: the same conditional update as a surface's poll decides who consu
 routes never see a pairing: the poll and the approval page refuse a row of that kind, so a pairing is never
 turned into a surface's bearer.
 
-A personal runner's daemon on a hosted deployment enrols through this flow (ADR 0248 §10, ADR 0240 §2). Its
+A personal runner's daemon on a hosted deployment enrols through this flow (ADR 0248 §10, ADR 0262 §2). Its
 request is of kind `runner` and names its organisation and the fingerprint of the key it made; the page shows
 that fingerprint for the person to compare with what their machine printed, and approving needs a sign-in less
 than `RUNNER_FRESHNESS_MINUTES` old. The session the poll then opens is of kind `runner`: 10 minutes, never

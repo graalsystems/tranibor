@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The policy `sandbox.personal_runner` (S89-08, ADR 0240 §9, ADR 0241 §2): an addition only.
+"""The policy `sandbox.personal_runner` (S89-08, ADR 0262 §9, ADR 0264 §2): an addition only.
 
 A policy that does not write it reads the platform's defaults (`never`, `[gateway]`, `refused`), so
 every policy stored before it means what it meant; the personal posture's own defaults (`required`,

@@ -4,7 +4,7 @@ A fresh personal installation is usable at once: at start-up, once the bootstrap
 API installs the offline plugin `personal-assistant` (PP-01, in the agents repository) from the image's
 `plugins.lock`, the plugins it requires first (`requests`), and gives the owner's personal space the
 template `personal-request`: its workflow as the default, the runner's values `sandbox.personal_runner:
-{placement: required, credential: [subscription]}` written down in its policy (ADR 0241 §2), and every agent
+{placement: required, credential: [subscription]}` written down in its policy (ADR 0264 §2), and every agent
 stage naming the `claude-code` backend itself. The seed is recorded once: a second start writes nothing, and
 what the person changes, before the seed or after it, stays changed.
 
@@ -693,7 +693,7 @@ async def test_a_template_policy_sets_only_the_runner_s_two_values(
 ) -> None:
     """The seed writes `sandbox.personal_runner` as exactly `{placement, credential}`: a template's other keys
     there, such as `native: accepted` (ADR 0222's opt-out, the organisation's, never the deployment's, ADR
-    0240 §10), are not written by the platform."""
+    0262 §10), are not written by the platform."""
     await _the_owner()
     analyser = "  llm_security_analyzer: false\n"
     native = (analyser, analyser + "  personal_runner:\n    native: accepted\n    prefer_wait_minutes: 30\n")
@@ -876,7 +876,7 @@ async def test_a_starter_installed_at_another_version_meanwhile_is_refused_whole
 async def test_a_starter_whose_agent_stage_leaves_claude_code_is_refused_whole(
     database: Any, offline: Callable[[Path | None], None], tmp_path: Path
 ) -> None:
-    """A subscription run is the vendor's own CLI (ADR 0241 §5): a starter one of whose agent stages names
+    """A subscription run is the vendor's own CLI (ADR 0264 §5): a starter one of whose agent stages names
     another backend is not seeded, nothing of it is kept (the plugins installed first included), and the API
     still starts."""
     await _the_owner()

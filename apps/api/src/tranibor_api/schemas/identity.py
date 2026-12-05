@@ -22,6 +22,15 @@ class MembershipDto(Dto):
     org: str
     project_slug: str | None = None
     role: Role
+    #: Who the person is, as their identity provider last said (ADR 0162): on the members' list (OR-1204-14).
+    display_name: str | None = None
+    given_name: str | None = None
+    family_name: str | None = None
+    #: For a caller who manages the organisation's members only, as on a member's profile (ADR 0162):
+    #: their last sign-in, and whether they ever signed in (`false`: an invitation not used yet). `None`
+    #: for anyone else.
+    last_login_at: datetime | None = None
+    active: bool | None = None
 
 
 class MembershipPage(Dto):
@@ -158,6 +167,10 @@ class BrowserSessionPage(Dto):
     meta: PageMeta
 
 
+#: The languages the console's catalogue holds (ADR 0241).
+ConsoleLanguage = Literal["en", "fr"]
+
+
 class OrgDto(Dto):
     slug: str
     name: str
@@ -181,6 +194,9 @@ class OrgDto(Dto):
     #: Who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the
     #: default) lets it propose any workflow its person may start; `bound` only through a bound need.
     start_workflows: StartWorkflows = "person"
+    #: The language its console speaks to a person who chose none (ADR 0241): `en` or `fr`; `None`
+    #: follows each person's browser. A person's own choice always wins.
+    language: ConsoleLanguage | None = None
 
 
 class OrgPage(Dto):
@@ -211,6 +227,9 @@ class OrgUpdate(Dto):
     #: Absent: unchanged. `person` or `bound`: the organisation's choice. `null`: back to the default
     #: (`person`), like `tool_scripts`.
     start_workflows: StartWorkflows | None = None
+    #: Absent: unchanged. `en` or `fr`: the console's language for a person who chose none (ADR 0241).
+    #: `null`: back to each person's browser, like `tool_scripts`.
+    language: ConsoleLanguage | None = None
 
 
 class OAuthClientDto(Dto):

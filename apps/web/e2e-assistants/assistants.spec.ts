@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
  * the thumb, with nothing in the link to say whose it is), and the owner's installation form.
  * Run: `pnpm e2e:assistants` (CI). The Vitest files `assistants-*.test.tsx` prove each gesture on its own.
  */
-const API = "http://127.0.0.1:4200/api/v1";
+const API = `http://127.0.0.1:${process.env.ASSISTANTS_API_PORT ?? "4200"}/api/v1`;
 
 type Call = { method: string; path: string; body: unknown };
 async function calls(request: import("@playwright/test").APIRequestContext): Promise<Call[]> {
@@ -19,7 +19,7 @@ test("from my assistants to a conversation: the streamed answer, the memory prop
   await page.getByRole("button", { name: "Converse" }).click();
 
   // The link carries no hint: the conversation says it is the assistant `acme/coach`'s.
-  await expect(page).toHaveURL(/\/conversations\/c1$/);
+  await expect(page).toHaveURL(/\/ask\/c1$/);
   await expect(page.getByText("Start with")).toBeVisible();
   await expect(page.getByLabel("Citations")).toContainText("Coaching guide · v2");
   await expect(page.getByTestId("memory-proposals")).toContainText("Prefers short meetings");
@@ -28,40 +28,42 @@ test("from my assistants to a conversation: the streamed answer, the memory prop
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Ask what went well.")).toBeVisible();
 
-  // The thumb goes to the conversation's organisation (`acme`), not to the session's current one.
-  await page.getByRole("button", { name: "Bad answer" }).click();
+  // Every answer has its thumb; the feedback goes to the conversation, naming the answer by its number.
+  await page.getByRole("button", { name: "Bad answer" }).last().click();
   await page.getByLabel("Comment").fill("too vague");
   await page.getByRole("button", { name: "Send feedback" }).click();
   await expect(page.getByText("Thank you for your feedback.")).toBeVisible();
   const sent = (await calls(request)).filter((c) => c.path.endsWith("/feedback"));
-  expect(sent.at(-1)).toMatchObject({ path: "/orgs/acme/agent-sessions/c1/feedback", body: { rating: "down" } });
+  expect(sent.at(-1)).toMatchObject({ path: "/me/conversations/c1/feedback", body: { rating: "down", response: 2 } });
 });
 
 test("a write waiting for me shows what the source says it would change", async ({ page }) => {
-  await page.goto("/conversations/c1");
+  await page.goto("/ask/c1");
   await expect(page.getByText("Update Ada's phone")).toBeVisible();
-  await expect(page.getByTestId("action-diff")).toContainText('"to": "02"');
+  // in words, as label and value rows (S63-54), not as the raw JSON
+  const diff = page.getByTestId("action-diff");
+  await expect(diff).toContainText("Phone to");
+  await expect(diff).toContainText("02");
+  await expect(diff).not.toContainText('"to"');
 });
 
-test("refusing a proposed write asks why, and the reason reaches the API (ADR 0154 §7)", async ({ page, request }) => {
-  await page.goto("/conversations/c1");
+test("cancelling a proposal offers quick reasons, and the reason reaches the API (ADR 0154 §7, S63-63)", async ({ page, request }) => {
+  await page.goto("/ask/c1");
+  // Each proposal is its own card with its own Confirm, and nothing confirms several at once.
+  await expect(page.getByTestId("proposal-card")).toHaveCount(2);
+  await expect(page.getByTestId("proposal-card").getByRole("button", { name: "Confirm" })).toHaveCount(2);
   // A card is a <section>: a <div> filter would climb to the list holding both waiting writes.
-  const card = page.locator("section").filter({ hasText: "Cancel order O-9" });
-  await card.getByRole("button", { name: "Refuse" }).click();
+  const card = page.getByTestId("proposal-card").filter({ hasText: "Cancel order O-9" });
+  await card.getByRole("button", { name: "Cancel" }).click();
+  await expect(card.getByRole("button", { name: "Not now" })).toBeVisible();
+  await card.getByRole("button", { name: "Wrong details" }).click();
 
-  // Nothing can be refused without a reason: the button that runs it is dead until one is typed.
-  const confirmation = page.getByTestId("confirmation");
-  const run = confirmation.getByRole("button", { name: "Refuse" });
-  await expect(run).toBeDisabled();
-  await confirmation.getByLabel(/Why you refuse it/).fill("  wrong order ");
-  await run.click();
-
-  // The card leaves the waiting writes, and the reason went to the API trimmed, in the body.
+  // The card leaves the waiting writes, and the reason went to the API, in the body, in English.
   await expect(page.getByText("Cancel order O-9")).toHaveCount(0);
   await expect(page.getByText("Update Ada's phone")).toBeVisible();
   const sent = (await calls(request)).filter((c) => c.method === "POST" && c.path === "/me/conversations/c1/actions/a2/refuse");
   expect(sent).toHaveLength(1);
-  expect(sent[0]?.body).toEqual({ reason: "wrong order" });
+  expect(sent[0]?.body).toEqual({ reason: "Wrong details" });
 });
 
 test("the memory page exports everything and adds a fact of my own", async ({ page, request }) => {
@@ -82,12 +84,14 @@ test("the memory page exports everything and adds a fact of my own", async ({ pa
 
 test("a conversation opened from the list shows the same memory proposals", async ({ page }) => {
   await page.goto("/conversations");
+  await expect(page).toHaveURL(/\/ask$/);
   await page.getByRole("link", { name: "Preparing Ada" }).click();
   await expect(page.getByTestId("memory-proposals")).toContainText("Prefers short meetings");
 });
 
 test("an owner installs an assistant with the form its config_schema draws", async ({ page, request }) => {
-  await page.goto("/assistants/manage");
+  await page.goto("/assistants/manage/new");
+  // Installing has its own page since OR-1204-21 (ADR 0265); the list only links to it.
   // The session's current organisation is `northwind`; the owner installs in `acme`.
   await page.getByLabel("Current organisation").selectOption({ label: "Acme" });
   await page.getByLabel("Plugin").selectOption("coaching");

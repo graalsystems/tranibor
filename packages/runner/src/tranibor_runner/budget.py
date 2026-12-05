@@ -11,7 +11,7 @@ the budget doing its job, and the stage stops with `reason="budget"`.
 An agent that relays none of the three (opencode, finding #1742) is caught by asking the gateway
 itself: `gateway_probe` (S65-35).
 
-A run on its person's own subscription has no gateway (ADR 0241 §3, §8): what stops it is its vendor's CLI
+A run on its person's own subscription has no gateway (ADR 0264 §3, §8): what stops it is its vendor's CLI
 signed out, or its person's plan at its usage limit, read here beside the gateway's words from the signatures
 the S89-07 spike took from the pinned packages' source (`tests/fixtures/subscription/from_source.json`,
 `SUBSCRIPTION_SIGNATURES`), and for a subscription run only. ACP's `auth_required` is read by the ACP client

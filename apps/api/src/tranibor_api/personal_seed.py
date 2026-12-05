@@ -19,14 +19,14 @@ a member of the bootstrap organisation), it:
   runner's values. A space a conversation or a task opened earlier keeps every workflow it has and its own
   policy, and the starter's workflow becomes its default;
 - **writes the runner's values down**: `sandbox.personal_runner` at `placement: required` and `credential:
-  [subscription]` (ADR 0241 §2), the posture's defaults (`placement.effective_runner_policy`), written where
+  [subscription]` (ADR 0264 §2), the posture's defaults (`placement.effective_runner_policy`), written where
   a person reads and edits them. A new space's policy holds exactly these two keys there. An earlier space's
   policy is kept as it is, and receives them as its next version, the same text with these two values set
   (its comments and layout kept, `_runner_set_in`) and audited `policy.put` by the platform, only while it
   still holds the schema's defaults (`never`, `[gateway]`): any other value there is a person's choice and
   stays;
 - **keeps every agent stage of the starter on `claude-code`**, the vendor's own CLI, the only backend a run on
-  a person's subscription can be (ADR 0241 §5): every agent actor of its workflows names it itself, which wins
+  a person's subscription can be (ADR 0264 §5): every agent actor of its workflows names it itself, which wins
   over its agent's spec and the space's default (`stage_backend._agent_plan`). A starter one of whose agent
   actors names another, or none, is refused whole. Nothing here switches a backend (`local_demo._follow_mode`
   is the demonstration's, not this);
@@ -89,7 +89,7 @@ logger = get_logger("tranibor.personal_seed")
 STARTER_PLUGIN = "personal-assistant"
 STARTER_TEMPLATE_NAME = "personal-request"
 STARTER_TEMPLATE = f"plugin:{STARTER_PLUGIN}/{STARTER_TEMPLATE_NAME}"
-#: The backend a subscription run is (ADR 0241 §5): every agent stage of the starter runs on it.
+#: The backend a subscription run is (ADR 0264 §5): every agent stage of the starter runs on it.
 STARTER_BACKEND = "claude-code"
 #: `sandbox.personal_runner` in the personal space: the posture's defaults (ADR 0242 §8), written down.
 PLACEMENT = "required"
@@ -459,12 +459,12 @@ def _refuse_another_backend(workflows: list[str]) -> None:
                 raise _Refused(
                     f"the stage `{name}` of `{workflow.metadata.name}` names no backend: its agent's spec or "
                     f"the space's default would choose it, and a run on the owner's subscription is the "
-                    f"vendor's own CLI, `{STARTER_BACKEND}`, named by the actor itself (ADR 0241 §5)"
+                    f"vendor's own CLI, `{STARTER_BACKEND}`, named by the actor itself (ADR 0264 §5)"
                 )
             if backend != STARTER_BACKEND:
                 raise _Refused(
                     f"the stage `{name}` of `{workflow.metadata.name}` runs on `{backend}`: a run on the "
-                    f"owner's subscription is the vendor's own CLI, `{STARTER_BACKEND}` (ADR 0241 §5)"
+                    f"owner's subscription is the vendor's own CLI, `{STARTER_BACKEND}` (ADR 0264 §5)"
                 )
 
 
@@ -472,7 +472,7 @@ def _with_the_runner(text: str) -> tuple[str, Policy]:
     """`text`, the template's policy, with `sandbox.personal_runner` exactly at the starter's two values: the
     YAML stored and the policy it parses to, read as a person's policy is (`PUT /projects/{id}/policy`). The
     template's other keys there are not written by the platform: `native: accepted`, ADR 0222's opt-out, is
-    the organisation's to write, never the deployment's (ADR 0240 §10)."""
+    the organisation's to write, never the deployment's (ADR 0262 §10)."""
     from tranibor_core import parse_policy
 
     document = yaml.safe_load(fold_policy_text(text))

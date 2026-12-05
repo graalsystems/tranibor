@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's own runner, as its owner reaches it (ADR 0240 §1-2): `/me/runners`.
+"""A person's own runner, as its owner reaches it (ADR 0262 §1-2): `/me/runners`.
 
 A personal runner is a personal outpost, one per person and organisation, whose instances are that
 person's machines and which runs that person's runs only. Its owner, and no one else, creates it (on their
@@ -59,7 +59,7 @@ router = APIRouter(tags=["outposts"])
 InstanceId = Annotated[str, Path(pattern=OUTPOST_ID_PATTERN)]
 #: What an audit row of a runner session's gesture says of how it was made.
 DEVICE_FLOW = {"via": "device_flow"}
-#: What enrols a machine into a person's runner and approves it (ADR 0240 §2, ADR 0248 §10): the person's
+#: What enrols a machine into a person's runner and approves it (ADR 0262 §2, ADR 0248 §10): the person's
 #: console session, or the runner session the device flow granted for that machine. Not an API token, and not
 #: a developer surface's session (`cli`, `editor`): its `/device` page shows no fingerprint and asks for no
 #: fresh sign-in, so a phished code would let it enrol and approve any machine.
@@ -132,7 +132,7 @@ async def create_my_runner_enrolment(
     org: str, session: Db, principal: Me, body: OutpostEnrolmentCreate | None = None
 ) -> OutpostEnrolmentCreated:
     """An enrolment token for one of the caller's machines, shown once, creating their runner in this
-    organisation the first time (ADR 0240 §1-2)."""
+    organisation the first time (ADR 0262 §1-2)."""
     runners.require_served()
     _console_or_runner_session(principal, ENROLMENT_REQUIRES_SESSION, "issuing an enrolment token")
     grant = await _runner_grant(session, principal)

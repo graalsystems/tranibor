@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The docker host of a person's runner: each run's runner in a container, its agent in a container of its
-own, its secrets by name (ADR 0240 §10, ADR 0146, #439).
+own, its secrets by name (ADR 0262 §10, ADR 0146, #439).
 
 It is `LocalDockerExecutor` (`tranibor_adapters.executor.local_docker`), used as it is for what it already
 does: the runner's container on the runs network, every capability dropped and `no-new-privileges`; the
@@ -9,17 +9,17 @@ secret and no variable but `TMPDIR` and `HOME`; the two volumes they share, and 
 already exists is not started again. What this module adds:
 
 - the offer turned into the executor's spec: the runner's image of the policy, the run's API at the offer's
-  `api_url` (a run door, ADR 0240 §12), its maximum minutes, and the agent in its own container, always;
+  `api_url` (a run door, ADR 0262 §12), its maximum minutes, and the agent in its own container, always;
 - every secret of the environment the daemon built for the run (`secrets.child_environment`) passed by name:
   the run token and the person's subscription token are named on `docker run`'s command line and their
   values travel in the `docker` process's own environment (`LocalDockerExecutor.run_secrets`), never in an
   argument, which anyone on the machine reads (`ps`). The runner's container holds them in its environment
   and hands the subscription token to the vendor's CLI over the launcher's connection; the agent's container
-  never holds them in its configuration (ADR 0241 §4, as amended);
+  never holds them in its configuration (ADR 0264 §4, as amended);
 - a runs network that keeps the agent in: it must exist and be internal, so that a run reaches outside only
-  through the egress proxy (ADR 0240 §10). `start` refuses another (`RunsNetworkError`, before anything is
+  through the egress proxy (ADR 0262 §10). `start` refuses another (`RunsNetworkError`, before anything is
   created), and `network_fault` says why, for the daemon to refuse to serve on it;
-- the run's way out (ADR 0070, ADR 0241 §9): the runner is handed the policy's `egress_proxy` on that
+- the run's way out (ADR 0070, ADR 0264 §9): the runner is handed the policy's `egress_proxy` on that
   network, under every name a client reads, with the run's API and the loopback reached around it and
   `TRANIBOR_EGRESS_AUTH=run`, so that it presents its run's own credentials there; a proxy the offer named is
   dropped. The runner's loopback CONNECT listener holds the agent to the run's `Permissions` and hands what it
@@ -191,7 +191,7 @@ class DockerRunHost:
 
     async def network_fault(self) -> str | None:
         """Why the runs network cannot carry a run, None when it can: it exists and is internal, so that the
-        runner and its agent reach outside only through the egress proxy (ADR 0240 §10).
+        runner and its agent reach outside only through the egress proxy (ADR 0262 §10).
         `HostUnavailableError` when Docker cannot say."""
         code, stdout, stderr = await _command(self._executor, "network", "inspect", self.network)
         if code != 0:

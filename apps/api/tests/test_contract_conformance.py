@@ -11,7 +11,7 @@ PREFIX = "/api/v1"
 # Contract-first (ADR 0001): operations the contract declares before the API serves them. Each entry
 # names the story that implements it; an entry the API does serve must be removed from here.
 CONTRACT_ONLY: dict[str, str] = {
-    # S89-08 (ADR 0240 §11): a runner-placed turn's answer, streamed from its deltas.
+    # S89-08 (ADR 0262 §11): a runner-placed turn's answer, streamed from its deltas.
     "postAgentSessionTurnDeltas": "S89-37",
     # S89-75 (ADR 0247, Consequences): a work item's responsible person, its gestures and its history.
     "claimWorkItem": "S89-76",

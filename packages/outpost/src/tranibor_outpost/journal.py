@@ -32,7 +32,7 @@ when its envelope was never opened; past that it is dropped, and the file is rew
 The one exception is a write that was begun: its id is kept for as long as the journal lives, so
 that no later clock, set back by mistake or on purpose, can have it executed twice.
 
-**Runs** (door protocol 2, ADR 0240 §4; `x-run-lease`, `journal`) have a file of their own beside it,
+**Runs** (door protocol 2, ADR 0262 §4; `x-run-lease`, `journal`) have a file of their own beside it,
 `runs.jsonl`, under the same lock: one line per step of an offer (`run_refuse`, `run_take`, `run_start`,
 `run_end`, `run_lose`, `run_report`), folded into one `RunEntry` per offer id. An offer is taken, on disk,
 before it is started: a restarted daemon never starts an id it holds, whatever envelope carries it again;

@@ -1,5 +1,5 @@
 """S89-21: a run on its person's own subscription, on that person's runner only, never hands the platform its
-token (ADR 0241 §2, §5, §6).
+token (ADR 0264 §2, §5, §6).
 
 The daemon of a personal outpost starts the runner with `TRANIBOR_RUN_PLACE=outpost:<id>`,
 `TRANIBOR_RUN_CREDENTIAL=subscription`, `TRANIBOR_RUN_PROVIDER=anthropic`, and the token in
@@ -78,7 +78,7 @@ MEMORY_KEY = "-".join(["mem", "key", "41d7" * 4])
 
 def agent_script(script: dict[str, Any], stage_input: StageInput, workspace: Path) -> None:
     """The fake agent's scenario, in the backend's adapter on the runner's `PATH`: a subscription run's agent
-    is that adapter and gets nothing of the step's launch (ADR 0241 §4-5, `scenario_in_the_adapter`)."""
+    is that adapter and gets nothing of the step's launch (ADR 0264 §4-5, `scenario_in_the_adapter`)."""
     _agent_script(script, stage_input, workspace)
     scenario_in_the_adapter(stage_input)
 
@@ -380,7 +380,7 @@ async def test_the_scrub_holds_when_the_platform_is_reached_through_a_proxy(
 
 @pytest.mark.asyncio
 async def test_the_scrub_takes_out_the_shapes_without_a_value() -> None:
-    """A provider whose token the runner cannot read (`google` has no variable yet, ADR 0241 §12) is still
+    """A provider whose token the runner cannot read (`google` has no variable yet, ADR 0264 §12) is still
     scrubbed of every subscription shape; a value too short to be a token is not scrubbed by its value."""
     from tranibor_runner.subscription import Scrubber
 
@@ -625,7 +625,7 @@ async def test_no_model_listener_for_a_subscription_run(
     credential: RunCredential,
 ) -> None:
     """With the agent in its own container, a subscription run serves it the MCP and CONNECT listeners and no
-    model listener: the vendor's CLI reaches its provider itself, through the tunnel (ADR 0241 §5). A gateway
+    model listener: the vendor's CLI reaches its provider itself, through the tunnel (ADR 0264 §5). A gateway
     run still gets its model listener and the loopback key."""
     port, _ = serving
     monkeypatch.setenv(TOKEN_VARIABLE, CANARY)
@@ -753,7 +753,7 @@ async def test_the_task_of_a_subscription_run_names_no_dollar(
     stage_input: StageInput, runner_settings: Any, monkeypatch: pytest.MonkeyPatch, credential: RunCredential
 ) -> None:
     """The step's `budget.usd` of a subscription run is a nominal figure the contract requires, which
-    nothing measures or enforces (ADR 0241 §3): the agent's task names its turns and minutes and no dollar, so
+    nothing measures or enforces (ADR 0264 §3): the agent's task names its turns and minutes and no dollar, so
     it plans around no USD limit. A gateway run's task still names the dollars its key is capped at."""
     monkeypatch.setenv(TOKEN_VARIABLE, CANARY)
     agent_script({"turns": [{"result": valid_result()}]}, stage_input, runner_settings.workspace)
@@ -779,7 +779,7 @@ async def test_the_task_of_a_subscription_run_names_no_dollar(
 async def test_max_turns_stops_a_subscription_run(
     stage_input: StageInput, runner_settings: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """No USD cap bounds a subscription run: its turns do (ADR 0241 §7). Past the step's `max_turns` tool
+    """No USD cap bounds a subscription run: its turns do (ADR 0264 §7). Past the step's `max_turns` tool
     calls, the turn guard stops the vendor's CLI as it stops a gateway run's agent."""
     monkeypatch.setenv(TOKEN_VARIABLE, CANARY)
     step = stage_input.model_copy(deep=True)
@@ -809,7 +809,7 @@ async def test_a_gateway_run_is_unchanged(
     toy_repo: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """No place, no credential: the run is a gateway run, as every run before ADR 0241. It is not refused, its
+    """No place, no credential: the run is a gateway run, as every run before ADR 0264. It is not refused, its
     agent keeps the gateway's variables, its client sends what it is given, and neither its push nor its
     deliverables are read. Its agent never gets the subscription token the runner's environment holds
     (S89-22): what it says and writes here is the value as a run could carry it otherwise, in its own text."""

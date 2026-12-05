@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's own runner in the suite's scene (S89-17, ADR 0240): the fixture's project made Ada's personal
+"""A person's own runner in the suite's scene (S89-17, ADR 0262): the fixture's project made Ada's personal
 space, with the policy that places its runs on her runner, and her runner in its organisation."""
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ OWNER = "Ada Lovelace"
 
 async def ada_s_space_and_runner(setup: Any) -> tuple[str, str]:
     """The fixture's project made Ada's personal space (ADR 0134), with the policy that places its runs on her
-    runner (`sandbox.personal_runner`, S89-18), and Ada's runner in its organisation (ADR 0240 §1). Returns
+    runner (`sandbox.personal_runner`, S89-18), and Ada's runner in its organisation (ADR 0262 §1). Returns
     her id and her runner's."""
     from tranibor_api.db.models import Outpost, PolicyDef, Project, User
     from tranibor_api.db.session import session_scope

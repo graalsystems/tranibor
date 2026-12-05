@@ -50,9 +50,9 @@ def _one_of(column: str, values: tuple[str, ...]) -> str:
     return f"{column} IN ({', '.join(repr(value) for value in values)})"
 
 
-#: A run's credential source (ADR 0241 §1, `RunCredential`).
+#: A run's credential source (ADR 0264 §1, `RunCredential`).
 RUN_CREDENTIALS = ("gateway", "subscription")
-#: Where a run executed (ADR 0240 §7): the platform, or a named outpost.
+#: Where a run executed (ADR 0262 §7): the platform, or a named outpost.
 EXECUTED_AT_CHECK = "executed_at = 'platform' OR (executed_at LIKE 'outpost:%' AND length(executed_at) > 8)"
 
 
@@ -213,6 +213,8 @@ class Run(Base, PkMixin, TimestampMixin):
     actor: Mapped[str | None] = mapped_column(String(64), nullable=True)
     backend: Mapped[str | None] = mapped_column(String(64), nullable=True)
     model: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: The effort the model resolution applied to this run (ADR 0255, S91-24); null when none was recorded.
+    effort: Mapped[str | None] = mapped_column(String(8), nullable=True)
     executor_kind: Mapped[str | None] = mapped_column(String(32), nullable=True)
     #: The registry agent that made this run, and its version (ADR 0033); empty for a playbook.
     agent_slug: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
@@ -247,13 +249,13 @@ class Run(Base, PkMixin, TimestampMixin):
     inputs_from: Mapped[list[str] | None] = mapped_column(Json, nullable=True)
     #: Written by a demonstration history import (ADR 0216), never by a run: nothing measured it.
     imported: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
-    #: Where placement put the run before its model and its money (ADR 0240 §7): `platform`, or
+    #: Where placement put the run before its model and its money (ADR 0262 §7): `platform`, or
     #: `outpost:<id>` for its work owner's runner. A recorded fact, not an assurance level. `None` for a run
     #: placed before S89-18, and for a step placement does not judge (a job, a decision).
     executed_at: Mapped[str | None] = mapped_column(String(160), nullable=True)
-    #: The run's credential source (ADR 0241 §1, `RUN_CREDENTIALS`): never in `StageInput`.
+    #: The run's credential source (ADR 0264 §1, `RUN_CREDENTIALS`): never in `StageInput`.
     credential: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    #: Whose run this is (ADR 0240 §8): the owner of the personal space it belongs to, never its initiator;
+    #: Whose run this is (ADR 0262 §8): the owner of the personal space it belongs to, never its initiator;
     #: `None` for a shared project's run. A snapshot beside the chain.
     work_owner_user_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True

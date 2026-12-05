@@ -36,6 +36,7 @@ from ..errors import ApiError
 from ..rbac import Principal
 from . import assistant_tasks, assistants
 from .agent_sessions import journal
+from .conversation_web import carry_mark
 from .org_groups import groups_of
 
 TOOL = "run_task"
@@ -108,6 +109,11 @@ async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dic
     """Starts the task as the conversation's owner, or proposes it (`confirm: proposal`); what the agent reads
     back."""
     task = str(arguments.get("task") or "")
+    from .conversation_origin import bound_project_id, writes_allowed
+
+    if bound_project_id(record) is not None or not writes_allowed(record):
+        # S63-48: this principal is the person's whole role; a restricted discussion never starts a task.
+        return "task not started: this discussion was opened with a restricted token"
     principal = await _principal(session, record)
     row = await session.get(AssistantInstallation, record.installation_id) if record.installation_id else None
     organisation = await session.get(Organization, record.org_id)
@@ -165,13 +171,14 @@ async def _propose(
         summary=f"run the task `{task}` of `{row.slug}`",
         target={"task": task, "installation": row.slug},
     )
+    marked = carry_mark(record, action)
     session.add(action)
     await session.flush()
     await journal(
         session,
         record,
         "action.proposed",
-        {"action_id": action.id, "need": task, "operation": "start", "summary": action.summary},
+        {"action_id": action.id, "need": task, "operation": "start", "summary": action.summary, **marked},
     )
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. NOTHING "

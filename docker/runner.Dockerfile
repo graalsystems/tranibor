@@ -122,6 +122,7 @@ ENV PYTHONUNBUFFERED=1 \
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl git gnupg jq ripgrep make build-essential tini unzip nginx \
+      bzip2 libxcb1 libssl3 libzstd1 \
  && curl -fsSL https://deb.nodesource.com/setup_${NODE_VERSION}.x | bash - \
  && apt-get install -y --no-install-recommends nodejs \
  && npm install -g "npm@${NPM_VERSION}" "pnpm@${PNPM_VERSION}" \
@@ -150,10 +151,30 @@ RUN set -eux; \
     npm install -g --allow-scripts=opencode-ai,@github/keytar,node-pty \
       "@agentclientprotocol/claude-agent-acp@$(version claude-agent-acp)" \
       "@google/gemini-cli@$(version gemini-cli)" \
+      "@zed-industries/codex-acp@$(version codex-acp)" \
       "opencode-ai@$(version opencode)"; \
     # The deprecated `@zed-industries/claude-code-acp` installed `claude-code-acp` (#436): a stage
     # input that still names it (`agent.launch.command`) starts the adapter that replaced it.
-    ln -s "$(command -v claude-agent-acp)" /usr/local/bin/claude-code-acp
+    ln -s "$(command -v claude-agent-acp)" /usr/local/bin/claude-code-acp; \
+    # goose (S67-12, Apache-2.0) is a release tarball, not an npm package: checked against the digest of
+    # `versions.lock` before it is opened, then only its `goose` binary is installed (the tarball also
+    # carries a temporal server the ACP agent does not use). Its builds need glibc 2.29 (bookworm has
+    # 2.36) and `libxcb1`, installed above. codex-acp, installed with the npm agents, is a native binary
+    # shipped by its package and embeds codex's core: no `codex` CLI. No secret and no config is baked
+    # in: the run's launch plan writes `$HOME/.config/goose/config.yaml`.
+    case "$(dpkg --print-architecture)" in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; \
+      *) echo "no goose for $(dpkg --print-architecture)" >&2; exit 1 ;; esac; \
+    cd /tmp; \
+    curl -fsSL --retry 10 --retry-all-errors --retry-delay 20 -o goose.tar.bz2 \
+      "https://github.com/block/goose/releases/download/v$(version goose)/goose-${arch}-unknown-linux-gnu.tar.bz2"; \
+    echo "$(version goose-sha256-${arch})  goose.tar.bz2" | sha256sum -c -; \
+    tar xjf goose.tar.bz2 -C /usr/local/bin ./goose; \
+    rm goose.tar.bz2; \
+    chmod 0755 /usr/local/bin/goose; \
+    # `goose --version` prints the version after a blank (` 1.9.0`): compare its last word only.
+    goose_home="$(mktemp -d)"; \
+    test "$(HOME="$goose_home" goose --version </dev/null | awk '{print $NF}')" = "$(version goose)"; \
+    rm -rf "$goose_home"
 
 # opencode installs `@opencode-ai/plugin` from npm into each of its config directories at start, and
 # the per-run egress proxy refuses `registry.npmjs.org` (S40-25b). It skips the install when the
@@ -161,13 +182,24 @@ RUN set -eux; \
 # so the global directory lives under an XDG root of the image (`OPENCODE_CONFIG_HOME` in
 # `backends/others.py`, set by the launch plan), owned by the runner's user because opencode also
 # writes there. The provider package (`@ai-sdk/openai-compatible`) is bundled in the binary.
+#
+# `@opencode-ai/sdk`, which the plugin depends on, pins `cross-spawn` to exactly 7.0.6 (1.18.31, and still
+# 1.19.6, the latest on 2026-12-01), which carries CVE-2026-137199 (CRITICAL; command injection when
+# spawning a batch file, on Windows only), fixed in 7.1.0. An npm `overrides` replaces it with
+# OPENCODE_CROSS_SPAWN, a minor release with the same API and the same dependencies, and the build
+# checks that this is the only copy. Drop the override once the SDK pins a fixed version.
+ARG OPENCODE_CROSS_SPAWN=7.1.2
 RUN set -eux; \
     version() { grep "^$1=" /etc/choregos/versions.lock | cut -d= -f2; }; \
     mkdir -p /opt/choregos/xdg-config/opencode; \
     cd /opt/choregos/xdg-config/opencode; \
+    printf '{"overrides":{"cross-spawn":"%s"}}\n' "${OPENCODE_CROSS_SPAWN}" > package.json; \
     npm install --ignore-scripts --no-audit --no-fund --save-exact \
       "@opencode-ai/plugin@$(version opencode-plugin)"; \
     test -f node_modules/@opencode-ai/plugin/package.json; \
+    test "$(find node_modules -path '*/cross-spawn/package.json' | wc -l)" = 1; \
+    node -e 'process.exit(require("./node_modules/cross-spawn/package.json").version === process.argv[1] ? 0 : 1)' \
+      "${OPENCODE_CROSS_SPAWN}"; \
     # opencode also writes `.gitignore` and `opencode.jsonc` here at start when they are missing. In its
     # own container the agent is another uid with a read-only root (ADR 0146), and under Landlock this
     # directory is no write root in either mode: the write failed and opencode exited before
@@ -202,6 +234,9 @@ RUN set -eux; \
     timeout 30 claude-agent-acp --version >/dev/null </dev/null; \
     timeout 30 claude-code-acp --version >/dev/null </dev/null; \
     timeout 30 gemini --version >/dev/null; \
+    timeout 30 codex-acp --help >/dev/null </dev/null; \
+    timeout 30 goose --version >/dev/null </dev/null; \
+    timeout 30 goose acp --help >/dev/null </dev/null; \
     timeout 30 opencode --version >/dev/null; \
     timeout 30 rtk --version >/dev/null; \
     timeout 60 headroom --version >/dev/null
@@ -289,6 +324,11 @@ RUN set -eux; \
 # fake gateway refusing for budget, and the runner's own detector, with no network.
 COPY docker/headroom/relays_budget_refusal.py /tmp/relays_budget_refusal.py
 RUN timeout 180 /app/.venv/bin/python /tmp/relays_budget_refusal.py && rm /tmp/relays_budget_refusal.py
+# `/tmp` is emptied as well: the build's checks left root-owned, 0755 directories there (`.local`,
+# `.config`, `opencode`, `data-gym-cache`, ...), and a tool that writes under one of them as the runner's
+# user fails (goose panicked on `$HOME/.local/state` with `HOME=/tmp`, #2653; tiktoken's cache is
+# `/tmp/data-gym-cache`).
+RUN find /tmp -mindepth 1 -delete && test -z "$(ls -A /tmp)"
 # `/workspace` is the build's `$HOME`: every step above left its caches there (`.npm`, `.cache`, `.config`,
 # `.gemini`, `.local`, and a root-owned `.headroom`). A run's tree must start EMPTY, and on Docker it
 # starts as this directory (`local_docker` runs the runner on it; a new volume is filled from it). With

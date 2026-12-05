@@ -83,13 +83,28 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-11-27 (S86-05): 2675 -> 2700 kB. The plugin console (profiles, a server's named instances with their add and
 // delete forms, the profile page, and the help and link a schema field can carry) measures 2682 kB in CI, 7 kB over;
 // no new dependency.
-// 2026-11-27 (S89-13): pairing a phone (My account › Devices with its QR code, drawn by a small encoder of our own
-// instead of a library, and the phone's `/pair` page) took the S89 branch from 2672 to 2687 kB, under a line it
-// had raised to 2700 kB before it met S86-05's; no new dependency.
-// 2026-11-30 (S89, merged with main): 2700 -> 2725 kB. Main's console measures 2688 kB in a local build, and the
-// personal-use stream's pages (pairing a phone, passkeys, the owner's sign-in, the person's runner) bring the merged
-// branch to 2717 kB, measured the same way; no new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 2725);
+// 2026-12-01 (connector-types-scale, ADR 0240): 2700 -> 2725 kB. The connector type's projects panel, the list view of
+// the connector types and the project filter shared by the enablement panel take main's 2693 kB to 2703 kB; no new
+// dependency.
+// 2026-12-01 (S63-71): 2725 -> 2750 kB. Main now sits on the 2725 kB line; the admin screen "What Ask can read" (the
+// bases with their audience, the Hidden-from-Ask toggle, English and French copy) adds to it; no new dependency.
+// 2026-12-02 (S63-56): 2750 -> 2775 kB. Ask on every page (the top-bar field, the panel mounted once in the
+// layout with its thread, the discussions-about block) adds about 14 kB over main, which sat on the 2750 kB line.
+// 2026-12-02 (S63-63): 2775 -> 2800 kB. The proposal card (plain-words preview, quick cancel reasons, receipts) comes on top
+// of Ask on every page; the two together measure above 2775 kB; no new dependency.
+// 2026-12-02 (S85-30, ADR 0241): 2800 -> 3650 kB. The whole console's message catalogue: the English one
+// (about 376 kB: each sentence now sits under its key, and the key is written again where it is used) ships
+// with every page; the French one (about 413 kB) is a chunk of its own, fetched only by a person reading in
+// French (`loadCatalogue`), but this total counts every chunk served. Main measured about 2800 kB (S63-63); with it, 3613.
+// 2026-12-04 (OR-1204): 3650 -> 3725 kB. The OR-1204 pages (list pages as tables with search, pages and bulk gestures, ADR
+// 0265; one search box over the page, ADR 0266; the installed connectors' table; the members list; the outpost install
+// page) take main to 3688 kB, measured by the `web` job of pull requests that change no web code (#2663, #2720); main's
+// own `web` job is skipped when only other paths change, so the overrun showed only on pull requests. No new dependency.
+// 2026-12-04 (S63-78): no change. The Research switch, the suggested and live research cards and the report summary
+// bring main with OR-1204's pages to 3696 kB, under this line; no new dependency.
+// 2026-12-05 (S63-96): 3725 -> 3750 kB. The proposal phrases of the server (about 35 keys, English and French) and the restricted mark
+// are said through the catalogue: the build measures 3725 kB, on the line.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3750);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

@@ -35,6 +35,11 @@ updates:
       python-minor:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+    # ACP is the agent contract (ADR 0002). Its 1.x removes the tool-call helpers the agent SDK uses
+    # (#2521): the move is a story, #2622, which lifts this rule.
+    ignore:
+      - dependency-name: "agent-client-protocol"
+        update-types: ["version-update:semver-major"]
 
   # Front Next.js (pnpm).
   - package-ecosystem: npm
@@ -56,6 +61,11 @@ updates:
       interval: weekly
     ignore:
       - dependency-name: "@types/vscode"
+      # An extension runs on the Node the editor embeds (VS Code 1.96, the oldest `engines.vscode`
+      # accepts, is Electron 32 and Node 20), not on the Node of the machine: newer types would type
+      # APIs the editor does not have. The major moves by hand with `engines.vscode`.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       vscode-minor:
         patterns: ["*"]
@@ -109,3 +119,7 @@ updates:
     ignore:
       - dependency-name: "postgres"
         update-types: ["version-update:semver-major"]
+      # LiteLLM stays on 1.108 (S40-16j): 1.109 changes five configuration settings and 1.110 makes
+      # the SpendLogs ledger the default accounting path. Leaving that line is a story, not a bump.
+      - dependency-name: "ghcr.io/berriai/litellm-database"
+        versions: [">=1.109.0"]

@@ -18,6 +18,7 @@ from .guard import TurnGuard
 from .protocol import (
     ACP_VERSION,
     AUTH_REQUIRED,
+    AUTHENTICATE,
     FS_READ_TEXT_FILE,
     FS_WRITE_TEXT_FILE,
     INITIALIZE,
@@ -31,6 +32,7 @@ from .protocol import (
     SESSION_UPDATE,
     Notification,
     Request,
+    RequestId,
     Response,
     decode,
     error_response,
@@ -113,7 +115,7 @@ class PromptOutcome:
     guard: str | None = None
     guard_detail: str = ""
     #: The `message` of each error a prompt ended with, as the agent wrote it (`errors` keeps the whole
-    #: error): a subscription's usage limit is read at its start (ADR 0241 §8, S89-23).
+    #: error): a subscription's usage limit is read at its start (ADR 0264 §8, S89-23).
     error_messages: list[str] = field(default_factory=list)
     #: The last message chunk of the current turn, never a thought (`said` keeps both, across turns): where
     #: the CLI's usage-limit message is read when the turn then fails without it (S89-23).
@@ -177,8 +179,8 @@ class AcpClient:
         # The runner's environment without the run's credentials (ADR 0115): under `k8s_job`, ACA,
         # local Docker and Tekton, the run token is in the runner's environment, never the agent's.
         # `unset` names what the agent never gets, wherever it comes from: a subscription run's gateway
-        # variables (ADR 0241 §5). `base`, when given, replaces that environment: a subscription run's vendor
-        # CLI starts from an allowlist of it (`subscription.vendor_cli_base`, ADR 0241 §4-5).
+        # variables (ADR 0264 §5). `base`, when given, replaces that environment: a subscription run's vendor
+        # CLI starts from an allowlist of it (`subscription.vendor_cli_base`, ADR 0264 §4-5).
         merged = {**(agent_base_environment() if base is None else base), **(env or {})}
         self.env = {name: value for name, value in merged.items() if name not in unset}
         self.on_update = on_update
@@ -197,10 +199,12 @@ class AcpClient:
         self.capabilities: dict[str, Any] = {}
         #: Whether the agent answered a request with ACP's `auth_required` (-32000): `initialize` or the
         #: session before the first prompt (the pre-flight), or a prompt. A subscription run reads it as its
-        #: vendor's CLI signed out (ADR 0241 §8); the runner never answers it with `authenticate`.
+        #: vendor's CLI signed out (ADR 0264 §8); the runner never answers it with `authenticate`.
         self.auth_required = False
+        #: The `authMethods` the agent advertised at `initialize`.
+        self.auth_methods: list[dict[str, Any]] = []
         self._next_id = 0
-        self._pending: dict[int, asyncio.Future[Response]] = {}
+        self._pending: dict[RequestId, asyncio.Future[Response]] = {}
         self._reader_task: asyncio.Task[None] | None = None
         self._stderr_task: asyncio.Task[None] | None = None
         self.stderr_tail: list[str] = []
@@ -275,7 +279,7 @@ class AcpClient:
         """The pre-flight's first request. It declares no terminal authentication, so Claude Code's adapter
         offers no sign-in method (the S89-07 fixture), and the runner sends no `authenticate`: a CLI that
         answers `auth_required`, here or later, is signed out (`auth_required`), and that is reported to its
-        person, never repaired (ADR 0241 §5)."""
+        person, never repaired (ADR 0264 §5)."""
         response = await self.request(
             INITIALIZE,
             {
@@ -296,12 +300,44 @@ class AcpClient:
         if response.failed:
             raise AgentUnreachableError(f"initialize refused: {response.error}")
         self.capabilities = (response.result or {}).get("agentCapabilities", {})
+        self.auth_methods = list((response.result or {}).get("authMethods") or [])
         return dict(response.result or {})
 
+    def _auth_method_from_env(self) -> str | None:
+        """The id of the first `env_var` method the agent advertised whose variables are all set in
+        the agent's environment: the run's key is already there (`OPENAI_API_KEY`), the agent only
+        wants to be told to use it (#2673). `None` when none qualifies (a login method needs a human)."""
+        for method in self.auth_methods:
+            names = [v.get("name") for v in method.get("vars") or [] if isinstance(v, dict)]
+            if method.get("type") == "env_var" and names and all(self.env.get(str(n)) for n in names):
+                return str(method.get("id"))
+        return None
+
+    async def authenticate(self) -> bool:
+        """ACP `authenticate` with the method the environment can satisfy; `False` when there is none.
+
+        Called only once `session/new` said `Authentication required`, so an agent that needs nothing
+        (claude-agent-acp, opencode, gemini, goose) never sees it. codex-acp 0.16.0 advertises
+        `chatgpt`, `codex-api-key` (CODEX_API_KEY) and `openai-api-key` (OPENAI_API_KEY) and refuses
+        `session/new` until one is chosen, even with the key in its environment.
+        """
+        method_id = self._auth_method_from_env()
+        if method_id is None:
+            return False
+        response = await self.request(AUTHENTICATE, {"methodId": method_id}, timeout=60.0)
+        if response.failed:
+            raise AgentProtocolError(f"authenticate ({method_id}) refused: {response.error}")
+        return True
+
     async def new_session(self, cwd: str, mcp_servers: list[dict[str, Any]] | None = None) -> str:
-        response = await self.request(
-            SESSION_NEW, {"cwd": cwd, "mcpServers": mcp_servers or []}, timeout=120.0
-        )
+        params = {"cwd": cwd, "mcpServers": mcp_servers or []}
+        response = await self.request(SESSION_NEW, params, timeout=120.0)
+        if (
+            response.failed
+            and (response.error or {}).get("code") == AUTH_REQUIRED
+            and await self.authenticate()
+        ):
+            response = await self.request(SESSION_NEW, params, timeout=120.0)
         if response.failed:
             raise AgentProtocolError(f"session/new refused: {response.error}")
         session_id = (response.result or {}).get("sessionId")

@@ -126,7 +126,7 @@ class StagesMixin(InterpreterBase):
             capabilities = list((started or {}).get("capabilities") or [])
             queued_at_start = bool((started or {}).get("queued"))
         # A run queued at its start (an offer waiting for its person's runner, a Job waiting for a slot)
-        # waits its queue bound before its budget's time begins (`await_run`, ADR 0240 §6): the activity is
+        # waits its queue bound before its budget's time begins (`await_run`, ADR 0262 §6): the activity is
         # given both, or Temporal ends the wait first and the run never closes at its bound. The condition
         # first, `patched` next: a history whose run started at once never asks.
         queue_minutes = (
@@ -186,7 +186,7 @@ class StagesMixin(InterpreterBase):
         for request in result.scope_changes_requested:
             await self._request_scope_change(params, transition, request)
 
-        # Signed out, or at its limit, its person's subscription stopped the run (ADR 0241 §8): a retry would
+        # Signed out, or at its limit, its person's subscription stopped the run (ADR 0264 §8): a retry would
         # meet the same, and the organisation's gateway is not the person's to spend. The condition first,
         # `patched` next: a history without such a result never asks.
         if stopped_on_its_subscription(as_it_ended) and workflow.patched(SUBSCRIPTION_NEVER_RETRIES):
@@ -294,7 +294,7 @@ class StagesMixin(InterpreterBase):
         """The stage's result, or a person's decision with the reason `budget` once the work item has spent
         more than its budget (ADR 0047). No activity: the same decision on a replay.
 
-        A run on its work owner's own subscription keeps its result (ADR 0241 §7): what the work item spent is
+        A run on its work owner's own subscription keeps its result (ADR 0264 §7): what the work item spent is
         what earlier gateway runs spent, and no USD cap counts a run that spent none of it. The condition
         first, `patched` next: a history without such a run never asks."""
         ticket_budget = float(spend.get("ticket_budget_usd") or context.get("ticket_budget_usd", 0.0))
@@ -321,7 +321,7 @@ class StagesMixin(InterpreterBase):
         run_id: str,
     ) -> Any:
         """The stage of a run its person's subscription stopped goes to that person, never to a retry (ADR
-        0241 §8): a person's decision, as a budget stop is. The work item waits in the question state, else
+        0264 §8): a person's decision, as a budget stop is. The work item waits in the question state, else
         where a failed stage escalates (`after_subscription_stopped`), and in the question state a request
         names the remedy: sign in again on their runner, or replay the stage once the plan resets, at the
         time the CLI's words give. With nowhere to go, it holds where it is, paused, until a person resumes

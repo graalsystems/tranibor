@@ -14,8 +14,9 @@
 
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { scopeOf } from "@/components/shell/navigation";
-import { api } from "./api";
-import type { Action, BudgetAlert, EgressRule, HumanRequest, WorkItemDto } from "./types";
+import { api, MY_PENDING_LIMIT } from "./api";
+import { tl, type MessageKey } from "./i18n";
+import type { Action, BudgetAlert, EgressRule, HumanRequest, PendingItem, WorkItemDto } from "./types";
 
 export interface Waiting {
   item: WorkItemDto;
@@ -24,15 +25,25 @@ export interface Waiting {
   overdue: boolean;
 }
 
-const LIBELLES: Record<string, string> = {
-  approval: "approval",
-  question: "question",
-  scope_change: "scope change",
-  task: "task",
+const LIBELLES: Record<string, MessageKey> = {
+  approval: "lib.decider.kind.approval",
+  scope_change: "lib.decider.kind.scopeChange",
+  task: "lib.decider.kind.task",
 };
 
+/** A request's kind in words, in the rendered locale; any other (`question`, the same word in French) is said from its code. */
 export function requestLabel(kind: string): string {
-  return LIBELLES[kind] ?? kind.replace(/_/g, " ");
+  const key = Object.hasOwn(LIBELLES, kind) ? LIBELLES[kind] : undefined;
+  return key ? tl(key) : kind.replace(/_/g, " ");
+}
+
+/** Whom a request is addressed to, in words (ADR 0153): a person, a group, or the person first. */
+export function addressedTo(request: Pick<HumanRequest, "assignee">): string {
+  const who = request.assignee;
+  if (who?.user && who.group) return tl("lib.decider.userThenGroup", { user: who.user, group: who.group });
+  if (who?.user) return who.user;
+  if (who?.group) return tl("lib.decider.group", { group: who.group });
+  return tl("lib.decider.anyone");
 }
 
 /** What the request says about itself: its question, its summary, otherwise its kind. */
@@ -66,6 +77,24 @@ export function waitingTickets(items: WorkItemDto[], now: number = Date.now()): 
 }
 
 /**
+ * The waiting tickets split by whom they are addressed to (#2399): `mine` are the ones `GET /me/pending` lists
+ * as the caller's own `human_step`s — the decision route's very rule, rank, group, person and SLA included,
+ * and never an organisation administrator's override — and `others` the rest. A request is matched on its id
+ * AND its work item's, so two tickets whose requests share an id are never confused.
+ */
+export function splitByAddressee(waiting: Waiting[], pending: PendingItem[]): { mine: Waiting[]; others: Waiting[] } {
+  const own = new Set(
+    pending.filter((p) => p.kind === "human_step").map((p) => `${p.where.work_item_id ?? ""}\u0000${p.id}`),
+  );
+  const mine: Waiting[] = [];
+  const others: Waiting[] = [];
+  for (const entry of waiting) {
+    (own.has(`${entry.item.id}\u0000${entry.request.id}`) ? mine : others).push(entry);
+  }
+  return { mine, others };
+}
+
+/**
  * The actions that wait in ONE project (S39-04). Its budget alerts are not narrowed here: the API
  * filters them by `project` (ADR 0206), an agent's alert staying organisation-level as an agent serves
  * several projects. Pure, so it is tested without React Query.
@@ -96,6 +125,12 @@ export function useADecider(org: string, project?: string) {
       staleTime: 30_000,
     })),
   });
+  // What the decision route lets the caller answer themselves (#2399): the API's rule, not the page's guess.
+  const mine = useQuery({
+    queryKey: ["me-pending"],
+    queryFn: () => api.myPending(),
+    staleTime: 30_000,
+  });
   const actions = useQuery({
     queryKey: ["org-actions", org, project ?? null],
     queryFn: () => api.pendingOrgActions(org, project),
@@ -119,11 +154,19 @@ export function useADecider(org: string, project?: string) {
   });
   const read = tickets.flatMap((lecture) => lecture.data?.items ?? []);
   const waiting = waitingTickets(read);
+  const addressed = splitByAddressee(waiting, mine.data?.items ?? []);
   const narrowedActions = project ? waitingInProject(actions.data?.items ?? [], project) : (actions.data?.items ?? []);
   const egressRequests: EgressRule[] = project ? [] : (egress.data?.requests ?? []);
   const canDecideEgress = !project && !!egress.data?.can_decide;
   return {
-    tickets: waiting,
+    /** The waiting tickets addressed to the caller: the only ones the inbox offers to decide. */
+    tickets: addressed.mine,
+    /** The waiting tickets addressed to someone else: listed behind a filter, never with a gesture. */
+    othersTickets: addressed.others,
+    /** What is addressed to the caller could not be read: no ticket is offered, and the page says why. */
+    mineError: mine.error,
+    /** `GET /me/pending` was cut at its limit: a ticket of the caller's may be listed as someone else's. */
+    minePartial: (mine.data?.items.length ?? 0) >= MY_PENDING_LIMIT,
     actions: narrowedActions,
     budgets: budgetAlerts,
     /** More budget alerts wait on the server than the pages read so far. */
@@ -146,8 +189,10 @@ export function useADecider(org: string, project?: string) {
       (!!actions.data || !!actions.error) &&
       (!!budgets.data || !!budgets.error) &&
       (!!project || !!egress.data || !!egress.error),
+    /** The tickets are split only once what is addressed to the caller is read (or could not be). */
+    ticketsReady: !!mine.data || !!mine.error,
     // Only those who can decide are told: a request someone else must answer is not their inbox.
-    total: waiting.length + narrowedActions.length + budgetAlerts.length + (canDecideEgress ? egressRequests.length : 0),
+    total: addressed.mine.length + narrowedActions.length + budgetAlerts.length + (canDecideEgress ? egressRequests.length : 0),
   };
 }
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Outposts: the door's protocol 2 and the outpost's own files (ADRs 0147, 0148, 0149, 0240).
+"""Outposts: the door's protocol 2 and the outpost's own files (ADRs 0147, 0148, 0149, 0262).
 
 An outpost is a place a person enrols, which only dials out. Two programs nobody upgrades together
 speak this contract: the door (`/outposts/v1`, in the API) and the daemon `choregos-outpost`, which
@@ -13,7 +13,7 @@ and nowhere else:
   (`schemas/outpost-audit-line.schema.json`);
 - the enrolment (`schemas/outpost-enrolment-request.schema.json`, `…-answer.schema.json`);
 - a run's offer as a personal outpost sees it once the envelope is open
-  (`schemas/outpost-run.schema.json`, protocol 2, ADR 0240 §4);
+  (`schemas/outpost-run.schema.json`, protocol 2, ADR 0262 §4);
 - the messages of the three other verbs, the signatures, the sealing and the bounds, which
   `outpost-door.yaml` describes and the constants below repeat.
 
@@ -21,7 +21,7 @@ A request's signature and the door's are not the same thing. A *request's* signa
 instance's: every request an outpost sends is signed with the key it enrolled (ADR 0148 §4). A
 *call's* signature is the door's: every call the door hands over is signed with a key the outpost's
 own policy file pins, and an outpost makes no other (ADR 0148 §13). From protocol 2 a *run's* offer
-is signed by the door too, under the same pinned keys and with a type of its own (ADR 0240 §4).
+is signed by the door too, under the same pinned keys and with a type of its own (ADR 0262 §4).
 
 The models read what the door sends leniently (a field a later door adds is ignored, ADR 0148 §3)
 and what the daemon sends strictly (a hostile outpost meets a closed shape, ADR 0148 §9). This
@@ -64,12 +64,12 @@ from .workflow import Strict
 
 #: The protocol this contract describes; `outpost-door.yaml` is its document. Its paths keep the `v1`
 #: of their prefix (`info.version`), which names the path and not the protocol: protocol 2 adds the
-#: runs lane inside the poll, and no verb (ADR 0240 §3).
+#: runs lane inside the poll, and no verb (ADR 0262 §3).
 OUTPOST_PROTOCOL: Final = 2
 #: The first protocol of the runs lane: `runs` is announced from it, and no message of an earlier
 #: protocol carries anything of the lane.
 RUNS_PROTOCOL: Final = 2
-#: What protocol 2 adds to a poll (ADR 0240 §3); a poll of protocol 1 carries none of it.
+#: What protocol 2 adds to a poll (ADR 0262 §3); a poll of protocol 1 carries none of it.
 RUNS_LANE_FIELDS: Final = ("runner", "runs_running", "runs_ended")
 #: The prefix every verb of the door is served under.
 OUTPOST_DOOR_PREFIX: Final = "/outposts/v1"
@@ -90,7 +90,7 @@ REQUEST_SIGNATURE_SESSION_CLAIMS: Final = ("nonce", "seq")
 CALL_SIGNATURE_TYPE: Final = "choregos-outpost-call+jwt"
 CALL_SIGNATURE_CLAIMS: Final = ("call", "instance", "sealed_sha256")
 #: A run's offer is signed by the door as a call is, under the same pinned keys, with a `typ` and a
-#: first claim of its own, so that neither signature passes for the other (ADR 0240 §4).
+#: first claim of its own, so that neither signature passes for the other (ADR 0262 §4).
 RUN_SIGNATURE_TYPE: Final = "tranibor-outpost-run+jwt"
 RUN_SIGNATURE_CLAIMS: Final = ("run", "instance", "sealed_sha256")
 #: The most door keys a policy file pins: the one that signs, and room for a rotation.
@@ -194,7 +194,7 @@ IMAGE_REFERENCE_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,511}$"
 #: A Docker network's name.
 DOCKER_NETWORK_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
 #: The network a person's runner starts a run's container on, unless its policy names another: the personal
-#: installation's `runs` network as its bundle names it (ADR 0240 §10, ADR 0242 §7).
+#: installation's `runs` network as its bundle names it (ADR 0262 §10, ADR 0242 §7).
 DEFAULT_RUNS_NETWORK: Final = "tranibor_runs"
 #: An egress proxy a person's runner hands its runs: `http://<host>:<port>`, a name on the runs network, no
 #: credential (the runner adds its run's own) and no path. The port is 1-65535, without a leading zero: the
@@ -207,7 +207,7 @@ EGRESS_PROXY_PATTERN: Final = (
 #: The longest egress proxy a policy names: the scheme, a DNS name's 253 characters, a colon and five digits.
 MAX_EGRESS_PROXY_LENGTH: Final = 270
 #: The egress proxy a person's runner hands its runs in docker mode, unless its policy names another: the
-#: personal installation's `egress` service on its `runs` network (ADR 0070, ADR 0241 §9).
+#: personal installation's `egress` service on its `runs` network (ADR 0070, ADR 0264 §9).
 DEFAULT_RUNS_EGRESS_PROXY: Final = "http://egress:3128"
 
 OutpostSlug = Annotated[str, Field(pattern=OUTPOST_SLUG_PATTERN)]
@@ -222,10 +222,10 @@ ToolPattern = Annotated[str, Field(pattern=TOOL_PATTERN_PATTERN)]
 DaemonVersion = Annotated[str, Field(pattern=DAEMON_VERSION_PATTERN)]
 Protocol = Annotated[int, Field(ge=1)]
 #: What an instance announces (`OutpostCapability`): `tools` from protocol 1; `runs` from protocol 2
-#: only, by an instance of a personal outpost (ADR 0240 §1, §3).
+#: only, by an instance of a personal outpost (ADR 0262 §1, §3).
 AnnouncedCapability = Literal["tools", "runs"]
 AssertedName = Annotated[str, Field(max_length=256)]
-#: How a personal runner runs an offer (ADR 0240 §10): `docker`, the agent in a container of its own
+#: How a personal runner runs an offer (ADR 0262 §10): `docker`, the agent in a container of its own
 #: (`separate_agent`); `native`, the runner a process and the agent its child.
 RunnerMode = Literal["docker", "native"]
 #: Where a run's agent runs, as `StageJobSpec.agent_isolation` says it: `container` in the docker mode,
@@ -235,7 +235,7 @@ EnvName = Annotated[str, Field(pattern=ENV_NAME_PATTERN)]
 
 
 def _runs_from_protocol_2(capabilities: list[str], info: ValidationInfo) -> list[str]:
-    """`runs` is announced from protocol 2 only (ADR 0240 §3). A protocol that did not validate is
+    """`runs` is announced from protocol 2 only (ADR 0262 §3). A protocol that did not validate is
     refused on its own field, and says nothing here."""
     protocol = info.data.get("protocol")
     if "runs" in capabilities and isinstance(protocol, int) and protocol < RUNS_PROTOCOL:
@@ -290,11 +290,11 @@ class OutpostAuditTarget(Strict):
 
 
 class OutpostRunsPolicy(Strict):
-    """The runs a person's runner takes (door protocol 2, ADR 0240 §3, §10): what its daemon announces and how
+    """The runs a person's runner takes (door protocol 2, ADR 0262 §3, §10): what its daemon announces and how
     it starts each offer, from its own file. Off unless `enabled`: an outpost without it is an outpost of
     tools, which speaks protocol 1 as before."""
 
-    #: The daemon speaks protocol 2 and announces `runs`, and nothing else (ADR 0240 §1).
+    #: The daemon speaks protocol 2 and announces `runs`, and nothing else (ADR 0262 §1).
     enabled: bool = False
     #: `docker`: the runner's container and the agent's own (`separate_agent`, ADR 0146).
     mode: RunnerMode = "docker"
@@ -305,7 +305,7 @@ class OutpostRunsPolicy(Strict):
     #: The Docker network the runner's container joins in docker mode. The daemon starts no run on a network
     #: Docker does not keep internal.
     network: Annotated[str, Field(pattern=DOCKER_NETWORK_PATTERN)] = DEFAULT_RUNS_NETWORK
-    #: The egress proxy on `network` the runs reach the internet through in docker mode (ADR 0241 §9): the
+    #: The egress proxy on `network` the runs reach the internet through in docker mode (ADR 0264 §9): the
     #: runner presents its run's credentials to it, and it lets the run reach what the API says that run may
     #: reach. None: the runs get no proxy, and reach nothing outside.
     egress_proxy: (
@@ -327,7 +327,7 @@ class OutpostPolicy(Strict):
     #: Calls in progress at once, all endpoints together.
     concurrency: Annotated[int, Field(ge=1, le=MAX_CONCURRENCY)] = 4
     audit: OutpostAuditTarget
-    #: A person's runner (ADR 0240): the runs it takes. Absent, the outpost serves tools only.
+    #: A person's runner (ADR 0262): the runs it takes. Absent, the outpost serves tools only.
     runs: OutpostRunsPolicy | None = None
 
     @field_validator("door_keys")
@@ -483,7 +483,7 @@ class OutpostRefusal(Strict):
 
 class OutpostRun(Lenient):
     """An offer of the runs lane as a personal outpost sees it once it has opened the envelope with its
-    sealing key (protocol 2, ADR 0240 §4, ADR 0241 §1): what it runs, where the run's API is, and the
+    sealing key (protocol 2, ADR 0262 §4, ADR 0264 §1): what it runs, where the run's API is, and the
     run token minted when it claimed the offer. Sealed to that instance only, under the offer's id;
     the door keeps no token. A field this version does not know is ignored."""
 
@@ -495,12 +495,12 @@ class OutpostRun(Lenient):
     #: `conversation_turn`: the conversation and the turn the offer runs.
     conversation_id: OutpostId | None = None
     turn_id: OutpostId | None = None
-    #: A run door (ADR 0144, ADR 0240 §12): never the outposts' door, never the relay.
+    #: A run door (ADR 0144, ADR 0262 §12): never the outposts' door, never the relay.
     api_url: Annotated[str, Field(pattern=RUN_API_URL_PATTERN, max_length=2000)]
-    #: Minted at the claim, never before; it speaks for this run or this turn only (ADR 0240 §4, §11).
+    #: Minted at the claim, never before; it speaks for this run or this turn only (ADR 0262 §4, §11).
     run_token: Annotated[str, Field(pattern=RUN_TOKEN_PATTERN, max_length=8192)]
     #: The runner's environment beyond its id, address and token: never a platform secret, never a
-    #: subscription's credential (ADR 0240 §9, ADR 0241 §4).
+    #: subscription's credential (ADR 0262 §9, ADR 0264 §4).
     env: Annotated[dict[EnvName, Annotated[str, Field(max_length=4096)]], Field(max_length=64)] = Field(
         default_factory=dict
     )
@@ -606,7 +606,7 @@ class OutpostEnrolmentRequest(Strict):
     #: X25519: the calls this instance claims are sealed to it.
     sealing_key: PublicKey
     daemon_version: DaemonVersion
-    #: `runs` from protocol 2 only, by an instance of a personal outpost (ADR 0240 §3).
+    #: `runs` from protocol 2 only, by an instance of a personal outpost (ADR 0262 §3).
     capabilities: Annotated[list[AnnouncedCapability], Field(max_length=4)]
     #: Facts about the instance, for the person who approves it: bounded, stored as data, never
     #: interpreted (ADR 0148 §9).
@@ -635,13 +635,13 @@ class OutpostEnrolmentAnswer(Lenient):
 
 
 class OutpostRunner(Strict):
-    """What an instance that announces `runs` takes (protocol 2, ADR 0240 §3, §10): the door hands it
+    """What an instance that announces `runs` takes (protocol 2, ADR 0262 §3, §10): the door hands it
     only an offer of a kind it names, for a mode it names, within its capacity."""
 
     #: The runner's own release, as a fact to show.
     version: DaemonVersion
     modes: Annotated[list[RunnerMode], Field(min_length=1, max_length=2)]
-    #: The providers whose sign-in is present on this runner, and only while it is (ADR 0241 §4): a
+    #: The providers whose sign-in is present on this runner, and only while it is (ADR 0264 §4): a
     #: name, never the credential.
     subscriptions: Annotated[list[SubscriptionProvider], Field(max_length=2)] = Field(default_factory=list)
     offer_kinds: Annotated[list[OfferKind], Field(min_length=1, max_length=2)]
@@ -662,7 +662,7 @@ class OutpostRunEnded(Strict):
 class OutpostPollRequest(Strict):
     """`POST /outposts/v1/poll`: how long the instance waits, what it can take and what it holds.
 
-    Protocol 2 adds the runs lane (ADR 0240 §3): `runs`, announced with `runner`, which says what the
+    Protocol 2 adds the runs lane (ADR 0262 §3): `runs`, announced with `runner`, which says what the
     instance takes, `runs_running` and `runs_ended`. A poll of protocol 1 carries nothing of it."""
 
     protocol: Protocol
@@ -670,7 +670,7 @@ class OutpostPollRequest(Strict):
     wait_s: Annotated[int, Field(ge=0, le=MAX_WAIT_S)] = MAX_WAIT_S
     #: How many more calls it can take now; the door hands over no more. 0 takes none.
     capacity: Annotated[int, Field(ge=0, le=MAX_CONCURRENCY)]
-    #: `runs` from protocol 2 only, by an instance of a personal outpost (ADR 0240 §3).
+    #: `runs` from protocol 2 only, by an instance of a personal outpost (ADR 0262 §3).
     capabilities: Annotated[list[AnnouncedCapability], Field(max_length=4)]
     #: The aliases its policy file serves: names only (ADR 0147 §7, §10).
     endpoints: Annotated[list[EndpointAlias], Field(max_length=64)] = Field(default_factory=list)
@@ -726,7 +726,7 @@ class OutpostSealedCall(Lenient):
 
 
 class OutpostSealedRun(Lenient):
-    """An offer of the runs lane as it crosses the door (protocol 2, ADR 0240 §4): its id and its kind,
+    """An offer of the runs lane as it crosses the door (protocol 2, ADR 0262 §4): its id and its kind,
     everything else sealed to the claiming instance, and the door's signature over the id, the
     instance and the envelope. The envelope's kind is the one that counts.
 
@@ -871,7 +871,7 @@ def call_signature_header(door_key: str) -> dict[str, str]:
 
 
 def run_signature_claims(*, run_id: str, instance_id: str, sealed: str) -> dict[str, str]:
-    """The claims of a run's signature, the door's (ADR 0240 §4): this offer, for this instance, in
+    """The claims of a run's signature, the door's (ADR 0262 §4): this offer, for this instance, in
     this envelope. `run_id` is the offer's id: the run's, or the turn's."""
     return {"run": run_id, "instance": instance_id, "sealed_sha256": sealed_sha256(sealed)}
 

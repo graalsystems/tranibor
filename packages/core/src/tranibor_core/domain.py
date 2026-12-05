@@ -344,22 +344,22 @@ class StageJobSpec(Model):
     #: The image of the agent's own container under `container` (ADR 0146 §10): the operator's, for an
     #: agent written in code (ADR 0063), whose runner is then the platform's image. None: the runner's.
     agent_image: str | None = None
-    #: Whose run this is (ADR 0240 §8): the person whose own runner may run it, never its initiator. In
+    #: Whose run this is (ADR 0262 §8): the person whose own runner may run it, never its initiator. In
     #: phase A the owner of the personal space the run belongs to; None for a shared project's run, which
     #: no runner takes. Only the outpost executor reads it.
     work_owner_user_id: str | None = None
     #: How long the run may wait to start, in minutes: the orchestrator's queue bound (`QUEUE_MAX_MINUTES`,
-    #: or the run's `queue_timeout_minutes`). An offer to a person's runner expires at it (ADR 0240 §6).
+    #: or the run's `queue_timeout_minutes`). An offer to a person's runner expires at it (ADR 0262 §6).
     #: None: the executor's own bound.
     queue_timeout_minutes: int | None = None
-    #: The vendor whose sign-in a run placed on a person's runner uses (ADR 0241 §2), as placement chose it
+    #: The vendor whose sign-in a run placed on a person's runner uses (ADR 0264 §2), as placement chose it
     #: from the run's backend (`tranibor_core.placement.provider_of`). None: no subscription, or a run
     #: placed before placement named it. Only the outpost executor reads it.
     subscription_provider: str | None = None
     #: What the project's policy asks of the place that runs the agent (`sandbox.runtime`: `default`, `gvisor`
     #: or `kata`), apart from the deployment's class (`runtime_class`), which is what the platform's pods run
     #: under. Only the outpost executor reads it: a person's machine has no runtime class, and a run whose
-    #: policy requires one is offered nowhere (ADR 0240 §10).
+    #: policy requires one is offered nowhere (ADR 0262 §10).
     sandbox_runtime: str = "default"
 
 
@@ -458,6 +458,10 @@ class Spend(Model):
 class GatewayModel(Model):
     model_name: str
     litellm_model: str
+    #: The provider's model behind the deployment when the gateway's operator names it in the deployment's
+    #: `model_info.provider_model`: `litellm_model` may itself be an alias at another gateway (OR-1204-03).
+    #: Not LiteLLM's `base_model`, which also changes how LiteLLM prices the call.
+    provider_model: str = ""
     provider: str = ""
     input_cost_per_1k: float | None = None
     output_cost_per_1k: float | None = None

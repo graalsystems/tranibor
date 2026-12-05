@@ -17,7 +17,9 @@ from tranibor_contracts import (
     EventType,
 )
 from tranibor_contracts.enums import RunCredential
+from tranibor_core.effort import BUDGET_FACTORS
 
+from ..config import get_settings
 from .plan import StagePlan
 
 logger = structlog.get_logger("choregos.stage")
@@ -28,11 +30,10 @@ def _require_llm_guard(bundle: Any) -> None:
     before the budget is reserved, and escalated like a model the project cannot use — the
     configuration, not the run, has to change."""
     from temporalio.exceptions import ApplicationError
-    from tranibor_adapters.base import llm_guard_refusal
+    from tranibor_adapters.base import llm_guard_plan
 
-    if not getattr(bundle.policy.sandbox, "llm_security_analyzer", False):
-        return
-    if (refusal := llm_guard_refusal(bundle.adapters.gateway)) is not None:
+    mask, refusal = llm_guard_plan(bundle.policy.sandbox, bundle.adapters.gateway)
+    if mask and refusal is not None:
         raise ApplicationError(refusal, type="ModelResolutionError", non_retryable=True)
 
 
@@ -47,7 +48,7 @@ async def _admettre(
     credential: str = RunCredential.GATEWAY.value,
 ) -> None:
     """The admissions declared by the extensions (`tranibor_core.admission`), before any key. A run on its
-    work owner's own subscription is told as such (`credential`), with nothing reserved (ADR 0241 §3).
+    work owner's own subscription is told as such (`credential`), with nothing reserved (ADR 0264 §3).
 
     A refusal stops the step WITHOUT a retry, like the guard against injection: retrying would
     change nothing as long as the rule holds, and the work item is marked dead with the reason,
@@ -250,3 +251,44 @@ async def _daily_budget(session: Any, bundle: Any, agent: Any) -> None:
                 type="admission_refused",
                 non_retryable=True,
             )
+
+
+def _reservation_floor(floor_usd: float, resolved: Any) -> float:
+    """ADR 0255 §5: a stage asked to think harder needs a larger floor, and is refused before it starts
+    rather than run at a lower effort without saying so."""
+    return floor_usd * BUDGET_FACTORS.get(resolved.effort.applied, 1.0)
+
+
+async def _reserved_budget(  # noqa: PLR0913 - one reservation, each argument a fact of the stage
+    session: Any,
+    bundle: Any,
+    item: Any,
+    plan: StagePlan,
+    agent: Any,
+    budget: Budget,
+    reserved_usd: float,
+    *,
+    remote: bool,
+    resolved: Any = None,
+) -> Budget | dict[str, Any]:
+    """The run's budget once its money is reserved under every USD cap (ADR 0047), or the refusal on budget
+    `prepare_stage` returns: nothing left to start on. A remote agent's declared cost must fit under every cap
+    (a free one always starts); any other run needs the floor, and its budget becomes what is left."""
+    run_id = _run_id(plan)
+    reservation = await _reservation(
+        session, bundle, item, run_id, agent, reserved_usd, trial=plan.trial_spec is not None
+    )
+    if remote:
+        if reservation.usd < reserved_usd:
+            return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
+        return budget
+    if resolved is None:
+        return budget
+    if reservation.below(_reservation_floor(get_settings().min_run_reservation_usd, resolved)):
+        return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
+    return Budget(usd=reservation.usd, max_turns=budget.max_turns, max_minutes=budget.max_minutes)
+
+
+def _run_id(plan: StagePlan) -> str:
+    """Deterministic identifier: replaying the activity does not create a second run."""
+    return f"{plan.work_item_id}-{plan.transition_id}-{plan.attempt}"

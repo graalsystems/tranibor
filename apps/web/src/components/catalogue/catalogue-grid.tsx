@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { ReactNode } from "react";
 import { Empty } from "@/components/ui";
+import { useMessages } from "@/lib/i18n";
 
 /** The grid of a catalogue's cards, and what it says when a filter leaves none (ADR 0065). */
 export function CatalogueGrid<T>({
@@ -14,9 +15,16 @@ export function CatalogueGrid<T>({
   keyOf: (item: T) => string;
   empty: string;
 }) {
-  if (items.length === 0) return <Empty title="Nothing matches">{empty}</Empty>;
+  const { t } = useMessages();
+  if (items.length === 0)
+    return (
+      <Empty title={t("assistants.catalogue.nothingMatches")}>{empty}</Empty>
+    );
   return (
-    <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="catalogue-grid">
+    <ul
+      className="grid gap-3 md:grid-cols-2 xl:grid-cols-3"
+      data-testid="catalogue-grid"
+    >
       {items.map((item) => (
         <li key={keyOf(item)} className="flex">
           {render(item)}
@@ -44,7 +52,8 @@ export function CatalogueCard({
   id: string;
   title: string;
   publisher: string;
-  description: string;
+  /** Left out when the page says it once for every card (the connector types, whose scope says it). */
+  description?: string;
   badges?: ReactNode;
   facts?: ReactNode;
   footer?: ReactNode;
@@ -61,7 +70,11 @@ export function CatalogueCard({
       aria-labelledby={`entry-title-${id}`}
     >
       <header className="space-y-1">
-        <Title id={`entry-title-${id}`} className="flex items-center gap-2 text-sm font-semibold text-ink" data-verbatim>
+        <Title
+          id={`entry-title-${id}`}
+          className="flex items-center gap-2 text-sm font-semibold text-ink"
+          data-verbatim
+        >
           {icon}
           {title}
         </Title>
@@ -70,9 +83,11 @@ export function CatalogueCard({
         </p>
       </header>
       {badges && <div className="flex flex-wrap gap-1.5">{badges}</div>}
-      <p className="text-sm text-ink-muted" data-verbatim>
-        {description}
-      </p>
+      {description && (
+        <p className="text-sm text-ink-muted" data-verbatim>
+          {description}
+        </p>
+      )}
       {facts && <div className="space-y-1 text-xs text-ink-muted">{facts}</div>}
       {footer && <footer className="mt-auto space-y-2 pt-1">{footer}</footer>}
     </article>

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """A call or a run's offer, before the daemon opens it: who signed it (ADR 0148 §13, `x-call-signature`;
-ADR 0240 §4, `x-run-signature`).
+ADR 0262 §4, `x-run-signature`).
 
 Sealing hides a call from whoever is not its recipient. It does not say who sealed it: anyone who
 knows the instance's public sealing key can seal to it, and that key crossed the organisation's

@@ -6,7 +6,7 @@ A task is a workflow of the plugin run in the SUBSCRIBER's personal space: one w
 Nothing here changes a Temporal workflow: the scheduler is a periodic job of the API (`task_loop`) that
 opens ordinary work items, the way a person's click does.
 
-Who the initiator is follows the trigger (ADR 0245 §12, S89-59): a click (`on_demand`) is the person at the
+Who the initiator is follows the trigger (ADR 0267 §12, S89-59): a click (`on_demand`) is the person at the
 door, `person:<email>`; a schedule, a poll or an event is the person's standing subscription, never the person
 signed in, `subscriber:<email>`. Such a run names the person for a restricted read only while the delegation
 in `documents.task.delegation_id` holds (`knowledge/on_behalf.py`).
@@ -105,7 +105,7 @@ ON_DEMAND = "on_demand"
 
 def run_initiator(trigger: str, email: str) -> str:
     """Who a run of a task is started by: `person:<email>` for a click, `subscriber:<email>` for every
-    trigger the person's standing subscription fires while they are away (ADR 0245 §12)."""
+    trigger the person's standing subscription fires while they are away (ADR 0267 §12)."""
     return initiator("person" if trigger == ON_DEMAND else "subscriber", email)
 
 

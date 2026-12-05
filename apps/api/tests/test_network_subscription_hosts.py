@@ -1,7 +1,7 @@
-"""S89-24 (ADR 0241 §9): a subscription run's egress names its provider's hosts, and only that run's.
+"""S89-24 (ADR 0264 §9): a subscription run's egress names its provider's hosts, and only that run's.
 
 A run on its person's own subscription is the vendor's CLI on that person's runner, and the CLI reaches its
-provider itself, through the CONNECT tunnel (ADR 0241 §5): without its provider's host in the run's network,
+provider itself, through the CONNECT tunnel (ADR 0264 §5): without its provider's host in the run's network,
 the egress proxy refuses that tunnel. The host is implied for a run whose credential is `subscription` and
 whose backend is that provider's own CLI, and for no other run: a gateway run of the same project, a run
 placed before placement was recorded, and a subscription credential on a backend that is no vendor's CLI
@@ -92,7 +92,7 @@ async def test_a_subscription_run_reaches_its_provider_and_a_gateway_run_of_the_
     ("backend", "why"),
     [
         ("codex", "no vendor's own CLI: no provider, no host"),
-        ("gemini-cli", "the `google` provider has no host measured, and placement refuses it (ADR 0241 §12)"),
+        ("gemini-cli", "the `google` provider has no host measured, and placement refuses it (ADR 0264 §12)"),
     ],
 )
 async def test_a_subscription_credential_on_another_backend_implies_no_host(

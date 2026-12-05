@@ -44,6 +44,8 @@ from ..config import get_settings
 from ..db.models import AgentSessionRecord
 from ..db.session import release_connection, session_scope
 from ..errors import ApiError, conflict
+from .conversation_follow import is_note
+from .conversation_search import rebuild as rebuild_search
 
 log = structlog.get_logger()
 
@@ -97,10 +99,61 @@ def refuse_if_not_allowed(record: AgentSessionRecord, now: datetime | None = Non
             409,
             "Turn limit reached",
             f"the conversation took its {turn_limit(record)} turns: open a new one",
+            extra={"code": "turn_limit_reached"},
         )
     lease = aware(record.turn_lease_until)
     if lease is not None and lease > (now or utcnow()):
-        raise conflict(f"a turn of conversation {record.id} is already running")
+        raise conflict(
+            f"a turn of conversation {record.id} is already running", extra={"code": "turn_running"}
+        )
+
+
+def last_user_index(messages: list[dict[str, Any]]) -> int | None:
+    """The position of the last message the person typed (a quoted report is not one), or `None`."""
+    return next(
+        (
+            i
+            for i in range(len(messages) - 1, -1, -1)
+            if messages[i].get("role") == "user" and not is_quoted(messages[i])
+        ),
+        None,
+    )
+
+
+def refuse_if_nothing_to_replace(record: AgentSessionRecord) -> None:
+    """Retry and Edit (S63-54) need a message of the person left to cut (a compressed one is archived,
+    never rewritten): 409 otherwise."""
+    if last_user_index(list(record.messages or [])) is None:
+        raise conflict(f"conversation {record.id} has no message of yours left to replace")
+
+
+def cut_last_exchange(record: AgentSessionRecord, *, asked: bool = True) -> None:
+    """Retry and Edit (S63-54): cuts the conversation back to its last user message, which the turn about to
+    start replaces. What the person reads loses that exchange; the journal, the ledger and `turns` keep it
+    (it happened and was paid for).
+
+    Called by the turn itself, once it is admitted (claimed, key minted) and in the transaction that commits
+    that claim: a turn that is refused or fails before then leaves the exchange where it was (S63-85). The
+    caller holds the row's lock (`claim_turn`), so no other turn can interleave.
+    Does nothing unless `asked`."""
+    if not asked:
+        return
+    said = list(record.messages or [])
+    last = last_user_index(said)
+    if last is None:
+        raise conflict(f"conversation {record.id} has no message of yours left to replace")
+    # A note the platform wrote after that message (S63-65) is not part of the exchange: its change was
+    # recorded as seen, so dropping it would never announce it again.
+    record.messages = [*said[:last], *(m for m in said[last:] if is_note(m))]
+    # The discarded exchange must stop being found (S63-55): the index is rebuilt from what is left to read.
+    rebuild_search(
+        record,
+        [
+            str(m.get("content") or "")
+            for m in record.messages
+            if m.get("role") in ("user", "assistant") and not m.get("tool_calls") and not is_quoted(m)
+        ],
+    )
 
 
 async def claim_turn(session: AsyncSession, record: AgentSessionRecord) -> int:

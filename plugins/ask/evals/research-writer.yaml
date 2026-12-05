@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Instruction-level evals of `research-writer` (ADR 0020, level 1; ADR 0239, S63-76): the report it writes is the one
+# whose Summary and sources the conversation announces (S63-75) and whose shape the workflow's gate checks.
+agent: research-writer
+description: Writes report.md with the classification line first, a Summary first, numbered sources that are the
+  notes' own, marks the report restricted when an input is, and adds nothing the notes do not hold.
+must_contain:
+- "`classification: restricted` or `classification: standard` as the very first line"
+- "`restricted` is true in the inputs"
+- "`## summary`"
+- at most six short lines
+- "`## sources`"
+- every number cited in the text is listed
+- use only what the notes hold
+- a source the notes do not list
+- you hold no web
+must_not_contain:
+- web_fetch
+- web_search
+- add a source of your own

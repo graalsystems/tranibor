@@ -1,4 +1,4 @@
-"""A person enrols their runner with the device flow (S89-85, ADR 0248 §10, ADR 0240 §2).
+"""A person enrols their runner with the device flow (S89-85, ADR 0248 §10, ADR 0262 §2).
 
 On a hosted deployment the daemon cannot be handed an owner ticket (ADR 0242 §4 is a personal installation's):
 it starts a device authorization of kind `runner` that carries the fingerprint of the key it made, and prints
@@ -590,7 +590,7 @@ async def test_a_developer_surface_session_neither_enrols_nor_approves_a_runner(
     """A `cli` or `editor` sign-in, whose `/device` page shows no fingerprint and asks for no fresh sign-in,
     issues no enrolment token (403 `enrolment_requires_session`) and approves no machine (403
     `approval_requires_session`), though its sign-in is a moment old; an API token issues none either. The
-    person's console session does both, and the device flow's runner session (ADR 0240 §2, ADR 0248 §10)."""
+    person's console session does both, and the device flow's runner session (ADR 0262 §2, ADR 0248 §10)."""
     from tranibor_api.db.models import OutpostInstance
 
     ada = await people(ADA)

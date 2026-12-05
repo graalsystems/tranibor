@@ -1,5 +1,5 @@
 """The outposts' door speaks protocol 2, and an organisation's outpost takes no runs lane (S89-08, S89-16,
-ADR 0240 §1, §3).
+ADR 0262 §1, §3).
 
 Protocol 2 adds the runs lane inside the poll, with no verb: `runs` announced with `runner`,
 `runs_running` and `runs_ended` in a poll, and `runs` and `cancel_runs` in its answer

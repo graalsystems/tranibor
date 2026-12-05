@@ -26,9 +26,9 @@ const PAGES = [
   "/login",
   "/account",
   "/admin",
-  "/admin/connectors",
-  "/library/mcp-servers",
-  "/library/connectors",
+  "/connectors/installed",
+  "/connectors/mcp-servers",
+  "/connectors/types",
   "/library/plugins",
   "/admin/members",
   "/admin/outposts",
@@ -37,6 +37,7 @@ const PAGES = [
   "/admin/platform",
   "/admin/edition",
   "/admin/x/scim",
+  "/admin/x/ee-apparence",
   "/integrations",
   "/inbox",
   "/p/billing-api/inbox",
@@ -202,10 +203,11 @@ test("the header fits on one line at 1280 px, without horizontal scrolling", asy
       viewport: document.documentElement.clientWidth,
       // The header and the bar have a fixed height: a label that wraps overflows INSIDE it without
       // changing it. What is measured is each element: one line of text, not three.
+      // A row of the navigation is a 36 px tile and its label: the label is what wraps.
       // The top bar alone: a page's header (`<header>` too) carries 32 px buttons.
       tall: [
         ...document.querySelectorAll(
-          'nav[aria-label="Main navigation"] :is(a, button, span, select), header[data-top-bar] :is(a, button, span, select)',
+          'nav[aria-label="Main navigation"] :is(a:not([data-nav-row]), button, span, select), header[data-top-bar] :is(a, button, span, select)',
         ),
       ]
         .filter((el) => el.getBoundingClientRect().height > 30)

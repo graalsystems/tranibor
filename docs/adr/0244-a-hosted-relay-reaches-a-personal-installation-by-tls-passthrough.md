@@ -17,12 +17,12 @@
   [ADR 0144](0144-the-run-s-api-answers-only-where-runs-are.md) and
   [ADR 0148](0148-the-outpost-door-is-a-third-door-with-its-own-contract.md) (the uplink's signature, a contract
   of our own). Siblings of the same day: the personal runner
-  ([ADR 0240](0240-a-person-s-own-machine-runs-that-person-s-runs.md)), the subscription
-  ([ADR 0241](0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)), the
+  ([ADR 0262](0262-a-person-s-own-machine-runs-that-person-s-runs.md)), the subscription
+  ([ADR 0264](0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)), the
   personal installation ([ADR 0242](0242-a-personal-installation-is-one-person-s-production.md)), the surfaces
   that install it
   ([ADR 0243](0243-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)), Web Push
-  ([ADR 0194](0194-a-person-s-devices-are-told-by-web-push.md)); planned for phase B, the chat door (ADR 0245)
+  ([ADR 0194](0194-a-person-s-devices-are-told-by-web-push.md)); planned for phase B, the chat door (ADR 0267)
 
 ## Context
 
@@ -40,7 +40,7 @@ Three things already exist under related names, and this is none of them. `trani
 ([ADR 0091](0091-the-search-engines-reach-the-proxy-through-a-relay.md)) is a forward proxy in the API's image
 that carries an organisation's search traffic outward. ADR 0147 refuses "A generic HTTP relay into the outpost's
 network", in which the control plane would address hosts inside someone's network, and §11 there says an outpost
-has no `relay` capability. ADR 0240 §12 refuses to carry a personal runner's callbacks through a relay. Phase B
+has no `relay` capability. ADR 0262 §12 refuses to carry a personal runner's callbacks through a relay. Phase B
 also needs a public address: Teams and Notion deliver webhooks; Slack's Socket Mode does not.
 
 ## Decision
@@ -119,7 +119,7 @@ also needs a public address: Teams and Notion deliver webhooks; Slack's Socket M
    one and deletes older lines. Held by `packages/sni-relay/tests/test_passthrough.py` (every line written
    validates; none holds a byte of a stream; a line past the retention is deleted; no retention, no start) and
    by the canary `tests/e2e/test_subscription_never_reaches_platform.py`, which searches the relay's log
-   (ADR 0241 §6).
+   (ADR 0264 §6).
 8. **Limits, suspension and an abuse runbook.** Per installation: concurrent streams, new streams per minute and
    bytes per month; per client IP address: new connections per minute. Past a limit the connection is closed and
    the line says why. A suspended id has its ClientHellos closed and its control hello refused. The runbook
@@ -134,7 +134,7 @@ also needs a public address: Teams and Notion deliver webhooks; Slack's Socket M
 10. **Phase B webhooks use the same hostname and are verified at the installation.** A Teams or Notion delivery
     reaches `https://<id>.<relay-domain>/api/v1/webhooks/...`; webhook paths are public on the relay listener
     (ADR 0242 §6). The bytes the vendor signed reach the edge unchanged, since the relay cannot alter them
-    without breaking TLS, and the signature is checked at the installation (ADR 0245, planned for phase B). The
+    without breaking TLS, and the signature is checked at the installation (ADR 0267, planned for phase B). The
     relay holds no vendor secret and no signing key. A readiness item, "reachable from the internet", probes the
     installation through its own relay hostname. Held by `tests/relay/test_webhook_through_relay.py` (S89-70: a
     signed fake Slack event through the relay is verified by HMAC at the installation; the relay's log holds no
@@ -144,7 +144,7 @@ also needs a public address: Teams and Notion deliver webhooks; Slack's Socket M
     relay client chooses (ADR 0242 §6), at the edge and again at the API for a request whose door is `relay`; so
     do the owner's sign-in, `/api/v1/auth/owner` (in `doors.LOOPBACK_ONLY` beside the other two), and the
     console's page that posts it, `/auth/owner`. A personal runner calls the run door on loopback and on the
-    `runs` network (ADR 0240 §12). Web Push goes from the installation to the push service, never through the relay (ADR 0194). Held by
+    `runs` network (ADR 0262 §12). Web Push goes from the installation to the push service, never through the relay (ADR 0194). Held by
     `tests/deploy/test_personal_compose.py::test_the_edge_routes_per_listener`,
     `apps/api/tests/test_owner_sign_in.py` (a `relay` door gets 404 on those paths) and
     `tests/relay/test_relay_end_to_end.py` (internal paths answer 404 through a real relay).
@@ -220,7 +220,7 @@ Recorded, and not prevented:
 | LAN exposure (`0.0.0.0`, mDNS) | at home only | it breaks the `127.0.0.1` pin and needs certificates for a LAN | **Refused** |
 | Store-and-forward of webhooks at the relay | a laptop sleeps often | it needs the plain request, so terminating TLS | **Refused**; connectors poll |
 | The relay verifying vendor signatures | the installation is often asleep | the relay would hold every person's Slack, Teams and Notion secrets | **Refused** |
-| The runner's door and the run's API through the relay | the installation is on a home server and the laptop elsewhere | the relay's operator would carry every run's token (ADR 0240 §12) | **Refused** |
+| The runner's door and the run's API through the relay | the installation is on a home server and the laptop elsewhere | the relay's operator would carry every run's token (ADR 0262 §12) | **Refused** |
 | Ids chosen by the person | memorable addresses | squatting, look-alike names for phishing | **Refused** |
 
 ## Consequences
@@ -247,9 +247,9 @@ Safari and Android browsers through the relay on real phones.
   a seeded generator (`packages/sni-relay/tests/test_sni.py`), `hypothesis` not being a dependency of the
   workspace; §4 now says so.
 
-## Amendment, 2026-11-29: catching up after a sleep is not decided (ADR 0245)
+## Amendment, 2026-11-29: catching up after a sleep is not decided (ADR 0267)
 
-§9 said: "A sender's webhook then fails and is retried on the sender's schedule; connectors catch up by polling once the installation is back (phase B)." Phase B's chat door (ADR 0245) polls nothing: it receives what a vendor delivers or retries, and Slack's Socket Mode what Slack sends while a connection is open. Catching up after a sleep is not decided, and no story of phase B delivers it; an event a vendor stops retrying is lost, and the person is not told (ADR 0245, "Recorded, and not prevented"). The verdict of the rejected store-and-forward, "connectors poll", is read the same way. The rest of §9 holds: the relay closes the connection and keeps nothing.
+§9 said: "A sender's webhook then fails and is retried on the sender's schedule; connectors catch up by polling once the installation is back (phase B)." Phase B's chat door (ADR 0267) polls nothing: it receives what a vendor delivers or retries, and Slack's Socket Mode what Slack sends while a connection is open. Catching up after a sleep is not decided, and no story of phase B delivers it; an event a vendor stops retrying is lost, and the person is not told (ADR 0267, "Recorded, and not prevented"). The verdict of the rejected store-and-forward, "connectors poll", is read the same way. The rest of §9 holds: the relay closes the connection and keeps nothing.
 
 ## Amended, 2026-12-02: the relay listener has an edge of its own (S89-27)
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's own runner: a personal outpost, enrolled and approved by its owner only (ADR 0240 §1-2).
+"""A person's own runner: a personal outpost, enrolled and approved by its owner only (ADR 0262 §1-2).
 
 A personal runner is an outpost of the organisation that one person owns (`outposts.owner_user_id`), one
 per person and organisation (`uq_outposts_personal_owner`), whose instances are that person's machines. It
@@ -128,7 +128,7 @@ async def runner_of_instance(session: AsyncSession, principal: Principal, instan
 async def ensure_runner(
     session: AsyncSession, organisation: Organization, principal: Principal
 ) -> tuple[Outpost, bool]:
-    """The caller's runner in the organisation, created on first use (ADR 0240 §1), and whether it was
+    """The caller's runner in the organisation, created on first use (ADR 0262 §1), and whether it was
     created now. Nothing is created where no enrolment token could be issued (outposts off, no door key).
     Idempotent, and safe when two requests of the same person race: the unique index keeps one, and the
     loser reads it back."""

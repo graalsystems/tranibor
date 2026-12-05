@@ -9,6 +9,8 @@
  * Pure: the same graph and the same counts give the same drawing, and every edge carries the points
  * a token walks along, so a test can follow a token without a browser.
  */
+import { translate } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
 import {
   actorKind,
   howReached,
@@ -83,7 +85,11 @@ export interface FlowOptions {
   gapX?: number;
   /** Extra height to spread over the rows, in design pixels: the wall's flow fills the screen. */
   stretch?: number;
+  /** The page's translator for the edges' labels (ADR 0241); English when none is given. */
+  t?: Translate;
 }
+
+const english: Translate = (key, values) => translate("en", key, values);
 
 export interface FlowGeometry {
   stations: Station[];
@@ -96,22 +102,41 @@ export interface FlowGeometry {
   cols: number;
 }
 
-export const edgeId = (edge: GraphEdge): string => edge.id ?? `${edge.from}->${edge.to}`;
+export const edgeId = (edge: GraphEdge): string =>
+  edge.id ?? `${edge.from}->${edge.to}`;
 
-const columnsFor = (stationW: number) => (stationW >= 2 * MIN_TOKEN_W + 2 * PAD + TOKEN_GAP ? COLS : 1);
-const rowsFor = (count: number, cols: number) => Math.max(2, Math.ceil(Math.min(count, MAX_TOKENS) / cols));
-const heightFor = (rows: number) => HEAD_H + 8 + rows * (TOKEN_H + TOKEN_GAP) + 6;
+const columnsFor = (stationW: number) =>
+  stationW >= 2 * MIN_TOKEN_W + 2 * PAD + TOKEN_GAP ? COLS : 1;
+const rowsFor = (count: number, cols: number) =>
+  Math.max(2, Math.ceil(Math.min(count, MAX_TOKENS) / cols));
+const heightFor = (rows: number) =>
+  HEAD_H + 8 + rows * (TOKEN_H + TOKEN_GAP) + 6;
 
 function cubic(a: Pt, b: Pt, c: Pt, d: Pt, t: number): Pt {
   const u = 1 - t;
   return {
-    x: u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x,
-    y: u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y,
+    x:
+      u * u * u * a.x +
+      3 * u * u * t * b.x +
+      3 * u * t * t * c.x +
+      t * t * t * d.x,
+    y:
+      u * u * u * a.y +
+      3 * u * u * t * b.y +
+      3 * u * t * t * c.y +
+      t * t * t * d.y,
   };
 }
 
-function curve(p0: Pt, c1: Pt, c2: Pt, p3: Pt): { d: string; points: Pt[]; mid: Pt } {
-  const points = Array.from({ length: SAMPLES + 1 }, (_, i) => cubic(p0, c1, c2, p3, i / SAMPLES));
+function curve(
+  p0: Pt,
+  c1: Pt,
+  c2: Pt,
+  p3: Pt,
+): { d: string; points: Pt[]; mid: Pt } {
+  const points = Array.from({ length: SAMPLES + 1 }, (_, i) =>
+    cubic(p0, c1, c2, p3, i / SAMPLES),
+  );
   const f = (n: number) => Math.round(n * 10) / 10;
   return {
     d: `M ${f(p0.x)} ${f(p0.y)} C ${f(c1.x)} ${f(c1.y)} ${f(c2.x)} ${f(c2.y)} ${f(p3.x)} ${f(p3.y)}`,
@@ -134,15 +159,24 @@ export function flowGeometry(
   const stretch = Math.max(0, options.stretch ?? 0);
   const cols = columnsFor(stationW);
   const nodes = graph.nodes as GraphNode[];
-  const edges = (graph.edges as GraphEdge[]).filter((e) => e.kind !== "default" && !e.wildcard && e.from !== e.to);
-  const layout = layoutMap(graph, initial);
+  const edges = (graph.edges as GraphEdge[]).filter(
+    (e) => e.kind !== "default" && !e.wildcard && e.from !== e.to,
+  );
+  const t = options.t ?? english;
+  const layout = layoutMap(graph, initial, t);
   const node = new Map(nodes.map((n) => [n.id, n]));
-  const sideIds = [...layout.sides.map((s) => s.id), ...outside.filter((o) => !node.has(o.id)).map((o) => o.id)];
+  const sideIds = [
+    ...layout.sides.map((s) => s.id),
+    ...outside.filter((o) => !node.has(o.id)).map((o) => o.id),
+  ];
 
-  const rowRows = (ids: string[]) => ids.reduce((m, id) => Math.max(m, rowsFor(counts.get(id) ?? 0, cols)), 2);
+  const rowRows = (ids: string[]) =>
+    ids.reduce((m, id) => Math.max(m, rowsFor(counts.get(id) ?? 0, cols)), 2);
   const hasSides = sideIds.length > 0;
   // The extra height goes to the stations (more room for tokens) and, in part, between the two rows.
-  const pathH = heightFor(rowRows(layout.path)) + Math.round(stretch * (hasSides ? 0.4 : 1));
+  const pathH =
+    heightFor(rowRows(layout.path)) +
+    Math.round(stretch * (hasSides ? 0.4 : 1));
   const sideH = heightFor(rowRows(sideIds)) + Math.round(stretch * 0.3);
   const back = edges.some((e) => {
     const i = layout.path.indexOf(e.from);
@@ -175,7 +209,9 @@ export function flowGeometry(
   for (const id of sideIds) {
     const n = node.get(id);
     const side = layout.sides.find((s) => s.id === id);
-    const anchor = side?.reachedFrom.map((d) => byId.get(d.id)).find((s) => s?.row === "path");
+    const anchor = side?.reachedFrom
+      .map((d) => byId.get(d.id))
+      .find((s) => s?.row === "path");
     const x = Math.max(cursor, anchor ? anchor.x + 24 : cursor);
     cursor = x + stationW + SIDE_SPACING;
     const extra = outside.find((o) => o.id === id);
@@ -197,7 +233,9 @@ export function flowGeometry(
   }
 
   const width = Math.max(...stations.map((s) => s.x + s.w), 0) + MARGIN_X;
-  const bottom = stations.some((s) => s.row === "side") ? sideY + sideH : pathY + pathH;
+  const bottom = stations.some((s) => s.row === "side")
+    ? sideY + sideH
+    : pathY + pathH;
   const height = bottom + 28;
 
   const flowEdges: FlowEdge[] = [];
@@ -219,44 +257,83 @@ export function flowGeometry(
         const p0 = { x: a.x + a.w, y: a.y + 34 + shift };
         const p3 = { x: b.x, y: b.y + 34 + shift };
         const dx = (p3.x - p0.x) * 0.5;
-        shape = curve(p0, { x: p0.x + dx, y: p0.y }, { x: p3.x - dx, y: p3.y }, p3);
+        shape = curve(
+          p0,
+          { x: p0.x + dx, y: p0.y },
+          { x: p3.x - dx, y: p3.y },
+          p3,
+        );
       } else {
         // A jump forward or a step back: an arc above the row.
         isBack = j < i;
         const lift = 34 + 10 * Math.abs(j - i);
         const p0 = { x: a.x + a.w / 2 + (isBack ? -24 : 24) + shift, y: a.y };
         const p3 = { x: b.x + b.w / 2 + (isBack ? 24 : -24) + shift, y: b.y };
-        shape = curve(p0, { x: p0.x, y: p0.y - lift }, { x: p3.x, y: p3.y - lift }, p3);
+        shape = curve(
+          p0,
+          { x: p0.x, y: p0.y - lift },
+          { x: p3.x, y: p3.y - lift },
+          p3,
+        );
       }
     } else if (a.row === "path" && b.row === "side") {
       const p0 = { x: a.x + a.w * 0.35 + shift, y: a.y + a.h };
       const p3 = { x: b.x + b.w * 0.35 + shift, y: b.y };
       const dy = (p3.y - p0.y) * 0.5;
-      shape = curve(p0, { x: p0.x, y: p0.y + dy }, { x: p3.x, y: p3.y - dy }, p3);
+      shape = curve(
+        p0,
+        { x: p0.x, y: p0.y + dy },
+        { x: p3.x, y: p3.y - dy },
+        p3,
+      );
     } else if (a.row === "side" && b.row === "path") {
       const p0 = { x: a.x + a.w * 0.65 + shift, y: a.y };
       const p3 = { x: b.x + b.w * 0.65 + shift, y: b.y + b.h };
       const dy = (p0.y - p3.y) * 0.5;
-      shape = curve(p0, { x: p0.x, y: p0.y - dy }, { x: p3.x, y: p3.y + dy }, p3);
+      shape = curve(
+        p0,
+        { x: p0.x, y: p0.y - dy },
+        { x: p3.x, y: p3.y + dy },
+        p3,
+      );
     } else {
       const forward = b.x >= a.x;
       const p0 = { x: forward ? a.x + a.w : a.x, y: a.y + 34 + shift };
       const p3 = { x: forward ? b.x : b.x + b.w, y: b.y + 34 + shift };
       const dx = (p3.x - p0.x) * 0.5;
-      shape = curve(p0, { x: p0.x + dx, y: p0.y }, { x: p3.x - dx, y: p3.y }, p3);
+      shape = curve(
+        p0,
+        { x: p0.x + dx, y: p0.y },
+        { x: p3.x - dx, y: p3.y },
+        p3,
+      );
     }
     flowEdges.push({
       id: edgeId(edge),
       from: edge.from,
       to: edge.to,
       kind: edge.kind ?? "nominal",
-      label: isNominal(edge) ? "" : secondaryLabel(edge) || howReached(edge),
+      label: isNominal(edge)
+        ? ""
+        : secondaryLabel(edge, t) || howReached(edge, t),
       ...shape,
       back: isBack,
     });
   }
-  return { stations, edges: flowEdges, width, height, byId, cols,
-    token: { w: Math.min(TOKEN_W, Math.floor((stationW - 2 * PAD - (cols - 1) * TOKEN_GAP) / cols)), h: TOKEN_H },
+  return {
+    stations,
+    edges: flowEdges,
+    width,
+    height,
+    byId,
+    cols,
+    token: {
+      w: Math.min(
+        TOKEN_W,
+        Math.floor((stationW - 2 * PAD - (cols - 1) * TOKEN_GAP) / cols),
+      ),
+      h: TOKEN_H,
+    },
   };
 }
 
@@ -294,8 +371,15 @@ export function parkTokens(
     lane.cards.slice(0, shown).forEach((id, i) => {
       parked.set(id, {
         station: station.id,
-        x: station.x + PAD + (i % geometry.cols) * (geometry.token.w + TOKEN_GAP),
-        y: station.y + HEAD_H + 6 + Math.floor(i / geometry.cols) * (geometry.token.h + TOKEN_GAP),
+        x:
+          station.x +
+          PAD +
+          (i % geometry.cols) * (geometry.token.w + TOKEN_GAP),
+        y:
+          station.y +
+          HEAD_H +
+          6 +
+          Math.floor(i / geometry.cols) * (geometry.token.h + TOKEN_GAP),
       });
     });
     if (many) overflow.set(station.id, lane.cards.length - shown);
@@ -315,7 +399,10 @@ export function travelPath(
   token: { w: number; h: number } = { w: TOKEN_W, h: TOKEN_H },
 ): Pt[] {
   const half = { x: token.w / 2, y: token.h / 2 };
-  const along = (edge?.points ?? []).map((p) => ({ x: p.x - half.x, y: p.y - half.y }));
+  const along = (edge?.points ?? []).map((p) => ({
+    x: p.x - half.x,
+    y: p.y - half.y,
+  }));
   return [from, ...along, to];
 }
 

@@ -1,4 +1,4 @@
-"""The outpost executor over the platform's port (S89-17, ADR 0240 §6, §8): `DatabaseRunOffers` places a run's
+"""The outpost executor over the platform's port (S89-17, ADR 0262 §6, §8): `DatabaseRunOffers` places a run's
 offer on its work owner's runner and on no one else's, reads it back as the door moves it, and withdraws it.
 
 The executor is the adapters' (`OutpostRunExecutor`); the door, the daemons and the run are the runs lane's
@@ -112,7 +112,7 @@ async def test_cancel_withdraws_and_the_claiming_machine_is_told(client: AsyncCl
 
 async def test_never_another_person_s_runner(client: AsyncClient, org: str) -> None:
     """Bob has a runner and Ada has none: Ada's run is refused, never offered to Bob's machine; and the
-    service refuses an offer whose work owner is not the runner's owner (ADR 0240 §8)."""
+    service refuses an offer whose work owner is not the runner's owner (ADR 0262 §8)."""
     from tranibor_adapters.executor import outpost_runs as outpost_executor
     from tranibor_adapters.executor.outpost_runs import RunNotOffered
     from tranibor_api.db.session import session_scope
@@ -173,7 +173,7 @@ async def test_never_another_person_s_runner(client: AsyncClient, org: str) -> N
 def test_a_runner_is_sent_to_a_run_door_only(
     api_url: str, doors: list[str], environment: str, refused: bool
 ) -> None:
-    """ADR 0240 §12: a person's runner calls the run's API at a run door (`TRANIBOR_RUN_DOOR_HOSTS`), never at
+    """ADR 0262 §12: a person's runner calls the run's API at a run door (`TRANIBOR_RUN_DOOR_HOSTS`), never at
     the cluster's own address, which a laptop's network may resolve to anyone; over TLS, but on a personal
     installation's `runs` network or the runner's own loopback, where no network carries the run token."""
     from tranibor_api.services.outpost_runs import run_door_refusal

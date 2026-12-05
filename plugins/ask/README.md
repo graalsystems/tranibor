@@ -1,0 +1,21 @@
+# Ask
+
+The house assistant of the core (ADR 0236). One assistant, bundled offline, that every member of an
+organisation can ask about their work. It is plugin content like any other (ADR 0133): no code, no business
+vocabulary.
+
+| Part | Path | What it is |
+|:--|:--|:--|
+| Manifest | [`plugin.yaml`](plugin.yaml) | `ask` 0.3.1, core `>=0.30.1,<1.0.0` |
+| Agent | [`agents/ask.yaml`](agents/ask.yaml) | a `prompt` agent: reads the platform as the person before it claims anything, cites numbered sources, says what it could not read, never claims a change, answers in the language of the question |
+| Assistant | [`assistants/ask.yaml`](assistants/ask.yaml) | surfaces console, MCP and embed; a per-user monthly budget; conversations kept 90 days; a memory of facts about the person that the agent only proposes (ADR 0136) |
+| Evals | [`evals/ask.yaml`](evals/ask.yaml), [`evals/ask-conversations.yaml`](evals/ask-conversations.yaml) | the instruction checks, and the conversation suite on fixture persons (ADR 0140) |
+
+The web: the agent names `tools.web: [search, fetch]`; a discussion is offered them only under the organisation's
+ceiling, and `web_fetch` reads only a link that a search of that discussion returned (ADR 0238).
+
+## The archive
+
+The core ships this plugin as `plugins/offline/ask-<version>.tar.gz`, pinned in `plugins/offline/plugins.lock`.
+After any change to this directory, bump the version in `plugin.yaml` if it is a release, then run
+`make plugins-build`; `make plugins-check` (and CI) refuses an archive that is not this directory packed.

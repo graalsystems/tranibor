@@ -1,4 +1,4 @@
-"""S89-19 (ADR 0241 §3, §7): a run on its work owner's subscription reserves nothing, mints no key, reads no
+"""S89-19 (ADR 0264 §3, §7): a run on its work owner's subscription reserves nothing, mints no key, reads no
 spend, and is booked apart.
 
 A run S89-18 placed on `credential: subscription` is the vendor's own CLI on the person's own sign-in, at
@@ -22,7 +22,7 @@ their own runner. The platform pays nothing for it and measures none of it:
   orchestrator withdraws the offer of a run its minutes ran out on.
 
 What a status ends, a cap does not: an agent suspended for its budget refuses its subscription runs too, until
-a person lifts the suspension (ADR 0241 §7, the note of 2026-12-02).
+a person lifts the suspension (ADR 0264 §7, the note of 2026-12-02).
 
 Each test runs its gateway control: the same step placed on the platform does reserve, mint, read or get
 refused, so a probe that saw nothing is a probe that looks."""
@@ -209,7 +209,7 @@ async def _collect(setup: Fixture, run_id: str) -> dict[str, Any]:
 
 async def test_no_key_is_minted_and_no_reservation_made(setup: Fixture) -> None:
     """Ada's run on her runner, on her subscription: `prepare_stage` writes no reservation, and `start_run`
-    hands the outpost executor no key, mints none at the gateway and names none on the run (ADR 0241 §3)."""
+    hands the outpost executor no key, mints none at the gateway and names none on the run (ADR 0264 §3)."""
     from tranibor_orchestrator.activities.run_key import reservation_id
 
     gateway = setup.adapters.gateway
@@ -250,7 +250,7 @@ async def test_the_admission_checks_see_a_subscription_run(
 ) -> None:
     """An extension's admission check (`tranibor_core.admission`) tells a subscription run from a free one: it
     sees `credential: subscription` and nothing to spend, where the gateway control shows `gateway` and the
-    money reserved for it (ADR 0241 §3, the note of 2026-12-02)."""
+    money reserved for it (ADR 0264 §3, the note of 2026-12-02)."""
     from tranibor_core import admission
 
     seen: list[admission.RunRequest] = []
@@ -280,7 +280,7 @@ async def test_a_subscription_line_spares_the_project_day(
     """The work item's budget, the project's day and the organisation's month are spent. On the gateway the
     step is refused on budget; on Ada's subscription it is prepared, started, and booked as one line of kind
     `subscription` at 0, unmeasured, which none of those caps counts. No spend is read at the gateway, even
-    for a run that a start before S89-19 gave a key, and nothing is priced (ADR 0241 §7)."""
+    for a run that a start before S89-19 gave a key, and nothing is priced (ADR 0264 §7)."""
     _a_fixed_clock(monkeypatch)
     await _scene(setup, ada_runner="online", personal_runner=ON_THE_GATEWAY)
     await _project_day_cap(setup, 1.0)
@@ -338,11 +338,11 @@ async def test_a_subscription_line_spares_the_project_day(
 async def test_a_subscription_line_suspends_no_agent(setup: Fixture) -> None:
     """The registry agent's gateway runs spent 5 USD this month, and its monthly cap was lowered to 4 (or a
     person resumed it after its 100 % stop). Its run on Ada's subscription is prepared, started and booked:
-    the 0 line raises no alert and suspends nothing (ADR 0241 §7: no USD cap of the agent's counts it).
+    the 0 line raises no alert and suspends nothing (ADR 0264 §7: no USD cap of the agent's counts it).
 
     The control: a gateway run's line, however small, suspends it. Suspended, it refuses its subscription runs
     too: a status, which a person lifts, ends every run, where a cap counts only what the gateway spent (the
-    note of 2026-12-02 under ADR 0241 §7)."""
+    note of 2026-12-02 under ADR 0264 §7)."""
     from tranibor_api.db.models import Agent, AuditLog, BudgetAlert
     from tranibor_api.db.session import session_scope
 
@@ -471,7 +471,7 @@ async def test_an_overspent_work_item_keeps_its_subscription_run_s_result(
     """Earlier gateway runs left the work item two cents past its budget. On the gateway, `t-refine` does not
     start and the work item goes to a person on budget. On Ada's subscription it runs, ends `done`, and the
     interpreter leaves that result alone: the work item's USD cap does not count a run that spent none of the
-    organisation's money (ADR 0241 §7), so it moves on to the spec's approval."""
+    organisation's money (ADR 0264 §7), so it moves on to the spec's approval."""
     from temporalio.worker import Replayer
     from tranibor_orchestrator.extension_parts import all_workflows
 
@@ -578,7 +578,7 @@ async def test_the_archived_histories_are_what_they_say(name: str, markers: set[
 async def test_the_nominal_budget_and_limits_are_kept(setup: Fixture) -> None:
     """Ten cents are left on the work item. On the gateway the run's budget is those ten cents; on Ada's
     subscription it keeps the stage's nominal figure, which bounds nothing. Its turns and minutes are the
-    step's, as the gateway run's are, and the offer carries the minutes to the runner (ADR 0241 §7)."""
+    step's, as the gateway run's are, and the offer carries the minutes to the runner (ADR 0264 §7)."""
     await _scene(setup, ada_runner="online", personal_runner=ON_THE_GATEWAY)
     await leave_on_ticket(setup, 0.10)
     nominal = await _stage_budget(setup)
@@ -625,7 +625,7 @@ async def test_the_minutes_end_a_subscription_run(setup: Fixture) -> None:
 
 async def test_an_agent_whose_day_is_spent_still_runs_on_the_subscription(setup: Fixture) -> None:
     """The registry agent spent its daily budget on the gateway today. Its next gateway run is refused; a run
-    on Ada's subscription spends none of that budget and starts (ADR 0241 §7: no USD cap of the agent's)."""
+    on Ada's subscription spends none of that budget and starts (ADR 0264 §7: no USD cap of the agent's)."""
     await install_agent(setup)  # daily_usd: 5.0
     await _spend_as_agent(setup, 5.0, 0)
     await _scene(setup, ada_runner="online", personal_runner=ON_THE_GATEWAY)

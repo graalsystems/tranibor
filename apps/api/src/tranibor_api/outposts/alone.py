@@ -10,7 +10,7 @@ What it holds, and nothing else:
 
 - the door's four verbs (`door.router`), under the same checks at start-up as the API's (`check_the_door`),
   each in a session marked as the door's (`door.door_session`, `mark_the_door`), as in the API: a person's
-  runner's rows exist for the door, never for a session that merely names no person (ADR 0240 §1);
+  runner's rows exist for the door, never for a session that merely names no person (ADR 0262 §1);
 - two probes, `/healthz` and `/readyz` (the database answers): they are this process's, not the
   door's, and no route outside the cluster leads to them;
 - the wake-up channel of the relay's `LISTEN` connection, and that channel only: no platform event is
@@ -18,7 +18,7 @@ What it holds, and nothing else:
 - the extensions an edition installs, because the key wrapper a call's arguments wait under may be
   one of theirs (ADR 0103);
 - where personal runners are on, the run-token key the API verifies run tokens with: the door mints the
-  token of each run a person's machine claims (ADR 0240 §4), and a door served alone with a key of its own
+  token of each run a person's machine claims (ADR 0262 §4), and a door served alone with a key of its own
   would mint tokens no API accepts. Refused at start-up in staging, prod and the personal posture without
   it (`runs.check_the_runs_lane`).
 

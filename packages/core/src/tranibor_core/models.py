@@ -15,6 +15,8 @@ from tranibor_contracts import ApiFormat, ModelProfile, ModelRef, ProjectConfig,
 from tranibor_contracts.enums import SubscriptionProvider
 
 from .domain import GatewayModel
+from .effort import EffortDecision
+from .effort import resolve as resolve_effort
 from .errors import ModelResolutionError
 
 PROFILE_PREFIX = "profile:"
@@ -29,7 +31,7 @@ PLATFORM_PROFILES: dict[str, ModelProfile] = {
     "local": ModelProfile(litellm_model="platform/local"),
 }
 
-#: A run on a person's own subscription (ADR 0241 §3): each platform tier as its provider names it. The
+#: A run on a person's own subscription (ADR 0264 §3): each platform tier as its provider names it. The
 #: vendor's CLI calls the provider directly, with no gateway between, so a `platform/*` alias would mean
 #: nothing to it. `embed` and `local` have no subscription model: a run that asks for one is refused.
 SUBSCRIPTION_MODELS: dict[SubscriptionProvider, dict[str, str]] = {
@@ -234,15 +236,31 @@ class ResolvedModel:
     warnings: list[str] = field(default_factory=list)
     provider_model: str | None = None
     """The real model behind a `platform/*` alias, as the gateway declares it."""
+    supports_reasoning: bool | None = None
+    """Whether the gateway says the model reasons; `None` when it does not say (ADR 0255)."""
+    effort: EffortDecision = field(default_factory=lambda: EffortDecision("auto", "auto"))
+    """What the run asked and what it applies (ADR 0255 §4); written into `params` by `to_ref`."""
 
     def to_ref(self) -> ModelRef:
         return ModelRef(
             litellm_model=self.litellm_model,
             base_url=self.base_url,
             api_format=self.api_format,
-            params=dict(self.params),
+            params={**self.params, **self._effort_params()},
             provider_model=self.provider_model,
         )
+
+    def _effort_params(self) -> dict[str, object]:
+        """`params.effort` is the applied value of the platform's scale, never a provider's parameter.
+        Nothing is written for `auto`, so a run that asked for nothing keeps its stage input byte for byte."""
+        if self.effort.requested == "auto":
+            return {}
+        params: dict[str, object] = {"effort": self.effort.applied}
+        if self.effort.applied != self.effort.requested:
+            params["effort_requested"] = self.effort.requested
+        if self.effort.note:
+            params["effort_note"] = self.effort.note
+        return params
 
 
 class ModelResolver:
@@ -274,8 +292,11 @@ class ModelResolver:
         allow_unvalidated: bool | None = None,
         role: str | None = None,
         usage: str = "agent",
+        effort: str | None = None,
     ) -> ResolvedModel:
-        """Resolves `profile:x`, `profile:by_size` or a direct LiteLLM identifier."""
+        """Resolves `profile:x`, `profile:by_size` or a direct LiteLLM identifier. `effort` (ADR 0255) is
+        the run's resolved reasoning effort: kept on the result as asked, or as `auto` with the reason
+        when the gateway says the model does not reason."""
         profile_name, turns_factor = self._profile_name(requested, size)
         profile = self._lookup(profile_name, project)
         if profile is None:
@@ -298,6 +319,7 @@ class ModelResolver:
             permissive = project.models.allow_unvalidated if project else False
         self._validate(resolved, backend=backend, allow_unvalidated=permissive)
         self._check_catalogue(resolved, role=role, usage=usage)
+        resolved.effort = resolve_effort(effort, supports_reasoning=resolved.supports_reasoning)
         return resolved
 
     # ───────────────────────── interne ─────────────────────────
@@ -361,6 +383,7 @@ class ModelResolver:
             if model in {gateway_model.model_name, gateway_model.litellm_model}:
                 effective = gateway_model.litellm_model  # a `platform/*` alias hides the real model
                 resolved.provider_model = effective
+                resolved.supports_reasoning = gateway_model.supports_reasoning
                 if not gateway_model.supports_tool_calling:
                     self._reject(
                         resolved, f"the model `{model}` does not support tool calling", allow_unvalidated
@@ -401,7 +424,7 @@ class ModelResolver:
 
 
 class SubscriptionResolver(ModelResolver):
-    """Resolves the model of a run on a person's own subscription (ADR 0241 §3): the same profiles (the
+    """Resolves the model of a run on a person's own subscription (ADR 0264 §3): the same profiles (the
     project's, the organisation's tiers, the platform's), each mapped to the provider's own id
     (`subscription_model_id`). No gateway is asked or named: the vendor's CLI calls its provider directly
     (`base_url` is empty). The organisation's catalogue still decides, on the alias it knows and on the
@@ -427,6 +450,7 @@ class SubscriptionResolver(ModelResolver):
         allow_unvalidated: bool | None = None,
         role: str | None = None,
         usage: str = "agent",
+        effort: str | None = None,
     ) -> ResolvedModel:
         profile_name, turns_factor = self._profile_name(requested, size)
         profile = self._lookup(profile_name, project)
@@ -442,7 +466,7 @@ class SubscriptionResolver(ModelResolver):
             raise ModelResolutionError(
                 f"the model `{profile.litellm_model}` (profile `{profile_name}`) is not one `{provider}` "
                 f"serves: a run on a person's `{provider}` subscription uses that provider's models only "
-                "(ADR 0241 §3)"
+                "(ADR 0264 §3)"
             )
         resolved = ResolvedModel(
             profile=profile_name,
@@ -458,6 +482,7 @@ class SubscriptionResolver(ModelResolver):
             refusal = self.catalogue.check(profile.litellm_model, under_route, role=role, usage=usage)
             if refusal is not None:
                 raise ModelResolutionError(refusal)
+        resolved.effort = resolve_effort(effort, supports_reasoning=resolved.supports_reasoning)
         return resolved
 
 

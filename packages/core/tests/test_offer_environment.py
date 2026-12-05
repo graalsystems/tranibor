@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What an offer to a person's runner may carry in its environment (S89-22 review, ADR 0241 §4-5).
+"""What an offer to a person's runner may carry in its environment (S89-22 review, ADR 0264 §4-5).
 
 The runner a person's daemon starts gives its environment to the vendor's CLI, which holds the person's
 subscription token. The platform writes an offer's `env` and the daemon reads it; both check it against one

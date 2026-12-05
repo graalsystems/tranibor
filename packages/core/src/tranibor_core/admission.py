@@ -12,7 +12,7 @@ nothing and leaves no key behind. It plays them **after** the replay path: a run
 never refused afterwards, which keeps the activity replayable (ADR 0008) and lets what is running
 finish when a rule changes.
 
-What a check reads of a run on its work owner's own subscription (ADR 0241 §3, its note of 2026-12-02):
+What a check reads of a run on its work owner's own subscription (ADR 0264 §3, its note of 2026-12-02):
 `credential` is `subscription` (`gateway` for every other run), and `budget_usd` is 0, because the
 organisation reserves and pays nothing for it. A ceiling on the organisation's money admits such a run by
 its `credential`, never by guessing from a budget of 0, which a free run has too.
@@ -48,7 +48,7 @@ class RunRequest:
     #: What the organisation reserves for the run: 0 for a run on its work owner's own subscription.
     budget_usd: float
     #: Where the run's model credential comes from (`RunCredential`): `gateway`, the organisation's, or
-    #: `subscription`, its work owner's own (ADR 0241 §1). A default, so an extension that builds a request
+    #: `subscription`, its work owner's own (ADR 0264 §1). A default, so an extension that builds a request
     #: keeps working.
     credential: str = RunCredential.GATEWAY.value
 

@@ -52,7 +52,7 @@
     },
     "runs": {
       "$ref": "#/$defs/runs",
-      "description": "A person's own runner (ADR 0240): the runs it takes, which its daemon announces from door protocol 2. Absent, or not `enabled`, the outpost serves tools only and speaks protocol 1 as before."
+      "description": "A person's own runner (ADR 0262): the runs it takes, which its daemon announces from door protocol 2. Absent, or not `enabled`, the outpost serves tools only and speaks protocol 1 as before."
     }
   },
   "$defs": {
@@ -148,7 +148,7 @@
     },
     "runs": {
       "type": "object",
-      "description": "The runs a person's runner takes (door protocol 2, ADR 0240 §3, §10), read by its daemon alone. The daemon announces `runs` and nothing else, the mode below, the kinds it runs, the providers whose sign-in it holds and the room it has left; a policy that enables runs serves no endpoint (ADR 0240 §1).",
+      "description": "The runs a person's runner takes (door protocol 2, ADR 0262 §3, §10), read by its daemon alone. The daemon announces `runs` and nothing else, the mode below, the kinds it runs, the providers whose sign-in it holds and the room it has left; a policy that enables runs serves no endpoint (ADR 0262 §1).",
       "additionalProperties": false,
       "properties": {
         "enabled": {
@@ -162,7 +162,7 @@
             "native"
           ],
           "default": "docker",
-          "description": "`docker`: each run's runner in a container on `network`, and its agent in a container of its own (`separate_agent`, ADR 0146), its secrets passed by name. `native`, the runner as a process (ADR 0240 §10), is not served by this version of the daemon, which refuses a policy that names it."
+          "description": "`docker`: each run's runner in a container on `network`, and its agent in a container of its own (`separate_agent`, ADR 0146), its secrets passed by name. `native`, the runner as a process (ADR 0262 §10), is not served by this version of the daemon, which refuses a policy that names it."
         },
         "max_concurrent": {
           "type": "integer",
@@ -195,7 +195,7 @@
           "pattern": "^http://[A-Za-z0-9][A-Za-z0-9.-]{0,252}:(6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3})$",
           "maxLength": 270,
           "default": "http://egress:3128",
-          "description": "The egress proxy on `network` a run reaches the internet through in docker mode (ADR 0070, ADR 0241 §9): the personal installation's `egress` service by default. The daemon hands it to each run's runner, which presents the run's own credentials to it and sends its agent's tunnels there through its loopback CONNECT listener; the proxy lets a run reach what the API says that run may reach, its provider's hosts for a subscription run included. A host and a port from 1 to 65535, no credential or path. Null: the runs get no proxy, and reach nothing outside."
+          "description": "The egress proxy on `network` a run reaches the internet through in docker mode (ADR 0070, ADR 0264 §9): the personal installation's `egress` service by default. The daemon hands it to each run's runner, which presents the run's own credentials to it and sends its agent's tunnels there through its loopback CONNECT listener; the proxy lets a run reach what the API says that run may reach, its provider's hosts for a subscription run included. A host and a port from 1 to 65535, no credential or path. Null: the runs get no proxy, and reach nothing outside."
         }
       }
     }

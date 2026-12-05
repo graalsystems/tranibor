@@ -1,0 +1,1109 @@
+// SPDX-License-Identifier: Apache-2.0
+// The French messages of the administration: members, groups, accounts, egress, outposts (ADR 0241). The whole-file marker below covers the ratchet; the added-lines
+// check of a pull request does not read it, so every message line also carries `lang: fr-ok`.
+// lang: fr-ok-file
+import type { admin as english } from "./admin.en";
+
+export const admin: Record<keyof typeof english, string> = {
+  "admin.common.readingSession": "Lecture de votre session…", // lang: fr-ok
+  "admin.common.loading": "Chargement…", // lang: fr-ok
+  "admin.layout.title": "Administration", // lang: fr-ok
+  "admin.section.reading": "Lecture de la section…", // lang: fr-ok
+  "admin.section.noSuchTitle": "Section introuvable", // lang: fr-ok
+  "admin.section.noSuch": "Elle n'est pas déclarée ici, ou pas pour vous.", // lang: fr-ok
+  "admin.section.openingIdentity": "Ouverture de la page Identité…", // lang: fr-ok
+  "admin.githubApp.lead":
+    "Une seule GitHub App sert cette instance : le suivi des tâches, les pull requests et le jeton git de l'exécution passent par elle. Son propriétaire sur GitHub est la personne qui l'enregistre.", // lang: fr-ok
+  "admin.groupSource.internal": "Interne", // lang: fr-ok
+  "admin.groupSource.scim": "Fournisseur d'identité (SCIM)", // lang: fr-ok
+  "admin.groupSource.identityProvider": "Fournisseur d'identité (connexion)", // lang: fr-ok
+  "admin.forge.linkError.handshake":
+    "Le lien a expiré ou a été commencé dans une autre session : recommencez.", // lang: fr-ok
+  "admin.forge.linkError.denied": "La forge n'a pas autorisé la liaison.", // lang: fr-ok
+  "admin.forge.linkError.taken":
+    "Ce compte est déjà lié à un autre membre de l'organisation.", // lang: fr-ok
+  "admin.forge.linkError.forgeRefused":
+    "La forge a refusé la connexion : un administrateur doit vérifier le secret de l'application et son URL de rappel.", // lang: fr-ok
+  "admin.forge.linkError.forgeUnreachable":
+    "La forge est injoignable : un administrateur doit vérifier la liste des sorties autorisées.", // lang: fr-ok
+  "admin.forge.linkError.instanceGone":
+    "Cette forge n'est plus configurée dans l'organisation.", // lang: fr-ok
+  "admin.forge.linkError.instanceUnusable":
+    "La configuration de cette forge est inutilisable : demandez à un administrateur.", // lang: fr-ok
+  "admin.ask.refused": "Refusé", // lang: fr-ok
+  "admin.remoteAgents.intro":
+    "Un agent distant est appelé par une étape de workflow via A2A et s'exécute hors de la plateforme, par exemple Rovo d'Atlassian. Connectez ici son identifiant, puis enregistrez l'agent.", // lang: fr-ok
+  "admin.remoteAgents.register": "Enregistrer un agent distant", // lang: fr-ok
+  "admin.remoteAgents.setUpRovo": "Configurer Atlassian Rovo", // lang: fr-ok
+  "admin.identity.lead":
+    "Qui sont les personnes de {org} et comment elles se connectent. La connexion à l'instance est définie par le déploiement ; ce qu'une édition ajoute (authentification unique, provisionnement d'annuaire) se règle ici.", // lang: fr-ok
+  "admin.identity.reading": "les réglages d'identité", // lang: fr-ok
+  "admin.instanceIdentity.title": "Comment se connecter à cette instance", // lang: fr-ok
+  "admin.instanceIdentity.missing": "manquant", // lang: fr-ok
+  "admin.instanceIdentity.reading": "la configuration de connexion", // lang: fr-ok
+  "admin.instanceIdentity.note":
+    "Défini dans le déploiement (chart global.oidc / global.mcp.oauth) ; en lecture seule ici.", // lang: fr-ok
+  "admin.accounts.title": "Comptes de forge liés", // lang: fr-ok
+  "admin.accounts.linked": "Votre compte {provider} est lié.", // lang: fr-ok
+  "admin.accounts.notLinked": "Le compte n'a pas été lié.", // lang: fr-ok
+  "admin.accounts.linkCouldNotStart": "La liaison n'a pas pu démarrer", // lang: fr-ok
+  "admin.accounts.myIntro":
+    "Vos comptes sur les forges de code. En lier un vous connecte une fois à la forge : la plateforme conserve son identifiant numérique et son login, jamais de jeton, et considère comme vôtre un commentaire signé par ce compte.", // lang: fr-ok
+  "admin.accounts.yours": "Vos comptes liés", // lang: fr-ok
+  "admin.accounts.noneYet": "Aucun compte lié pour l'instant.", // lang: fr-ok
+  "admin.accounts.link": "Lier {forge}", // lang: fr-ok
+  "admin.accounts.linkInOrg": "Lier {forge} ({org})", // lang: fr-ok
+  "admin.accounts.noForge":
+    "Aucune forge n'est encore configurée pour la liaison : un administrateur en ajoute une dans Connecteurs.", // lang: fr-ok
+  "admin.accounts.readingYours": "vos comptes liés", // lang: fr-ok
+  "admin.accounts.externalId": "Identifiant {id}", // lang: fr-ok
+  "admin.accounts.verifiedOn": "vérifié le {date}", // lang: fr-ok
+  "admin.accounts.declaredBy": "déclaré par {who}", // lang: fr-ok
+  "admin.accounts.declaredFact": "déclaré", // lang: fr-ok
+  "admin.accounts.verifiedTitle":
+    "Le membre s'est connecté à la forge pour le lier", // lang: fr-ok
+  "admin.accounts.verified": "Vérifié", // lang: fr-ok
+  "admin.accounts.declaredTitle":
+    "Un administrateur l'a déclaré : le membre ne l'a pas prouvé", // lang: fr-ok
+  "admin.accounts.declared": "Déclaré", // lang: fr-ok
+  "admin.accounts.unlinkQuestion":
+    "Délier {login} sur {forge} ? Les commentaires signés par ce compte ne seront plus attribués à ce membre.", // lang: fr-ok
+  "admin.accounts.unlink": "Délier", // lang: fr-ok
+  "admin.accounts.ofMember": "Comptes liés de ce membre", // lang: fr-ok
+  "admin.accounts.none": "Aucun compte lié.", // lang: fr-ok
+  "admin.accounts.more": "Plus", // lang: fr-ok
+  "admin.accounts.login": "Nom d'utilisateur", // lang: fr-ok
+  "admin.accounts.forge": "Forge", // lang: fr-ok
+  "admin.accounts.instance": "Instance", // lang: fr-ok
+  "admin.accounts.declare": "Déclarer", // lang: fr-ok
+  "admin.accounts.anotherInstance":
+    "Une autre instance (GitLab, Forgejo, GitHub Enterprise)", // lang: fr-ok
+  "admin.accounts.declareNote":
+    "Le compte est recherché sur github.com, sauf si une autre instance est indiquée ; la forge fournit son identifiant numérique, seul élément jamais comparé. Un compte déclaré apparaît comme non vérifié : le membre le prouve en le liant depuis Mon compte.", // lang: fr-ok
+  "admin.accounts.purpose":
+    "Un compte lié indique à la plateforme quel compte d'une forge de code appartient à cette personne. Il sert aujourd'hui à une seule chose : un commentaire /tranibor pause, resume ou stop sur une issue ou une pull request de github.com est exécuté avec les droits de cette personne.", // lang: fr-ok
+  "admin.accounts.providers":
+    "Forges prises en charge : GitHub (github.com et GitHub Enterprise Server), GitLab (gitlab.com et auto-hébergé) et Forgejo. Les liens sur une autre forge que github.com sont enregistrés et affichés ; rien ne s'en sert encore.", // lang: fr-ok
+  "admin.accounts.privateForges":
+    "Déclarer par login lit le profil public de la forge, sans jeton. Une forge qui masque ses profils (GitHub Enterprise Server en mode privé, un GitLab qui exige une connexion) ne peut pas être lue ainsi : la personne lie alors le compte elle-même depuis Mon compte, en se connectant à la forge, une fois qu'un administrateur a configuré cette forge dans Connecteurs. Une forge que la plateforme ne peut pas joindre du tout, par exemple derrière un proxy d'authentification unique, ne peut pas être liée.", // lang: fr-ok
+  "admin.accounts.declareGesture": "Déclarer le compte de forge {login}", // lang: fr-ok
+  "admin.accounts.declareReason":
+    "lecture du profil public de {login} pour lier le compte d'un membre", // lang: fr-ok
+  "admin.policyCeiling.notObject": "un plafond est un objet JSON", // lang: fr-ok
+  "admin.policyCeiling.notJson": "ce n'est pas du JSON", // lang: fr-ok
+  "admin.policyCeiling.refused": "refusé", // lang: fr-ok
+  "admin.policyCeiling.title": "Plafond des politiques", // lang: fr-ok
+  "admin.policyCeiling.setBy": "défini par {who}", // lang: fr-ok
+  "admin.policyCeiling.setByOn": "défini par {who} le {date}", // lang: fr-ok
+  "admin.policyCeiling.advanced": "Avancé : JSON brut", // lang: fr-ok
+  "admin.policyCeiling.rawIntro":
+    "Le plafond complet, section réseau comprise. Exemple :", // lang: fr-ok
+  "admin.policyCeiling.saveRaw": "Enregistrer le JSON brut", // lang: fr-ok
+  "admin.openTokens.title": "Jetons d'enrôlement ouverts", // lang: fr-ok
+  "admin.openTokens.intro":
+    "Ces jetons peuvent encore enrôler une instance. Chacun ne sert qu'une fois et expire de lui-même ; annulez celui qui ne doit pas servir.", // lang: fr-ok
+  "admin.openTokens.token": "Jeton", // lang: fr-ok
+  "admin.openTokens.issued": "Émis", // lang: fr-ok
+  "admin.openTokens.expires": "Expire", // lang: fr-ok
+  "admin.openTokens.actions": "Actions", // lang: fr-ok
+  "admin.openTokens.by": "par", // lang: fr-ok
+  "admin.openTokens.cancelQuestion":
+    "Annuler ce jeton ? Il n'enrôlera plus rien.", // lang: fr-ok
+  "admin.openTokens.cancelConfirm": "Oui, annuler le jeton", // lang: fr-ok
+  "admin.openTokens.cancel": "Annuler", // lang: fr-ok
+  "admin.refusal.connectors": "Connecteurs :", // lang: fr-ok
+  "admin.refusal.code": "Code", // lang: fr-ok
+  "admin.refusal.outpost": "Avant-poste", // lang: fr-ok
+  "admin.refusal.alias": "Alias", // lang: fr-ok
+  "admin.refusal.outpostCode": "Le code de l'avant-poste", // lang: fr-ok
+  "admin.networkActivity.layer.proxy": "Proxy de sortie", // lang: fr-ok
+  "admin.networkActivity.layer.runner": "Exécuteur", // lang: fr-ok
+  "admin.networkActivity.layer.broker": "Courtier d'outils", // lang: fr-ok
+  "admin.networkActivity.layer.platform": "Plateforme", // lang: fr-ok
+  "admin.networkActivity.decision.allowed": "Autorisé", // lang: fr-ok
+  "admin.networkActivity.decision.denied": "Refusé", // lang: fr-ok
+  "admin.networkActivity.decision.rateLimited": "Ralenti", // lang: fr-ok
+  "admin.networkActivity.decision.unreachable": "Injoignable", // lang: fr-ok
+  "admin.networkActivity.title": "Activité réseau", // lang: fr-ok
+  "admin.networkActivity.refusedOnly": "Refus uniquement", // lang: fr-ok
+  "admin.networkActivity.period": "Période", // lang: fr-ok
+  "admin.networkActivity.last24h": "Dernières 24 heures", // lang: fr-ok
+  "admin.networkActivity.last7d": "7 derniers jours", // lang: fr-ok
+  "admin.networkActivity.reading": "l'activité réseau", // lang: fr-ok
+  "admin.networkActivity.noneRefused": "Rien n'a été refusé sur cette période.", // lang: fr-ok
+  "admin.networkActivity.none": "Aucune activité réseau sur cette période.", // lang: fr-ok
+  "admin.networkActivity.host": "Hôte", // lang: fr-ok
+  "admin.networkActivity.where": "Où", // lang: fr-ok
+  "admin.networkActivity.decision": "Décision", // lang: fr-ok
+  "admin.networkActivity.reason": "Motif", // lang: fr-ok
+  "admin.networkActivity.count": "Nombre", // lang: fr-ok
+  "admin.networkActivity.runs": "Exécutions", // lang: fr-ok
+  "admin.networkActivity.projects": "Projets", // lang: fr-ok
+  "admin.networkActivity.lastSeen": "Vu en dernier", // lang: fr-ok
+  "admin.common.onlyOrgAdmin":
+    "Seul un administrateur de l'organisation modifie ce réglage.", // lang: fr-ok
+  "admin.startWorkflows.option.person":
+    "Toute personne autorisée à lancer le workflow", // lang: fr-ok
+  "admin.startWorkflows.option.bound": "Uniquement via un besoin associé", // lang: fr-ok
+  "admin.startWorkflows.meaning.bound":
+    "Une discussion ne propose un lancement que via un besoin qu'un administrateur a associé à un workflow.", // lang: fr-ok
+  "admin.startWorkflows.meaning.person":
+    "Une discussion peut proposer tout workflow que sa personne peut lancer dans le projet, sauf si le workflow se retire des propositions. La personne confirme toujours chaque lancement.", // lang: fr-ok
+  "admin.startWorkflows.title": "Lancer des workflows depuis une discussion", // lang: fr-ok
+  "admin.startWorkflows.intro":
+    "Indique si une discussion peut proposer de lancer une tâche d'elle-même, ou seulement via les besoins associés à un workflow. Un workflow peut se retirer des propositions avec", // lang: fr-ok
+  "admin.startWorkflows.label": "Pour qui une discussion peut lancer", // lang: fr-ok
+  "admin.startWorkflows.save": "Enregistrer le lancement des workflows", // lang: fr-ok
+  "admin.startWorkflows.saved": "Lancement des workflows enregistré", // lang: fr-ok
+  "admin.toolScripts.option.default": "Valeur par défaut du déploiement", // lang: fr-ok
+  "admin.toolScripts.option.enabled": "Activés", // lang: fr-ok
+  "admin.toolScripts.option.disabled": "Désactivés", // lang: fr-ok
+  "admin.toolScripts.meaning.enabled":
+    "Chaque projet dont la politique les propose (tools.scripts: offer) les obtient, sauf si le plafond des politiques les interdit.", // lang: fr-ok
+  "admin.toolScripts.meaning.disabled":
+    "Aucune exécution de cette organisation ne les obtient, quoi que dise la politique d'un projet.", // lang: fr-ok
+  "admin.toolScripts.meaning.default":
+    "L'organisation suit la valeur par défaut du déploiement, fixée par son opérateur (désactivée sauf activation) ; cette page ne la voit pas.", // lang: fr-ok
+  "admin.toolScripts.title": "Scripts d'outils", // lang: fr-ok
+  "admin.toolScripts.intro":
+    "Indique si les agents de cette organisation peuvent aussi appeler les outils de leur exécution depuis un script qu'ils écrivent, via la passerelle d'outils de l'exécuteur, et ne lire que ce que le script affiche. Chaque appel est gouverné comme un appel du modèle lui-même.", // lang: fr-ok
+  "admin.toolScripts.save": "Enregistrer les scripts d'outils", // lang: fr-ok
+  "admin.toolScripts.operatorBrake":
+    "L'opérateur du déploiement peut toujours les refuser à toutes les organisations", // lang: fr-ok
+  "admin.toolScripts.saved": "Scripts d'outils enregistrés", // lang: fr-ok
+  "admin.groups.leadBefore": "Un workflow adresse une étape à un groupe", // lang: fr-ok
+  "admin.groups.leadAfter":
+    ", l'approbation d'une action nomme les groupes qui peuvent décider. Un groupe de {org} y compte pour chacun de ses membres, comme les groupes que le fournisseur d'identité transmet à la connexion.", // lang: fr-ok
+  "admin.groups.reading": "les groupes", // lang: fr-ok
+  "admin.groups.emptyTitle": "Aucun groupe pour l'instant", // lang: fr-ok
+  "admin.groups.emptyManage":
+    "Créez-en un ci-dessous, puis ajoutez-y des membres de l'organisation.", // lang: fr-ok
+  "admin.groups.emptyRead": "Un administrateur de l'organisation les crée.", // lang: fr-ok
+  "admin.groups.title": "Groupes", // lang: fr-ok
+  "admin.groups.group": "Groupe", // lang: fr-ok
+  "admin.groups.source": "Origine", // lang: fr-ok
+  "admin.groups.members": "Membres", // lang: fr-ok
+  "admin.groups.description": "Description", // lang: fr-ok
+  "admin.groups.newTitle": "Nouveau groupe", // lang: fr-ok
+  "admin.groups.slug": "Identifiant", // lang: fr-ok
+  "admin.groups.slugHint":
+    "Ce qu'un workflow nomme : lettres minuscules, chiffres et tirets.", // lang: fr-ok
+  "admin.groups.slugError":
+    "Une lettre minuscule d'abord, puis des lettres minuscules, chiffres et tirets : de 2 à 63 caractères.", // lang: fr-ok
+  "admin.groups.name": "Nom", // lang: fr-ok
+  "admin.groups.nameHint":
+    "Ce que lisent les personnes ; l'identifiant s'il est laissé vide.", // lang: fr-ok
+  "admin.groups.create": "Créer le groupe", // lang: fr-ok
+  "admin.egressProvider.refused": "la demande a été refusée", // lang: fr-ok
+  "admin.group.reading": "le groupe", // lang: fr-ok
+  "admin.group.scimTitle": "Ce groupe vient du fournisseur d'identité", // lang: fr-ok
+  "admin.group.scimBody":
+    "Son nom et ses membres sont transmis par le fournisseur d'identité via SCIM, et modifiés là-bas. Il est en lecture seule ici.", // lang: fr-ok
+  "admin.group.readingMembers": "les membres", // lang: fr-ok
+  "admin.group.inWorkflow": "Dans un workflow", // lang: fr-ok
+  "admin.group.edit": "Modifier", // lang: fr-ok
+  "admin.group.deleteQuestion":
+    "Supprimer {slug} ? Ses membres le quittent, et un workflow qui le nomme affiche de nouveau un avertissement, sauf si le fournisseur d'identité transmet ce groupe.", // lang: fr-ok
+  "admin.group.deleteConfirm": "Supprimer le groupe", // lang: fr-ok
+  "admin.group.delete": "Supprimer", // lang: fr-ok
+  "admin.group.save": "Enregistrer", // lang: fr-ok
+  "admin.group.emptyTitle": "Personne dans ce groupe", // lang: fr-ok
+  "admin.group.empty":
+    "Une étape qui lui est adressée attend un administrateur de l'organisation jusqu'à ce que quelqu'un en fasse partie.", // lang: fr-ok
+  "admin.group.person": "Personne", // lang: fr-ok
+  "admin.group.addedBy": "Ajouté par", // lang: fr-ok
+  "admin.group.remove": "Retirer", // lang: fr-ok
+  "admin.group.removeWho": "Retirer {email}", // lang: fr-ok
+  "admin.group.addTitle": "Ajouter un membre", // lang: fr-ok
+  "admin.group.readingOrgMembers": "les membres de l'organisation", // lang: fr-ok
+  "admin.group.search": "Rechercher des personnes", // lang: fr-ok
+  "admin.group.searchPlaceholder": "adresse e-mail", // lang: fr-ok
+  "admin.group.memberOfOrg": "Membre de l'organisation", // lang: fr-ok
+  "admin.group.choose": "Choisissez une personne…", // lang: fr-ok
+  "admin.group.everyoneIn": "Tout le monde en fait déjà partie", // lang: fr-ok
+  "admin.group.add": "Ajouter au groupe", // lang: fr-ok
+  "admin.egressModal.honest":
+    "Tranibor ne peut pas modifier la politique réseau du cluster : il ne détient aucun accès au dépôt de la plateforme et ne doit pas en détenir.", // lang: fr-ok
+  "admin.egressModal.title": "Accès réseau nécessaire", // lang: fr-ok
+  "admin.egressModal.introGestureOne":
+    "Pour {gesture}, Tranibor doit appeler l'hôte ci-dessous depuis ses propres pods. Une organisation autorise d'abord chacun d'eux.", // lang: fr-ok
+  "admin.egressModal.introGestureMany":
+    "Pour {gesture}, Tranibor doit appeler les hôtes ci-dessous depuis ses propres pods. Une organisation autorise d'abord chacun d'eux.", // lang: fr-ok
+  "admin.egressModal.introOne":
+    "Pour cela, Tranibor doit appeler l'hôte ci-dessous depuis ses propres pods. Une organisation autorise d'abord chacun d'eux.", // lang: fr-ok
+  "admin.egressModal.introMany":
+    "Pour cela, Tranibor doit appeler les hôtes ci-dessous depuis ses propres pods. Une organisation autorise d'abord chacun d'eux.", // lang: fr-ok
+  "admin.egressModal.calledBy": "appelé par {family}", // lang: fr-ok
+  "admin.egressModal.thisOrg": "Cette organisation :", // lang: fr-ok
+  "admin.egressModal.platformNetwork": "Le réseau de la plateforme :", // lang: fr-ok
+  "admin.egressModal.onlyAdmin": "Seul un administrateur peut l'autoriser.", // lang: fr-ok
+  "admin.egressModal.noAdmin":
+    "Aucun administrateur n'est indiqué : demandez à la personne qui gère cette organisation.", // lang: fr-ok
+  "admin.egressModal.askThem":
+    "Demandez-leur ci-dessous : la demande attend dans leur boîte de réception, et vous réessayez une fois qu'elle est approuvée.", // lang: fr-ok
+  "admin.egressModal.platformChange": "Modification de la plateforme", // lang: fr-ok
+  "admin.egressModal.untilApplied":
+    "Tant que l'équipe plateforme n'a pas appliqué cette modification, les appels vers {hosts} seront refusés par le réseau.", // lang: fr-ok
+  "admin.egressModal.noTemplate":
+    "Ce déploiement ne fournit aucun modèle pour cette modification : demandez à l'équipe plateforme d'ouvrir {hosts}.", // lang: fr-ok
+  "admin.egressModal.allow": "Autoriser et continuer", // lang: fr-ok
+  "admin.egressModal.ask": "Demander à un administrateur", // lang: fr-ok
+  "admin.egressModal.appliedBy":
+    "Appliqué par {owner} — pour {host} ({family}) :", // lang: fr-ok
+  "admin.egressModal.copied": "Copié", // lang: fr-ok
+  "admin.egressModal.copy": "Copier la modification", // lang: fr-ok
+  "admin.egressModal.openIssue": "Ouvrir un ticket prérempli", // lang: fr-ok
+  "admin.statements.title": "Comment {operation} est livrée", // lang: fr-ok
+  "admin.statements.saysNeither":
+    "Ne dit ni l'un ni l'autre : elle reste interdite", // lang: fr-ok
+  "admin.statements.both": "Les deux sont déclarés", // lang: fr-ok
+  "admin.statements.takesKey": "Prend la clé", // lang: fr-ok
+  "admin.statements.doubtAccepted": "Doute accepté", // lang: fr-ok
+  "admin.statements.intro":
+    "Une écriture via un avant-poste est livrée au plus une fois : quand l'instance qui l'a prise ne répond jamais, personne ne sait si elle a été faite. Elle n'est ouverte ({allowed} ou {approval}) que si sa règle dit l'une de deux choses ; le silence n'ouvre rien.", // lang: fr-ok
+  "admin.statements.keyLabel":
+    "Elle prend la clé d'idempotence de la plateforme ({code})", // lang: fr-ok
+  "admin.statements.keyHelp":
+    "L'outil a un argument `action_key` et rend inoffensif un appel qui arrive deux fois avec la même clé. Tranibor le remplit ; après un doute, l'écriture peut être livrée de nouveau avec la même clé. Tranibor ne vérifie pas que le serveur la respecte.", // lang: fr-ok
+  "admin.statements.keyClosed":
+    "Le schéma d'entrée de l'outil n'a pas d'argument `action_key` : la plateforme ne peut pas lui en fournir.", // lang: fr-ok
+  "admin.statements.doubtLabel":
+    "Une issue incertaine est acceptée pour elle, explicitement ({code})", // lang: fr-ok
+  "admin.statements.doubtHelp":
+    "Une action qui l'appelle peut se terminer en {code} : jamais rejouée, jamais compensée automatiquement. Une personne vérifie le système derrière l'avant-poste.", // lang: fr-ok
+  "admin.statements.set": "Définir", // lang: fr-ok
+  "admin.statements.alsoSent":
+    "Envoyé aussi avec la prochaine politique qui l'ouvre.", // lang: fr-ok
+  "admin.common.reading": "Lecture…", // lang: fr-ok
+  "admin.calls.serverError": ", le serveur a répondu une erreur", // lang: fr-ok
+  "admin.calls.title": "Appels récents", // lang: fr-ok
+  "admin.calls.state": "État", // lang: fr-ok
+  "admin.calls.any": "Tous", // lang: fr-ok
+  "admin.calls.intro":
+    "Empreintes uniquement : la plateforme ne conserve ni les arguments ni le résultat d'un appel. L'empreinte des arguments est celle qu'écrit le journal d'audit de l'avant-poste, ce qui permet de comparer les deux.", // lang: fr-ok
+  "admin.calls.noneInState": "Aucun appel dans cet état.", // lang: fr-ok
+  "admin.calls.none":
+    "Aucun appel n'a encore été acheminé vers cet avant-poste.", // lang: fr-ok
+  "admin.calls.when": "Quand", // lang: fr-ok
+  "admin.calls.call": "Appel", // lang: fr-ok
+  "admin.calls.endpoint": "Point d'accès", // lang: fr-ok
+  "admin.calls.connector": "Connecteur", // lang: fr-ok
+  "admin.calls.outcome": "Issue ou refus", // lang: fr-ok
+  "admin.calls.arguments": "Arguments", // lang: fr-ok
+  "admin.calls.result": "Résultat", // lang: fr-ok
+  "admin.calls.for": "Pour", // lang: fr-ok
+  "admin.calls.write": "Écriture", // lang: fr-ok
+  "admin.calls.older": "Appels plus anciens", // lang: fr-ok
+  "admin.networkCeiling.nameOne":
+    "Indiquez au moins un hôte autorisé, ou choisissez « Aucun plafond » ou « Tout hôte public ».", // lang: fr-ok
+  "admin.networkCeiling.title": "Ce que les agents peuvent joindre", // lang: fr-ok
+  "admin.networkCeiling.intro":
+    "Ce que les agents de {org} peuvent joindre sur internet. Un projet et un agent ne peuvent que le restreindre. Un nom d'hôte couvre ses sous-domaines ; {wildcard} ne couvre que les sous-domaines.", // lang: fr-ok
+  "admin.networkCeiling.allowed": "Hôtes autorisés", // lang: fr-ok
+  "admin.networkCeiling.noCap": "Aucun plafond", // lang: fr-ok
+  "admin.networkCeiling.noCapHint":
+    "Les projets choisissent leurs propres hôtes.", // lang: fr-ok
+  "admin.networkCeiling.any": "Tout hôte public", // lang: fr-ok
+  "admin.networkCeiling.anyHint":
+    "Tout nom d'hôte public ; les hôtes interdits ci-dessous s'appliquent toujours.", // lang: fr-ok
+  "admin.networkCeiling.listed": "Uniquement ces hôtes", // lang: fr-ok
+  "admin.networkCeiling.listedHint":
+    "Projets et agents restent dans cette liste.", // lang: fr-ok
+  "admin.networkCeiling.onePerLine": "Un par ligne.", // lang: fr-ok
+  "admin.networkCeiling.denied": "Hôtes interdits", // lang: fr-ok
+  "admin.networkCeiling.deniedHint":
+    "Un par ligne. Aucune exécution ne les joint, quoi que dise un projet ou un agent.", // lang: fr-ok
+  "admin.networkCeiling.perHost": "Requêtes par minute, par hôte", // lang: fr-ok
+  "admin.networkCeiling.perHostHint":
+    "Comptées sur toute l'organisation. Vide : aucun plafond.", // lang: fr-ok
+  "admin.networkCeiling.perRun": "Requêtes par minute, par exécution", // lang: fr-ok
+  "admin.networkCeiling.perRunHint": "Vide : aucun plafond.", // lang: fr-ok
+  "admin.networkCeiling.webTools": "Outils web intégrés", // lang: fr-ok
+  "admin.networkCeiling.webToolsHint":
+    "Les WebFetch et WebSearch propres à la CLI de l'agent.", // lang: fr-ok
+  "admin.networkCeiling.inherit": "Hériter (les projets décident)", // lang: fr-ok
+  "admin.networkCeiling.allow": "Autoriser", // lang: fr-ok
+  "admin.networkCeiling.deny": "Interdire", // lang: fr-ok
+  "admin.networkCeiling.contact": "Contact dans le User-Agent", // lang: fr-ok
+  "admin.networkCeiling.contactHint":
+    "Une adresse ou une page où les opérateurs d'un site peuvent vous joindre.", // lang: fr-ok
+  "admin.networkCeiling.save": "Enregistrer l'accès réseau", // lang: fr-ok
+  "admin.networkCeiling.saved": "Accès réseau enregistré", // lang: fr-ok
+  "admin.gatewayKeys.title": "Clés de passerelle", // lang: fr-ok
+  "admin.gatewayKeys.filterKeys": "Filtrer les clés", // lang: fr-ok
+  "admin.gatewayKeys.placeholder": "Clé, exécution ou projet", // lang: fr-ok
+  "admin.gatewayKeys.filterState": "Filtrer par état", // lang: fr-ok
+  "admin.gatewayKeys.allStates": "Tous les états", // lang: fr-ok
+  "admin.gatewayKeys.active": "Active", // lang: fr-ok
+  "admin.gatewayKeys.revoked": "Révoquée", // lang: fr-ok
+  "admin.gatewayKeys.filter": "Filtrer", // lang: fr-ok
+  "admin.gatewayKeys.reading": "Lecture des clés…", // lang: fr-ok
+  "admin.gatewayKeys.noMatch": "Aucune clé ne correspond à ce filtre", // lang: fr-ok
+  "admin.gatewayKeys.none": "Aucune clé de passerelle", // lang: fr-ok
+  "admin.gatewayKeys.key": "Clé", // lang: fr-ok
+  "admin.gatewayKeys.run": "Exécution", // lang: fr-ok
+  "admin.gatewayKeys.project": "Projet", // lang: fr-ok
+  "admin.gatewayKeys.spent": "Dépensé / budget", // lang: fr-ok
+  "admin.gatewayKeys.created": "Créée", // lang: fr-ok
+  "admin.gatewayKeys.noBudget": "sans budget", // lang: fr-ok
+  "admin.enrol.title": "Enrôler une instance", // lang: fr-ok
+  "admin.enrol.intro":
+    "Une instance est une copie du programme {program}, avec des clés qu'elle crée sur sa propre machine. Elle s'enrôle avec un jeton à usage unique valable 15 minutes, et ne reçoit rien tant que vous ne l'avez pas approuvée d'après son empreinte.", // lang: fr-ok
+  "admin.enrol.unavailable": "Aucun jeton d'enrôlement ne peut être émis", // lang: fr-ok
+  "admin.enrol.creating": "Création du jeton…", // lang: fr-ok
+  "admin.enrol.create": "Créer un jeton d'enrôlement", // lang: fr-ok
+  "admin.enrol.copyNow":
+    "Copiez dès maintenant ce qui suit : le jeton ne sera plus affiché.", // lang: fr-ok
+  "admin.enrol.expiresIn": "({relative}), et il ne sert qu'une fois", // lang: fr-ok
+  "admin.enrol.origin": "Origine de la porte", // lang: fr-ok
+  "admin.enrol.noOrigin":
+    "Ce déploiement n'en déclare aucune : demandez à son opérateur.", // lang: fr-ok
+  "admin.enrol.keys": "Clés à épingler", // lang: fr-ok
+  "admin.enrol.signsNow": "signe actuellement", // lang: fr-ok
+  "admin.enrol.announced": "annoncée pour une rotation", // lang: fr-ok
+  "admin.enrol.step1":
+    "1. Dans le fichier de politique de l'avant-poste ({file} par défaut), avant le démarrage du programme :", // lang: fr-ok
+  "admin.enrol.step2":
+    "2. Sur la machine de l'avant-poste, avant l'expiration du jeton :", // lang: fr-ok
+  "admin.enrol.step3":
+    "3. La commande affiche l'empreinte de la clé de signature de l'instance. L'instance apparaît alors ci-dessus en attente : approuvez-la uniquement si l'empreinte qui y figure est celle qui a été affichée.", // lang: fr-ok
+  "admin.install.title": "Installer le démon", // lang: fr-ok
+  "admin.install.summary":
+    "Ce qu'il faut télécharger et lancer dans votre réseau, avant de créer un jeton", // lang: fr-ok
+  "admin.install.again": "Comment installer le démon (pour une autre instance)", // lang: fr-ok
+  "admin.install.intro":
+    "L'avant-poste est le programme {program}, lancé dans votre propre réseau : il ne fait qu'appeler la porte ci-dessous et n'ouvre aucun port. Installez-le et donnez-lui sa politique d'abord ; créez ensuite un jeton d'enrôlement, valable 15 minutes, et transmettez-le au démon.", // lang: fr-ok
+  "admin.install.image": "Image de conteneur", // lang: fr-ok
+  "admin.install.chart": "Chart Helm", // lang: fr-ok
+  "admin.install.chartVersion": "version {version}, celle de la plateforme", // lang: fr-ok
+  "admin.install.notARelease":
+    "cette plateforme n'est pas une version publiée : utilisez le numéro d'une version publiée", // lang: fr-ok
+  "admin.install.noBinary":
+    "Ce sont les deux artefacts que publie chaque version, signés. Il n'y a ni binaire autonome ni paquet à télécharger : le démon tourne dans cette image, sous Kubernetes ou sous Docker.", // lang: fr-ok
+  "admin.install.helmTitle": "Sur Kubernetes (Helm)", // lang: fr-ok
+  "admin.install.helmValues":
+    "1. Enregistrez dans un fichier les valeurs du chart, avec la porte et les clés de cet avant-poste :", // lang: fr-ok
+  "admin.install.helmInstall":
+    "2. Installez le chart. Son conteneur d'enrôlement attend le jeton que vous créerez ci-dessous :", // lang: fr-ok
+  "admin.install.dockerTitle": "Avec Docker, sur n'importe quelle machine", // lang: fr-ok
+  "admin.install.dockerPolicy":
+    "1. Enregistrez le fichier de politique sous le nom {file} dans le répertoire d'où vous lancez Docker :", // lang: fr-ok
+  "admin.install.dockerRun":
+    "2. Une fois l'instance enrôlée avec la commande que donne la carte du jeton, lancez-la :", // lang: fr-ok
+  "admin.install.next":
+    "Ajoutez ensuite vos serveurs MCP sous endpoints, redémarrez le démon, et déclarez un connecteur sur cet avant-poste pour chaque alias.", // lang: fr-ok
+  "admin.install.guide":
+    "Le guide de l'opérateur d'avant-poste : règle de pare-feu, fichier de politique, mises à jour", // lang: fr-ok
+  "admin.enrol.withHelm": "Sur Kubernetes, avec le chart installé ci-dessus :", // lang: fr-ok
+  "admin.enrol.withDocker":
+    "Avec Docker, depuis le répertoire qui contient policy.yaml :", // lang: fr-ok
+  "admin.enrol.installed": "Avec le démon déjà installé sur la machine :", // lang: fr-ok
+  "admin.enrol.done": "Terminé, masquer le jeton", // lang: fr-ok
+  "admin.enrol.cancelQuestion":
+    "Annuler ce jeton ? Il n'enrôlera plus rien. Un jeton qui a déjà enrôlé une instance n'est pas annulé : révoquez plutôt cette instance.", // lang: fr-ok
+  "admin.enrol.cancel": "Annuler le jeton", // lang: fr-ok
+  "admin.organisation.slugInvalid":
+    "Un identifiant se compose de lettres minuscules, de chiffres et de tirets, et commence par une lettre ou un chiffre.", // lang: fr-ok
+  "admin.organisation.slugSame": "C'est déjà l'identifiant.", // lang: fr-ok
+  "admin.organisation.title": "Organisation", // lang: fr-ok
+  "admin.organisation.displayName": "Nom affiché", // lang: fr-ok
+  "admin.organisation.currency": "Devise", // lang: fr-ok
+  "admin.organisation.rate": "Taux déclaré (1 USD = … {currency})", // lang: fr-ok
+  "admin.organisation.save": "Enregistrer l'organisation", // lang: fr-ok
+  "admin.organisation.rateNote":
+    "Les dépenses sont mesurées en USD et restent en USD dans le registre. En {currency}, elles sont affichées converties à ce taux, que l'organisation déclare ; les budgets restent en USD.", // lang: fr-ok
+  "admin.organisation.rateNoteSet":
+    "Les dépenses sont mesurées en USD et restent en USD dans le registre. En {currency}, elles sont affichées converties à ce taux, que l'organisation déclare (fixé le {date}) ; les budgets restent en USD.", // lang: fr-ok
+  "admin.organisation.saved": "Organisation enregistrée", // lang: fr-ok
+  "admin.organisation.slugLine":
+    "Identifiant {slug} — utilisé dans chaque URL, adresse MCP et groupe du fournisseur d'identité.", // lang: fr-ok
+  "admin.organisation.slugQuestion":
+    "Changer l'identifiant de {slug} ? Tout ce qui le désigne par son identifiant cesse de fonctionner jusqu'à sa mise à jour : les URL de la console déjà copiées, les adresses MCP {mcp}, les adresses A2A {a2a}, les groupes du fournisseur d'identité {idp} et les profils de la CLI {cli}. Les projets, les membres, les jetons et les mémoires globales suivent. Saisissez le nouvel identifiant pour confirmer.", // lang: fr-ok
+  "admin.organisation.changeSlug": "Changer l'identifiant", // lang: fr-ok
+  "admin.organisation.newSlug": "Nouvel identifiant", // lang: fr-ok
+  "admin.outposts.lead":
+    "Un avant-poste est un lieu de {org} que la plateforme ne peut pas joindre, par exemple un réseau derrière un pare-feu. Un petit programme installé là-bas ouvre lui-même chaque connexion, prend les appels d'outils qui lui sont acheminés et y répond ; la plateforme ne s'y connecte jamais. Une organisation qui exploite déjà une passerelle MCP joignable par la plateforme n'en a pas besoin.", // lang: fr-ok
+  "admin.outposts.reading": "les avant-postes", // lang: fr-ok
+  "admin.outposts.switchedOff": "Les avant-postes sont désactivés", // lang: fr-ok
+  "admin.outposts.emptyTitle": "Aucun avant-poste pour l'instant", // lang: fr-ok
+  "admin.outposts.empty":
+    "Créez-en un ci-dessous, puis enrôlez sa première instance avec un jeton.", // lang: fr-ok
+  "admin.outposts.title": "Avant-postes", // lang: fr-ok
+  "admin.outposts.status": "Statut", // lang: fr-ok
+  "admin.outposts.instances": "Instances", // lang: fr-ok
+  "admin.outposts.presence": "Présence", // lang: fr-ok
+  "admin.outposts.endpoints": "Points d'accès", // lang: fr-ok
+  "admin.outposts.connectors": "Connecteurs", // lang: fr-ok
+  "admin.outposts.approvedOne": "{count} approuvée", // lang: fr-ok
+  "admin.outposts.approvedMany": "{count} approuvées", // lang: fr-ok
+  "admin.outposts.pending": "{count} en attente", // lang: fr-ok
+  "admin.outposts.revokedOne": "{count} révoquée", // lang: fr-ok
+  "admin.outposts.revokedMany": "{count} révoquées", // lang: fr-ok
+  "admin.outposts.newTitle": "Nouvel avant-poste", // lang: fr-ok
+  "admin.outposts.slugHint":
+    "Ce par quoi les connecteurs acheminent : lettres minuscules, chiffres et tirets.", // lang: fr-ok
+  "admin.outposts.slugError":
+    "Lettres minuscules, chiffres et tirets, 63 au plus, sans tiret au début.", // lang: fr-ok
+  "admin.outposts.create": "Créer l'avant-poste", // lang: fr-ok
+  "admin.connectorFields.notForTools": "non activé pour les outils", // lang: fr-ok
+  "admin.connectorFields.revoked": "révoqué", // lang: fr-ok
+  "admin.connectorFields.createInOutposts": "En créer un dans Avant-postes", // lang: fr-ok
+  "admin.connectorFields.empty":
+    "Un connecteur d'avant-poste achemine vers un avant-poste de {org} : créez d'abord l'avant-poste.", // lang: fr-ok
+  "admin.connectorFields.noUrl":
+    "Ni URL ni secret : l'adresse du serveur et son identifiant sont écrits dans le fichier de politique de l'avant-poste, jamais dans Tranibor.", // lang: fr-ok
+  "admin.connectorFields.outpostHint":
+    "Un avant-poste de cette organisation, activé pour les outils.", // lang: fr-ok
+  "admin.connectorFields.notAnOutpost": "{slug} — pas un avant-poste de {org}", // lang: fr-ok
+  "admin.connectorFields.endpoint": "Point d'accès", // lang: fr-ok
+  "admin.connectorFields.endpointHint":
+    "Les alias qu'annoncent les instances de {slug}, d'après son fichier de politique.", // lang: fr-ok
+  "admin.connectorFields.notAnnounced": "{endpoint} — non annoncé actuellement", // lang: fr-ok
+  "admin.connectorFields.noAnnounced":
+    "Aucune instance de {slug} n'annonce encore de point d'accès : saisissez l'alias tel que son fichier de politique l'écrit.", // lang: fr-ok
+  "admin.connectorFields.chooseFirst":
+    "Choisissez d'abord l'avant-poste : ses instances annoncent les alias parmi lesquels choisir.", // lang: fr-ok
+  "admin.connectorFields.timeout": "Délai d'expiration (secondes)", // lang: fr-ok
+  "admin.connectorFields.between": "Entre {min} et {max}", // lang: fr-ok
+  "admin.connectorFields.seconds": "Secondes", // lang: fr-ok
+  "admin.connectorFields.fallback": ", {fallback} si laissé vide", // lang: fr-ok
+  "admin.connectorFields.timeoutRest":
+    ". Il borne l'appel entier : l'attente qu'une instance le prenne, puis la réponse du serveur.", // lang: fr-ok
+  "admin.proxy.title": "Proxy sortant", // lang: fr-ok
+  "admin.proxy.intro":
+    "Un seul proxy pour la recherche et la lecture web de {org}. Lorsqu'il est activé pour un type de trafic, ce trafic passe par lui ou pas du tout : un proxy injoignable est une erreur, jamais un appel direct. La cible reste vérifiée par rapport à l'accès réseau ci-dessus. Les exécutions d'agents ne sont pas concernées.", // lang: fr-ok
+  "admin.proxy.enabled": "Activé", // lang: fr-ok
+  "admin.proxy.endpointHint": "hôte:port, sans schéma ni identifiants.", // lang: fr-ok
+  "admin.proxy.scheme": "Schéma", // lang: fr-ok
+  "admin.proxy.schemeHint":
+    "Le protocole parlé avec le proxy ; une cible https passe par CONNECT.", // lang: fr-ok
+  "admin.proxy.username": "Nom d'utilisateur", // lang: fr-ok
+  "admin.proxy.usernameHint":
+    "Les options du fournisseur, comme un pays ou une session persistante, vont dans le nom d'utilisateur, selon la documentation de votre fournisseur (par exemple user-…-country-fr-session-…). Tranibor ne les construit pas.", // lang: fr-ok
+  "admin.proxy.tooLong": "512 caractères au plus.", // lang: fr-ok
+  "admin.proxy.password": "Mot de passe", // lang: fr-ok
+  "admin.proxy.passwordKeep":
+    "Laissez vide pour conserver le mot de passe enregistré. Saisi une fois, scellé dans le coffre de secrets, plus jamais affiché.", // lang: fr-ok
+  "admin.proxy.passwordFirst":
+    "Obligatoire la première fois. Saisi une fois, scellé dans le coffre de secrets, plus jamais affiché.", // lang: fr-ok
+  "admin.proxy.set": "défini", // lang: fr-ok
+  "admin.proxy.appliesTo": "S'applique à", // lang: fr-ok
+  "admin.proxy.chooseKind": "Choisissez au moins un type de trafic.", // lang: fr-ok
+  "admin.proxy.save": "Enregistrer le proxy sortant", // lang: fr-ok
+  "admin.proxy.testTitle":
+    "Teste le proxy enregistré, pas le formulaire non enregistré", // lang: fr-ok
+  "admin.proxy.testing": "Test en cours…", // lang: fr-ok
+  "admin.proxy.test": "Tester le proxy", // lang: fr-ok
+  "admin.proxy.removeQuestion":
+    "Supprimer le proxy sortant et son mot de passe scellé ? La recherche et la lecture web repassent en direct, et le mot de passe ne revient pas.", // lang: fr-ok
+  "admin.proxy.removeConfirm": "Supprimer le proxy", // lang: fr-ok
+  "admin.proxy.saved": "Proxy sortant enregistré", // lang: fr-ok
+  "admin.proxy.unknown": "inconnu", // lang: fr-ok
+  "admin.proxy.testOk": "IP de sortie {ip}, pays {country}, {elapsed} ms", // lang: fr-ok
+  "admin.proxy.testFailed": "Échec du test après {elapsed} ms : {reason}", // lang: fr-ok
+  "admin.proxy.noReason": "aucun motif donné", // lang: fr-ok
+  "admin.proxy.remove": "Supprimer", // lang: fr-ok
+  "admin.platform.executor.agentSandbox":
+    "Un pod bac à sable jetable par étape, sur le cluster (le choix par défaut d'un vrai déploiement).", // lang: fr-ok
+  "admin.platform.executor.k8sJob":
+    "Un Job Kubernetes par étape, dans l'espace de noms de l'exécuteur.", // lang: fr-ok
+  "admin.platform.executor.tekton":
+    "Un PipelineRun Tekton par étape, là où Tekton est installé.", // lang: fr-ok
+  "admin.platform.executor.aca": "Un job Azure Container Apps par étape.", // lang: fr-ok
+  "admin.platform.executor.localDocker":
+    "Un conteneur sur le Docker du worker lui-même, pour l'installation locale.", // lang: fr-ok
+  "admin.platform.executor.outpost":
+    "Runner personnel : la machine d'une personne exécute les exécutions de cette personne, par la porte des outposts.", // lang: fr-ok
+  "admin.platform.needs.agentSandbox":
+    "Nécessite l'opérateur kubernetes-sigs/agent-sandbox sur le cluster.", // lang: fr-ok
+  "admin.platform.needs.tekton": "Nécessite Tekton Pipelines sur le cluster.", // lang: fr-ok
+  "admin.platform.needs.aca":
+    "Nécessite un environnement Azure Container Apps.", // lang: fr-ok
+  "admin.platform.needs.localDocker":
+    "Uniquement pour l'installation locale (docker compose).", // lang: fr-ok
+  "admin.platform.backendsTitle": "Agents de code (backends)", // lang: fr-ok
+  "admin.platform.backendsIntro":
+    "Un backend est la CLI d'agent de code que fournit l'image de l'exécuteur et qui exécute une étape d'agent (voir {link}).", // lang: fr-ok
+  "admin.platform.actorLink": "Acteur dans les concepts", // lang: fr-ok
+  "admin.platform.backendsNote":
+    "Activé ici = compté comme utilisable par le contrôle de disponibilité. Les backends qu'un projet peut utiliser sont définis par le déploiement ({env}, chart {chart}) et la politique du projet.", // lang: fr-ok
+  "admin.platform.readingBackends": "les backends d'agents", // lang: fr-ok
+  "admin.platform.noBackend": "Aucun backend enregistré", // lang: fr-ok
+  "admin.platform.executorsTitle":
+    "Exécuteurs (où s'exécutent les étapes d'agent)", // lang: fr-ok
+  "admin.platform.executorsIntro":
+    "Un exécuteur est l'endroit où s'exécute une étape d'agent. Cette liste est en lecture seule : elle montre ce que ce déploiement exécute. Modifiez-la dans le déploiement : chart {chart} / {env}.", // lang: fr-ok
+  "admin.platform.noneRunning":
+    "Aucun exécuteur n'est activé dans ce déploiement.", // lang: fr-ok
+  "admin.platform.running":
+    "Les étapes d'agent s'exécutent sur {executors} dans ce déploiement.", // lang: fr-ok
+  "admin.platform.or": " ou ", // lang: fr-ok
+  "admin.platform.notOn": "Non activé ici", // lang: fr-ok
+  "admin.platform.inUse": "Utilisé", // lang: fr-ok
+  "admin.platform.procedure": "Procédure d'installation", // lang: fr-ok
+  "admin.platform.readingExecutors": "les exécuteurs", // lang: fr-ok
+  "admin.platform.noExecutor": "Aucun exécuteur enregistré", // lang: fr-ok
+  "admin.platform.disabled": "Désactivé", // lang: fr-ok
+  "admin.platform.disableWho": "Désactiver {name}", // lang: fr-ok
+  "admin.platform.enableWho": "Activer {name}", // lang: fr-ok
+  "admin.platform.disable": "Désactiver", // lang: fr-ok
+  "admin.platform.enable": "Activer", // lang: fr-ok
+  "admin.platform.capabilities": "Capacités : {list}", // lang: fr-ok
+  "admin.platform.conformance": "Conformité : {passed}/{total} réussis", // lang: fr-ok
+  "admin.platform.lastRun": ", dernière exécution {date}", // lang: fr-ok
+  "admin.platform.report": "Rapport", // lang: fr-ok
+  "admin.platform.failures": "Échecs : {list}", // lang: fr-ok
+  "admin.platform.disabledBecause":
+    "Désactivé pour la raison suivante : {reason}", // lang: fr-ok
+  "admin.platform.whyDisable": "Pourquoi désactiver {name} ?", // lang: fr-ok
+  "admin.platform.confirmDisable": "Confirmer la désactivation", // lang: fr-ok
+  "admin.platform.onlyPlatformAdmin":
+    "Seul un administrateur de la plateforme peut modifier ceci.", // lang: fr-ok
+  "admin.platform.couldNotSave": "Enregistrement impossible : {reason}", // lang: fr-ok
+  "admin.egress.hostsTitle": "Hôtes appelés par Tranibor", // lang: fr-ok
+  "admin.egress.hostsIntro":
+    "Les hôtes que Tranibor peut appeler pour {org} — un serveur MCP, un dépôt git, un site web. En ajouter un demande d'abord l'hôte ; un administrateur l'autorise, toute autre personne en fait la demande. Tranibor ne peut pas modifier la politique réseau du cluster : ce que la plateforme doit encore ouvrir est listé ci-dessous, jamais appliqué.", // lang: fr-ok
+  "admin.egress.reading": "l'accès réseau", // lang: fr-ok
+  "admin.egress.deployment": "Déploiement", // lang: fr-ok
+  "admin.egress.mode": "Mode", // lang: fr-ok
+  "admin.egress.modeEnforce":
+    "un hôte non autorisé est refusé avant d'être appelé", // lang: fr-ok
+  "admin.egress.modeWarn": "un hôte non autorisé est journalisé, puis appelé", // lang: fr-ok
+  "admin.egress.modeOff": "la liste n'est pas vérifiée", // lang: fr-ok
+  "admin.egress.ceilingNote":
+    "Le plafond est ce que le réseau du cluster laisse passer, tel que l'opérateur le déclare. Une famille sans plafond n'est pas vérifiée ici : le cluster décide toujours.", // lang: fr-ok
+  "admin.egress.requests": "Demandes", // lang: fr-ok
+  "admin.egress.waiting": "{count} en attente", // lang: fr-ok
+  "admin.egress.noRequestTitle": "Aucune demande en attente", // lang: fr-ok
+  "admin.egress.noRequest": "Personne n'attend l'ouverture d'un hôte.", // lang: fr-ok
+  "admin.egress.approve": "Approuver", // lang: fr-ok
+  "admin.egress.refuse": "Refuser", // lang: fr-ok
+  "admin.egress.adminDecides": "un administrateur décide", // lang: fr-ok
+  "admin.egress.rules": "Règles", // lang: fr-ok
+  "admin.egress.allowedOne": "{count} autorisé", // lang: fr-ok
+  "admin.egress.allowedMany": "{count} autorisés", // lang: fr-ok
+  "admin.egress.noRule":
+    "Ajouter un serveur MCP, une compétence git ou une source de connaissances ouvre son hôte.", // lang: fr-ok
+  "admin.egress.calledBy": "Appelé par", // lang: fr-ok
+  "admin.egress.origin": "Origine", // lang: fr-ok
+  "admin.egress.decided": "Décidé", // lang: fr-ok
+  "admin.egress.ports": "ports {ports}", // lang: fr-ok
+  "admin.egress.revoke": "Révoquer", // lang: fr-ok
+  "admin.egress.mustOpen": "Ce que la plateforme doit encore ouvrir", // lang: fr-ok
+  "admin.egress.mustOpenAlert":
+    "Ces hôtes sont autorisés ici, mais le plafond du déploiement ne les couvre pas : les appels vers eux sont refusés jusqu'à ce que l'équipe plateforme les ouvre.", // lang: fr-ok
+  "admin.egress.showChange": "Afficher la modification", // lang: fr-ok
+  "admin.egress.someone": "quelqu'un", // lang: fr-ok
+  "admin.egress.askedBy": "demandé par {who}", // lang: fr-ok
+  "admin.egress.askedByWhen": "demandé par {who} {when}", // lang: fr-ok
+  "admin.egress.ceilingOf": "Plafond, {family}", // lang: fr-ok
+  "admin.egress.notDeclared": "non déclaré", // lang: fr-ok
+  "admin.egress.add": "Ajouter un hôte", // lang: fr-ok
+  "admin.egress.search":
+    "Rechercher un hôte, une famille, une origine, une raison", // lang: fr-ok
+  "admin.egress.host": "Hôte", // lang: fr-ok
+  "admin.egress.status": "Statut", // lang: fr-ok
+  "admin.egress.status.allowed": "autorisé", // lang: fr-ok
+  "admin.egress.status.requested": "demandé", // lang: fr-ok
+  "admin.egress.status.refused": "refusé", // lang: fr-ok
+  "admin.egress.status.revoked": "révoqué", // lang: fr-ok
+  "admin.egress.revokeConfirmOne":
+    "Révoquer {host} ? Les clients de la plateforme le refusent dès le prochain appel ; le rouvrir sera une nouvelle décision.", // lang: fr-ok
+  "admin.egress.revokeConfirmMany":
+    "Révoquer ces {count} hôtes ? Les clients de la plateforme les refusent dès le prochain appel ; en rouvrir un sera une nouvelle décision.", // lang: fr-ok
+  "admin.egress.newTitle": "Ouvrir un hôte", // lang: fr-ok
+  "admin.egress.newIntro":
+    "Les hôtes que Tranibor peut appeler pour {org}. Un administrateur les ouvre immédiatement ; toute autre personne envoie une demande qu'un administrateur tranche.", // lang: fr-ok
+  "admin.egress.prefilled":
+    "Prérempli par la page qui vous a envoyé ici : vérifiez avant de confirmer.", // lang: fr-ok
+  "admin.egress.hostsField": "Hôtes", // lang: fr-ok
+  "admin.egress.hostsHint":
+    "Un ou plusieurs, séparés par des virgules ou des retours à la ligne. *.example.com couvre ses sous-domaines, jamais example.com lui-même.", // lang: fr-ok
+  "admin.egress.portsField": "Ports", // lang: fr-ok
+  "admin.egress.portsHint": "Séparés par des virgules ; 443 dans le doute.", // lang: fr-ok
+  "admin.egress.reasonField": "Raison", // lang: fr-ok
+  "admin.egress.reasonHint":
+    "À quoi il sert : la personne qui décide le lit, le journal d'audit aussi.", // lang: fr-ok
+  "admin.egress.submitAllow": "Ouvrir", // lang: fr-ok
+  "admin.egress.submitRequest": "Demander à un administrateur", // lang: fr-ok
+  "admin.egress.cancel": "Annuler", // lang: fr-ok
+  "admin.egress.badPort": "{raw} n'est pas un port (1 à 65535).", // lang: fr-ok
+  "admin.egress.noHost": "Indiquez au moins un hôte.", // lang: fr-ok
+  "admin.egress.noPort": "Indiquez au moins un port.", // lang: fr-ok
+  "admin.egress.noFamily": "Choisissez qui l'appelle.", // lang: fr-ok
+  "admin.egress.partial": "Non fait pour {failed} : {reason}", // lang: fr-ok
+  "admin.egress.requestSent":
+    "Demande envoyée pour {hosts} : un administrateur décide.", // lang: fr-ok
+  "admin.egress.ruleTitle": "Règle", // lang: fr-ok
+  "admin.egress.readingRule": "la règle", // lang: fr-ok
+  "admin.egress.notFound": "Cette règle n'existe pas dans {org}.", // lang: fr-ok
+  "admin.egress.save": "Enregistrer", // lang: fr-ok
+  "admin.egress.saved": "Enregistré.", // lang: fr-ok
+  "admin.egress.hostFixed":
+    "L'hôte ne change pas : un autre hôte est une autre règle.", // lang: fr-ok
+  "admin.egress.closed":
+    "Cette règle est {status} : elle n'ouvre plus rien. Rouvrir l'hôte sera une nouvelle décision.", // lang: fr-ok
+  "admin.egress.openAgain": "Le rouvrir", // lang: fr-ok
+  "admin.egress.waitsDecision": "Cet hôte attend une décision.", // lang: fr-ok
+  "admin.egress.onlyAdmin":
+    "Seul un administrateur de {org} modifie une règle.", // lang: fr-ok
+  "admin.egress.backToList": "Retour aux hôtes", // lang: fr-ok
+  "admin.egress.revokeOne": "Révoquer cet hôte", // lang: fr-ok
+  "admin.egress.requestedBy": "Demandé par", // lang: fr-ok
+  "admin.audit.title": "Journal d'audit", // lang: fr-ok
+  "admin.audit.export": "Exporter les {count} lignes (CSV)", // lang: fr-ok
+  "admin.audit.actor": "Acteur", // lang: fr-ok
+  "admin.audit.actorPlaceholder": "Acteur (e-mail, agent)", // lang: fr-ok
+  "admin.audit.targetType": "Type de cible", // lang: fr-ok
+  "admin.audit.targetPlaceholder": "Type de cible (work_item, user…)", // lang: fr-ok
+  "admin.audit.none": "Aucune entrée d'audit", // lang: fr-ok
+  "admin.audit.entries": "Entrées d'audit", // lang: fr-ok
+  "admin.audit.action": "Action", // lang: fr-ok
+  "admin.audit.target": "Cible", // lang: fr-ok
+  "admin.githubApp.onlyPlatformAdmin":
+    "Seul un administrateur de la plateforme gère la GitHub App de l'instance.", // lang: fr-ok
+  "admin.githubApp.createdTitle": "La GitHub App est créée", // lang: fr-ok
+  "admin.githubApp.created":
+    "Ses identifiants sont scellés sur cette instance. Installez-la sur les dépôts depuis les connecteurs d'un projet.", // lang: fr-ok
+  "admin.githubApp.reading": "la GitHub App", // lang: fr-ok
+  "admin.githubApp.noneTitle": "Aucune GitHub App pour l'instant", // lang: fr-ok
+  "admin.githubApp.none":
+    "Les connecteurs GitHub, le sélecteur de dépôts et le jeton git de l'exécution en ont besoin. Créez-la ci-dessous : GitHub l'enregistre sous votre compte ou celui d'une organisation, et son propriétaire est la personne qui l'enregistre.", // lang: fr-ok
+  "admin.githubApp.deploymentTitle": "La GitHub App du déploiement", // lang: fr-ok
+  "admin.githubApp.deployment":
+    "App {id}, désignée par les réglages du déploiement ({env} et sa clé privée). Ils l'emportent sur une App créée ici.", // lang: fr-ok
+  "admin.githubApp.consoleTitle": "La GitHub App créée depuis cette console", // lang: fr-ok
+  "admin.githubApp.publicBadge": "publique", // lang: fr-ok
+  "admin.githubApp.privateBadge": "privée", // lang: fr-ok
+  "admin.githubApp.appId": "Identifiant de l'App", // lang: fr-ok
+  "admin.githubApp.owner": "Propriétaire", // lang: fr-ok
+  "admin.githubApp.createdBy": "Créée par", // lang: fr-ok
+  "admin.githubApp.unusableTitle": "Ses identifiants ne s'ouvrent pas", // lang: fr-ok
+  "admin.githubApp.unusable":
+    "La clé qui les a scellés n'est plus dans {env} : remettez-la, ou oubliez cette App et créez-en une autre.", // lang: fr-ok
+  "admin.githubApp.open": "L'ouvrir sur GitHub", // lang: fr-ok
+  "admin.githubApp.forgetNote":
+    "Ses identifiants sont supprimés ici ; l'App reste sur GitHub jusqu'à ce que son propriétaire la supprime.", // lang: fr-ok
+  "admin.githubApp.forget": "L'oublier", // lang: fr-ok
+  "admin.githubApp.keep": "La conserver", // lang: fr-ok
+  "admin.githubApp.forgetThis": "Oublier cette App…", // lang: fr-ok
+  "admin.githubApp.blocked":
+    "Impossible de créer une GitHub App ici pour le moment", // lang: fr-ok
+  "admin.githubApp.createTitle": "Créer la GitHub App", // lang: fr-ok
+  "admin.githubApp.nameLabel": "Nom sur GitHub", // lang: fr-ok
+  "admin.githubApp.nameHint": "Unique sur GitHub, 34 caractères au plus.", // lang: fr-ok
+  "admin.githubApp.orgLabel":
+    "Organisation propriétaire sur GitHub (facultatif)", // lang: fr-ok
+  "admin.githubApp.orgHint":
+    "Vide : votre compte personnel. Vous devez être propriétaire de l'organisation pour y enregistrer une App.", // lang: fr-ok
+  "admin.githubApp.whoInstalls": "Qui peut l'installer", // lang: fr-ok
+  "admin.githubApp.privateName": "Privée", // lang: fr-ok
+  "admin.githubApp.private":
+    "{name} : uniquement sur le compte qui la possède. Suffisant quand tous les dépôts où travaille Tranibor appartiennent à ce compte.", // lang: fr-ok
+  "admin.githubApp.publicName": "Publique", // lang: fr-ok
+  "admin.githubApp.public":
+    "{name} : tout compte GitHub peut l'installer, comme le fait chaque organisation utilisant cette instance sur son propre compte.", // lang: fr-ok
+  "admin.githubApp.reachable":
+    "GitHub peut joindre cette instance : livrer ses événements à l'URL de webhook ci-dessous.", // lang: fr-ok
+  "admin.githubApp.continue": "Continuer sur GitHub", // lang: fr-ok
+  "admin.githubApp.flowNote":
+    "GitHub montre l'App avant de l'enregistrer, puis vous renvoie ici ; les identifiants qu'il émet sont scellés sur cette instance. Voir {link} dans le guide de déploiement.", // lang: fr-ok
+  "admin.githubApp.docLink": "la GitHub App", // lang: fr-ok
+  "admin.githubApp.asksTitle": "Ce qui est demandé pour l'App", // lang: fr-ok
+  "admin.githubApp.permissions": "Autorisations", // lang: fr-ok
+  "admin.githubApp.events": "Événements", // lang: fr-ok
+  "admin.githubApp.installEvents":
+    "GitHub livre les événements d'installation à chaque App.", // lang: fr-ok
+  "admin.githubApp.webhookUrl": "URL de webhook", // lang: fr-ok
+  "admin.githubApp.callbackUrl": "URL de rappel", // lang: fr-ok
+  "admin.githubApp.redirectUrl": "URL de redirection", // lang: fr-ok
+  "admin.outpost.reading": "l'avant-poste", // lang: fr-ok
+  "admin.outpost.readingInstances": "les instances", // lang: fr-ok
+  "admin.outpost.pausedTitle": "Cet avant-poste est en pause", // lang: fr-ok
+  "admin.outpost.paused":
+    "Plus rien ne lui est confié, et un appel qui lui est acheminé est refusé. Ce que ses instances détiennent peut se terminer. Reprenez-le pour lui confier de nouveau des appels.", // lang: fr-ok
+  "admin.outpost.revokedTitle": "Cet avant-poste est révoqué", // lang: fr-ok
+  "admin.outpost.revoked":
+    "C'est définitif : chacune de ses instances est révoquée et plus rien ne lui est confié. Les connecteurs qui y acheminent encore sont refusés jusqu'à ce qu'ils soient acheminés ailleurs. Il peut être supprimé dès qu'aucun ne le fait.", // lang: fr-ok
+  "admin.outpost.counts":
+    "approuvées : {active}, en attente : {pending}, révoquées : {revoked}", // lang: fr-ok
+  "admin.outpost.endpoints": "Points d'accès annoncés", // lang: fr-ok
+  "admin.outpost.connectors": "Connecteurs qui y acheminent", // lang: fr-ok
+  "admin.outpost.epoch": "Époque", // lang: fr-ok
+  "admin.outpost.epochNote":
+    "avancée à chaque révocation : ce qui était en cours avant n'est pas pris", // lang: fr-ok
+  "admin.outpost.created": "Créé", // lang: fr-ok
+  "admin.outpost.pauseQuestion":
+    "Mettre {slug} en pause ? Plus rien ne lui est confié et un appel qui lui est acheminé est refusé jusqu'à sa reprise. Ce que ses instances détiennent peut se terminer.", // lang: fr-ok
+  "admin.outpost.pauseConfirm": "Mettre l'avant-poste en pause", // lang: fr-ok
+  "admin.outpost.pause": "Mettre en pause", // lang: fr-ok
+  "admin.outpost.resume": "Reprendre", // lang: fr-ok
+  "admin.outpost.revokeQuestion":
+    "Révoquer {slug} ? C'est définitif. Chacune de ses instances est révoquée, rien de ce qu'elles avaient en cours n'est pris, et une écriture parmi elles se termine en doute. Les connecteurs qui y acheminent sont refusés jusqu'à ce qu'ils soient acheminés ailleurs. Pour suspendre un avant-poste sain, mettez-le plutôt en pause.", // lang: fr-ok
+  "admin.outpost.revokeConfirm": "Révoquer l'avant-poste", // lang: fr-ok
+  "admin.outpost.deleteQuestion":
+    "Supprimer {slug} ? Ses instances, la mémoire de leurs clés et ce qui reste de ses appels disparaissent avec lui, sans retour possible. Un avant-poste est supprimé une fois révoqué et quand plus aucun connecteur n'y achemine.", // lang: fr-ok
+  "admin.outpost.deleteConfirm": "Supprimer l'avant-poste", // lang: fr-ok
+  "admin.outpost.noKey":
+    "Il n'y a pas encore de clé à épingler : la porte de ce déploiement n'a pas de clé de signature, donc aucune instance ne peut être enrôlée. Son opérateur en définit une.", // lang: fr-ok
+  "admin.outpost.keysIntro":
+    "Un avant-poste n'effectue que les appels signés par une clé qu'épingle son propre fichier de politique ({file} par défaut). La première clé signe actuellement ; toute autre est annoncée pour une rotation et ajoutée avant que la porte ne signe avec elle. Rien de ce qu'envoie la plateforme ne modifie cette liste.", // lang: fr-ok
+  "admin.ceilingForm.noCap": "aucun plafond", // lang: fr-ok
+  "admin.ceilingForm.defaultRole": "par défaut (tout autre rôle)", // lang: fr-ok
+  "admin.ceilingForm.platform": "plateforme : {n}", // lang: fr-ok
+  "admin.ceilingForm.intro":
+    "Plafonds sous lesquels reste toute politique de projet de {org} : un projet peut choisir tout ce qui est en dessous d'un plafond, rien au-dessus. Laissez un champ vide pour ne fixer aucun plafond ; le chiffre grisé est ce que la plateforme applique quand personne n'en fixe.", // lang: fr-ok
+  "admin.ceilingForm.budgets": "Budgets", // lang: fr-ok
+  "admin.ceilingForm.budgetsExplain":
+    "L'argent, les tours et le temps qu'un agent peut dépenser. Par taille de ticket : S, M, L, XL.", // lang: fr-ok
+  "admin.ceilingForm.perTicket": "Par ticket", // lang: fr-ok
+  "admin.ceilingForm.size": "Taille {size}", // lang: fr-ok
+  "admin.ceilingForm.ticketBudget": "Budget par ticket {size}", // lang: fr-ok
+  "admin.ceilingForm.perStage": "Budgets par étape", // lang: fr-ok
+  "admin.ceilingForm.perStageExplain":
+    "Ce qu'une étape (une exécution d'agent) peut coûter, par rôle et taille de ticket, en dollars.", // lang: fr-ok
+  "admin.ceilingForm.role": "Rôle", // lang: fr-ok
+  "admin.ceilingForm.stageBudget": "Budget d'étape {role} {size}", // lang: fr-ok
+  "admin.ceilingForm.perRole": "Par rôle", // lang: fr-ok
+  "admin.ceilingForm.maxTurns": "Tours max", // lang: fr-ok
+  "admin.ceilingForm.maxMinutes": "Minutes max", // lang: fr-ok
+  "admin.ceilingForm.maxTurnsOf": "Tours max {role}", // lang: fr-ok
+  "admin.ceilingForm.maxMinutesOf": "Minutes max {role}", // lang: fr-ok
+  "admin.ceilingForm.unit.turns": "tours", // lang: fr-ok
+  "admin.ceilingForm.unit.min": "min", // lang: fr-ok
+  "admin.ceilingForm.toolCalls": "Appels d'outils par exécution", // lang: fr-ok
+  "admin.ceilingForm.dailyProject": "Dépense quotidienne par projet", // lang: fr-ok
+  "admin.ceilingForm.monthlyOrg": "Dépense mensuelle de l'organisation", // lang: fr-ok
+  "admin.ceilingForm.unit.calls": "appels", // lang: fr-ok
+  "admin.ceilingForm.unit.perDay": "$ / jour", // lang: fr-ok
+  "admin.ceilingForm.unit.perMonth": "$ / mois", // lang: fr-ok
+  "admin.ceilingForm.attempts": "Tentatives", // lang: fr-ok
+  "admin.ceilingForm.attemptsExplain":
+    "Combien de fois une étape est retentée, et combien de fois la définition de terminé peut renvoyer le travail.", // lang: fr-ok
+  "admin.ceilingForm.defaultAttempts":
+    "Tentatives par défaut (acceptées, non appliquées)", // lang: fr-ok
+  "admin.ceilingForm.defaultAttemptsLabel": "Tentatives par défaut", // lang: fr-ok
+  "admin.ceilingForm.dodIterations": "Itérations de la définition de terminé", // lang: fr-ok
+  "admin.ceilingForm.unit.tries": "essais", // lang: fr-ok
+  "admin.ceilingForm.unit.rounds": "tours", // lang: fr-ok
+  "admin.ceilingForm.attemptsPerRole": "Tentatives par rôle", // lang: fr-ok
+  "admin.ceilingForm.attemptsOf": "Tentatives {role}", // lang: fr-ok
+  "admin.ceilingForm.scope": "Périmètre", // lang: fr-ok
+  "admin.ceilingForm.scopeExplain":
+    "Quelle part d'un dépôt un agent peut modifier.", // lang: fr-ok
+  "admin.ceilingForm.autoGrant": "Fichiers accordés sans demande", // lang: fr-ok
+  "admin.ceilingForm.diffFiles": "Fichiers dans un diff", // lang: fr-ok
+  "admin.ceilingForm.diffLines": "Lignes dans un diff", // lang: fr-ok
+  "admin.ceilingForm.unit.files": "fichiers", // lang: fr-ok
+  "admin.ceilingForm.unit.lines": "lignes", // lang: fr-ok
+  "admin.ceilingForm.findings": "Constats", // lang: fr-ok
+  "admin.ceilingForm.findingsExplain":
+    "Combien de constats une seule exécution peut signaler.", // lang: fr-ok
+  "admin.ceilingForm.findingsPerRun": "Constats par exécution", // lang: fr-ok
+  "admin.ceilingForm.unit.findings": "constats", // lang: fr-ok
+  "admin.ceilingForm.save": "Enregistrer le plafond", // lang: fr-ok
+  "admin.ceilingForm.saved": "Plafond enregistré", // lang: fr-ok
+  "admin.ceilingForm.fixFields":
+    "Corrigez les champs signalés avant d'enregistrer.", // lang: fr-ok
+  "admin.instances.emptyTitle": "Aucune instance pour l'instant", // lang: fr-ok
+  "admin.instances.empty":
+    "Enrôlez-en une ci-dessous : elle apparaît ici en attente, avec son empreinte.", // lang: fr-ok
+  "admin.instances.waiting": "Instances en attente d'approbation", // lang: fr-ok
+  "admin.instances.fingerprint": "Empreinte", // lang: fr-ok
+  "admin.instances.program": "Programme", // lang: fr-ok
+  "admin.instances.inFlight": "En cours", // lang: fr-ok
+  "admin.instances.enrolled": "Enrôlée {when}, programme {version}", // lang: fr-ok
+  "admin.instances.saysOfItself": "Ce qu'elle dit d'elle-même, non vérifié :", // lang: fr-ok
+  "admin.instances.fingerprintLabel": "Empreinte de sa clé de signature", // lang: fr-ok
+  "admin.instances.outpostRevoked":
+    "L'avant-poste est révoqué : cette instance ne peut pas être approuvée.", // lang: fr-ok
+  "admin.instances.compared":
+    "Je les ai comparées : c'est l'empreinte que {command} a affichée sur la machine de l'avant-poste.", // lang: fr-ok
+  "admin.instances.approving": "Approbation…", // lang: fr-ok
+  "admin.instances.approve": "Approuver l'instance", // lang: fr-ok
+  "admin.instances.revokePending": "Révoquer cette instance en attente ?", // lang: fr-ok
+  "admin.instances.revokeThis": "Révoquer cette instance ?", // lang: fr-ok
+  "admin.instances.revokeFinal":
+    "C'est définitif : sa clé ne revient pas tant que l'avant-poste existe, et rien de ce qui est en cours à l'avant-poste n'est pris, de cette instance ou d'une autre. Pour retirer une instance saine, mettez d'abord l'avant-poste en pause et laissez ses appels se terminer.", // lang: fr-ok
+  "admin.instances.revokeConfirm": "Révoquer l'instance", // lang: fr-ok
+  "admin.instances.rule":
+    "N'approuvez que ce que vous avez comparé : une empreinte différente est une instance que personne ne doit approuver, révoquez-la donc. L'approbation exige une connexion datant de moins de {minutes} minutes ; si la vôtre est plus ancienne, il vous est demandé de vous reconnecter, puis de confirmer de nouveau l'empreinte sur cette page.", // lang: fr-ok
+  "admin.instances.enrolledWith": "Enrôlée avec le jeton", // lang: fr-ok
+  "admin.instances.issuedBy": ", émis par", // lang: fr-ok
+  "admin.instances.versionProtocol": "{version}, protocole {protocol}", // lang: fr-ok
+  "admin.instances.revokedOn": "Révoquée le {date}", // lang: fr-ok
+  "admin.instances.approvedOn": "Approuvée le {date}", // lang: fr-ok
+  "admin.themePreview.card": "Vue d'un agent", // lang: fr-ok
+  "admin.themePreview.button": "Lancer", // lang: fr-ok
+  "admin.themePreview.rowOne": "Mes agents", // lang: fr-ok
+  "admin.themePreview.rowTwo": "Tableau", // lang: fr-ok
+  "admin.themePreview.rowThree": "Activité", // lang: fr-ok
+  "admin.themePreview.inUse": "Appliqué", // lang: fr-ok
+  "admin.themePreview.notInUse": "Non appliqué", // lang: fr-ok
+  "admin.themePreview.light": "Clair", // lang: fr-ok
+  "admin.themePreview.dark": "Sombre", // lang: fr-ok
+  "admin.sectionBlocks.saved": "Enregistré", // lang: fr-ok
+  "admin.sectionBlocks.nothingYet": "Rien pour l'instant", // lang: fr-ok
+  "admin.sectionBlocks.refreshed":
+    "Votre connexion a été renouvelée : confirmez de nouveau pour appliquer.", // lang: fr-ok
+  "admin.sectionBlocks.done": "{label} : fait", // lang: fr-ok
+  "admin.sectionBlocks.working": "En cours : {label}…", // lang: fr-ok
+  "admin.sectionBlocks.confirm": "Confirmer {label}", // lang: fr-ok
+  "admin.sectionBlocks.reauth":
+    "Il pourra vous être demandé de vous reconnecter.", // lang: fr-ok
+  "admin.sectionBlocks.copyNow":
+    "Copiez-le maintenant : il n'est affiché qu'une fois, et Tranibor ne le conserve pas.", // lang: fr-ok
+  "admin.sectionBlocks.theSecret": "{label} : le secret", // lang: fr-ok
+  "admin.sectionBlocks.copied": "Je l'ai copié", // lang: fr-ok
+  "admin.gateway.title": "Passerelle MCP", // lang: fr-ok
+  "admin.gateway.timeoutError": "Un nombre entier de secondes, de 1 à 300.", // lang: fr-ok
+  "admin.gateway.gesture": "Définir la passerelle MCP", // lang: fr-ok
+  "admin.gateway.intro":
+    "Une seule passerelle MCP pour {org}. Tranibor appelle la passerelle, qui se place devant les serveurs MCP ; il n'en est jamais une. Le secret est saisi une fois, scellé dans le coffre de secrets et plus jamais affiché.", // lang: fr-ok
+  "admin.gateway.directWarning":
+    "Ces connecteurs MCP directs ne seront pas appelés tant que la passerelle est obligatoire :", // lang: fr-ok
+  "admin.gateway.endpointHint":
+    "http ou https ; {server} est remplacé par le nom du serveur. Ni identifiants, ni requête, ni fragment.", // lang: fr-ok
+  "admin.gateway.routing": "Routage", // lang: fr-ok
+  "admin.gateway.routingHint":
+    "Comment le serveur est désigné auprès de la passerelle.", // lang: fr-ok
+  "admin.gateway.inPath": "Dans le chemin", // lang: fr-ok
+  "admin.gateway.inHeader": "Dans un en-tête", // lang: fr-ok
+  "admin.gateway.serverHeader": "En-tête du serveur", // lang: fr-ok
+  "admin.gateway.serverHeaderHint": "L'en-tête qui porte le nom du serveur.", // lang: fr-ok
+  "admin.gateway.authType": "Type d'authentification", // lang: fr-ok
+  "admin.gateway.headerName": "Nom de l'en-tête", // lang: fr-ok
+  "admin.gateway.headerNameHint": "L'en-tête qui porte le secret.", // lang: fr-ok
+  "admin.gateway.tokenUrl": "URL du jeton", // lang: fr-ok
+  "admin.gateway.clientId": "Identifiant client", // lang: fr-ok
+  "admin.gateway.scope": "Portée", // lang: fr-ok
+  "admin.gateway.resource": "Ressource", // lang: fr-ok
+  "admin.gateway.resourceHint": "Indicateur de ressource RFC 8707.", // lang: fr-ok
+  "admin.gateway.tokenAudience": "Audience du jeton", // lang: fr-ok
+  "admin.gateway.secret": "Secret", // lang: fr-ok
+  "admin.gateway.secretKeep":
+    "Laissez vide pour conserver le secret enregistré. Saisi une fois, scellé dans le coffre de secrets, plus jamais affiché.", // lang: fr-ok
+  "admin.gateway.audience": "Audience", // lang: fr-ok
+  "admin.gateway.audienceRequired":
+    "Obligatoire : l'audience de l'assertion signée que reçoit la passerelle.", // lang: fr-ok
+  "admin.gateway.audienceHint":
+    "Audience de l'assertion signée, si la passerelle en vérifie une.", // lang: fr-ok
+  "admin.gateway.audienceError": "Obligatoire pour une assertion signée.", // lang: fr-ok
+  "admin.gateway.identityHeader": "En-tête d'identité", // lang: fr-ok
+  "admin.gateway.identityHeaderHint":
+    "L'en-tête qui porte l'assertion signée de l'identité de l'appelant.", // lang: fr-ok
+  "admin.gateway.save": "Enregistrer la passerelle MCP", // lang: fr-ok
+  "admin.gateway.removeQuestion":
+    "Supprimer la passerelle MCP et son secret scellé ? Les connecteurs qui passent par elle doivent d'abord être modifiés, et le secret ne revient pas.", // lang: fr-ok
+  "admin.gateway.removeConfirm": "Supprimer la passerelle", // lang: fr-ok
+  "admin.gateway.stillUsed": "Encore utilisée par : {list}", // lang: fr-ok
+  "admin.gateway.someConnectors": "certains connecteurs", // lang: fr-ok
+  "admin.gateway.saved": "Passerelle MCP enregistrée", // lang: fr-ok
+  "admin.gateway.serverToTest": "Serveur à tester", // lang: fr-ok
+  "admin.gateway.serverToTestHint":
+    "Le nom du serveur sur la passerelle. Teste la passerelle enregistrée, pas le formulaire non enregistré.", // lang: fr-ok
+  "admin.gateway.test": "Tester la passerelle", // lang: fr-ok
+  "admin.gateway.testOk":
+    "ok : serveur {server}, version {version}, {tools} outils, {elapsed} ms", // lang: fr-ok
+  "admin.gateway.copy": "Copier", // lang: fr-ok
+  "admin.gateway.assertion": "Assertion signée", // lang: fr-ok
+  "admin.gateway.assertionIntro":
+    "Donnez à la passerelle l'émetteur et l'URL JWKS pour qu'elle puisse vérifier l'identité que signe Tranibor.", // lang: fr-ok
+  "admin.gateway.issuer": "Émetteur", // lang: fr-ok
+  "admin.gateway.copyIssuer": "Copier l'émetteur", // lang: fr-ok
+  "admin.gateway.jwksUrl": "URL JWKS", // lang: fr-ok
+  "admin.gateway.copyJwks": "Copier l'URL JWKS", // lang: fr-ok
+  "admin.gateway.noKey": "Aucune clé d'assertion pour l'instant.", // lang: fr-ok
+  "admin.gateway.keyCreated": ", créée le {date}", // lang: fr-ok
+  "admin.gateway.current": " (actuelle)", // lang: fr-ok
+  "admin.gateway.rotateQuestion":
+    "Créer une nouvelle clé d'assertion ? Elle signe dès maintenant ; les clés précédentes restent publiées jusqu'à leur retrait.", // lang: fr-ok
+  "admin.gateway.rotateConfirm": "Renouveler la clé", // lang: fr-ok
+  "admin.gateway.rotate": "Renouveler la clé", // lang: fr-ok
+  "admin.connectors.allows.allowed":
+    "les agents l'exécutent sans rien demander à personne", // lang: fr-ok
+  "admin.connectors.allows.approval":
+    "les agents l'exécutent une fois qu'une personne a approuvé", // lang: fr-ok
+  "admin.connectors.allows.forbidden": "personne ne l'exécute", // lang: fr-ok
+  "admin.connectors.title": "Connecteurs installés", // lang: fr-ok
+  "admin.connectors.intro":
+    "Les connecteurs que cette organisation a installés. Les projets les activent ; les outils de livraison des projets (tracker, scm, ci, cd, notify) se configurent dans chaque projet.", // lang: fr-ok
+  "admin.connectors.addFromLibrary": "Ajouter depuis la bibliothèque", // lang: fr-ok
+  "admin.connectors.browseMcp": "Parcourir les serveurs MCP", // lang: fr-ok
+  "admin.connectors.browseTypes": "Parcourir les types de connecteurs", // lang: fr-ok
+  "admin.connectors.installed": "{name} installé depuis la bibliothèque.", // lang: fr-ok
+  "admin.connectors.tools": "Outils : {list}.", // lang: fr-ok
+  "admin.connectors.openTools":
+    "Ouvrez ci-dessous les outils dont vos agents ont besoin.", // lang: fr-ok
+  "admin.connectors.operationsIntro":
+    "Chaque opération d'un connecteur installé est autorisée, soumise à approbation (une action gouvernée) ou interdite — et s'ouvre aux groupes de projets que vous nommez (aucun : tous les projets). Un projet peut restreindre une opération, jamais l'élargir.", // lang: fr-ok
+  "admin.connectors.discoveryFailed": "la découverte a échoué", // lang: fr-ok
+  "admin.connectors.viaGateway": "via la passerelle", // lang: fr-ok
+  "admin.connectors.viaGatewayServer": "via la passerelle : {server}", // lang: fr-ok
+  "admin.connectors.atOutpost": "à l'avant-poste : {outpost}/{endpoint}", // lang: fr-ok
+  "admin.connectors.discover": "Découvrir", // lang: fr-ok
+  "admin.connectors.pluginServer":
+    "Le serveur du plugin {plugin} {version}, exécuté par la plateforme. Ses réglages sont propres au serveur ; tant qu'ils ne sont pas complets, il n'a aucune réplique.", // lang: fr-ok
+  "admin.connectors.plugins": "Plugins", // lang: fr-ok
+  "admin.connectors.noTool":
+    "Aucun outil connu pour l'instant : la découverte interroge le serveur ; chaque nouvel outil naît fermé.", // lang: fr-ok
+  "admin.connectors.noOperation":
+    "Ce type ne déclare aucune opération qu'un agent puisse appeler.", // lang: fr-ok
+  "admin.connectors.col.operation": "Opération", // lang: fr-ok
+  "admin.connectors.col.access": "Accès", // lang: fr-ok
+  "admin.connectors.col.policy": "Politique", // lang: fr-ok
+  "admin.connectors.col.projectGroups": "Groupes de projets", // lang: fr-ok
+  "admin.connectors.col.approverGroup": "Groupe d'approbation", // lang: fr-ok
+  "admin.connectors.col.resultCap": "Plafond de résultat", // lang: fr-ok
+  "admin.connectors.changeSettingsGesture": "Modifier les réglages de {name}", // lang: fr-ok
+  "admin.connectors.secretsTitle": "Secrets et réglages", // lang: fr-ok
+  "admin.connectors.closeSettings": "Fermer les réglages", // lang: fr-ok
+  "admin.connectors.editSettings": "Modifier les réglages", // lang: fr-ok
+  "admin.connectors.saveSettings": "Enregistrer les réglages", // lang: fr-ok
+  "admin.connectors.policyOf": "Politique de {name}", // lang: fr-ok
+  "admin.connectors.loosen":
+    "Assouplir {name} en {policy} ? {allows}, dans chaque projet concerné.", // lang: fr-ok
+  "admin.connectors.setPolicy": "Passer en {policy}", // lang: fr-ok
+  "admin.connectors.groupsOf": "Groupes de projets de {name}", // lang: fr-ok
+  "admin.connectors.everyProject": "Tous les projets", // lang: fr-ok
+  "admin.connectors.approverOf": "Groupe d'approbation de {name}", // lang: fr-ok
+  "admin.connectors.projectOwners": "Propriétaires du projet", // lang: fr-ok
+  "admin.connectors.readNoApproval": "Une lecture : personne ne l'approuve", // lang: fr-ok
+  "admin.connectors.resultCapOf": "Plafond de résultat de {name}", // lang: fr-ok
+  "admin.connectors.platformDefault": "Valeur par défaut de la plateforme", // lang: fr-ok
+  "admin.connectors.atLeastBytes": "au moins {min} octets", // lang: fr-ok
+  "admin.connectors.business": "Systèmes métier (API)", // lang: fr-ok
+  "admin.connectors.mcp": "Serveurs MCP", // lang: fr-ok
+  "admin.connectors.modelGateway": "Passerelle de modèles (LLM)", // lang: fr-ok
+  "admin.connectors.declareGesture": "Déclarer le connecteur {type} {name}", // lang: fr-ok
+  "admin.connectors.declareTitle": "Déclarer un connecteur", // lang: fr-ok
+  "admin.connectors.noType":
+    "Aucun type de connecteur n'expose encore d'opérations : un plugin (ou le type {mcp}) les apporte.", // lang: fr-ok
+  "admin.connectors.nameRule":
+    "Lettres minuscules, chiffres et tirets, en commençant par une lettre (de 2 à 63 caractères).", // lang: fr-ok
+  "admin.connectors.type": "Type", // lang: fr-ok
+  "admin.connectors.gatewayFirst":
+    "Définissez d'abord la passerelle MCP de l'organisation, dans {link}.", // lang: fr-ok
+  "admin.connectors.availableTo": "Disponible pour", // lang: fr-ok
+  "admin.connectors.selectedProjects": "Projets sélectionnés", // lang: fr-ok
+  "admin.connectors.onInNone": "activé dans aucun projet pour l'instant", // lang: fr-ok
+  "admin.connectors.onIn": "activé dans {list}", // lang: fr-ok
+  "admin.connectors.restrictQuestion":
+    "Chaque projet perd {name} jusqu'à ce qu'il soit activé pour lui.", // lang: fr-ok
+  "admin.connectors.restrictConfirm": "Restreindre aux projets sélectionnés", // lang: fr-ok
+  "admin.orgLanguage.title": "Langue de la console", // lang: fr-ok
+  // lang: fr-ok
+  "admin.orgLanguage.intro":
+    "La langue de la console pour un membre qui n'en a choisi aucune. Le choix d'une personne, dans le menu sous son nom, l'emporte toujours.", // lang: fr-ok
+  "admin.orgLanguage.label": "Langue", // lang: fr-ok
+  "admin.orgLanguage.option.browser": "Le navigateur de chacun", // lang: fr-ok
+  "admin.orgLanguage.option.en": "Anglais", // lang: fr-ok
+  "admin.orgLanguage.option.fr": "Français", // lang: fr-ok
+  "admin.orgLanguage.save": "Enregistrer la langue de la console", // lang: fr-ok
+  "admin.orgLanguage.saved":
+    "Enregistré : les membres sans langue choisie voient la console dans celle-ci.", // lang: fr-ok
+  "admin.connectors.panel.allowed": "Autorisé", // lang: fr-ok
+  "admin.connectors.panel.approval": "Approbation", // lang: fr-ok
+  "admin.connectors.panel.forbidden": "Interdit", // lang: fr-ok
+  "admin.connectors.panel.toolCount": "Outils : {count}", // lang: fr-ok
+  "admin.connectors.panel.operationCount": "Opérations : {count}", // lang: fr-ok
+  "admin.connectors.panel.allowedCount": "autorisés : {count}", // lang: fr-ok
+  "admin.connectors.panel.approvalCount": "sur approbation : {count}", // lang: fr-ok
+  "admin.connectors.panel.allClosed": "tous fermés", // lang: fr-ok
+  "admin.connectors.panel.refused": "refusé", // lang: fr-ok
+  "admin.connectors.panel.toolsOf": "Outils de {name}", // lang: fr-ok
+  "admin.connectors.panel.byPolicy": "Filtrer par politique", // lang: fr-ok
+  "admin.connectors.panel.all": "Tous", // lang: fr-ok
+  "admin.connectors.panel.onApproval": "Sur approbation", // lang: fr-ok
+  "admin.connectors.panel.byAccess": "Filtrer par accès", // lang: fr-ok
+  "admin.connectors.panel.readsAndWrites": "Lectures et écritures", // lang: fr-ok
+  "admin.connectors.panel.reads": "Lectures", // lang: fr-ok
+  "admin.connectors.panel.writes": "Écritures", // lang: fr-ok
+  "admin.connectors.panel.searchOf": "Chercher dans les outils de {name}", // lang: fr-ok
+  "admin.connectors.panel.search": "Chercher un outil", // lang: fr-ok
+  "admin.connectors.panel.allBornClosed":
+    "Chaque outil est fermé, comme à sa naissance.", // lang: fr-ok
+  "admin.connectors.panel.theReads": "les lectures ({count})", // lang: fr-ok
+  "admin.connectors.panel.allowReads": "Autoriser les lectures ({count})", // lang: fr-ok
+  "admin.connectors.panel.theWrites": "les écritures ({count})", // lang: fr-ok
+  "admin.connectors.panel.writesOnApproval":
+    "Mettre les écritures sur approbation ({count})", // lang: fr-ok
+  "admin.connectors.panel.selectedTools": "Outils sélectionnés", // lang: fr-ok
+  "admin.connectors.panel.selected": "Sélectionnés : {count}", // lang: fr-ok
+  "admin.connectors.panel.theSelected": "les outils sélectionnés ({count})", // lang: fr-ok
+  "admin.connectors.panel.allow": "Autoriser", // lang: fr-ok
+  "admin.connectors.panel.putOnApproval": "Mettre sur approbation", // lang: fr-ok
+  "admin.connectors.panel.forbid": "Interdire", // lang: fr-ok
+  "admin.connectors.panel.clear": "Effacer", // lang: fr-ok
+  "admin.connectors.panel.outpostOwnRow":
+    "Une écriture sur un avant-poste se règle sur sa propre ligne, avec ses déclarations.", // lang: fr-ok
+  "admin.connectors.panel.bulkQuestion":
+    "Passer {what} en {policy} ? {allows}, dans chaque projet concerné.", // lang: fr-ok
+  "admin.connectors.panel.bulkConfirm": "Passer {count} en {policy}", // lang: fr-ok
+  "admin.connectors.panel.noMatch": "Aucun outil ne correspond.", // lang: fr-ok
+  "admin.connectors.panel.select": "Sélectionner {name}", // lang: fr-ok
+  "admin.connectors.panel.customised": "personnalisé", // lang: fr-ok
+  "admin.connectors.panel.settingsOf": "Réglages de {name}", // lang: fr-ok
+  "admin.connectors.panel.hideSettings": "Masquer les réglages", // lang: fr-ok
+  "admin.connectors.panel.settings": "Réglages", // lang: fr-ok
+  "admin.connectors.panel.set": "Valider", // lang: fr-ok
+  "admin.connectors.auth.none": "Aucune", // lang: fr-ok
+  "admin.connectors.auth.token": "Jeton statique", // lang: fr-ok
+  "admin.connectors.auth.basic": "Basic (compte et jeton)", // lang: fr-ok
+  "admin.connectors.auth.oauthClientCredentials": "OAuth, en tant que service", // lang: fr-ok
+  "admin.connectors.auth.oauthPerPerson": "OAuth, chaque personne se connecte", // lang: fr-ok
+  "admin.connectors.auth.identityExchange":
+    "L'identité de chaque personne (échange de jeton)", // lang: fr-ok
+  "admin.connectors.auth.gateway": "Par la passerelle MCP", // lang: fr-ok
+  "admin.connectors.auth.outpost": "Sur un avant-poste", // lang: fr-ok
+  "admin.connectors.auth.platform": "Exécuté par la plateforme", // lang: fr-ok
+  "admin.connectors.table.name": "Nom", // lang: fr-ok
+  "admin.connectors.table.description": "Description", // lang: fr-ok
+  "admin.connectors.table.kind": "Nature", // lang: fr-ok
+  "admin.connectors.table.version": "Version", // lang: fr-ok
+  "admin.connectors.table.tools": "Outils", // lang: fr-ok
+  "admin.connectors.table.auth": "Connexion", // lang: fr-ok
+  "admin.connectors.table.availability": "Disponible pour", // lang: fr-ok
+  "admin.connectors.table.installed": "Installé", // lang: fr-ok
+  "admin.connectors.table.discover": "Découvrir les outils", // lang: fr-ok
+  "admin.connectors.table.uninstall": "Désinstaller", // lang: fr-ok
+  "admin.connectors.table.uninstallOne":
+    "Désinstaller {name} ? Ses outils et leurs règles partent avec lui, et plus aucun agent ne l'atteint.", // lang: fr-ok
+  "admin.connectors.table.uninstallMany":
+    "Désinstaller ces {count} connecteurs : {name} ? Leurs outils et leurs règles partent avec eux, et plus aucun agent ne les atteint.", // lang: fr-ok
+  "admin.connectors.table.search":
+    "Chercher par nom, type, description ou version", // lang: fr-ok
+  "admin.connectors.table.create": "Ajouter un connecteur", // lang: fr-ok
+  "admin.connectors.table.empty":
+    "Aucun connecteur installé : ajoutez-en un depuis la bibliothèque des serveurs MCP, ou déclarez-le.", // lang: fr-ok
+  "admin.connectors.detail.notFound":
+    "Aucun connecteur {name} dans cette organisation.", // lang: fr-ok
+  "admin.connectors.detail.about": "À propos", // lang: fr-ok
+  "admin.connectors.detail.kind": "Nature et type", // lang: fr-ok
+  "admin.connectors.detail.noVersion":
+    "Pas encore connue : une découverte lit la version que le serveur annonce.", // lang: fr-ok
+  "admin.connectors.detail.url": "URL", // lang: fr-ok
+  "admin.connectors.detail.noUrl":
+    "Aucune : la plateforme l'atteint autrement.", // lang: fr-ok
+  "admin.connectors.detail.auth": "Authentification", // lang: fr-ok
+  "admin.connectors.detail.installed": "Installé", // lang: fr-ok
+  "admin.connectors.detail.installedOnBy": "{date} par {who}", // lang: fr-ok
+  "admin.connectors.detail.fromCatalogue": "Depuis le catalogue", // lang: fr-ok
+  "admin.connectors.detail.state": "État", // lang: fr-ok
+  "admin.connectors.detail.lastCheck": "vérifié le {date}", // lang: fr-ok
+  "admin.connectors.detail.description": "Description", // lang: fr-ok
+  "admin.connectors.detail.descriptionPlaceholder":
+    "À quoi il sert, en une phrase", // lang: fr-ok
+  "admin.connectors.detail.saveDescription": "Enregistrer la description", // lang: fr-ok
+  "admin.connectors.detail.clearDescription": "L'effacer", // lang: fr-ok
+  "admin.connectors.detail.noDescription": "Pas encore de description.", // lang: fr-ok
+  "admin.connectors.detail.fromPlugin":
+    "Celle de son plugin. Écrivez la vôtre pour la remplacer.", // lang: fr-ok
+  "admin.connectors.detail.fromServer":
+    "Telle que son serveur se décrit. Écrivez la vôtre pour la remplacer.", // lang: fr-ok
+  "admin.connectors.detail.editDescription": "Modifier la description", // lang: fr-ok
+  "admin.connectors.detail.uninstallWithPlugin":
+    "Se désinstalle avec son plugin", // lang: fr-ok
+  "admin.connectors.detail.tools": "Outils ({count})", // lang: fr-ok
+  "admin.connectors.detail.operations": "Opérations ({count})", // lang: fr-ok
+};

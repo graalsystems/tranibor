@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 from fastapi import FastAPI, Request, status
@@ -134,6 +135,30 @@ def internal_error(request: Request, correlation: str) -> JSONResponse:
     )
 
 
+#: How many refused fields the detail of a 422 names; the rest are in `errors`.
+DETAIL_FIELDS = 3
+
+
+def request_validation_detail(errors: Sequence[Any]) -> str:
+    """The detail of a 422 on a request's body or parameters, naming the fields at fault (OR-1204-18).
+
+    A bare "do not match the contract" sent the reader to the `errors` array that a console's
+    message never shows: an administrator who typed `Renault` as an organisation's slug learned
+    nothing. The location drops its `body`/`query`/`path` prefix, the part a person typed."""
+    named: list[str] = []
+    for error in errors[:DETAIL_FIELDS]:
+        loc = [str(part) for part in error.get("loc", ())]
+        if len(loc) > 1 and loc[0] in ("body", "query", "path", "header", "cookie"):
+            loc = loc[1:]
+        where = ".".join(loc)
+        named.append(f"{where}: {error.get('msg', 'invalid')}" if where else str(error.get("msg", "invalid")))
+    if not named:
+        return "the body or the parameters do not match the contract"
+    more = len(errors) - DETAIL_FIELDS
+    tail = f" (and {more} more)" if more > 0 else ""
+    return "the body or the parameters do not match the contract: " + "; ".join(named) + tail
+
+
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
@@ -155,7 +180,7 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _subscription_credential(
         request: Request, exc: SubscriptionCredentialRefusedError
     ) -> JSONResponse:
-        # A person's model subscription reached a write of the platform (ADR 0241): named, never echoed.
+        # A person's model subscription reached a write of the platform (ADR 0264): named, never echoed.
         problem = ApiError(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             "Subscription credential refused",
@@ -206,7 +231,7 @@ def install_error_handlers(app: FastAPI) -> None:
         problem = ApiError(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             "Invalid request",
-            "the body or the parameters do not match the contract",
+            request_validation_detail(exc.errors()),
             errors=[{"loc": [str(p) for p in e["loc"]], "msg": e["msg"]} for e in exc.errors()],
         )
         return JSONResponse(

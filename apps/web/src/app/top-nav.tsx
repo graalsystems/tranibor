@@ -7,13 +7,20 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ThemePicker } from "@/components/theme-picker";
-import { AccountMenu, personName } from "@/components/account/account-menu";
+import {
+  AccountMenu,
+  LanguagePicker,
+  personName,
+} from "@/components/account/account-menu";
 import { Count, NavigationList } from "@/components/shell/navigation";
+import { WaitingBadge } from "@/components/ask/waiting";
 import { HelpEntry } from "@/components/docs-link";
 import { AboutEntry, EditionBadge } from "@/components/edition";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { useADecider, useInboxCount } from "@/lib/a-decider";
 import { api } from "@/lib/api";
+import { AskField } from "@/components/ask/ask-field";
+import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 /**
@@ -30,8 +37,14 @@ import { useSession } from "@/lib/session";
 export function TopNav({ demo = false }: { demo?: boolean }) {
   const pathname = usePathname();
   const { me, orgs, moreOrgs, org, selectOrg, deconnecter } = useSession();
+  const { t } = useMessages();
   // The edition does not change during a session: a single read is enough.
-  const edition = useQuery({ queryKey: ["edition"], queryFn: () => api.edition(), staleTime: Infinity, retry: false });
+  const edition = useQuery({
+    queryKey: ["edition"],
+    queryFn: () => api.edition(),
+    staleTime: Infinity,
+    retry: false,
+  });
   // What waits for a person is counted in the header, on every page (S23-02).
   const aDecider = useADecider(org).total;
   // The panel lists the current scope's entries: inside a project, its Inbox counts the project only.
@@ -60,10 +73,18 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
 
   const orgChoice =
     orgs.length > 1 || moreOrgs ? (
-      <OrgSwitcher org={org} orgs={orgs} more={moreOrgs ?? false} onSelect={selectOrg} />
+      <OrgSwitcher
+        org={org}
+        orgs={orgs}
+        more={moreOrgs ?? false}
+        onSelect={selectOrg}
+      />
     ) : (
-      <span className="font-mono text-ink-muted" title="Current organisation">
-        Org {org}
+      <span
+        className="font-mono text-ink-muted"
+        title={t("shell.topNav.currentOrg")}
+      >
+        {t("shell.topNav.org", { org })}
       </span>
     );
 
@@ -74,27 +95,31 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
         {personName(me)}
       </span>
       <Link href="/account" className="text-ink-muted hover:text-ink">
-        My account
+        {t("shell.account.myAccount")}
       </Link>
       <Link href="/account#sessions" className="text-ink-muted hover:text-ink">
-        My sessions
+        {t("shell.account.mySessions")}
       </Link>
       <Link href="/account#tokens" className="text-ink-muted hover:text-ink">
-        My access tokens
+        {t("shell.account.myTokens")}
       </Link>
-      <button type="button" onClick={() => void deconnecter()} className="text-ink-muted hover:text-ink">
-        Sign out
+      <button
+        type="button"
+        onClick={() => void deconnecter()}
+        className="text-ink-muted hover:text-ink"
+      >
+        {t("shell.account.signOut")}
       </button>
     </>
   ) : (
     <Link href="/login" className="text-ink-muted hover:text-ink">
-      Sign in
+      {t("shell.topNav.signIn")}
     </Link>
   );
 
   const badgeDemo = demo && (
     <span className="whitespace-nowrap rounded-pill border border-waiting-line bg-waiting-soft px-2 py-0.5 text-[11px] font-medium text-waiting-ink">
-      Demo · fixtures
+      {t("shell.topNav.demo")}
     </span>
   );
 
@@ -102,23 +127,38 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
     <>
       {/* From 1280 px: the organisation on the left, the session on the right. */}
       <div className="hidden items-center text-xs xl:flex">{orgChoice}</div>
-      <div className="ml-auto hidden items-center gap-4 whitespace-nowrap text-xs xl:flex">
-        {edition.data && <EditionBadge edition={edition.data.edition} publisher={edition.data.publisher} />}
+      {/* Ask, on every page (S63-56): the field from 1280 px, a button below. Ctrl+K and "/" open the same panel. */}
+      <div className="ml-auto hidden w-64 xl:block">
+        <AskField />
+      </div>
+      <div className="hidden items-center gap-4 whitespace-nowrap text-xs xl:flex">
+        {edition.data && (
+          <EditionBadge
+            edition={edition.data.edition}
+            publisher={edition.data.publisher}
+          />
+        )}
         {badgeDemo}
+        {me && <WaitingBadge org={org} />}
         <HelpEntry />
         {me ? (
           <AccountMenu me={me} onSignOut={() => void deconnecter()} />
         ) : (
           <>
             <Link href="/login" className="text-ink-muted hover:text-ink">
-              Sign in
+              {t("shell.topNav.signIn")}
             </Link>
             <ThemePicker />
+            <LanguagePicker />
           </>
         )}
       </div>
-      <nav className="ml-auto flex items-center gap-2 xl:hidden" aria-label="Main navigation">
+      <nav
+        className="ml-auto flex items-center gap-2 xl:hidden"
+        aria-label={t("shell.sidebar.mainNavigation")}
+      >
         {/* Help stays in the bar below 1280 px too: the documentation is one tab stop away on a phone. */}
+        <AskField compact />
         <HelpEntry className="min-h-11" />
         <button
           ref={bouton}
@@ -133,7 +173,7 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
           ) : (
             <Menu aria-hidden className="size-4" strokeWidth={1.75} />
           )}
-          Menu
+          {t("shell.topNav.menu")}
           {aDecider > 0 && <Count n={aDecider} />}
         </button>
         {ouvert && (
@@ -141,13 +181,24 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
             id="menu-principal"
             className="raised absolute inset-x-0 top-full max-h-[calc(100dvh-3rem)] overflow-y-auto border-b border-line px-4 pb-6 sm:px-6"
           >
-            <NavigationList pathname={pathname} aDecider={scopedCount} variante="panneau" />
+            <NavigationList
+              pathname={pathname}
+              aDecider={scopedCount}
+              variante="panneau"
+            />
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-4 text-xs">
-              {edition.data && <EditionBadge edition={edition.data.edition} publisher={edition.data.publisher} />}
+              {edition.data && (
+                <EditionBadge
+                  edition={edition.data.edition}
+                  publisher={edition.data.publisher}
+                />
+              )}
+              {me && <WaitingBadge org={org} />}
               {orgChoice}
               {panelSession}
               {badgeDemo}
               <ThemePicker />
+              <LanguagePicker />
               <AboutEntry className="inline-flex min-h-11 items-center gap-2 rounded px-1 text-ink-muted hover:text-ink" />
             </div>
           </div>

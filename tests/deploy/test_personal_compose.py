@@ -8,7 +8,7 @@ reading the bundle's files (running them is the CI job `personal-install`, S89-3
   (both from `release.env`), third-party images pinned by digest, nothing built;
 - every platform service says `TRANIBOR_ENV=personal`;
 - no platform service reaches the Docker socket, whose holder can `docker inspect` the container that
-  carries the person's subscription token (ADR 0241 §6), by a mount, a parent directory of the socket,
+  carries the person's subscription token (ADR 0264 §6), by a mount, a parent directory of the socket,
   `volumes_from`, a shared namespace, a device, a capability or a volume driver; the `runner` profile's
   one service, the person's own runner, is the only container that mounts it, and the only one that
   mounts its state;
@@ -78,7 +78,7 @@ COMPOSE = BUNDLE / "compose.yaml"
 GUIDE = ROOT / "docs" / "personal.md"
 
 #: The service names the bundle's pieces answer to: the edge is also the run door's name on the `runs`
-#: network (ADR 0240 §12), so it is spelled in the API's settings and in the Caddyfile alike.
+#: network (ADR 0262 §12), so it is spelled in the API's settings and in the Caddyfile alike.
 EDGE, API, WEB, WORKER, EGRESS, POSTGRES = "edge", "api", "web", "worker", "egress", "postgres"
 #: The relay door's own Caddy: on `relay`, the relay agent reaches it by the name `edge` too (ADR 0244 §3,
 #: `edge:8443` in `packages/contracts/relay.yaml`).
@@ -155,9 +155,9 @@ DURABILITY_SET = re.compile(
 #: An environment variable whose value is a secret (a path to a key is not: `_FILE`).
 SECRET_NAME = re.compile(r"SECRET|PASSWORD|PWD|KEKS|TOKEN|KEY", re.I)
 #: The variables a subscription travels in, beyond the core's list: whatever names an OAuth token or the
-#: vendor CLI's own configuration (ADR 0241 §4-5).
+#: vendor CLI's own configuration (ADR 0264 §4-5).
 SUBSCRIPTION_NAMES = re.compile(r"OAUTH|^CLAUDE_|^ANTHROPIC_AUTH_TOKEN$|^GEMINI_|^GOOGLE_", re.I)
-#: A vendor CLI's credentials on disk (ADR 0241 §6, `SECRET_FILE_PATTERNS`).
+#: A vendor CLI's credentials on disk (ADR 0264 §6, `SECRET_FILE_PATTERNS`).
 SUBSCRIPTION_FILES = re.compile(r"\.claude|\.credentials\.json|oauth_creds\.json|\.gemini|gcloud", re.I)
 
 #: Variables of the API's environment that no settings class declares, each read where it says.
@@ -679,7 +679,7 @@ def _mount_overreach(
 
 
 def test_no_platform_service_mounts_the_docker_socket() -> None:
-    """ADR 0241 §6: whoever holds the socket can `docker inspect` the container that carries the person's
+    """ADR 0264 §6: whoever holds the socket can `docker inspect` the container that carries the person's
     subscription token. No platform container reaches it, directly or not (`overreach`)."""
     assert {API, WORKER, WEB, EDGE, EDGE_RELAY, POSTGRES, EGRESS} <= set(_platform_services())
     assert overreach(_bundle()) == []
@@ -1038,7 +1038,7 @@ def _passwords_in(value: str) -> list[tuple[str, str, str]]:
 
 
 def test_no_service_can_receive_a_subscription_credential() -> None:
-    """ADR 0241 §6: none of the bundle's services, the person's runner included, can be handed a
+    """ADR 0264 §6: none of the bundle's services, the person's runner included, can be handed a
     subscription: no variable of one is named, none passes a host's value through, and no `env_file` can
     carry one in (the runner keeps its token in its own keychain, given on standard input)."""
     for name, service in _services().items():
@@ -1128,7 +1128,7 @@ def test_the_api_reads_the_personal_posture_from_the_bundle(monkeypatch: pytest.
     loopback = f"http://127.0.0.1:{_loopback_port()}"
     assert settings.env == PERSONAL_ENVIRONMENT
     assert not settings.dev_login_enabled and not settings.fakes
-    assert settings.outposts, "TRANIBOR_OUTPOSTS is on: the personal runner is an outpost (ADR 0240)"
+    assert settings.outposts, "TRANIBOR_OUTPOSTS is on: the personal runner is an outpost (ADR 0262)"
     assert settings.personal_runners_on
     assert settings.outposts_door_signing_key and settings.outposts_door_keys
     assert settings.outposts_door_origin == f"http://{EDGE}:8080", "the door, as the runner reaches it"
@@ -1163,7 +1163,7 @@ def test_the_workers_place_runs_at_the_outpost_and_hand_them_the_edge(
     settings = OrchestratorSettings(_env_file=None)
     assert settings.env == PERSONAL_ENVIRONMENT
     assert settings.executor_kind == "outpost", (
-        "the orchestrator's executor is the outpost alone (ADR 0240 §6)"
+        "the orchestrator's executor is the outpost alone (ADR 0262 §6)"
     )
     assert "TRANIBOR_EXECUTORS_ALLOWED" not in _env(_services()[WORKER]), "no second executor"
     assert urlsplit(settings.callback_url).hostname == EDGE
@@ -1172,7 +1172,7 @@ def test_the_workers_place_runs_at_the_outpost_and_hand_them_the_edge(
 
 def test_the_workers_offer_runs_at_a_run_door(monkeypatch: pytest.MonkeyPatch) -> None:
     """The workers place each offer (`DatabaseRunOffers`, over `services.outpost_runs.offer_run`), which
-    refuses an address no run door names (ADR 0240 §12): the run doors the API opens are the workers' too,
+    refuses an address no run door names (ADR 0262 §12): the run doors the API opens are the workers' too,
     or every run of the person's runner is refused `no_run_door`."""
     from tranibor_api.services.outpost_runs import run_door_refusal
 

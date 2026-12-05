@@ -21,6 +21,7 @@ first message cut at 60 characters stands in when the model cannot.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -49,6 +50,7 @@ from ..schemas.agent_sessions import (
     AgentDelta,
     AgentResponse,
     AgentResponseError,
+    AgentTurnUsage,
     Conversation,
     ConversationMessage,
     ConversationSummary,
@@ -64,16 +66,23 @@ from .agent_sessions import (
     session_gateway,
 )
 from .budgets import lock_budget_scopes
+from .conversation_follow import NOTE_PREFIX, is_note
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
+from .conversation_report import parse_report, report_link_of
+from .conversation_search import days_left
+from .conversation_search import feed as feed_search
 from .conversation_signals import memory_written_of
+from .conversation_steps import JOURNAL_USAGE, Emit
 from .conversation_summary import summary_writer
 from .conversation_title import model_title
 from .conversation_turns import (
+    DEFAULT_RETENTION_DAYS,
     claim_turn,
     clear_cancel_request,
     compress_history,
     compression_threshold,
+    cut_last_exchange,
     forget_turn,
     is_quoted,
     refuse_if_not_allowed,
@@ -182,11 +191,18 @@ def derive_title(text: str) -> str:
 
 
 async def converse(
-    session: AsyncSession, record: AgentSessionRecord, text: str, *, on_delta: OnDelta | None = None
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    text: str,
+    *,
+    on_delta: OnDelta | None = None,
+    emit: Emit | None = None,
+    wants: frozenset[str] = frozenset(),
+    replace_last: bool = False,
 ) -> AgentResponse:
     """One turn, as a task registered by conversation id so `cancel_turn` can reach it. With `on_delta`,
     the model's text is handed to it chunk by chunk as the gateway streams it."""
-    task = asyncio.ensure_future(_turn(session, record, text, on_delta))
+    task = asyncio.ensure_future(_turn(session, record, text, on_delta, emit, wants, replace_last))
     register_turn(record.id, task)
     # A cancel may reach another replica: it leaves a flag on the row, which this one polls (S63-23).
     watcher = None if get_settings().is_sqlite else asyncio.ensure_future(watch_cancel(record.id, task))
@@ -199,7 +215,13 @@ async def converse(
 
 
 async def _turn(
-    session: AsyncSession, record: AgentSessionRecord, text: str, on_delta: OnDelta | None
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    text: str,
+    on_delta: OnDelta | None,
+    emit: Emit | None = None,
+    wants: frozenset[str] = frozenset(),
+    replace_last: bool = False,
 ) -> AgentResponse:
     """Reopen an idle conversation, refuse what is refused, claim the turn, reserve, mint the turn's key,
     run the loop, settle the key."""
@@ -231,6 +253,7 @@ async def _turn(
             409,
             "Budget exhausted",
             f"the conversation's cap of ${cap:.2f} is spent (${record.cost_usd:.4f}): no turn is taken",
+            extra={"code": "budget_exhausted"},
         )
     # The revision the conversation started with, not whatever the project serves today.
     resolved = await resolve_agent(
@@ -253,11 +276,16 @@ async def _turn(
         extra_caps=await assistant_caps(session, record),
     )
     if reservation.below(DEFAULT_FLOOR_USD):
-        raise ApiError(409, "Budget exhausted", f"the turn does not start: {reservation.describe()}")
+        raise ApiError(
+            409,
+            "Budget exhausted",
+            f"the turn does not start: {reservation.describe()}",
+            extra={"code": "budget_exhausted"},
+        )
     # The number, the lease and `retention_until`, under the row's lock, committed before anything slow.
     number = await claim_turn(session, record)
     try:
-        gateway = await session_gateway(session, record.org_id)
+        gateway = await session_gateway(session, record.org_id, record.model)
         key = await mint_key(
             session,
             gateway,
@@ -267,6 +295,9 @@ async def _turn(
             ttl_s=TURN_KEY_TTL_S,
             run_id=f"turn:{record.id}:{number}",
         )
+        # S63-85: Retry and Edit cut the last exchange only now that the turn is admitted, in the
+        # transaction that commits its claim: a refused or failed turn keeps what the person read.
+        cut_last_exchange(record, asked=replace_last)
         await release_connection(session)  # the number, the lease and the key's row, and the locks, end here
         from .model_catalogue import max_input_tokens_of
 
@@ -296,9 +327,13 @@ async def _turn(
     first = not record.messages or all(m.get("role") == "system" for m in record.messages)
     cancelled = False
     answer: AgentResponse | None = None
+    began = time.monotonic()
     try:
-        answer = await respond(session, record, project, [text], turn_key=str(key.key), on_delta=on_delta)
+        answer = await respond(
+            session, record, project, [text], turn_key=str(key.key), on_delta=on_delta, emit=emit, wants=wants
+        )
         answer = answer.model_copy(update={"memory_updated": await memory_written_of(session, record.id)})
+        feed_search(record, text, answer)  # S63-55: the person's words and the answer, when it completed
         if first and answer.status == "completed" and record.title is None:
             # The same model, on the turn's key: its cost is the turn's. The cut message stands in.
             written = await model_title(session, record, str(key.key), text, answer.output_text)
@@ -308,7 +343,7 @@ async def _turn(
         # Tool calls already made are journaled as they happen; the half answer is not kept.
         asyncio.current_task().uncancel()  # type: ignore[union-attr]
     finally:
-        await _settle_turn(session, record, gateway, key.key_id, number)
+        await _settle_turn(session, record, gateway, key.key_id, number, answer=answer, began=began)
         await _end_lease(session, record)
     if cancelled:
         await journal(session, record, "turn.cancelled", {"turn": number})
@@ -319,6 +354,7 @@ async def _turn(
             error=AgentResponseError(code="cancelled", message="the turn was cancelled"),
         )
     assert answer is not None
+    answer = answer.model_copy(update={"model": record.model})  # S63-87: what answered, for the client
     if first and answer.status == "completed" and record.title is None:
         record.title = derive_title(text)  # the turn was cancelled before the title was written
     stamped = utcnow()
@@ -342,10 +378,18 @@ async def _end_lease(session: AsyncSession, record: AgentSessionRecord) -> None:
 
 
 async def _settle_turn(
-    session: AsyncSession, record: AgentSessionRecord, gateway: Any, key_id: str, number: int
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    gateway: Any,
+    key_id: str,
+    number: int,
+    *,
+    answer: AgentResponse | None = None,
+    began: float | None = None,
 ) -> None:
-    """The turn's key ends with the turn: its spend booked with `session_id`, the key revoked. A failure
-    here is logged, not raised: the key still dies at its TTL, and the turn's answer is not lost."""
+    """The turn's key ends with the turn: its spend booked with `session_id`, the key revoked, and what the
+    answer cost journaled as `turn.usage` (S63-87). A failure here is logged, not raised: the key still dies
+    at its TTL, and the turn's answer is not lost."""
     from .costs import record_cost
     from .model_catalogue import priced_spend
 
@@ -394,10 +438,29 @@ async def _settle_turn(
         await journal(
             session, record, "turn.ended", {"turn": number, "cost_usd": spend.cost_usd, "revoked": revoked}
         )
+        await journal(session, record, JOURNAL_USAGE, _usage_of(record, spend, answer, began).model_dump())
     except Exception as failure:
         log.warning(
             "conversation.turn_not_settled", session_id=record.id, turn=number, error=type(failure).__name__
         )
+
+
+def _usage_of(
+    record: AgentSessionRecord, spend: Any, answer: AgentResponse | None, began: float | None
+) -> AgentTurnUsage:
+    """The turn's cost in numbers and labels (S63-87): the gateway's tokens when it counted them (the title
+    the first turn writes is on the same key), else the loop's; never a word of the exchange."""
+    said = answer.usage if answer is not None else None
+    used = list(getattr(spend, "models_used", []) or [])
+    return AgentTurnUsage(
+        model=record.model,
+        provider_model=str(used[0]) if used else None,
+        input_tokens=int(spend.tokens_in or (said.input_tokens if said else 0)),
+        output_tokens=int(spend.tokens_out or (said.output_tokens if said else 0)),
+        tool_calls=said.tool_calls if said else 0,
+        cost_usd=round(float(spend.cost_usd), 6),
+        duration_s=round(time.monotonic() - began, 1) if began is not None else None,
+    )
 
 
 async def delete_conversation(
@@ -431,20 +494,42 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
         turns=record.turns,
         cost_usd=record.cost_usd,
         max_usd=record.max_usd,
+        effort=record.effort,
         created_at=record.created_at,
         last_activity_at=last_activity(record),
+        pinned=record.pinned,
+        retention_days_left=days_left(record),
+        retention_days=record.retention_days or DEFAULT_RETENTION_DAYS,
     )
 
 
 def conversation_of(record: AgentSessionRecord) -> Conversation:
     """The summary and what was said: the system message, the tool traffic and the third-party text quoted as
-    data (S63-75) stay out."""
-    said = [
-        ConversationMessage(role=m["role"], content=str(m["content"]))
-        for m in [*(record.archived_messages or []), *(record.messages or [])]
-        if m.get("role") in ("user", "assistant") and m.get("content") and not is_quoted(m)
-    ]
-    return Conversation(**summary_of(record).model_dump(), context=record.context, messages=said)
+    data (S63-75) stay out. The quoted report is kept: it is parsed onto the notice that follows it, as its
+    `report` (S63-78), so a client can show the summary without the quoted text passing as the person's."""
+    said: list[ConversationMessage] = []
+    read_at = last_activity(record)
+    quoted: str | None = None
+    for m in [*(record.archived_messages or []), *(record.messages or [])]:
+        if is_note(m):
+            said.append(ConversationMessage(role="note", content=str(m["content"])[len(NOTE_PREFIX) :]))
+            continue
+        if m.get("role") not in ("user", "assistant") or not m.get("content"):
+            continue
+        if is_quoted(m):
+            quoted = str(m["content"])
+            continue
+        link = report_link_of(m)
+        report = parse_report(quoted, link, read_at) if quoted is not None and link else None
+        quoted = None
+        said.append(ConversationMessage(role=m["role"], content=str(m["content"]), report=report))
+    lease = aware(record.turn_lease_until)
+    return Conversation(
+        **summary_of(record).model_dump(),
+        context=record.context,
+        messages=said,
+        turn_lease_until=lease if lease is not None and lease > utcnow() else None,
+    )
 
 
 async def response_events(answer: AgentResponse) -> AsyncIterator[dict[str, str]]:

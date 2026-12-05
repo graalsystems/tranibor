@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A run on its person's own subscription, as the runner keeps it (ADR 0241 §2, §5, §6).
+"""A run on its person's own subscription, as the runner keeps it (ADR 0264 §2, §5, §6).
 
 The daemon of a personal outpost starts the runner for a run it claimed with
 `TRANIBOR_RUN_PLACE=outpost:<id>`, `TRANIBOR_RUN_CREDENTIAL=subscription`, `TRANIBOR_RUN_PROVIDER`
@@ -38,7 +38,7 @@ The daemon of a personal outpost starts the runner for a run it claimed with
 - a deliverable of `.tranibor/outputs/` that holds either is not uploaded (`OUTPUT_REFUSED_REASON`): sent
   scrubbed, it would no longer be the file the agent made, nor match the digest the platform checks.
 
-What the exact value cannot catch (a copy split, encoded or compressed) is recorded in ADR 0241, not
+What the exact value cannot catch (a copy split, encoded or compressed) is recorded in ADR 0264, not
 prevented. A gateway run meets none of this: its client sends what it is given, as before.
 """
 
@@ -68,7 +68,7 @@ OUTPOST_PLACE = "outpost:"
 TOKEN_VARIABLES: Mapping[SubscriptionProvider, tuple[str, ...]] = MappingProxyType(
     {
         SubscriptionProvider.ANTHROPIC: ("CLAUDE_CODE_OAUTH_TOKEN",),
-        # No sign-in path yet (ADR 0241 §12): placement refuses `google`, and only its shapes are scrubbed.
+        # No sign-in path yet (ADR 0264 §12): placement refuses `google`, and only its shapes are scrubbed.
         SubscriptionProvider.GOOGLE: (),
     }
 )
@@ -114,7 +114,7 @@ ENVIRONMENT_DROPPED_EVENT = "agent.environment_dropped"
 #: backend's own: `{"from_the_step": [paths]}`, never what they held.
 FILES_DROPPED_EVENT = "agent.files_dropped"
 #: The reason of `run.failed` when the step of a subscription run names a launch command other than its
-#: backend's own adapter, the one that runs the vendor's published CLI (ADR 0241 §5): no agent starts.
+#: backend's own adapter, the one that runs the vendor's published CLI (ADR 0264 §5): no agent starts.
 FOREIGN_COMMAND_REASON = "subscription_foreign_command"
 #: The locale's variables besides `LANG`.
 LOCALE_PREFIX = "LC_"
@@ -156,7 +156,7 @@ def token_values(
 
 def vendor_cli_base(environ: Mapping[str, str] | None = None) -> dict[str, str]:
     """What the vendor's CLI of a subscription run starts from, instead of the runner's whole environment
-    (ADR 0241 §4-5): the CLI holds its person's token, and a variable beside it can steer it (`NODE_OPTIONS`
+    (ADR 0264 §4-5): the CLI holds its person's token, and a variable beside it can steer it (`NODE_OPTIONS`
     or `LD_PRELOAD` run code in it, `NODE_EXTRA_CA_CERTS` or `SSL_CERT_FILE` let whoever holds a certificate
     end its TLS, a proxy elsewhere sends it there). So it keeps, of the runner's environment (`os.environ` by
     default):
@@ -198,7 +198,7 @@ def vendor_cli_base(environ: Mapping[str, str] | None = None) -> dict[str, str]:
 def vendor_environment(
     provider: SubscriptionProvider | None, environ: Mapping[str, str] | None = None
 ) -> dict[str, str]:
-    """The token of `provider` under its own variable, as the vendor's CLI reads it (ADR 0241 §4): what the
+    """The token of `provider` under its own variable, as the vendor's CLI reads it (ADR 0264 §4): what the
     runner hands, by name, to the agent of a subscription run and to nothing else, on top of
     `vendor_cli_base`. `agent_base_environment` leaves it out of everything the runner starts; empty without a
     provider or a token."""

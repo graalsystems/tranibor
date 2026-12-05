@@ -48,6 +48,18 @@ Python package and on the fake it declares, with an optional seed
 ([plugins](plugins.md#on-a-laptop-a-server-in-the-apis-process), ADR 0218). It is refused unless the fakes are on
 and `TRANIBOR_ENV` is `dev` or `test`.
 
+A SQLite database named by `TRANIBOR_DATABASE_URL` survives an API restart; under the fakes the object
+store does not, nor does the secret store unless `TRANIBOR_SECRETS_KEKS` is set: both live in the API's
+memory. After a restart the secrets typed into a connector and the files handed to a work item are gone
+(type and hand them again, or delete the database file to start clean); a plugin server's own token is
+minted again at its next configuration or call (#2396).
+
+A workflow with a job step runs it in the image the step names, which must be declared in
+`TRANIBOR_JOB_IMAGES` (ADR 0056); the purchasing consultation's first step names `procurement`, so add
+`TRANIBOR_JOB_IMAGES='{"procurement": "<any reference>"}'` (the fakes pull no image; `compose.yaml` declares it).
+Without it the work item stops at once, "Stopped by an error", with the message "unknown job image
+procurement".
+
 ### A past for the demonstration: importing a history (ADR 0216)
 
 A demonstration is more convincing on a project that looks lived in: work items that went through their
@@ -702,7 +714,7 @@ An extension that serves administration routes gives them **screens without ship
 console** ([ADR 0032](adr/0032-admin-sections-by-manifest.md)): it declares each
 section as data — `form` (a JSON Schema, a read path, a write path), `table` (a list path, columns,
 row actions), `action` (a confirmation, `danger`, `reauth`), `secret_once` (a secret shown once,
-never kept) — and the console renders it under `/admin/x/{section}`:
+never kept), `preview` (a mock of the console drawn in light and dark from tokens the extension serves, so a theme can be seen before it is switched on; announced as `theme_preview`) — and the console renders it under `/admin/x/{section}`:
 
 ```python
 from tranibor_api.extensions import declare_admin_section
@@ -891,7 +903,7 @@ with an extension installed for real.
 
 `RunRequest.budget_usd` is what the organisation reserves for the run, and `RunRequest.credential`
 says whose model credential it uses: `gateway` (the organisation's) or `subscription` (its work owner's
-own, on their runner, [ADR 0241](adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+own, on their runner, [ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
 §3). A subscription run reserves nothing, so its `budget_usd` is 0: a check on the organisation's money
 admits it by its `credential`, never by its 0, which a free run has too.
 

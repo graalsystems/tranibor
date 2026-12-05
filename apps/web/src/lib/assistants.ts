@@ -39,6 +39,20 @@ export function connectLinksOf(text: string, extra: { connect_url?: string }[] =
   return [...links.values()];
 }
 
+/** A connector's name in words: `microsoft-365` is `Microsoft 365` (the server says the same in its step label). */
+export function serviceName(connector: string): string {
+  const words = connector.replace(/[-_.]+/g, " ").trim();
+  return words ? words.replace(/\b\w/g, (c) => c.toUpperCase()) : connector;
+}
+
+/** The accounts to connect that a discussion's steps name: a step that failed because the account is not connected. */
+export function connectLinksOfSteps(steps: readonly { state?: string; connect_url?: string | null }[]): ConnectLink[] {
+  return connectLinksOf(
+    "",
+    steps.filter((s) => s.state === "failed" && s.connect_url).map((s) => ({ connect_url: s.connect_url ?? undefined })),
+  );
+}
+
 /** The proposals of a memory space that wait for a decision. */
 export function isProposed(status: string): boolean {
   return status === "proposed";

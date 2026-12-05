@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The run's API refuses a request that carries a model subscription credential (ADR 0241).
+"""The run's API refuses a request that carries a model subscription credential (ADR 0264).
 
 `/api/v1/internal/*` is where runners, session pods and the platform's proxies send what an agent
 produced: events, results, questions, tool calls. A personal runner scrubs every body it sends by the

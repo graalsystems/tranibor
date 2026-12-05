@@ -385,6 +385,12 @@ async def own_ready_ids(session: AsyncSession, conversation_id: str, ids: list[s
     return wanted
 
 
+#: The first line of the note: what the search index (S63-55) cuts the person's text at.
+ATTACHMENT_NOTE_OPENING = (
+    "[Files attached to this message. Read them with the knowledge tools; cite what you use.]"
+)
+
+
 async def attachment_note(session: AsyncSession, conversation_id: str, ids: list[str]) -> str:
     """What the turn is told of the files a message attaches: name, title and outline. NEVER the bytes, nor
     the text (the knowledge tools serve that, as cited passages)."""
@@ -397,7 +403,7 @@ async def attachment_note(session: AsyncSession, conversation_id: str, ids: list
         .where(ConversationSource.conversation_id == conversation_id, KnowledgeDocument.id.in_(ids))
         .order_by(ConversationSource.created_at, ConversationSource.id)
     )
-    lines = ["[Files attached to this message. Read them with the knowledge tools; cite what you use.]"]
+    lines = [ATTACHMENT_NOTE_OPENING]
     for source, document in rows.all():
         if document.status != READY:
             lines.append(f"- {source.filename}: not readable ({document.error or 'failed'})")

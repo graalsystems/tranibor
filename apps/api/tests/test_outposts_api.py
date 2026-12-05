@@ -125,7 +125,7 @@ async def test_a_creation_the_contract_does_not_describe_is_a_422(
     client: AsyncClient, admin: str, door: kit.Door, body: dict[str, Any]
 ) -> None:
     """No organisation enables `runs`: only a personal outpost's instance announces it, from protocol 2
-    (ADR 0240 §1, §3); and nothing of an outpost's side is stored (ADR 0147 §7)."""
+    (ADR 0262 §1, §3); and nothing of an outpost's side is stored (ADR 0147 §7)."""
     assert (await client.post(BASE, json=body)).status_code == 422
     assert (await client.get(BASE)).json()["items"] == []
 

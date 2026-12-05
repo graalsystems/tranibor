@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import ConfigDict, Field
-from tranibor_contracts import Artifact, StageResult
+from tranibor_contracts import Artifact, Effort, StageResult
 
 from .base import Dto, PageMeta, absent
 
@@ -95,7 +95,8 @@ class HumanRequestAssignee(Dto):
 class DecisionDraftVia(Dto):
     """Through what a draft came (ADR 0163 point 4)."""
 
-    door: Literal["mcp"] = "mcp"
+    #: `ask`: a discussion's assistant (S63-64, ADR 0163 amended); `mcp`: a client of the door.
+    door: Literal["mcp", "ask"] = "mcp"
     #: The client: the name of the token it used, or its OAuth client id.
     client: str | None = None
     #: The external agent the client embodies, when it is attached to one (ADR 0033).
@@ -476,10 +477,16 @@ class RunDto(RunSummary):
     agent_slug: str | None = None
     agent_version: int | None = None
     initiated_by: str | None = None
-    #: Where placement put the run, and on which credential (ADR 0240 §7, ADR 0241 §1): recorded facts, null
+    #: Where placement put the run, and on which credential (ADR 0262 §7, ADR 0264 §1): recorded facts, null
     #: for a run placed before they were recorded.
     executed_at: str | None = None
     credential: Literal["gateway", "subscription"] | None = None
+    #: The effort the agent version is configured with (ADR 0255, S91-21), read when the run is shown.
+    #: The step's own effort is not kept on the run, so this is the version's, not always what ran.
+    configured_effort: Effort | None = None
+    #: The effort the run was applied with (S91-24): what the model resolution decided, `auto` for a model
+    #: that cannot reason. Null for a run that began before it was recorded.
+    effort: Effort | None = None
     tool_connectors: list[ToolConnector] = Field(default_factory=list)
 
 

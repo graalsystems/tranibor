@@ -128,7 +128,7 @@ CONFIGS = {
     "agent_sandbox": KUBE,
     "local_docker": {},
     "aca": {"subscription_id": "s", "resource_group": "g", "environment_id": "e"},
-    # A person's own runner (ADR 0240 §6): built over the port the platform hands it.
+    # A person's own runner (ADR 0262 §6): built over the port the platform hands it.
     "outpost": {"offers": FakeRunOffers()},
 }
 

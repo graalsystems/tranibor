@@ -36,7 +36,7 @@ Working decision: **Choregos**. Optional vocabulary for communication (never in 
 | D3 | Orchestration engine | Temporal (self-hosted via Helm + CloudNativePG; Temporal Cloud possible without changing the code) |
 | D4 | Languages | Python 3.12 (`uv`, FastAPI, Temporal SDK, pydantic v2) for API, orchestrator, runner, adapters, CLI; TypeScript (Next.js 15, React 19) for the front end; Rust for Ecphoria (existing) |
 | D5 | Day-1 executor | Tekton Pipelines on Kubernetes; abstract `Executor`, K8s Job as fallback |
-| D6 | Model gateway | LiteLLM proxy; one virtual key per run; cost counted at the gateway; except a subscription run at its owner's personal outpost and a conversation placed there ([ADR 0241](../adr/0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)): no key, a `subscription` ledger line, unmeasured |
+| D6 | Model gateway | LiteLLM proxy; one virtual key per run; cost counted at the gateway; except a subscription run at its owner's personal outpost and a conversation placed there ([ADR 0264](../adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)): no key, a `subscription` ledger line, unmeasured |
 | D7 | Memory | Ecphoria (refocused on memory + knowledge base); pgvector fallback |
 | D8 | Day-1 tracker / SCM / CI / CD | GitHub Issues + Projects v2 / GitHub / Tekton / Argo CD + Argo Rollouts |
 | D9 | Platform deployment | Kubernetes, Helm umbrella `charts/tranibor`, GitOps Argo CD app-of-apps from `choregos-infra`; a personal installation ([ADR 0242](../adr/0242-a-personal-installation-is-one-person-s-production.md)) is `deploy/personal/compose.yaml` on published images |

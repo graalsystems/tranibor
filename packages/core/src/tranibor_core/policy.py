@@ -258,7 +258,7 @@ def policy_warnings(policy: Policy) -> list[Issue]:
                 "sandbox.network.deny_by_default",
             )
         )
-    # `sandbox.personal_runner` (ADR 0240 §9) is read by placement (`tranibor_core.placement`, S89-18), which
+    # `sandbox.personal_runner` (ADR 0262 §9) is read by placement (`tranibor_core.placement`, S89-18), which
     # refuses what it cannot place: nothing written there is a guard nobody applies.
     for name in ("allow_domains", "deny_domains"):
         for entry in getattr(net, name):

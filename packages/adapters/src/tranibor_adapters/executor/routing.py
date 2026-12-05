@@ -69,7 +69,7 @@ class RoutingExecutor:
 
     def capabilities_to_start(self, spec: StageJobSpec) -> frozenset[str]:
         """What the executor that would take THIS run can do, before it starts: the orchestrator mints a run
-        token at the start only for one that does not `claim` it (ADR 0240 §4). Refuses as `start` would."""
+        token at the start only for one that does not `claim` it (ADR 0262 §4). Refuses as `start` would."""
         return frozenset(self._route(spec).capabilities)
 
     def _route(self, spec: StageJobSpec) -> Executor:

@@ -50,6 +50,7 @@ ALLOWED_SOURCES = frozenset(
         "test_outbound_proxy",
         "test_plugin_installer",
         "test_plugin_servers",
+        "test_plugin_sources",
         "test_plugin_tracker",
         "test_remote_agents",
         "test_restricted_outputs",

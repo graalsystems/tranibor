@@ -1,4 +1,4 @@
-"""S89-23: the vendor CLI's words that stop a subscription run, read from the S89-07 fixture (ADR 0241 §8).
+"""S89-23: the vendor CLI's words that stop a subscription run, read from the S89-07 fixture (ADR 0264 §8).
 
 The spike read them from the pinned packages' source (`fixtures/subscription/from_source.json`): signed out,
 Claude Code says "Please run /login" and its adapter answers ACP's `auth_required` (-32000); at its usage
@@ -343,7 +343,7 @@ async def test_a_gateway_run_s_business_text_never_stops_it(
 ) -> None:
     """A gateway run's agent that writes about limits, even in the CLI's own words at the start of the last
     message of a turn that then fails, finishes as it would have: the signatures are read for a subscription
-    run only (ADR 0241 §8). The first turn writes no result, so the run is asked again and only a stop could
+    run only (ADR 0264 §8). The first turn writes no result, so the run is asked again and only a stop could
     keep it from its `done`."""
     prompts = tmp_path / "prompts.json"
     stage = _claude_code(stage_input, prompts)

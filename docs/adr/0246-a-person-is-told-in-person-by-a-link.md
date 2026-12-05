@@ -25,10 +25,10 @@
   [ADR 0170](0170-sign-in-security-moves-into-the-core.md) §1,
   [ADR 0175](0175-an-organisation-may-own-a-host.md),
   [ADR 0193](0193-the-phone-is-a-surface-of-the-platform.md) §4, ADR 0194,
-  [ADR 0240](0240-a-person-s-own-machine-runs-that-person-s-runs.md) §6, §8 and §9 and
-  [ADR 0241](0241-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md) §2.
+  [ADR 0262](0262-a-person-s-own-machine-runs-that-person-s-runs.md) §6, §8 and §9 and
+  [ADR 0264](0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md) §2.
   Siblings, proposed beside this one: the proven chat accounts and the events addressed to one person
-  ([ADR 0245](0245-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md), S89-57);
+  ([ADR 0267](0267-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md), S89-57);
   for phase C, the responsible person ([ADR 0247](0247-a-work-item-has-a-responsible-person.md)) and their runner
   ([ADR 0248](0248-a-responsible-person-s-step-runs-at-their-runner.md))
 
@@ -57,8 +57,8 @@ console.
   item. Every courtesy since goes through `send_courtesy` (`activities/base.py`), which never raises and says
   whether it went out (`notified` on the event `tranibor.workitem.human_requested`).
 - **Phases A to C add things that wait for one person.** A run waits for its work owner's offline runner
-  (ADR 0240 §6 and §9; the notice of S89-55). An event addressed to a person becomes a proposal only that
-  person's session confirms, or a notice their own rule asks for (ADR 0245 §9 and §11, S89-66 and S89-67). In
+  (ADR 0262 §6 and §9; the notice of S89-55). An event addressed to a person becomes a proposal only that
+  person's session confirms, or a notice their own rule asks for (ADR 0267 §9 and §11, S89-66 and S89-67). In
   phase C a work item is offered to a person who has not yet accepted it (ADR 0247, proposed).
 - **A phone is told by Web Push, of what `/me/pending` lists.** ADR 0194 pushes to a person's devices what
   `pending_for` lists, plus the offline runner's notice, from the installation itself; its §3 already names the
@@ -85,10 +85,10 @@ is never a decision.
    |:--|:--|:--|:--|
    | `human_step` | a human request is created whose assignee names a person (the actor's `user`, ADR 0153 §1; in phase C the responsible template, ADR 0247), or an administrator reassigns a waiting request to a person (ADR 0153 §4), or the responsible person accepts the item while a request addressed by `{{ work_item.responsible }}` waits (ADR 0247 §9) | the request's id | that person |
    | `human_step_reminder` | the request's SLA passes and it still waits for that person (`_remind`, once per request) | the request's id | that person |
-   | `event_proposal` | an event addressed to a person becomes a proposal (ADR 0245 §11, S89-67) | the proposal's id | the event's addressee |
-   | `event_notice` | a rule's `notify` acts on an event addressed to the person (ADR 0245 §9, S89-66) | the `chat_events` row's id | the event's addressee |
+   | `event_proposal` | an event addressed to a person becomes a proposal (ADR 0267 §11, S89-67) | the proposal's id | the event's addressee |
+   | `event_notice` | a rule's `notify` acts on an event addressed to the person (ADR 0267 §9, S89-66) | the `chat_events` row's id | the event's addressee |
    | `item_offered` | a work item is offered to a person (ADR 0247 §4 and §7: a hand-over or an assignment, a claim or a `me` from a token, a member's e-mail at birth, a forge assignee, a trigger's pointer, a fan-out child); an item of a personal space born without its owner's own session carries no offer, so nothing is queued | the responsibility history row's id | the person offered it |
-   | `runner_waiting` | a run waits, under `required`, for a personal outpost none of whose instances is present (ADR 0240 §6 and §9; S89-55, and S89-82 in phase C) | the outpost's id and the hour (UTC) | the outpost's owner, the run's work owner |
+   | `runner_waiting` | a run waits, under `required`, for a personal outpost none of whose instances is present (ADR 0262 §6 and §9; S89-55, and S89-82 in phase C) | the outpost's id and the hour (UTC) | the outpost's owner, the run's work owner |
 
    A notice names one person, resolved to a member of the organisation; an address that names no member queues nothing
    and is journaled `notice.no_addressee`. A step addressed to a group only is not a personal notice: the project's
@@ -133,8 +133,8 @@ is never a decision.
    the order is `web_push`, `slack`, `email`: the channel whose copy no third party keeps readable first. A
    channel's destination is the person's own, proven or given by the platform, never an address anyone types:
    - `slack`: a direct message from the organisation's Slack app (its `chat` connector of type `slack`,
-     ADR 0245) to the Slack user id of the person's linked account of provider `slack`, `verified` (ADR 0161 §1
-     as ADR 0245 extends it), whose team is the connector's. A declared account, an account of another team or a
+     ADR 0267) to the Slack user id of the person's linked account of provider `slack`, `verified` (ADR 0161 §1
+     as ADR 0267 extends it), whose team is the connector's. A declared account, an account of another team or a
      connector without a bot token is `not_reachable`. Never through a project's `notify` connector, whose
      webhook posts to one channel.
    - `email`: the person's own address as the platform knows it (`users.email`), through the `notify`
@@ -142,10 +142,10 @@ is never a decision.
    - `web_push`: ADR 0194's sender (once S89-45 delivers it), to the person's live subscriptions whose `kinds`
      take the notice's kind. Its rows are ADR 0194's `push_deliveries`, unique on (subscription, kind,
      reference), and both sides key a thing by the same reference (the request's id for a step, the proposal's
-     id for a proposal, ADR 0245 §11, the responsibility history row's id for an offer, ADR 0247 §11), so a
+     id for a proposal, ADR 0267 §11, the responsibility history row's id for an offer, ADR 0247 §11), so a
      thing the read of `/me/pending` already pushed is not pushed again; the channel counts as taken once one
      subscription accepted the push. No subscription for the kind is `not_reachable`.
-   - `teams`, later: a 1:1 message from the organisation's Teams bot (ADR 0245) to the person's proven Microsoft
+   - `teams`, later: a 1:1 message from the organisation's Teams bot (ADR 0267) to the person's proven Microsoft
      account, once the bot is installed for them, which needs a Teams administrator. Until its story lands the
      channel is not offered (`PUT` answers 422) and e-mail or Web Push carries a Teams user's notices.
 
@@ -168,7 +168,7 @@ is never a decision.
      work item (ADR 0114 §6) gets `WITHHELD` (`tranibor_core.restricted`) as its line;
    - the link is absolute, on the organisation's console address (`org_base_url`, ADR 0175, as `/me/pending` builds
      `decision.url`): the item's decision for a step and its reminder, the pending list for a proposal, the person's
-     event journal (their `chat_events` rows, ADR 0245 §7) for an event notice, the work item for an offer, My runner
+     event journal (their `chat_events` rows, ADR 0267 §7) for an event notice, the work item for an offer, My runner
      for waiting runs. In a personal installation with a relay, the console address is the relay hostname (ADR 0244),
      where a phone signs in with a passkey (ADR 0242 §4).
 
@@ -191,15 +191,15 @@ is never a decision.
    Held by `packages/adapters/tests/test_slack_notifier.py::test_a_notice_has_no_button_that_needs_interactivity`
    (S89-69; today the two buttons are rendered).
 7. **A run waiting for an offline runner tells its work owner, and nobody else.** The `runner_waiting` notice goes to
-   the owner of the personal outpost the run was offered to, who is the run's work owner (ADR 0240 §8): never the
+   the owner of the personal outpost the run was offered to, who is the run's work owner (ADR 0262 §8): never the
    initiator, never another member, never an administrator; the run's page already says `waiting for <owner>'s runner`
-   to whoever may read it (ADR 0240 §6). It is one notice per runner per hour (the hour is in its reference) and it
+   to whoever may read it (ADR 0262 §6). It is one notice per runner per hour (the hour is in its reference) and it
    names no run's content. It is queued for a run that waits, under `required`; under `preferred` the run goes to the
-   platform after `prefer_wait_minutes` at most (ADR 0240 §9), which is the fallback a project may choose, and nothing
+   platform after `prefer_wait_minutes` at most (ADR 0262 §9), which is the fallback a project may choose, and nothing
    waits to be told. Outside a personal space such a wait exists only once ADR 0248 (proposed) places runs at a
    responsible person's runner; a subscription there needs an organisation switch that ships off (ADR 0248 §6) and a
    legal reading that is owed (ADR 0248 §7), and a subscription serves only its work owner, never the initiator and
-   never another member's runner (ADR 0241 §2). This record opens no path around either. Held by
+   never another member's runner (ADR 0264 §2). This record opens no path around either. Held by
    `apps/api/tests/test_offline_runner_notice.py` (S89-55) and, through the outbox,
    `apps/api/tests/test_personal_notices.py::test_runner_waiting_is_told_to_the_work_owner_only`.
 
@@ -235,7 +235,7 @@ Recorded, and not prevented:
 - **A fresh sign-in is the organisation's setting.** Where `approval_freshness_s` is absent, ADR 0170 §1 asks
   for none outside the personal posture; a notice changes nothing there.
 - **Personal data.** Slack user ids, a mapping of members to them and the time of each notice join the processing
-  an organisation describes in its DPIA, with ADR 0245's chat accounts.
+  an organisation describes in its DPIA, with ADR 0267's chat accounts.
 
 ## Amended, and how
 
@@ -254,7 +254,7 @@ Recorded, and not prevented:
   and the offer. Both write `push_deliveries` under (subscription, kind, reference) and key one thing by one
   reference (4), so a device is told of it once.
 - **ADR 0194 §4**: "`kind` is one of `human_step`, `governed_action`, `conversation_action` and `launch` (the
-  values of `PendingKind`), `several`, `runner_waiting` and `test`." It gains `event_proposal` (ADR 0245) and
+  values of `PendingKind`), `several`, `runner_waiting` and `test`." It gains `event_proposal` (ADR 0267) and
   `item_offered` (ADR 0247), new values of `PendingKind`, and `human_step_reminder` and `event_notice` (1), each
   with its title in `TITLES` and its line by references only (5).
 

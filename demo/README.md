@@ -51,7 +51,7 @@ make demo-seed GATEWAY=direct
 ```
 
 A person's Claude subscription is never a cluster secret: the vendors' terms forbid a platform
-to hold or relay one, and every run of the bench would use it (ADR 0241). A subscription is used
+to hold or relay one, and every run of the bench would use it (ADR 0264). A subscription is used
 only by its owner's personal runner, on their own machine.
 
 In both cases the secret is mounted **by reference** in the pods, never copied into a

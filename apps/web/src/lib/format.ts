@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Formatting: money, tokens, durations, relative dates. Used everywhere, tested. */
+/**
+ * Formatting: money, tokens, durations, relative dates. Used everywhere, tested. Dates, numbers and
+ * the few words here follow the locale the render resolved (`renderedLocale`, ADR 0241): English on the
+ * server and through hydration, the person's language after.
+ */
+import { renderedLocale, tl } from "./i18n";
+
+/** The `Intl` locale of the console's locale: British English, metropolitan French. */
+export function intlLocale(): string {
+  return renderedLocale() === "fr" ? "fr-FR" : "en-GB";
+}
 
 export function eur(value: number | null | undefined): string {
   if (value === null || value === undefined) return "—";
-  return new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR" }).format(value);
+  return new Intl.NumberFormat(intlLocale(), { style: "currency", currency: "EUR" }).format(value);
 }
 
 export function usd(value: number | null | undefined): string {
   if (value === null || value === undefined) return "—";
-  return new Intl.NumberFormat("en-GB", { style: "currency", currency: "USD" }).format(value);
+  return new Intl.NumberFormat(intlLocale(), { style: "currency", currency: "USD" }).format(value);
 }
 
 export function tokens(value: number | null | undefined): string {
@@ -24,16 +34,16 @@ export function duration(seconds: number | null | undefined): string {
   const days = Math.floor(total / 86_400);
   const hours = Math.floor((total % 86_400) / 3_600);
   const minutes = Math.floor((total % 3_600) / 60);
-  if (days) return `${days} d ${hours} h`;
-  if (hours) return `${hours} h ${minutes} min`;
-  if (minutes) return `${minutes} min`;
-  return `${total} s`;
+  if (days) return tl("lib.format.days", { days, hours });
+  if (hours) return tl("lib.format.hours", { hours, minutes });
+  if (minutes) return tl("lib.format.minutes", { minutes });
+  return tl("lib.format.seconds", { seconds: total });
 }
 
 export function relative(timestamp: string | null | undefined): string {
   if (!timestamp) return "—";
   const delta = (Date.now() - new Date(timestamp).getTime()) / 1000;
-  const format = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });
+  const format = new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" });
   const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
     ["year", 31_536_000],
     ["month", 2_592_000],
@@ -49,7 +59,7 @@ export function relative(timestamp: string | null | undefined): string {
 
 export function shortDate(timestamp: string | null | undefined): string {
   if (!timestamp) return "—";
-  return new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeStyle: "short" }).format(
+  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: "short", timeStyle: "short" }).format(
     new Date(timestamp),
   );
 }
@@ -83,4 +93,15 @@ export function segmentsDeCode(text: string): { code: boolean; text: string }[] 
 export function percent(value: number | null | undefined): string {
   if (value === null || value === undefined) return "—";
   return `${Math.round(value * 100)} %`;
+}
+
+/**
+ * Names in a sentence that stays one line however many there are: all of them up to `max`, past it
+ * the first `max - 1` and how many more ("a, b and 6 more"). A card, a row or a badge never grows
+ * with the organisation's projects; the full list is one gesture away (a panel, a detail page).
+ */
+export function someOf(names: string[], max = 3): string {
+  if (names.length <= max) return names.join(", ");
+  const head = names.slice(0, Math.max(1, max - 1));
+  return tl("lib.format.andMore", { names: head.join(", "), n: names.length - head.length });
 }

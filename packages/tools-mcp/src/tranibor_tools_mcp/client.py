@@ -52,13 +52,13 @@ class Relayed:
         )
 
 
-#: What a caller may make of every request before it leaves (the runner's subscription scrub, ADR 0241 §6).
+#: What a caller may make of every request before it leaves (the runner's subscription scrub, ADR 0264 §6).
 Rewrite = Callable[[httpx.Request], Awaitable[httpx.Request]]
 
 
 class RewritingClient(httpx.AsyncClient):
     """An `httpx.AsyncClient` that hands every request to `rewrite` before it sends it: `InternalClient`'s,
-    and the runner's MCP listener's to the servers it forwards to (ADR 0241 §6).
+    and the runner's MCP listener's to the servers it forwards to (ADR 0264 §6).
 
     Every verb of httpx (`request`, `get`, `post`, `put`, `stream`) ends in `send`, and `send` comes before
     the choice of a transport. Not a transport itself on purpose: httpx takes the proxies of the environment
@@ -77,7 +77,7 @@ class InternalClient:
     """Calls to the API's `/internal`, authenticated with the run token.
 
     `rewrite`, when given, sees every request before it leaves, whatever method made it: the runner of a
-    subscription run scrubs its person's token out of each URL and body there (ADR 0241 §6)."""
+    subscription run scrubs its person's token out of each URL and body there (ADR 0264 §6)."""
 
     def __init__(
         self,
@@ -160,6 +160,14 @@ class InternalClient:
                 "POST", "/scope-change", json={"paths": paths, "justification": justification}
             )
         )
+
+    async def request_capability(
+        self, kind: str, name: str, reason: str, arguments: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {"kind": kind, "name": name, "reason": reason}
+        if arguments is not None:
+            body["arguments"] = arguments
+        return dict(await self._request("POST", "/capability", json=body))
 
     async def ask_human(self, text: str, options: list[str] | None = None) -> dict[str, Any]:
         return dict(await self._request("POST", "/question", json={"text": text, "options": options or []}))

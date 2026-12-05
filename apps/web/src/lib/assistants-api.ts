@@ -5,12 +5,18 @@
  * contracts; the streamed turn is read here too, since `EventSource` cannot POST.
  */
 import type {
+  AgentProposal,
+  AgentReach,
+  AgentSource,
+  AgentStep,
   Assistant,
   AssistantBind,
+  AssistantDefaults,
   AssistantKnowledgeBind,
   AssistantInstall,
   AssistantLaunchBind,
   AssistantList,
+  AssistantMadeOf,
   AssistantReadPage,
   AssistantReadiness,
   AssistantStopResult,
@@ -20,7 +26,12 @@ import type {
   Conversation,
   ConversationAction,
   ConversationActionList,
+  ConversationFile,
   ConversationFileList,
+  ConversationActionConfirmation,
+  ConversationJob,
+  ConversationJobCreate,
+  ConversationJobList,
   ConversationActionRefusal,
   ConversationCandidate,
   ConversationCandidatePage,
@@ -29,6 +40,7 @@ import type {
   ConversationFeedbackCreate,
   ConversationPage,
   ConversationSummary,
+  ConversationUpdate,
   Delegation,
   DelegationCreate,
   DelegationList,
@@ -40,6 +52,9 @@ import type {
   MemoryExport,
   MemorySpace,
   MyAssistantList,
+  MyConversationOpen,
+  SuggestionList,
+  WaitingList,
   PluginAssistantList,
   SubjectErasure,
   StopRequest,
@@ -53,12 +68,18 @@ import type {
   UserErasure,
   WebhookSecret,
 } from "@tranibor/contracts/api";
-import { API_BASE, ApiError, problemOf, request } from "./api";
+import { API_BASE, ApiError, IS_MOCK, problemOf, request } from "./api";
+import { embedHeaders } from "./embed-token";
 
 export type {
+  AgentReach,
+  AgentSource,
+  AgentStep,
   Assistant,
   AssistantBinding,
   AssistantLaunch,
+  AssistantMadeOf,
+  AssistantNeed,
   AssistantKnowledgeBinding,
   AssistantKnowledgeNeed,
   AssistantReadLine,
@@ -70,7 +91,9 @@ export type {
   ConversationAction,
   ConversationCandidate,
   ConversationFile,
+  ConversationJob,
   ConversationMessage,
+  ConversationReport,
   ConversationSummary,
   Delegation,
   InboxItem,
@@ -79,12 +102,17 @@ export type {
   MemoryProfileVersion,
   MemorySpace,
   MyAssistant,
+  AssistantDefaults,
   PluginAssistant,
   SubjectErasure,
+  Suggestion,
+  SuggestionList,
   TaskEventLine,
   TaskSubscription,
   AssistantReadiness,
   AssistantReadPage,
+  WaitingItem,
+  WaitingList,
 } from "@tranibor/contracts/api";
 
 const enc = encodeURIComponent;
@@ -102,8 +130,59 @@ const post = (body?: unknown): RequestInit => ({
 /** What the streamed turn tells its reader. */
 export interface TurnHandlers {
   onDelta: (text: string) => void;
-  onDone: (answer: { status: string; output_text?: string; missing_accounts?: MissingAccount[] }) => void;
-  onError: (message: string) => void;
+  onDone: (answer: {
+    status: string;
+    output_text?: string;
+    missing_accounts?: MissingAccount[];
+    reach?: AgentReach;
+    /** Why a failed answer failed: a stable `code` (`budget_exceeded`, `model_error`, `max_turns`...). */
+    error?: { code?: string; message?: string };
+  }) => void;
+  /** `code` is the stable reason the server gave, when it gave one (see `lib/ask-errors.ts`). */
+  onError: (message: string, code?: string) => void;
+  /** Asking for these is the opt-in: the server sends `step`, `source` and `proposal` events only then. */
+  onStep?: (step: AgentStep) => void;
+  onSource?: (source: AgentSource) => void;
+  onProposal?: (proposal: AgentProposal) => void;
+}
+
+/** The events a reader asks the server for: one per handler it gave. */
+export function eventsAsked(handlers: TurnHandlers): string[] {
+  const asked: string[] = [];
+  if (handlers.onStep) asked.push("steps");
+  if (handlers.onSource) asked.push("sources");
+  if (handlers.onProposal) asked.push("proposals");
+  return asked;
+}
+
+/**
+ * What one event of the stream does. Only an explicit end ends the turn (`response.completed`,
+ * `response.failed`, `error`): a name this client does not know is ignored, never read as the end.
+ */
+export function dispatchEvent(event: string, payload: Record<string, unknown>, handlers: TurnHandlers): void {
+  switch (event) {
+    case "response.output_text.delta":
+      handlers.onDelta(String(payload.delta ?? ""));
+      break;
+    case "error":
+      handlers.onError(String(payload.detail ?? "the turn failed"), typeof payload.code === "string" ? payload.code : undefined);
+      break;
+    case "response.completed":
+    case "response.failed":
+      handlers.onDone(payload as Parameters<TurnHandlers["onDone"]>[0]);
+      break;
+    case "step":
+      handlers.onStep?.(payload as unknown as AgentStep);
+      break;
+    case "source":
+      handlers.onSource?.(payload as unknown as AgentSource);
+      break;
+    case "proposal":
+      handlers.onProposal?.(payload as unknown as AgentProposal);
+      break;
+    default:
+      break;
+  }
 }
 
 export interface MissingAccount {
@@ -134,20 +213,48 @@ export async function streamTurn(
   input: string,
   handlers: TurnHandlers,
   signal?: AbortSignal,
+  options: { replaceLast?: boolean; detach?: boolean; files?: string[] } = {},
 ): Promise<void> {
   const response = await fetch(`${API_BASE}/me/conversations/${enc(conversationId)}/messages`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-    body: JSON.stringify({ input, stream: true }),
+    body: JSON.stringify({
+      input,
+      stream: true,
+      ...(eventsAsked(handlers).length ? { events: eventsAsked(handlers) } : {}),
+      // Retry and Edit last (S63-54): the last exchange is replaced, not added to.
+      ...(options.replaceLast ? { replace_last: true } : {}),
+      // The panel's turn outlives the panel (ADR 0154 §4): closing it, or leaving the page, does not stop it.
+      ...(options.detach ? { detach: true } : {}),
+      // The files of the discussion this message is about (S63-70): the turn is told their titles and outlines.
+      ...(options.files?.length ? { files: options.files } : {}),
+    }),
     signal,
   });
+  await readEvents(response, handlers);
+}
+
+/**
+ * Follows the turn of a conversation that this page did not start (`GET .../events`). A 409 means the turn
+ * runs on another replica and cannot be followed: the caller reads the conversation again instead.
+ */
+export async function followTurn(conversationId: string, handlers: TurnHandlers, signal?: AbortSignal): Promise<void> {
+  const response = await fetch(`${API_BASE}/me/conversations/${enc(conversationId)}/events`, {
+    credentials: "include",
+    headers: { Accept: "text/event-stream" },
+    signal,
+  });
+  await readEvents(response, handlers);
+}
+
+async function readEvents(response: Response, handlers: TurnHandlers): Promise<void> {
   if (!response.ok) {
     throw new ApiError(response.status, await problemOf(response));
   }
   const reader = response.body?.getReader();
   if (!reader) {
-    handlers.onError("the answer could not be read");
+    handlers.onError("the answer could not be read", "network_lost");
     return;
   }
   const decoder = new TextDecoder();
@@ -161,16 +268,22 @@ export async function streamTurn(
     for (const { event, data } of parsed.events) {
       try {
         const payload = JSON.parse(data) as Record<string, unknown>;
-        if (event === "response.output_text.delta") handlers.onDelta(String(payload.delta ?? ""));
-        else if (event === "error") handlers.onError(String(payload.detail ?? "the turn failed"));
-        else if (event.startsWith("response.") && event !== "response.created") {
-          handlers.onDone(payload as Parameters<TurnHandlers["onDone"]>[0]);
-        }
+        dispatchEvent(event, payload, handlers);
       } catch {
         // an unreadable event must not break the stream
       }
     }
   }
+}
+
+/** What narrows the list of discussions (S63-55). */
+export interface DiscussionFilter {
+  q?: string;
+  scope_kind?: "project" | "work_item";
+  pinned?: boolean;
+  needs_ok?: boolean;
+  cursor?: string | null;
+  limit?: number;
 }
 
 export const assistantsApi = {
@@ -180,8 +293,29 @@ export const assistantsApi = {
     request<Conversation>(`/me/assistants/${enc(org)}/${enc(slug)}/conversations`, post({ context: context ?? null })),
   eraseMyData: (org: string, slug: string) =>
     request<UserErasure>(`/me/assistants/${enc(org)}/${enc(slug)}`, { method: "DELETE" }),
+  // What Ask proposes and what waits for the person (S63-57): both computed from state, no model call.
+  suggestions: (params: { about?: string; org?: string } = {}) =>
+    request<SuggestionList>(`/me/suggestions${query(params)}`),
+  waiting: (org?: string, limit = 20) =>
+    request<WaitingList>(`/me/waiting${query({ org, limit: String(limit) })}`),
+  // A discussion about something; the platform picks the assistant (ADR 0236).
+  openDiscussion: (body: MyConversationOpen) => request<Conversation>("/me/conversations", post(body)),
   // Conversations.
-  myConversations: () => request<ConversationPage>("/me/conversations"),
+  /** The person's discussions: `q` searches their words, the filters narrow, `cursor` pages (S63-55). */
+  myConversations: (filter: DiscussionFilter = {}) => {
+    const query = new URLSearchParams();
+    if (filter.q?.trim()) query.set("q", filter.q.trim());
+    if (filter.scope_kind) query.set("scope_kind", filter.scope_kind);
+    if (filter.pinned) query.set("pinned", "true");
+    if (filter.needs_ok) query.set("needs_ok", "true");
+    if (filter.cursor) query.set("cursor", filter.cursor);
+    if (filter.limit) query.set("limit", String(filter.limit));
+    const text = query.toString();
+    return request<ConversationPage>(`/me/conversations${text ? `?${text}` : ""}`);
+  },
+  /** Renames, pins and/or sets the reasoning effort of one's own discussion (S63-55, ADR 0255; effort null: the agent version's). */
+  updateConversation: (id: string, change: ConversationUpdate) =>
+    request<Conversation>(`/me/conversations/${enc(id)}`, { method: "PATCH", body: JSON.stringify(change) }),
   conversation: (id: string) => request<Conversation>(`/me/conversations/${enc(id)}`),
   deleteConversation: (id: string) => request<void>(`/me/conversations/${enc(id)}`, { method: "DELETE" }),
   cancelTurn: (id: string) => request<ConversationSummary>(`/me/conversations/${enc(id)}/cancel`, post()),
@@ -194,10 +328,25 @@ export const assistantsApi = {
     for (const file of files) form.append("file", file, file.name);
     return request<ConversationFileList>(`/me/conversations/${enc(id)}/files`, { method: "POST", body: form });
   },
+  /**
+   * Gives ONE file to a discussion and says when its bytes have been sent (`onSent`), so the chip can tell
+   * "uploading" from "reading" (the server converts and indexes before it answers). XMLHttpRequest, because
+   * `fetch` does not report the end of an upload. In demo mode the call is the plain upload.
+   */
+  uploadConversationFile: (id: string, file: File, onSent?: () => void): Promise<ConversationFile> =>
+    IS_MOCK
+      ? assistantsApi.uploadConversationFiles(id, [file]).then((list) => list.items[0]!)
+      : sendFile(`/me/conversations/${enc(id)}/files`, file, onSent),
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
-  confirmAction: (id: string, action: string) =>
-    request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post()),
+  /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */
+  startConversationJob: (id: string, body: ConversationJobCreate) =>
+    request<ConversationJob>(`/me/conversations/${enc(id)}/jobs`, post(body)),
+  /** The discussion's jobs: state, step label, counts from the run's events, elapsed time (no model call). */
+  conversationJobs: (id: string) => request<ConversationJobList>(`/me/conversations/${enc(id)}/jobs`),
+  /** `edits` is what the person changed on the proposal's form; the server validates it again (S63-61/63). */
+  confirmAction: (id: string, action: string, edits?: ConversationActionConfirmation) =>
+    request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post(edits)),
   /** A refusal says why (ADR 0154 §7): the reason is kept on the action and in the audit log. */
   refuseAction: (id: string, action: string, reason: string) =>
     request<ConversationAction>(
@@ -206,6 +355,9 @@ export const assistantsApi = {
     ),
   feedback: (org: string, session: string, body: ConversationFeedbackCreate) =>
     request<ConversationFeedback>(`/orgs/${enc(org)}/agent-sessions/${enc(session)}/feedback`, post(body)),
+  /** A thumb on one answer of a conversation (S63-54); `response` is `messages[].response`. */
+  conversationFeedback: (id: string, body: ConversationFeedbackCreate) =>
+    request<ConversationFeedback>(`/me/conversations/${enc(id)}/feedback`, post(body)),
   // Memory.
   memory: (org: string, slug: string, space: string, subject?: string) =>
     subject
@@ -267,6 +419,10 @@ export const assistantsApi = {
   // The owners.
   pluginAssistants: (org: string, plugin: string) =>
     request<PluginAssistantList>(`/orgs/${enc(org)}/plugins/${enc(plugin)}/assistants`),
+  // Which assistant answers a discussion about everything, a project or a work item (ADR 0230).
+  defaults: (org: string) => request<AssistantDefaults>(`/orgs/${enc(org)}/assistant-defaults`),
+  setDefaults: (org: string, body: AssistantDefaults) =>
+    request<AssistantDefaults>(`/orgs/${enc(org)}/assistant-defaults`, { method: "PUT", body: JSON.stringify(body) }),
   installations: (org: string) => request<AssistantList>(`/orgs/${enc(org)}/assistants`),
   installation: (org: string, slug: string) => request<Assistant>(`/orgs/${enc(org)}/assistants/${enc(slug)}`),
   install: (org: string, body: AssistantInstall) =>
@@ -275,6 +431,9 @@ export const assistantsApi = {
     request<Assistant>(`/orgs/${enc(org)}/assistants/${enc(slug)}`, { method: "PATCH", body: JSON.stringify(body) }),
   uninstall: (org: string, slug: string) =>
     request<void>(`/orgs/${enc(org)}/assistants/${enc(slug)}`, { method: "DELETE" }),
+  /** What the installation is made of, and where each part is changed (S63-88). */
+  madeOf: (org: string, slug: string) =>
+    request<AssistantMadeOf>(`/orgs/${enc(org)}/assistants/${enc(slug)}/made-of`),
   readiness: (org: string, slug: string) =>
     request<AssistantReadiness>(`/orgs/${enc(org)}/assistants/${enc(slug)}/readiness`),
   /** Stops the assistant and the turns its conversations are taking, with a reason (ADR 0142 §4 bis). */
@@ -343,3 +502,28 @@ export const assistantsApi = {
       post(),
     ),
 };
+
+function sendFile(path: string, file: File, onSent?: () => void): Promise<ConversationFile> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE}${path}`);
+    xhr.withCredentials = true;
+    for (const [name, value] of Object.entries(embedHeaders())) xhr.setRequestHeader(name, String(value));
+    xhr.upload.onload = () => onSent?.();
+    xhr.onerror = () => reject(new Error("network error"));
+    xhr.onload = () => {
+      const answer = new Response(xhr.responseText, { status: xhr.status, statusText: xhr.statusText });
+      if (xhr.status >= 200 && xhr.status < 300) {
+        void answer
+          .json()
+          .then((list: ConversationFileList) => resolve(list.items[0]!))
+          .catch(reject);
+      } else {
+        void problemOf(answer).then((problem) => reject(new ApiError(xhr.status, problem)));
+      }
+    };
+    const form = new FormData();
+    form.append("file", file, file.name);
+    xhr.send(form);
+  });
+}
