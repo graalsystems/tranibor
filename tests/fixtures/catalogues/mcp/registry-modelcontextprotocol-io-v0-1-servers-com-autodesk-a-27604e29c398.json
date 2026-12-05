@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.autodesk.aps.api/product-help-mcp\",\"description\":\"Read official Autodesk documentation for 110+ products. No key required.\",\"title\":\"Autodesk Product Help MCP\",\"repository\":{\"url\":\"https://github.com/Autodesk/ai-integrations\",\"source\":\"github\",\"subfolder\":\"product-help/remote-mcp-server\"},\"version\":\"1.0.12\",\"websiteUrl\":\"https://help.autodesk.com/view/ADSKMCP/ENU/?guid=ADSKMCP_KnowledgeMcp_autodesk_product_help_mcp_server_html\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://api.aps.autodesk.com/knowledge/public/v1/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-10-27T22:17:31.574686Z\",\"publishedAt\":\"2026-10-27T22:17:31.574686Z\",\"updatedAt\":\"2026-10-27T22:17:31.574686Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.autodesk.aps.api%2Fproduct-help-mcp/versions/latest"
+}
