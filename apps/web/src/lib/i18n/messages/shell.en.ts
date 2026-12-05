@@ -53,6 +53,7 @@ export const shell = {
   "shell.nav.pageGuardrails": "Guardrails",
   "shell.nav.pagePeople": "People",
   "shell.nav.pageDangerZone": "Danger zone",
+  "shell.nav.recent": "Recent",
   "shell.nav.waiting": "{n} waiting",
   "shell.nav.allOf": "All of",
   "shell.nav.allOfTitle": "All of {org}",

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useRecordVisit } from "@/lib/use-recents";
 import { usePathname } from "next/navigation";
 import { use, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -34,9 +35,10 @@ export default function ProjectLayout({
   // Live (S59-08): what happens in the project refetches its board, inbox and overview.
   useLiveRefresh(`/projects/${qualify(slug)}/events/stream`, keyNames(slug));
   const name = project.data?.name ?? slug;
+  useRecordVisit("project", `/p/${slug}`, project.data?.name);
   // No tab row any more (S30-03): the sidebar lists the project's sections, the trail says where one is.
   const base: BreadcrumbStep[] = [
-    { href: "/", label: t("project.layout.projects") },
+    { href: "/projects", label: t("project.layout.projects") },
     { href: `/p/${slug}`, label: <span data-verbatim>{name}</span> },
   ];
   const trail = projectTrail(slug, pathname, t);

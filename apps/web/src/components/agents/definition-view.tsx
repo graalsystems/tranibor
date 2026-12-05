@@ -367,7 +367,7 @@ export function ProjectSetting({
       {children}{" "}
       <span className="text-ink-muted">
         {"\u2014"} {t("agents.definition.setIn")}{" "}
-        <Link href="/" className="underline">
+        <Link href="/projects" className="underline">
           {t("agents.definition.eachProject")}
         </Link>
       </span>
