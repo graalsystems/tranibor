@@ -2,7 +2,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { ImageIcon, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { assistantsApi } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
@@ -78,10 +78,10 @@ export function ImageThumb({ src, name, size = 56 }: { src: string | null; name:
     return (
       <span
         style={box}
-        className="inline-flex shrink-0 items-center justify-center rounded-lg bg-surface-muted text-[10px] uppercase text-ink-muted ring-1 ring-line"
+        className="inline-flex shrink-0 items-center justify-center rounded-lg bg-surface-muted text-ink-muted ring-1 ring-line"
         aria-hidden
       >
-        img
+        <ImageIcon size={Math.round(size / 3)} />
       </span>
     );
   }
