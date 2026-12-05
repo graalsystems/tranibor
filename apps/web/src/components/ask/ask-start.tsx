@@ -177,7 +177,7 @@ export function AskStart() {
         data-testid="start-composer"
         aria-busy={opening}
         className={cn(
-          "rounded-[1.25rem] border border-line-strong bg-raised px-3 pt-3 pb-2 shadow-sm transition-colors focus-within:border-ink-subtle",
+          "rounded-panel border border-line-strong bg-raised px-3 pt-3 pb-2 shadow-sm transition-colors focus-within:border-ink-subtle",
           dragging && "border-dashed border-accent",
         )}
         onDragOver={(event) => {
@@ -249,7 +249,7 @@ export function AskStart() {
               title={t("ask.attachHint")}
               disabled={opening}
               onClick={() => picker.current?.click()}
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink disabled:opacity-40 pointer-coarse:size-11"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink disabled:opacity-40 pointer-coarse:size-11"
             >
               <Paperclip size={18} aria-hidden />
             </button>
@@ -277,7 +277,7 @@ export function AskStart() {
             aria-label={t("ask.send")}
             title={t("ask.hint")}
             disabled={!text.trim() || opening}
-            className="inline-flex size-8 items-center justify-center rounded-full bg-inverse text-inverse-ink transition-colors hover:bg-inverse-hover disabled:cursor-not-allowed disabled:opacity-30 pointer-coarse:size-11"
+            className="inline-flex size-8 items-center justify-center rounded bg-inverse text-inverse-ink transition-colors hover:bg-inverse-hover disabled:cursor-not-allowed disabled:opacity-30 pointer-coarse:size-11"
           >
             <ArrowUp size={18} aria-hidden strokeWidth={2.25} />
           </button>
@@ -343,7 +343,7 @@ function StartChips({ files, onRemove, disabled }: { files: StartFile[]; onRemov
             disabled={disabled}
             aria-label={t("ask.fileRemove", { name: chip.file.name })}
             onClick={() => onRemove(chip)}
-            className="inline-flex size-5 items-center justify-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink disabled:opacity-40"
+            className="inline-flex size-5 items-center justify-center rounded text-ink-muted hover:bg-surface-muted hover:text-ink disabled:opacity-40"
           >
             <X size={12} aria-hidden />
           </button>
