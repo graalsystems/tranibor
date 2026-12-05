@@ -110,3 +110,13 @@ async def test_only_goose_waits_for_its_servers_and_the_journal_says_which_was_l
     assert kind == "agent.mcp_withheld"
     assert payload["servers"] == ["gone"] and payload["reason"] == "no_answer"
     assert "gone" in payload["detail"]
+
+
+def test_the_runner_probes_before_it_builds_the_launch_plan() -> None:
+    """Wiring guard: `_execute` calls the probe, and before `_agent_launch` (which writes the config)."""
+    import inspect
+    import re
+
+    source = inspect.getsource(Runner._execute)
+    # The probe is evaluated as the argument of `_agent_launch`: the plan is built from its result.
+    assert re.search(r"_agent_launch\(\s*await self\._withhold_unanswering\(", source)
