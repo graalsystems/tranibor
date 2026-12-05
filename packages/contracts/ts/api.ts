@@ -912,6 +912,43 @@ export type ConnectedAccount = {
   created_at: string;
 };
 
+export type VapidPublicKey = {
+  /** The uncompressed P-256 point, base64url: a browser's `applicationServerKey`. */
+  key: string;
+};
+
+export type PushKeys = {
+  p256dh: string;
+  auth: string;
+};
+
+export type PushSubscriptionCreate = {
+  endpoint: string;
+  keys: PushKeys;
+  device_name: string;
+  /** What the device wants to be told; empty means all. */
+  kinds?: Array<"human_step" | "governed_action" | "conversation_action" | "launch" | "runner_waiting">;
+};
+
+export type PushSubscriptionDevice = {
+  id: string;
+  device_name: string;
+  /** The push service's host; never the endpoint's path. */
+  host: string;
+  kinds: Array<string>;
+  created_at: string;
+  confirmed_at: string;
+  last_success_at?: string | null;
+  last_failure_at?: string | null;
+  last_failure?: string | null;
+  /** Registered from the session this request came with. */
+  current?: boolean;
+};
+
+export type PushSubscriptionList = {
+  items: Array<PushSubscriptionDevice>;
+};
+
 export type ConnectedAccountList = {
   items: Array<ConnectedAccount>;
 };
@@ -8323,6 +8360,7 @@ export interface Operations {
   deleteMyConversationFile: { method: "DELETE"; path: "/me/conversations/{conversation_id}/files/{file_id}"; body: never; response: void };
   deleteMyLinkedAccount: { method: "DELETE"; path: "/me/linked-accounts/{account_id}"; body: never; response: void };
   deleteMyPasskey: { method: "DELETE"; path: "/me/passkeys/{id}"; body: never; response: void };
+  deleteMyPushSubscription: { method: "DELETE"; path: "/me/push-subscriptions/{id}"; body: never; response: void };
   deleteMyTaskSubscription: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: void };
   deleteOrgConnector: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}"; body: never; response: void };
   deleteOrgGroup: { method: "DELETE"; path: "/orgs/{org}/groups/{slug}"; body: never; response: void };
@@ -8537,6 +8575,7 @@ export interface Operations {
   getTemplate: { method: "GET"; path: "/templates/{name}"; body: never; response: TemplateDetail };
   getTrainStatus: { method: "GET"; path: "/projects/{id}/trains/{env}"; body: never; response: TrainStatus };
   getUserAvatar: { method: "GET"; path: "/users/{user_id}/avatar"; body: never; response: void };
+  getVapidPublicKey: { method: "GET"; path: "/push/vapid-public-key"; body: never; response: VapidPublicKey };
   getWorkItem: { method: "GET"; path: "/work-items/{id}"; body: never; response: WorkItem };
   getWorkItemArtifact: { method: "GET"; path: "/work-items/{id}/artifacts/{ref}"; body: never; response: Artifact };
   getWorkItemArtifactContent: { method: "GET"; path: "/work-items/{id}/artifacts/{ref}/content"; body: never; response: void };
@@ -8621,6 +8660,7 @@ export interface Operations {
   listMyLinkedAccounts: { method: "GET"; path: "/me/linked-accounts"; body: never; response: MyLinkedAccounts };
   listMyPasskeys: { method: "GET"; path: "/me/passkeys"; body: never; response: PasskeyList };
   listMyPending: { method: "GET"; path: "/me/pending"; body: never; response: PendingList };
+  listMyPushSubscriptions: { method: "GET"; path: "/me/push-subscriptions"; body: never; response: PushSubscriptionList };
   listMyRunners: { method: "GET"; path: "/me/runners"; body: never; response: PersonalRunnerList };
   listMySessions: { method: "GET"; path: "/me/sessions"; body: never; response: BrowserSessionPage };
   listMySuggestions: { method: "GET"; path: "/me/suggestions"; body: never; response: SuggestionList };
@@ -8758,6 +8798,7 @@ export interface Operations {
   refuseWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/refuse"; body: WorkItemResponsibilityReason; response: WorkItem };
   registerMcpOAuthClient: { method: "POST"; path: "/orgs/{org}/mcp-servers/oauth-client"; body: McpOAuthClientRequest; response: McpCatalogueUserConsent };
   registerMyPasskey: { method: "POST"; path: "/me/passkeys"; body: PasskeyRegistration; response: Passkey };
+  registerMyPushSubscription: { method: "POST"; path: "/me/push-subscriptions"; body: PushSubscriptionCreate; response: PushSubscriptionDevice };
   reimportMemory: { method: "POST"; path: "/projects/{id}/memory/reimport"; body: {
   sources?: Array<string>;
 }; response: void };
@@ -8852,6 +8893,7 @@ export interface Operations {
 }; response: WebhookAck };
   testConnector: { method: "POST"; path: "/projects/{id}/connectors/{kind}/test"; body: never; response: ConnectorTestResult };
   testMcpGateway: { method: "POST"; path: "/orgs/{org}/mcp-gateway/test"; body: McpGatewayTestRequest; response: McpGatewayTest };
+  testMyPushSubscription: { method: "POST"; path: "/me/push-subscriptions/{id}/test"; body: never; response: void };
   testOrgModelProvider: { method: "POST"; path: "/orgs/{org}/providers/{name}/test"; body: never; response: ModelProviderTest };
   testOutboundProxy: { method: "POST"; path: "/orgs/{org}/outbound-proxy/test"; body: never; response: OutboundProxyTest };
   testPlatformModelProvider: { method: "POST"; path: "/platform/providers/{name}/test"; body: never; response: ModelProviderTest };

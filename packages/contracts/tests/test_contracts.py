@@ -91,6 +91,7 @@ def test_all_declared_schemas_exist() -> None:
         ("assistant.example.json", "assistant.schema.json"),
         ("conversation-evals.example.json", "conversation-evals.schema.json"),
         ("chat-event.example.json", "chat-event.schema.json"),
+        ("web-push-payload.example.json", "web-push-payload.schema.json"),
     ],
 )
 def test_example_matches_json_schema(example: str, schema_name: str) -> None:

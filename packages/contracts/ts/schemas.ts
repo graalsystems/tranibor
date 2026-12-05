@@ -2304,6 +2304,25 @@ export type UiManifest = {
   blocks: Array<UiManifestForm | UiManifestTable | UiManifestAction | UiManifestSecretOnce | UiManifestPreview>;
 };
 
+/** What the installation pushes to a person's device (ADR 0194 §4): a kind, the title of that kind, one line made of references, a reference and a console path. It never holds the label of what waits (a step's question, an action's title, a proposal's summary), an argument, a conversation's text, a run's output or a cost. The payload is encrypted per RFC 8291 and padded to one length; a new kind is a change of this contract. */
+export type WebPushPayload = {
+  /** The shape's version. */
+  v: 1;
+  kind: "human_step" | "governed_action" | "conversation_action" | "launch" | "several" | "runner_waiting" | "test";
+  /** From a closed table per kind. */
+  title: string;
+  /** Where the thing waits, by references only: a project's slug and a work item's key, a count; `WITHHELD` for a marked work item. */
+  line: string;
+  org: string | null;
+  ref: {
+    kind: string;
+    id: string;
+  };
+  /** The item's path in the console; the service worker resolves it against its own origin. */
+  url: string;
+  at: string;
+};
+
 /** What a workflow says of one output name: its type, its scale, where it is seen (ADR 0129). */
 export type WorkflowArtifactSpec = {
   /** `level`, `metric` or `keyvalue`; formats stay in a transition's `output_types`. */
@@ -2645,4 +2664,5 @@ export type ChoregosContract =
   | StageResult
   | Template
   | UiManifest
+  | WebPushPayload
   | Workflow;

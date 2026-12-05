@@ -328,6 +328,7 @@ SCHEMA_FILES = (
     "relay-metadata-line.schema.json",
     "local-status.schema.json",
     "chat-event.schema.json",
+    "web-push-payload.schema.json",
 )
 
 

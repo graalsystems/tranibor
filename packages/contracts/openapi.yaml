@@ -4936,6 +4936,65 @@ paths:
         "204": { description: Revoked }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /push/vapid-public-key:
+    get:
+      tags: [session]
+      operationId: getVapidPublicKey
+      description: "The installation's VAPID public key, the `applicationServerKey` a browser subscribes with (ADR 0194 §1, §2): the uncompressed P-256 point, base64url. For a person's own session only (403 for a token, a machine, a run, an outpost or a frame). 404 with code `web_push_off` when the installation holds no key."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/VapidPublicKey" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/push-subscriptions:
+    get:
+      tags: [session]
+      operationId: listMyPushSubscriptions
+      description: "The caller's devices for Web Push (ADR 0194 §1): id, device name, the push service's host, kinds and times. Never an endpoint's path or a key."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [session]
+      operationId: registerMyPushSubscription
+      description: "Registers the browser's `PushSubscription`, or confirms it when the same endpoint is posted again (200). The endpoint must be https on port 443, with no user-info, named by a host whose addresses are all public; the keys must be a P-256 point and 16 octets (422). One endpoint belongs to one person: posted by another, it moves to them. Ten devices per person (409), and 409 with code `web_push_off` without a VAPID key. Ended with the session it was confirmed from."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionCreate" } } }
+      responses:
+        "200": { description: Confirmed, content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionDevice" } } } }
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionDevice" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/push-subscriptions/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [session]
+      operationId: deleteMyPushSubscription
+      description: "Ends one of the caller's devices."
+      responses:
+        "204": { description: Ended }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/push-subscriptions/{id}/test:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [session]
+      operationId: testMyPushSubscription
+      description: "Queues a message of kind `test` for this device, once a minute at most (429 beyond)."
+      responses:
+        "202": { description: Queued }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { description: Too many tests, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /me/connected-accounts:
     get:
       tags: [connectors]
@@ -9399,6 +9458,48 @@ components:
         expires_at: { type: [string, "null"], format: date-time }
         last_used_at: { type: [string, "null"], format: date-time }
         created_at: { type: string, format: date-time }
+    VapidPublicKey:
+      type: object
+      required: [key]
+      properties:
+        key: { type: string, description: "The uncompressed P-256 point, base64url: a browser's `applicationServerKey`." }
+    PushKeys:
+      type: object
+      required: [p256dh, auth]
+      properties:
+        p256dh: { type: string, minLength: 1, maxLength: 128 }
+        auth: { type: string, minLength: 1, maxLength: 64 }
+    PushSubscriptionCreate:
+      type: object
+      required: [endpoint, keys, device_name]
+      properties:
+        endpoint: { type: string, minLength: 1, maxLength: 2048 }
+        keys: { $ref: "#/components/schemas/PushKeys" }
+        device_name: { type: string, minLength: 1, maxLength: 80 }
+        kinds:
+          type: array
+          maxItems: 5
+          items: { type: string, enum: [human_step, governed_action, conversation_action, launch, runner_waiting] }
+          description: "What the device wants to be told; empty means all."
+    PushSubscriptionDevice:
+      type: object
+      required: [id, device_name, host, kinds, created_at, confirmed_at]
+      properties:
+        id: { type: string }
+        device_name: { type: string }
+        host: { type: string, description: "The push service's host; never the endpoint's path." }
+        kinds: { type: array, items: { type: string } }
+        created_at: { type: string, format: date-time }
+        confirmed_at: { type: string, format: date-time }
+        last_success_at: { type: [string, "null"], format: date-time }
+        last_failure_at: { type: [string, "null"], format: date-time }
+        last_failure: { type: [string, "null"] }
+        current: { type: boolean, description: "Registered from the session this request came with." }
+    PushSubscriptionList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PushSubscriptionDevice" } }
     ConnectedAccountList:
       type: object
       required: [items]
