@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """`status` and `doctor`: the document `local-status.schema.json` describes (the desktop app reads it).
 
-It carries no secret and no value of `secrets.env`: names, states and versions only. The relay and
-the backups are not built yet (S89-43, S89-30): their parts say so with the schema's own words
-(`not_installed`, `enabled: false`, no backup), never a guess.
+It carries no secret and no value of `secrets.env`: names, states and versions only.
 """
 
 from __future__ import annotations
@@ -19,7 +17,7 @@ from tranibor_core.owner_ticket import load_private_key, load_public_key
 from tranibor_core.subscription_credentials import SUBSCRIPTION_VARIABLES, shapes_in
 
 from .. import __version__
-from . import bundle, envfile, release, runner
+from . import backup, bundle, envfile, release, runner
 from .engine import Engine, LocalError, compose_args, environment, find, run
 from .paths import Layout, Settings, read_settings
 
@@ -161,6 +159,7 @@ def checks_of(layout: Layout) -> list[dict[str, Any]]:
         add("release.source", True, source)
     except LocalError as error:
         add("release.source", False, str(error))
+    found.extend(backup.checks(layout))
     return found
 
 
@@ -184,6 +183,16 @@ def _pair(layout: Layout) -> tuple[bool, str]:
         if same
         else "owner.pub is not the public half of owner.key",
     )
+
+
+def _backups(layout: Layout, settings: Settings | None) -> dict[str, Any]:
+    if settings is None:
+        return {"last": None, "location": None}
+    found = backup.newest(layout, settings)
+    return {
+        "last": found.finished_at.isoformat() if found else None,
+        "location": str(backup.location(layout, settings)),
+    }
 
 
 def port_free(port: int) -> tuple[bool, str]:
@@ -255,6 +264,6 @@ def build(layout: Layout, *, doctor: bool) -> dict[str, Any]:
         if settings is not None
         else {"state": "not_installed", "version": None, "providers": []},
         "relay": relay_section(layout, settings),
-        "backups": {"last": None, "location": None},
+        "backups": _backups(layout, settings),
         "checks": checks,
     }

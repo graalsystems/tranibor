@@ -16,7 +16,7 @@ from typing import Any
 import yaml
 
 #: The bundle's files, relative to its directory. `tests/` checks this is `deploy/personal/`, all of it.
-FILES = ("compose.yaml", "Caddyfile", "Caddyfile.relay", "initdb/01-roles.sh")
+FILES = ("compose.yaml", "Caddyfile", "Caddyfile.relay", "initdb/01-roles.sh", "backup.py")
 EXECUTABLE_SUFFIX = ".sh"
 
 
@@ -25,6 +25,22 @@ def _source(name: str) -> bytes:
     for part in name.split("/"):
         node = node.joinpath(part)
     return node.read_bytes()
+
+
+def load_backup() -> Any:
+    """`backup.py` of the bundle as a module: one implementation, also run by hand.
+
+    Standard library only, so nothing server-side is imported by loading it."""
+    import sys
+    import types
+
+    module = sys.modules.get("tranibor_local_backup")
+    if module is None:
+        module = types.ModuleType("tranibor_local_backup")
+        module.__file__ = "backup.py"
+        sys.modules[module.__name__] = module  # dataclasses read their module's namespace
+        exec(compile(_source("backup.py"), "backup.py", "exec"), module.__dict__)  # noqa: S102 - the bundle's own file
+    return module
 
 
 def compose_text() -> str:

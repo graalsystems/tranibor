@@ -110,6 +110,9 @@ class Layout:
     def runner_token(self) -> Path:
         """The one-time enrolment token, for the seconds `enrol --token-file` reads it (then removed)."""
         return self.runner_dir / "enrolment.token"
+    def backups(self) -> Path:
+        """Where backups go unless `local.json` names another place: beside the data, so the same disk."""
+        return self.root / "backups"
 
     def initialised(self) -> bool:
         return all(p.is_file() for p in (self.secrets_env, self.owner_key, self.owner_pub, self.settings))
@@ -124,6 +127,8 @@ class Settings:
     #: The relay's own host (an https origin) and the installation's name there, once `relay enable` paired.
     relay_url: str | None = None
     relay_hostname: str | None = None
+    #: Where backups go, when the person moved them off the data directory (`local.json`, `backup_dir`).
+    backup_dir: str | None = None
 
     @property
     def url(self) -> str:
@@ -148,6 +153,7 @@ def read_settings(layout: Layout) -> Settings:
         loopback_port=int(data.get("loopback_port", DEFAULT_PORT)),
         relay_url=str(relay["url"]) if relay.get("url") else None,
         relay_hostname=str(relay["hostname"]) if relay.get("hostname") else None,
+        backup_dir=str(data["backup_dir"]) if data.get("backup_dir") else None,
     )
 
 

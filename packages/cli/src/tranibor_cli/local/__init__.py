@@ -9,8 +9,8 @@ installation, it runs nothing of its own.
 
 The runner beside the stack (`runner.py`, S89-29) is fetched, enrolled and started by `up`, stopped by `down`.
 The relay is `relay.py` (`tranibor local relay enable | disable | status`, ADR 0244 §6).
-
-Not here yet: backups (S89-30).
+`backup` and `restore` (S89-30) save and put back the database and the object store; `up` saves first when
+the release changes.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ import typer
 from tranibor_core.owner_ticket import sign_owner_ticket
 
 from .. import __version__
+from . import backup as backups
 from . import bundle, envfile, keys, release, runner, status
 from .engine import LocalError, compose_args, environment, find, own_variables, run
 from .paths import DIRECTORY_MODE, Layout, Settings, default_data_dir, read_settings
@@ -155,6 +156,10 @@ def up(
         refuse_values("the variables `tranibor local up` sets", own)
         engine = find()
         values = release.resolve(__version__)
+        # A stack of another release is saved before anything of it changes; a backup that fails stops `up`.
+        saved = backups.before_upgrade(layout, settings, engine, values[release.VERSION_VARIABLE])
+        if saved is not None:
+            typer.echo(f"saved before the upgrade: {saved}")
         release_text = envfile.render(
             values,
             header="The release `tranibor local up` starts, from a verified source. Written at each `up`.",
@@ -228,6 +233,117 @@ def down(data_dir: DataDir = None) -> None:
     except LocalError as error:
         raise _fail(error) from None
     typer.echo("stopped (your data is kept)")
+
+
+@local_app.command("backup")
+def backup_command(
+    data_dir: DataDir = None,
+    to: Annotated[
+        Path | None,
+        typer.Option("--to", help="Where to write it (default: `backup_dir`, else <data>/backups)."),
+    ] = None,
+    nightly: Annotated[
+        bool,
+        typer.Option(
+            "--nightly", help="For a timer: do nothing when a complete backup is under 20 hours old."
+        ),
+    ] = False,
+    prove: Annotated[
+        bool,
+        typer.Option(
+            "--prove", help="Then restore its database into a scratch one and find a finished work item."
+        ),
+    ] = False,
+    schedule: Annotated[
+        bool,
+        typer.Option("--schedule", help="Print what runs this every night; nothing is made or installed."),
+    ] = False,
+) -> None:
+    """Save the database and the object store (never a secret): a manifest first, a completion marker last."""
+    layout = _layout(data_dir)
+    try:
+        settings = _loaded(layout)
+        if schedule:
+            typer.echo(backups.schedule_text(layout), nl=False)
+            return
+        recent = backups.fresh_enough(layout, settings, to) if nightly else None
+        if recent is not None:
+            typer.echo(f"skipped: {recent.stamp} is complete and under 20 hours old")
+            return
+        engine = find()
+        if not layout.release_env.is_file() or not backups.has_data(engine, settings, layout):
+            raise LocalError("nothing to back up: this installation was never started (`tranibor local up`)")
+        directory = backups.make(layout, settings, engine, kind="nightly" if nightly else "manual", to=to)
+        typer.echo(f"backup: {directory}")
+        if prove:
+            proof = backups.module().prove(backups.stack(layout, settings, engine), directory)
+            typer.echo(f"proof: {proof.detail}")
+            if not proof.ok:
+                raise typer.Exit(1)
+    except LocalError as error:
+        raise _fail(error) from None
+
+
+@local_app.command("restore")
+def restore_command(
+    stamp: Annotated[
+        str | None, typer.Argument(help="A backup's name (default: the newest complete one).")
+    ] = None,
+    data_dir: DataDir = None,
+    to: Annotated[Path | None, typer.Option("--to", help="The backups' directory.")] = None,
+    list_: Annotated[bool, typer.Option("--list", help="List the backups and exit.")] = False,
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Replace this installation's data with the backup's.")
+    ] = False,
+) -> None:
+    """Put a backup back, replacing the database and the object store. Needs the same secrets.env."""
+    layout = _layout(data_dir)
+    try:
+        settings = _loaded(layout)
+        mod = backups.module()
+        found = mod.backups(backups.location(layout, settings, to))
+        if list_:
+            for info in found:
+                state = (
+                    f"{info.kind or '?'}, {info.version or '?'}"
+                    if info.complete
+                    else "unfinished: not restorable"
+                )
+                typer.echo(f"{info.stamp}  {state}")
+            return
+        chosen = next((i for i in found if i.complete and stamp in (None, i.stamp)), None)
+        if chosen is None:
+            raise LocalError(
+                f"no complete backup{' ' + stamp if stamp else ''} in "
+                f"{backups.location(layout, settings, to)}"
+            )
+        problems = mod.verify(chosen.path)
+        if problems:
+            raise LocalError(f"{chosen.stamp} does not verify: {'; '.join(problems)}")
+        if not yes:
+            raise LocalError(
+                f"restoring {chosen.stamp} replaces every database and the object store here: "
+                "add --yes (a backup of the present state is made first)"
+            )
+        engine = find()
+        if not layout.release_env.is_file():
+            raise LocalError(
+                "start the installation once (`tranibor local up`) so there is a stack to restore into"
+            )
+        if backups.has_data(engine, settings, layout):
+            saved = backups.make(layout, settings, engine, kind="pre-restore", to=to)
+            typer.echo(f"saved the present state: {saved}")
+        else:
+            backups.stack(layout, settings, engine).call("up", "-d", "--wait", *mod.DATA_SERVICES)
+        try:
+            stopped = mod.restore(backups.stack(layout, settings, engine), chosen.path)
+        except mod.BackupError as error:
+            raise LocalError(f"restore failed, the services stay stopped: {error}") from None
+    except LocalError as error:
+        raise _fail(error) from None
+    typer.echo(
+        f"restored {chosen.stamp}; stopped: {', '.join(stopped) or 'nothing'}\nnext: tranibor local up"
+    )
 
 
 @local_app.command("logs")
@@ -327,10 +443,17 @@ def status_command(as_json: JsonOption = False, data_dir: DataDir = None) -> Non
 
 @local_app.command("doctor")
 def doctor(as_json: JsonOption = False, data_dir: DataDir = None) -> None:
-    """Check the engine, the data directory, the secrets and the release source; exits 1 on a failed check."""
+    """Check the engine, the data directory, the secrets and the release source; exits 1 on a failed check.
+
+    An old backup, or one on the data's own disk, is shown as a failed `backup.*` check and is a warning:
+    it does not change the exit code."""
     document = status.build(_layout(data_dir), doctor=True)
     _print(document, as_json)
-    raise typer.Exit(0 if all(c["ok"] for c in document["checks"]) else 1)
+    # The backup checks are warnings: shown, never a failed exit (a new installation has no backup yet).
+    failed = [
+        c for c in document["checks"] if not c["ok"] and not c["name"].startswith(backups.WARNING_PREFIX)
+    ]
+    raise typer.Exit(1 if failed else 0)
 
 
 @local_app.command("open")

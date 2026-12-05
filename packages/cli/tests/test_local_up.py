@@ -347,3 +347,65 @@ def test_up_fails_when_compose_fails(
 def test_up_needs_init_first(data: Path, fakes: Fakes) -> None:
     done = cli("up", data=data)
     assert done.exit_code == 1 and "tranibor local init" in done.output and fakes.calls() == []
+
+
+# ───────────────────────────── a backup before an upgrade (S89-30) ─────────────────────────────
+
+
+def _start(data: Path, monkeypatch: pytest.MonkeyPatch, version: str) -> Any:
+    monkeypatch.setattr("tranibor_cli.local.__version__", version)
+    monkeypatch.setattr(release, "shipped_manifest", lambda: manifest(version))
+    return cli("up", data=data)
+
+
+def _saved(data: Path) -> list[Path]:
+    return sorted(p for p in (data / "backups").glob("*") if (p / "COMPLETE").exists())
+
+
+def test_a_version_change_backs_up_first(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0243 §9: the first start saves nothing; the same release saves nothing; another release is saved
+    BEFORE compose is told to start it, as a `pre-upgrade` backup of the release that ran."""
+    assert _start(initialised, monkeypatch, "1.2.2").exit_code == 0
+    assert _saved(initialised) == [], "nothing exists before the first start"
+    assert _start(initialised, monkeypatch, "1.2.2").exit_code == 0
+    assert _saved(initialised) == [], "the same release is not an upgrade"
+    before = len(fakes.calls("docker"))
+    done = _start(initialised, monkeypatch, "1.2.3")
+    assert done.exit_code == 0, done.output
+    (saved,) = _saved(initialised)
+    manifest_ = json.loads((saved / "MANIFEST.json").read_text())
+    assert manifest_["kind"] == "pre-upgrade" and manifest_["version"] == "1.2.2", "the release that ran"
+    verbs = [
+        next(w for w in c["argv"][1:] if w in {"exec", "up", "run"})
+        for c in fakes.calls("docker")[before:]
+        if c["argv"][:1] == ["compose"] and {"exec", "up", "run"} & set(c["argv"])
+    ]
+    first_start = len(verbs) - 1 - verbs[::-1].index("up")
+    assert "exec" in verbs[:first_start], "the databases are dumped before the new release is started"
+    assert envfile.names_in((initialised / "release.env").read_text())["TRANIBOR_VERSION"] == "1.2.3"
+
+
+def test_an_upgrade_whose_backup_fails_starts_nothing(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _start(initialised, monkeypatch, "1.2.2").exit_code == 0
+    started = len(fakes.compose_verbs("up"))
+    monkeypatch.setenv("FAKE_EXEC_FAILS", "1")
+    done = _start(initialised, monkeypatch, "1.2.3")
+    assert done.exit_code == 1 and "backup failed" in done.output, done.output
+    assert len(fakes.compose_verbs("up")) == started + 1, (
+        "only the backup's `up -d --wait` of the data services"
+    )
+    assert envfile.names_in((initialised / "release.env").read_text())["TRANIBOR_VERSION"] == "1.2.2"
+    assert _saved(initialised) == [], "an unfinished backup is not a backup"
+
+
+def test_an_upgrade_of_a_stack_without_data_saves_nothing(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _start(initialised, monkeypatch, "1.2.2").exit_code == 0
+    monkeypatch.setenv("FAKE_NO_VOLUME", "1")
+    assert _start(initialised, monkeypatch, "1.2.3").exit_code == 0
+    assert not (initialised / "backups").exists()

@@ -114,7 +114,7 @@ gateway's third-party image refuses no shape at start, as the API and the worker
 inspect` shows its environment.
 
 The database, the object store, the runner's state and the relay edge's certificates live on named
-volumes (`tranibor-personal-*`), kept by `down` and deleted by `down -v`. A backup (S89-30) holds the
+volumes (`tranibor-personal-*`), kept by `down` and deleted by `down -v`. A backup holds the
 database and the object store, the person's data (`x-backups` in the compose file), and never the
 others: the runner's state holds the subscription token and the runner's identity key, the relay edge's
 volumes the certificate's key and Caddy's internal CA key.
@@ -129,6 +129,36 @@ release workflow's identity; with neither it refuses, and never falls back to a 
 refuses a model subscription credential's shape in `secrets.env` (a comment, a quote or `CLAUDE_CODE_OAUTH_TOKEN`
 included), in `release.env` and in the variables it sets itself, and it strips from compose's environment every
 variable the bundle names, so a shell's value never wins over the file.
+
+## Backups and restore
+
+`tranibor local backup` writes `<data>/backups/<stamp>/` (or `backup_dir` of `local.json`, or `--to`): a
+`MANIFEST.json` first (the databases, the bucket, the release, the finished work items seen), one `pg_dump -Fc
+--create` per database (the platform's, Temporal's two, the gateway's), a copy of the object store's bucket, and
+a `COMPLETE` marker last, which records the SHA-256 of every file. A directory without the marker is a backup
+that did not finish: it is never restored and the next prune removes it. A backup holds **no secret**: not
+`secrets.env`, not the owner key, not the roles' passwords, not the runner's state nor the relay edge's keys.
+Keep the data directory's two secret files elsewhere (a password manager, another disk): without them a
+restore opens no sealed secret and no Temporal history.
+
+- Before an upgrade: `up` saves a stack whose release changes (a `pre-upgrade` backup, made with the release that
+  ran) before it writes the new `release.env`; if the backup fails, `up` stops and nothing changes.
+- Nightly: `tranibor local backup --nightly` does nothing when a complete backup is under 20 hours old;
+  `tranibor local backup --schedule` prints a systemd user timer (Linux) or a cron line. It prints and
+  installs nothing: nothing runs it until you do. Seven nightly, three pre-upgrade and three pre-restore
+  backups are kept.
+- `tranibor local restore [<stamp>] --yes` verifies the backup, saves the present state, stops every service
+  but PostgreSQL and the object store, drops and recreates each database from its dump, makes the bucket the
+  backup's exactly, and leaves the stack stopped: `tranibor local up` starts it (its migrations run on what was
+  restored). `restore --list` shows the backups. On a new computer: put `secrets.env`, `local.json` and the owner key pair
+  (kept elsewhere) in the data directory, run `up` once, then `restore`.
+- The proof: `tranibor local backup --prove` restores the new backup's platform database into a scratch
+  database beside the live one, finds there every work item the manifest saw finished, and drops it.
+  It exits 1 when one is missing or when nothing finished was seen.
+- `doctor` shows `backup.recent` (none, or older than 36 hours) and `backup.location` (the backups are on the
+  data directory's own device, so a lost disk loses both). They are warnings: they do not change its exit code.
+- Without the CLI: `python backup.py --data-dir <dir> backup|verify|prove|restore [stamp]` (the file is in
+  the bundle, `<data>/bundle/backup.py`).
 
 ## Starting it by hand
 
@@ -284,9 +314,14 @@ not shown to its owner.
   tools.plugins.update_lock --plugin personal-assistant@0.1.0 --plugin requests@1.1.4`, with cosign v3);
   with `requests` 1.1.2 the seed is refused, and says so.
 - `tranibor local init|up|down|status|doctor|open|logs` are built (S89-28); the runner beside the stack is S89-29
-  (`status` reports it `not_installed`, `up` does not start it); backups and their restore are S89-30;
+  (`status` reports it `not_installed`, `up` does not start it); backups and their restore are built (S89-30);
   `tranibor local relay enable|disable|status` are built (S89-43). The release workflow does not yet write the release manifest (`release-images.json`) into the
   CLI's binary: until it does, `up` needs `cosign` and the registry to name the digests.
+- Backups: nothing has run against the bundle's real stack (the real object store, rclone and the images); the
+  dump and restore were run against a real PostgreSQL 16 with a table shaped like `work_items`, not the
+  migrated schema, and the bucket is a directory in the tests. Nothing schedules the nightly backup by itself
+  (S62's desktop app may); the proof is not yet a CI job (S89-32). A restore is not tried across versions, and
+  `up` does not yet refuse a downgrade past a migrated schema.
 - The relay listener's isolation rests on the container engine keeping its networks apart: proved with
   Docker and the bundle's Caddy by `tests/deploy/test_personal_edge_networks.py` (skipped where no
   Docker engine answers), which starts the two edges as the bundle places them; not tried under Podman

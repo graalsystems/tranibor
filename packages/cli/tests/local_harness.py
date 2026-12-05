@@ -65,6 +65,14 @@ if verb == "run" and os.environ.get("FAKE_RUN"):
     sys.stdout.write(open(path).read())
     sys.stdout.flush()
     sys.exit(int(code))
+if verb == "config" and "--services" in argv:
+    print(os.environ.get("FAKE_SERVICES", ""))
+    sys.exit(0)
+if verb == "volume" and os.environ.get("FAKE_NO_VOLUME"):
+    sys.exit(1)
+if verb == "exec" and os.environ.get("FAKE_EXEC_FAILS"):
+    print("pg_dump: error: connection refused", file=sys.stderr)
+    sys.exit(1)
 sys.exit(int(os.environ.get("FAKE_UP_CODE", "0")) if verb == "up" else 0)
 """
 
@@ -138,6 +146,7 @@ def install(
     monkeypatch.setenv("PATH", str(bin_dir))
     monkeypatch.setenv("FAKE_LOG", str(fakes.log))
     monkeypatch.setenv("FAKE_PS", str(fakes.ps))
+    monkeypatch.setenv("FAKE_SERVICES", " ".join(bundle.service_profiles()))
     return fakes
 
 

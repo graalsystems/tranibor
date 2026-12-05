@@ -7,7 +7,7 @@ import json
 import os
 import stat
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -432,3 +432,114 @@ def test_the_binary_s_build_carries_the_bundle() -> None:
     ]
     package_data = next(ast.literal_eval(k.value) for k in call.keywords if k.arg == "package_data")
     assert "tranibor_cli" in package_data
+
+
+# ───────────────────────────── backup and restore (S89-30) ─────────────────────────────
+
+
+def _started(data: Path, fakes: Fakes) -> Path:
+    """An installation that was started once: a release.env, as `up` writes it."""
+    envfile.write_private(data / "release.env", "TRANIBOR_VERSION=1.2.3\n")
+    bundle.extract(data / "bundle")
+    return data
+
+
+def _backups(data: Path) -> list[Path]:
+    return sorted(p for p in (data / "backups").glob("2*") if (p / "COMPLETE").exists())
+
+
+def test_backup_saves_and_a_nightly_run_leaves_a_recent_one_alone(initialised: Path, fakes: Fakes) -> None:
+    _started(initialised, fakes)
+    done = cli("backup", data=initialised)
+    assert done.exit_code == 0, done.output
+    (saved,) = _backups(initialised)
+    assert stat.S_IMODE(saved.stat().st_mode) == 0o700
+    secrets = envfile.names_in((initialised / "secrets.env").read_text()).values()
+    held = b"".join(p.read_bytes() for p in saved.rglob("*") if p.is_file())
+    assert not any(v.encode() in held for v in secrets if v), "a backup holds no value of secrets.env"
+    assert b"BEGIN" not in held, "nor the owner key"
+    calls = len(fakes.calls("docker"))
+    again = cli("backup", "--nightly", data=initialised)
+    assert again.exit_code == 0 and "skipped" in again.output
+    assert len(fakes.calls("docker")) == calls, "a recent backup asks the engine for nothing"
+    assert len(_backups(initialised)) == 1
+
+
+def test_backup_of_an_installation_never_started_says_so(initialised: Path, fakes: Fakes) -> None:
+    done = cli("backup", data=initialised)
+    assert done.exit_code == 1 and "nothing to back up" in done.output
+
+
+def test_restore_asks_before_it_replaces_and_saves_the_present_state(initialised: Path, fakes: Fakes) -> None:
+    _started(initialised, fakes)
+    assert cli("backup", data=initialised).exit_code == 0
+    (first,) = _backups(initialised)
+    listed = cli("restore", "--list", data=initialised)
+    assert first.name in listed.output
+    refused = cli("restore", data=initialised)
+    assert refused.exit_code == 1 and "--yes" in refused.output
+    assert not fakes.compose_verbs("stop"), "nothing is stopped without --yes"
+    # Another second, so the safety backup has a name of its own.
+    import time
+
+    time.sleep(1.1)
+    done = cli("restore", first.name, "--yes", data=initialised)
+    assert done.exit_code == 0, done.output
+    assert len(_backups(initialised)) == 2, "the present state was saved first"
+    assert json.loads((_backups(initialised)[-1] / "MANIFEST.json").read_text())["kind"] == "pre-restore"
+    assert fakes.compose_verbs("stop"), "the writers were stopped"
+    assert "tranibor local up" in done.output
+
+
+def test_restore_refuses_a_backup_that_does_not_verify(initialised: Path, fakes: Fakes) -> None:
+    _started(initialised, fakes)
+    assert cli("backup", data=initialised).exit_code == 0
+    (saved,) = _backups(initialised)
+    (saved / "MANIFEST.json").write_text("{}")
+    done = cli("restore", "--yes", data=initialised)
+    assert done.exit_code == 1 and "does not verify" in done.output
+    assert not fakes.compose_verbs("stop")
+
+
+def test_doctor_warns_of_an_old_backup_and_of_one_on_the_data_disk_without_failing(
+    initialised: Path, fakes: Fakes
+) -> None:
+    _started(initialised, fakes)
+    empty = json.loads(cli("doctor", "--json", data=initialised).output)
+    names = {c["name"]: c for c in empty["checks"]}
+    assert not names["backup.recent"]["ok"] and "no complete backup" in names["backup.recent"]["detail"]
+    assert not names["backup.location"]["ok"], "<data>/backups is the data directory's own disk"
+    valid(empty)
+    assert empty["backups"] == {"last": None, "location": str(initialised / "backups")}
+    assert cli("backup", data=initialised).exit_code == 0
+    fresh = json.loads(cli("doctor", "--json", data=initialised).output)
+    assert {c["name"]: c["ok"] for c in fresh["checks"]}["backup.recent"] is True
+    assert fresh["backups"]["last"] is not None
+    valid(fresh)
+    (saved,) = _backups(initialised)
+    old = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=40)
+    marker = json.loads((saved / "COMPLETE").read_text())
+    marker["finished_at"] = old.isoformat()
+    (saved / "COMPLETE").write_text(json.dumps(marker))
+    stale = json.loads(cli("doctor", "--json", data=initialised).output)
+    recent = {c["name"]: c for c in stale["checks"]}["backup.recent"]
+    assert not recent["ok"] and "40 h old" in recent["detail"]
+    # Warnings: the exit code follows the other checks, which pass or fail as before.
+    other = [c for c in stale["checks"] if not c["name"].startswith("backup.") and not c["ok"]]
+    assert cli("doctor", data=initialised).exit_code == (1 if other else 0)
+
+
+def test_a_backup_directory_off_the_data_disk_is_not_warned_of(initialised: Path, fakes: Fakes) -> None:
+    from tranibor_cli.local import backup as local_backup
+
+    assert local_backup.same_disk(initialised / "backups" / "new", initialised) is True
+    assert local_backup.same_disk(Path("/dev/shm"), initialised) is (
+        Path("/dev/shm").stat().st_dev == initialised.stat().st_dev
+    )
+
+
+def test_backup_schedule_prints_a_timer_and_makes_nothing(initialised: Path, fakes: Fakes) -> None:
+    done = cli("backup", "--schedule", data=initialised)
+    assert done.exit_code == 0
+    assert "backup --nightly" in done.output and str(initialised) in done.output
+    assert not fakes.calls("docker") and not (initialised / "backups").exists()
