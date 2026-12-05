@@ -4992,7 +4992,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/linked-accounts/{provider}/start:
     parameters:
-      - { name: provider, in: path, required: true, schema: { type: string, enum: [github, gitlab, forgejo, slack] } }
+      - { name: provider, in: path, required: true, schema: { type: string, enum: [github, gitlab, forgejo, slack, entra, notion] } }
       - { name: org, in: query, required: true, schema: { type: string } }
       - { name: instance, in: query, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the `forge_account` connector's name" }
     post:
@@ -8787,9 +8787,9 @@ components:
         id: { type: string }
         org: { type: string }
         user_id: { type: string }
-        provider: { type: string, enum: [github, gitlab, forgejo, slack] }
-        base_url: { type: string, description: "the instance, e.g. https://github.com, or a Slack team: https://slack.com/T0123" }
-        external_id: { type: string, description: "the forge's stable numeric user id, or the Slack user id within its team" }
+        provider: { type: string, enum: [github, gitlab, forgejo, slack, entra, notion] }
+        base_url: { type: string, description: "the instance, e.g. https://github.com, or a tenant of a chat tool: https://slack.com/T0123, https://login.microsoftonline.com/<tid>, https://www.notion.so/<workspace>" }
+        external_id: { type: string, description: "the forge's stable numeric user id, or the chat tool's user id within its tenant (Slack user id, Entra oid, Notion user id)" }
         login: { type: string, description: "display only, never matched" }
         avatar_url: { type: [string, "null"] }
         profile_url: { type: [string, "null"] }
@@ -8814,7 +8814,7 @@ components:
       properties:
         org: { type: string }
         instance: { type: string, description: "the `forge_account` connector's name" }
-        provider: { type: string, enum: [github, gitlab, forgejo, slack] }
+        provider: { type: string, enum: [github, gitlab, forgejo, slack, entra, notion] }
         base_url: { type: string }
     MyLinkedAccounts:
       type: object
