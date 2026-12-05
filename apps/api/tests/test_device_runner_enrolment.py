@@ -202,6 +202,57 @@ async def test_the_whole_flow_makes_an_active_instance(org: str, daemon: AsyncCl
     assert (granted.payload["kind"], granted.payload["fingerprint"]) == ("runner", machine.fingerprint)
 
 
+async def test_the_daemons_own_command_enrols_against_the_real_application(
+    org: str, app: Any, people: Any, tmp_path: Any
+) -> None:
+    """`tranibor_outpost.personal.enrol`, the code the daemon runs, driven through ASGI onto this application
+    (and its mounted door) instead of the outpost package's fake platform: the fake cannot drift unseen."""
+    from tranibor_outpost import identity as identities
+    from tranibor_outpost import personal as daemon_flow
+
+    ada = await people(ADA)
+    said: list[str] = []
+
+    async def the_person_approves(_: float) -> None:
+        """The daemon's wait: Ada compares what it printed with what `/device` shows, then approves."""
+        async with session_scope(orgs="*") as session:
+            await session.execute(
+                update(DeviceAuthorization).values(last_polled_at=utcnow() - timedelta(minutes=1))
+            )
+        if not any("approved" in line for line in said):
+            code = re.search(r"code (\S+) and", "\n".join(said))
+            assert code, said
+            seen = await ada.get(f"/api/v1/auth/device/requests/{code.group(1)}")
+            assert seen.json()["fingerprint"] in "\n".join(said), "the page shows what the machine printed"
+            assert (await _approve(ada, {"user_code": code.group(1)})).status_code == 204
+            said.append("approved")
+
+    origin = "https://tranibor.example.com"
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=origin) as http:
+        enrolled = await daemon_flow.enrol(
+            origin,
+            ORG,
+            identity_dir=tmp_path / "identity",
+            wiring=daemon_flow.Wiring(
+                http=http,
+                door_http=lambda door: AsyncClient(transport=ASGITransport(app=app), base_url=door),
+                say=said.append,
+                sleep=the_person_approves,
+            ),
+            client_name="tranibor-outpost on ada-laptop",
+            facts={"hostname": "ada-laptop", "platform": "linux/amd64"},
+        )
+    own = identities.load(tmp_path / "identity")
+    assert enrolled.fingerprint == own.fingerprint
+    (runner,) = (await ada.get(ME)).json()["items"]
+    assert [(i["id"], i["status"], i["fingerprint"]) for i in runner["instances"]] == [
+        (enrolled.instance_id, "active", own.fingerprint)
+    ]
+    async with session_scope(orgs="*") as session:
+        row = (await session.execute(select(UserSession).where(UserSession.kind == "runner"))).scalar_one()
+    assert row.revoked_at is not None, "the approval ended the session the daemon held"
+
+
 # ───────────────────────── what the session opens ─────────────────────────
 
 
@@ -269,6 +320,7 @@ WHO_IS_NOT_ASKED: dict[str, frozenset[str]] = {
             "getRunNetwork",
             "postRunNetworkDecisions",
             "postRunEgressToken",
+            "postRunCapability",
             "postRunResult",
             "postRunFinding",
             "postScopeChange",
@@ -508,6 +560,37 @@ async def test_a_runner_session_approves_only_the_instance_its_token_enrolled(
 
     (row,) = await kit.rows_of(earlier.outpost.slug, OutpostInstance)
     assert row.status == "pending"
+
+
+async def test_a_runner_session_is_never_renewed_by_use(org: str, daemon: AsyncClient, people: Any) -> None:
+    """Used after its last touch is stale (the point where any other surface session is renewed), its
+    end and its idle limit stay where the poll put them: what a person approved is 10 minutes, not more."""
+    bearer = await _runner_session(daemon, people, Machine())
+
+    async def row() -> UserSession:
+        async with session_scope(orgs="*") as session:
+            return (
+                await session.execute(select(UserSession).where(UserSession.kind == "runner"))
+            ).scalar_one()
+
+    before = await row()
+    async with session_scope(orgs="*") as session:
+        await session.execute(
+            update(UserSession)
+            .where(UserSession.id == before.id)
+            .values(last_seen_at=utcnow() - timedelta(minutes=2))
+        )
+    assert (await daemon.post(f"{ME}/{ORG}/enrolments", headers=bearer)).status_code == 201
+    after = await row()
+    assert after.last_seen_at is not None and utcnow() - _utc(after.last_seen_at) < timedelta(minutes=1), (
+        "the use was seen (the stale branch ran)"
+    )
+    assert _utc(after.expires_at) == _utc(before.expires_at)
+    assert _utc(after.idle_expires_at) == _utc(before.idle_expires_at)  # type: ignore[arg-type]
+
+
+def _utc(moment: Any) -> Any:
+    return moment if moment.tzinfo else moment.replace(tzinfo=utcnow().tzinfo)
 
 
 async def test_the_session_ends_after_ten_minutes(org: str, daemon: AsyncClient, people: Any) -> None:

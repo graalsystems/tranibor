@@ -18,6 +18,7 @@ from typing import Any
 
 import httpx
 import pytest
+import structlog
 from tranibor_contracts.outpost import FINGERPRINT_PATTERN
 from tranibor_outpost import identity as identities
 from tranibor_outpost import personal
@@ -103,6 +104,31 @@ async def test_no_session_token_in_the_state_dir_after_enrolment(
         ("/api/v1/me/runners/acme/enrolments", True),
         (f"/api/v1/me/runners/instances/{enrolled.instance_id}/approval", True),
     ]
+
+
+async def test_a_log_line_carrying_the_session_token_is_masked(
+    tmp_path: Path, daemon_log: io.StringIO
+) -> None:
+    """What `remember_secret(bearer)` is for: a line logged while the bearer is held (an HTTP client's
+    debug line, say) comes out masked, so the token never reaches the log."""
+    platform = FakePlatform(organisation=ORG)
+    handle = platform.handle
+    carried: list[str] = []
+
+    async def logging_the_bearer(request: httpx.Request) -> httpx.Response:
+        header = request.headers.get("authorization")
+        if header:
+            carried.append(header)
+            structlog.get_logger("httpx").debug("request", authorization=header, line=f"sent {header}")
+        return await handle(request)
+
+    platform.handle = logging_the_bearer  # type: ignore[method-assign]
+    await _enrol(platform, tmp_path / "state", [])
+    (session,) = platform.sessions.values()
+    assert carried and all(session.token in header for header in carried), "the token was on the wire"
+    written = daemon_log.getvalue()
+    assert "authorization" in written, "the lines were logged"
+    assert session.token not in written and session.token[4:] not in written
 
 
 async def test_a_refused_sign_in_enrols_nothing(tmp_path: Path) -> None:
