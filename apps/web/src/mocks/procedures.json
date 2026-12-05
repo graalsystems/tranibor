@@ -824,6 +824,140 @@
     "origin": "shipped"
   },
   {
+    "id": "connector.chat_account.entra-oidc",
+    "title": "Let members link their Microsoft Entra account",
+    "version": 1,
+    "audience": "org_admin",
+    "applies_to": {
+      "connector": "chat_account/entra-oidc"
+    },
+    "link": null,
+    "reviewed": "2026-12-05",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- A Microsoft Entra administrator, or a person who may register an application in the directory.\n- What it is for: each member signs in with Microsoft once from **My account** and the platform records their\n  object id (`oid`) within their directory (`tid`) as a **verified** link. The link only tells the platform which\n  member a Teams message or event is for. It opens no session and grants no right.\n- The platform reads the sign-in once, at the link, and keeps neither a token nor anything else than the object\n  id, the directory id and the display name.\n- An account can only be proven by signing in: an administrator cannot type one in."
+      },
+      {
+        "key": "at",
+        "title": "At Microsoft Entra",
+        "markdown": "1. **Microsoft Entra admin center**, **App registrations**, **New registration**. Supported account types: the\n   directories you name below (a multitenant application is fine: the platform checks the directory itself).\n2. **Redirect URI**, platform **Web**: `https://tranibor.example.com/api/v1/auth/linked-accounts/callback`.\n3. **Certificates & secrets**, **New client secret**: copy its **Value** now.\n4. **Overview**: copy the **Application (client) ID** and the **Directory (tenant) ID**.\n5. **API permissions**: `openid` and `profile` only (delegated, no admin consent needed)."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "The platform asks for the `openid` and `profile` scopes and nothing else, with PKCE: it can read who the member is\n(object id, directory, name), not their mail, files or calendar."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "1. Administration, **Connectors**, **Declare**: capability **Member accounts**, type **Sign in with Microsoft Entra ID**.\n2. `client_id`: the Application (client) ID. `client_secret`: the secret's Value, in the password field.\n3. `allowed_tenants`: the Directory (tenant) IDs whose accounts may be linked. An account of any other directory is refused.\n4. Tick **open the hosts in the egress allowlist** (or open `login.microsoftonline.com` yourself)."
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "Open **My account**, **Linked accounts**, **Link** next to Microsoft Entra. After signing in you come back to the\npage and the account shows with a **Verified** badge."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- `link_error=foreign_workspace`: the account belongs to a directory that is not in `allowed_tenants`.\n- `link_error=forge_refused`: the redirect URI at Microsoft differs from `https://tranibor.example.com/api/v1/auth/linked-accounts/callback`, or the\n  client secret is wrong or expired.\n- `link_error=instance_unusable`: the connector's secret cannot be read; type it again.\n- `link_error=taken`: that account is already linked to another member of the organisation.\n- A timeout, or `egress_refused` in the logs: open `login.microsoftonline.com` in the egress allowlist."
+      }
+    ],
+    "values": {
+      "oauth_callback:linked-accounts": "https://tranibor.example.com/api/v1/auth/linked-accounts/callback"
+    },
+    "egress": [
+      "login.microsoftonline.com"
+    ],
+    "fields": {
+      "client_id": "the application's (client) ID",
+      "allowed_tenants": "the directory (tenant) IDs, as GUIDs, whose accounts may be linked; never empty",
+      "client_secret": "a client secret of the application, typed once"
+    },
+    "vendor_docs": [
+      {
+        "title": "OpenID Connect on the Microsoft identity platform",
+        "url": "https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc"
+      },
+      {
+        "title": "OAuth 2.0 authorization code flow",
+        "url": "https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow"
+      },
+      {
+        "title": "Register an application",
+        "url": "https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app"
+      }
+    ],
+    "origin": "shipped"
+  },
+  {
+    "id": "connector.chat_account.notion-oidc",
+    "title": "Let members link their Notion account",
+    "version": 1,
+    "audience": "org_admin",
+    "applies_to": {
+      "connector": "chat_account/notion-oidc"
+    },
+    "link": null,
+    "reviewed": "2026-12-05",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- A Notion workspace owner, or a person who may create an integration for it.\n- What it is for: each member connects Notion once from **My account** and the platform records their Notion user\n  id within the workspace as a **verified** link. The link only tells the platform which member an event of that\n  Notion account is for. It opens no session and grants no right.\n- The platform asks Notion for a token that stands for the person (`owner=user`), reads who they are from the\n  answer, and drops the token: it keeps neither it nor the e-mail address, only the user id, the workspace id,\n  the name and the avatar address.\n- An account can only be proven by connecting: an administrator cannot type one in."
+      },
+      {
+        "key": "at",
+        "title": "At Notion",
+        "markdown": "1. **notion.so/profile/integrations**, **New integration**, type **Public**.\n2. **Redirect URIs**: `https://tranibor.example.com/api/v1/auth/linked-accounts/callback`.\n3. Copy the **OAuth client ID** and the **OAuth client secret**.\n4. The workspace id is in **Settings**, **General**, or in the answer of the first sign-in (`workspace_id`)."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "Notion has no scopes: the consent page lists what the integration may reach. The platform never calls Notion with\nthe token, so grant it no page."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "1. Administration, **Connectors**, **Declare**: capability **Member accounts**, type **Connect with Notion**.\n2. `client_id`: the OAuth client ID. `client_secret`: the OAuth client secret, in the password field.\n3. `allowed_tenants`: the workspace ids whose accounts may be linked. An account of any other workspace is refused.\n4. Tick **open the hosts in the egress allowlist** (or open `api.notion.com` yourself)."
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "Open **My account**, **Linked accounts**, **Link** next to Notion. After granting access at Notion you come back to\nthe page and the account shows with a **Verified** badge."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- `link_error=foreign_workspace`: the account belongs to a workspace that is not in `allowed_tenants`.\n- `link_error=forge_refused`: the redirect URI at Notion differs from `https://tranibor.example.com/api/v1/auth/linked-accounts/callback`, the\n  client secret is wrong, or Notion answered a token that is not a person's.\n- `link_error=instance_unusable`: the connector's secret cannot be read; type it again.\n- `link_error=taken`: that account is already linked to another member of the organisation.\n- A timeout, or `egress_refused` in the logs: open `api.notion.com` in the egress allowlist."
+      }
+    ],
+    "values": {
+      "oauth_callback:linked-accounts": "https://tranibor.example.com/api/v1/auth/linked-accounts/callback"
+    },
+    "egress": [
+      "api.notion.com"
+    ],
+    "fields": {
+      "client_id": "the public integration's OAuth client ID",
+      "allowed_tenants": "the Notion workspace IDs (GUIDs) whose accounts may be linked; never empty",
+      "client_secret": "the public integration's OAuth client secret, typed once"
+    },
+    "vendor_docs": [
+      {
+        "title": "Authorization",
+        "url": "https://developers.notion.com/docs/authorization"
+      },
+      {
+        "title": "Create a token",
+        "url": "https://developers.notion.com/reference/create-a-token"
+      }
+    ],
+    "origin": "shipped"
+  },
+  {
     "id": "connector.chat_account.slack-oidc",
     "title": "Let members link their Slack account",
     "version": 1,

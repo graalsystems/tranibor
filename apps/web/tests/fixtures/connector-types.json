@@ -13,6 +13,22 @@
  },
  {
   "kind": "chat_account",
+  "type": "entra-oidc"
+ },
+ {
+  "kind": "chat_account",
+  "type": "entra-oidc"
+ },
+ {
+  "kind": "chat_account",
+  "type": "notion-oidc"
+ },
+ {
+  "kind": "chat_account",
+  "type": "notion-oidc"
+ },
+ {
+  "kind": "chat_account",
   "type": "slack-oidc"
  },
  {

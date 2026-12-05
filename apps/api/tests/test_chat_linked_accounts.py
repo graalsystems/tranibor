@@ -1,10 +1,14 @@
-"""A member proves their Slack account by signing in with Slack (S89-60, ADR 0245 §1, §2, §4).
+"""A member proves their Slack, Entra or Notion account by the vendor's sign-in (S89-60, S89-61, ADR 0245).
 
 An organisation administrator configures the Slack OAuth client as a `chat_account` connector of type
 `slack-oidc`, naming the teams whose accounts may be linked. A member starts the link and signs in at Slack
 (the fake plays it); the callback records the Slack user id within the team as a VERIFIED link. A team nobody
 named is refused and nothing is recorded; a chat account is never declared by an administrator; no token is
 kept.
+
+Entra (`entra-oidc`) is proven by OIDC with PKCE and keyed by the `oid` within its `tid` (an `oid` is only
+unique in its directory); Notion (`notion-oidc`) by OAuth with `owner=user`, the token response naming the
+person, and the token dropped (S89-61).
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
-from tranibor_adapters.fakes.chat_accounts import FakeSlack
+from tranibor_adapters.fakes.chat_accounts import FakeEntra, FakeNotion, FakeSlack
 
 from .conftest import login
 
@@ -32,6 +36,26 @@ def slack() -> Iterator[FakeSlack]:
     set_chat_transport(fake.transport())
     yield fake
     set_chat_transport(None)
+
+
+@pytest.fixture
+def entra() -> Iterator[FakeEntra]:
+    from tranibor_api.services.linked_accounts import set_chat_transport
+
+    fake = FakeEntra()
+    set_chat_transport(fake.transport(), "entra")
+    yield fake
+    set_chat_transport(None, "entra")
+
+
+@pytest.fixture
+def notion() -> Iterator[FakeNotion]:
+    from tranibor_api.services.linked_accounts import set_chat_transport
+
+    fake = FakeNotion()
+    set_chat_transport(fake.transport(), "notion")
+    yield fake
+    set_chat_transport(None, "notion")
 
 
 async def _member(client: AsyncClient, email: str) -> str:
@@ -212,3 +236,189 @@ async def test_one_slack_account_belongs_to_one_member_and_a_team_is_its_own_ins
     }
     [mine] = (await _mine(client))["items"]
     assert mine["base_url"] == "https://slack.com/T0SOUTH"
+
+
+TENANT = "11111111-2222-3333-4444-555555555555"
+OTHER_TENANT = "99999999-8888-7777-6666-555555555555"
+OID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+WORKSPACE = "6a7b8c9d-0000-1111-2222-333344445555"
+PERSON = "d1d1d1d1-2222-3333-4444-555566667777"
+
+
+async def _declare_chat(
+    client: AsyncClient, type_name: str, fake: FakeEntra | FakeNotion, tenants: list[str], name: str
+) -> None:
+    created = await client.post(
+        f"{ORG}/connectors",
+        json={
+            "name": name,
+            "kind": "chat_account",
+            "type": type_name,
+            "config": {"client_id": fake.client_id, "allowed_tenants": tenants},
+            "secret_values": {"client_secret": fake.client_secret},
+            "allow_egress": True,
+        },
+    )
+    assert created.status_code == 201, created.text
+
+
+async def _start_of(client: AsyncClient, provider: str, instance: str) -> str:
+    started = await client.post(
+        f"/api/v1/me/linked-accounts/{provider}/start", params={"org": "northwind", "instance": instance}
+    )
+    assert started.status_code == 200, started.text
+    return str(started.json()["authorization_url"])
+
+
+async def test_an_entra_account_is_linked_by_oidc_with_pkce_keyed_by_oid_in_its_tenant(
+    client: AsyncClient, admin: str, entra: FakeEntra
+) -> None:
+    await _member(client, "dev@northwind.dev")
+    await _declare_chat(client, "entra-oidc", entra, [TENANT, OTHER_TENANT.upper()], "entra")
+    await login(client, "dev@northwind.dev")
+    [offered] = (await _mine(client))["instances"]
+    assert offered == {
+        "org": "northwind",
+        "instance": "entra",
+        "provider": "entra",
+        "base_url": "https://login.microsoftonline.com",
+    }
+
+    url = await _start_of(client, "entra", "entra")
+    query = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    assert url.startswith("https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?")
+    assert query["scope"] == "openid profile" and query["code_challenge_method"] == "S256"
+    assert query["code_challenge"] and query["nonce"]
+
+    assert await _callback(client, entra.authorize(url, OID, TENANT)) == {"linked": ["entra"]}
+    [link] = (await _mine(client))["items"]
+    assert link["provider"] == "entra" and link["external_id"] == OID
+    assert link["base_url"] == f"https://login.microsoftonline.com/{TENANT}", "the instance is the directory"
+    assert link["verified"] is True and link["connector"] == "entra"
+    token_form = parse_qs(entra.requests[0].content.decode())
+    assert token_form["client_secret"] == [entra.client_secret], (
+        "the sealed secret reached the token endpoint"
+    )
+    assert token_form["code_verifier"], "the PKCE verifier went with the code"
+
+    # The same oid in another directory is another account; the allowed list is compared in lower case.
+    assert await _callback(
+        client, entra.authorize(await _start_of(client, "entra", "entra"), OID, OTHER_TENANT)
+    )
+    assert {i["base_url"] for i in (await _mine(client))["items"]} == {
+        f"https://login.microsoftonline.com/{TENANT}",
+        f"https://login.microsoftonline.com/{OTHER_TENANT}",
+    }
+    # No token is kept: neither the access token nor the ID token is in what is stored or said.
+    assert len(entra.tokens) == 4
+    stored, said = await _everything_stored(), str(await _mine(client))
+    assert all(token not in stored and token not in said for token in entra.tokens)
+
+
+async def test_an_entra_account_of_another_directory_or_a_replayed_sign_in_is_refused(
+    client: AsyncClient, admin: str, entra: FakeEntra
+) -> None:
+    await _member(client, "dev@northwind.dev")
+    await _member(client, "eve@northwind.dev")
+    await _declare_chat(client, "entra-oidc", entra, [TENANT], "entra")
+    await login(client, "dev@northwind.dev")
+
+    foreign = await _callback(
+        client, entra.authorize(await _start_of(client, "entra", "entra"), OID, OTHER_TENANT)
+    )
+    entra.echo_nonce = False
+    unasked = await _callback(client, entra.authorize(await _start_of(client, "entra", "entra"), OID, TENANT))
+    entra.echo_nonce, entra.audience = True, "another-application"
+    wrong_audience = await _callback(
+        client, entra.authorize(await _start_of(client, "entra", "entra"), OID, TENANT)
+    )
+    entra.audience = None
+
+    assert foreign == {"link_error": ["foreign_workspace"]}
+    assert unasked == {"link_error": ["forge_refused"]}, "an ID token answering another nonce proves nothing"
+    assert wrong_audience == {"link_error": ["forge_refused"]}
+    assert (await _mine(client))["items"] == [], "nothing was recorded"
+
+    assert await _callback(
+        client, entra.authorize(await _start_of(client, "entra", "entra"), OID, TENANT)
+    ) == {"linked": ["entra"]}
+    await login(client, "eve@northwind.dev")
+    assert await _callback(
+        client, entra.authorize(await _start_of(client, "entra", "entra"), OID, TENANT)
+    ) == {"link_error": ["taken"]}
+
+
+async def test_a_notion_account_is_linked_by_oauth_as_the_user_and_the_token_is_dropped(
+    client: AsyncClient, admin: str, notion: FakeNotion
+) -> None:
+    await _member(client, "dev@northwind.dev")
+    await _declare_chat(client, "notion-oidc", notion, [WORKSPACE], "notion")
+    await login(client, "dev@northwind.dev")
+
+    url = await _start_of(client, "notion", "notion")
+    query = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    assert url.startswith("https://api.notion.com/v1/oauth/authorize?")
+    assert query["owner"] == "user" and query["response_type"] == "code" and "scope" not in query
+
+    assert await _callback(client, notion.authorize(url, PERSON, WORKSPACE)) == {"linked": ["notion"]}
+    [link] = (await _mine(client))["items"]
+    assert link["provider"] == "notion" and link["external_id"] == PERSON
+    assert link["base_url"] == f"https://www.notion.so/{WORKSPACE}"
+    assert link["verified"] is True and link["avatar_url"] and link["connector"] == "notion"
+    [token] = notion.tokens
+    assert token not in await _everything_stored() and token not in str(await _mine(client))
+    assert "never-read@example.test" not in await _everything_stored(), "the e-mail is not kept either"
+
+
+async def test_a_notion_workspace_token_or_a_foreign_workspace_is_refused(
+    client: AsyncClient, admin: str, notion: FakeNotion
+) -> None:
+    await _member(client, "dev@northwind.dev")
+    await _declare_chat(client, "notion-oidc", notion, [WORKSPACE], "notion")
+    await login(client, "dev@northwind.dev")
+
+    foreign = await _callback(
+        client, notion.authorize(await _start_of(client, "notion", "notion"), PERSON, OTHER_TENANT)
+    )
+    bot = await _callback(
+        client,
+        notion.authorize(await _start_of(client, "notion", "notion"), PERSON, WORKSPACE, owner="workspace"),
+    )
+
+    assert foreign == {"link_error": ["foreign_workspace"]}
+    assert bot == {"link_error": ["forge_refused"]}, "a token that is not a person's proves nobody"
+    assert (await _mine(client))["items"] == []
+    stored = await _everything_stored()
+    assert notion.tokens and all(token not in stored for token in notion.tokens)
+
+
+async def test_an_entra_or_notion_account_is_never_declared_and_the_connector_needs_its_tenants(
+    client: AsyncClient, admin: str
+) -> None:
+    dev = await _member(client, "dev@northwind.dev")
+    for provider in ("entra", "notion"):
+        refused = await client.post(
+            f"{ORG}/members/{dev}/linked-accounts",
+            json={"provider": provider, "external_id": OID, "login": "d"},
+        )
+        assert refused.status_code == 422, refused.text
+    assert (await client.get(f"{ORG}/members/{dev}/linked-accounts")).json()["items"] == []
+
+    for type_name in ("entra-oidc", "notion-oidc"):
+        for config in (
+            {"client_id": "c"},
+            {"client_id": "c", "allowed_tenants": []},
+            {"client_id": "c", "allowed_tenants": ["not-a-guid"]},
+            {"allowed_tenants": [TENANT]},
+        ):
+            refused = await client.post(
+                f"{ORG}/connectors",
+                json={
+                    "name": "chat",
+                    "kind": "chat_account",
+                    "type": type_name,
+                    "config": config,
+                    "secret_values": {"client_secret": "s"},
+                },
+            )
+            assert refused.status_code == 422, (type_name, config, refused.text)

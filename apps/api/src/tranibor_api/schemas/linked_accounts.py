@@ -11,7 +11,7 @@ from pydantic import Field
 from .base import Dto, PageMeta
 
 ForgeProvider = Literal["github", "gitlab", "forgejo"]
-LinkProvider = Literal["github", "gitlab", "forgejo", "slack"]
+LinkProvider = Literal["github", "gitlab", "forgejo", "slack", "entra", "notion"]
 
 
 class LinkedAccountDto(Dto):

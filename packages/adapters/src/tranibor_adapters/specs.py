@@ -834,12 +834,12 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
             (_CHAT_KIND,),
             _object_schema(
                 {
-                    "client_id": {"type": "string", "description": "the application's client id"},
+                    "client_id": {"type": "string", "description": client},
                     "allowed_tenants": {
                         "type": "array",
                         "items": _TEXT,
                         "minItems": 1,
-                        "description": "the team ids whose accounts may be linked (T0123...)",
+                        "description": tenants,
                     },
                 },
                 ("client_id", "allowed_tenants"),
@@ -848,7 +848,26 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
             egress=_chat_egress(provider),
             check_config=_chat_check(provider),
         )
-        for provider, display in (("slack", "Sign in with Slack (members link their account)"),)
+        for provider, display, client, tenants in (
+            (
+                "slack",
+                "Sign in with Slack (members link their account)",
+                "the application's client id",
+                "the team ids whose accounts may be linked (T0123...)",
+            ),
+            (
+                "entra",
+                "Sign in with Microsoft Entra ID (members link their account)",
+                "the application's (client) id",
+                "the directory (tenant) ids whose accounts may be linked (GUIDs)",
+            ),
+            (
+                "notion",
+                "Connect with Notion (members link their account)",
+                "the integration's OAuth client id",
+                "the workspace ids whose accounts may be linked (GUIDs)",
+            ),
+        )
     },
     # The business families (S20-04) have no real type yet: `demo` holds them in memory, each
     # process for itself: a demonstration, refused in staging and prod.

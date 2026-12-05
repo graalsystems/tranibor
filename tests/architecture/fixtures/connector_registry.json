@@ -2316,6 +2316,84 @@
   },
   {
     "capabilities": [
+      "chat_account"
+    ],
+    "config_schema": {
+      "properties": {
+        "allowed_tenants": {
+          "description": "the directory (tenant) ids whose accounts may be linked (GUIDs)",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "client_id": {
+          "description": "the application's (client) id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_id",
+        "allowed_tenants"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Sign in with Microsoft Entra ID (members link their account)",
+    "has_check_config": true,
+    "has_egress": true,
+    "has_factory": true,
+    "kind": "chat_account",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "client_secret"
+    ],
+    "type": "entra-oidc"
+  },
+  {
+    "capabilities": [
+      "chat_account"
+    ],
+    "config_schema": {
+      "properties": {
+        "allowed_tenants": {
+          "description": "the workspace ids whose accounts may be linked (GUIDs)",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "client_id": {
+          "description": "the integration's OAuth client id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_id",
+        "allowed_tenants"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Connect with Notion (members link their account)",
+    "has_check_config": true,
+    "has_egress": true,
+    "has_factory": true,
+    "kind": "chat_account",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "client_secret"
+    ],
+    "type": "notion-oidc"
+  },
+  {
+    "capabilities": [
       "web_search"
     ],
     "config_schema": {

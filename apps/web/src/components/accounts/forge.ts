@@ -3,7 +3,7 @@ import type { MessageKey } from "@/lib/i18n";
 import type { LinkedAccount } from "@/lib/types";
 
 export type LinkProvider = LinkedAccount["provider"];
-export type ChatProvider = "slack";
+export type ChatProvider = "slack" | "entra" | "notion";
 export type ForgeProvider = Exclude<LinkProvider, ChatProvider>;
 
 export const PROVIDER_LABELS: Record<ForgeProvider, string> = {
@@ -13,7 +13,11 @@ export const PROVIDER_LABELS: Record<ForgeProvider, string> = {
 };
 
 /** A chat tool's accounts are proven by signing in and never declared (ADR 0245): not offered when declaring. */
-export const CHAT_LABELS: Record<ChatProvider, string> = { slack: "Slack" };
+export const CHAT_LABELS: Record<ChatProvider, string> = {
+  slack: "Slack",
+  entra: "Microsoft Entra",
+  notion: "Notion",
+};
 
 /** The instance a provider means when none is named; Forgejo is self-hosted only. */
 export const DEFAULT_INSTANCES: Partial<Record<ForgeProvider, string>> = {
@@ -23,8 +27,11 @@ export const DEFAULT_INSTANCES: Partial<Record<ForgeProvider, string>> = {
 
 /** "GitHub", or "GitLab · gitlab.example" for an instance other than the provider's own. */
 export function instanceLabel(provider: LinkProvider, baseUrl: string): string {
-  const name = provider === "slack" ? CHAT_LABELS.slack : (PROVIDER_LABELS[provider] ?? provider);
-  if (provider !== "slack" && DEFAULT_INSTANCES[provider] === baseUrl) return name;
+  if (provider in CHAT_LABELS) {
+    return `${CHAT_LABELS[provider as ChatProvider]} · ${baseUrl.replace(/^https?:\/\//, "")}`;
+  }
+  const name = PROVIDER_LABELS[provider as ForgeProvider] ?? provider;
+  if (DEFAULT_INSTANCES[provider as ForgeProvider] === baseUrl) return name;
   return `${name} · ${baseUrl.replace(/^https?:\/\//, "")}`;
 }
 
