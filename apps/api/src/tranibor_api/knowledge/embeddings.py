@@ -119,8 +119,19 @@ class GatewayEmbedder:
         raise AssertionError("unreachable: the last try returns or raises")
 
 
-#: What a gateway says when a quota, not a rate, refuses: waiting would not change the answer.
-_EXHAUSTED = ("no credits", "budget", "quota", "insufficient")
+#: What a gateway says when a spent credit or budget, not a rate, refuses: waiting would not change the
+#: answer. Precise phrases only: a plain Azure OpenAI rate limit (429) also carries the URL
+#: `aka.ms/oai/quotaincrease`, and must still be retried. LiteLLM's own budget error reads
+#: "Budget has been exceeded! Current cost: ..., Max budget: ...".
+_EXHAUSTED = (
+    "no credits",
+    "credits remaining",
+    "insufficient_quota",
+    "credit balance",
+    "credit_balance",
+    "budget has been exceeded",
+    "exceeded budget",
+)
 
 
 def exhausted(response: httpx.Response) -> bool:

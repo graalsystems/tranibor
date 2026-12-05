@@ -192,8 +192,8 @@ async def test_the_gateway_embedder_does_not_retry_a_refusal(monkeypatch: pytest
 
 
 async def test_the_gateway_embedder_does_not_wait_out_a_spent_credit(monkeypatch: pytest.MonkeyPatch) -> None:
-    """S63-112: the gateway reports an empty quota as a 429 ("You have no credits remaining"). Waiting
-    does not refill it: one call, not three, and the error reaches the caller at once."""
+    """S63-112: the gateway reports an empty quota as a 429 ("You have no credits remaining").
+    Waiting does not refill it: one call, not three, and the error reaches the caller at once."""
     import httpx
     from tranibor_api.knowledge.embeddings import GatewayEmbedder
 
@@ -201,8 +201,56 @@ async def test_the_gateway_embedder_does_not_wait_out_a_spent_credit(monkeypatch
 
     def answer(request: httpx.Request) -> httpx.Response:
         calls.append(1)
-        body = "litellm.RateLimitError: OpenAIException - Error code: 429 - You have no credits remaining"
+        body = (
+            "litellm.RateLimitError: OpenAIException - Error code: 429 - "
+            "You have no credits remaining. Add credits to continue using the API"
+        )
         return httpx.Response(429, text=body)
+
+    monkeypatch.setattr(GatewayEmbedder, "RETRY_DELAYS", (0.0, 0.0))
+    embedder = GatewayEmbedder("http://gateway", "key", "embed", transport=httpx.MockTransport(answer))
+    with pytest.raises(httpx.HTTPStatusError):
+        await embedder.embed(["one"])
+    assert len(calls) == 1
+
+
+async def test_the_gateway_embedder_retries_an_azure_rate_limit_that_names_the_quota_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An ordinary Azure OpenAI 429 carries the quota-increase URL: it is a rate limit, not a spent credit."""
+    import httpx
+    from tranibor_api.knowledge.embeddings import GatewayEmbedder
+
+    calls: list[int] = []
+    body = (
+        "litellm.RateLimitError: AzureException - Requests to the Embeddings_Create Operation have "
+        "exceeded call rate limit of your current OpenAI S0 pricing tier. Please retry after 1 second. "
+        "To increase your default rate limit, visit: https://aka.ms/oai/quotaincrease"
+    )
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        if len(calls) == 1:
+            return httpx.Response(429, text=body)
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.5, 0.5]}]})
+
+    monkeypatch.setattr(GatewayEmbedder, "RETRY_DELAYS", (0.0, 0.0))
+    embedder = GatewayEmbedder("http://gateway", "key", "embed", transport=httpx.MockTransport(answer))
+    assert await embedder.embed(["one"]) == [[0.5, 0.5]]
+    assert len(calls) == 2
+
+
+async def test_the_gateway_embedder_does_not_retry_a_spent_litellm_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from tranibor_api.knowledge.embeddings import GatewayEmbedder
+
+    calls: list[int] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(429, text="Budget has been exceeded! Current cost: 5.0, Max budget: 5.0")
 
     monkeypatch.setattr(GatewayEmbedder, "RETRY_DELAYS", (0.0, 0.0))
     embedder = GatewayEmbedder("http://gateway", "key", "embed", transport=httpx.MockTransport(answer))
