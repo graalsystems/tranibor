@@ -9,7 +9,12 @@ is a step of an existing activity, not an activity: no workflow's history change
 It reads the facts (the work owner, their runner, the effective `sandbox.personal_runner`) and applies
 `tranibor_core.placement.decide`:
 
-- the work owner is the owner of the personal space the run belongs to, never its initiator (ADR 0262 §8);
+- the work owner is the owner of the personal space the run belongs to or, in any other project, the work
+  item's accepted responsible person (ADR 0248 §1, §4), never its initiator (ADR 0262 §8); the runner is
+  theirs and nobody else's, and an item nobody accepted has no work owner;
+- a project that is not a personal space places a run at a runner only where the organisation's switch
+  `project_subscriptions` is on (ADR 0248 §6); while it is off `required` refuses and `preferred` takes the
+  platform;
 - a refusal is non-retryable and of the type the interpreter escalates as a configuration a person fixes
   (`AgentUnavailable`, `CONFIGURATION_REFUSALS`), with the code and the sentence that say why: no runner, a
   step a laptop cannot honour, a credential the policy does not list, a deny list that covers the provider's
@@ -66,9 +71,9 @@ JOB_BACKEND = "job"
 
 
 def work_owner(project: Any) -> str | None:
-    """Whose run this is (ADR 0262 §8): in phase A the owner of the personal space it belongs to, never its
-    initiator, who may be a token, an automation or a teammate. A shared project's run has none, and no
-    person's runner takes it."""
+    """The owner of the personal space the run belongs to, never its initiator, who may be a token, an
+    automation or a teammate; None for any other project, whose work owner is its item's accepted
+    responsible person (`work_owner_of`, ADR 0248 §1)."""
     if getattr(project, "kind", None) != "personal" or not getattr(project, "owner_user_id", None):
         return None
     return str(project.owner_user_id)
@@ -109,7 +114,11 @@ async def place_run(
     that has none, so that none skips the rule by leaving it out. A deterministic job step (`backend` is
     `JOB_BACKEND`) uses no credential and is placed on the platform under every policy (ADR 0262 §7)."""
     policy = effective_runner_policy(bundle.policy.sandbox.personal_runner, environment)
-    owner = work_owner(bundle.project)
+    # One reading of the holder for the run's owner, its subject and its runner, so the three name the same
+    # person (ADR 0248 §1). The runner is the work owner's: never the initiator's, never a teammate's.
+    holder = await accepted_holder(session, bundle.project, item)
+    owner = await work_owner_of(session, bundle.project, item, holder)
+    shared = getattr(bundle.project, "kind", None) != "personal"
     on_a_runner = owner is not None and policy.placement != NEVER
     runner = await runner_of(session, bundle.project.org_id, owner) if on_a_runner and owner else None
     facts = RunFacts(
@@ -128,6 +137,8 @@ async def place_run(
             owner_name=await name_of(session, owner),
             runner=runner,
             facts=facts,
+            shared=shared,
+            project_subscriptions=bool(getattr(bundle, "org_project_subscriptions", False)),
         )
     except PlacementRefused as refusal:
         logger.info(
@@ -148,13 +159,11 @@ async def place_run(
             detail="the agent runs beside the runner on the person's machine; its egress is not observed "
             "(ADR 0222, ADR 0262 §10)",
         )
-    # Recorded for whom the run works and acts (ADR 0248 §1); where it executes was decided above from the
-    # personal space's owner alone: a shared project's accepted holder is not offered a runner here (S89-82).
-    # One reading of the holder for both, so the two columns name the same person (ADR 0248 §1).
-    holder = await accepted_holder(session, bundle.project, item)
+    # Recorded for whom the run works and acts (ADR 0248 §1), from the same reading of the holder as the
+    # runner above: the three name the same person.
     placed = replace(
         placed,
-        work_owner_user_id=await work_owner_of(session, bundle.project, item, holder),
+        work_owner_user_id=owner,
         on_behalf_of=await _acting_for(session, bundle, item, holder),
     )
     logger.info(

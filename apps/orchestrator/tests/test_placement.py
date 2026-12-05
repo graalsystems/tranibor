@@ -6,7 +6,8 @@ before anything is reserved. It decides where the run executes (`platform`, or `
 runner), on which credential (the organisation's gateway, or the person's own subscription) and for whom:
 
 - the work owner is the owner of the personal space the run belongs to, never its initiator, who may be a
-  teammate, a token or an automation; a shared project's run has none in phase A, whatever its policy says;
+  teammate, a token or an automation; a shared project's run is its item's accepted holder's (S89-82), and has
+  none while nobody accepted;
 - `required` takes the work owner's runner or nothing: no runner, or a step a laptop cannot honour, is a
   refusal a person reads, never a run on the platform instead; a runner that exists but is offline (or paused)
   is placed, and the offer waits (S89-17);
@@ -277,9 +278,10 @@ async def test_never_another_persons_runner(setup: Fixture, monkeypatch: pytest.
     await _no_run(setup)
 
 
-async def test_a_shared_project_never_places_on_a_runner_in_phase_a(setup: Fixture) -> None:
-    """A team's project has no work owner in phase A (ADR 0262 §8): `required` refuses, whatever its policy
-    says, and `preferred` stays on the platform, on the gateway, Bob's online runner notwithstanding."""
+async def test_an_item_nobody_accepted_is_never_placed_on_a_runner(setup: Fixture) -> None:
+    """Nobody accepted the item of a team's project, so it has no work owner (ADR 0248 §4):
+    `required` refuses, whatever its policy says, and `preferred` stays on the platform,
+    on the gateway, Bob's online runner notwithstanding."""
     await _scene(setup, personal=False, ada_runner=None, bob_runner="online", personal_runner=REQUIRED)
     error = await _refused(setup)
     assert "no_work_owner" in str(error), str(error)

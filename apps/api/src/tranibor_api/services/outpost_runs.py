@@ -291,9 +291,10 @@ async def _refuse_another_persons_work(
 ) -> None:
     """A run goes to its work owner's runner and to no other person's (ADR 0262 §8, §11): the outpost's
     owner is the run's work owner, and the work is that person's own, in the outpost's organisation. A
-    stage's run is of a personal space whose owner is the outpost's (in phase A a shared project never places
-    on a runner, whatever its policy: a team's project has no owner, `projects.personal_has_owner`), and the
-    run named by the offer is of that space; a conversation's turn is of a conversation its owner opened.
+    stage's run is of a personal space whose owner is the outpost's, or of another project of the outpost's
+    organisation whose run recorded the outpost's owner as its work owner (the item's accepted responsible
+    person, ADR 0248 §4), and the run named by the offer is of that project;
+    a conversation's turn is of a conversation its owner opened.
     Read under the session's scope: what it cannot see is nobody's work it may offer."""
     owner = outpost.owner_user_id
     elsewhere = f"`{outpost.slug}` is another person's runner"
@@ -303,19 +304,26 @@ async def _refuse_another_persons_work(
         if project_id is None:
             raise NotOffered(INVALID, "a stage's run names its project, whose owner the runner must be")
         project = await session.get(Project, project_id)
-        if project is None or project.org_id != outpost.org_id or project.owner_user_id != owner:
+        placed = (
+            await session.execute(select(Run.project_id, Run.work_owner_user_id).where(Run.id == offer_id))
+        ).one_or_none()
+        # A personal space is its owner's. Any other project's run is the runner owner's only when the run
+        # recorded them as its work owner at placement: the item's accepted responsible person (ADR 0248 §4),
+        # never the initiator, never a teammate.
+        theirs = project is not None and (
+            project.owner_user_id == owner
+            or (project.kind != "personal" and placed is not None and placed.work_owner_user_id == owner)
+        )
+        if project is None or project.org_id != outpost.org_id or not theirs:
             raise NotOffered(
                 NOT_WORK_OWNER,
-                f"{elsewhere}: the run's project is not its owner's personal space (in phase A a shared "
-                "project never places on a runner)",
+                f"{elsewhere}: the run's project is not its owner's personal space, and the run does not "
+                "name its owner as the person who accepted its work item",
             )
         if project.slug != project_slug:
             raise NotOffered(INVALID, "the offer's project slug is not its project's")
-        run_project = (
-            await session.execute(select(Run.project_id).where(Run.id == offer_id))
-        ).scalar_one_or_none()
-        if run_project != project_id:
-            raise NotOffered(NOT_WORK_OWNER, f"{elsewhere}: the run is not of its owner's personal space")
+        if placed is None or placed.project_id != project_id:
+            raise NotOffered(NOT_WORK_OWNER, f"{elsewhere}: the run is not of its owner's project")
         return
     if conversation_id is None:
         raise NotOffered(INVALID, "a conversation turn's offer names its conversation")

@@ -344,9 +344,10 @@ class StageJobSpec(Model):
     #: The image of the agent's own container under `container` (ADR 0146 §10): the operator's, for an
     #: agent written in code (ADR 0063), whose runner is then the platform's image. None: the runner's.
     agent_image: str | None = None
-    #: Whose run this is (ADR 0262 §8): the person whose own runner may run it, never its initiator. In
-    #: phase A the owner of the personal space the run belongs to; None for a shared project's run, which
-    #: no runner takes. Only the outpost executor reads it.
+    #: Whose run this is (ADR 0262 §8): the person whose own runner may run it, never its initiator. The
+    #: owner of the personal space the run belongs to or, in any other project, the work item's accepted
+    #: responsible person (ADR 0248 §1); None for a run nobody owns, which no runner takes. Only the outpost
+    #: executor reads it.
     work_owner_user_id: str | None = None
     #: How long the run may wait to start, in minutes: the orchestrator's queue bound (`QUEUE_MAX_MINUTES`,
     #: or the run's `queue_timeout_minutes`). An offer to a person's runner expires at it (ADR 0262 §6).

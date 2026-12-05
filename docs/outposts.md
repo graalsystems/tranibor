@@ -259,8 +259,9 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
 
 - **An offer goes to its work owner's runner only.** `offer_run` takes the run's work owner and refuses
   (`not_work_owner`) unless it is the runner's owner and the work is theirs, in the runner's organisation: a
-  stage's run of their personal space (its project is required, and the run named must be of it; a shared
-  project never places on a runner in phase A), a conversation's turn of a conversation they opened. On
+  stage's run of their personal space, or of another project of the organisation whose run recorded them as its
+  work owner, the work item's accepted responsible person (its project is required, and the run named must be
+  of it), a conversation's turn of a conversation they opened. On
   PostgreSQL only the platform places an offer, its owner's session moves one only to `lost`, and what an
   offer names is frozen once it is placed.
 - **An offer is claimed once.** A run placed on a person's runner is an offer (`outpost_runs`). A poll of
@@ -348,9 +349,12 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
 §2). It is the first decision of `prepare_stage` once the step is known, before the model is resolved and
 before anything is reserved, and it reads the policy's `sandbox.personal_runner`:
 
-- **Whose runner.** The work owner's: the owner of the personal space the run belongs to, never the
-  initiator (a teammate, a token, an automation). A shared project's run has no work owner in phase A,
-  whatever its policy says.
+- **Whose runner.** The work owner's, never the initiator's (a teammate, a token, an automation): the owner
+  of the personal space the run belongs to or, in any other project, the work item's accepted responsible
+  person (ADR 0248 §4). An item nobody accepted has no work owner and no runner takes its run. Such a
+  project places at a runner only where the organisation's switch `project_subscriptions` is on (off by
+  default, not yet offered: the legal reading of ADR 0248 §7 is owed); while it is off `required` refuses
+  (`project_subscriptions_off`) and `preferred` takes the platform.
 - **`required`** takes the work owner's runner or nothing: no runner, a policy whose `credential` leaves
   out `subscription`, a step a person's machine cannot honour (`sandbox.runtime` `gvisor` or `kata`, an
   A2A step, a hosted agent, `sandbox.llm_security_analyzer`, a backend that is no vendor's CLI, the
@@ -358,7 +362,7 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
   ceiling or the project's;
   [ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
   §9) is refused before any model or money, with the code (`no_work_owner`, `no_personal_runner`,
-  `subscription_not_listed`, `not_for_a_runner`, `native_not_accepted`, `provider_host_denied`) and a sentence the work item's
+  `project_subscriptions_off`, `subscription_not_listed`, `not_for_a_runner`, `native_not_accepted`, `provider_host_denied`) and a sentence the work item's
   escalation shows; it is never run on the platform instead. A runner that exists but is offline or paused
   is placed, and the offer waits for one of its machines.
 - **`preferred`** takes the runner when one of its machines polled lately and it can honour the step,

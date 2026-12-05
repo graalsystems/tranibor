@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
+from tranibor_contracts.enums import RunCredential, SubscriptionProvider
 
 from .conftest import login
 from .kits import outpost_daemon as daemon_kit
@@ -146,6 +147,54 @@ async def test_never_another_person_s_runner(client: AsyncClient, org: str) -> N
                 max_minutes=30,
             )
     assert not_offered.value.reason == outpost_runs.NOT_WORK_OWNER
+
+
+async def test_a_shared_projects_run_is_offered_to_the_runner_of_the_person_it_names_only(
+    client: AsyncClient, org: str
+) -> None:
+    """S89-82 (ADR 0248 §4): a run of a project that is not a personal space is offered to the runner of the
+    person it recorded as its work owner, the item's accepted responsible person, and to no other: not to
+    a runner whose owner is not named, not for a run that names nobody, not for a personal space that is
+    another person's."""
+    from tranibor_api.services import outpost_runs
+
+    await login(client, ADA)
+    await runs_kit.runner_daemon(client)
+    await login(client, BOB)
+    await runs_kit.runner_daemon(client)
+    ada = (await runs_kit.a_run_of(ADA)).owner_id
+    bob = (await runs_kit.a_run_of(BOB)).owner_id
+    bobs_runner = await runs_kit.runner_of(bob)
+    named = await runs_kit.a_team_run(ADA, work_owner=ADA)
+    nobody = await runs_kit.a_team_run(ADA)
+
+    offer = await runs_kit.offer(named)
+    assert offer.created, "Ada accepted the item and the run names her: offered at her runner"
+
+    for run, runner in ((nobody, None), (named, bobs_runner)):
+        with pytest.raises(outpost_runs.NotOffered) as refusal:
+            if runner is None:
+                await runs_kit.offer(nobody)
+            else:
+                from tranibor_api.db.session import session_scope
+
+                async with session_scope(orgs="*") as session:
+                    await outpost_runs.offer_run(
+                        session,
+                        runner,
+                        offer_id=run.id,
+                        work_owner_user_id=bob,
+                        project_id=run.project_id,
+                        project_slug=run.project_slug,
+                        work_item_key=run.work_item_key,
+                        api_url=API_URL,
+                        credential=RunCredential.SUBSCRIPTION,
+                        provider=SubscriptionProvider.ANTHROPIC,
+                        isolation="container",
+                        max_minutes=30,
+                    )
+        assert refusal.value.reason == outpost_runs.NOT_WORK_OWNER, (run.id, refusal.value)
+    assert ada != bob
 
 
 @pytest.mark.parametrize(

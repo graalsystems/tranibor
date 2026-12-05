@@ -194,9 +194,12 @@ async def a_run_of(email: str = ADA, org: str = kit.ORG) -> PersonalRun:
         )
 
 
-async def a_team_run(owner_email: str = ADA, org: str = kit.ORG) -> PersonalRun:
-    """A queued run of a team's project (a `standard` one), as if it were offered for `owner_email`: in
-    phase A it never places on a person's runner (ADR 0262 §8)."""
+async def a_team_run(
+    owner_email: str = ADA, org: str = kit.ORG, *, work_owner: str | None = None
+) -> PersonalRun:
+    """A queued run of a team's project (a `standard` one), as if it were offered for `owner_email`. Unless
+    `work_owner` (an email) is named, the run records no work owner: nobody accepted its item, and no
+    runner takes it (ADR 0248 §4). Named, it records that person, as placement does at the stage start."""
     from tranibor_api.db.models import Organization, Project, Run, User, WorkItem
     from tranibor_api.db.session import session_scope
 
@@ -213,6 +216,11 @@ async def a_team_run(owner_email: str = ADA, org: str = kit.ORG) -> PersonalRun:
         session.add(item)
         await session.flush()
         run_id = f"{project.slug}-{number}-t-implement-1"
+        owner = (
+            (await session.execute(select(User.id).where(User.email == work_owner))).scalar_one()
+            if work_owner
+            else None
+        )
         session.add(
             Run(
                 id=run_id,
@@ -224,6 +232,7 @@ async def a_team_run(owner_email: str = ADA, org: str = kit.ORG) -> PersonalRun:
                 status="queued",
                 stage_input={},
                 allowed_paths=[],
+                work_owner_user_id=owner,
             )
         )
         await session.flush()

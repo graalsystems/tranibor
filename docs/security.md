@@ -1081,7 +1081,7 @@ answered for the first check that fails, in the contract's order (`apps/api/src/
   freezes what it names after its placement for every session, among it what the claim's run token will
   name (`token_subject`, `project_slug`, `work_item_key`) and its id. It is offered only to the runner of the
   run's work owner (`offer_run` refuses `not_work_owner` otherwise), in the runner's organisation: a stage's
-  run of that person's personal space, never a shared project's in phase A; a conversation's turn of a
+  run of that person's personal space or of a project whose run recorded them as its work owner (the item's accepted responsible person, ADR 0248 §4); a conversation's turn of a
   conversation that person opened. It is claimed once, by one machine, with `FOR UPDATE SKIP LOCKED` and a
   compare-and-set on a row no machine ever claimed, and never handed over
   again; only then does the door mint the run token (valid the run's maximum minutes plus 15), seal it with

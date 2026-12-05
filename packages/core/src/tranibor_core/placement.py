@@ -7,9 +7,15 @@ subscription resolves its model and spends differently (ADR 0264 §3). The orche
 (`activities/placement.py`: the work owner, their runner, the effective policy) and this module decides; it
 reads no database and calls nothing.
 
-- **Whose runner.** The work owner's: in phase A the owner of the personal space the run belongs to, never
-  its initiator, who may be a teammate, a token, an automation or a rule. A shared project's run has no work
-  owner, and no person's runner takes it, whatever its policy says (ADR 0262 §8).
+- **Whose runner.** The work owner's, never the initiator's, who may be a teammate, a token, an automation
+  or a rule: the owner of the personal space the run belongs to or, in any other project (a shared one, or
+  a personal installation's other project), the work item's accepted responsible person (ADR 0248 §1, §4).
+  An item nobody accepted has no work owner, and no person's runner takes its run, whatever the policy says.
+- **A project that is not a personal space needs the organisation's switch** (ADR 0248 §6, ADR 0264 §2): a
+  run there is a subscription run, and the subscription serves such a project only where the organisation
+  turned `project_subscriptions` on (`tranibor_core.project_subscriptions_switch`; off by default, and not
+  offered before the legal reading ADR 0248 §7 owes). While it is off `required` refuses
+  (`project_subscriptions_off`) and `preferred` stays on the platform, as for any other obstacle.
 - **`required`** takes the work owner's runner or nothing. No work owner, no runner (or a revoked one), a
   policy whose credentials leave out the subscription, a step a person's machine cannot honour: refused,
   with a sentence a person reads and a code, and never run on the platform instead. A runner that exists but
@@ -74,6 +80,7 @@ ISOLATION_OF_MODE: Final = {DOCKER: "container", NATIVE: "process"}
 NO_WORK_OWNER: Final = "no_work_owner"
 NO_PERSONAL_RUNNER: Final = "no_personal_runner"
 NOT_FOR_A_RUNNER: Final = "not_for_a_runner"
+PROJECT_SUBSCRIPTIONS_OFF: Final = "project_subscriptions_off"
 SUBSCRIPTION_NOT_LISTED: Final = "subscription_not_listed"
 GATEWAY_NOT_LISTED: Final = "gateway_not_listed"
 PROVIDER_HOST_DENIED: Final = "provider_host_denied"
@@ -339,6 +346,8 @@ def _obstacles(
     owner_name: str,
     runner: RunnerSeen | None,
     facts: RunFacts,
+    shared: bool,
+    project_subscriptions: bool,
 ) -> list[tuple[str, str]]:
     """What stands between the run and its work owner's runner, in the order a person fixes it."""
     found: list[tuple[str, str]] = []
@@ -346,11 +355,24 @@ def _obstacles(
         found.append(
             (
                 NO_WORK_OWNER,
-                "the run is not of a person's own space: in phase A only a personal space's run goes to its "
-                "owner's runner, never a shared project's, whatever its policy says (ADR 0262 §8)",
+                (
+                    "nobody accepted the work item, and only the person who accepted it has a runner that "
+                    "takes its run, never its initiator's or a teammate's: take charge of it, accept it, "
+                    "and rerun the stage (ADR 0248 §4)"
+                    if shared
+                    else "the run has no work owner, and no person's runner takes it (ADR 0262 §8)"
+                ),
             )
         )
-    elif runner is None or runner.status == OutpostStatus.REVOKED.value:
+    if shared and not project_subscriptions:
+        found.append(
+            (
+                PROJECT_SUBSCRIPTIONS_OFF,
+                "a person's subscription serves a project that is not a personal space only under the "
+                "organisation's switch `project_subscriptions`, which is off (ADR 0264 §2, ADR 0248 §6)",
+            )
+        )
+    if work_owner is not None and (runner is None or runner.status == OutpostStatus.REVOKED.value):
         revoked = " (it was revoked)" if runner is not None else ""
         found.append(
             (
@@ -404,9 +426,13 @@ def decide(
     owner_name: str,
     runner: RunnerSeen | None,
     facts: RunFacts,
+    shared: bool = False,
+    project_subscriptions: bool = False,
 ) -> Placement:
-    """The run's place. `PlacementRefused` when it has none: never the platform for a run that `required` a
-    runner, never a credential the policy does not list. See the module."""
+    """The run's place. `shared`: the project is not a personal space, so its subscription runs need the
+    organisation's switch (`project_subscriptions`). `PlacementRefused` when it has none:
+    never the platform for a run that `required` a runner,
+    never a credential the policy does not list. See the module."""
 
     def on_the_platform(why: str, passed_over: tuple[str, ...] = ()) -> Placement:
         if _GATEWAY not in policy.credential:
@@ -437,7 +463,7 @@ def decide(
         )
     if policy.placement not in {PREFERRED, REQUIRED}:
         return on_the_platform("`sandbox.personal_runner.placement` is `never`")
-    obstacles = _obstacles(policy, work_owner, owner_name, runner, facts)
+    obstacles = _obstacles(policy, work_owner, owner_name, runner, facts, shared, project_subscriptions)
     if obstacles:
         if policy.placement == REQUIRED:
             code = obstacles[0][0]
@@ -517,6 +543,7 @@ __all__ = [
     "PLACED_PROVIDERS",
     "PLATFORM",
     "PREFERRED",
+    "PROJECT_SUBSCRIPTIONS_OFF",
     "PROVIDER_HOSTS",
     "PROVIDER_HOST_DENIED",
     "REQUIRED",
