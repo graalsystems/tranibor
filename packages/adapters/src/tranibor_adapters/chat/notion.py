@@ -98,7 +98,13 @@ def receive(
     """Verify, then normalise. A delivery for another workspace is refused like a wrong signature.
 
     `verification_token` is the one the connector has recorded, or `None` before the subscription's first
-    delivery has been seen."""
+    delivery has been seen.
+
+    The unsigned handshake is understood here for ANY unsigned body carrying a `verification_token` while
+    none is recorded: this adapter cannot tell Notion from a stranger. The door (S89-64) must therefore pass
+    `verification_token=None` only for a connector the administrator has put in an "awaiting handshake"
+    state, and refuse a `verification` delivery on any other connector, so that the token is recorded once,
+    from the subscription the administrator made (ADR 0267 §5)."""
     workspace = workspace_of(instance)
     if not verification_token:
         # Nothing is trusted yet: only the subscription's own, unsigned, handshake is understood.

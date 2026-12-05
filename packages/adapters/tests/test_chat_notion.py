@@ -185,6 +185,16 @@ def test_a_page_whose_properties_changed_is_an_assignment_to_look_at() -> None:
     assert event.where.page == "page-9" and event.where.database == "db-1"
 
 
+def test_a_page_parented_update_names_no_database() -> None:
+    body = payload(
+        type="page.properties_updated",
+        entity={"id": "page-9", "type": "page"},
+        data={"parent": {"id": "p", "type": "page"}, "updated_properties": ["AbCd"]},
+    )
+    event = event_of(body)
+    assert event.kind == "assigned" and event.where.database is None
+
+
 def test_a_page_update_that_changed_no_property_is_ignored() -> None:
     body = payload(
         type="page.properties_updated", entity={"id": "p", "type": "page"}, data={"updated_properties": []}

@@ -205,6 +205,10 @@ def test_a_key_endorsed_for_other_channels_does_not_sign_for_teams() -> None:
     assert refused(activity(), keys=jwks((KID, _KEY), endorsements=["webchat"])) == "bad_token"
 
 
+def test_a_key_with_an_empty_endorsement_list_still_signs_for_teams() -> None:
+    assert event_of(activity(), keys=jwks((KID, _KEY), endorsements=[])).source == "teams"
+
+
 def test_a_changed_activity_url_is_refused_whatever_the_rest() -> None:
     body = json.dumps(activity()).encode().replace(SERVICE_URL.encode(), b"https://evil.example/")
     with pytest.raises(TeamsRefusedError) as caught:
@@ -291,7 +295,10 @@ def test_members_mentioned_are_addressed_by_object_id_and_the_bot_is_not() -> No
     act = activity(
         conversation={"id": "19:chan@thread.tacv2", "conversationType": "channel", "tenantId": TENANT},
         entities=[
-            {"type": "mention", "mentioned": {"id": f"28:{APP_ID}", "name": "Tranibor"}},
+            {
+                "type": "mention",
+                "mentioned": {"id": f"28:{APP_ID}", "name": "Tranibor", "aadObjectId": "oid-bot"},
+            },
             {"type": "mention", "mentioned": {"id": "29:bob", "name": "Bob", "aadObjectId": "oid-bob"}},
             {"type": "mention", "mentioned": {"id": "29:bob", "name": "Bob", "aadObjectId": "oid-bob"}},
         ],
@@ -364,13 +371,28 @@ async def test_the_published_keys_are_read_from_the_openid_metadata() -> None:
     assert fetched == KEYS and len(seen) == 2
 
 
-async def test_keys_published_outside_the_bot_frameworks_host_are_not_read() -> None:
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "https://attacker.example/keys",
+        "http://login.botframework.com/v1/.well-known/keys",
+        "https://login.botframework.com.attacker.example/keys",
+    ],
+)
+async def test_keys_published_outside_the_bot_frameworks_host_are_not_read(uri: str) -> None:
+    # Every URL other than the metadata one serves a perfectly valid key set: only the guard can refuse.
+    fetched: list[str] = []
+
     def handle(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"jwks_uri": "https://attacker.example/keys"})
+        fetched.append(str(request.url))
+        if str(request.url) == OPENID_METADATA_URL:
+            return httpx.Response(200, json={"jwks_uri": uri})
+        return httpx.Response(200, json=KEYS)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
         with pytest.raises(ConfigurationError):
             await fetch_keys(client)
+    assert fetched == [OPENID_METADATA_URL]
 
 
 async def test_keys_that_are_not_keys_are_not_trusted() -> None:
