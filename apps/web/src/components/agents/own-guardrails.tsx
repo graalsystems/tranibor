@@ -134,7 +134,6 @@ export function AgentOwnGuardrails({ spec }: { spec: AgentSpec }) {
       )}
       {own.hosts != null && (
         <section className="space-y-1.5" data-testid="own-guardrails-network">
-          <h3 className={LEGENDE}>{t("agents.guardrails.own.network")}</h3>
           <p className="text-sm">
             {own.hosts.length === 0
               ? t("agents.guardrails.own.noInternet")

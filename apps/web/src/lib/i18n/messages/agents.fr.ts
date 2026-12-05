@@ -1403,7 +1403,6 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.guardrails.own.title": "Garde-fous de l'agent (v{version})", // lang: fr-ok
   "agents.guardrails.own.lead": "Ce que cette version porte dans tous les projets, quel que soit le projet. Ils changent en publiant une nouvelle version.", // lang: fr-ok
   "agents.guardrails.own.none": "Cette version n'écrit aucun garde-fou qui lui soit propre : elle s'exécute sous ceux de l'organisation et du projet, ci-dessous.", // lang: fr-ok
-  "agents.guardrails.own.network": "Réseau", // lang: fr-ok
   "agents.guardrails.own.noInternet": "Réseau : aucun accès à internet", // lang: fr-ok
   "agents.guardrails.own.onlyHosts": "Réseau : seulement {hosts}", // lang: fr-ok
   "agents.guardrails.added.title": "Ce que l'organisation et un projet ajoutent", // lang: fr-ok

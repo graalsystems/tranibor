@@ -1371,7 +1371,6 @@ export const agents = {
   "agents.guardrails.own.title": "The agent's own guardrails (v{version})",
   "agents.guardrails.own.lead": "What this version carries in every project, whatever the project. They change by publishing a new version.",
   "agents.guardrails.own.none": "This version writes no guardrail of its own: it runs under the organisation's and the project's below.",
-  "agents.guardrails.own.network": "Network",
   "agents.guardrails.own.noInternet": "Network: no internet",
   "agents.guardrails.own.onlyHosts": "Network: only {hosts}",
   "agents.guardrails.added.title": "What the organisation and a project add",
