@@ -13,7 +13,7 @@ from collections.abc import Awaitable, Callable
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Path, Query, status
+from fastapi import APIRouter, Path, Query, Response, status
 from sqlalchemy import select
 from tranibor_core import mcp_catalogue as catalogue
 from tranibor_core.catalogues import CatalogueError, CatalogueMeta
@@ -117,7 +117,13 @@ def install_routes(
     return routes
 
 
+def _icon_url(org: str, entry: catalogue.McpEntry) -> str | None:
+    path = catalogue.icon_file(entry)
+    return f"/orgs/{org}/mcp-catalogue/{entry.id}/icon?v={catalogue.icon_digest(path)}" if path else None
+
+
 def _dto(  # noqa: PLR0913
+    org: str,
     entry: catalogue.McpEntry,
     version: str,
     installed: dict[str, list[tuple[str, str]]],
@@ -133,8 +139,9 @@ def _dto(  # noqa: PLR0913
     state: Literal["available", "installed", "update"] = "available"
     if here:
         state = "update" if any(v != version for _, v in here) else "installed"
-    body = entry.model_dump(mode="json")
+    body = entry.model_dump(mode="json", exclude={"icon"})
     body.update(
+        icon_url=_icon_url(org, entry),
         origin=entry.origin,
         install=entry.install,
         state=state,
@@ -205,6 +212,7 @@ async def list_mcp_catalogue(
     mode = setting.mode if (setting := stored(organisation)) else None
     entries = [
         _dto(
+            org,
             e,
             version,
             installed,
@@ -230,6 +238,37 @@ def _meta(meta: CatalogueMeta) -> CatalogueMetaDto:
     if get_settings().mcp_catalogue_feed_url:
         body["sources"] = {**body["sources"], "feed": feed_status() or "not downloaded yet"}
     return CatalogueMetaDto.model_validate(body)
+
+
+#: A logo is an image and nothing else: no script runs in it, even opened on its own (an SVG is a
+#: document), and the browser does not guess another type.
+ICON_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "private, max-age=604800, immutable",
+}
+
+
+@router.get(
+    "/orgs/{org}/mcp-catalogue/{entry_id}/icon",
+    operation_id="getMcpCatalogueIcon",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}, "image/svg+xml": {}}}},
+)
+async def mcp_catalogue_icon(org: str, entry_id: EntryId, session: Db, principal: Me) -> Response:
+    """The vendor's logo of a shipped entry, from the image (ADR 0065): the browser never fetches a
+    vendor's site. Its members can read it, like the catalogue."""
+    seeing = decide(principal, org, CatalogueAction.SEE)
+    if not seeing.allowed:
+        raise forbidden(seeing.reason or "refused")
+    await organisation_by_slug(session, org)
+    entry = _catalogue().by_id(entry_id)
+    path = catalogue.icon_file(entry) if entry is not None else None
+    if path is None:
+        raise not_found("MCP catalogue logo", entry_id)
+    media_type = catalogue.ICON_MEDIA_TYPES[path.suffix.lstrip(".")]
+    headers = ICON_HEADERS | {"ETag": f'"{catalogue.icon_digest(path)}"'}
+    return Response(content=path.read_bytes(), media_type=media_type, headers=headers)
 
 
 def _consent_config(consent: McpCatalogueUserConsent, name: str) -> dict[str, object]:

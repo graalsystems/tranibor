@@ -64,6 +64,15 @@ secret, write its public half (base64 of the 32 raw bytes) in
 `packages/core/src/tranibor_core/mcp_catalogue/feed_public_key`, and release. Deployments on the old
 release refuse the new signatures (they keep their list) until they upgrade or set `publicKey`.
 
+## Logos
+
+`--record` also fetches each entry's logo (`tools/catalogues/mcp_icons.py`, ADR 0065) into
+`packages/core/src/tranibor_core/mcp_catalogue/icons/` and writes `tools/catalogues/mcp/icons.lock.yaml`.
+`make catalogues-check` fails on a file that differs from its digest, a missing or orphaned file,
+or a file not named after its entry. A wrong logo (a soft 404, another company's): give the vendor
+an `icon_domain` in `overrides.yaml` under `vendors`, or delete its lock line and file to show the
+initials.
+
 ## Find candidates
 
 ```bash
