@@ -341,7 +341,8 @@ function DiscussionRow({
         data-testid="discussion-age"
         className={cn(
           "pointer-events-none shrink-0 text-[11px] tabular-nums text-ink-muted",
-          !expiring && "group-focus-within:invisible group-hover:invisible pointer-coarse:visible!",
+          !expiring &&
+            "group-focus-within:invisible group-hover:invisible group-has-[[aria-expanded=true]]:invisible pointer-coarse:visible!",
           !expiring && active && "invisible",
         )}
       >

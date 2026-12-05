@@ -5131,6 +5131,14 @@ stories:
     size: M
     depends_on: [S63-54, S63-64, S63-70]
     notes: "Ask redesign after the first user review (2026-12-03: heavy and hard to read next to Onyx or orca). Reading column of 48rem, the person's turns as bubbles, answers as prose with a mark, one row of ghost icon actions, the waiting requests in one folded bar in plain words (no raw gateway error), one rounded composer with paperclip, file chips, the effort chip and a round Send, drop and paste on the whole thread, typing indicator and jump to the end. S63-90 does the sidebar and home and may reuse the composer; S63-92 adds the model chip to its tools slot."
+  - id: S63-90b
+    title: "fix(web): Ask's row menus above the other rows and whole at the list's end"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-90]
+    notes: "Follow-up of S63-90 found by a review after #2692: an open row menu sat under the rows below it (each row's menu wrapper is its own stacking context), the last rows' menus were cut off by the list's scroller, and cancelling the delete confirmation inside the phone drawer closed the drawer. The menu panel is drawn in a portal at the trigger's corner, upwards when the room below is short; the drawer reacts to its own events only."
   - id: S63-96
     title: "fix(web,cli): the Ask follow-ups found in review, screens and terminal"
     stream: S63

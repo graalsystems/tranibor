@@ -28,8 +28,9 @@ test("from my assistants to a conversation: the streamed answer, the memory prop
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Ask what went well.")).toBeVisible();
 
-  // Every answer has its thumb; the feedback goes to the conversation, naming the answer by its number.
-  await page.getByRole("button", { name: "Bad answer" }).last().click();
+  // Every answer has its thumb; the feedback goes to the conversation, naming the answer by its number. The
+  // streamed answer has none until it is settled (S63-91): a click on the last thumb before that hit the first.
+  await page.getByTestId("answer").filter({ hasText: "Ask what went well." }).getByRole("button", { name: "Bad answer" }).click();
   await page.getByLabel("Comment").fill("too vague");
   await page.getByRole("button", { name: "Send feedback" }).click();
   await expect(page.getByText("Thank you for your feedback.")).toBeVisible();
