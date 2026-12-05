@@ -124,6 +124,22 @@ export const fr: Messages = {
   "ask.sourceN": "Source n° {n}", // lang: fr-ok
   "ask.failed": "L'assistant n'a pas pu répondre.", // lang: fr-ok
   "ask.turnFailed": "La réponse n'a pas pu aboutir.", // lang: fr-ok
+  "ask.error.budget_exceeded": "L'enveloppe mensuelle de cet assistant est épuisée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
+  "ask.error.budget_exhausted": "L'enveloppe mensuelle de cet assistant est épuisée : la question n'a pas été lancée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
+  "ask.error.model_error": "L'assistant n'a pas pu terminer cette réponse. Réessayez dans un instant ; si cela continue, prévenez un administrateur.", // lang: fr-ok
+  "ask.error.max_turns": "L'assistant s'est arrêté avant d'avoir une réponse : la question demandait trop d'étapes. Posez une question plus précise.", // lang: fr-ok
+  "ask.error.tool_calls_exceeded": "L'assistant a atteint le nombre de recherches permis pour une question. Posez une question plus précise, ou scindez-la en deux.", // lang: fr-ok
+  "ask.error.cancelled": "La réponse a été arrêtée. Renvoyez la question si vous la voulez toujours.", // lang: fr-ok
+  "ask.error.no_assistant_available": "Aucun assistant n'est disponible pour vous pour l'instant. Demandez à un administrateur d'en installer ou d'en ouvrir un.", // lang: fr-ok
+  "ask.error.assistant_unavailable": "Cet assistant est arrêté ou pas prêt, par exemple parce qu'un administrateur l'a arrêté. Votre discussion est conservée ; voyez avec un administrateur, puis réessayez.", // lang: fr-ok
+  "ask.error.turn_limit_reached": "Cette discussion a atteint sa longueur maximale. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
+  "ask.error.turn_running": "Une réponse est déjà en cours dans cette discussion. Attendez qu'elle se termine, ou arrêtez-la.", // lang: fr-ok
+  "ask.error.turn_on_another_replica": "Cette réponse est en cours d'écriture sur un autre serveur : elle ne peut pas s'afficher en direct. Elle apparaîtra ici dès qu'elle sera terminée.", // lang: fr-ok
+  "ask.error.network_lost": "La connexion a été perdue. Vérifiez votre réseau et renvoyez la question.", // lang: fr-ok
+  "ask.error.tool_failed": "Cette recherche a échoué, ou une source n'a pas pu être lue. La réponse peut être incomplète : dites-le si cela compte, ou réessayez.", // lang: fr-ok
+  "ask.error.unknown": "Un problème est survenu et la réponse n'a pas pu aboutir. Réessayez ; si cela continue, prévenez un administrateur.", // lang: fr-ok
+  "ask.prepareMessage": "Prépare ma réponse pour {key}", // lang: fr-ok
+  "ask.decisionDraftKept": "Le brouillon n'a pas pu être écarté.", // lang: fr-ok
   "ask.following": "Une réponse arrive…", // lang: fr-ok
   "ask.connectTitle": "Connectez votre compte {name}", // lang: fr-ok
   "ask.connectBody":
@@ -324,6 +340,29 @@ export const fr: Messages = {
   "ask.followed.changed": "Du nouveau sur ce qu'elle a lancé", // lang: fr-ok
   "ask.note": "Mise à jour", // lang: fr-ok
   "ask.decision.settled": "{key} n'attend plus votre décision.", // lang: fr-ok
+  "ask.research.switch": "Recherche", // lang: fr-ok
+  "ask.research.switchHint": "Envoyer cette question comme une recherche : elle prend quelques minutes et finit par un rapport.", // lang: fr-ok
+  "ask.research.send": "Lancer la recherche", // lang: fr-ok
+  "ask.research.placeholder": "Que doit trouver la recherche ?", // lang: fr-ok
+  "ask.research.startFailed": "La recherche n'a pas pu démarrer.", // lang: fr-ok
+  "ask.research.suggestTitle": "Envie d'aller plus loin ?", // lang: fr-ok
+  "ask.research.suggestBody": "La recherche prend environ 8 minutes, lit le web et vos documents, et rédige un rapport.", // lang: fr-ok
+  "ask.research.suggestStart": "Lancer la recherche", // lang: fr-ok
+  "ask.research.suggestLater": "Pas maintenant", // lang: fr-ok
+  "ask.research.suggestLaterReason": "Pas maintenant", // lang: fr-ok
+  "ask.research.title": "Recherche en cours", // lang: fr-ok
+  "ask.research.paused": "En pause", // lang: fr-ok
+  "ask.research.progress": "Recherches : {searches} · Pages lues : {pages}", // lang: fr-ok
+  "ask.research.elapsedS": "{n} s", // lang: fr-ok
+  "ask.research.elapsedMin": "{n} min", // lang: fr-ok
+  "ask.research.elapsedH": "{n} h {m} min", // lang: fr-ok
+  "ask.research.stop": "Arrêter la recherche", // lang: fr-ok
+  "ask.research.stopReason": "Arrêtée depuis la discussion", // lang: fr-ok
+  "ask.research.stopFailed": "La recherche n'a pas pu être arrêtée.", // lang: fr-ok
+  "ask.research.closeNote": "Vous pouvez fermer cette page : le rapport reviendra dans cette discussion.", // lang: fr-ok
+  "ask.research.reportTitle": "Rapport de recherche", // lang: fr-ok
+  "ask.research.open": "Ouvrir le rapport complet", // lang: fr-ok
+  "ask.research.save": "Enregistrer sur le ticket", // lang: fr-ok
   "item.pause": "Mettre en pause", // lang: fr-ok
   "item.resume": "Reprendre", // lang: fr-ok
   "item.start": "Démarrer", // lang: fr-ok
@@ -401,6 +440,34 @@ export const fr: Messages = {
   "askReach.adminOnly":
     "Seul un administrateur de l'organisation voit ce que Ask peut lire.", // lang: fr-ok
   "askReach.saveFailed": "Le changement a été refusé : {reason}", // lang: fr-ok
+  "ask.home.askPlaceholder": "Posez une question sur vos projets, tickets et documents…", // lang: fr-ok
+  "ask.home.ask": "Demander", // lang: fr-ok
+  "ask.home.openFailedReason": "La discussion n'a pas pu être ouverte : {reason}", // lang: fr-ok
+  "ask.home.suggested": "Questions suggérées", // lang: fr-ok
+  "ask.home.needsOk": "À valider", // lang: fr-ok
+  "ask.home.needsOkCount": "À valider : {count}", // lang: fr-ok
+  "ask.home.needsOkNone": "Rien n'attend votre accord.", // lang: fr-ok
+  "ask.home.needsOkMore": "{n} autres ne sont pas listés ici.", // lang: fr-ok
+  "ask.home.open": "Ouvrir", // lang: fr-ok
+  "ask.home.source.human_step": "À décider", // lang: fr-ok
+  "ask.home.source.governed_action": "À approuver", // lang: fr-ok
+  "ask.home.source.conversation_action": "Changement à confirmer", // lang: fr-ok
+  "ask.home.source.launch": "Démarrage à confirmer", // lang: fr-ok
+  "ask.home.since": "En attente {when}", // lang: fr-ok
+  "ask.suggest.waiting": "Qu'est-ce qui attend mon accord ?", // lang: fr-ok
+  "ask.suggest.project_changed": "Qu'est-ce qui a changé dans {project} cette semaine ?", // lang: fr-ok
+  "ask.suggest.summarise_item": "Résume {key}", // lang: fr-ok
+  "ask.suggest.find_in_documents": "Dans quels documents peux-tu chercher ?", // lang: fr-ok
+  "ask.suggest.changed_everywhere": "Qu'est-ce qui a changé cette semaine dans mes projets ?", // lang: fr-ok
+  "ask.suggest.stuck": "Qu'est-ce qui est bloqué dans ce projet ?", // lang: fr-ok
+  "ask.suggest.changed_week": "Qu'est-ce qui a changé dans ce projet cette semaine ?", // lang: fr-ok
+  "ask.suggest.decisions_waiting": "Quelles décisions attendent dans ce projet ?", // lang: fr-ok
+  "ask.suggest.status_update": "Rédige un point d'avancement pour {project}", // lang: fr-ok
+  "ask.suggest.why_waiting": "Pourquoi {key} attend-il ?", // lang: fr-ok
+  "ask.suggest.what_next": "Que se passe-t-il ensuite sur ce ticket ?", // lang: fr-ok
+  "ask.suggest.last_step": "Qu'a produit la dernière étape ?", // lang: fr-ok
+  "ask.suggest.summarise_this": "Résume {key}", // lang: fr-ok
+  "ask.suggest.find_similar": "Trouve des tickets semblables", // lang: fr-ok
   "proposal.safe": "Rien ne change avant votre confirmation.", // lang: fr-ok
   "proposal.details": "Détails", // lang: fr-ok
   "proposal.needsOk": "Votre accord est nécessaire", // lang: fr-ok

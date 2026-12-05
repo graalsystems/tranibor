@@ -241,6 +241,44 @@ async def test_the_list_filter_refuses_a_key_found_in_two_of_the_callers_organis
     assert other["project"] != project["id"]
 
 
+async def test_a_work_item_key_qualified_by_its_organisation_is_never_ambiguous(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+) -> None:
+    """S63-95: S63-56 sends a ticket's bare key; the same key in two of the person's organisations made the
+    list 404. `org:KEY` names the organisation, in the list filter and when opening."""
+    person = await _person(client, app)
+    await _ready(client)
+    project = await make_project(client, "billing-api")
+    item = await _work_item(client, project)
+    key = item["tracker_key"]
+    await _second_organisation(PERSON, key, member=True)
+    bare = await person.get(f"{ME}/conversations", params={"scope_kind": "work_item", "scope_ref": key})
+    assert bare.status_code == 404, "the bare key is still ambiguous"
+
+    opened = await _open_about(person, {"kind": "work_item", "ref": f"northwind:{key}"})
+    assert opened.status_code == 201, opened.text
+    assert opened.json()["scope_ref"] == item["id"]
+    mine = await person.get(
+        f"{ME}/conversations", params={"scope_kind": "work_item", "scope_ref": f"northwind:{key}"}
+    )
+    assert [c["id"] for c in mine.json()["items"]] == [opened.json()["id"]]
+    theirs = await person.get(
+        f"{ME}/conversations", params={"scope_kind": "work_item", "scope_ref": f"contoso:{key}"}
+    )
+    assert theirs.status_code == 200 and theirs.json()["items"] == [], theirs.text
+    # Another organisation's qualifier does not open a discussion in this organisation's door.
+    wrong = await _open_about(person, {"kind": "work_item", "ref": f"contoso:{key}"})
+    assert wrong.status_code == 404, wrong.text
+    # A qualifier that is not one of the person's organisations is part of the key: found in none.
+    unknown = await person.get(
+        f"{ME}/conversations", params={"scope_kind": "work_item", "scope_ref": f"nowhere:{key}"}
+    )
+    assert unknown.status_code == 200 and unknown.json()["items"] == [], unknown.text
+
+
 async def test_a_scope_ref_without_its_kind_is_refused(
     client: AsyncClient,
     org: str,

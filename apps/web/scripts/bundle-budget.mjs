@@ -100,6 +100,8 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 0265; one search box over the page, ADR 0266; the installed connectors' table; the members list; the outpost install
 // page) take main to 3688 kB, measured by the `web` job of pull requests that change no web code (#2663, #2720); main's
 // own `web` job is skipped when only other paths change, so the overrun showed only on pull requests. No new dependency.
+// 2026-12-04 (S63-78): no change. The Research switch, the suggested and live research cards and the report summary
+// bring main with OR-1204's pages to 3696 kB, under this line; no new dependency.
 const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3725);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 

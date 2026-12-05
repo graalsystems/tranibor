@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AssistantsList } from "@/components/assistants/assistants-list";
 import { ConversationView } from "@/components/assistants/conversation-view";
+import { ApiError } from "@/lib/api";
+import { en } from "@/lib/i18n/en";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: () => "/assistants" }));
@@ -200,25 +202,27 @@ describe("a conversation", () => {
   it("shows a failed turn and the accounts an answer asks to connect", async () => {
     mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
     mocks.streamTurn.mockImplementation(
-      async (_i: string, _t: string, h: { onDone: (a: unknown) => void; onError: (m: string) => void }) => {
+      async (_i: string, _t: string, h: { onDone: (a: unknown) => void; onError: (m: string, code?: string) => void }) => {
         h.onDone({ status: "failed", missing_accounts: [{ need: "bank", connect_url: "https://x/me/connected-accounts/bank/connect?org=northwind" }] });
-        h.onError("the turn failed");
+        h.onError("the turn failed", "budget_exhausted");
       },
     );
     wrap(<ConversationView id="c1" />);
     fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("the turn failed")).toBeInTheDocument();
+    // The server's English is not shown: the code has its own message, with what the person can do (S63-47).
+    expect(await screen.findByText(en["ask.error.budget_exhausted"])).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Connect Bank" })).toBeInTheDocument();
   });
 
   it("shows a refusal raised before the stream", async () => {
     mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
-    mocks.streamTurn.mockRejectedValue(new Error("not in the audience any more"));
+    mocks.streamTurn.mockRejectedValue(new ApiError(409, { title: "Assistant unavailable", detail: "not in the audience any more", code: "assistant_unavailable" }));
     wrap(<ConversationView id="c1" />);
     fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("not in the audience any more")).toBeInTheDocument();
+    expect(await screen.findByText(en["ask.error.assistant_unavailable"])).toBeInTheDocument();
+    expect(screen.queryByText("not in the audience any more")).not.toBeInTheDocument();
   });
 
   const action = (id: string, extra: Record<string, unknown> = {}) => ({
