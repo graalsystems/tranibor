@@ -391,6 +391,12 @@ BROKEN_POLICIES: list[tuple[str, tuple[str | int, ...], dict[str, Any]]] = [
         _changed(("runs",), {"egress_proxy": "http://egress:65536"}),
     ),
     (
+        "more write roots than the bound",
+        ("runs", "write_roots"),
+        _changed(("runs",), {"write_roots": [f"/srv/{n}" for n in range(outpost.MAX_WRITE_ROOTS + 1)]}),
+    ),
+    ("an empty write root", ("runs", "write_roots", 0), _changed(("runs",), {"write_roots": [""]})),
+    (
         "a key the runs block does not have",
         ("runs", "workspace_root"),
         _changed(("runs",), {"enabled": True, "workspace_root": "/srv/runs"}),
@@ -2126,3 +2132,14 @@ def test_the_calls_are_paged_to_the_oldest_one() -> None:
     calls = _management()[("/orgs/{org}/outposts/{slug}/calls", "get")]
     said = " ".join(calls["description"].split())
     assert "1000" not in said and "the last page is the oldest call" in said
+
+
+def test_the_write_roots_of_the_runs_block_are_bounded_alike_by_the_schema_and_the_model() -> None:
+    """S89-52: the schema's bound on `runs.write_roots` is the model's, and the default is no folder."""
+    roots = contracts.load_schema("outpost-policy.schema.json")["$defs"]["runs"]["properties"]["write_roots"]
+    assert (roots["maxItems"], roots["default"], roots["items"]["maxLength"]) == (
+        outpost.MAX_WRITE_ROOTS,
+        [],
+        4096,
+    )
+    assert outpost.OutpostRunsPolicy().write_roots == []

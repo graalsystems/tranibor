@@ -192,6 +192,7 @@ ENV_NAME_PATTERN: Final = r"^[A-Za-z_][A-Za-z0-9_]{0,127}$"
 #: first character that Docker would read as an option.
 IMAGE_REFERENCE_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,511}$"
 #: A Docker network's name.
+MAX_WRITE_ROOTS: Final = 32
 DOCKER_NETWORK_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
 #: The network a person's runner starts a run's container on, unless its policy names another: the personal
 #: installation's `runs` network as its bundle names it (ADR 0262 §10, ADR 0242 §7).
@@ -311,6 +312,14 @@ class OutpostRunsPolicy(Strict):
     egress_proxy: (
         Annotated[str, Field(pattern=EGRESS_PROXY_PATTERN, max_length=MAX_EGRESS_PROXY_LENGTH)] | None
     ) = DEFAULT_RUNS_EGRESS_PROXY
+    #: The folders, beyond its own workspace and temporary directory, that a native run's agent may write
+    #: (Landlock on Linux; recorded as not enforced where the kernel has none). Absolute paths of this
+    #: machine, never the user's home or a folder that holds it. Only this file names them: no offer, no
+    #: stage and no platform answer adds one. Docker mode declares mounts instead and takes none.
+    write_roots: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=4096)]],
+        Field(max_length=MAX_WRITE_ROOTS, default_factory=list),
+    ]
 
 
 class OutpostPolicy(Strict):

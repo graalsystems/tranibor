@@ -855,6 +855,8 @@ export type OutpostPolicyRuns = {
   network?: string;
   /** The egress proxy on `network` a run reaches the internet through in docker mode (ADR 0070, ADR 0264 §9): the personal installation's `egress` service by default. The daemon hands it to each run's runner, which presents the run's own credentials to it and sends its agent's tunnels there through its loopback CONNECT listener; the proxy lets a run reach what the API says that run may reach, its provider's hosts for a subscription run included. A host and a port from 1 to 65535, no credential or path. Null: the runs get no proxy, and reach nothing outside. */
   egress_proxy?: string | null;
+  /** The folders, beyond its own workspace and temporary directory, that a native run's agent may write (S89-52): Landlock rules on Linux, recorded as not enforced where the kernel has none (macOS). Absolute paths of this machine, never the user's home, a link to it or a folder that holds it; name a folder inside it. Only this file names them: no offer, stage or platform answer adds one. Docker mode declares mounts instead and takes none. */
+  write_roots?: Array<string>;
 };
 
 /** The local policy file of an outpost (ADR 0147 §6): what the daemon `choregos-outpost` checks alone, from a file the control plane cannot write. It pins the keys whose calls the outpost makes (ADR 0148 §13) and holds the only copy of each endpoint's address and credential (ADR 0147 §7). A file without `door_keys` is not a policy: an outpost that cannot check who orders it does not serve. Nothing in it names a project, an agent or a version: those are names the control plane asserts, and a rule on them would stop nobody who holds it. */
