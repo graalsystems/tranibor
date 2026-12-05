@@ -52,6 +52,9 @@ import type {
   MemoryExport,
   MemorySpace,
   MyAssistantList,
+  MyConversationOpen,
+  SuggestionList,
+  WaitingList,
   PluginAssistantList,
   SubjectErasure,
   StopRequest,
@@ -102,10 +105,14 @@ export type {
   AssistantDefaults,
   PluginAssistant,
   SubjectErasure,
+  Suggestion,
+  SuggestionList,
   TaskEventLine,
   TaskSubscription,
   AssistantReadiness,
   AssistantReadPage,
+  WaitingItem,
+  WaitingList,
 } from "@tranibor/contracts/api";
 
 const enc = encodeURIComponent;
@@ -278,6 +285,13 @@ export const assistantsApi = {
     request<Conversation>(`/me/assistants/${enc(org)}/${enc(slug)}/conversations`, post({ context: context ?? null })),
   eraseMyData: (org: string, slug: string) =>
     request<UserErasure>(`/me/assistants/${enc(org)}/${enc(slug)}`, { method: "DELETE" }),
+  // What Ask proposes and what waits for the person (S63-57): both computed from state, no model call.
+  suggestions: (params: { about?: string; org?: string } = {}) =>
+    request<SuggestionList>(`/me/suggestions${query(params)}`),
+  waiting: (org?: string, limit = 20) =>
+    request<WaitingList>(`/me/waiting${query({ org, limit: String(limit) })}`),
+  // A discussion about something; the platform picks the assistant (ADR 0236).
+  openDiscussion: (body: MyConversationOpen) => request<Conversation>("/me/conversations", post(body)),
   // Conversations.
   /** The person's discussions: `q` searches their words, the filters narrow, `cursor` pages (S63-55). */
   myConversations: (filter: DiscussionFilter = {}) => {

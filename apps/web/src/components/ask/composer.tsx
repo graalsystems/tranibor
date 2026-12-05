@@ -32,6 +32,7 @@ export function Composer({
   hint = true,
   sticky = false,
   research,
+  placeholder,
 }: {
   /** `options.files`: the ids of the discussion's files the message is about (S63-70). */
   onSend: (text: string, options?: { files: string[] }) => void | boolean | Promise<boolean | void>;
@@ -47,6 +48,8 @@ export function Composer({
   sticky?: boolean;
   /** The Research switch (S63-78): when it is on, Send starts a research job with the text instead of a turn. */
   research?: { on: boolean; onChange: (on: boolean) => void };
+  /** Replaces the usual placeholder (the home's box says what Ask can be asked). */
+  placeholder?: string;
 }) {
   const { t } = useMessages();
   const [text, setText] = useState(initial);
@@ -122,7 +125,7 @@ export function Composer({
       <Textarea
         aria-label={t("ask.composerLabel")}
         aria-describedby={hint ? hintId : undefined}
-        placeholder={research?.on ? t("ask.research.placeholder") : t("ask.placeholder")}
+        placeholder={research?.on ? t("ask.research.placeholder") : (placeholder ?? t("ask.placeholder"))}
         value={text}
         ref={field}
         onChange={(event) => setText(event.target.value)}

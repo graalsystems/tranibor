@@ -421,6 +421,34 @@ export const fr: Messages = {
   "askReach.adminOnly":
     "Seul un administrateur de l'organisation voit ce que Ask peut lire.", // lang: fr-ok
   "askReach.saveFailed": "Le changement a été refusé : {reason}", // lang: fr-ok
+  "ask.home.askPlaceholder": "Posez une question sur vos projets, tickets et documents…", // lang: fr-ok
+  "ask.home.ask": "Demander", // lang: fr-ok
+  "ask.home.openFailedReason": "La discussion n'a pas pu être ouverte : {reason}", // lang: fr-ok
+  "ask.home.suggested": "Questions suggérées", // lang: fr-ok
+  "ask.home.needsOk": "À valider", // lang: fr-ok
+  "ask.home.needsOkCount": "À valider : {count}", // lang: fr-ok
+  "ask.home.needsOkNone": "Rien n'attend votre accord.", // lang: fr-ok
+  "ask.home.needsOkMore": "{n} autres ne sont pas listés ici.", // lang: fr-ok
+  "ask.home.open": "Ouvrir", // lang: fr-ok
+  "ask.home.source.human_step": "À décider", // lang: fr-ok
+  "ask.home.source.governed_action": "À approuver", // lang: fr-ok
+  "ask.home.source.conversation_action": "Changement à confirmer", // lang: fr-ok
+  "ask.home.source.launch": "Démarrage à confirmer", // lang: fr-ok
+  "ask.home.since": "En attente {when}", // lang: fr-ok
+  "ask.suggest.waiting": "Qu'est-ce qui attend mon accord ?", // lang: fr-ok
+  "ask.suggest.project_changed": "Qu'est-ce qui a changé dans {project} cette semaine ?", // lang: fr-ok
+  "ask.suggest.summarise_item": "Résume {key}", // lang: fr-ok
+  "ask.suggest.find_in_documents": "Dans quels documents peux-tu chercher ?", // lang: fr-ok
+  "ask.suggest.changed_everywhere": "Qu'est-ce qui a changé cette semaine dans mes projets ?", // lang: fr-ok
+  "ask.suggest.stuck": "Qu'est-ce qui est bloqué dans ce projet ?", // lang: fr-ok
+  "ask.suggest.changed_week": "Qu'est-ce qui a changé dans ce projet cette semaine ?", // lang: fr-ok
+  "ask.suggest.decisions_waiting": "Quelles décisions attendent dans ce projet ?", // lang: fr-ok
+  "ask.suggest.status_update": "Rédige un point d'avancement pour {project}", // lang: fr-ok
+  "ask.suggest.why_waiting": "Pourquoi {key} attend-il ?", // lang: fr-ok
+  "ask.suggest.what_next": "Que se passe-t-il ensuite sur ce ticket ?", // lang: fr-ok
+  "ask.suggest.last_step": "Qu'a produit la dernière étape ?", // lang: fr-ok
+  "ask.suggest.summarise_this": "Résume {key}", // lang: fr-ok
+  "ask.suggest.find_similar": "Trouve des tickets semblables", // lang: fr-ok
   "proposal.safe": "Rien ne change avant votre confirmation.", // lang: fr-ok
   "proposal.details": "Détails", // lang: fr-ok
   "proposal.needsOk": "Votre accord est nécessaire", // lang: fr-ok
