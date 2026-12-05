@@ -231,10 +231,10 @@ export type LinkedAccount = {
   id: string;
   org: string;
   user_id: string;
-  provider: "github" | "gitlab" | "forgejo";
-  /** the forge instance, e.g. https://github.com */
+  provider: "github" | "gitlab" | "forgejo" | "slack";
+  /** the instance, e.g. https://github.com, or a Slack team: https://slack.com/T0123 */
   base_url: string;
-  /** the forge's stable numeric user id */
+  /** the forge's stable numeric user id, or the Slack user id within its team */
   external_id: string;
   /** display only, never matched */
   login: string;
@@ -266,7 +266,7 @@ export type ForgeInstance = {
   org: string;
   /** the `forge_account` connector's name */
   instance: string;
-  provider: "github" | "gitlab" | "forgejo";
+  provider: "github" | "gitlab" | "forgejo" | "slack";
   base_url: string;
 };
 
