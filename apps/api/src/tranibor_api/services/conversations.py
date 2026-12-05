@@ -251,6 +251,7 @@ async def _turn(
             409,
             "Budget exhausted",
             f"the conversation's cap of ${cap:.2f} is spent (${record.cost_usd:.4f}): no turn is taken",
+            extra={"code": "budget_exhausted"},
         )
     # The revision the conversation started with, not whatever the project serves today.
     resolved = await resolve_agent(
@@ -273,7 +274,12 @@ async def _turn(
         extra_caps=await assistant_caps(session, record),
     )
     if reservation.below(DEFAULT_FLOOR_USD):
-        raise ApiError(409, "Budget exhausted", f"the turn does not start: {reservation.describe()}")
+        raise ApiError(
+            409,
+            "Budget exhausted",
+            f"the turn does not start: {reservation.describe()}",
+            extra={"code": "budget_exhausted"},
+        )
     # The number, the lease and `retention_until`, under the row's lock, committed before anything slow.
     number = await claim_turn(session, record)
     try:

@@ -98,10 +98,13 @@ def refuse_if_not_allowed(record: AgentSessionRecord, now: datetime | None = Non
             409,
             "Turn limit reached",
             f"the conversation took its {turn_limit(record)} turns: open a new one",
+            extra={"code": "turn_limit_reached"},
         )
     lease = aware(record.turn_lease_until)
     if lease is not None and lease > (now or utcnow()):
-        raise conflict(f"a turn of conversation {record.id} is already running")
+        raise conflict(
+            f"a turn of conversation {record.id} is already running", extra={"code": "turn_running"}
+        )
 
 
 def last_user_index(messages: list[dict[str, Any]]) -> int | None:

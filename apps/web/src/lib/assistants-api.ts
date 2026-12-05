@@ -128,8 +128,16 @@ const post = (body?: unknown): RequestInit => ({
 /** What the streamed turn tells its reader. */
 export interface TurnHandlers {
   onDelta: (text: string) => void;
-  onDone: (answer: { status: string; output_text?: string; missing_accounts?: MissingAccount[]; reach?: AgentReach }) => void;
-  onError: (message: string) => void;
+  onDone: (answer: {
+    status: string;
+    output_text?: string;
+    missing_accounts?: MissingAccount[];
+    reach?: AgentReach;
+    /** Why a failed answer failed: a stable `code` (`budget_exceeded`, `model_error`, `max_turns`...). */
+    error?: { code?: string; message?: string };
+  }) => void;
+  /** `code` is the stable reason the server gave, when it gave one (see `lib/ask-errors.ts`). */
+  onError: (message: string, code?: string) => void;
   /** Asking for these is the opt-in: the server sends `step`, `source` and `proposal` events only then. */
   onStep?: (step: AgentStep) => void;
   onSource?: (source: AgentSource) => void;
@@ -155,7 +163,7 @@ export function dispatchEvent(event: string, payload: Record<string, unknown>, h
       handlers.onDelta(String(payload.delta ?? ""));
       break;
     case "error":
-      handlers.onError(String(payload.detail ?? "the turn failed"));
+      handlers.onError(String(payload.detail ?? "the turn failed"), typeof payload.code === "string" ? payload.code : undefined);
       break;
     case "response.completed":
     case "response.failed":
@@ -244,7 +252,7 @@ async function readEvents(response: Response, handlers: TurnHandlers): Promise<v
   }
   const reader = response.body?.getReader();
   if (!reader) {
-    handlers.onError("the answer could not be read");
+    handlers.onError("the answer could not be read", "network_lost");
     return;
   }
   const decoder = new TextDecoder();
