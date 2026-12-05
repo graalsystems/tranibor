@@ -7,7 +7,9 @@ container engine is a subprocess of Compose v2. No server module is imported her
 the Docker SDK (`tests/architecture/test_cli_local_imports_no_server.py`): the CLI starts and stops the
 installation, it runs nothing of its own.
 
-Not here yet: the runner beside the stack (S89-29), backups (S89-30), the relay (S89-43).
+The runner beside the stack (`runner.py`, S89-29) is fetched, enrolled and started by `up`, stopped by `down`.
+
+Not here yet: backups (S89-30), the relay (S89-43).
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ import typer
 from tranibor_core.owner_ticket import sign_owner_ticket
 
 from .. import __version__
-from . import bundle, envfile, keys, release, status
+from . import bundle, envfile, keys, release, runner, status
 from .engine import LocalError, compose_args, environment, find, own_variables, run
 from .paths import DIRECTORY_MODE, Layout, Settings, default_data_dir, read_settings
 from .refusal import refuse_subscription, refuse_values
@@ -120,8 +122,18 @@ def up(
     timeout: Annotated[
         float, typer.Option("--timeout", help="Seconds to wait for the stack to be healthy.")
     ] = WAIT_S,
+    runner_binary: Annotated[
+        Path | None,
+        typer.Option(
+            "--runner-binary",
+            help="A runner binary to use instead of the stack's download (same manifest check).",
+        ),
+    ] = None,
+    no_runner: Annotated[
+        bool, typer.Option("--no-runner", help="Start the stack only: fetch, enrol and start no runner.")
+    ] = False,
 ) -> None:
-    """Start the bundle of this CLI's own version and wait until it is healthy."""
+    """Start this CLI's own bundle, wait until it is healthy, then enrol and start the runner."""
     layout = _layout(data_dir)
     try:
         settings = _loaded(layout)
@@ -151,7 +163,14 @@ def up(
         _wait(engine, layout, settings, timeout)
     except LocalError as error:
         raise _fail(error) from None
-    typer.echo(f"running: {settings.url}\nnext: tranibor local open")
+    typer.echo(f"running: {settings.url}")
+    if not no_runner:
+        try:
+            runner.bring_up(layout, settings, __version__, binary=runner_binary, say=typer.echo)
+        except LocalError as error:
+            typer.echo(f"the stack is running; the runner is not: {error}", err=True)
+            raise typer.Exit(1) from None
+    typer.echo("next: tranibor local open")
 
 
 def _wait(engine: Any, layout: Layout, settings: Settings, timeout: float) -> None:
@@ -188,6 +207,10 @@ def down(data_dir: DataDir = None) -> None:
         if not layout.release_env.is_file() or not layout.compose_file.is_file():
             typer.echo("nothing to stop: this installation was never started")
             return
+        # The runner first: it may be ending a run that needs the stack's door (ADR 0243 §4).
+        word = runner.shutdown(layout)
+        if word:
+            typer.echo(word)
         engine = find()
         done = run(
             [*compose_args(engine, layout), "--profile", "*", "down"],
@@ -231,6 +254,40 @@ def logs(
     except LocalError as error:
         raise _fail(error) from None
     raise typer.Exit(done.returncode)
+
+
+runner_app = typer.Typer(name="runner", help="The personal runner beside the stack.", no_args_is_help=True)
+local_app.add_typer(runner_app, name="runner")
+
+#: `login` has no option and takes one word; anything else is refused without repeating it, since a token
+#: typed there would be echoed by a usage error (the daemon refuses the same way).
+_ANY = {"allow_extra_args": True, "ignore_unknown_options": True}
+
+
+@runner_app.command("login", context_settings=_ANY)
+def runner_login(
+    context: typer.Context,
+    vendor: Annotated[str, typer.Argument(metavar="VENDOR", help="The vendor: `claude`.")] = "",
+    data_dir: DataDir = None,
+) -> None:
+    """Sign the runner in to a vendor: the runner reads the token from STANDARD INPUT, this command never.
+
+    Run `claude setup-token`, then paste what it prints when asked. There is no option for the token."""
+    if context.args or vendor not in runner.VENDORS:
+        typer.echo(
+            "error: `runner login` takes the vendor's name only (`claude`), and the token on standard input: "
+            "never as an argument or an option (what was given is not repeated here).",
+            err=True,
+        )
+        raise typer.Exit(2)
+    layout = _layout(data_dir)
+    try:
+        settings = _loaded(layout)
+        engine = find() if sys.platform.startswith("win") else None
+        code = runner.login(layout, settings, vendor, engine)
+    except LocalError as error:
+        raise _fail(error) from None
+    raise typer.Exit(code)
 
 
 JsonOption = Annotated[

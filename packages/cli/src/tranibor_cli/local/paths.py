@@ -66,6 +66,46 @@ class Layout:
     def compose_file(self) -> Path:
         return self.bundle / "compose.yaml"
 
+    @property
+    def runner_dir(self) -> Path:
+        """The personal runner's own directory (ADR 0243 §3-§4): binary, policy, state, pid and log. Private
+        (mode 0700): its state holds the runner's identity key and the person's subscription token."""
+        return self.root / "runner"
+
+    @property
+    def runner_binary(self) -> Path:
+        return self.runner_dir / "bin" / "tranibor-outpost"
+
+    @property
+    def runner_installed(self) -> Path:
+        """What was installed: the stack's version and the digest the manifest named for it."""
+        return self.runner_dir / "installed.json"
+
+    @property
+    def runner_policy(self) -> Path:
+        return self.runner_dir / "policy.yaml"
+
+    @property
+    def runner_state(self) -> Path:
+        return self.runner_dir / "state"
+
+    @property
+    def runner_audit(self) -> Path:
+        return self.runner_dir / "audit.jsonl"
+
+    @property
+    def runner_pid(self) -> Path:
+        return self.runner_dir / "runner.pid"
+
+    @property
+    def runner_log(self) -> Path:
+        return self.runner_dir / "runner.log"
+
+    @property
+    def runner_token(self) -> Path:
+        """The one-time enrolment token, for the seconds `enrol --token-file` reads it (then removed)."""
+        return self.runner_dir / "enrolment.token"
+
     def initialised(self) -> bool:
         return all(p.is_file() for p in (self.secrets_env, self.owner_key, self.owner_pub, self.settings))
 

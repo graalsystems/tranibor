@@ -974,6 +974,30 @@ Options:
   --help             Show this message and exit.
 ```
 
+## `tranibor local runner`
+
+The personal runner beside the stack.
+
+### `tranibor local runner login`
+
+```text
+Usage: tranibor local runner login [OPTIONS] [VENDOR]
+
+  Sign the runner in to a vendor: the runner reads the token from STANDARD
+  INPUT, this command never.
+
+  Run `claude setup-token`, then paste what it prints when asked. There is no
+  option for the token.
+
+Arguments:
+  VENDOR <str>  The vendor: `claude`.
+
+Options:
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --help             Show this message and exit.
+```
+
 ### `tranibor local status`
 
 ```text
@@ -993,14 +1017,19 @@ Options:
 ```text
 Usage: tranibor local up [OPTIONS]
 
-  Start the bundle of this CLI's own version and wait until it is healthy.
+  Start this CLI's own bundle, wait until it is healthy, then enrol and start
+  the runner.
 
 Options:
-  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
-                     OS's own place).
-  --timeout <float>  Seconds to wait for the stack to be healthy.  [default:
-                     300.0]
-  --help             Show this message and exit.
+  --data-dir <path>       The data directory (default: $TRANIBOR_DATA_DIR,
+                          else the OS's own place).
+  --timeout <float>       Seconds to wait for the stack to be healthy.
+                          [default: 300.0]
+  --runner-binary <path>  A runner binary to use instead of the stack's
+                          download (same manifest check).
+  --no-runner             Start the stack only: fetch, enrol and start no
+                          runner.
+  --help                  Show this message and exit.
 ```
 
 ### `tranibor login`

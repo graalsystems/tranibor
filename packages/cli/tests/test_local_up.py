@@ -42,6 +42,8 @@ def fakes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Fakes:
     found = install(tmp_path, monkeypatch)
     monkeypatch.setattr("tranibor_cli.local.__version__", VERSION)
     monkeypatch.setattr("tranibor_cli.local.POLL_S", 0.0)
+    # The runner beside the stack is `test_local_runner.py`'s: here `up` is about compose and the release.
+    monkeypatch.setattr("tranibor_cli.local.runner.bring_up", lambda *a, **k: None)
     return found
 
 

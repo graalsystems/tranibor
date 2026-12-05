@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """`status` and `doctor`: the document `local-status.schema.json` describes (the desktop app reads it).
 
-It carries no secret and no value of `secrets.env`: names, states and versions only. The runner, the relay and
-the backups are not built yet (S89-29, S89-43, S89-30): their parts say so with the schema's own words
+It carries no secret and no value of `secrets.env`: names, states and versions only. The relay and
+the backups are not built yet (S89-43, S89-30): their parts say so with the schema's own words
 (`not_installed`, `enabled: false`, no backup), never a guess.
 """
 
@@ -18,7 +18,7 @@ from tranibor_core.owner_ticket import load_private_key, load_public_key
 from tranibor_core.subscription_credentials import SUBSCRIPTION_VARIABLES, shapes_in
 
 from .. import __version__
-from . import bundle, envfile, release
+from . import bundle, envfile, release, runner
 from .engine import Engine, LocalError, compose_args, environment, find, run
 from .paths import Layout, Settings, read_settings
 
@@ -233,7 +233,9 @@ def build(layout: Layout, *, doctor: bool) -> dict[str, Any]:
             "url": url if state in {"starting", "running", "degraded"} else None,
         },
         "services": rows,
-        "runner": {"state": "not_installed", "version": None, "providers": []},
+        "runner": runner.state(layout, settings)
+        if settings is not None
+        else {"state": "not_installed", "version": None, "providers": []},
         "relay": {"enabled": False, "hostname": None, "pairing": None},
         "backups": {"last": None, "location": None},
         "checks": checks,
