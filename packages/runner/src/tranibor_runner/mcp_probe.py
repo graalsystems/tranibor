@@ -25,7 +25,7 @@ _INITIALIZE = {
     "params": {
         "protocolVersion": "2025-03-26",
         "capabilities": {},
-        "clientInfo": {"name": "choregos-runner-probe", "version": "0"},
+        "clientInfo": {"name": "tranibor-runner-probe", "version": "0"},
     },
 }
 
