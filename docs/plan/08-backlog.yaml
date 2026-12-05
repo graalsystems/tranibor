@@ -5131,6 +5131,14 @@ stories:
     size: S
     depends_on: [S63-52, S63-53]
     notes: "Found live on dev (finding #2696): a step's words ('Checked what is waiting for you', 'Searched the tickets') were English text written by the server, so a French person read English (ADR 0236 section 8, ADR 0241). The server now says each step as a catalogue key plus parameters (label_key, params: additive in the step event, the journal row and messages[].steps[], ADR 0168) and keeps label as the English fallback; the console says the key from en.ts or fr.ts, and falls back to label for an unknown key or an old journal row."
+  - id: S63-98
+    title: "fix(api): what is waiting for you counts truthfully, in this organisation, grouped"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-43]
+    notes: "Found live on dev: asked what waits, Ask announced 500 items and read 50. The door reader whats_waiting cut the newest 500 across every organisation, then filtered to the organisation, so the cap was the total and another organisation's items could push this one's out. The organisation and project are now part of each kind's query (before the cut), the total is exact or flagged total_is_lower_bound, and the answer carries a summary by project display name and kind with a few items of each group (additive, ADR 0168)."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
