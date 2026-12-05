@@ -18,6 +18,7 @@ change to the catalogue.
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 from datetime import date
 from pathlib import Path
@@ -32,8 +33,9 @@ from tranibor_core.catalogues import CatalogueError, CatalogueMeta, meta_of, rea
 HERE = Path(__file__).parent
 CATALOGUE_PATH = HERE / "catalogue.yaml"
 SCHEMA_PATH = HERE / "schema.json"
-#: The icons the generator keeps beside the file, `<id>.svg|png`, when there are any.
+#: The vendors' logos, normalised by `tools/catalogues/mcp_icons.py` and recorded in its lock.
 ICONS_DIR = HERE / "icons"
+ICON_MEDIA_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
 
 InstallKind = Literal["installable", "needs_oauth", "needs_hosting"]
 
@@ -79,6 +81,8 @@ class McpEntry(BaseModel):
     stars: int | None = None
     stars_as_of: date | None = None
     hosting: McpHosting | None = None
+    #: The entry's logo under `icons/`, named after the entry (`<id>.svg` or `<id>.png`), or `None`.
+    icon: str | None = None
     #: Where the entry comes from: the shipped file, or the operator's own (`site`). Not in the file.
     origin: Literal["catalogue", "site"] = Field(default="catalogue", exclude=True)
 
@@ -112,6 +116,27 @@ def install_kind(entry: McpEntry) -> InstallKind:
     if entry.auth == "oauth":
         return "needs_oauth"
     return "installable"
+
+
+def icon_file(entry: McpEntry) -> Path | None:
+    """The shipped logo of an entry, or `None`.
+
+    Only a shipped entry has one, and only the file named after it: an operator's entry (`site`)
+    cannot borrow a vendor's logo, and no name in the file can reach outside `icons/`. The directory is
+    the served catalogue's: the feed's when one is served (ADR 0263), else the image's."""
+    if entry.origin != "catalogue" or not entry.icon:
+        return None
+    stem, _, ext = entry.icon.rpartition(".")
+    if stem != entry.id or ext not in ICON_MEDIA_TYPES:
+        return None
+    path = icons_dir() / entry.icon
+    return path if path.is_file() else None
+
+
+@functools.lru_cache(maxsize=512)
+def icon_digest(path: Path) -> str:
+    """A short digest of a logo file, for the URL that caches it."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
 
 
 @functools.lru_cache(maxsize=1)
@@ -175,7 +200,7 @@ def _read_site_entries(path: Path) -> list[McpEntry]:
                 f"{'/'.join(str(p) for p in e.absolute_path) or '<entry>'}: {e.message}" for e in problems[:5]
             )
             raise CatalogueError(f"{path.name}: entry {index} ({item.get('id', '?')}): {detail}")
-        entries.append(McpEntry.model_validate(item).model_copy(update={"origin": "site"}))
+        entries.append(McpEntry.model_validate(item).model_copy(update={"origin": "site", "icon": None}))
     return entries
 
 

@@ -215,10 +215,10 @@ vendors:
   parallel-search: { domains: [parallel.ai], orgs: [] }
   parallel-task: { domains: [parallel.ai], orgs: [] }
   searchapi: { domains: [searchapi.io], orgs: [] }
-  google-bigquery: { domains: [bigquery.googleapis.com], orgs: [] }
-  google-maps: { domains: [mapstools.googleapis.com], orgs: [] }
-  google-compute: { domains: [compute.googleapis.com], orgs: [] }
-  google-gke: { domains: [container.googleapis.com], orgs: [] }
+  google-bigquery: { domains: [googleapis.com], orgs: [], icon_domain: cloud.google.com }
+  google-maps: { domains: [googleapis.com], orgs: [], icon_domain: cloud.google.com }
+  google-compute: { domains: [googleapis.com], orgs: [], icon_domain: cloud.google.com }
+  google-gke: { domains: [googleapis.com], orgs: [], icon_domain: cloud.google.com }
   egnyte: { domains: [egnyte.com], orgs: [] }
   dropbox: { domains: [dropbox.com], orgs: [] }
   gamma: { domains: [gamma.app], orgs: [] }

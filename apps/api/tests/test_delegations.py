@@ -782,13 +782,15 @@ async def test_another_person_never_reads_someones_delegation_on_postgresql(
 # ───────────────────────── the steps of a task's workflow, and the reminder (E3) ─────────────────────────
 
 
-async def _task_run_tools(client: AsyncClient) -> tuple[str, dict[str, str], str]:
-    """An agent step on the task's work item (the personal space's): tool route, headers, work item key."""
+async def _task_run_tools(client: AsyncClient, server: str = "markets") -> tuple[str, dict[str, str], str]:
+    """An agent step on the task's work item (the personal space's): tool route, headers, work item key. The
+    agent names `server` in its `mcp_servers`: a connector, or a need of the installation as a plugin's
+    assistant agent does."""
     from tranibor_api.db.models import Project, Run, WorkItem
     from tranibor_api.db.session import session_scope
     from tranibor_api.security import mint_run_token
 
-    spec = {"mcp_servers": [{"connector": "markets", "tools": ["get_quote"]}]}
+    spec = {"mcp_servers": [{"connector": server, "tools": ["get_quote"]}]}
     made = await client.post(f"{ORG}/agents", json={"slug": "briefer", "display_name": "B", "spec": spec})
     assert made.status_code == 201, made.text
     async with session_scope(orgs="*") as session:
@@ -813,7 +815,7 @@ async def _task_run_tools(client: AsyncClient) -> tuple[str, dict[str, str], str
         key = item.tracker_key
     token = mint_run_token("run-task-step-1", project_slug=slug, work_item_key=key, ttl_minutes=30)
     return (
-        "/api/v1/internal/runs/run-task-step-1/tools/markets__get_quote",
+        f"/api/v1/internal/runs/run-task-step-1/tools/{server}__get_quote",
         {"Authorization": f"Bearer {token}"},
         key,
     )
@@ -863,9 +865,11 @@ async def test_the_steps_of_a_delegated_task_read_as_the_person_and_are_journale
     assert len(_calls(markets)) == before
 
 
-async def test_a_step_of_a_task_with_no_delegation_reads_as_the_run_and_is_still_journaled(
+async def test_an_on_demand_step_reads_as_the_person_who_started_it_and_is_still_journaled(
     client: AsyncClient, org: str, app: Any, offline: Path, markets: Any, idp: FakeIdentityProvider
 ) -> None:
+    # On demand is the session's identity (ADR 0137 point 2): a need bound in `user_exchange` reads as the
+    # person, from the token sealed at their sign-in, as their conversation does.
     await _ready(client)
     person = await _traveller(client, app)
     assert (await person.post(f"{TASKS}/plain_brief/run")).status_code == 201
@@ -873,9 +877,42 @@ async def test_a_step_of_a_task_with_no_delegation_reads_as_the_run_and_is_still
     answer = await client.post(route, headers=headers, json={})
     assert answer.json()["status_code"] == 200, answer.text
     (call,) = _calls(markets)
-    assert call["authorization"] == "Bearer markets-key", "the connector's own key, not a person's token"
+    claims = claims_of(call["authorization"].removeprefix("Bearer "))
+    assert claims["sub"] == SUBJECT and claims["aud"] == AUDIENCE_OF_SOURCE, "the PERSON, not markets-key"
     (line,) = await _reads()
     assert line.work_item_key == key and line.delegation_id is None and line.conversation_id is None
+
+
+async def test_an_on_demand_step_never_reads_under_the_connector_s_account(
+    client: AsyncClient, org: str, app: Any, offline: Path, markets: Any, idp: FakeIdentityProvider
+) -> None:
+    # The person's sign-in token is gone: the read is refused, typed, and the source never sees markets-key.
+    await _ready(client)
+    person = await _traveller(client, app)
+    assert (await person.post(f"{TASKS}/plain_brief/run")).status_code == 201
+    await _forget_sign_in()
+    route, headers, _ = await _task_run_tools(client)
+    answer = await client.post(route, headers=headers, json={})
+    assert answer.json()["status_code"] != 200, answer.text
+    assert all(c["authorization"] != "Bearer markets-key" for c in _calls(markets))
+
+
+async def test_a_task_step_whose_agent_names_a_need_is_offered_the_need_s_tools(
+    client: AsyncClient, org: str, app: Any, offline: Path, markets: Any, idp: FakeIdentityProvider
+) -> None:
+    # A plugin's assistant agent names its NEEDS (`connector: market_data`), not a connector: a step of a task
+    # is offered `market_data__get_quote` through the bound connector, as a conversation is.
+    await _ready(client)
+    person = await _traveller(client, app)
+    assert (await person.post(f"{TASKS}/plain_brief/run")).status_code == 201
+    route, headers, _ = await _task_run_tools(client, server="market_data")
+    listed = await client.get("/api/v1/internal/runs/run-task-step-1/tools", headers=headers)
+    assert listed.status_code == 200, listed.text
+    assert "market_data__get_quote" in {t["name"] for t in listed.json()["tools"]}
+    answer = await client.post(route, headers=headers, json={})
+    assert answer.status_code == 200 and answer.json()["status_code"] == 200, answer.text
+    (call,) = _calls(markets)
+    assert claims_of(call["authorization"].removeprefix("Bearer "))["sub"] == SUBJECT
 
 
 async def test_the_person_is_reminded_once_before_the_delegation_ends(

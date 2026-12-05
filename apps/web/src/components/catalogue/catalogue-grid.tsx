@@ -47,6 +47,7 @@ export function CatalogueCard({
   facts,
   footer,
   icon,
+  logo,
   titleLevel = "h2",
 }: {
   id: string;
@@ -59,6 +60,8 @@ export function CatalogueCard({
   footer?: ReactNode;
   /** Drawn before the title (a connector's icon, ADR 0074); decorative, the title names the entry. */
   icon?: ReactNode;
+  /** Drawn beside the title and the publisher (a vendor's logo, ADR 0065); decorative as well. */
+  logo?: ReactNode;
   /** The heading level of the title: h3 when the cards sit under a heading of their own. */
   titleLevel?: "h2" | "h3";
 }) {
@@ -69,18 +72,21 @@ export function CatalogueCard({
       data-testid={`entry-${id}`}
       aria-labelledby={`entry-title-${id}`}
     >
-      <header className="space-y-1">
-        <Title
-          id={`entry-title-${id}`}
-          className="flex items-center gap-2 text-sm font-semibold text-ink"
-          data-verbatim
-        >
-          {icon}
-          {title}
-        </Title>
-        <p className="text-xs text-ink-muted" data-verbatim>
-          {publisher}
-        </p>
+      <header className="flex items-start gap-3">
+        {logo}
+        <div className="min-w-0 space-y-1">
+          <Title
+            id={`entry-title-${id}`}
+            className="flex items-center gap-2 text-sm font-semibold text-ink"
+            data-verbatim
+          >
+            {icon}
+            {title}
+          </Title>
+          <p className="text-xs text-ink-muted" data-verbatim>
+            {publisher}
+          </p>
+        </div>
       </header>
       {badges && <div className="flex flex-wrap gap-1.5">{badges}</div>}
       {description && (
