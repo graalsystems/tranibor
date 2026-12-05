@@ -337,6 +337,29 @@ export const fr: Messages = {
   "ask.decision.prepare": "Préparer ma réponse", // lang: fr-ok
   "ask.decision.waiting": "En attente de votre décision", // lang: fr-ok
   "ask.decision.settled": "{key} n'attend plus votre décision.", // lang: fr-ok
+  "ask.research.switch": "Recherche", // lang: fr-ok
+  "ask.research.switchHint": "Envoyer cette question comme une recherche : elle prend quelques minutes et finit par un rapport.", // lang: fr-ok
+  "ask.research.send": "Lancer la recherche", // lang: fr-ok
+  "ask.research.placeholder": "Que doit trouver la recherche ?", // lang: fr-ok
+  "ask.research.startFailed": "La recherche n'a pas pu démarrer.", // lang: fr-ok
+  "ask.research.suggestTitle": "Envie d'aller plus loin ?", // lang: fr-ok
+  "ask.research.suggestBody": "La recherche prend environ 8 minutes, lit le web et vos documents, et rédige un rapport.", // lang: fr-ok
+  "ask.research.suggestStart": "Lancer la recherche", // lang: fr-ok
+  "ask.research.suggestLater": "Pas maintenant", // lang: fr-ok
+  "ask.research.suggestLaterReason": "Pas maintenant", // lang: fr-ok
+  "ask.research.title": "Recherche en cours", // lang: fr-ok
+  "ask.research.paused": "En pause", // lang: fr-ok
+  "ask.research.progress": "Recherches : {searches} · Pages lues : {pages}", // lang: fr-ok
+  "ask.research.elapsedS": "{n} s", // lang: fr-ok
+  "ask.research.elapsedMin": "{n} min", // lang: fr-ok
+  "ask.research.elapsedH": "{n} h {m} min", // lang: fr-ok
+  "ask.research.stop": "Arrêter la recherche", // lang: fr-ok
+  "ask.research.stopReason": "Arrêtée depuis la discussion", // lang: fr-ok
+  "ask.research.stopFailed": "La recherche n'a pas pu être arrêtée.", // lang: fr-ok
+  "ask.research.closeNote": "Vous pouvez fermer cette page : le rapport reviendra dans cette discussion.", // lang: fr-ok
+  "ask.research.reportTitle": "Rapport de recherche", // lang: fr-ok
+  "ask.research.open": "Ouvrir le rapport complet", // lang: fr-ok
+  "ask.research.save": "Enregistrer sur le ticket", // lang: fr-ok
   "item.pause": "Mettre en pause", // lang: fr-ok
   "item.resume": "Reprendre", // lang: fr-ok
   "item.start": "Démarrer", // lang: fr-ok

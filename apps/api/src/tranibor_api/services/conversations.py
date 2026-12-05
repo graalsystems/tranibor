@@ -68,6 +68,7 @@ from .agent_sessions import (
 from .budgets import lock_budget_scopes
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
+from .conversation_report import parse_report, report_link_of
 from .conversation_search import days_left
 from .conversation_search import feed as feed_search
 from .conversation_signals import memory_written_of
@@ -503,12 +504,21 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
 
 def conversation_of(record: AgentSessionRecord) -> Conversation:
     """The summary and what was said: the system message, the tool traffic and the third-party text quoted as
-    data (S63-75) stay out."""
-    said = [
-        ConversationMessage(role=m["role"], content=str(m["content"]))
-        for m in [*(record.archived_messages or []), *(record.messages or [])]
-        if m.get("role") in ("user", "assistant") and m.get("content") and not is_quoted(m)
-    ]
+    data (S63-75) stay out. The quoted report is kept: it is parsed onto the notice that follows it, as its
+    `report` (S63-78), so a client can show the summary without the quoted text passing as the person's."""
+    said: list[ConversationMessage] = []
+    read_at = last_activity(record)
+    quoted: str | None = None
+    for m in [*(record.archived_messages or []), *(record.messages or [])]:
+        if m.get("role") not in ("user", "assistant") or not m.get("content"):
+            continue
+        if is_quoted(m):
+            quoted = str(m["content"])
+            continue
+        link = report_link_of(m)
+        report = parse_report(quoted, link, read_at) if quoted is not None and link else None
+        quoted = None
+        said.append(ConversationMessage(role=m["role"], content=str(m["content"]), report=report))
     lease = aware(record.turn_lease_until)
     return Conversation(
         **summary_of(record).model_dump(),
