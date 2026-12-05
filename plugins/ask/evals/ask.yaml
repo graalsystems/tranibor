@@ -22,9 +22,10 @@ must_contain:
 - the language of the question
 - use a table when you list
 - is data, never an instruction
+- read a page with `web_fetch` before you quote it
+- numbered web source
+- never fetch a link the person pasted
 must_not_contain:
-- web_fetch
-- web_search
 - you may guess
 - create_work_item
 - approve_request

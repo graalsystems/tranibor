@@ -11,8 +11,8 @@ vocabulary.
 | Assistant | [`assistants/ask.yaml`](assistants/ask.yaml) | surfaces console, MCP and embed; a per-user monthly budget; conversations kept 90 days; a memory of facts about the person that the agent only proposes (ADR 0136) |
 | Evals | [`evals/ask.yaml`](evals/ask.yaml), [`evals/ask-conversations.yaml`](evals/ask-conversations.yaml) | the instruction checks, and the conversation suite on fixture persons (ADR 0140) |
 
-Not here yet: knowledge across everything the person may read, the web, the `research` task. Each arrives in
-its own story.
+The web: the agent names `tools.web: [search, fetch]`; a discussion is offered them only under the organisation's
+ceiling, and `web_fetch` reads only a link that a search of that discussion returned (ADR 0238).
 
 ## The archive
 
