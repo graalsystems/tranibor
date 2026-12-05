@@ -4647,6 +4647,8 @@ export type Outpost = {
   door_keys: Array<string>;
   created_by: string | null;
   created_at: string;
+  /** a person's own runner (ADR 0262 §1), which its owner enrols and approves through `listMyRunners` and its administrators see apart, with no approve action: true here, false for an organisation's outpost. It names no one (S89-54) */
+  personal: boolean;
 };
 
 export type OutpostList = {

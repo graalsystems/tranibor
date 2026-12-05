@@ -13098,7 +13098,7 @@ components:
       type: object
       additionalProperties: false
       description: "An outpost as its organisation keeps it (ADR 0147). Nothing of the outpost's side is stored: no address, no credential (ADR 0147 §7)."
-      required: [slug, display_name, status, capabilities, epoch, online, last_seen_at, instances, endpoints, connectors, control_plane, door_keys, created_by, created_at]
+      required: [slug, display_name, status, capabilities, epoch, online, last_seen_at, instances, endpoints, connectors, control_plane, door_keys, created_by, created_at, personal]
       properties:
         slug: { type: string }
         display_name: { type: string }
@@ -13114,6 +13114,7 @@ components:
         door_keys: { type: array, maxItems: 4, items: { type: string, pattern: "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$" }, description: "the door's public signing keys an operator pins in the outpost's policy file (`door_keys`), which is the only place an outpost reads them from (ADR 0148 §13): the first is the one that signs now, the others are announced for a rotation. Public keys, each the unpadded base64url of 32 raw bytes; empty while the deployment has no door" }
         created_by: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
+        personal: { type: boolean, description: "a person's own runner (ADR 0262 §1), which its owner enrols and approves through `listMyRunners` and its administrators see apart, with no approve action: true here, false for an organisation's outpost. It names no one (S89-54)" }
     OutpostList:
       type: object
       additionalProperties: false
