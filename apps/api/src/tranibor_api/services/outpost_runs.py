@@ -53,6 +53,7 @@ from tranibor_contracts.outpost import MAX_SEALED_RUN_BYTES, RunIsolation
 from tranibor_contracts.outpost import OutpostRun as OfferPlaintext
 from tranibor_core import utcnow
 from tranibor_core.offer_environment import OFFER_VARIABLES, refused_offer_variables
+from tranibor_core.placement import OUTPOST_PREFIX
 from tranibor_core.production import is_personal
 from tranibor_core.redaction import redact
 from tranibor_core.run_closure import OPEN_RUN_STATUSES, close_run
@@ -305,14 +306,30 @@ async def _refuse_another_persons_work(
             raise NotOffered(INVALID, "a stage's run names its project, whose owner the runner must be")
         project = await session.get(Project, project_id)
         placed = (
-            await session.execute(select(Run.project_id, Run.work_owner_user_id).where(Run.id == offer_id))
+            await session.execute(
+                select(Run.project_id, Run.work_owner_user_id, Run.executed_at, Run.credential).where(
+                    Run.id == offer_id
+                )
+            )
         ).one_or_none()
         # A personal space is its owner's. Any other project's run is the runner owner's only when the run
         # recorded them as its work owner at placement: the item's accepted responsible person (ADR 0248 §4),
         # never the initiator, never a teammate.
+        # And the run was placed at this very runner on a subscription: a work owner recorded by the
+        # platform's fallback (`executed_at=platform`, the switch off) is not an offer a runner takes.
+        at_this_runner = (
+            placed is not None
+            and placed.executed_at == f"{OUTPOST_PREFIX}{outpost.id}"
+            and placed.credential == RunCredential.SUBSCRIPTION.value
+        )
         theirs = project is not None and (
             project.owner_user_id == owner
-            or (project.kind != "personal" and placed is not None and placed.work_owner_user_id == owner)
+            or (
+                project.kind != "personal"
+                and placed is not None
+                and placed.work_owner_user_id == owner
+                and at_this_runner
+            )
         )
         if project is None or project.org_id != outpost.org_id or not theirs:
             raise NotOffered(

@@ -195,11 +195,17 @@ async def a_run_of(email: str = ADA, org: str = kit.ORG) -> PersonalRun:
 
 
 async def a_team_run(
-    owner_email: str = ADA, org: str = kit.ORG, *, work_owner: str | None = None
+    owner_email: str = ADA,
+    org: str = kit.ORG,
+    *,
+    work_owner: str | None = None,
+    executed_at: str | None = None,
+    credential: str | None = None,
 ) -> PersonalRun:
     """A queued run of a team's project (a `standard` one), as if it were offered for `owner_email`. Unless
     `work_owner` (an email) is named, the run records no work owner: nobody accepted its item, and no
-    runner takes it (ADR 0248 §4). Named, it records that person, as placement does at the stage start."""
+    runner takes it (ADR 0248 §4). Named, it records that person, as placement does at the stage
+    start; `executed_at` and `credential` are what placement recorded (unset: not placed)."""
     from tranibor_api.db.models import Organization, Project, Run, User, WorkItem
     from tranibor_api.db.session import session_scope
 
@@ -233,6 +239,8 @@ async def a_team_run(
                 stage_input={},
                 allowed_paths=[],
                 work_owner_user_id=owner,
+                executed_at=executed_at,
+                credential=credential,
             )
         )
         await session.flush()

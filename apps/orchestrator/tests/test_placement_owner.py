@@ -260,7 +260,8 @@ async def test_nobody_accepted_has_no_work_owner(setup: Fixture) -> None:
         if held:
             await _holds(setup.work_item_id, ids["ada"], held)
         error = await _refused(setup, attempt=1)
-        assert "no_work_owner" in str(error) and "accept" in str(error) and "rerun" in str(error), str(error)
+        assert "no_work_owner" in str(error), str(error)
+        assert "take charge of it, accept it, and rerun the stage" in str(error), str(error)
         await _no_run(setup)
 
     await _scene_policy(setup, PREFERRED)

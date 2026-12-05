@@ -165,13 +165,28 @@ async def test_a_shared_projects_run_is_offered_to_the_runner_of_the_person_it_n
     ada = (await runs_kit.a_run_of(ADA)).owner_id
     bob = (await runs_kit.a_run_of(BOB)).owner_id
     bobs_runner = await runs_kit.runner_of(bob)
-    named = await runs_kit.a_team_run(ADA, work_owner=ADA)
+    adas_runner = await runs_kit.runner_of(ada)
+    at_adas = {"executed_at": f"outpost:{adas_runner.id}", "credential": "subscription"}
+    named = await runs_kit.a_team_run(ADA, work_owner=ADA, **at_adas)
     nobody = await runs_kit.a_team_run(ADA)
+    # The platform's fallback records the work owner too: placed on the platform, not at a runner.
+    on_the_platform = await runs_kit.a_team_run(
+        ADA, work_owner=ADA, executed_at="platform", credential="gateway"
+    )
+    # Placed at another runner than the one offered.
+    elsewhere = await runs_kit.a_team_run(
+        ADA, work_owner=ADA, executed_at=f"outpost:{bobs_runner.id}", credential="subscription"
+    )
 
     offer = await runs_kit.offer(named)
     assert offer.created, "Ada accepted the item and the run names her: offered at her runner"
 
-    for run, runner in ((nobody, None), (named, bobs_runner)):
+    for run, runner in (
+        (nobody, None),
+        (named, bobs_runner),
+        (on_the_platform, adas_runner),
+        (elsewhere, adas_runner),
+    ):
         with pytest.raises(outpost_runs.NotOffered) as refusal:
             if runner is None:
                 await runs_kit.offer(nobody)
@@ -183,7 +198,7 @@ async def test_a_shared_projects_run_is_offered_to_the_runner_of_the_person_it_n
                         session,
                         runner,
                         offer_id=run.id,
-                        work_owner_user_id=bob,
+                        work_owner_user_id=ada if runner is adas_runner else bob,
                         project_id=run.project_id,
                         project_slug=run.project_slug,
                         work_item_key=run.work_item_key,

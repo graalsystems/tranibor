@@ -138,7 +138,7 @@ approved by someone else (9).
    runner, never a teammate's that is online when the work owner's is not, never an administrator's, and never a
    runner a workflow or an agent version names (ADR 0147's refused "Placement in the agent version" holds; per-step
    placement is not added, see the alternatives). With no work owner (nobody accepted), `preferred` runs the step on
-   the platform and `required` refuses it, not retried, `no_responsible`, with a sentence that says to take charge,
+   the platform and `required` refuses it, not retried, `no_work_owner`, with a sentence that says to take charge,
    accept and rerun the stage (`rerun_stage`, ADR 0142 §2). The rest of ADR 0262 holds as written: one claim, the run
    token minted at the claim and sealed to the claiming instance, a lapsed lease closing the run through ADR 0143,
    docker first and native only under `native: accepted`, gVisor, Kata and A2A refused at placement, callbacks to the
