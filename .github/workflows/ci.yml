@@ -316,6 +316,16 @@ jobs:
         run: uv run mypy packages/*/src apps/api/src apps/orchestrator/src plugins/*/src tools
       - name: tests and coverage
         run: uv run pytest -n 4 --cov --cov-report=xml -q
+      - name: the subscription canary (S89-33)
+        # `tests/e2e` is out of the suite above (`norecursedirs`: the milestone scenarios need a cluster), so
+        # this module is named. It runs in process (sqlite, the Temporal test server, a loopback API): a
+        # person's token goes through a whole run and is found in no store of the platform. Its one test of
+        # a running bundle is the nightly's (it skips here by design), and no other test may skip.
+        run: |
+          uv run pytest tests/e2e/test_subscription_never_reaches_platform.py -m e2e -q -rs \
+            --deselect tests/e2e/test_subscription_never_reaches_platform.py::test_the_bundle_holds_no_canary \
+            | tee pytest.out
+          ! grep -qi skipped pytest.out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: coverage, path: coverage.xml, if-no-files-found: ignore }

@@ -1,8 +1,9 @@
 """The subscription canary: a person's model token goes through a whole run and is found nowhere on the
 platform's side (S89-33, ADR 0264 §6, ADR 0244 §7).
 
-A canary stands in for the token of a person's Claude subscription. It is set in the runner's environment
-alone, as the daemon of a personal outpost does for the vendor's CLI of a subscription run, and the run goes
+A canary stands in for the token of a person's Claude subscription. It is set in the environment of the
+runner's agent, as the daemon of a personal outpost does for the vendor's CLI of a subscription run, and the
+run goes
 through everything a real one does on the platform: the webhook that opens the work item, the interpreter on
 the Temporal test server, the executor, the real runner at the other end of real HTTP, the internal API, the
 database. The fake ACP agent that stands in for the vendor's CLI reads the canary from its own environment
@@ -20,10 +21,14 @@ The hunt is shown to find the canary in each kind of store it reads when the can
 the run is played a second time with the runner's scrub taken out: the canary then reaches the platform and
 the hunt finds it, so that a green first run is a run that looked.
 
-What this does not show: a network (the runner reaches the API on a loopback port), a real Docker (no
-container is inspected: `test_the_bundle_holds_no_canary` does that against a running personal bundle,
-nightly), a real Claude Code, and the daemon of S89-25 (the environment is set here by the test, around the
-runner alone).
+What this does not show: that the platform's processes hold no canary in their environment. Here the platform
+and the runner share one process, so `os.environ` is process-wide during the run: a platform component that
+echoed its environment would be caught by the hunt, but the platform's own startup refusal (S89-20,
+`refuse_in_environment`) is not exercised with the variable present. The isolation of the variable between
+the two sides is the job of `test_the_bundle_holds_no_canary` (a running personal bundle, canary in the
+runner's container, `docker inspect` and logs of the others): written, but run by no job yet. Nor a network
+(the runner reaches the API on a loopback port), a real Docker, a real Claude Code, and the daemon of S89-25
+(the environment is set here by the test, around the runner alone).
 """
 
 from __future__ import annotations
@@ -66,7 +71,9 @@ CANARY = "canary/subscription+" + "5e1f" * 8
 ECHO = "{env:" + TOKEN_VARIABLE + "}"
 KEY = "northwind/billing-api#331"
 REPO = "northwind/billing-api"
-LEAKED_FILE = "tests/orders/leaked.txt"
+#: In a directory the repository already has and the step's allowed paths hold: a new directory is one entry
+#: to the scope check (`tests/`), which reverts it as out of scope before the push reads anything.
+LEAKED_FILE = "src/orders/leaked.txt"
 
 
 # ───────────────────────── what the hunt searches for, and where ─────────────────────────
@@ -164,17 +171,14 @@ def tables_of(url_path: Path) -> list[str]:
     return sorted(name for (name,) in rows)
 
 
-async def temporal_histories(platform: Platform, roots: list[str]) -> dict[str, str]:
+async def temporal_histories(client: Any, roots: list[str]) -> dict[str, str]:
     """The whole history, as JSON, of each workflow in `roots` and of every child workflow a history names,
     however deep (the test server has no visibility store to list them from)."""
     histories: dict[str, str] = {}
-    client = platform.env.client
     queue: list[tuple[str, str | None]] = [(root, None) for root in roots]
     while queue:
         workflow_id, run_id = queue.pop()
-        if (workflow_id, run_id) in {
-            tuple(key.split("/", 1)) for key in histories
-        } or workflow_id in histories:
+        if workflow_id in histories:
             continue
         handle = client.get_workflow_handle(workflow_id, run_id=run_id)
         text = (await handle.fetch_history()).to_json()
@@ -195,14 +199,49 @@ class PlatformLogs(logging.Handler):
     OTHER_SIDE = ("tranibor_runner", "tranibor_outpost", "tranibor_testkit")
 
     def __init__(self) -> None:
-        super().__init__(logging.INFO)
+        super().__init__(logging.DEBUG)
         self.lines: list[str] = []
+        #: What the platform logs through structlog (the API's request lines, the orchestrator's events),
+        #: which goes to stdout and never through `logging`: a processor put first in the chain keeps it,
+        #: before any redaction, so a leak the platform's own redaction would hide is still seen.
+        self.structured: list[dict[str, Any]] = []
+
+    def record(self, _logger: Any, _method: str, event: Any) -> Any:
+        self.structured.append(dict(event))
+        return event
+
+    def install(self) -> None:
+        """Put the recorder first in structlog's chain (after the API configured logging, which replaces
+        the chain's contents in place)."""
+        import structlog
+
+        chain = structlog.get_config()["processors"]
+        if self.record not in chain:
+            chain.insert(0, self.record)
+
+    def uninstall(self) -> None:
+        import structlog
+
+        chain = structlog.get_config()["processors"]
+        if self.record in chain:
+            chain.remove(self.record)
+
+    def everything(self) -> list[str]:
+        """Every line: the standard logging ones, and each structlog event as JSON."""
+        return [*self.lines, *(f"structlog {json.dumps(event, default=str)}" for event in self.structured)]
 
     def emit(self, record: logging.LogRecord) -> None:
         if record.name.startswith(self.OTHER_SIDE):
             return
         with contextlib.suppress(Exception):
             self.lines.append(f"{record.name} {record.levelname} {self.format(record)}")
+
+
+#: The loggers whose lines are the platform's own, and the level they are read at: the platform's code logs
+#: little at INFO on a run, so its own loggers are read at DEBUG, and uvicorn's (which do not propagate to
+#: the root) get the handler itself.
+PLATFORM_LOGGERS = ("tranibor_api", "tranibor_orchestrator", "tranibor_core", "tranibor_adapters")
+UVICORN_LOGGERS = ("uvicorn", "uvicorn.access")
 
 
 @pytest.fixture
@@ -212,7 +251,15 @@ def logs() -> Iterator[PlatformLogs]:
     before = root.level
     root.setLevel(logging.INFO)
     root.addHandler(handler)
+    levels = {name: logging.getLogger(name).level for name in PLATFORM_LOGGERS}
+    for name in PLATFORM_LOGGERS:
+        logging.getLogger(name).setLevel(logging.DEBUG)
     yield handler
+    handler.uninstall()
+    for name, level in levels.items():
+        logging.getLogger(name).setLevel(level)
+    for name in UVICORN_LOGGERS:
+        logging.getLogger(name).removeHandler(handler)
     root.removeHandler(handler)
     root.setLevel(before)
 
@@ -254,6 +301,12 @@ def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
+
+
+def free_port_of(url: str) -> int:
+    from urllib.parse import urlsplit
+
+    return urlsplit(url).port or 0
 
 
 class Bench(FakeExecutor):
@@ -303,11 +356,12 @@ class Bench(FakeExecutor):
         workspace = self.root / "workspaces" / spec.run_id
         adapter = self.root / "adapter"
         adapter.mkdir(parents=True, exist_ok=True)
-        # The platform announces the run's own tool server in the step's tools; the runner serves it there.
+        # The platform announces the run's own tool server in the step's tools (`api_url` made it a port of
+        # this test's own, not 7777, which every run on a machine shares); the runner serves it there.
         announced = next(iter(spec.stage_input.tools.mcp.values()), None)
-        tools_url = self.tools_url = (
-            announced.url if announced and announced.url else f"http://127.0.0.1:{free_port()}/mcp"
-        )
+        assert announced is not None and announced.url, "the step announces no tool server"
+        tools_url = self.tools_url = announced.url
+        assert str(free_port_of(tools_url)) != "7777", tools_url
         self._adapter_for(spec, adapter, workspace, tools_url)
         settings = RunnerSettings(
             run_id=spec.run_id,
@@ -390,8 +444,10 @@ class Bench(FakeExecutor):
         shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
 
 
-def a_scenario(probe: Path, tools: str, leaks_in_commit: bool = False) -> dict[str, Any]:
-    """What the fake agent does in its turn: it leaks the canary on every path, and fixes the code."""
+def a_scenario(probe: Path, tools: str, leaks: str = "") -> dict[str, Any]:
+    """What the fake agent does in its turn: it leaks the canary on every path, and fixes the code. `leaks`
+    names what it commits besides the fix: `file` (a file that holds the canary), `message` (the summary the
+    commit message is made of), or nothing."""
     return {
         "turns": [
             {
@@ -408,7 +464,7 @@ def a_scenario(probe: Path, tools: str, leaks_in_commit: bool = False) -> dict[s
                         "path": "src/orders/total.py",
                         "content": "def total(lines, credit=0):\n    return sum(lines) - credit\n",
                     },
-                    *([{"path": LEAKED_FILE, "content": f"TOKEN = '{ECHO}'\n"}] if leaks_in_commit else []),
+                    *([{"path": LEAKED_FILE, "content": f"TOKEN = '{ECHO}'\n"}] if leaks == "file" else []),
                 ],
                 "runs": [["sh", "-c", f'printf %s "${TOKEN_VARIABLE}" > "$1"', "sh", str(probe)]],
                 "http": [
@@ -430,6 +486,25 @@ def a_scenario(probe: Path, tools: str, leaks_in_commit: bool = False) -> dict[s
                         },
                     },
                     {
+                        # The canary as a URL and a form write it (`/` as %2F, `+` as %2B or a space): the
+                        # runner's scrub takes the value out of these forms too, not only the verbatim one.
+                        "url": tools,
+                        "body": {
+                            "jsonrpc": "2.0",
+                            "id": 3,
+                            "method": "tools/call",
+                            "params": {
+                                "name": "report_finding",
+                                "arguments": {
+                                    "title": f"url form {quote(CANARY, safe='')}",
+                                    "type": "security",
+                                    "severity": "high",
+                                    "evidence": f"form {quote_plus(CANARY)}",
+                                },
+                            },
+                        },
+                    },
+                    {
                         "url": tools,
                         "body": {
                             "jsonrpc": "2.0",
@@ -442,7 +517,7 @@ def a_scenario(probe: Path, tools: str, leaks_in_commit: bool = False) -> dict[s
                 "result": {
                     "schema": "tranibor/StageResult/v1",
                     "status": "done",
-                    "summary": f"done with {ECHO}" if leaks_in_commit else "credit notes are deducted",
+                    "summary": f"done with {ECHO}" if leaks == "message" else "credit notes are deducted",
                     "evidence": {"tests_passed": True, "tests_run": 3},
                 },
             }
@@ -462,14 +537,19 @@ def _settings_changed() -> None:
 
 
 @pytest.fixture
-async def api_url(platform: Platform, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[str]:
+async def api_url(
+    platform: Platform, monkeypatch: pytest.MonkeyPatch, logs: PlatformLogs
+) -> AsyncIterator[str]:
     """The API on a real port: the runner reaches it over HTTP, as it does from a person's machine."""
     import uvicorn
     from tranibor_api.main import create_app
 
     server = uvicorn.Server(
-        uvicorn.Config(create_app(), host="127.0.0.1", port=0, log_level="warning", lifespan="off")
+        uvicorn.Config(create_app(), host="127.0.0.1", port=0, log_level="info", lifespan="off")
     )
+    logs.install()
+    for name in UVICORN_LOGGERS:  # after the server's own logging configuration, which resets them
+        logging.getLogger(name).addHandler(logs)
     serving = asyncio.create_task(server.serve())
     for _ in range(200):
         if server.started:
@@ -479,6 +559,7 @@ async def api_url(platform: Platform, monkeypatch: pytest.MonkeyPatch) -> AsyncI
     url = f"http://127.0.0.1:{port}"
     monkeypatch.setenv("TRANIBOR_INTERNAL_API_URL", url)
     monkeypatch.setenv("TRANIBOR_HEARTBEAT_SECONDS", "1")
+    monkeypatch.setenv("TRANIBOR_TOOLS_MCP_URL", f"http://127.0.0.1:{free_port()}/mcp")
     _settings_changed()
     yield url
     server.should_exit = True
@@ -496,6 +577,11 @@ class Played:
     events: list[Any]
     findings: list[Any]
     requests: list[Any]
+    #: The workflows whose history was read (id -> JSON), and the ids the client started, in order.
+    histories: dict[str, str]
+    started: list[str]
+    #: The platform's log lines, as `PlatformLogs` kept them.
+    log_lines: list[str]
 
 
 async def a_run(
@@ -507,7 +593,7 @@ async def a_run(
     logs: PlatformLogs,
     *,
     scrub: bool,
-    leaks_in_commit: bool = False,
+    leaks: str = "",
 ) -> Played:
     """A work item goes from the webhook to its `implement` stage, which runs on the canary subscription; then
     every store is searched."""
@@ -525,7 +611,7 @@ async def a_run(
     bench = Bench(
         api_url,
         tmp_path / "bench",
-        functools.partial(a_scenario, leaks_in_commit=leaks_in_commit),
+        functools.partial(a_scenario, leaks=leaks),
         scrub=scrub,
     )
     platform.adapters.executor = bench
@@ -609,7 +695,7 @@ async def a_run(
             await asyncio.sleep(0.1)
         await asyncio.sleep(1)  # the interpreter reads the result and moves on
         state = (await handle.query("status"))["state"]
-        histories = await temporal_histories(platform, [handle.id, *started])
+        histories = await temporal_histories(platform.env.client, [handle.id, *started])
 
     hunt = Hunt(CANARY)
     database = Path(str(platform_database(tmp_path)))
@@ -619,7 +705,7 @@ async def a_run(
         hunt.search_decoded("temporal", name, history)
     for index, spec in enumerate(bench.specs):
         hunt.search("executor-specification", f"run {index}", spec)
-    hunt.search("log", "platform", "\n".join(logs.lines))
+    hunt.search("log", "platform", "\n".join(logs.everything()))
     for key, (data, _media) in object_store().objects.items():  # type: ignore[attr-defined]
         hunt.search("object-store", key, data)
     hunt.search("object-store", "keys", "\n".join(object_store().objects))  # type: ignore[attr-defined]
@@ -628,7 +714,22 @@ async def a_run(
         events = list((await session.execute(select(RunEvent))).scalars().all())
         findings = list((await session.execute(select(Finding))).scalars().all())
         requests = list((await session.execute(select(HumanRequest))).scalars().all())
-    return Played(bench=bench, hunt=hunt, state=state, events=events, findings=findings, requests=requests)
+    return Played(
+        bench=bench,
+        hunt=hunt,
+        state=state,
+        events=events,
+        findings=findings,
+        requests=requests,
+        histories=histories,
+        started=started,
+        log_lines=logs.everything(),
+    )
+
+
+def handle_root(played: Played) -> str:
+    """The id of the root workflow of the run (the one the test started by hand, `wi-<slug>-331`)."""
+    return next(name for name in played.histories if name.startswith("wi-"))
 
 
 def platform_database(tmp_path: Path) -> Path:
@@ -685,9 +786,10 @@ async def test_the_canary_is_found_nowhere_on_the_platform_side(
     assert bench.probe.read_text(encoding="utf-8") == CANARY
     # The tool calls, the question and the push are in the run, and reached the platform scrubbed: there is
     # something of each to search.
-    assert [answer["status"] for answer in bench.http_answers] == [200, 200], bench.http_answers
+    assert [answer["status"] for answer in bench.http_answers] == [200, 200, 200], bench.http_answers
     scrubbed = "[SUBSCRIPTION CREDENTIAL REMOVED]"
-    assert played.findings and all(scrubbed in finding.title for finding in played.findings)
+    assert len(played.findings) >= 2 and all(scrubbed in finding.title for finding in played.findings)
+    assert any(finding.title.startswith("url form ") for finding in played.findings), "the encoded leak is in"
     assert any(
         request.kind == "question" and scrubbed in request.payload["question"] for request in played.requests
     )
@@ -715,10 +817,23 @@ async def test_the_canary_is_found_nowhere_on_the_platform_side(
         "relay-log",
     }, hunt.stores
     assert all(size > 0 for name, size in hunt.stores.items() if name != "object-store"), hunt.stores
+    # The log store holds the platform's own lines, not only a test client's: each of its API, its
+    # orchestrator and its server must have written something, or the hunt read a log of nothing.
+    assert hunt.stores["log"] == len("\n".join(played.log_lines).encode()), (
+        "the hunt searched what was logged"
+    )
+    for source in ('"event": "request"', '"event": "run.placed"', "uvicorn.access "):
+        assert any(source in line for line in played.log_lines), (source, played.log_lines[:20])
+    # The Temporal hunt read the root workflow and each workflow the client started (this run starts no
+    # child workflow: the traversal of one is `test_the_temporal_hunt_follows_child_workflows`).
+    assert handle_root(played) in played.histories
+    assert set(played.started) <= set(played.histories), (played.started, set(played.histories))
+    assert all(json.loads(text).get("events") for text in played.histories.values())
     assert hunt.found == [], hunt.found
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("leaks", ["file", "message"])
 async def test_a_commit_that_holds_the_canary_is_never_pushed(
     platform: Platform,
     worker: Any,
@@ -726,11 +841,12 @@ async def test_a_commit_that_holds_the_canary_is_never_pushed(
     origin: Path,
     tmp_path: Path,
     logs: PlatformLogs,
+    leaks: str,
 ) -> None:
-    """The agent commits the canary (a file, and the summary the commit message is made of): the runner
-    refuses
-    the push, nothing reaches the repository, and the platform's stores still hold no form of it."""
-    played = await a_run(platform, worker, api_url, origin, tmp_path, logs, scrub=True, leaks_in_commit=True)
+    """The agent commits the canary, in a file or in the summary the commit message is made of (each path
+    on its own): the runner refuses the push, nothing reaches the repository, and the platform's stores
+    still hold no form of it."""
+    played = await a_run(platform, worker, api_url, origin, tmp_path, logs, scrub=True, leaks=leaks)
 
     pushes = [event.payload for event in played.events if event.type == "git.push"]
     assert pushes and all(push["refused"] == "subscription_credential_in_diff" for push in pushes), pushes
@@ -783,6 +899,71 @@ def test_the_hunt_reads_each_kind_of_store_it_claims_to() -> None:
     assert clean.found == []
 
 
+def test_the_hunt_finds_each_form_under_its_own_label() -> None:
+    """Each way of writing the canary, planted alone as an encoder would write it inside a longer text, is
+    found under its own label, and the labels together are the ones the hunt claims (none is dead)."""
+    raw = CANARY.encode()
+    plants: dict[str, bytes] = {
+        "clear": raw,
+        "url": quote(CANARY, safe="").encode(),
+        "url-plus": quote_plus(CANARY).encode(),
+        "json": json.dumps(CANARY)[1:-1].encode(),
+    }
+    for shift in range(3):
+        before = b"x" * shift
+        for tail in (b"", b"y", b"yz"):
+            plants[f"base64+{shift}"] = base64.b64encode(before + raw + tail)
+            plants[f"base64url+{shift}"] = base64.urlsafe_b64encode(before + raw + tail)
+            for label in (f"base64+{shift}", f"base64url+{shift}"):
+                hunt = Hunt(CANARY)
+                hunt.search("planted", label, plants[label])
+                assert any(entry.endswith(f": {label}") for entry in hunt.found), (label, tail, hunt.found)
+    seen: set[str] = set()
+    for label, data in plants.items():
+        hunt = Hunt(CANARY)
+        hunt.search("planted", label, data)
+        assert any(entry.endswith(f": {label}") for entry in hunt.found), (label, hunt.found)
+        seen.update(entry.rsplit(": ", 1)[1] for entry in hunt.found)
+    assert seen == set(forms_of(CANARY)), seen ^ set(forms_of(CANARY))
+
+
+@pytest.mark.asyncio
+async def test_the_temporal_hunt_follows_child_workflows() -> None:
+    """The hunt reads a child workflow a history names, and the child's own children: the canary in a
+    grandchild's payload is found. A history that names no child ends the walk."""
+    from types import SimpleNamespace
+
+    def history(*children: str, note: str = "") -> str:
+        events = [
+            {
+                "eventType": "EVENT_TYPE_CHILD_WORKFLOW_EXECUTION_STARTED",
+                "x": {"workflowExecution": {"workflowId": c, "runId": "r"}},
+            }
+            for c in children
+        ]
+        events.append({"note": note})
+        return json.dumps({"events": events})
+
+    stored = {"root": history("child"), "child": history("grandchild"), "grandchild": history(note=CANARY)}
+    asked: list[str] = []
+
+    class Handle:
+        def __init__(self, workflow_id: str) -> None:
+            self.workflow_id = workflow_id
+
+        async def fetch_history(self) -> Any:
+            asked.append(self.workflow_id)
+            return SimpleNamespace(to_json=lambda: stored[self.workflow_id])
+
+    client = SimpleNamespace(get_workflow_handle=lambda workflow_id, run_id=None: Handle(workflow_id))
+    histories = await temporal_histories(client, ["root"])
+    assert set(histories) == {"root", "child", "grandchild"}, asked
+    hunt = Hunt(CANARY)
+    for name, text in histories.items():
+        hunt.search_decoded("temporal", name, text)
+    assert hunt.found == ["temporal: grandchild: clear", "temporal: grandchild: json"], hunt.found
+
+
 @pytest.mark.skipif(
     not os.environ.get("TRANIBOR_PERSONAL_BUNDLE_PROJECT"),
     reason="needs a running personal bundle (nightly): TRANIBOR_PERSONAL_BUNDLE_PROJECT names its project",
@@ -801,7 +982,35 @@ def test_the_bundle_holds_no_canary() -> None:
     ).stdout.split()
     assert containers, f"no container in the project {project}"
     hunt = Hunt(value)
+    # The positive control: the canary reached the person's own runner (its environment), the one container
+    # that is the person's and not the platform's. Without it a clean hunt could be a run that never started.
+    runner = subprocess.run(
+        [
+            "docker",
+            "ps",
+            "-aq",
+            "--filter",
+            f"label=com.docker.compose.project={project}",
+            "--filter",
+            "label=com.docker.compose.service=runner",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    assert runner, f"no runner container in the project {project}: the canary reached nobody"
+    control = Hunt(value)
+    control.search_decoded(
+        "docker-inspect",
+        runner[0],
+        subprocess.run(["docker", "inspect", runner[0]], capture_output=True, check=True).stdout,
+    )
+    assert any(entry.endswith(": clear") for entry in control.found), (
+        "the canary is not in the runner's environment"
+    )
     for container in containers:
+        if container in runner:  # the person's side, not the platform's
+            continue
         inspected = subprocess.run(["docker", "inspect", container], capture_output=True, check=True).stdout
         hunt.search_decoded("docker-inspect", container, inspected)
         logged = subprocess.run(["docker", "logs", container], capture_output=True, check=False)
