@@ -775,10 +775,15 @@ at the next stage instead: the ticket escalates with a configuration refusal tha
 project holds; set the field, then replay the stage. A change across several repositories is one child per
 repository ([One child work item per element](#one-child-work-item-per-element-then-a-join)).
 
-Not covered: a run sees its target only (no read-only mount of the others); a GitHub pull request or check
-event of a repository whose name is not the project's slug is not routed to the project (the guarantees read
-its pull request from the SCM when they poll); the readiness, a template's knowledge bases and the eval cells
-use the primary.
+A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
+primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
+To make one ticket work on another repository, pick it in the ticket's *Repository* selector, give
+`fields.repository` when filing it, or label the tracker issue `repository:<name>`. A webhook from any of the
+project's repositories reaches the project (the issue of a secondary repository is born with that
+repository as its target); a repository declared by two projects routes to neither.
+
+Not covered: a run sees its target only (no read-only mount of the others); the readiness, a template's
+knowledge bases and the eval cells use the primary.
 
 ### Several workflows in one project
 
