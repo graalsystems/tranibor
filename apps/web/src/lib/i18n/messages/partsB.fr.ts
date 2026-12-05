@@ -129,6 +129,8 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.memberProfile.removeQuestion": "Retirer {email} de {org} ? Son rôle dans l'organisation disparaît ; ses rôles de projet restent jusqu'à ce qu'ils soient retirés projet par projet.", // lang: fr-ok
   "partsB.memberProfile.removeSelfQuestion": "Vous retirer de {org} ? Vous perdez immédiatement votre rôle dans l'organisation.", // lang: fr-ok
   "partsB.markdownView.source": "Source {n}", // lang: fr-ok
+  "partsB.markdownView.copyCode": "Copier le code", // lang: fr-ok
+  "partsB.markdownView.codeCopied": "Copié", // lang: fr-ok
   "partsB.modelCatalogue.noHardBudget":
     "Les budgets ne sont appliqués que par Tranibor : cette passerelle ne peut pas plafonner une clé.", // lang: fr-ok
   "partsB.modelCatalogue.never": "jamais", // lang: fr-ok
