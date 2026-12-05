@@ -927,6 +927,22 @@ paths:
           content: { application/problem+json: { schema: { $ref: "#/components/schemas/EgressRequired" } } }
         "422": { $ref: "#/components/responses/ValidationError" }
         "502": { description: The server or its registration endpoint failed, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/mcp-catalogue/{entry_id}/icon:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: entry_id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [connectors]
+      operationId: getMcpCatalogueIcon
+      description: The vendor's logo of a shipped catalogue entry (ADR 0065), served from the image so the browser never fetches a vendor's site. A PNG of 64×64 or an SVG rebuilt from an allowlist, sent with a sandboxing Content-Security-Policy and `nosniff`. An operator's own entry has none. Any member of the organisation can read it.
+      responses:
+        "200":
+          description: The logo
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/svg+xml: { schema: { type: string, format: binary } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/connector-catalogue:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -8806,6 +8822,7 @@ components:
         categories: { type: array, items: { type: string } }
         stars: { type: [integer, "null"] }
         stars_as_of: { type: [string, "null"], format: date }
+        icon_url: { type: [string, "null"], description: "The vendor's logo, a path under the API (`/orgs/{org}/mcp-catalogue/{id}/icon?v=…`); null when the entry has none." }
         install: { type: string, enum: [installable, needs_oauth, needs_hosting], description: "computed from what this release can do, never stored in the file" }
         hosting: { type: [object, "null"], additionalProperties: true, description: "for a stdio server, what an operator needs to host it" }
         state: { type: string, enum: [available, installed, update] }

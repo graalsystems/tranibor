@@ -138,3 +138,45 @@ def test_a_catalogue_version_must_be_a_calver(tmp_path: pathlib.Path) -> None:
     path = _write(tmp_path, lambda raw: raw.update(catalogue_version="latest"))
     with pytest.raises(CatalogueError, match="CalVer"):
         read_catalogue(path, mcp_catalogue.SCHEMA_PATH)
+
+
+def test_an_entry_logo_is_its_own_file_and_never_an_operator_s() -> None:
+    shipped = mcp_catalogue.load()
+    github = shipped.by_id("github")
+    assert github is not None and github.icon is not None
+    path = mcp_catalogue.icon_file(github)
+    assert path is not None and path.parent == mcp_catalogue.ICONS_DIR and path.stem == "github"
+    assert mcp_catalogue.icon_file(github.model_copy(update={"icon": "gitlab.png"})) is None
+    assert mcp_catalogue.icon_file(github.model_copy(update={"icon": "../catalogue.yaml"})) is None
+    assert mcp_catalogue.icon_file(github.model_copy(update={"origin": "site"})) is None
+    assert mcp_catalogue.icon_file(github.model_copy(update={"icon": None})) is None
+    assert len(mcp_catalogue.icon_digest(path)) == 16
+
+
+def test_a_site_entry_carries_no_logo(tmp_path: pathlib.Path) -> None:
+    entry = {
+        "id": "our-erp", "title": "Our ERP", "description": "x", "publisher": "us", "official": False,
+        "reference": False, "transport": "remote", "auth": "bearer", "categories": ["data"],
+        "remote": {"url": "https://erp.internal.example/mcp", "protocol": "streamable-http"},
+        "icon": "our-erp.png",
+    }  # fmt: skip
+    site = tmp_path / "site.yaml"
+    site.write_text(yaml.safe_dump({"entries": [entry]}), encoding="utf-8")
+    loaded = mcp_catalogue.load_with_site(str(site))
+    ours = loaded.by_id("our-erp")
+    assert ours is not None and ours.icon is None and mcp_catalogue.icon_file(ours) is None
+
+
+def test_a_served_feed_s_logos_are_the_ones_served(tmp_path: pathlib.Path) -> None:
+    shipped = mcp_catalogue.bundled()
+    github = shipped.by_id("github")
+    assert github is not None and github.icon is not None
+    (tmp_path / github.icon).write_bytes(b"the feed's logo")
+    mcp_catalogue.use_feed(shipped, tmp_path)
+    try:
+        assert mcp_catalogue.icon_file(github) == tmp_path / github.icon
+        gitlab = shipped.by_id("gitlab")
+        assert gitlab is not None and mcp_catalogue.icon_file(gitlab) is None  # not in the feed's icons
+    finally:
+        mcp_catalogue.use_feed(None)
+    assert mcp_catalogue.icon_file(github) == mcp_catalogue.ICONS_DIR / github.icon
