@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.digitalocean/mcp\",\"description\":\"Build, deploy, manage, and troubleshoot applications and infrastructure on DigitalOcean.\",\"title\":\"DigitalOcean\",\"repository\":{\"url\":\"https://github.com/digitalocean-labs/mcp-digitalocean\",\"source\":\"github\"},\"version\":\"0.1.1\",\"websiteUrl\":\"https://docs.digitalocean.com/reference/mcp/configure-mcp/\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.digitalocean.com/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-11-13T10:50:24.34624Z\",\"publishedAt\":\"2026-11-13T10:50:24.34624Z\",\"updatedAt\":\"2026-11-13T10:50:24.34624Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.digitalocean%2Fmcp/versions/latest"
+}

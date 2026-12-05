@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.mariadb/mariadb-docs\",\"description\":\"Search and read the official MariaDB documentation for every MariaDB product, plus release notes.\",\"title\":\"MariaDB Documentation\",\"version\":\"1.0.0\",\"websiteUrl\":\"https://mariadb.com/docs\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mariadb.com/docs/~gitbook/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-10-12T11:18:21.035223Z\",\"publishedAt\":\"2026-10-12T11:18:21.035223Z\",\"updatedAt\":\"2026-10-12T11:18:21.035223Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.mariadb%2Fmariadb-docs/versions/latest"
+}

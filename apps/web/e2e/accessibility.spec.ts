@@ -37,6 +37,7 @@ const PAGES = [
   "/admin/platform",
   "/admin/edition",
   "/admin/x/scim",
+  "/admin/x/ee-apparence",
   "/integrations",
   "/inbox",
   "/p/billing-api/inbox",

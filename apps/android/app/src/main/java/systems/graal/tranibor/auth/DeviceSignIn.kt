@@ -4,6 +4,7 @@ import kotlinx.coroutines.delay
 import systems.graal.tranibor.net.ApiClient
 import systems.graal.tranibor.net.DeviceAuthorization
 import systems.graal.tranibor.net.DeviceToken
+import systems.graal.tranibor.net.NetworkException
 
 /** The sign-in did not complete; [message] says why in words a person reads. */
 class SignInFailed(message: String) : Exception(message)
@@ -25,13 +26,22 @@ class DeviceSignIn(
     fun link(codes: DeviceAuthorization, fresh: Boolean): String =
         codes.verificationUriComplete + if (fresh) (if ('?' in codes.verificationUriComplete) "&fresh=1" else "?fresh=1") else ""
 
-    /** Polls until the person decides. Honours `interval` and `slow_down`; gives up when the code expires. */
+    /**
+     * Polls until the person decides. Honours `interval` and `slow_down`; gives up when the code expires. A poll that
+     * does not reach the instance is skipped, not fatal: while the person approves in the browser the app is in the
+     * background, where Android may cut its network, and the next poll after they come back gets the answer.
+     */
     suspend fun await(codes: DeviceAuthorization): DeviceToken {
         var interval = codes.interval.coerceAtLeast(1).toLong()
         val deadline = now() + codes.expiresIn * 1000L
         while (now() < deadline) {
             wait(interval * 1000)
-            when (val polled = api.pollDevice(codes.deviceCode)) {
+            val polled = try {
+                api.pollDevice(codes.deviceCode)
+            } catch (_: NetworkException) {
+                continue
+            }
+            when (polled) {
                 is ApiClient.PollResult.Granted -> return polled.token
                 is ApiClient.PollResult.Pending -> when (polled.error) {
                     "authorization_pending" -> Unit
