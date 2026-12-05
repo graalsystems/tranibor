@@ -2639,7 +2639,7 @@
       {
         "key": "permissions",
         "title": "Permissions",
-        "markdown": "- Webhook mode needs nothing else: the webhook can post to the one channel you picked.\n- Bot mode needs `chat:write`. Nothing else is read from the workspace.\n- Do not enable Interactivity: Tranibor exposes no Slack interactivity endpoint today, so a message's\n  decision buttons do not post back. The button that opens the item in the console is a plain link and\n  works; decisions are taken in the console."
+        "markdown": "- Webhook mode needs nothing else: the webhook can post to the one channel you picked.\n- Bot mode needs `chat:write`. Nothing else is read from the workspace.\n- Do not enable Interactivity: Tranibor exposes no Slack interactivity endpoint, so a message carries\n  no decision button. The one button is a plain link that opens the item in the console; decisions are\n  taken in the console."
       },
       {
         "key": "in_choregos",
