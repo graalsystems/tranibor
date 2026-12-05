@@ -808,9 +808,7 @@ async def task_loop(interval_s: float = INTERVAL_S) -> None:
                 await deliver_pending(session)
             async with session_scope(orgs="*") as session:
                 await assistant_delegations.remind_expiring(session)
-            async with session_scope(orgs="*") as session:
-                await personal_notices.deliver_due(session)
-                await personal_notices.forget_old(session)
+            await personal_notices.run_pass()
         except asyncio.CancelledError:
             raise
         except Exception as error:

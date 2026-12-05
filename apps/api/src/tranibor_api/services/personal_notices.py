@@ -23,14 +23,13 @@ organisation's named `notify` e-mail connector), `web_push` (ADR 0194's sender, 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
-from contextlib import suppress
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Final, Literal, Protocol
 
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import Message, utcnow
 from tranibor_core.restricted import WITHHELD, is_marked
@@ -48,7 +47,7 @@ from ..db.models import (
     WorkItem,
 )
 from ..db.models.notices import MOOT, QUEUED, SENT, UNDELIVERED
-from ..db.session import in_platform_scope
+from ..db.session import in_platform_scope, release_connection, session_scope
 from ..logging import get_logger
 from ..tenant_host import org_base_url
 from .human_assignee import StepAssignee, assignee_of_the_request
@@ -75,6 +74,9 @@ DEFAULT_ORDER: Final = CHANNELS
 MAX_ATTEMPTS: Final = 5
 BACKOFF_S: Final = 60
 BATCH: Final = 200
+#: A claimed row is leased this long: its owner commits each result as it goes, and a crash leaves the rest
+#: to come due again after the lease.
+LEASE_S: Final = 300
 SEVERAL_ABOVE: Final = 3
 Outcome = Literal["sent", "not_reachable"]
 
@@ -124,24 +126,36 @@ async def queue(
     payload: dict[str, Any],
     now: datetime | None = None,
 ) -> bool:
-    """Queue one notice; `True` when a row was written. A second call with the same person, kind and reference
-    writes nothing. It never raises: a failure is logged and the caller's act goes on."""
+    """Queue one notice; `True` when a row was written or a `moot` one reopened. A second call with the same
+    person, kind and reference writes nothing (the unique constraint is the guard). It never raises: a failure
+    is logged and the caller's act goes on."""
     if kind not in KINDS:
         log.warning("notice.queue_failed", kind=kind, error="unknown kind")
         return False
     try:
         async with session.begin_nested(), in_platform_scope(session):
-            exists = (
+            stand = (
                 await session.execute(
-                    select(PersonalNotice.id).where(
+                    select(PersonalNotice).where(
                         PersonalNotice.user_id == user_id,
                         PersonalNotice.kind == kind,
                         PersonalNotice.reference == reference,
                     )
                 )
-            ).first()
-            if exists is not None:
-                return False
+            ).scalar_one_or_none()
+            if stand is not None:
+                if stand.status != MOOT:
+                    return False  # told, waiting to be told, or given up on: once is enough
+                # It closed `moot` because the thing stopped waiting for the person (a request moved to
+                # someone else); it waits for them again (moved back), so they are told after all.
+                stand.status = QUEUED
+                stand.closed_at = None
+                stand.channel_index = 0
+                stand.attempts = 0
+                stand.payload = payload
+                stand.next_attempt_at = now or utcnow()
+                await session.flush()
+                return True
             session.add(
                 PersonalNotice(
                     org_id=org_id,
@@ -384,7 +398,9 @@ async def order_of(session: AsyncSession, org_id: str, user_id: str) -> list[str
 
 async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User) -> bool:
     """Whether the thing the notice tells of still waits for the person, by the rule of the route that
-    decides it (`own_requests`): the request is undecided and still addressed to them."""
+    decides it (`own_requests`): the request is undecided and still addressed to them. When it does and the
+    work item has been marked since the notice was queued (ADR 0114 §6), the line is withheld now: the mark is
+    read at delivery, not only at queue time."""
     request_id = (notice.payload.get("refs") or {}).get("request_id")
     if not request_id:
         return True
@@ -395,7 +411,10 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
     if item is None:
         return False
     who = await assignee_of_the_request(session, item, row)
-    return bool(who is not None and who.user and user.email and who.user == user.email.strip().lower())
+    waits = bool(who is not None and who.user and user.email and who.user == user.email.strip().lower())
+    if waits and is_marked(item) and notice.payload.get("line") != WITHHELD:
+        notice.payload = {**notice.payload, "line": WITHHELD}
+    return waits
 
 
 def _outcome(
@@ -456,8 +475,43 @@ async def _walk(
     return "undelivered"
 
 
+def _poisoned(unit: Sequence[PersonalNotice], error: Exception, now: datetime) -> None:
+    """A row the pass could not even judge: counted as a failed attempt with the growing delay, closed
+    `undelivered` after `MAX_ATTEMPTS`, so one bad row never blocks or replays the others."""
+    reason = type(error).__name__
+    log.warning("notice.row_failed", error=f"{reason}: {error}"[:200])
+    for notice in unit:
+        _outcome(notice, "pass", "failed", now, reason)
+        notice.attempts += 1
+        if notice.attempts >= MAX_ATTEMPTS:
+            _close(notice, UNDELIVERED, now)
+        else:
+            notice.next_attempt_at = now + timedelta(seconds=BACKOFF_S * 2 ** (notice.attempts - 1))
+
+
+async def _isolated(
+    session: AsyncSession, unit: Sequence[PersonalNotice], now: datetime, work: Callable[[], Awaitable[str]]
+) -> str:
+    """Run one unit's work in a savepoint, and commit what it decided at once: a `sent` mark is durable the
+    moment the message has left, whatever happens to the rows after it. A failure rolls back its unit only."""
+    try:
+        async with session.begin_nested():
+            result = await work()
+    except Exception as error:
+        for notice in unit:
+            await session.refresh(notice)
+        _poisoned(unit, error, now)
+        result = "waiting" if all(n.status == QUEUED for n in unit) else UNDELIVERED
+    await release_connection(session)
+    return result
+
+
 async def deliver_due(session: AsyncSession, *, now: datetime | None = None) -> dict[str, int]:
-    """One pass of the API's loop, at the platform scope: what each row became, counted."""
+    """One pass of the API's loop, at the platform scope: what each row became, counted.
+
+    The rows due are claimed (`FOR UPDATE SKIP LOCKED`), leased and committed, so a second replica finds them
+    taken. Each notice, then each unit sent, is judged and walked in its own savepoint and committed as it is
+    decided: one failing row is retried alone, and what has left is never sent again."""
     now = now or utcnow()
     counts = {SENT: 0, MOOT: 0, UNDELIVERED: 0, "waiting": 0}
     due = (
@@ -473,31 +527,66 @@ async def deliver_due(session: AsyncSession, *, now: datetime | None = None) -> 
         .scalars()
         .all()
     )
+    for notice in due:
+        notice.next_attempt_at = now + timedelta(seconds=LEASE_S)
+    await release_connection(session)
     by_person: dict[str, list[PersonalNotice]] = defaultdict(list)
     for notice in due:
         by_person[notice.user_id].append(notice)
     for user_id, notices in by_person.items():
-        user = await session.get(User, user_id)
-        organisation = await session.get(Organization, notices[0].org_id)
-        if user is None or organisation is None:
+        await _serve_person(session, user_id, notices, now, counts)
+    return counts
+
+
+async def _serve_person(
+    session: AsyncSession, user_id: str, notices: list[PersonalNotice], now: datetime, counts: dict[str, int]
+) -> None:
+    holder: dict[str, Any] = {}
+
+    async def load() -> str:
+        holder["user"] = await session.get(User, user_id)
+        holder["organisation"] = await session.get(Organization, notices[0].org_id)
+        if holder["user"] is None or holder["organisation"] is None:
             for notice in notices:
                 _close(notice, MOOT, now)
-                counts[MOOT] += 1
-            continue
-        live: list[PersonalNotice] = []
+            return MOOT
+        holder["order"] = await order_of(session, notices[0].org_id, user_id)
+        holder["base"] = await org_base_url(holder["organisation"].slug)
+        return "ready"
+
+    if await _isolated(session, notices, now, load) == MOOT:
+        counts[MOOT] += len(notices)
+        return
+    if "order" not in holder:  # the person's own context failed: every row of theirs is counted a failure
         for notice in notices:
-            if await _still_waits(session, notice, user):
-                live.append(notice)
-            else:
+            counts[UNDELIVERED if notice.status == UNDELIVERED else "waiting"] += 1
+        return
+    user, organisation = holder["user"], holder["organisation"]
+    live: list[PersonalNotice] = []
+    for notice in notices:
+        verdict: dict[str, bool] = {}
+
+        async def judge(notice: PersonalNotice = notice, verdict: dict[str, bool] = verdict) -> str:
+            verdict["waits"] = await _still_waits(session, notice, user)
+            if not verdict["waits"]:
                 _close(notice, MOOT, now)
-                counts[MOOT] += 1
-        who = Recipient(organisation, user)
-        order = await order_of(session, organisation.id, user_id)
-        for unit, payload in _units(live, await org_base_url(organisation.slug)):
-            result = await _walk(session, unit, payload, who, order, now)
-            counts[result if result != "sent" else SENT] += len(unit)
-    await session.flush()
-    return counts
+            return "judged"
+
+        await _isolated(session, [notice], now, judge)
+        if notice.status == MOOT:
+            counts[MOOT] += 1
+        elif verdict.get("waits"):
+            live.append(notice)
+        else:  # the judgement failed: `_isolated` has already scheduled its retry
+            counts[UNDELIVERED if notice.status == UNDELIVERED else "waiting"] += 1
+    who = Recipient(organisation, user)
+    for unit, payload in _units(live, holder["base"]):
+
+        async def walk(unit: list[PersonalNotice] = unit, payload: dict[str, Any] = payload) -> str:
+            return await _walk(session, unit, payload, who, holder["order"], now)
+
+        result = await _isolated(session, unit, now, walk)
+        counts[result if result != "sent" else SENT] += len(unit)
 
 
 def _units(
@@ -526,6 +615,18 @@ async def forget_old(session: AsyncSession, *, now: datetime | None = None, days
     )
     for notice in old:
         await session.delete(notice)
-    with suppress(SQLAlchemyError):
-        await session.flush()
+    await session.flush()
     return len(old)
+
+
+async def run_pass(*, now: datetime | None = None) -> None:
+    """What the API's loop runs each minute: the delivery, then the forgetting, each in a scope of its own, so
+    a failure of one never undoes the other and never reaches the loop."""
+    for step in (deliver_due, forget_old):
+        try:
+            async with session_scope(orgs="*") as session:
+                await step(session, now=now)
+        except Exception as error:
+            log.warning(
+                "notice.pass_failed", step=step.__name__, error=f"{type(error).__name__}: {error}"[:200]
+            )
