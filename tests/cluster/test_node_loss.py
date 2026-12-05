@@ -65,6 +65,7 @@ def stack() -> None:
     kubectl("-n", NS, "rollout", "status", "deploy/api", "--timeout=240s", timeout_s=300)
     kubectl("-n", NS, "rollout", "status", "deploy/worker", "--timeout=240s", timeout_s=300)
     yield
+    kubectl("uncordon", API_NODE, check=False)
     # The node first: a namespace does not delete cleanly if a node is missing.
     docker("start", WORKER_NODE, check=False)
     _wait_node_ready(WORKER_NODE, timeout_s=180)
@@ -180,22 +181,46 @@ def new_running_pod_elsewhere(app: str, gone: str, known: set[str]) -> str | Non
 
 
 def single_pod_on(app: str, node: str, timeout_s: float = 180.0) -> str:
-    """Wait until **only one** pod remains, on the wanted node — otherwise the measurement is skewed."""
+    """Wait until **only one** pod remains, running on the wanted node — otherwise the measurement is skewed.
+
+    A pod still pending counts: a rollout in flight has one, and the pod it replaces still runs. Counting
+    the running pods alone returned in the middle of that rollout (seen on kind: the new pod still
+    `ContainerCreating` when the node was cut), and the pod the rollout then placed was among the pods
+    "known before the failure": placed on the other node, it could never count as the replacement. The
+    nightly read "no replacement within 241s" twice (runs 46717969246 and 47508463076).
+    """
     deadline = time.monotonic() + timeout_s
-    last: list[tuple[str, str]] = []
+    last: list[tuple[str, str, str]] = []
     while time.monotonic() < deadline:
         payload = json.loads(kubectl("-n", NS, "get", "pods", "-l", f"app={app}", "-o", "json"))
         alive = [
-            (str(i["metadata"]["name"]), str(i["spec"].get("nodeName", "")))
+            (
+                str(i["metadata"]["name"]),
+                str(i["spec"].get("nodeName", "")),
+                str(i.get("status", {}).get("phase", "")),
+            )
             for i in payload["items"]
             if i["metadata"].get("deletionTimestamp") is None
-            and i.get("status", {}).get("phase") == "Running"
         ]
         last = alive
-        if len(alive) == 1 and alive[0][1] == node:
+        if len(alive) == 1 and alive[0][1:] == (node, "Running"):
             return alive[0][0]
         time.sleep(3)
-    raise AssertionError(f"not exactly one `{app}` pod on {node}: {last}")
+    raise AssertionError(f"not exactly one running `{app}` pod on {node}: {last}")
+
+
+def cluster_state() -> str:
+    """What a failed wait leaves to read: the pods and where they run, the nodes' taints, the events."""
+    pods = kubectl("-n", NS, "get", "pods", "-o", "wide", check=False)
+    taints = kubectl(
+        "get",
+        "nodes",
+        "-o",
+        r"jsonpath={range .items[*]}{.metadata.name} {.spec.unschedulable} {.spec.taints}{'\n'}{end}",
+        check=False,
+    )
+    events = kubectl("-n", NS, "get", "events", "--sort-by=.lastTimestamp", check=False)
+    return f"\n--- pods\n{pods}--- nodes (unschedulable, taints)\n{taints}--- events\n{events[-3000:]}"
 
 
 def test_a_lost_node_is_noticed_then_the_work_restarts(stack: None) -> None:
@@ -248,7 +273,7 @@ def test_a_lost_node_is_noticed_then_the_work_restarts(stack: None) -> None:
     assert replacement is not None, (
         f"the worker did not restart within {total:.0f}s. With the default tolerations "
         "(`node.kubernetes.io/unreachable`, 300 s) that is expected — and that is the problem: "
-        "see `docs/runbooks/node-loss.md`."
+        "see `docs/runbooks/node-loss.md`." + cluster_state()
     )
     assert replacement != original
 
@@ -268,32 +293,19 @@ def test_a_short_tolerance_divides_the_wait(stack: None) -> None:
         {"key": key, "operator": "Exists", "effect": "NoExecute", "tolerationSeconds": 20}
         for key in ("node.kubernetes.io/unreachable", "node.kubernetes.io/not-ready")
     ]
-    patch = {
-        "spec": {
-            "template": {
-                "spec": {
-                    "tolerations": tolerations,
-                    "nodeSelector": {"kubernetes.io/hostname": WORKER_NODE},
-                }
-            }
-        }
-    }
-    kubectl("-n", NS, "patch", "deploy/worker", "--type=merge", "-p", json.dumps(patch))
-    kubectl("-n", NS, "rollout", "status", "deploy/worker", "--timeout=180s", timeout_s=240)
-
-    # The nodeSelector served to put it on the right node; it is removed so the pod can leave.
-    kubectl(
-        "-n",
-        NS,
-        "patch",
-        "deploy/worker",
-        "--type=json",
-        "-p",
-        json.dumps([{"op": "remove", "path": "/spec/template/spec/nodeSelector"}]),
-    )
-    # Removing the nodeSelector triggers a rollout: wait until only one pod remains, on the
-    # targeted node. Without that, a pod from the previous rollout lingers elsewhere and the test
-    # "measures" two seconds — a green test that measures nothing.
+    patch = {"spec": {"template": {"spec": {"tolerations": tolerations}}}}
+    # The rollout of the short toleration must land on the node about to be lost: the API's node is
+    # cordoned meanwhile, so it is the only one that can take the pod, and uncordoned before the cut, so
+    # the replacement can go there. A nodeSelector, removed afterwards, did the same at the cost of a
+    # second rollout, still running when the measurement began.
+    kubectl("cordon", API_NODE)
+    try:
+        kubectl("-n", NS, "patch", "deploy/worker", "--type=merge", "-p", json.dumps(patch))
+        kubectl("-n", NS, "rollout", "status", "deploy/worker", "--timeout=180s", timeout_s=240)
+    finally:
+        kubectl("uncordon", API_NODE)
+    # Only one pod, on the targeted node: a pod of the previous rollout lingering elsewhere and the
+    # test "measures" two seconds — a green test that measures nothing.
     single_pod_on("worker", WORKER_NODE)
     known = pod_uids("worker")
 
@@ -309,7 +321,9 @@ def test_a_short_tolerance_divides_the_wait(stack: None) -> None:
     total = time.monotonic() - t0
     print(f"\nwith tolerationSeconds=20: worker restarted in {total:.0f}s")
 
-    assert replacement is not None, f"no replacement within {total:.0f}s despite the short toleration"
+    assert replacement is not None, (
+        f"no replacement within {total:.0f}s despite the short toleration" + cluster_state()
+    )
     # The reference measurement is 354 s; a 20 s toleration must divide the wait, not nibble at
     # it. The bound is wide to absorb the image download time on a node that never carried this
     # pod.
