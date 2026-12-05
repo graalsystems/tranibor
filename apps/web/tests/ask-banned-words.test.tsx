@@ -28,7 +28,7 @@ export const BANNED_FR = ["installations?", "agents?", "slugs?", "modèles?", "t
  * The one sentence S63-55 names in its spec: the badge and the filter "Needs your OK" (the person's
  * own decision waits). "needs" stays banned everywhere else; only this exact text is let through.
  */
-export const ALLOWED_NEEDS: Record<string, string> = { "ask.filter.needs_ok": "Needs your OK", "ask.needsOk": "Needs your OK" };
+export const ALLOWED_NEEDS: Record<string, string> = { "ask.filter.needs_ok": "Needs your OK", "ask.needsOk": "Needs your OK", "ask.home.needsOk": "Needs your OK" };
 
 /**
  * S63-87, asked for by the first real user of an installed assistant: the details of ONE answer, behind a
