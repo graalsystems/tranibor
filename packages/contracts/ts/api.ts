@@ -2061,8 +2061,18 @@ export type ConversationMessage = {
   reach?: AgentReach | null;
   /** S63-64: the requests this answer left a draft for; the console shows each under the decision bar. */
   decisions?: Array<AgentDecision>;
+  /** S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere. */
+  report?: ConversationReport | null;
   /** S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle. */
   usage?: AgentTurnUsage | null;
+};
+
+/** S63-78: what a finished research left in the discussion. The text is untrusted data written by the run's agent from what it read: a client shows it as data, with links only to safe addresses. */
+export type ConversationReport = {
+  summary: string;
+  sources?: Array<AgentSource>;
+  /** The report artifact's content link. */
+  link: string;
 };
 
 /** What one answer cost (S63-87): numbers and labels only, journaled when the turn settles. */

@@ -31,10 +31,11 @@ export function Composer({
   onCancel,
   hint = true,
   sticky = false,
+  research,
   placeholder,
 }: {
   /** `options.files`: the ids of the discussion's files the message is about (S63-70). */
-  onSend: (text: string, options?: { files: string[] }) => void;
+  onSend: (text: string, options?: { files: string[] }) => void | boolean | Promise<boolean | void>;
   /** Present: the box takes files (drop, paste, a button) for this discussion, and the ticket it may also copy them to. */
   files?: { conversation: string; ticket: TicketTarget | null };
   onStop?: () => void;
@@ -45,6 +46,8 @@ export function Composer({
   onCancel?: () => void;
   hint?: boolean;
   sticky?: boolean;
+  /** The Research switch (S63-78): when it is on, Send starts a research job with the text instead of a turn. */
+  research?: { on: boolean; onChange: (on: boolean) => void };
   /** Replaces the usual placeholder (the home's box says what Ask can be asked). */
   placeholder?: string;
 }) {
@@ -75,10 +78,13 @@ export function Composer({
     const value = text.trim();
     if (!value || busy || attached.waiting) return;
     setText("");
-    if (files) {
-      onSend(value, { files: attached.readyIds });
-      void attached.sent();
-    } else onSend(value);
+    const outcome = files ? onSend(value, { files: attached.readyIds }) : onSend(value);
+    if (files) void attached.sent();
+    // A send that fails (false, or a rejection) gives the question back: nobody retypes a long one.
+    if (outcome && typeof outcome === "object") {
+      const restore = () => setText((now) => (now ? now : value));
+      void outcome.then((ok) => (ok === false ? restore() : undefined), restore);
+    }
   }
 
   function dropped(list: FileList | null) {
@@ -119,7 +125,7 @@ export function Composer({
       <Textarea
         aria-label={t("ask.composerLabel")}
         aria-describedby={hint ? hintId : undefined}
-        placeholder={placeholder ?? t("ask.placeholder")}
+        placeholder={research?.on ? t("ask.research.placeholder") : (placeholder ?? t("ask.placeholder"))}
         value={text}
         ref={field}
         onChange={(event) => setText(event.target.value)}
@@ -166,7 +172,20 @@ export function Composer({
           {files ? ` ${t("ask.attachHint")}` : ""}
         </p>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {research && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={research.on}
+            title={t("ask.research.switchHint")}
+            onClick={() => research.onChange(!research.on)}
+            data-testid="research-switch"
+            className={`rounded-md border px-3 py-1 text-xs ${research.on ? "border-accent-line bg-accent-soft font-medium text-accent-strong" : "text-ink-muted"}`}
+          >
+            {t("ask.research.switch")}
+          </button>
+        )}
         {files && (
           <>
             <input
@@ -193,7 +212,7 @@ export function Composer({
           </Button>
         ) : (
           <Button type="submit" tone="primary" disabled={!text.trim() || attached.waiting}>
-            {attached.waiting ? t("ask.fileWait") : (sendLabel ?? t("ask.send"))}
+            {attached.waiting ? t("ask.fileWait") : (sendLabel ?? (research?.on ? t("ask.research.send") : t("ask.send")))}
           </Button>
         )}
         {onCancel && !busy && (

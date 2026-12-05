@@ -124,6 +124,22 @@ export const fr: Messages = {
   "ask.sourceN": "Source n° {n}", // lang: fr-ok
   "ask.failed": "L'assistant n'a pas pu répondre.", // lang: fr-ok
   "ask.turnFailed": "La réponse n'a pas pu aboutir.", // lang: fr-ok
+  "ask.error.budget_exceeded": "L'enveloppe mensuelle de cet assistant est épuisée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
+  "ask.error.budget_exhausted": "L'enveloppe mensuelle de cet assistant est épuisée : la question n'a pas été lancée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
+  "ask.error.model_error": "L'assistant n'a pas pu terminer cette réponse. Réessayez dans un instant ; si cela continue, prévenez un administrateur.", // lang: fr-ok
+  "ask.error.max_turns": "L'assistant s'est arrêté avant d'avoir une réponse : la question demandait trop d'étapes. Posez une question plus précise.", // lang: fr-ok
+  "ask.error.tool_calls_exceeded": "L'assistant a atteint le nombre de recherches permis pour une question. Posez une question plus précise, ou scindez-la en deux.", // lang: fr-ok
+  "ask.error.cancelled": "La réponse a été arrêtée. Renvoyez la question si vous la voulez toujours.", // lang: fr-ok
+  "ask.error.no_assistant_available": "Aucun assistant n'est disponible pour vous pour l'instant. Demandez à un administrateur d'en installer ou d'en ouvrir un.", // lang: fr-ok
+  "ask.error.assistant_unavailable": "Cet assistant est arrêté ou pas prêt, par exemple parce qu'un administrateur l'a arrêté. Votre discussion est conservée ; voyez avec un administrateur, puis réessayez.", // lang: fr-ok
+  "ask.error.turn_limit_reached": "Cette discussion a atteint sa longueur maximale. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
+  "ask.error.turn_running": "Une réponse est déjà en cours dans cette discussion. Attendez qu'elle se termine, ou arrêtez-la.", // lang: fr-ok
+  "ask.error.turn_on_another_replica": "Cette réponse est en cours d'écriture sur un autre serveur : elle ne peut pas s'afficher en direct. Elle apparaîtra ici dès qu'elle sera terminée.", // lang: fr-ok
+  "ask.error.network_lost": "La connexion a été perdue. Vérifiez votre réseau et renvoyez la question.", // lang: fr-ok
+  "ask.error.tool_failed": "Cette recherche a échoué, ou une source n'a pas pu être lue. La réponse peut être incomplète : dites-le si cela compte, ou réessayez.", // lang: fr-ok
+  "ask.error.unknown": "Un problème est survenu et la réponse n'a pas pu aboutir. Réessayez ; si cela continue, prévenez un administrateur.", // lang: fr-ok
+  "ask.prepareMessage": "Prépare ma réponse pour {key}", // lang: fr-ok
+  "ask.decisionDraftKept": "Le brouillon n'a pas pu être écarté.", // lang: fr-ok
   "ask.following": "Une réponse arrive…", // lang: fr-ok
   "ask.connectTitle": "Connectez votre compte {name}", // lang: fr-ok
   "ask.connectBody":
@@ -260,7 +276,6 @@ export const fr: Messages = {
   "ask.alsoAddNote": "Une copie va au ticket, où son workflow la lit.", // lang: fr-ok
   "ask.ticketAdded": "{n} ajouté(s) à {ticket}.", // lang: fr-ok
   "ask.ticketSkipped": "{name} : non ajouté à {ticket}, son workflow n'accepte pas ce type de fichier.", // lang: fr-ok
-  "ask.prepareMessage": "Prépare ma réponse pour {key}", // lang: fr-ok
   "ask.ticketRefused": "Rien n'a été ajouté à {ticket} : le ticket n'a pas accepté les fichiers. Ils restent dans cette discussion.", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
@@ -322,6 +337,29 @@ export const fr: Messages = {
   "ask.decision.prepare": "Préparer ma réponse", // lang: fr-ok
   "ask.decision.waiting": "En attente de votre décision", // lang: fr-ok
   "ask.decision.settled": "{key} n'attend plus votre décision.", // lang: fr-ok
+  "ask.research.switch": "Recherche", // lang: fr-ok
+  "ask.research.switchHint": "Envoyer cette question comme une recherche : elle prend quelques minutes et finit par un rapport.", // lang: fr-ok
+  "ask.research.send": "Lancer la recherche", // lang: fr-ok
+  "ask.research.placeholder": "Que doit trouver la recherche ?", // lang: fr-ok
+  "ask.research.startFailed": "La recherche n'a pas pu démarrer.", // lang: fr-ok
+  "ask.research.suggestTitle": "Envie d'aller plus loin ?", // lang: fr-ok
+  "ask.research.suggestBody": "La recherche prend environ 8 minutes, lit le web et vos documents, et rédige un rapport.", // lang: fr-ok
+  "ask.research.suggestStart": "Lancer la recherche", // lang: fr-ok
+  "ask.research.suggestLater": "Pas maintenant", // lang: fr-ok
+  "ask.research.suggestLaterReason": "Pas maintenant", // lang: fr-ok
+  "ask.research.title": "Recherche en cours", // lang: fr-ok
+  "ask.research.paused": "En pause", // lang: fr-ok
+  "ask.research.progress": "Recherches : {searches} · Pages lues : {pages}", // lang: fr-ok
+  "ask.research.elapsedS": "{n} s", // lang: fr-ok
+  "ask.research.elapsedMin": "{n} min", // lang: fr-ok
+  "ask.research.elapsedH": "{n} h {m} min", // lang: fr-ok
+  "ask.research.stop": "Arrêter la recherche", // lang: fr-ok
+  "ask.research.stopReason": "Arrêtée depuis la discussion", // lang: fr-ok
+  "ask.research.stopFailed": "La recherche n'a pas pu être arrêtée.", // lang: fr-ok
+  "ask.research.closeNote": "Vous pouvez fermer cette page : le rapport reviendra dans cette discussion.", // lang: fr-ok
+  "ask.research.reportTitle": "Rapport de recherche", // lang: fr-ok
+  "ask.research.open": "Ouvrir le rapport complet", // lang: fr-ok
+  "ask.research.save": "Enregistrer sur le ticket", // lang: fr-ok
   "item.pause": "Mettre en pause", // lang: fr-ok
   "item.resume": "Reprendre", // lang: fr-ok
   "item.start": "Démarrer", // lang: fr-ok

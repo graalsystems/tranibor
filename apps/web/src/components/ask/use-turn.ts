@@ -15,6 +15,7 @@ import {
   type Conversation,
   type TurnHandlers,
 } from "@/lib/assistants-api";
+import { askErrorCodeOf, askErrorKey } from "@/lib/ask-errors";
 import { useMessages } from "@/lib/i18n";
 import { withSource } from "./source-list";
 import { withStep } from "./step-list";
@@ -114,12 +115,12 @@ export function useTurn(
       onDone: (answer) => {
         setView((v) => ({
           ...v,
-          error: answer.status === "failed" ? t("ask.failed") : v.error,
+          error: answer.status === "failed" ? (answer.error?.code ? t(askErrorKey(answer.error.code)) : t("ask.failed")) : v.error,
           reach: answer.reach ?? null,
           missing: connectLinksOf(acc.text || answer.output_text || "", answer.missing_accounts ?? []),
         }));
       },
-      onError: (message) => setView((v) => ({ ...v, error: message })),
+      onError: (_message, code) => setView((v) => ({ ...v, error: t(askErrorKey(code)) })),
       onStep: (step) => setView((v) => ({ ...v, steps: withStep(v.steps, step) })),
       onSource: (source) => setView((v) => ({ ...v, sources: withSource(v.sources, source) })),
       onProposal: () => void client.invalidateQueries({ queryKey: ["conversation-actions", id] }),
@@ -138,7 +139,7 @@ export function useTurn(
         await streamTurn(id, text, handlers({ text: "" }), controller.signal, settings.detach ? { ...options, detach: true } : options);
       } catch (cause) {
         if (!(cause instanceof DOMException && cause.name === "AbortError")) {
-          setView((v) => ({ ...v, error: cause instanceof Error ? cause.message : t("ask.turnFailed") }));
+          setView((v) => ({ ...v, error: t(askErrorKey(askErrorCodeOf(cause))) }));
         }
       } finally {
         running.current = false;
@@ -177,7 +178,7 @@ export function useTurn(
       }
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === "AbortError")) {
-        setView((v) => ({ ...v, error: cause instanceof Error ? cause.message : t("ask.turnFailed") }));
+        setView((v) => ({ ...v, error: t(askErrorKey(askErrorCodeOf(cause))) }));
       }
     } finally {
       running.current = false;

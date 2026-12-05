@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EffortSelect } from "@/components/effort-select";
 import { MarkdownView } from "@/components/markdown-view";
@@ -10,6 +10,7 @@ import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistan
 import { assistantsApi, type Conversation, type ConversationMessage } from "@/lib/assistants-api";
 import { effortOf } from "@/lib/effort";
 import { useMessages } from "@/lib/i18n";
+import { hasReport, isResearchProposal } from "@/lib/research";
 import { Composer } from "./composer";
 import { takeFirstQuestion } from "./first-question";
 import { SuggestionChips, useDiscussionSuggestions } from "./suggestions";
@@ -19,6 +20,7 @@ import { DecisionInline } from "./decision-inline";
 import { ConnectCards, withoutLinks } from "./connect-card";
 import { AnswerDetails } from "./answer-details";
 import { CopyButton, EditButton, Feedback, RetryButton } from "./message-actions";
+import { ResearchCards, ReportSummary, SuggestedResearch, jobsKey } from "./research-card";
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
@@ -117,6 +119,12 @@ export function AskThread({
   const client = useQueryClient();
   const ticket = useFocusTicket(conversation);
   const [editing, setEditing] = useState(false);
+  const [research, setResearch] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  // Shared with ConversationView (same key): the research the model proposes is offered here, so the side
+  // panel shows the one-click card too.
+  const actions = useQuery({ queryKey: ["conversation-actions", id], queryFn: () => assistantsApi.conversationActions(id) });
+  const suggested = (actions.data?.items ?? []).filter((a) => a.status === "proposed" && isResearchProposal(a));
   const [effortError, setEffortError] = useState<string | null>(null);
   // The choice is kept on the conversation (ADR 0255): every turn after reads it, from any tab.
   async function chooseEffort(effort: ReturnType<typeof effortOf>) {
@@ -129,8 +137,12 @@ export function AskThread({
     }
   }
   const messages = conversation?.messages ?? [];
-  const lastUser = messages.map((m) => m.role).lastIndexOf("user");
-  const lastAnswer = messages.map((m) => m.role).lastIndexOf("assistant");
+  // The notice a finished research posted carries its report (the API reads the quoted text onto it): it is
+  // neither a question nor an answer.
+  const kinds = messages.map((m) => (hasReport(m) ? "report" : m.role));
+  const lastUser = kinds.lastIndexOf("user");
+  const lastAnswer = kinds.lastIndexOf("assistant");
+  const reportAfter = kinds.slice(Math.max(lastUser, lastAnswer) + 1).some((k) => k === "report");
   const shown = turn.replacing && lastUser >= 0 ? messages.slice(0, lastUser) : messages;
   const idle = !turn.busy && !turn.following;
   const decisionsShown = useMemo(() => latestDecisions(shown), [shown]);
@@ -176,6 +188,25 @@ export function AskThread({
     void turn.send(t("ask.prepareMessage", { key }));
   }
 
+  /** Research starts with the person's own gesture: the switch on, then Send. */
+  async function startResearch(question: string): Promise<boolean> {
+    setStartError(null);
+    try {
+      await assistantsApi.startConversationJob(id, { task: "research", question });
+      setResearch(false);
+      await client.invalidateQueries({ queryKey: jobsKey(id) });
+      return true;
+    } catch (cause) {
+      setStartError(cause instanceof Error ? cause.message : t("ask.research.startFailed"));
+      return false;
+    }
+  }
+
+  function save(workItem: string) {
+    pin();
+    void turn.send(`Save the report of research ${workItem} to a ticket: propose it and I will confirm.`);
+  }
+
   function retry(text: string) {
     pin();
     setEditing(false);
@@ -186,6 +217,9 @@ export function AskThread({
     <div className="space-y-4">
       <div className="space-y-4" aria-live="polite">
         {shown.map((m, index) => {
+          if (hasReport(m)) {
+            return <ReportSummary key={index} index={index} report={m.report} onSave={idle ? save : undefined} />;
+          }
           const isLastUser = index === lastUser;
           const lastExchangeEnds = isLastUser && lastAnswer < lastUser;
           return (
@@ -203,10 +237,10 @@ export function AskThread({
                 ) : (
                   <div className="space-y-2">
                     <p className="whitespace-pre-wrap text-sm">{m.content}</p>
-                    {isLastUser && idle && (
+                    {isLastUser && idle && !reportAfter && (
                       <div className="flex gap-1">
                         <EditButton onEdit={() => setEditing(true)} />
-                        {lastExchangeEnds && <RetryButton onRetry={() => retry(m.content)} />}
+                        {lastExchangeEnds && !reportAfter && <RetryButton onRetry={() => retry(m.content)} />}
                       </div>
                     )}
                   </div>
@@ -218,7 +252,7 @@ export function AskThread({
                   conversation={id}
                   prepare={idle ? prepare : undefined}
                   decisions={decisionsShown.get(index) ?? NO_DECISIONS}
-                  retry={index === lastAnswer && lastUser === lastAnswer - 1 && idle ? () => retry(messages[lastUser]!.content) : undefined}
+                  retry={index === lastAnswer && lastUser === lastAnswer - 1 && idle && !reportAfter ? () => retry(messages[lastUser]!.content) : undefined}
                 />
               )}
             </Card>
@@ -248,7 +282,12 @@ export function AskThread({
       <ConnectCards
         links={withoutLinks(turn.missing, lastAnswer >= 0 && !turn.replacing ? answerLinks(messages[lastAnswer]!) : [])}
       />
+      {suggested.map((a) => (
+        <SuggestedResearch key={a.id} action={a} conversation={id} onDecided={() => void actions.refetch()} />
+      ))}
+      <ResearchCards id={id} />
       {turn.error && <ErrorNote>{turn.error}</ErrorNote>}
+      {startError && <ErrorNote>{startError}</ErrorNote>}
       <div ref={end} />
       {empty && (
         <SuggestionChips
@@ -278,8 +317,10 @@ export function AskThread({
         files={{ conversation: id, ticket }}
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
+        research={{ on: research, onChange: setResearch }}
         onSend={(text, options) => {
           pin();
+          if (research) return startResearch(text);
           void turn.send(text, options?.files.length ? options : undefined);
         }}
       />

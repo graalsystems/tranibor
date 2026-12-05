@@ -123,6 +123,36 @@ export const en = {
   "ask.sourceN": "Source {n}",
   "ask.failed": "The assistant could not answer.",
   "ask.turnFailed": "The answer could not be completed.",
+  "ask.error.budget_exceeded":
+    "The monthly allowance for this assistant is used up. Ask an administrator to raise it, or try again next month.",
+  "ask.error.budget_exhausted":
+    "The monthly allowance for this assistant is used up, so this question was not started. Ask an administrator to raise it, or try again next month.",
+  "ask.error.model_error":
+    "The assistant could not finish this answer. Try again in a moment; if it keeps happening, tell an administrator.",
+  "ask.error.max_turns":
+    "The assistant stopped before it had an answer, because the question needed too many steps. Ask a narrower question.",
+  "ask.error.tool_calls_exceeded":
+    "The assistant reached the number of lookups allowed for one question. Ask a narrower question, or split it in two.",
+  "ask.error.cancelled":
+    "The answer was stopped. Send the question again if you still want it.",
+  "ask.error.no_assistant_available":
+    "No assistant is available to you yet. Ask an administrator to install or open one for you.",
+  "ask.error.assistant_unavailable":
+    "This assistant is stopped or not ready, for instance because an administrator stopped it. Your discussion is kept; ask an administrator, then try again.",
+  "ask.error.turn_limit_reached":
+    "This discussion has reached its length limit. Start a new discussion to go on.",
+  "ask.error.turn_running":
+    "An answer is already being written in this discussion. Wait for it to end, or stop it.",
+  "ask.error.turn_on_another_replica":
+    "This answer is being written by another server, so it cannot be shown live. It will appear here when it is done.",
+  "ask.error.network_lost":
+    "The connection was lost. Check your network and send the question again.",
+  "ask.error.tool_failed":
+    "This lookup failed, or a source could not be read. The answer may be incomplete: say so if it matters, or try again.",
+  "ask.error.unknown":
+    "Something went wrong and the answer could not be completed. Try again; if it keeps happening, tell an administrator.",
+  "ask.prepareMessage": "Prepare my answer for {key}",
+  "ask.decisionDraftKept": "The draft could not be discarded.",
   "ask.following": "An answer is on its way…",
   "ask.connectTitle": "Connect your {name} account",
   "ask.connectBody":
@@ -259,7 +289,6 @@ export const en = {
   "ask.alsoAddNote": "A copy goes to the ticket, where its workflow reads it.",
   "ask.ticketAdded": "{n} added to {ticket}.",
   "ask.ticketSkipped": "{name}: not added to {ticket}, its workflow does not take this kind of file.",
-  "ask.prepareMessage": "Prepare my answer for {key}",
   "ask.ticketRefused": "Nothing was added to {ticket}: it did not accept the files. They are still in this discussion.",
   "next.dead.title": "Stopped by an error",
   "next.dead.detail": "It will not move again until it is restarted.",
@@ -319,6 +348,29 @@ export const en = {
   "ask.decision.prepare": "Prepare my answer",
   "ask.decision.waiting": "Waiting for your decision",
   "ask.decision.settled": "{key} no longer waits for you.",
+  "ask.research.switch": "Research",
+  "ask.research.switchHint": "Send this question as research: it takes a few minutes and ends in a report.",
+  "ask.research.send": "Start research",
+  "ask.research.placeholder": "What should the research find out?",
+  "ask.research.startFailed": "The research could not be started.",
+  "ask.research.suggestTitle": "Want a deeper look?",
+  "ask.research.suggestBody": "Research takes about 8 minutes, reads the web and your documents, and writes a report.",
+  "ask.research.suggestStart": "Start research",
+  "ask.research.suggestLater": "Not now",
+  "ask.research.suggestLaterReason": "Not now",
+  "ask.research.title": "Research in progress",
+  "ask.research.paused": "Paused",
+  "ask.research.progress": "Searches: {searches} · Pages read: {pages}",
+  "ask.research.elapsedS": "{n} s",
+  "ask.research.elapsedMin": "{n} min",
+  "ask.research.elapsedH": "{n} h {m} min",
+  "ask.research.stop": "Stop research",
+  "ask.research.stopReason": "Stopped from the discussion",
+  "ask.research.stopFailed": "The research could not be stopped.",
+  "ask.research.closeNote": "You can close this page: the report comes back to this discussion.",
+  "ask.research.reportTitle": "Research report",
+  "ask.research.open": "Open the full report",
+  "ask.research.save": "Save to ticket",
   "item.pause": "Pause",
   "item.resume": "Resume",
   "item.start": "Start",
