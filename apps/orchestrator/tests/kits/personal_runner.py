@@ -30,6 +30,8 @@ async def ada_s_space_and_runner(setup: Any) -> tuple[str, str]:
         ).scalar_one()
         policy = policy_model(row).model_dump(mode="json", exclude_none=True)
         policy["sandbox"]["personal_runner"] = {"placement": "required", "credential": ["subscription"]}
+        # Masking is on by default (S91-07) and a subscription run never crosses the gateway that masks.
+        policy["sandbox"]["llm_security_analyzer"] = False
         row.json_doc = policy
         ada = User(email="ada@northwind.dev", display_name=OWNER)
         session.add(ada)

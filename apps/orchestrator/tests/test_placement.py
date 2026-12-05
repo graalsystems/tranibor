@@ -86,6 +86,12 @@ async def _runner(session: Any, org_id: str, owner_id: str, state: str) -> str:
     return str(runner.id)
 
 
+#: Secret masking is on by default (S91-07) and a subscription run's model calls never cross the gateway
+#: that masks (ADR 0084, ADR 0264 section 5): the scenes that place a run on a runner state it off, as the
+#: solo preset did before S91-07. `test_what_a_runner_cannot_honour_is_refused_under_required` writes it on.
+_NO_MASKING: dict[str, Any] = {"llm_security_analyzer": False}
+
+
 async def _scene(
     setup: Fixture,
     *,
@@ -122,7 +128,7 @@ async def _scene(
             )
         ).scalar_one()
         policy = policy_model(row).model_dump(mode="json", exclude_none=True)
-        policy["sandbox"] = {**policy.get("sandbox", {}), **sandbox}
+        policy["sandbox"] = {**policy.get("sandbox", {}), **_NO_MASKING, **sandbox}
         if personal_runner is not None:
             policy["sandbox"]["personal_runner"] = personal_runner
         else:
@@ -228,7 +234,7 @@ async def test_never_another_persons_runner(setup: Fixture, monkeypatch: pytest.
         asked.append("model")
         raise AssertionError("no model is resolved for a refused placement")
 
-    monkeypatch.setattr(stage, "_reservation", reservation)
+    monkeypatch.setattr(stage, "_reserved_budget", reservation)
     monkeypatch.setattr(stage, "_resolve_model", resolve_model)
     await _scene(setup, ada_runner=None, bob_runner="online", personal_runner=REQUIRED)
 
@@ -266,7 +272,7 @@ async def _scene_policy(setup: Fixture, personal_runner: dict[str, Any] | None, 
             )
         ).scalar_one()
         policy = dict(row.json_doc)
-        policy["sandbox"] = {**policy.get("sandbox", {}), **sandbox}
+        policy["sandbox"] = {**policy.get("sandbox", {}), **_NO_MASKING, **sandbox}
         if personal_runner is None:
             policy["sandbox"].pop("personal_runner", None)
         else:
