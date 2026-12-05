@@ -158,10 +158,19 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
    nothing until its member proves it. A later change of assignee is followed while the item is held by an offer
    the tracker made, or by nobody; once anyone has accepted, or an offer came from elsewhere, the change is
    recorded in `received_events` (`responsible_not_applied`) and not applied. Jira and Azure Boards are not
-   mapped: they have no linked provider. Nothing is written back to the tracker. Held by
-   `apps/api/tests/test_tracker_assignee_responsible.py` (S89-78:
-   `::test_a_github_assignee_with_a_proven_link_is_offered_the_item`, `::test_a_declared_link_offers_nothing`,
-   `::test_a_tracker_change_after_an_acceptance_is_journaled_not_applied`).
+   mapped: they have no linked provider. Nothing is written back to the tracker. A member who refused the item
+   is not offered it again by a later change of assignee (the next proven assignee is, or nobody). The write is a
+   compare-and-set on the whole holding that was read (holder, state, source and date), so a person's gesture
+   between the tracker's read and its write wins. Held by `apps/api/tests/test_tracker_assignee_responsible.py`
+   (S89-78: `::test_a_github_assignee_with_a_proven_link_is_offered_the_item`,
+   `::test_a_declared_link_offers_nothing`, `::test_a_tracker_change_after_an_acceptance_is_journaled_not_applied`,
+   `::test_the_first_assignee_in_the_trackers_order_holds_it`,
+   `::test_a_link_of_another_provider_or_another_organisation_offers_nothing`,
+   `::test_who_may_hold_the_item_is_checked_beyond_item_control`,
+   `::test_only_an_event_that_changed_the_assignees_is_followed`,
+   `::test_a_change_made_between_the_read_and_the_write_is_not_overwritten`,
+   `::test_an_item_that_has_a_holder_is_not_offered_at_birth`,
+   `::test_a_member_who_refused_the_item_is_not_offered_it_again`).
 9. **A human step may be addressed to the responsible person.** A human actor's `user` accepts the literal
    `{{ work_item.responsible }}` beside an e-mail (`HumanActor.user`, `$defs.humanActor.user` of
    `workflow.schema.json`). It is resolved when the request is listed or answered, never stored when the request is

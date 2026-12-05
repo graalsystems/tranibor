@@ -159,8 +159,8 @@ async def _first_holder(
     session: AsyncSession, project: Project, item: WorkItem, assignees: ForgeAssignees
 ) -> str | None:
     """The member a verified link of the same provider and instance names, for the first assignee in the
-    tracker's order who may hold the item. In a personal space, nobody: only its owner's own gesture names a
-    holder there (ADR 0247 §7)."""
+    tracker's order who may hold the item and has not refused it (a refusal stands, ADR 0247 §8). In a
+    personal space, nobody: only its owner's own gesture names a holder there (ADR 0247 §7)."""
     if not assignees.ids or project.kind == "personal":
         return None
     linked = dict(
@@ -181,9 +181,23 @@ async def _first_holder(
     organisation = await session.get(Organization, project.org_id)
     if organisation is None:
         return None
+    refused = set(
+        (
+            await session.execute(
+                select(WorkItemResponsibility.from_user_id).where(
+                    WorkItemResponsibility.work_item_id == item.id,
+                    WorkItemResponsibility.gesture == "refuse",
+                )
+            )
+        ).scalars()
+    )
     for external_id in assignees.ids:
         user_id = linked.get(external_id)
-        if user_id is not None and await _may_hold(session, project, organisation.slug, item, user_id):
+        if (
+            user_id is not None
+            and user_id not in refused
+            and await _may_hold(session, project, organisation.slug, item, user_id)
+        ):
             return user_id
     return None
 
@@ -217,9 +231,10 @@ def _holder(item: WorkItem) -> dict[str, Any] | None:
 async def _change(
     session: AsyncSession, project: Project, item: WorkItem, to: str | None, gesture: str
 ) -> bool:
-    """Offer the item to `to` (or withdraw the tracker's offer), as a compare-and-set on the holder and the
-    state the caller read (ADR 0247 §4): a person's gesture that came first wins, and this one writes
-    nothing."""
+    """Offer the item to `to` (or withdraw the tracker's offer), as a compare-and-set on the whole holding the
+    caller read: holder, state, source and date (ADR 0247 §4: an assignment of the same person between the
+    read and the write is someone else's gesture, and wins): the gesture that came first wins, and this one
+    writes nothing."""
     before = _holder(item)
     same_holder = (
         WorkItem.responsible_user_id.is_(None)
@@ -231,10 +246,26 @@ async def _change(
         if item.responsible_state is None
         else WorkItem.responsible_state == item.responsible_state
     )
+    same_source = (
+        WorkItem.responsible_source.is_(None)
+        if item.responsible_source is None
+        else WorkItem.responsible_source == item.responsible_source
+    )
+    same_since = (
+        WorkItem.responsible_since.is_(None)
+        if item.responsible_since is None
+        else WorkItem.responsible_since == item.responsible_since
+    )
     now = utcnow()
     moved = await session.execute(
         update(WorkItem)
-        .where(WorkItem.id == item.id, same_holder, same_state)
+        .where(
+            WorkItem.id == item.id,
+            same_holder,
+            same_state,
+            same_source,
+            same_since,
+        )
         .values(
             responsible_user_id=to,
             responsible_state="offered" if to is not None else None,
