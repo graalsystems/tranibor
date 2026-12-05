@@ -66,6 +66,7 @@ from .agent_sessions import (
     session_gateway,
 )
 from .budgets import lock_budget_scopes
+from .conversation_follow import NOTE_PREFIX, is_note
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
 from .conversation_report import parse_report, report_link_of
@@ -510,6 +511,9 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
     read_at = last_activity(record)
     quoted: str | None = None
     for m in [*(record.archived_messages or []), *(record.messages or [])]:
+        if is_note(m):
+            said.append(ConversationMessage(role="note", content=str(m["content"])[len(NOTE_PREFIX) :]))
+            continue
         if m.get("role") not in ("user", "assistant") or not m.get("content"):
             continue
         if is_quoted(m):

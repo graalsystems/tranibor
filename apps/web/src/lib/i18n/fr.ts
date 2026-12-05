@@ -336,6 +336,9 @@ export const fr: Messages = {
   "ask.decision.discard": "Écarter", // lang: fr-ok
   "ask.decision.prepare": "Préparer ma réponse", // lang: fr-ok
   "ask.decision.waiting": "En attente de votre décision", // lang: fr-ok
+  "ask.followed.waiting": "En attente d'une décision", // lang: fr-ok
+  "ask.followed.changed": "Du nouveau sur ce qu'elle a lancé", // lang: fr-ok
+  "ask.note": "Mise à jour", // lang: fr-ok
   "ask.decision.settled": "{key} n'attend plus votre décision.", // lang: fr-ok
   "ask.research.switch": "Recherche", // lang: fr-ok
   "ask.research.switchHint": "Envoyer cette question comme une recherche : elle prend quelques minutes et finit par un rapport.", // lang: fr-ok

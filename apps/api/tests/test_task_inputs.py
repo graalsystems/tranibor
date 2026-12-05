@@ -597,3 +597,32 @@ async def test_a_task_proposed_after_a_restricted_read_carries_the_mark(
     assert action.summary.endswith(MARKED_SUMMARY), action.summary
     (event,) = await proposed_events(conversation)
     assert event["tainted_restricted"] is True and event["summary"].endswith(MARKED_SUMMARY)
+
+
+async def test_a_confirmed_task_is_followed_by_its_discussion_from_its_filing(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    inputs_plugin: Path,
+    markets: Any,  # noqa: F811
+) -> None:
+    """S63-65: the confirmation seeds what the discussion knows of the run's work item, so a change made
+    before anyone reads the discussion is written there at the first read (seeded at that read, it would
+    take the new state for the filed one and say nothing)."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    mine, conversation = await _setup(client, app)
+    assert "NOTHING was started" in await _call(conversation, {"task": "ask_confirmed", "inputs": INPUTS})
+    (action,) = await _actions(conversation)
+    confirmed = await mine.post(f"{ME}/conversations/{conversation}/actions/{action.id}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+    filed = confirmed.json()["result"]
+    async with session_scope(orgs="*") as session:
+        item = await session.get(WorkItem, filed["work_item_id"])
+        assert item is not None and item.state != "done"
+        item.state = "done"
+
+    said = (await mine.get(f"{ME}/conversations/{conversation}")).json()["messages"]
+    notes = [m["content"] for m in said if m["role"] == "note"]
+    assert len(notes) == 1 and notes[0].startswith(f"{filed['work_item_key']} moved to Done"), notes
