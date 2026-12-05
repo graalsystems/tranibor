@@ -61,6 +61,9 @@ def _api_codes() -> set[str]:
         codes |= set(re.findall(r'AgentResponseError\(\s*code="(\w+)"', text))
         codes |= set(re.findall(r'\bcode = "(\w+)" if', text))
         codes |= set(re.findall(r'\belse "(\w+)"\n\s*error = AgentResponseError', text))
+        # A code raised through a module constant (`extra={"code": MODEL_NOT_CHOOSABLE}`): the constant's value.
+        named = dict(re.findall(r'^([A-Z_]+) = "(\w+)"$', text, re.M))
+        codes |= {named[c] for c in re.findall(r'"code": ([A-Z_]+)\b', text) if c in named}
         codes |= set(re.findall(r'^[A-Z_]+ = "(no_assistant_available)"', text, re.M))
     # The schema documents the vocabulary of a failed answer's `code`.
     schema = (API / "schemas" / "agent_sessions.py").read_text(encoding="utf-8")
@@ -89,6 +92,7 @@ def test_the_enumeration_finds_the_codes_the_api_names() -> None:
         "turn_limit_reached",
         "turn_running",
         "turn_on_another_replica",
+        "model_not_choosable",
     } <= codes
 
 

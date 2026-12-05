@@ -13,6 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
@@ -193,3 +194,28 @@ async def test_a_discussion_opens_with_a_chosen_model(
     assert (opened.json()["model"], opened.json()["resolved_model"]) == ("platform/cheap", "platform/cheap")
     refused = await person.post(ME, json={"model": "platform/embed"})
     assert refused.status_code == 422 and refused.json()["code"] == "model_not_choosable"
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("gemini/gemini-2.5-pro", "most_capable"),
+        ("gemini/gemini-2.5-flash", "fast"),
+        ("gemini/gemini-2.0-flash-lite", "fast"),
+        ("openai/gpt-4.1-mini", "fast"),
+        ("openai/o4-mini", "fast"),
+        ("openai/gpt-5-pro-mini", "most_capable"),
+        ("anthropic/claude-opus-4", "most_capable"),
+        ("anthropic/claude-3-5-haiku", "fast"),
+        ("anthropic/claude-sonnet-4-5", "balanced"),
+        ("mistral/mistral-large-latest", "most_capable"),
+        ("openai/gpt-4o", None),
+        ("gemini/gemini-exp", None),
+    ],
+)
+def test_a_models_profile_is_guessed_from_whole_words_of_its_name(name: str, expected: str | None) -> None:
+    """With no tier, the line under a model is guessed from whole words of its name: `mini` inside `gemini`
+    must not call Gemini 2.5 Pro fast and cheap, and a `pro` that is also a `mini` is the more capable one."""
+    from tranibor_api.services.conversation_models import profile_of
+
+    assert profile_of(name, []) == expected

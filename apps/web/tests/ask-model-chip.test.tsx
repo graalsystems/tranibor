@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AskPage from "@/app/ask/page";
 import { AskThread } from "@/components/ask/ask-thread";
 import { ApiError } from "@/lib/api";
+import { dispatchEvent, type TurnHandlers } from "@/lib/assistants-api";
 import { takeHandOver } from "@/lib/ask-handoff";
 import { LOCALE_KEY } from "@/lib/i18n";
 import { en } from "@/lib/i18n/en";
@@ -142,6 +143,21 @@ describe("the model chip in the thread's composer (S63-92)", () => {
     fireEvent.click(await screen.findByTestId("model-chip"));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Mistral (on site)" }));
     expect(await screen.findByText("This one cannot be used in this discussion: choose another, or the default.")).toBeInTheDocument();
+  });
+
+  it("says to choose another model when a turn is refused because the chosen one was withdrawn since", async () => {
+    // The stream's own `error` event, as the API sends it when the model is no longer allowed (still_choosable).
+    mocks.streamTurn.mockImplementation(async (_id: string, _text: string, handlers: TurnHandlers) => {
+      dispatchEvent("error", { status: 422, code: "model_not_choosable", detail: "the model `local/mistral` cannot be chosen" }, handlers);
+    });
+    wrap(<AskThread id="c1" conversation={{ ...thread, model: "local/mistral" } as never} />);
+    await screen.findByTestId("model-chip");
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText(en["ask.error.model_not_choosable"])).toBeInTheDocument();
+    expect(en["ask.error.model_not_choosable"]).toMatch(/choose another one, or the default/i);
+    expect(screen.queryByText(en["ask.error.unknown"])).not.toBeInTheDocument();
+    expect(screen.queryByText(/cannot be chosen/)).not.toBeInTheDocument();
   });
 
   it("is hidden when only one model may be chosen, or when the list cannot be read", async () => {

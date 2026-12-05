@@ -121,6 +121,16 @@ const shipped = {
   ],
 };
 
+const model = (name, label, profile, description) => ({ name, label, description, profile, provider: "anthropic", vision: true, reasoning: true, default: false });
+const models = {
+  items: [
+    model("platform/claude-haiku", "Claude Haiku", "fast", "Fast and light: quick answers, the lowest cost."),
+    { ...model("platform/claude-sonnet", "Claude Sonnet", "balanced", "Balanced: good answers at a fair cost."), default: true },
+    model("platform/claude-opus", "Claude Opus", "most_capable", "Most capable: the hardest questions, slower and dearer."),
+  ],
+  default: "platform/claude-sonnet",
+};
+
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   const path = url.pathname.replace("/api/v1", "");
@@ -139,6 +149,8 @@ createServer(async (req, res) => {
     return json(res, 201, opened.get(id));
   }
   if (path === "/me/conversations") return json(res, 200, { items: [...opened.values(), ...others, conversation], meta: { has_more: false } });
+  // The models a discussion may be given (S63-92, ADR 0264): three, so the model chip shows in every composer.
+  if (path === "/me/conversations/models") return json(res, 200, models);
   const one = /^\/me\/conversations\/([^/]+)(\/.*)?$/.exec(path);
   if (one && discussion(one[1])) {
     const [, id, rest = ""] = one;

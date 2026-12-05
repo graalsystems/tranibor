@@ -66,7 +66,7 @@ interface Choice {
  * The model of a discussion as a compact chip in the composer (S63-92, ADR 0264), beside the effort's: the chip
  * says the model the next turn calls, a click opens the models the organisation allows with one line each, the
  * current one checked and "Default (…)" (the assistant version's) first. Hidden when there is only one model to
- * choose. `onChange` gets null for the default. Enter on a model chooses it and never sends the message being
+ * choose; on a phone it shows its icon alone. `onChange` gets null for the default. Enter on a model chooses it and never sends the message being
  * written in the box around the chip.
  */
 export function ModelChip({
@@ -98,7 +98,11 @@ export function ModelChip({
     <Popover
       label={t("ask.model")}
       placement="above"
-      className="w-80 p-1.5"
+      // Never wider than the screen less its margins; the popover shifts it sideways and opens it downwards when
+      // there is no room above (the home's box, in the middle of the page).
+      className="w-[min(20rem,calc(100vw-2rem))] p-1.5"
+      // The chip may shrink in the box's row, so the Send button always keeps its place.
+      rootClassName="min-w-0"
       trigger={
         <button
           type="button"
@@ -107,12 +111,14 @@ export function ModelChip({
           title={t("ask.modelChip", { name: current })}
           data-testid="model-chip"
           className={cn(
-            "inline-flex h-8 max-w-48 items-center gap-1.5 rounded-pill px-2.5 text-xs font-medium text-ink-muted transition-colors",
+            "inline-flex h-8 max-w-full items-center gap-1.5 rounded-pill px-2.5 text-xs font-medium text-ink-muted transition-colors sm:max-w-48",
             "hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:h-10",
           )}
         >
           <Cpu size={14} aria-hidden className="shrink-0" />
-          <span className="truncate">{current}</span>
+          {/* On a phone the chip is its icon: the name is in its accessible label and its tooltip, and the row
+              keeps room for the effort's words and the Send button (S63-92). */}
+          <span className="hidden truncate sm:inline">{current}</span>
           <ChevronDown size={12} aria-hidden className="shrink-0" />
         </button>
       }

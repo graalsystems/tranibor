@@ -54,7 +54,8 @@ export function EffortChip({
           )}
         >
           <Gauge size={14} aria-hidden />
-          <span>{level}</span>
+          {/* One line: the French default level wrapped to two in a crowded row (S63-92). */}
+          <span className="whitespace-nowrap">{level}</span>
           <ChevronDown size={12} aria-hidden />
         </button>
       }

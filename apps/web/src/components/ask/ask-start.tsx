@@ -289,7 +289,7 @@ export function AskStart() {
             aria-label={t("ask.send")}
             title={t("ask.hint")}
             disabled={!text.trim() || opening}
-            className="inline-flex size-8 items-center justify-center rounded-full bg-inverse text-inverse-ink transition-colors hover:bg-inverse-hover disabled:cursor-not-allowed disabled:opacity-30 pointer-coarse:size-11"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-inverse text-inverse-ink transition-colors hover:bg-inverse-hover disabled:cursor-not-allowed disabled:opacity-30 pointer-coarse:size-11"
           >
             <ArrowUp size={18} aria-hidden strokeWidth={2.25} />
           </button>

@@ -154,6 +154,8 @@ export const en = {
     "An answer is already being written in this discussion. Wait for it to end, or stop it.",
   "ask.error.turn_on_another_replica":
     "This answer is being written by another server, so it cannot be shown live. It will appear here when it is done.",
+  "ask.error.model_not_choosable":
+    "The one chosen to answer in this discussion can no longer be used. Choose another one, or the default, then send the question again.",
   "ask.error.network_lost":
     "The connection was lost. Check your network and send the question again.",
   "ask.error.tool_failed":
