@@ -48,6 +48,9 @@ if argv[:1] == ["version"]:
     print(json.dumps({{"Server": {{"Components": [{{"Name": name}}]}}}}))
     sys.exit(0)
 if verb == "ps":
+    if os.environ.get("FAKE_PS_FAILS"):
+        print("daemon timeout", file=sys.stderr)
+        sys.exit(1)
     print(open(os.environ["FAKE_PS"]).read(), end="")
 sys.exit(int(os.environ.get("FAKE_UP_CODE", "0")) if verb == "up" else 0)
 """
@@ -61,7 +64,8 @@ if os.environ.get("FAKE_COSIGN_FAILS"):
     print("no matching signatures", file=sys.stderr)
     sys.exit(1)
 digest = "sha256:" + hashlib.sha256(argv[1].encode()).hexdigest()
-print(json.dumps([{{"critical": {{"image": {{"docker-manifest-digest": digest}}}}}}]))
+payloads = [digest] + (["sha256:" + "cd" * 32] if os.environ.get("FAKE_COSIGN_TWO") else [])
+print(json.dumps([{{"critical": {{"image": {{"docker-manifest-digest": d}}}}}} for d in payloads]))
 """
 
 

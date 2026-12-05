@@ -198,6 +198,69 @@ def test_status_tells_starting_from_degraded(
     assert document["stack"]["state"] == state
 
 
+def test_status_says_degraded_when_an_always_started_service_is_missing(
+    initialised: Path, fakes: Fakes
+) -> None:
+    (initialised / "release.env").write_text("TRANIBOR_VERSION=1.2.3\n")
+    fakes.services()
+    lines = fakes.ps.read_text().splitlines()
+    kept = [line for line in lines if json.loads(line)["Service"] != "worker"]
+    assert len(kept) == len(lines) - 1
+    fakes.ps.write_text("\n".join(kept))
+    document = json.loads(cli("status", "--json", data=initialised).output)
+    valid(document)
+    assert document["stack"]["state"] == "degraded"
+    assert {"name": "worker", "state": "missing", "health": None} in document["services"]
+
+
+def test_status_says_unavailable_when_ps_fails_on_a_started_installation(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (initialised / "release.env").write_text("TRANIBOR_VERSION=1.2.3\n")
+    monkeypatch.setenv("FAKE_PS_FAILS", "1")
+    document = json.loads(cli("status", "--json", data=initialised).output)
+    valid(document)
+    assert document["stack"]["state"] == "unavailable" and document["stack"]["url"] is None
+
+
+def test_write_private_never_replaces_without_being_told_to(tmp_path: Path) -> None:
+    target = tmp_path / "secret.env"
+    envfile.write_private(target, "A=1\n")
+    with pytest.raises(FileExistsError):
+        envfile.write_private(target, "A=2\n")
+    assert target.read_text() == "A=1\n"
+    envfile.write_private(target, "A=3\n", replace=True)
+    assert target.read_text() == "A=3\n"
+
+
+def test_the_podman_socket_is_handed_to_compose_when_only_it_answers(
+    initialised: Path, fakes: Fakes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = tmp_path / "run"
+    (run_dir / "podman").mkdir(parents=True)
+    (run_dir / "podman" / "podman.sock").write_text("")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(run_dir))
+    from tranibor_cli.local import engine
+
+    real = engine.run
+    seen: list[dict[str, str] | None] = []
+
+    def run(argv: Any, **kw: Any) -> Any:
+        if list(argv)[1:2] == ["version"]:
+            seen.append(kw.get("env"))
+            if kw.get("env") is None:  # the default socket does not answer
+                import subprocess
+
+                return subprocess.CompletedProcess(list(argv), 1, "", "no daemon")
+        return real(argv, **kw)
+
+    monkeypatch.setattr(engine, "run", run)
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+    found = engine.find()
+    assert found.host == f"unix://{run_dir}/podman/podman.sock"
+    assert seen[-1] is not None and seen[-1]["DOCKER_HOST"] == found.host
+
+
 def test_status_says_stopped_when_no_container_exists(initialised: Path, fakes: Fakes) -> None:
     (initialised / "release.env").write_text("TRANIBOR_VERSION=1.2.3\n")
     fakes.ps.write_text("")

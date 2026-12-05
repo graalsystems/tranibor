@@ -132,6 +132,9 @@ def up(
         absent = [n for n in required if not envfile.names_in(secrets_text).get(n)]
         if absent:
             raise LocalError(f"secrets.env lacks {', '.join(absent)}: `tranibor local init` writes them")
+        # What `up` sets itself needs no engine: refused before docker or cosign is called.
+        own = own_variables(layout, settings)
+        refuse_values("the variables `tranibor local up` sets", own)
         engine = find()
         values = release.resolve(__version__)
         release_text = envfile.render(
@@ -139,8 +142,6 @@ def up(
             header="The release `tranibor local up` starts, from a verified source. Written at each `up`.",
         )
         refuse_subscription({"release.env": release_text})
-        own = own_variables(layout, settings)
-        refuse_values("the variables `tranibor local up` sets", own)
         envfile.write_private(layout.release_env, release_text, replace=True)
         bundle.extract(layout.bundle)
         env = environment(layout, settings, engine)
@@ -157,6 +158,10 @@ def _wait(engine: Any, layout: Layout, settings: Settings, timeout: float) -> No
     deadline = time.monotonic() + timeout
     while True:
         containers = status.compose_ps(engine, layout, settings)
+        if containers is None:
+            raise LocalError(
+                "`docker compose ps` failed: the state of the stack is unknown. See `tranibor local logs`."
+            )
         rows = status.service_rows(containers)
         state = status.stack_state(rows, containers)
         if state == "running":

@@ -178,6 +178,25 @@ def test_a_failed_verification_starts_nothing(
     assert fakes.compose_verbs("up") == [] and not (initialised / "release.env").exists()
 
 
+def test_a_signature_naming_two_digests_starts_nothing(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(release, "shipped_manifest", lambda: None)
+    monkeypatch.setenv("FAKE_COSIGN_TWO", "1")
+    done = cli("up", data=initialised)
+    assert done.exit_code == 1 and "names no single digest" in done.output
+    assert fakes.compose_verbs("up") == [] and not (initialised / "release.env").exists()
+
+
+def test_up_does_not_say_stopped_when_ps_fails(
+    initialised: Path, fakes: Fakes, shipped: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_PS_FAILS", "1")
+    done = cli("up", "--timeout", "0", data=initialised)
+    assert done.exit_code == 1 and "`docker compose ps` failed" in done.output
+    assert "stopped" not in done.output
+
+
 def test_with_no_verified_source_there_is_no_tag_fallback(
     data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -245,7 +264,9 @@ def test_up_refuses_one_in_what_it_sets_itself(
     )
     done = cli("up", data=initialised)
     assert done.exit_code == 1 and "the variables `tranibor local up` sets" in done.output
-    assert TOKEN not in done.output and fakes.compose_verbs("up") == []
+    assert TOKEN not in done.output
+    assert fakes.calls() == [], "not one call to docker or cosign"
+    assert not (initialised / "release.env").exists() and not (initialised / "bundle").exists()
 
 
 def test_up_refuses_one_in_release_env(
@@ -256,7 +277,24 @@ def test_up_refuses_one_in_release_env(
     )
     done = cli("up", data=initialised)
     assert done.exit_code == 1 and "release.env" in done.output and TOKEN not in done.output
-    assert fakes.compose_verbs("up") == []
+    # The digests are resolved first (docker may be asked for its version, cosign for a signature), so
+    # this one is proved for compose and for the file only: no `compose up`, no release.env.
+    assert fakes.compose_verbs("up") == [] and not (initialised / "release.env").exists()
+
+
+@pytest.mark.parametrize("missing", ["TRANIBOR_POSTGRES_PASSWORD", None])
+def test_up_refuses_a_secrets_file_that_lacks_a_required_secret(
+    initialised: Path, fakes: Fakes, shipped: dict[str, Any], missing: str | None
+) -> None:
+    required, _ = bundle.secret_names()
+    name = missing if missing in required else required[0]
+    path = initialised / "secrets.env"
+    path.write_text(
+        "".join(line + "\n" for line in path.read_text().splitlines() if not line.startswith(f"{name}="))
+    )
+    done = cli("up", data=initialised)
+    assert done.exit_code == 1 and f"lacks {name}" in done.output
+    assert fakes.calls() == [] and not (initialised / "release.env").exists()
 
 
 def test_the_shell_s_variables_never_reach_compose(
@@ -269,11 +307,18 @@ def test_the_shell_s_variables_never_reach_compose(
     monkeypatch.setenv("TRANIBOR_PUBLIC_URL", "https://elsewhere.example")
     monkeypatch.setenv("TRANIBOR_API_DIGEST", "sha256:" + "0" * 64)
     monkeypatch.setenv("TRANIBOR_VERSION", "6.6.6")
+    monkeypatch.setenv("TRANIBOR_OTHER", "1")  # named by no file of the bundle: the prefix alone strips it
+    monkeypatch.setenv("COMPOSE_PROFILES", "runner,gateway")
+    monkeypatch.setenv("COMPOSE_PROJECT_NAME", "elsewhere")
+    monkeypatch.setenv("COMPOSE_IGNORE_ORPHANS", "1")
+    monkeypatch.setenv("COMPOSE_PATH_SEPARATOR", ";")
     assert cli("up", data=initialised).exit_code == 0
     (call,) = fakes.compose_verbs("up")
     env = call["env"]
     assert "ANTHROPIC_API_KEY" not in env and "TRANIBOR_PUBLIC_URL" not in env
     assert "TRANIBOR_API_DIGEST" not in env and "TRANIBOR_VERSION" not in env
+    assert "TRANIBOR_OTHER" not in env
+    assert not [k for k in env if k.startswith("COMPOSE_")], "the bundle's own profiles and name decide"
     assert env["TRANIBOR_DATA_DIR"] == str(initialised) and env["TRANIBOR_OWNER_EMAIL"] == "owner@example.org"
     assert env["TRANIBOR_LOOPBACK_PORT"] == "8700"
 

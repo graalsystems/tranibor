@@ -28,8 +28,11 @@ STATES = {"running", "created", "restarting", "paused", "exited", "dead", "remov
 FAULTS = {"exited", "dead", "paused", "restarting"}
 
 
-def compose_ps(engine: Engine, layout: Layout, settings: Settings) -> list[dict[str, Any]]:
-    """`docker compose ps --all --format json`: one object per line (Compose 2.21+) or one array."""
+def compose_ps(engine: Engine, layout: Layout, settings: Settings) -> list[dict[str, Any]] | None:
+    """`docker compose ps --all --format json`: one object per line (Compose 2.21+) or one array.
+
+    `[]` is a stack with no container; `None` is a `ps` that failed (a daemon timeout, a variable compose
+    cannot read): nothing is known, which is not `stopped`."""
     if not layout.release_env.is_file():
         return []  # never started: compose cannot even read the file without the release
     done = run(
@@ -37,7 +40,7 @@ def compose_ps(engine: Engine, layout: Layout, settings: Settings) -> list[dict[
         env=environment(layout, settings, engine),
     )
     if done.returncode != 0:
-        return []
+        return None
     text = done.stdout.strip()
     if not text:
         return []
@@ -211,8 +214,12 @@ def build(layout: Layout, *, doctor: bool) -> dict[str, Any]:
             state, engine_name = "unavailable", None
         else:
             containers = compose_ps(engine, layout, settings)
-            rows = service_rows(containers)
-            state, engine_name = stack_state(rows, containers), engine.kind
+            engine_name = engine.kind
+            if containers is None:
+                state = "unavailable"
+            else:
+                rows = service_rows(containers)
+                state = stack_state(rows, containers)
     checks = checks_of(layout) if doctor else []
     if doctor and settings is not None and state in {"stopped", "unavailable", "not_initialised"}:
         ok, detail = port_free(settings.loopback_port)

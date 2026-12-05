@@ -98,10 +98,14 @@ def environment(layout: Layout, settings: Settings, engine: Engine | None = None
 
     Compose reads a shell variable before an env file, so a `TRANIBOR_*` of another installation, or a
     provider key exported for something else, would win over `secrets.env`. None reaches it: the bundle's
-    variables come from the two files and from the three below, which `up` sets itself.
+    variables come from the two files and from the three below, which `up` sets itself. Nor does any
+    `COMPOSE_*` (`COMPOSE_PROFILES` would start the runner, which mounts the Docker socket;
+    `COMPOSE_PROJECT_NAME` would rename the project): the bundle's own `name:` and its profiles decide.
     """
     named = bundle.referenced_variables()
-    env = {k: v for k, v in os.environ.items() if k not in named and not k.startswith("TRANIBOR_")}
+    env = {
+        k: v for k, v in os.environ.items() if k not in named and not k.startswith(("TRANIBOR_", "COMPOSE_"))
+    }
     if engine and engine.host:
         env["DOCKER_HOST"] = engine.host
     env.update(own_variables(layout, settings))
