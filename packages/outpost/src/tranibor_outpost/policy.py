@@ -110,7 +110,7 @@ def runner_faults(policy: OutpostPolicy) -> list[str]:
     if runs.mode == "native" and sys.platform == "win32":
         faults.append(
             "runs.mode: `native` is refused on Windows, where the daemon's journal and the launcher are "
-            "POSIX-only: use WSL2, or `docker` (ADR 0240 §10)"
+            "POSIX-only: use WSL2, or `docker` (ADR 0262 §10)"
         )
     if policy.endpoints:
         faults.append(

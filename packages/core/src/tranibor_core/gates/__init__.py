@@ -68,7 +68,7 @@ class GateContext:
     facts: dict[str, Mapping[str, Any]] = field(default_factory=dict)
     #: Where the run executed (`runs.executed_at`: `platform`, or `outpost:<id>` for a runner), `None`
     #: for a run placed before placement was recorded or a context with no run. The runner of an outpost
-    #: run is a process on a person's machine: what it writes as measured is declared (ADR 0240 §12, S89-51).
+    #: run is a process on a person's machine: what it writes as measured is declared (ADR 0262 §12, S89-51).
     executed_at: str | None = None
 
 

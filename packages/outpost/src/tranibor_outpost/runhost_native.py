@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The native host of a person's runner: each run's runner a process of the daemon's user, its agent that
-runner's child, confined by Landlock where the kernel gives it (ADR 0240 §10, ADR 0094, ADR 0222).
+runner's child, confined by Landlock where the kernel gives it (ADR 0262 §10, ADR 0094, ADR 0222).
 
 It is the mode of a person who has no Docker and accepts what that costs, and it is named twice:
 
@@ -16,7 +16,7 @@ holds the run token and the person's subscription token in its environment. Land
 (`tranibor_runner.confine`)
 keeps the agent's *writes* to its workspace and its temporary directory, and a Landlock domain cannot `ptrace`
 a process outside it, so the agent cannot read the runner's memory or `/proc/<runner>/environ`; it can still
-read what the user can read, and nothing observes its egress (no proxy: `egress: not observed`, ADR 0240 §12).
+read what the user can read, and nothing observes its egress (no proxy: `egress: not observed`, ADR 0262 §12).
 On macOS there is no Landlock: the agent is unconfined. Windows is refused (`policy.runner_faults`), the
 journal and the launcher being POSIX-only.
 
@@ -84,7 +84,7 @@ def runner_command(explicit: Sequence[str] | None = None) -> list[str]:
         return [found]
     raise NativeUnavailableError(
         "no `tranibor-runner` on this machine: install the runner next to the daemon (`pip install "
-        "tranibor-runner`) for the native mode, or run in docker mode (ADR 0240 §10)"
+        "tranibor-runner`) for the native mode, or run in docker mode (ADR 0262 §10)"
     )
 
 
@@ -120,7 +120,7 @@ class NativeRunHost:
         if sys.platform == "win32":
             raise NativeUnavailableError(
                 "the native mode is refused on Windows (the daemon's journal and the launcher are "
-                "POSIX-only): use WSL2 or the docker mode (ADR 0240 §10)"
+                "POSIX-only): use WSL2 or the docker mode (ADR 0262 §10)"
             )
         self.directory = directory
         self._command = command
@@ -223,7 +223,7 @@ class NativeRunHost:
             confinement=self.confinement,
             egress="not observed",
             detail="the agent runs beside the runner as this user; its writes are confined where the kernel "
-            "allows (Landlock), its egress is not observed (ADR 0222, ADR 0240 §10)",
+            "allows (Landlock), its egress is not observed (ADR 0222, ADR 0262 §10)",
         )
         # The supervisor is reaped by the loop that started it, or by init once the daemon is gone.
         asyncio.get_running_loop().create_task(self._reap(process))

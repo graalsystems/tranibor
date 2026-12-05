@@ -319,7 +319,7 @@ class OutpostRunExecutor:
                 executor=str(self.kind),
                 outpost=seen.outpost_id,
                 setting="sandbox.personal_runner.native=accepted",
-                detail="the agent runs beside the runner on the person's machine (ADR 0222, ADR 0240 §10)",
+                detail="the agent runs beside the runner on the person's machine (ADR 0222, ADR 0262 §10)",
             )
         return ExecRef(
             kind=self.kind,

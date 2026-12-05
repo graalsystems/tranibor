@@ -1,4 +1,4 @@
-"""A native runner is placed only under `sandbox.personal_runner.native: accepted` (S89-51, ADR 0240 §10)."""
+"""A native runner is placed only under `sandbox.personal_runner.native: accepted` (S89-51, ADR 0262 §10)."""
 
 from __future__ import annotations
 

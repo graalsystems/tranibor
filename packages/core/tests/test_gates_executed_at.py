@@ -1,4 +1,4 @@
-"""A run on a person's own machine declares its facts, it does not measure them (S89-51, ADR 0240 §12).
+"""A run on a person's own machine declares its facts, it does not measure them (S89-51, ADR 0262 §12).
 
 `evidence.measured` is written by the runner. On the platform the runner is the platform's; on a person's
 runner it is that person's process, so a name in `measured` is a sentence like any other and

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's runner says which modes it runs, and placement follows them (S89-51, ADR 0240 §10)
+"""A person's runner says which modes it runs, and placement follows them (S89-51, ADR 0262 §10)
 
 `outpost_instances` gains `run_modes`, the modes a runner's machine announced at its last poll (`docker`,
 `native`; `OutpostRunner.modes`), written by the poll. Empty on every existing row: a machine that announced

@@ -114,7 +114,7 @@ async def place_run(
         ) from refusal
     if placed.mode == NATIVE:
         # The organisation's named opt-out of ADR 0222 is used: logged here and journaled with the run's
-        # placement (`placement.decided`'s `agent_isolation`), for each native run (ADR 0240 §10).
+        # placement (`placement.decided`'s `agent_isolation`), for each native run (ADR 0262 §10).
         logger.warning(
             "agent_isolation.none_accepted",
             project=bundle.slug,
@@ -122,7 +122,7 @@ async def place_run(
             executed_at=placed.executed_at,
             setting="sandbox.personal_runner.native=accepted",
             detail="the agent runs beside the runner on the person's machine; its egress is not observed "
-            "(ADR 0222, ADR 0240 §10)",
+            "(ADR 0222, ADR 0262 §10)",
         )
     placed = replace(
         placed,

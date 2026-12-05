@@ -236,7 +236,7 @@ class Placement:
         }
         if self.mode == NATIVE:
             # The named opt-out of ADR 0222, journaled for each native run beside where it ran: the agent
-            # shares the runner's process owner, and nothing observes its egress (ADR 0240 §10, §12).
+            # shares the runner's process owner, and nothing observes its egress (ADR 0262 §10, §12).
             line["agent_isolation"] = {
                 "isolation": "process",
                 "none_accepted": True,
@@ -369,7 +369,7 @@ def _obstacles(
                 NATIVE_NOT_ACCEPTED,
                 f"{owner_name}'s runner runs natively (the agent beside the runner, on their machine, with "
                 "no wall and no observed egress) and `sandbox.personal_runner.native` is not `accepted`: the "
-                "organisation names that opt-out, never the person's machine alone (ADR 0222, ADR 0240 §10)",
+                "organisation names that opt-out, never the person's machine alone (ADR 0222, ADR 0262 §10)",
             )
         )
     denied = denied_provider_hosts(facts)

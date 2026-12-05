@@ -1,4 +1,4 @@
-"""S89-51 (ADR 0240 §10, ADR 0222): a run is placed natively on a person's runner only under the
+"""S89-51 (ADR 0262 §10, ADR 0222): a run is placed natively on a person's runner only under the
 organisation's `sandbox.personal_runner.native: accepted`, and the opt-out is logged and journaled for each
 run.
 

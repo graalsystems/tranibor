@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """S89-51: the native host starts a run's runner as a process of the daemon's user, with the agent as its
-child (ADR 0240 §10, ADR 0222).
+child (ADR 0262 §10, ADR 0222).
 
 A real process: a small script stands in for `tranibor-runner`, writes what it was given to a file and exits
 with a code. What is proved is the host's: what the runner is handed (arguments and environment), that the

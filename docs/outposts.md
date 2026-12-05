@@ -306,7 +306,7 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   (`process`) unless the run was placed natively: every other run is offered as `container`, whatever
   `TRANIBOR_RUNNER_AGENT_ISOLATION` says, and `TRANIBOR_AGENT_ISOLATION=none-accepted` is never read for it.
 - **Native mode is a named opt-out, twice** (S89-51, [ADR 0222](adr/0222-an-agent-does-not-ship-unisolated-in-production-without-a-named-opt-out.md),
-  ADR 0240 §10). The person writes `runs.mode: native` in the daemon's own policy; the runner then announces
+  ADR 0262 §10). The person writes `runs.mode: native` in the daemon's own policy; the runner then announces
   `native` at each poll, and the door stores what it announced (`outpost_instances.run_modes`). A run goes to a
   native runner only under the organisation's `sandbox.personal_runner.native: accepted`: otherwise placement
   refuses it (`native_not_accepted`; `preferred` keeps it on the platform) and nothing is offered. A run so
