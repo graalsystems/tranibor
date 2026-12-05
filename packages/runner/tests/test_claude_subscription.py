@@ -262,7 +262,7 @@ def test_the_vendor_cli_takes_a_few_names_from_the_runner() -> None:
         "PATH": "/usr/local/bin:/usr/bin:/bin",
         "LANG": "en_US.UTF-8",
         "LC_ALL": "C.UTF-8",
-        "LC_CTYPE": "/home/someone/locales/steer",
+        "LC_CTYPE": "/home/user/locales/steer",
         "TERM": "xterm-256color",
         "HTTPS_PROXY": "http://127.0.0.1:3128",
         "HTTP_PROXY": "http://proxy.elsewhere.example:3128",
