@@ -68,11 +68,19 @@ def journal(
     )
 
 
-async def journal_refusal(
-    session: AsyncSession, org_id: str, connector: str, source: str, reason: str
+async def journal_once_a_minute(
+    session: AsyncSession,
+    org_id: str,
+    connector: str,
+    source: str,
+    outcome: str,
+    reason: str | None = None,
+    **fields: str | None,
 ) -> None:
-    """A delivery nobody vouches for is journaled once a minute per connector and reason: anyone can post
-    to the door, and the journal must not grow with them."""
+    """Writes the row unless this connector already journaled the same outcome (and reason) this minute.
+    Anyone can post to the door, and a signed workspace can post what it likes (buttons, replays): the
+    journal must not grow with them. The first row of the minute says it happened, the minute's rate is
+    bounded by one row a minute per connector, outcome and reason."""
     since = utcnow().replace(second=0, microsecond=0)
     seen = (
         await session.execute(
@@ -80,7 +88,7 @@ async def journal_refusal(
             .where(
                 ChatEventRecord.org_id == org_id,
                 ChatEventRecord.connector == connector,
-                ChatEventRecord.outcome == "refused",
+                ChatEventRecord.outcome == outcome,
                 ChatEventRecord.reason == reason,
                 ChatEventRecord.received_at >= since,
             )
@@ -88,7 +96,14 @@ async def journal_refusal(
         )
     ).first()
     if seen is None:
-        journal(session, org_id, connector, source, "refused", reason=reason)
+        journal(session, org_id, connector, source, outcome, reason=reason, **fields)
+
+
+async def journal_refusal(
+    session: AsyncSession, org_id: str, connector: str, source: str, reason: str
+) -> None:
+    """A delivery nobody vouches for: once a minute per connector and reason."""
+    await journal_once_a_minute(session, org_id, connector, source, "refused", reason)
 
 
 async def claim(session: AsyncSession, org_id: str, connector: str, event_id: str) -> bool:
@@ -111,9 +126,9 @@ async def addressed_members(session: AsyncSession, org_id: str, event: ChatEvent
     """One entry per addressee, in the event's order: the member's id, or `None` when no proven link names
     them. The link must be VERIFIED, of this provider and of the connector's instance (a person's own
     instance, when the delivery says one, must be it too), and its member must still be in the organisation.
-    One member addressed twice is one entry."""
+    A member has one link per provider and instance (a unique key), and the connector's parse lists each
+    mentioned id once, so a member is never addressed twice by one event."""
     found: list[str | None] = []
-    seen: set[str] = set()
     for addressee in event.addressed:
         member: str | None = None
         if addressee.instance == event.instance:
@@ -130,10 +145,6 @@ async def addressed_members(session: AsyncSession, org_id: str, event: ChatEvent
             ).scalar_one_or_none()
             if link is not None and await is_member(session, org_id, link.user_id):
                 member = link.user_id
-        if member is not None:
-            if member in seen:
-                continue
-            seen.add(member)
         found.append(member)
     return found
 
@@ -141,7 +152,9 @@ async def addressed_members(session: AsyncSession, org_id: str, event: ChatEvent
 async def route(session: AsyncSession, org_id: str, event: ChatEvent) -> str:
     """Journals the event's outcomes, one row per addressee: `accepted`, or `duplicate` for a replay."""
     if not await claim(session, org_id, event.connector, event.event_id[:MAX_EVENT_ID]):
-        journal(session, org_id, event.connector, event.source, "duplicate", event_id=event.event_id)
+        await journal_once_a_minute(
+            session, org_id, event.connector, event.source, "duplicate", event_id=event.event_id
+        )
         return "duplicate"
     members = await addressed_members(session, org_id, event) or [None]
     for member in members:
@@ -165,4 +178,13 @@ async def intake(session: AsyncSession, org_id: str, event: ChatEvent) -> str:
         return await route(session, org_id, event)
 
 
-__all__ = ["DEADLINE_S", "Decision", "decide", "intake", "journal", "journal_refusal", "route"]
+__all__ = [
+    "DEADLINE_S",
+    "Decision",
+    "decide",
+    "intake",
+    "journal",
+    "journal_once_a_minute",
+    "journal_refusal",
+    "route",
+]

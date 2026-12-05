@@ -101,7 +101,7 @@ async def receive_chat_event(
     if delivery.kind == "challenge":
         return ChatChallenge(challenge=str(delivery.challenge))
     if delivery.event is None:
-        chat_intake.journal(session, organisation.id, connector, source, "ignored")
+        await chat_intake.journal_once_a_minute(session, organisation.id, connector, source, "ignored")
         return ChatDoorAck(status="ignored")
     try:
         outcome = await chat_intake.intake(session, organisation.id, delivery.event)
