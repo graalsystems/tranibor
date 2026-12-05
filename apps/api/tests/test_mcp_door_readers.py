@@ -453,3 +453,50 @@ async def test_whats_waiting_groups_by_project_name_and_keeps_a_few_items_of_eac
     assert answer["total"] == WAITING_PER_GROUP + 5, "the total counts everything, the sample is shorter"
     assert len(answer["waiting"]) == WAITING_PER_GROUP + 1, "a few items of each group"
     assert all(w["project_name"] for w in answer["waiting"])
+
+
+async def _waiting_action(project_id: str, title: str, age: timedelta) -> None:
+    """A governed action waiting for approval, `age` old (a row: nothing reaches Temporal)."""
+    from tranibor_api.db.models import Action, Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_core.domain import utcnow
+
+    async with session_scope(orgs="*") as session:
+        project = await session.get(Project, project_id)
+        assert project is not None
+        row = Action(
+            org_id=project.org_id,
+            project_id=project_id,
+            origin="tool",
+            kind="net.firewall_rule",
+            title=title,
+            effects=[],
+            proposed_by={"kind": "agent", "id": "agent:nobody"},
+            approval={"approvers": [{"role": "project_owner", "min": 1}], "separation_of_duties": True},
+            status="pending_approval",
+        )
+        session.add(row)
+        await session.flush()
+        row.created_at = utcnow() - age
+
+
+async def test_a_cut_kind_keeps_its_oldest_wait_so_oldest_since_is_true(
+    client: AsyncClient, two_organisations: dict[str, Any], project: dict[str, Any], monkeypatch: Any
+) -> None:
+    """A kind beyond the cut is read oldest first: the cut drops the newest, so `oldest_since` and "the
+    longest waits" stay true, and only the total is a floor (S63-98)."""
+    from tranibor_api.services import my_pending
+
+    monkeypatch.setattr(my_pending, "READ_AHEAD", 3)
+    ages = [timedelta(days=days) for days in (1, 2, 3, 40, 5)]  # the oldest (40 days) is not the first row
+    for number, age in enumerate(ages):
+        await _waiting_action(project["id"], f"Open port {number}", age)
+    admin = await _principal(ADMIN)
+    _, answer = await _run_reader(admin, "whats_waiting", "northwind")
+    assert answer["total_is_lower_bound"] is True and answer["total"] == 3
+    group = next(g for g in answer["groups"] if g["kind"] == "governed_action")
+    assert group["count"] == 3
+    oldest = min(w["since"] for w in answer["waiting"])
+    assert group["oldest_since"] == oldest
+    assert "Open port 3" in {w["what"] for w in answer["waiting"]}, "the 40-day wait is kept by the cut"
+    assert "Open port 0" not in {w["what"] for w in answer["waiting"]}, "the newest is what the cut drops"

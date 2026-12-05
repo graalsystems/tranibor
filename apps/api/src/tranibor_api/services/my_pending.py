@@ -39,6 +39,7 @@ from .personal_spaces import listed
 #: How many of each kind are read before the merge. The organisation and the project are applied IN the
 #: queries, before this cut, so another organisation's backlog never takes this one's place; a kind that
 #: reaches the cut says so (`PendingReading.capped`) and its count is then a lower bound, never a total.
+#: Every kind is read OLDEST first, so a cut drops the newest and the oldest wait of a group stays true.
 READ_AHEAD = 500
 
 
@@ -111,7 +112,7 @@ async def _governed_actions(
             .join(Project, Action.project_id == Project.id)
             .join(Organization, Project.org_id == Organization.id)
             .where(*where)
-            .order_by(Action.created_at.desc())
+            .order_by(Action.created_at, Action.id)  # oldest first, see READ_AHEAD
             .limit(READ_AHEAD + 1)
         )
     ).all()
@@ -181,7 +182,7 @@ async def _conversation_actions(
             select(ConversationAction, Organization.slug)
             .join(Organization, ConversationAction.org_id == Organization.id)
             .where(*where)
-            .order_by(ConversationAction.created_at.desc())
+            .order_by(ConversationAction.created_at, ConversationAction.id)  # oldest first, as above
             .limit(READ_AHEAD + 1)
         )
     ).all()
