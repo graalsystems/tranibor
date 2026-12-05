@@ -1,0 +1,221 @@
+"""A person chooses the model of a discussion among those the organisation allows (S63-92, ADR 0264).
+
+`GET /me/conversations/models` lists what may be chosen (chat models that call tools, the catalogue and the
+rules applied) with a label, a line and what each can do; `model` on `PATCH`, a message and the opening sets
+it, `null` goes back to the assistant version's; a model the organisation or the rules do not allow is
+`422 model_not_choosable`; the turn calls the gateway with it, the ledger books it and the journal says it.
+"""
+
+# ruff: noqa: F811 - a fixture imported from another module is redefined by the parameter that names it
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import select
+
+from .agent_scopes_kit import add_member
+from .kits.assistant_rights import _as
+from .kits.conversations import ME, _open, _record, _say
+from .kits.house_assistant import ask_offline, reconcile  # noqa: F401
+from .test_agent_sessions import Upstream, _agent, _ledger, upstream  # noqa: F401
+
+MODELS = f"{ME}/models"
+MEMBER = "member@northwind.dev"
+ORG = "/api/v1/orgs/northwind"
+
+
+async def _payloads(conversation_id: str, kind: str) -> list[dict[str, Any]]:
+    from tranibor_api.db.models import AgentSessionEvent
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        rows = await session.execute(
+            select(AgentSessionEvent.payload)
+            .where(AgentSessionEvent.session_id == conversation_id, AgentSessionEvent.type == kind)
+            .order_by(AgentSessionEvent.seq)
+        )
+        return [dict(p or {}) for p in rows.scalars()]
+
+
+async def test_the_choosable_models_have_a_label_a_line_and_what_they_can_do(
+    client: AsyncClient, admin: str, upstream: Upstream
+) -> None:
+    await _agent(client)
+    listed = await client.get(MODELS, params={"org": "northwind"})
+    assert listed.status_code == 200, listed.text
+    body = listed.json()
+    by_name = {m["name"]: m for m in body["items"]}
+    assert sorted(by_name) == ["platform/cheap", "platform/standard", "platform/strong"], (
+        "the embedding model calls no tool: a turn could not use it"
+    )
+    assert by_name["platform/strong"]["label"] == "Strong"
+    assert [by_name[n]["profile"] for n in ("platform/cheap", "platform/standard", "platform/strong")] == [
+        "fast",
+        "balanced",
+        "most_capable",
+    ]
+    assert by_name["platform/cheap"]["description"].startswith("Fast")
+    assert body["default"] is None, "without a discussion, no assistant version names one"
+
+    conversation = await _open("northwind", admin)
+    with_one = (await client.get(MODELS, params={"conversation": conversation})).json()
+    assert with_one["default"] == "platform/standard", "the version names no model: the standard profile"
+    assert [m["name"] for m in with_one["items"] if m["default"]] == ["platform/standard"]
+
+
+async def test_a_conversation_keeps_its_model_and_goes_back_to_the_versions(
+    client: AsyncClient, admin: str, upstream: Upstream
+) -> None:
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    opened = (await client.get(f"{ME}/{conversation}")).json()
+    assert (opened["model"], opened["resolved_model"]) == (None, "platform/standard")
+
+    chosen = await client.patch(f"{ME}/{conversation}", json={"model": "platform/strong"})
+    assert chosen.status_code == 200, chosen.text
+    assert (chosen.json()["model"], chosen.json()["resolved_model"]) == ("platform/strong", "platform/strong")
+    assert (await _record(conversation)).model_choice == "platform/strong"
+    untouched = await client.patch(f"{ME}/{conversation}", json={"pinned": True})
+    assert untouched.json()["model"] == "platform/strong", "a field left out is untouched"
+
+    back = await client.patch(f"{ME}/{conversation}", json={"model": None})
+    assert (back.json()["model"], back.json()["resolved_model"]) == (None, "platform/standard")
+    changes = await _payloads(conversation, "conversation.model")
+    assert [(c["chosen"], c["model"]) for c in changes] == [
+        ("platform/strong", "platform/strong"),
+        (None, "platform/standard"),
+    ]
+
+
+async def test_the_turn_calls_the_chosen_model_and_the_ledger_books_it(
+    client: AsyncClient, admin: str, upstream: Upstream
+) -> None:
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    upstream.model.say("One.").say("Two.").say("Three.")
+    assert (await _say(client, conversation, "With the version's.")).status_code == 200
+    answer = await client.post(
+        f"{ME}/{conversation}/messages", json={"input": "With the strong one.", "model": "platform/strong"}
+    )
+    assert answer.status_code == 200, answer.text
+    assert (await _say(client, conversation, "Still the strong one.")).status_code == 200
+    called = [body["model"] for _, body in upstream.model.requests if not (body.get("metadata") or {})]
+    assert called == ["platform/standard", "platform/strong", "platform/strong"]
+    booked = [row.model for row in await _ledger() if row.session_id == conversation]
+    assert booked == ["platform/standard", "platform/strong", "platform/strong"]
+    started = await _payloads(conversation, "turn.started")
+    assert [s["model"] for s in started] == ["platform/standard", "platform/strong", "platform/strong"]
+
+
+async def test_a_model_the_organisation_does_not_allow_is_refused_with_a_code(
+    client: AsyncClient, admin: str, upstream: Upstream
+) -> None:
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    for name in ("platform/embed", "openai/not-served", "platform/nothing"):
+        refused = await client.patch(f"{ME}/{conversation}", json={"model": name})
+        assert refused.status_code == 422, (name, refused.text)
+        assert refused.json()["code"] == "model_not_choosable"
+    sent = await client.post(
+        f"{ME}/{conversation}/messages", json={"input": "Hi.", "model": "platform/embed"}
+    )
+    assert sent.status_code == 422 and sent.json()["code"] == "model_not_choosable"
+    assert upstream.model.requests == [], "refused before any model call"
+
+    # The administrator disables a model in the catalogue: it leaves the list and is refused.
+    synced = await client.post(f"{ORG}/models/sync")
+    assert synced.status_code == 200, synced.text
+    rows = (await client.get(f"{ORG}/models")).json()["entries"]
+    strong = next(r for r in rows if r["model_name"] == "platform/strong")
+    assert (await client.patch(f"{ORG}/models/{strong['id']}", json={"enabled": False})).status_code == 200
+    names = [m["name"] for m in (await client.get(MODELS, params={"org": "northwind"})).json()["items"]]
+    assert "platform/strong" not in names
+    disabled = await client.patch(f"{ME}/{conversation}", json={"model": "platform/strong"})
+    assert disabled.status_code == 422 and disabled.json()["code"] == "model_not_choosable"
+    assert (await _record(conversation)).model_choice is None
+
+
+async def test_a_chosen_model_disabled_since_refuses_the_next_turn_before_any_call(
+    client: AsyncClient, admin: str, upstream: Upstream
+) -> None:
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    assert (await client.patch(f"{ME}/{conversation}", json={"model": "platform/cheap"})).status_code == 200
+    assert (await client.post(f"{ORG}/models/sync")).status_code == 200
+    rows = (await client.get(f"{ORG}/models")).json()["entries"]
+    cheap = next(r for r in rows if r["model_name"] == "platform/cheap")
+    assert (await client.patch(f"{ORG}/models/{cheap['id']}", json={"enabled": False})).status_code == 200
+    refused = await _say(client, conversation, "Still there?")
+    assert refused.status_code == 422 and refused.json()["code"] == "model_not_choosable", refused.text
+    assert upstream.model.requests == [] and upstream.gateway.keys == {}, "no key, no call"
+    back = await client.patch(f"{ME}/{conversation}", json={"model": None})
+    assert back.json()["resolved_model"] == "platform/standard"
+    upstream.model.say("Yes.")
+    assert (await _say(client, conversation, "Now?")).status_code == 200
+
+
+async def test_a_model_the_versions_rules_forbid_is_neither_listed_nor_chosen(
+    client: AsyncClient, admin: str, upstream: Upstream
+) -> None:
+    await _agent(client, permissions={"deny": ["model(platform/strong)"]})
+    conversation = await _open("northwind", admin)
+    listed = (await client.get(MODELS, params={"conversation": conversation})).json()["items"]
+    assert "platform/strong" not in [m["name"] for m in listed]
+    refused = await client.patch(f"{ME}/{conversation}", json={"model": "platform/strong"})
+    assert refused.status_code == 422 and refused.json()["code"] == "model_not_choosable"
+    assert "permission rules" in refused.json()["detail"]
+    allowed = await client.patch(f"{ME}/{conversation}", json={"model": "platform/cheap"})
+    assert allowed.status_code == 200 and allowed.json()["model"] == "platform/cheap"
+
+
+async def test_another_persons_discussion_lists_nothing(
+    client: AsyncClient, admin: str, upstream: Upstream, app: Any
+) -> None:
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    await add_member(client, MEMBER, "contributor")
+    person = await _as(app, MEMBER)
+    assert (await person.get(MODELS, params={"conversation": conversation})).status_code == 404
+    assert (await person.get(MODELS, params={"org": "elsewhere"})).status_code == 404
+
+
+async def test_a_discussion_opens_with_a_chosen_model(
+    client: AsyncClient, admin: str, org: str, ask_offline: Path, upstream: Upstream, app: Any
+) -> None:
+    await reconcile()
+    await add_member(client, MEMBER, "contributor")
+    person = await _as(app, MEMBER)
+    opened = await person.post(ME, json={"model": "platform/cheap"})
+    assert opened.status_code == 201, opened.text
+    assert (opened.json()["model"], opened.json()["resolved_model"]) == ("platform/cheap", "platform/cheap")
+    refused = await person.post(ME, json={"model": "platform/embed"})
+    assert refused.status_code == 422 and refused.json()["code"] == "model_not_choosable"
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("gemini/gemini-2.5-pro", "most_capable"),
+        ("gemini/gemini-2.5-flash", "fast"),
+        ("gemini/gemini-2.0-flash-lite", "fast"),
+        ("openai/gpt-4.1-mini", "fast"),
+        ("openai/o4-mini", "fast"),
+        ("openai/gpt-5-pro-mini", "most_capable"),
+        ("anthropic/claude-opus-4", "most_capable"),
+        ("anthropic/claude-3-5-haiku", "fast"),
+        ("anthropic/claude-sonnet-4-5", "balanced"),
+        ("mistral/mistral-large-latest", "most_capable"),
+        ("openai/gpt-4o", None),
+        ("gemini/gemini-exp", None),
+    ],
+)
+def test_a_models_profile_is_guessed_from_whole_words_of_its_name(name: str, expected: str | None) -> None:
+    """With no tier, the line under a model is guessed from whole words of its name: `mini` inside `gemini`
+    must not call Gemini 2.5 Pro fast and cheap, and a `pro` that is also a `mini` is the more capable one."""
+    from tranibor_api.services.conversation_models import profile_of
+
+    assert profile_of(name, []) == expected

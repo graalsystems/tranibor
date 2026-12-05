@@ -69,6 +69,9 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     #: The conversation's reasoning effort (ADR 0255, S91-15), over the agent version's, for this conversation
     #: only; null: the version's.
     effort: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    #: The model the person chose for this conversation (S63-92, ADR 0264), among those the organisation
+    #: allows; null: the agent version's. `model` is what the turns call, resolved from it.
+    model_choice: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: Generated from the first exchange; null until then.
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: What the surface that opened the conversation told the agent: a hint, never a resolved subject.

@@ -7,7 +7,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EffortChip } from "@/components/ask/effort-chip";
-import { shiftIntoView } from "@/components/popover";
+import { shiftIntoView, sideWithRoom } from "@/components/popover";
 
 describe("shiftIntoView", () => {
   it("leaves a popover that fits where it is", () => {
@@ -54,5 +54,22 @@ describe("the effort chip's levels on a phone", () => {
     window.innerWidth = 360;
     fireEvent(window, new Event("resize"));
     expect(screen.getByRole("dialog").style.transform).toBe("translateX(-89px)");
+  });
+});
+
+describe("sideWithRoom (S63-92)", () => {
+  it("keeps the side asked for when the popover fits there", () => {
+    expect(sideWithRoom("above", 300, { above: 400, below: 100 })).toBe("above");
+    expect(sideWithRoom("below", 300, { above: 600, below: 320 })).toBe("below");
+  });
+
+  it("opens downwards from the home's box, in the middle of the page, when the room above is short", () => {
+    // 1440x900: the box's model chip about 330 px under the top bar, a 390 px menu.
+    expect(sideWithRoom("above", 390, { above: 330, below: 470 })).toBe("below");
+  });
+
+  it("stays on the side asked for when neither fits but it has more room there", () => {
+    expect(sideWithRoom("above", 500, { above: 300, below: 200 })).toBe("above");
+    expect(sideWithRoom("below", 500, { above: 300, below: 200 })).toBe("above");
   });
 });

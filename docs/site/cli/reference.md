@@ -397,6 +397,9 @@ Options:
   --about <str>             what the discussion is about: a work item's key
                             (REC-12) or a project (`org:project`); reuses the
                             most recent open discussion about it, or opens one
+  --model <str>             the discussion's model from this turn on, one the
+                            organisation allows (`default` goes back to the
+                            assistant's); kept for the turns after
   --json                    print one JSON object once the turn ended, nothing
                             while it runs
   --org <str>               the organisation; the profile's otherwise
