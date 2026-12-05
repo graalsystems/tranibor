@@ -30,9 +30,16 @@ async def _ids() -> dict[str, str]:
 
 
 async def _proposal(
-    project: dict[str, Any], *, executed_at: str | None, owner: bool = True, separation: bool = True
+    project: dict[str, Any],
+    *,
+    executed_at: str | None,
+    owner_id: str | None = "me",
+    separation: bool = True,
 ) -> str:
-    """An action an agent proposed from a run placed at `executed_at`; a named runner is the admin's."""
+    """An action an agent proposed from a run placed at `executed_at`.
+
+    `owner_id` is the runner's owner: "me" (the approving admin), `None` (an organisation outpost), or the
+    id of another user."""
     from tranibor_api.db.models import Action, Outpost, Run, WorkItem
     from tranibor_api.db.session import session_scope
 
@@ -43,7 +50,7 @@ async def _proposal(
             slug="personal-me",
             display_name="me",
             capabilities=["runs"],
-            owner_user_id=ids["me"] if owner else None,
+            owner_user_id=ids["me"] if owner_id == "me" else owner_id,
         )
         session.add(outpost)
         item = WorkItem(project_id=project["id"], tracker_key="NOTES-1", title="T", state="ready")
@@ -83,6 +90,18 @@ async def _proposal(
         return str(action.id)
 
 
+async def _another_user() -> str:
+    """A person other than the approving admin, who owns a runner of their own."""
+    from tranibor_api.db.models import User
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        other = User(email="runner-owner@northwind.dev", display_name="runner-owner")
+        session.add(other)
+        await session.flush()
+        return str(other.id)
+
+
 async def _approve(client: AsyncClient, project: dict[str, Any], action_id: str) -> Any:
     return await client.post(
         f"/api/v1/projects/{project['id']}/actions/{action_id}/decision", json={"decision": "approve"}
@@ -108,8 +127,46 @@ async def test_what_ran_on_the_platform_or_on_nobody_s_runner_is_approved_as_bef
 async def test_a_runner_that_is_an_organisation_outpost_names_no_person(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
-    action = await _proposal(project, executed_at="outpost:{outpost}", owner=False)
+    action = await _proposal(project, executed_at="outpost:{outpost}", owner_id=None)
     assert (await _approve(client, project, action)).status_code == 200
+
+
+async def test_a_runner_owned_by_someone_else_does_not_stop_the_approver(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    other = await _another_user()
+    action = await _proposal(project, executed_at="outpost:{outpost}", owner_id=other)
+    assert (await _approve(client, project, action)).status_code == 200
+
+
+async def test_the_runner_owner_cannot_settle_what_their_runner_proposed(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """`settle` shares `_one_of_its_approvers`; the guard comes before anything is said of the state."""
+    action = await _proposal(project, executed_at="outpost:{outpost}")
+    refused = await client.post(
+        f"/api/v1/projects/{project['id']}/actions/{action}/settlement",
+        json={"outcome": "made", "note": "found it"},
+    )
+    assert refused.status_code == 422, refused.text
+    assert "separation of duties" in refused.text and "does not settle" in refused.text
+
+
+async def test_the_runner_owner_s_inbox_does_not_list_what_their_runner_proposed(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    mine = await _proposal(project, executed_at="outpost:{outpost}")
+    listed = (await client.get("/api/v1/me/pending")).json()["items"]
+    assert mine not in {i["id"] for i in listed if i["kind"] == "governed_action"}
+
+
+async def test_the_inbox_lists_it_for_an_approver_who_does_not_own_the_runner(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    other = await _another_user()
+    theirs = await _proposal(project, executed_at="outpost:{outpost}", owner_id=other)
+    listed = (await client.get("/api/v1/me/pending")).json()["items"]
+    assert theirs in {i["id"] for i in listed if i["kind"] == "governed_action"}
 
 
 async def test_a_rule_without_separation_of_duties_adds_nothing(
