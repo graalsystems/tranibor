@@ -17,6 +17,7 @@ export function Popover({
   children,
   label,
   className,
+  placement = "below",
 }: {
   /** The button that opens it; it receives `aria-expanded`, `aria-controls`, `aria-haspopup` and the click. */
   trigger: ReactElement<Record<string, unknown>>;
@@ -24,6 +25,8 @@ export function Popover({
   /** The accessible name of the content. */
   label: string;
   className?: string;
+  /** Where the content opens: under the trigger, or above it (a control at the bottom of the screen) at its start. */
+  placement?: "below" | "above";
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -60,7 +63,7 @@ export function Popover({
           role="dialog"
           aria-label={label}
           tabIndex={-1}
-          className={`raised absolute right-0 top-full z-40 mt-1 min-w-48 rounded border border-line p-3 text-ink shadow-lg focus:outline-none ${className ?? ""}`}
+          className={`raised absolute z-40 ${placement === "above" ? "bottom-full left-0 mb-1" : "right-0 top-full mt-1"} min-w-48 rounded border border-line p-3 text-ink shadow-lg focus:outline-none ${className ?? ""}`}
         >
           {typeof children === "function" ? children(close) : children}
         </div>

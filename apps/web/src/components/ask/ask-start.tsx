@@ -172,7 +172,7 @@ export function AskStart() {
       handOver(id, { text: value, files: ids });
       router.push(`/ask/${encodeURIComponent(id)}`);
     } catch (cause) {
-      setError(t(isModelRefusal(cause) ? "ask.modelRefused" : "ask.home.openFailed"));
+      setError(isModelRefusal(cause) ? t("ask.modelRefused") : t("ask.home.openFailed"));
       setOpening(false);
     }
   }
