@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import ProjectsPage from "@/app/page";
+import ProjectsPage from "@/app/projects/page";
 import { hueOf } from "@/lib/workflow-hue";
 
 /**

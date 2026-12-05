@@ -7137,6 +7137,44 @@ export type KnowledgeDocumentPage = {
   meta: PageMeta;
 };
 
+/** One server, named by exactly one of `entry_id` and `url`. */
+export type McpRequestCreate = {
+  /** an entry of the MCP library */
+  entry_id?: string | null;
+  /** an https address the library does not list; kept without credentials, query or fragment */
+  url?: string | null;
+  reason?: string;
+};
+
+export type McpRequestDecision = {
+  note?: string | null;
+  /** the connector the administrator made of the server, when approving after the install */
+  connector?: string | null;
+};
+
+export type McpRequest = {
+  id: string;
+  entry_id?: string | null;
+  url?: string | null;
+  /** the entry's title, or the address's host */
+  title: string;
+  status: "requested" | "approved" | "refused";
+  reason?: string;
+  requested_by: string;
+  requested_at: string;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  decision_note?: string | null;
+  connector?: string | null;
+};
+
+export type McpRequestPage = {
+  items: Array<McpRequest>;
+  meta: PageMeta;
+  /** whether the caller may approve and refuse */
+  can_decide?: boolean;
+};
+
 export type BudgetAlertPage = {
   items: Array<BudgetAlert>;
   meta: PageMeta;
@@ -7938,6 +7976,7 @@ export interface Operations {
 }; response: WebhookAck };
   applyAgentImport: { method: "POST"; path: "/orgs/{org}/agent-imports/apply"; body: AgentImportApply; response: Agent };
   applyAgentImportItems: { method: "POST"; path: "/orgs/{org}/agent-imports/apply-items"; body: AgentImportItems; response: AgentImportResult };
+  approveMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/approve"; body: McpRequestDecision; response: McpRequest };
   approveOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/approve"; body: EgressDecision; response: EgressRule };
   approveOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/approve"; body: OutpostInstanceApprove; response: OutpostInstance };
   approvePluginInstall: { method: "POST"; path: "/orgs/{org}/plugin-approvals/{approval_id}/approve"; body: never; response: PluginApproval };
@@ -8322,6 +8361,7 @@ export interface Operations {
   listKnowledgeGrants: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/grants"; body: never; response: KnowledgeGrants };
   listMachineAccounts: { method: "GET"; path: "/projects/{id}/machine-accounts"; body: never; response: MachineAccountPage };
   listMcpCatalogue: { method: "GET"; path: "/orgs/{org}/mcp-catalogue"; body: never; response: McpCatalogue };
+  listMcpRequests: { method: "GET"; path: "/orgs/{org}/mcp-requests"; body: never; response: McpRequestPage };
   listMemberLinkedAccounts: { method: "GET"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: never; response: LinkedAccountPage };
   listMembers: { method: "GET"; path: "/orgs/{org}/members"; body: never; response: MembershipPage };
   listMemories: { method: "GET"; path: "/orgs/{org}/memories"; body: never; response: MemoryStorePage };
@@ -8461,6 +8501,7 @@ export interface Operations {
   readyz: { method: "GET"; path: "/readyz"; body: never; response: void };
   reassignHumanRequest: { method: "POST"; path: "/work-items/{id}/human-requests/{request_id}/assignee"; body: AssigneeChange; response: HumanRequest };
   refreshGitHubInstallations: { method: "POST"; path: "/orgs/{org}/github/refresh"; body: never; response: GitHubAppStatus };
+  refuseMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/refuse"; body: McpRequestDecision; response: McpRequest };
   refuseMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/refuse"; body: ConversationActionRefusal; response: ConversationAction };
   refuseOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/refuse"; body: EgressDecision; response: EgressRule };
   registerMcpOAuthClient: { method: "POST"; path: "/orgs/{org}/mcp-servers/oauth-client"; body: McpOAuthClientRequest; response: McpCatalogueUserConsent };
@@ -8476,6 +8517,7 @@ export interface Operations {
   removeMachineAccount: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}"; body: never; response: void };
   removeMember: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}"; body: never; response: void };
   removeOrgGroupMember: { method: "DELETE"; path: "/orgs/{org}/groups/{slug}/members/{user_id}"; body: never; response: void };
+  requestMcpServer: { method: "POST"; path: "/orgs/{org}/mcp-requests"; body: McpRequestCreate; response: McpRequest };
   requestOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/requests"; body: EgressRequestCreate; response: EgressRule };
   resolveProjectAgents: { method: "GET"; path: "/projects/{id}/agent-resolution"; body: never; response: Array<AgentResolution> };
   restoreAgentVersion: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions/{version}/restore"; body: AgentVersionRestore; response: AgentVersion };
