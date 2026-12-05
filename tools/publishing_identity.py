@@ -144,6 +144,7 @@ DERIVED: tuple[str, ...] = (
     "tests/fixtures/plugins/demo-itsm/plugin.yaml",
     "tests/fixtures/profiles/notes/plugin.yaml",
     "tests/fixtures/profiles/shelf/plugin.yaml",
+    "apps/api/tests/fixtures/personal-assistant/plugin.yaml",
     # The in-process plugin servers of a demonstration (ADR 0218): its sample names the agents repository.
     "examples/demo-plugin-servers/servicenow.yaml",
     # The contract's description of the documentation address, and the code generated from it.
