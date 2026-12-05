@@ -222,7 +222,7 @@ async def test_the_run_goes_to_its_work_owner_s_runner_never_the_initiator_s(set
 async def test_never_another_persons_runner(setup: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
     """Ada has no runner; Bob, who started the work, has one online. `required` refuses, naming Ada, before
     any model is resolved or anything reserved: never Bob's runner, never the platform instead."""
-    from tranibor_orchestrator.activities import stage
+    from tranibor_orchestrator.activities import stage, stage_refusals
 
     asked: list[str] = []
 
@@ -235,6 +235,7 @@ async def test_never_another_persons_runner(setup: Fixture, monkeypatch: pytest.
         raise AssertionError("no model is resolved for a refused placement")
 
     monkeypatch.setattr(stage, "_reserved_budget", reservation)
+    monkeypatch.setattr(stage_refusals, "_reservation", reservation)
     monkeypatch.setattr(stage, "_resolve_model", resolve_model)
     await _scene(setup, ada_runner=None, bob_runner="online", personal_runner=REQUIRED)
 
@@ -294,6 +295,7 @@ REQUIRED_ON_THE_GATEWAY = {"placement": "required", "credential": ["gateway"]}
         ("online", REQUIRED, RUNNER),
         ("offline", REQUIRED, RUNNER),  # placed: the offer waits for her machine (S89-17)
         ("paused", REQUIRED, RUNNER),  # placed: it waits until she resumes it
+        ("paused", PREFERRED, PLATFORM),  # not taken: a paused runner is not one that can claim
         ("revoked", REQUIRED, "no_personal_runner"),
         (None, REQUIRED, "no_personal_runner"),
         ("online", REQUIRED_ON_THE_GATEWAY, "subscription_not_listed"),
@@ -373,6 +375,9 @@ def test_a_remote_or_hosted_agent_and_another_provider_are_not_for_a_runner() ->
     for facts, named in (
         (RunFacts(backend="a2a", remote=True), "A2A"),
         (RunFacts(backend="hosted", hosted=True), "hosted"),
+        # A hosted or remote agent whose backend IS a vendor's CLI: the branch itself, not the no-CLI one.
+        (RunFacts(backend="claude-code", hosted=True), "ADR 0080"),
+        (RunFacts(backend="claude-code", remote=True), "ADR 0062"),
         (RunFacts(backend="gemini-cli"), "google"),
         (RunFacts(backend="prompt"), "prompt"),
     ):
@@ -714,3 +719,114 @@ def test_the_rule_reads_the_deny_list_it_is_given() -> None:
         facts = RunFacts(backend="claude-code", denied_hosts=deny)
         placed = decide(policy=required, work_owner="ada", owner_name="Ada", runner=runner, facts=facts)
         assert placed.subscription, deny
+
+
+# ───────────────────────── a job step, the journal once, the start's facts ─────────────────────────
+
+JOB_PLAN: dict[str, Any] = {
+    "transition_id": "t-backtest",
+    "role": "backtest",
+    "from_state": "inbox",
+    "to_state": "backtested",
+    "actor": "engine",
+    "attempt": 1,
+    "outputs": ["metrics"],
+    "output_types": {"metrics": "json"},
+    "job": {"command": ["tool", "run"], "image": None},
+}
+
+
+async def test_a_job_step_is_placed_like_any_step(setup: Fixture) -> None:
+    """A job has no vendor CLI: under `required` in Ada's personal space it is refused (never silently run on
+    the platform with no placement), under `preferred` and `never` it is recorded on the platform, on the
+    gateway, for its work owner, with its `placement.decided` line."""
+    from tranibor_api.db.models import RunEvent
+    from tranibor_api.db.session import session_scope
+
+    ids = await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
+    with pytest.raises(ApplicationError) as refused:
+        await _prepare(project_id=setup.project_id, work_item_id=setup.work_item_id, **JOB_PLAN)
+    assert refused.value.type == "AgentUnavailable" and refused.value.non_retryable
+    assert "not_for_a_runner" in str(refused.value)
+    from tranibor_api.db.models import Run
+
+    async with session_scope() as session:
+        assert (await session.get(Run, f"{setup.work_item_id}-{JOB_PLAN['transition_id']}-1")) is None, (
+            "a refused placement leaves no run behind"
+        )
+
+    for policy in (PREFERRED, GATEWAY_ONLY):
+        await _scene_policy(setup, policy)
+        prepared = await _prepare(project_id=setup.project_id, work_item_id=setup.work_item_id, **JOB_PLAN)
+        run = await _run(str(prepared["run_id"]))
+        assert (run.executed_at, run.credential) == ("platform", "gateway")
+        assert run.work_owner_user_id == ids["ada"] and run.on_behalf_of == f"initiator:{ids['bob']}"
+        async with session_scope() as session:
+            lines = (
+                (
+                    await session.execute(
+                        select(RunEvent).where(
+                            RunEvent.run_id == run.id, RunEvent.type == "placement.decided"
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            assert len(lines) == 1 and lines[0].payload["executed_at"] == "platform"
+            for line in lines:
+                await session.delete(line)
+            await session.delete(await session.get(type(run), run.id))
+
+
+async def test_the_placement_is_journaled_once_when_the_step_is_prepared_again(setup: Fixture) -> None:
+    """The same step prepared twice with no reset (a replayed activity that finds its run without a
+    `stage_input` yet): exactly one `placement.decided` line."""
+    from tranibor_api.db.models import Run, RunEvent
+    from tranibor_api.db.session import session_scope
+
+    await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
+    run = await _prepared(setup)
+    async with session_scope() as session:  # the first attempt died before its stage input was stored
+        (await session.get(Run, run.id)).stage_input = None  # type: ignore[union-attr]
+
+    again = await _prepared(setup)
+
+    assert again.id == run.id
+    async with session_scope() as session:
+        lines = (
+            (
+                await session.execute(
+                    select(RunEvent).where(RunEvent.run_id == run.id, RunEvent.type == "placement.decided")
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert len(lines) == 1, [line.seq for line in lines]
+
+
+async def test_start_keeps_the_recorded_work_owner_and_names_the_provider(setup: Fixture) -> None:
+    """The offer carries the work owner recorded at placement, not one recomputed at start (the space changed
+    hands in between), and the provider of the backend, on the spec the executor receives."""
+    from tranibor_adapters.executor.outpost_runs import OutpostRunExecutor
+    from tranibor_adapters.fakes.outpost_runs import FakeRunOffers
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_contracts.enums import SubscriptionProvider
+
+    ids = await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
+    run = await _prepared(setup)
+    async with session_scope() as session:
+        project = await session.get(Project, setup.project_id)
+        assert project is not None
+        project.owner_user_id = ids["bob"]
+    offers = FakeRunOffers()
+    # The executor's own default is another provider: only the spec's can say `anthropic`.
+    setup.adapters.executor = OutpostRunExecutor(offers, provider=SubscriptionProvider.GOOGLE)
+
+    await _start(setup, run)
+
+    [offer] = offers.asked
+    assert offer.work_owner_user_id == ids["ada"], "recorded at placement, never recomputed"
+    assert offer.provider == "anthropic"

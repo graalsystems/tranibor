@@ -37,6 +37,7 @@ from tranibor_core.redaction import REDACTED
 from ..org_egress import org_runner_hosts
 from .base import declared_artifact_displays, without_secrets
 from .images import named_image
+from .placement import place_run, record_placement
 from .plan import StagePlan
 from .repositories import fix, target_of
 from .run_network import network_permissions, run_network
@@ -78,6 +79,19 @@ async def prepare_job(
     budget = engine.budget_for(plan.role, item.size)
     if plan.max_minutes:
         budget = Budget(usd=budget.usd, max_turns=budget.max_turns, max_minutes=plan.max_minutes)
+    # Placement as for an agent step (ADR 0262 §7): a job has no model and no vendor CLI, so a run that
+    # `required` its work owner's runner is refused (`not_for_a_runner`), never run on the platform silently;
+    # under `preferred` or `never` it is recorded on the platform, on the gateway, for its work owner.
+    placement = await place_run(
+        session,
+        bundle,
+        item,
+        backend=JOB_BACKEND,
+        remote=False,
+        hosted=False,
+        environment=settings.env,
+        deny=run_network(bundle, None, settings).deny,
+    )
     # Admission runs as for an agent (a plugin may refuse a job too); the budget is the role's,
     # recorded but never spent: a job holds no gateway key.
     await admit(bundle, item, run_id, plan, JOB_BACKEND, budget.usd)
@@ -181,6 +195,7 @@ async def prepare_job(
     run.inputs_from = await producing_runs(session, item.id, list(plan.inputs or []), {}, reader=run_id)
     if existing is None:
         session.add(run)
+    await record_placement(session, run, placement)
     await persist_event(
         session,
         EventType.RUN_QUEUED,

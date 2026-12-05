@@ -137,7 +137,10 @@ one else's), and what the platform promises about them (what it refuses at place
    not a new activity: nothing under `workflows/` changes. It decides where the run executes, in which mode, and
    for whom; `runs.executed_at` (`platform` or `outpost:<id>`), `runs.work_owner_user_id` and
    `runs.on_behalf_of` are written beside `_record_chain` (ADR 0264 §1 adds `runs.credential`), and
-   `run.placement` is journaled.
+   `run.placement` is journaled. A deterministic job step (ADR 0056) is placed the same way (`prepare_job`,
+   backend `job`): it has no vendor CLI, so under `required` it is refused (`not_for_a_runner`), never run on
+   the platform silently; under `preferred` or `never` it is recorded on the platform, on the gateway, for its
+   work owner. Held by `test_placement.py::test_a_job_step_is_placed_like_any_step`.
 8. **Whose runner: the work owner's, never the initiator's.** A run is offered only to the personal outpost
    whose `owner_user_id` is the run's work owner: in phase A, the owner of the personal space the run belongs
    to; in phase C, the responsible person who accepted the work item (ADR 0247 and ADR 0248, both planned).
