@@ -60,6 +60,9 @@ PHRASES: Final = (
     "value.you",
     "value.work_item_happens",
     "value.launch_happens",
+    "value.task_happens",
+    "value.yes",
+    "value.no",
     "value.does.pause",
     "value.does.resume",
     "value.does.rerun_stage",
@@ -68,6 +71,7 @@ PHRASES: Final = (
     "title.create_request_in",
     "title.create_request",
     "title.start_workflow",
+    "title.run_task",
     "warning.restricted_content",
     "warning.restricted_mark",
     "warning.approval_in_console",
@@ -126,8 +130,17 @@ def say(value: Any) -> str:
 
 
 def _lines(pairs: dict[str, Any], *, limit: int = LINES_MAX) -> list[ActionLine]:
-    found = [ActionLine(label=humanise(str(k)), value=t) for k, v in pairs.items() if (t := say(v))]
+    found = [
+        ActionLine(label=humanise(str(k)), value=t, value_phrase=_yes_no(v))
+        for k, v in pairs.items()
+        if (t := say(v))
+    ]
     return found[:limit]
+
+
+def _yes_no(value: Any) -> Phrase | None:
+    """The phrase of a yes/no value (S63-110), so a French reader does not read English `Yes`."""
+    return ph("value.yes" if value else "value.no") if isinstance(value, bool) else None
 
 
 def _target(action: ConversationAction) -> dict[str, Any]:
@@ -243,6 +256,22 @@ def _save(action: ConversationAction) -> ActionPreview:
     )
 
 
+def _task_launch(action: ConversationAction) -> ActionPreview:
+    """A task of an installation started from the discussion (S63-110): no workflow, no project."""
+    target, arguments = _target(action), dict(action.arguments or {})
+    task, installation = str(target.get("task") or ""), str(target.get("installation") or "")
+    inputs = arguments.get("inputs")
+    return ActionPreview(
+        title=f"Run the task `{task}` of `{installation}`" if installation else f"Run the task `{task}`",
+        title_phrase=ph("title.run_task", task=task, installation=installation),
+        lines=[
+            *(_lines(inputs) if isinstance(inputs, dict) else []),
+            _line("what_happens", "What happens", "The task starts in your name.", ph("value.task_happens")),
+        ],
+        warnings=[],
+    )
+
+
 def _bound_launch(action: ConversationAction) -> ActionPreview:
     target, arguments = _target(action), dict(action.arguments or {})
     where = _where(target)
@@ -298,6 +327,8 @@ def _preview(action: ConversationAction) -> ActionPreview:
         return _item_action(action)
     if action.need == PLATFORM_NEED and action.operation == SAVE:
         return _save(action)
+    if action.kind == "launch" and _target(action).get("task") and not _target(action).get("workflow"):
+        return _task_launch(action)
     if action.kind == "launch":
         return _bound_launch(action)
     return _write(action)

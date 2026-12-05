@@ -11,6 +11,7 @@ import { assistantsApi, type Conversation, type ConversationMessage } from "@/li
 import { effortOf } from "@/lib/effort";
 import { useMessages } from "@/lib/i18n";
 import { hasReport, isResearchProposal } from "@/lib/research";
+import { sayPhrase } from "./phrase";
 import { Composer } from "./composer";
 import { takeFirstQuestion } from "./first-question";
 import { SuggestionChips, useDiscussionSuggestions } from "./suggestions";
@@ -225,7 +226,7 @@ export function AskThread({
           if (m.role === "note") {
             return (
               <p key={index} role="note" aria-label={t("ask.note")} className="rounded-md border border-line bg-surface-muted px-3 py-2 text-xs text-ink-muted">
-                {m.content}
+                {sayPhrase(t, m.phrase, m.content)}
               </p>
             );
           }

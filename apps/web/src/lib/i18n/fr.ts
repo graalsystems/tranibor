@@ -135,6 +135,8 @@ export const fr: Messages = {
   "ask.error.turn_limit_reached": "Cette discussion a atteint sa longueur maximale. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
   "ask.error.turn_running": "Une réponse est déjà en cours dans cette discussion. Attendez qu'elle se termine, ou arrêtez-la.", // lang: fr-ok
   "ask.error.turn_on_another_replica": "Cette réponse est en cours d'écriture sur un autre serveur : elle ne peut pas s'afficher en direct. Elle apparaîtra ici dès qu'elle sera terminée.", // lang: fr-ok
+  "ask.error.conversation_closed": "Cette discussion est fermée ou a expiré : elle n'accepte plus de messages. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
+  "ask.error.nothing_to_replace": "Il ne reste aucun message de vous à relancer ou à modifier dans cette discussion. Envoyez plutôt un nouveau message.", // lang: fr-ok
   "ask.error.network_lost": "La connexion a été perdue. Vérifiez votre réseau et renvoyez la question.", // lang: fr-ok
   "ask.error.tool_failed": "Cette recherche a échoué, ou une source n'a pas pu être lue. La réponse peut être incomplète : dites-le si cela compte, ou réessayez.", // lang: fr-ok
   "ask.error.unknown": "Un problème est survenu et la réponse n'a pas pu aboutir. Réessayez ; si cela continue, prévenez un administrateur.", // lang: fr-ok
@@ -511,6 +513,13 @@ export const fr: Messages = {
   "ask.phrase.warning.restricted_content": "Peut contenir du contenu de {names}. Le nouveau ticket sera marqué restreint.", // lang: fr-ok
   "ask.phrase.warning.restricted_mark": "Rédigé après la lecture de contenu restreint.", // lang: fr-ok
   "ask.phrase.warning.approval_in_console": "Une personne habilitée l'approuve dans la console avant qu'il s'exécute.", // lang: fr-ok
+  "ask.phrase.title.run_task": "Lancer la tâche `{task}` de `{installation}`", // lang: fr-ok
+  "ask.phrase.value.task_happens": "La tâche démarre en votre nom.", // lang: fr-ok
+  "ask.phrase.value.yes": "Oui", // lang: fr-ok
+  "ask.phrase.value.no": "Non", // lang: fr-ok
+  "ask.phrase.note.moved": "{key} est passé à {state}", // lang: fr-ok
+  "ask.phrase.note.moved_open": "{key} est passé à {state} [Ouvert]", // lang: fr-ok
+  "ask.phrase.notice.task_ended": "La tâche `{task}` est terminée : [lire son rapport]({link}).", // lang: fr-ok
   "ask.phrase.receipt.created": "{key} créé", // lang: fr-ok
   "ask.phrase.receipt.created_bare": "Créé", // lang: fr-ok
   "ask.phrase.receipt.started": "Démarré", // lang: fr-ok
