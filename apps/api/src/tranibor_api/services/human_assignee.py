@@ -17,6 +17,13 @@ person answers, on top of the rank (`ITEM_DECIDE`):
 An organisation administrator may also **reassign** a waiting request: the new assignee is kept on
 the request row (`human_requests.assignee`) and replaces the workflow's actor for that request only.
 The workflow is not changed, and its digest does not move.
+
+A human actor's `user` may be `{{ work_item.responsible }}` (ADR 0247 §9). It is resolved where the
+request is listed or answered, never stored when the request is created: the work item's **accepted**
+responsible person answers, so after a hand-over the new holder answers once they accept, and the previous
+one no longer does. An offered person answers nothing. With a `group` the group answers at once while
+nobody has accepted (there is no person to wait for), and after the SLA otherwise; without one only an
+administrator's override or a reassignment moves the request. A reassigned request keeps its override.
 """
 
 from __future__ import annotations
@@ -28,7 +35,7 @@ from typing import Any, Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import HumanActor, Role, Workflow
+from tranibor_contracts import RESPONSIBLE_TEMPLATE, HumanActor, Role, Workflow
 from tranibor_core import utcnow
 from tranibor_core.dsl.groups import group_for
 
@@ -50,20 +57,57 @@ class StepAssignee:
     group: str | None
     #: True when an organisation administrator reassigned the request (the row's override).
     reassigned: bool = False
+    #: The step is addressed to the work item's responsible person (ADR 0247 §9): `user` is their address
+    #: when they have accepted the item, `None` while nobody has.
+    responsible: bool = False
 
     def as_dict(self) -> dict[str, Any]:
-        return {"user": self.user, "group": self.group, "reassigned": self.reassigned}
+        # `responsible` only when true: an audit entry of a reassignment keeps the shape it always had.
+        return {
+            "user": self.user,
+            "group": self.group,
+            "reassigned": self.reassigned,
+            **({"responsible": True} if self.responsible else {}),
+        }
 
 
-def assignee_from_actor(actor: HumanActor | None, project_slug: str | None) -> StepAssignee | None:
-    """What a workflow's human actor names, or `None` when it names nobody (an empty group)."""
+def names_the_responsible(actor: HumanActor) -> bool:
+    """Whether the actor's `user` is the template, `{{ work_item.responsible }}`."""
+    return bool(actor.user) and actor.user.strip() == RESPONSIBLE_TEMPLATE  # type: ignore[union-attr]
+
+
+def assignee_from_actor(
+    actor: HumanActor | None, project_slug: str | None, *, holder: str | None = None
+) -> StepAssignee | None:
+    """What a workflow's human actor names, or `None` when it names nobody (an empty group).
+
+    `holder` is the e-mail address of the work item's ACCEPTED responsible person, or `None` when nobody
+    has accepted it: only the template reads it. A step addressed to the template is never `None`, since
+    a step that names nobody would be answered by anyone."""
     if actor is None:
         return None
     group = group_for(actor.group, project_slug) if actor.group and actor.group.strip() else None
+    if names_the_responsible(actor):
+        return StepAssignee(user=holder.strip().lower() if holder else None, group=group, responsible=True)
     user = actor.user.strip().lower() if actor.user else None
     if user is None and group is None:
         return None
     return StepAssignee(user=user, group=group)
+
+
+async def accepted_holders(session: AsyncSession, items: Sequence[WorkItem]) -> dict[str, str]:
+    """The e-mail address, lowercase, of each work item's accepted responsible person, in one query for
+    all of them; an item nobody accepted, or whose holder the session does not read, is left out."""
+    held = {
+        item.id: item.responsible_user_id
+        for item in items
+        if item.responsible_user_id and item.responsible_state == "accepted"
+    }
+    if not held:
+        return {}
+    read = await session.execute(select(User.id, User.email).where(User.id.in_(set(held.values()))))
+    emails = {str(user_id): str(email).strip().lower() for user_id, email in read.all() if email}
+    return {item_id: emails[user_id] for item_id, user_id in held.items() if user_id in emails}
 
 
 def assignee_of_row(row: HumanRequest) -> StepAssignee | None:
@@ -112,6 +156,7 @@ async def assignees_of_requests(
     read = await session.execute(select(Project.id, Project.slug).where(Project.id.in_(project_ids)))
     slugs = {str(project_id): str(slug) for project_id, slug in read.all()}
     models: dict[str | None, Workflow] = {}
+    holders = await accepted_holders(session, needing)
     found: list[StepAssignee | None] = []
     for item, row in requests:
         override = assignee_of_row(row)
@@ -123,7 +168,11 @@ async def assignees_of_requests(
         if key not in models:
             models[key] = workflow_model(workflow)
         actor = actor_of_the_step(models[key], row.transition_id)
-        found.append(None if actor is None else assignee_from_actor(actor, slugs.get(item.project_id)))
+        found.append(
+            None
+            if actor is None
+            else assignee_from_actor(actor, slugs.get(item.project_id), holder=holders.get(item.id))
+        )
     return found
 
 
@@ -191,6 +240,12 @@ def refusal(assignee: StepAssignee, *, after_sla: bool) -> str:
             f"this step is addressed to `{assignee.user}` first: the group `{assignee.group}` may "
             "answer it once its SLA has passed"
         )
+    if assignee.responsible and not assignee.user:
+        return (
+            "this step is addressed to the work item's responsible person, and nobody has accepted the "
+            "work item yet: it waits for them to accept it"
+            + (f" (the group `{assignee.group}` may answer meanwhile)" if assignee.group else "")
+        )
     if assignee.user and assignee.group:
         return (
             f"this step is addressed to `{assignee.user}` and, its SLA passed, to the group "
@@ -220,7 +275,7 @@ def unknown_user_warnings(workflow: Any, known: set[str]) -> list[dict[str, Any]
     for actor_id, actor in workflow.actors.items():
         if not isinstance(actor, HumanActor) or not actor.user:
             continue
-        if actor.user.strip().lower() in known:
+        if actor.user.strip().lower() in known or names_the_responsible(actor):
             continue
         issues.append(
             {

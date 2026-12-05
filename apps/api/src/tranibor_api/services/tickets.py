@@ -358,7 +358,11 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         pending_request=(
             human_request_dto(
                 pending,
-                assignee_from_actor(actor_of_the_step(workflow, pending.transition_id), project.slug),
+                assignee_from_actor(
+                    actor_of_the_step(workflow, pending.transition_id),
+                    project.slug,
+                    holder=responsible.email if responsible and responsible.state == "accepted" else None,
+                ),
             )
             if pending
             else None

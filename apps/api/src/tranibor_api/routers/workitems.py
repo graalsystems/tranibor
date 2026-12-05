@@ -555,6 +555,12 @@ async def post_decision(
         target_id=item.id,
         kind=body.kind,
         **({"draft": drafted} if drafted else {}),
+        # The person the template resolved to when the request was answered (ADR 0247 §9).
+        **(
+            {"resolved_responsible": assignee.user}
+            if assignee and assignee.responsible and assignee.user
+            else {}
+        ),
         **imported,
         **decided_alone(met_alone),
     )

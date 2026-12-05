@@ -90,6 +90,9 @@ class HumanRequestAssignee(Dto):
     group: str | None = None
     #: An organisation administrator reassigned the request: the workflow's actor no longer answers it.
     reassigned: bool = False
+    #: The step is addressed to the work item's responsible person (ADR 0247 §9): `user` is the accepted
+    #: holder, `None` while nobody has accepted the work item.
+    responsible: bool = False
 
 
 class DecisionDraftVia(Dto):

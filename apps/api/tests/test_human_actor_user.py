@@ -98,7 +98,7 @@ async def test_a_step_addressed_to_a_person_is_answered_by_that_person_only(
     assert refused.status_code == 403 and PERSON in refused.text, refused.text
 
     shown = (await client.get(f"/api/v1/work-items/{item_id}")).json()["pending_request"]["assignee"]
-    assert shown == {"user": PERSON, "group": None, "reassigned": False}
+    assert shown == {"user": PERSON, "group": None, "reassigned": False, "responsible": False}
 
     answered = await _decide(app, PERSON, item_id)
     assert answered.status_code == 202, answered.text
@@ -204,7 +204,12 @@ async def test_a_reassigned_request_is_audited_and_answered_by_its_new_assignee(
 
     moved = await client.post(path, json={"user": "Max@northwind.dev", "reason": "Léa is on leave"})
     assert moved.status_code == 200, moved.text
-    assert moved.json()["assignee"] == {"user": "max@northwind.dev", "group": None, "reassigned": True}
+    assert moved.json()["assignee"] == {
+        "user": "max@northwind.dev",
+        "group": None,
+        "reassigned": True,
+        "responsible": False,
+    }
     (entry,) = await _audit("workitem.request.reassign")
     assert entry.payload["before"] == {"user": PERSON, "group": None, "reassigned": False}
     assert entry.payload["after"] == {"user": "max@northwind.dev", "group": None, "reassigned": True}

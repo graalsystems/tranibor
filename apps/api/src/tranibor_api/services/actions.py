@@ -26,7 +26,7 @@ from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import ActionOrigin, ActionStatus, EventType, Role
+from tranibor_contracts import RESPONSIBLE_TEMPLATE, ActionOrigin, ActionStatus, EventType, Role
 from tranibor_core import utcnow
 from tranibor_core.temporal_connection import organisation_scope
 
@@ -57,6 +57,8 @@ def rank(principal: Any, org: str, project: str) -> int:
 
 #: The namespace of transition action ids: a work item, a transition and an attempt always give the
 #: same one, so a replayed activity finds the action instead of creating another.
+#: The most an approval may exclude (`ApprovalSpec.excluded`, the schema's `maxItems`).
+MAX_EXCLUDED = 10
 _TRANSITION_NAMESPACE = uuid.UUID("6f1c9a52-3b0e-4d7a-9e21-5c8b0d4f7a13")
 
 
@@ -200,7 +202,13 @@ async def propose_for_transition(
         justification=str(render(action.justification, context)) if action.justification else None,
         params=dict(render(action.params, context)),
         effects=[e.model_dump(by_alias=True, exclude_none=True) for e in action.effects],
-        approval=ApprovalSpec.model_validate(rendered_approval(action.approval.model_dump(), context))
+        approval=ApprovalSpec.model_validate(
+            rendered_approval(
+                action.approval.model_dump(),
+                context,
+                responsible=await responsible_email(session, item.id),
+            )
+        )
         if action.approval
         else ApprovalSpec(),
         work_item_id=item.id,
@@ -227,12 +235,33 @@ async def propose_for_transition(
     return proposed
 
 
-def rendered_approval(approval: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+async def responsible_email(session: AsyncSession, work_item_id: str | None) -> str | None:
+    """The address of whoever holds the work item, offered or accepted, lowercase (ADR 0247 §10), or
+    `None` when nobody does (or the session does not read them)."""
+    if not work_item_id:
+        return None
+    email = (
+        await session.execute(
+            select(User.email)
+            .join(WorkItem, WorkItem.responsible_user_id == User.id)
+            .where(WorkItem.id == work_item_id)
+        )
+    ).scalar_one_or_none()
+    return str(email).strip().lower() if email else None
+
+
+def rendered_approval(
+    approval: dict[str, Any], context: dict[str, Any], *, responsible: str | None = None
+) -> dict[str, Any]:
     """Who decides a workflow's action, from its work item (ADR 0196): an approver `group` written
     `{{ fields.x }}` names the group that field holds, and each `excluded` entry the person it holds,
     rendered with the context of the title and the params. A group that renders empty refuses the
     proposal — a rule nobody can satisfy, or one anybody could, is not presented; an exclusion that
-    renders empty excludes nobody. A missing field is the render's own refusal."""
+    renders empty excludes nobody. A missing field is the render's own refusal.
+
+    An exclusion that is exactly `{{ work_item.responsible }}` (ADR 0247 §10) keeps the template, and gains
+    the address of the person holding the work item NOW (`responsible`, none when nobody does): the decision
+    reads the template again, so both holders, at the proposal and at the decision, are excluded."""
     from ..effects import EffectRefused, render
 
     approvers = []
@@ -249,8 +278,18 @@ def rendered_approval(approval: dict[str, Any], context: dict[str, Any]) -> dict
             approvers.append({**rule, "group": value[:200]})
             continue
         approvers.append(rule)
-    excluded = [str(render(entry, context)).strip()[:300] for entry in approval.get("excluded") or []]
-    return {**approval, "approvers": approvers, "excluded": [entry for entry in excluded if entry]}
+    excluded: list[str] = []
+    for entry in approval.get("excluded") or []:
+        if entry.strip() == RESPONSIBLE_TEMPLATE:
+            excluded.extend([responsible, RESPONSIBLE_TEMPLATE] if responsible else [RESPONSIBLE_TEMPLATE])
+        else:
+            excluded.append(str(render(entry, context)).strip()[:300])
+    excluded = [entry for entry in excluded if entry]
+    if len(excluded) > MAX_EXCLUDED:
+        raise EffectRefused(
+            f"the exclusion names more than {MAX_EXCLUDED} people once the responsible person is added"
+        )
+    return {**approval, "approvers": approvers, "excluded": excluded}
 
 
 def start_once_committed(session: AsyncSession, action: Action, *, again: bool = False) -> None:
@@ -382,7 +421,15 @@ async def _one_of_its_approvers(
 
     # Named by the action itself (ADR 0196): the person it concerns, who asked for it. Before the
     # rank, so an organisation administrator is no exception; the sole member is (ADR 0242 §3).
-    if principal.email.lower() in {str(e).strip().lower() for e in approval.get("excluded") or []}:
+    excluded = {str(e).strip().lower() for e in approval.get("excluded") or []}
+    if RESPONSIBLE_TEMPLATE.lower() in excluded:
+        # Read again now (ADR 0247 §10): the holder at the proposal is already in the list, a hand-over
+        # since adds the holder of this moment.
+        excluded.discard(RESPONSIBLE_TEMPLATE.lower())
+        holder = await responsible_email(session, action.work_item_id)
+        if holder:
+            excluded.add(holder)
+    if principal.email.lower() in excluded:
         if not await by_themself():
             raise forbidden(
                 f"{gesture} this action is not yours: it names you among those who may not decide it "
