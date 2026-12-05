@@ -4,7 +4,10 @@
 A task's workflow steps are ordinary runs of the personal space's work item (`documents.task`). When the
 work item was started under a standing delegation (a scheduled or polled run), the agent's reads through the
 broker are made as the person the need's identity says, judged by `assistant_delegations.guard_read` at each
-call, and a write is refused (`write_under_delegation`: a task has no conversation to confirm it in).
+call, and a write is refused (`write_under_delegation`: a task has no conversation to confirm it in). A run
+the person started on demand reads under the session's identity (ADR 0137 point 2): a need bound in a
+person's mode (`user_exchange`, `user_consent`) reads as the person whose space it is, from the token sealed
+at their sign-in, exactly as their conversation does; it never falls back to the connector's own account.
 Every read of a task run, delegated or not, is a line of the reads journal naming the work item (and the
 delegation), never the content.
 
@@ -28,13 +31,14 @@ from ..db.models import (
     Delegation,
     Project,
     Run,
+    User,
     WorkItem,
 )
 from . import assistant_delegations
 from .assistant_delegations import DelegationRefused
 from .assistant_memory import subjects_in
 from .broker import BrokerTool
-from .identity_exchange import Acting
+from .identity_exchange import USER_CONSENT, USER_EXCHANGE, Acting
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +82,27 @@ async def _binding(
     )
 
 
+async def _the_person(
+    session: AsyncSession, found: TaskRun, binding: AssistantToolBinding | None
+) -> Acting | None:
+    """Who an on-demand step reads as: the owner of the personal space the task runs in, when the need is
+    bound in a person's mode; `None` (the connector's own identity) for a `service` need or a connector the
+    installation binds to no need."""
+    if binding is None or binding.identity not in (USER_EXCHANGE, USER_CONSENT):
+        return None
+    project = await session.get(Project, found.item.project_id)
+    owner = project.owner_user_id if project is not None else None
+    user = await session.get(User, owner) if owner else None
+    # No owner found: an empty person, whose exchange fails typed; never the connector's own account.
+    return Acting(
+        USER_CONSENT if binding.identity == USER_CONSENT else USER_EXCHANGE,
+        user_id=user.id if user is not None else "",
+        subject=(user.oidc_sub or user.id) if user is not None else "",
+        org_id=found.installation.org_id,
+        actor=f"assistant:{found.installation.assistant_name}",
+    )
+
+
 async def acting_for_read(
     session: AsyncSession, run: Run, tool: BrokerTool
 ) -> tuple[Acting | None, TaskRun | None, str]:
@@ -88,8 +113,8 @@ async def acting_for_read(
         return None, None, ""
     binding = await _binding(session, found.installation.id, tool.connector.id)
     need = binding.need if binding is not None else tool.connector.name
-    if found.delegation is None:  # on demand, or a task with no delegation: the run's own identity
-        return None, found, need
+    if found.delegation is None:  # on demand: the session's identity (ADR 0137 point 2)
+        return await _the_person(session, found, binding), found, need
     if binding is None:
         raise DelegationRefused(
             "outside_agreement", f"`{tool.connector.name}` is not a need of the agreement"
