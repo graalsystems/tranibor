@@ -21,6 +21,10 @@ import type {
   McpCatalogueInstall,
   McpCatalogueUserConsent,
   McpOAuthClientRequest,
+  McpRequest,
+  McpRequestCreate,
+  McpRequestDecision,
+  McpRequestPage,
   McpServerProbe,
   McpServerProbeRequest,
   ProjectOrgConnector,
@@ -1370,6 +1374,22 @@ export const api = {
   mcpCatalogue: (org: string) => request<McpCatalogue>(`/orgs/${org}/mcp-catalogue`),
   installMcpCatalogueEntry: (org: string, id: string, body: McpCatalogueInstall) =>
     request<OrgConnector>(`/orgs/${org}/mcp-catalogue/${encodeURIComponent(id)}/install`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** A member asks an administrator for a server of the library, or for an address it does not list (ADR 0267). */
+  requestMcpServer: (org: string, body: McpRequestCreate) =>
+    request<McpRequest>(`/orgs/${org}/mcp-requests`, { method: "POST", body: JSON.stringify(body) }),
+  /** The requests for a server: every one for an administrator, one's own for a member; `can_decide` says which. */
+  mcpRequests: (org: string, status: "requested" | "approved" | "refused" | "all" = "requested") =>
+    request<McpRequestPage>(`/orgs/${org}/mcp-requests${query({ status, limit: "100" })}`),
+  approveMcpRequest: (org: string, id: string, body: McpRequestDecision = {}) =>
+    request<McpRequest>(`/orgs/${org}/mcp-requests/${encodeURIComponent(id)}/approve`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  refuseMcpRequest: (org: string, id: string, body: McpRequestDecision = {}) =>
+    request<McpRequest>(`/orgs/${org}/mcp-requests/${encodeURIComponent(id)}/refuse`, {
       method: "POST",
       body: JSON.stringify(body),
     }),
