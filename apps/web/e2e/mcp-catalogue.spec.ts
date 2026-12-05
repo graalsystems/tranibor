@@ -10,14 +10,26 @@ test("browse, filter, install and land on the connector", async ({ page }) => {
   await expect(page).toHaveURL(/\/connectors\/mcp-servers$/);
   await expect(page.getByTestId("catalogue-version")).toContainText(/Library \d{4}\.\d{2}\.\d+/);
 
+  // The library opens on a reviewed row of featured servers, one governance link instead of the purpose box, and
+  // compact cards: no stars, and the local processes are not listed until the operator's checkbox is ticked.
+  await expect(page.getByRole("heading", { name: "Featured", level: 2 })).toBeVisible();
+  await expect(page.getByTestId("featured-row").getByTestId("entry-notion")).toBeVisible();
+  await expect(page.getByRole("link", { name: /How MCP servers are governed/ })).toBeVisible();
+  await expect(page.getByTestId("catalogue-purpose")).toHaveCount(0);
+  await expect(page.getByTestId("catalogue-grid")).not.toContainText(/stars/i);
+  await expect(page.getByTestId("entry-playwright")).toHaveCount(0);
+
   // An OAuth server installs for each person's own sign-in (ADR 0261); a local process cannot be installed,
   // and the facets narrow the grid.
   await page.getByLabel("Search the library").fill("notion");
   const notion = page.getByTestId("entry-notion");
-  await expect(notion).toContainText("Each person signs in");
+  await expect(notion).toContainText("Sign-in per person");
   await expect(notion.getByRole("button", { name: "Install" })).toBeEnabled();
   await page.getByLabel("Search the library").fill("playwright");
+  await expect(page.getByTestId("entry-playwright")).toHaveCount(0);
+  await page.getByLabel("Include servers your operator hosts").check();
   await expect(page.getByTestId("entry-playwright").getByRole("button", { name: "Install" })).toBeDisabled();
+  await page.getByLabel("Include servers your operator hosts").uncheck();
   await page.getByLabel("Installable only").check();
   await expect(page.getByText("Nothing matches")).toBeVisible();
   await page.getByLabel("Search the library").fill("github");
@@ -45,18 +57,25 @@ test("browse, filter, install and land on the connector", async ({ page }) => {
   await expect(card).toBeVisible();
   await expect(card.getByRole("button", { name: "Discover" })).toBeVisible();
 
-  // And the catalogue now says so.
-  await page.getByRole("link", { name: "MCP servers" }).first().click();
-  await page.getByLabel("Search the library").fill("github");
+  // And the catalogue now says so: the card's one action reads "Installed".
+  await page.getByRole("navigation", { name: "Connectors" }).getByRole("link", { name: "MCP servers" }).click();
   const github = page.getByTestId("entry-github");
-  await expect(github).toContainText("Installed");
+  await expect(github.getByRole("button", { name: "Installed" })).toBeVisible();
 
-  // Installed for selected projects (the default): on in no project yet, then on for billing-api.
-  await expect(github).toContainText("on in no project yet");
-  await github.getByRole("button", { name: "Projects…" }).click();
+  // Its detail drawer: who publishes it, where it calls, how it signs in, its tools; and the projects it is on in
+  // (installed for selected projects, the default): in no project yet, then on for billing-api.
+  await github.getByTestId("open-github").click();
+  const detail = page.getByRole("dialog");
+  await expect(detail).toContainText("About GitHub");
+  await expect(detail).toContainText("api.githubcopilot.com");
+  await expect(detail).toContainText("Bearer token");
+  await expect(detail.getByTestId("tools-github")).toBeVisible();
+  await expect(detail).toContainText("on in no project yet");
+  await detail.getByRole("button", { name: "Projects…" }).click();
   await page.getByRole("dialog").getByLabel("billing-api").check();
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-  await expect(github).toContainText("on in billing-api");
+  await github.getByTestId("open-github").click();
+  await expect(page.getByRole("dialog")).toContainText("on in billing-api");
 });
 
 test("the old paths redirect to the Connectors space", async ({ page }) => {
