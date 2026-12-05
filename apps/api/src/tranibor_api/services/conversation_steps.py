@@ -9,7 +9,9 @@ every surface, so they are computed once, here:
   name and a ticket's key, never a tool's name. A connector's tool (`<need>__<operation>`,
   `<connector>__<operation>`) is said by those two names, `finance · get_unpaid_invoices` (S63-87).
   Called without a `result` it says what is happening ("Reading REC-12"), with one what happened
-  ("Read REC-12").
+  ("Read REC-12"). Each label is also a key of the console's catalogue plus its parameters
+  (`label_key`, `params`: S63-97), so the person reads it in her language; `label` stays the English
+  fallback for a client that does not know the key (`PHRASES` lists every key).
 - `TurnObserver` wraps every tool call of a turn. It sends the opt-in server-sent events `step`, `source`
   and `proposal` (names deliberately outside `response.*`, so a client that does not know them ignores them),
   journals the same facts as labels (`turn.step`, `turn.source`, `turn.reach`: facts, never content),
@@ -31,7 +33,7 @@ import json
 import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import quote, urlparse
 
 from sqlalchemy import or_, select
@@ -77,6 +79,9 @@ class Label:
     kind: StepKind
     text: str
     url: str | None = None
+    #: The catalogue key that says `text` in the person's language, and what fills its `{placeholders}`.
+    key: str | None = None
+    params: Mapping[str, str] = field(default_factory=dict)
 
 
 #: name -> (kind, "doing" template, "done" template); `{what}` is what the call is about.
@@ -108,6 +113,60 @@ _FAMILY: dict[str, tuple[StepKind, str, str]] = {
     # `<need or connector> · <operation>`, the names the agent reads, never the call's arguments.
     "connector": ("read", "Reading {what}", "Read {what}"),
 }
+#: What a call is about when nothing more specific is known: the words of `{what}`, each a catalogue key too.
+_WHAT = {
+    "documents": "the documents",
+    "document": "a document",
+    "ticket": "the ticket",
+    "project": "the project",
+    "projectNamed": "the project {project}",
+    "file": "a file",
+    "webPage": "a web page",
+    "something": "something",
+    "proposal": "a proposal",
+    "proposalTitled": "a proposal: {title}",
+    "request": "a request",
+}
+#: The words of a call that is no table's (`label_of`'s fallback) and of a step that could not read a source.
+UNKNOWN_DOING = "ask.step.lookingUp"
+UNKNOWN_TITLED = "ask.step.titled"
+UNKNOWN_USED = "ask.step.used"
+NOT_CONNECTED = "ask.stepNotConnected"
+
+
+def _phrases() -> dict[str, str]:
+    """Every catalogue key a step label can carry, with its English text (what `label` says)."""
+    out: dict[str, str] = {}
+    for name, (_, doing, done) in _KNOWN.items():
+        out[f"ask.step.{name}.doing"], out[f"ask.step.{name}.done"] = doing, done
+    for family, (_, doing, done) in _FAMILY.items():
+        out[f"ask.step.family.{family}.doing"], out[f"ask.step.family.{family}.done"] = doing, done
+    out.update({f"ask.step.what.{k}": v for k, v in _WHAT.items()})
+    out[UNKNOWN_DOING] = "Looking something up"
+    out[UNKNOWN_TITLED] = "{title}"
+    out[UNKNOWN_USED] = "Used {title}"
+    out[NOT_CONNECTED] = "Could not read {name}: your account is not connected"
+    return out
+
+
+#: Key -> English text of every step label the server can emit (S63-97). The console's two catalogues must
+#: hold each one (`tests/test_step_label_keys.py`); `label` is built from these, so they cannot drift.
+PHRASES: dict[str, str] = _phrases()
+
+
+@dataclass(frozen=True)
+class _What:
+    text: str
+    #: The catalogue key of `text` when it is a generic phrase rather than a name, and its placeholders.
+    key: str | None = None
+    params: Mapping[str, str] = field(default_factory=dict)
+
+
+def _generic(word: str, **params: str) -> _What:
+    key = f"ask.step.what.{word}"
+    return _What(PHRASES[key].format(**params), key, params)
+
+
 _TITLE = re.compile(r'title=("(?:[^"\\]|\\.)*")')
 _GENERIC = "something"
 
@@ -127,25 +186,32 @@ def _host(url: object) -> str | None:
 
 def _what(
     name: str, arguments: Mapping[str, Any], result: str | None, bases: Mapping[str, str], title: str | None
-) -> str:
+) -> _What:
     """What the call is about, in words a person knows: a key, a base's name, a page's host."""
     if name == "knowledge_search":
         base = str(arguments.get("base") or "")
-        return bases.get(base) or base or "the documents"
+        found = bases.get(base) or base
+        return _What(found) if found else _generic("documents")
     if name == "knowledge_get":
-        return _quoted_title(result) or bases.get(str(arguments.get("base") or "")) or "a document"
+        titled = _quoted_title(result) or bases.get(str(arguments.get("base") or ""))
+        return _What(titled) if titled else _generic("document")
     if name == "knowledge_list":
-        base = str(arguments.get("base") or "")
-        return bases.get(base) or "the documents"
+        listed = bases.get(str(arguments.get("base") or ""))
+        return _What(listed) if listed else _generic("documents")
     if name == "web_fetch":
-        return _host(arguments.get("url")) or "a web page"
+        host = _host(arguments.get("url"))
+        return _What(host) if host else _generic("webPage")
     if name == "get_work_item":
-        return str(arguments.get("work_item") or arguments.get("key") or "the ticket")
+        found = str(arguments.get("work_item") or arguments.get("key") or "")
+        return _What(found) if found else _generic("ticket")
     if name == "project_overview":
-        return f"the project {arguments['project']}" if arguments.get("project") else "the project"
+        if arguments.get("project"):
+            return _generic("projectNamed", project=str(arguments["project"]))
+        return _generic("project")
     if name == "read_artifact":
-        return str(arguments.get("name") or arguments.get("artifact") or "a file")
-    return title or _GENERIC
+        found = str(arguments.get("name") or arguments.get("artifact") or "")
+        return _What(found) if found else _generic("file")
+    return _What(title) if title else _generic("something")
 
 
 def label_of(
@@ -164,36 +230,71 @@ def label_of(
     ticket key the model left out because the discussion's own was the default). Without `result`: what is
     happening; with one: what happened."""
     name = name.removeprefix("platform_")  # the door's readers, offered to a discussion under a prefix
-    entry = _KNOWN.get(name) or _FAMILY.get(family or "")
+    entry = _KNOWN.get(name)
+    key_base = f"ask.step.{name}"
+    if entry is None:
+        entry = _FAMILY.get(family or "")
+        key_base = f"ask.step.family.{family}"
     done = result is not None
     if entry is None:
-        text = f"Used {title}" if done and title else (title or "Looking something up")
-        return Label("read", text)
+        if done and title:
+            return Label("read", f"Used {title}", key=UNKNOWN_USED, params={"title": title})
+        if title:
+            return Label("read", title, key=UNKNOWN_TITLED, params={"title": title})
+        return Label("read", PHRASES[UNKNOWN_DOING], key=UNKNOWN_DOING)
     kind, doing, finished = entry
     what = _what(name, arguments, result, bases or {}, title)
-    if named and result is not None and what in ("the ticket", "a file"):
-        what = named
+    if named and result is not None and what.key in ("ask.step.what.ticket", "ask.step.what.file"):
+        what = _What(named)
     if family == "proposal" and name not in _KNOWN:
-        what = f"a proposal: {title}" if title else "a proposal"
+        what = _generic("proposalTitled", title=title) if title else _generic("proposal")
     elif family == "launch" and name not in _KNOWN:
-        what = title or "a request"
+        what = _What(title) if title else _generic("request")
     url = str(arguments["url"]) if name == "web_fetch" and arguments.get("url") else None
-    return Label(kind, (finished if done else doing).format(what=what), url)
+    template = finished if done else doing
+    params: dict[str, str] = {}
+    if "{what}" in template:
+        params["what"] = what.text
+        if what.key:
+            params["what_key"] = what.key
+            params.update(what.params)
+    return Label(
+        kind,
+        template.format(what=what.text),
+        url,
+        f"{key_base}.{'done' if done else 'doing'}",
+        params,
+    )
 
 
 _QUERY_SHOWN = 80
 
 
-def _with_query(name: str, arguments: Mapping[str, Any], text: str) -> str:
+def _query_shown(name: str, arguments: Mapping[str, Any]) -> str | None:
     """The live label of a web search carries its query (truncated); a query the redaction would change
     is never echoed, and the journal row keeps the plain label (the query is a fingerprint there)."""
     if name.removeprefix("platform_") != "web_search":
-        return text
+        return None
     query = " ".join(str(arguments.get("query") or "").split())
     if not query or redact(query) != query:
-        return text
-    shown = query if len(query) <= _QUERY_SHOWN else query[: _QUERY_SHOWN - 1].rstrip() + "…"
-    return f"{text}: {shown}"
+        return None
+    return query if len(query) <= _QUERY_SHOWN else query[: _QUERY_SHOWN - 1].rstrip() + "…"
+
+
+def _with_query(name: str, arguments: Mapping[str, Any], text: str) -> str:
+    shown = _query_shown(name, arguments)
+    return text if shown is None else f"{text}: {shown}"
+
+
+def _live(step: AgentStep, name: str, arguments: Mapping[str, Any]) -> AgentStep:
+    """The step as it is sent: a web search's query follows its label (and travels as `params.query`, which
+    the console appends after the translated label)."""
+    shown = _query_shown(name, arguments)
+    if shown is None:
+        return step
+    return step.model_copy(
+        update={"label": f"{step.label}: {shown}", "params": {**(step.params or {}), "query": shown}}
+    )
 
 
 # ───────────────────────────── the turn ─────────────────────────────
@@ -287,35 +388,17 @@ class TurnObserver:
         step_id = f"step_{self._steps}"
         title, family = self.titles.get(name), self.families.get(name)
         started = label_of(name, arguments, title=title, family=family, bases=self.bases)
-        await self._send(
-            STEP,
-            AgentStep(
-                id=step_id,
-                kind=started.kind,
-                label=_with_query(name, arguments, started.text),
-                url=started.url,
-                state="started",
-            ),
-        )
+        started_step = _step(step_id, started, "started")
+        await self._send(STEP, _live(started_step, name, arguments))
         token = _CURRENT.set(self)
         self.named = None
         self.unconnected = None
         try:
             result = await call()
         except BaseException:
-            await self._journal_step(
-                AgentStep(id=step_id, kind=started.kind, label=started.text, url=started.url, state="failed")
-            )
-            await self._send(
-                STEP,
-                AgentStep(
-                    id=step_id,
-                    kind=started.kind,
-                    label=_with_query(name, arguments, started.text),
-                    url=started.url,
-                    state="failed",
-                ),
-            )
+            failed = started_step.model_copy(update={"state": "failed"})
+            await self._journal_step(failed)
+            await self._send(STEP, _live(failed, name, arguments))
             raise
         finally:
             _CURRENT.reset(token)
@@ -323,10 +406,13 @@ class TurnObserver:
             # The source was not read: the step says so, with where the person connects her account.
             connector, connect_url = self.unconnected
             await self._flush()
+            service = service_name(connector)
             step = AgentStep(
                 id=step_id,
                 kind=started.kind,
-                label=f"Could not read {service_name(connector)}: your account is not connected",
+                label=PHRASES[NOT_CONNECTED].format(name=service),
+                label_key=NOT_CONNECTED,
+                params={"name": service},
                 state="failed",
                 connector=connector,
                 connect_url=connect_url,
@@ -338,9 +424,9 @@ class TurnObserver:
             name, arguments, result, title=title, family=family, bases=self.bases, named=self.named
         )
         await self._flush()
-        step = AgentStep(id=step_id, kind=done.kind, label=done.text, url=done.url, state="done")
+        step = _step(step_id, done, "done")
         await self._journal_step(step)
-        await self._send(STEP, step.model_copy(update={"label": _with_query(name, arguments, step.label)}))
+        await self._send(STEP, _live(step, name, arguments))
         return result
 
     async def _flush(self) -> None:
@@ -376,6 +462,18 @@ class TurnObserver:
 
 
 _CURRENT: contextvars.ContextVar[TurnObserver | None] = contextvars.ContextVar("turn_observer", default=None)
+
+
+def _step(step_id: str, label: Label, state: Literal["started", "done", "failed"]) -> AgentStep:
+    return AgentStep(
+        id=step_id,
+        kind=label.kind,
+        label=label.text,
+        label_key=label.key,
+        params=dict(label.params) or None,
+        url=label.url,
+        state=state,
+    )
 
 
 def current() -> TurnObserver | None:

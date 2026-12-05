@@ -28,7 +28,7 @@ export const BANNED_FR = ["installations?", "agents?", "slugs?", "modèles?", "t
  * The one sentence S63-55 names in its spec: the badge and the filter "Needs your OK" (the person's
  * own decision waits). "needs" stays banned everywhere else; only this exact text is let through.
  */
-export const ALLOWED_NEEDS: Record<string, string> = { "ask.filter.needs_ok": "Needs your OK", "ask.needsOk": "Needs your OK" };
+export const ALLOWED_NEEDS: Record<string, string> = { "ask.filter.needs_ok": "Needs your OK", "ask.needsOk": "Needs your OK", "ask.home.needsOk": "Needs your OK" };
 
 /**
  * S63-87, asked for by the first real user of an installed assistant: the details of ONE answer, behind a
@@ -49,7 +49,9 @@ describe("banned words on the Ask surfaces", () => {
       for (const [key, value] of Object.entries(catalogue)) {
         if (!key.startsWith("ask.")) continue;
         if (ALLOWED_DETAILS[key]?.split("|").includes(value)) continue;
-        const text =ALLOWED_NEEDS[key] === value ? value.replace(/Needs your OK/, "") : value;
+        // A `{name}` placeholder is not read: what fills it is checked on the rendered screen below.
+        const read = ALLOWED_NEEDS[key] === value ? value.replace(/Needs your OK/, "") : value;
+        const text = read.replace(/\{\w+\}/g, "");
         expect(found(words, text), `${key}: ${value}`).toEqual([]);
       }
     }

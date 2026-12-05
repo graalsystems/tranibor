@@ -73,7 +73,7 @@ describe("the streamed turn", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(sse(['event: error\ndata: {"status":409,"detail":"closed"}\n\n'])));
     const onError = vi.fn();
     await streamTurn("c1", "hi", { onDelta: vi.fn(), onDone: vi.fn(), onError });
-    expect(onError).toHaveBeenCalledWith("closed");
+    expect(onError).toHaveBeenCalledWith("closed", undefined);
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: "not yours" }), { status: 403, headers: { "Content-Type": "application/json" } })),

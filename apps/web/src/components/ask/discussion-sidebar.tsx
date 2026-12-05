@@ -321,6 +321,18 @@ function DiscussionRow({
           <span className="sr-only">{t("ask.needsOk")}</span>
         </>
       )}
+      {(row.followed_waiting ?? 0) > 0 && (
+        <>
+          <span aria-hidden title={t("ask.followed.waiting")} className="size-1.5 shrink-0 rounded-full bg-warn" />
+          <span className="sr-only">{t("ask.followed.waiting")}</span>
+        </>
+      )}
+      {(row.followed_changed ?? 0) > 0 && (
+        <>
+          <span aria-hidden title={t("ask.followed.changed")} className="size-1.5 shrink-0 rounded-full bg-info" />
+          <span className="sr-only">{t("ask.followed.changed")}</span>
+        </>
+      )}
       {/* With a mouse the age gives way to the "⋯" that hovers over it; on touch the "⋯" sits beside it, so the age
           and the expiry warning stay in sight whatever has the focus (`visible!` outranks the hover and focus rules).
           An expiry warning never gives way: the "⋯" sits beside it on every pointer, the open discussion included,

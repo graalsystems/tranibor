@@ -112,6 +112,20 @@ describe("the discussions of Ask (S63-55, light rows S63-90)", () => {
     expect(b!.querySelector("svg.lucide-pin")).toBeNull();
   });
 
+  it("badges a row whose follow-through waits for a decision or has news (S63-65)", async () => {
+    mocks.myConversations.mockResolvedValue({
+      items: [row("a", { followed_waiting: 1, followed_changed: 1 }), row("b", { followed_waiting: 0, followed_changed: 0 })],
+      meta: { has_more: false },
+    });
+    mount();
+    await screen.findByText("Talk a");
+    const [first, quiet] = screen.getAllByTestId("discussion-row") as [HTMLElement, HTMLElement];
+    expect(within(first).getByText("Waiting for a decision")).toBeInTheDocument();
+    expect(within(first).getByText("News on what it started")).toBeInTheDocument();
+    expect(within(quiet).queryByText("Waiting for a decision")).toBeNull();
+    expect(within(quiet).queryByText("News on what it started")).toBeNull();
+  });
+
   it("searches after a pause and filters through the API", async () => {
     mount();
     await screen.findByText("Talk a");

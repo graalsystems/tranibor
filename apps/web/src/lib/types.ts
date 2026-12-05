@@ -422,6 +422,7 @@ export type {
   UiManifest as AdminSection,
   UiManifestAction as AdminAction,
   UiManifestForm as AdminForm,
+  UiManifestPreview as AdminPreview,
   UiManifestSecretOnce as AdminSecretOnce,
   UiManifestTable as AdminTable,
 } from "@tranibor/contracts/schemas";

@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.googleapis.container/mcp\",\"description\":\"Provides read access to your GKE and Kubernetes resources.\",\"version\":\"1.0.0\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://container.googleapis.com/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-04-19T19:56:53.390591Z\",\"publishedAt\":\"2026-04-19T19:56:53.390591Z\",\"updatedAt\":\"2026-04-19T19:56:53.390591Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.googleapis.container%2Fmcp/versions/latest"
+}

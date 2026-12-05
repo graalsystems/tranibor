@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"io.port/Port\",\"description\":\"Port AI software factory: give any agent your org's context and let it act safely\",\"repository\":{\"url\":\"https://github.com/port-labs/remote-mcp-server\",\"source\":\"github\"},\"version\":\"1.0.3\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.port.io/v1\"},{\"type\":\"streamable-http\",\"url\":\"https://mcp.us.port.io/v1\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-11-26T09:52:24.037392Z\",\"publishedAt\":\"2026-11-26T09:52:24.037392Z\",\"updatedAt\":\"2026-11-26T09:52:24.037392Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/io.port%2FPort/versions/latest"
+}

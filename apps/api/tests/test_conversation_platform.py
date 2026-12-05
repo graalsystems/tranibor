@@ -419,3 +419,33 @@ async def test_hostile_notes_cannot_close_the_card_or_the_result_and_the_cut_kee
     assert "[truncated]" in cut
     assert cut.count("<project_notes>") == cut.count("</project_notes>") == 1
     assert cut.count("</platform_result>") == 1
+
+
+async def test_what_waits_read_in_a_discussion_never_presents_the_cut_as_a_total(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, monkeypatch: Any
+) -> None:
+    """More waiting than the read-ahead: the read says 'at least N' and carries the groups (S63-98), each
+    kind in words (S63-94). An organisation's discussion has no card any more (S63-94, ADR 0235 point 3 as
+    amended), so what waits is read on demand with `platform_whats_waiting`, and that read is the one that
+    must never present a cut as a total."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import conversation_platform_reads as reads
+    from tranibor_api.services import my_pending
+
+    await _ready(client, offline)
+    await _person(client)
+    monkeypatch.setattr(my_pending, "READ_AHEAD", 3)
+    for number in range(5):
+        await _item(project["id"], f"CUT-{number}", f"Cut {number}", waiting=True)
+    conversation = await _about(PERSON, ("organisation", None))
+    await as_user(client, PERSON)
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        assert await reads.focus_card(session, record) is None, "no card for a discussion about everything"
+        read = await reads.call(session, record, "platform_whats_waiting", {})
+    assert "at least 3 thing(s) wait for you" in read, read
+    assert "say the total is a floor" in read, read
+    assert "3 step(s) waiting for your answer in " in read and "(oldest since " in read, read
+    assert "human_step" not in read, "a kind is said in words, never by its code"

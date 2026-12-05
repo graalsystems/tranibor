@@ -293,6 +293,15 @@ WAITING_KINDS = {
 }
 
 
+#: The same kinds counted in a group of the summary ("3 steps waiting for your answer in Billing").
+WAITING_KINDS_COUNTED = {
+    "human_step": "step(s) waiting for your answer",
+    "governed_action": "action(s) waiting for your approval",
+    "conversation_action": "change(s) proposed in a discussion, waiting for your confirmation",
+    "launch": "start(s) proposed in a discussion, waiting for your confirmation",
+}
+
+
 #: What a decision waiting on a ticket asks for, by the request's kind, in plain words.
 DECISION_KINDS = {
     "approval": "an approval",
@@ -394,6 +403,12 @@ def _in_plain_words(tool: str, text: str, structured: Any) -> str:
                     f"- {item.get('key')} [{item.get('state')}] ", f"- {item.get('key')} [{shown}] ", 1
                 )
     if tool == "whats_waiting":
+        for group in structured.get("groups") or []:  # the summary by group says each kind in words too
+            counted = WAITING_KINDS_COUNTED.get(str(group.get("kind")))
+            if counted:
+                text = text.replace(
+                    f"{group['count']} {group['kind']} in ", f"{group['count']} {counted} in ", 1
+                )
         for row in structured.get("waiting") or []:
             plain = WAITING_KINDS.get(str(row.get("kind")))
             if plain:

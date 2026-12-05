@@ -32,6 +32,7 @@ from .protocol import (
     SESSION_UPDATE,
     Notification,
     Request,
+    RequestId,
     Response,
     decode,
     error_response,
@@ -187,7 +188,7 @@ class AcpClient:
         #: The `authMethods` the agent advertised at `initialize`.
         self.auth_methods: list[dict[str, Any]] = []
         self._next_id = 0
-        self._pending: dict[int, asyncio.Future[Response]] = {}
+        self._pending: dict[RequestId, asyncio.Future[Response]] = {}
         self._reader_task: asyncio.Task[None] | None = None
         self._stderr_task: asyncio.Task[None] | None = None
         self.stderr_tail: list[str] = []
