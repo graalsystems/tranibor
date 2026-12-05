@@ -164,6 +164,23 @@ async def test_a_need_bound_to_a_selected_projects_connector_is_offered_in_a_dis
     assert sources.calls == [("get_quote", {"isin": ISIN})], "the call reached the source"
     assert "61.4" in turn.json()["output_text"]
 
+    # Only the installation's binding reaches it (#2758): anything else in the same personal space, a run or
+    # an agent naming the connector itself, still reads `selected_projects` and is offered nothing.
+    from tranibor_api.db.models import Project, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.broker import tools_of_selection
+
+    async with session_scope() as session:
+        user = (await session.execute(select(User).where(User.email == READER))).scalar_one()
+        space = (
+            await session.execute(
+                select(Project).where(Project.kind == "personal", Project.owner_user_id == user.id)
+            )
+        ).scalar_one()
+        assert await tools_of_selection(session, {"markets": ["*"]}, space) == {}
+        bound = await tools_of_selection(session, {"markets": ["*"]}, space, bound=frozenset({"markets"}))
+        assert {t.operation.name for t in bound.values()} >= {"get_quote"}
+
 
 async def test_an_unbound_need_is_absent_and_the_readiness_says_so(
     client: AsyncClient, org: str, app: Any, plugins: Path, sources: Any
