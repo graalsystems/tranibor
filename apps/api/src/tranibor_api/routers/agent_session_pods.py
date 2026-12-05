@@ -2,7 +2,10 @@
 """What a hosted session's pod reads and writes (S41-11, ADR 0080 §10): `/internal/agent-sessions/{id}`.
 
 The pod's runner speaks with the token its workflow minted for it, whose subject is
-`session-{id}`: a run's token, or another session's, is refused here. The runner takes its stage
+`session-{id}`: a run's token, or another session's, is refused here. The tools routes also take the
+`turn-{id}-{n}` token of a conversation placed on its owner's personal runner (S89-35, ADR 0262 §11), for
+that turn only: placed so, the turn's own number, under its live lease, before it is answered (the answer
+ends the lease); otherwise 409 `lease_lost`. No other route takes it. The runner takes its stage
 input (no key, no token in it), the next turn, posts the container's answer, and relays the
 container's tool calls, which go through the courtier as a prompt session's do.
 
@@ -22,6 +25,9 @@ from typing import Annotated, Any
 import jwt
 from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core import utcnow
+from tranibor_core.domain import aware
+from tranibor_core.hosted import parse_turn_run_id
 
 from ..db.models import AgentSessionRecord, Project
 from ..db.session import ALL_ORGS, allow_release_during_calls, limit_to_organisations, session_scope
@@ -41,6 +47,7 @@ from ..security import verify_run_token
 from ..services.agent_hosted_sessions import POLL_S, answer_turn, next_turn, session_run_id
 from ..services.agent_session_sockets import record_out, socket_frames, write
 from ..services.agent_sessions import answer_session_tool, session_tools
+from ..services.conversation_placement import on_a_runner
 
 router = APIRouter(tags=["internal"], prefix="/internal")
 
@@ -48,18 +55,16 @@ router = APIRouter(tags=["internal"], prefix="/internal")
 MAX_WAIT_S = 30.0
 
 
-async def session_pod_record(
-    id: str, session: Db, authorization: Annotated[str | None, Header()] = None
-) -> AgentSessionRecord:
-    """The session THIS token was minted for; any other token is refused."""
+def _claims(authorization: str | None) -> Any:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise unauthorized("missing session token")
     try:
-        claims = verify_run_token(authorization.split(" ", 1)[1].strip())
+        return verify_run_token(authorization.split(" ", 1)[1].strip())
     except jwt.PyJWTError as exc:
         raise forbidden(f"invalid session token: {exc}") from exc
-    if claims.run_id != session_run_id(id):
-        raise forbidden("this token belongs to another run or another session")
+
+
+async def _record_of(session: AsyncSession, id: str) -> AgentSessionRecord:
     # The token's scope is the session it names, not an organisation (as a run's, `run_claims`).
     await limit_to_organisations(session, ALL_ORGS)
     record = await session.get(AgentSessionRecord, id)
@@ -68,7 +73,51 @@ async def session_pod_record(
     return record
 
 
+async def session_pod_record(
+    id: str, session: Db, authorization: Annotated[str | None, Header()] = None
+) -> AgentSessionRecord:
+    """The session THIS token was minted for; any other token (a turn's included) is refused."""
+    claims = _claims(authorization)
+    if claims.run_id != session_run_id(id):
+        raise forbidden("this token belongs to another run or another session")
+    return await _record_of(session, id)
+
+
+def lease_lost(record: AgentSessionRecord, why: str) -> ApiError:
+    return ApiError(
+        409,
+        "Lease lost",
+        f"this turn of conversation {record.id} no longer speaks for it: {why}",
+        extra={"code": "lease_lost"},
+    )
+
+
+async def turn_or_session_pod_record(
+    id: str, session: Db, authorization: Annotated[str | None, Header()] = None
+) -> AgentSessionRecord:
+    """The tools routes' caller: a hosted session's pod (its `session-{id}` token), or the runner of a
+    conversation's turn (its `turn-{id}-{n}` token), which is held to its turn: the conversation is placed
+    on a runner, `n` is its current turn, that turn's lease is live (the answer ends it). Another
+    conversation's turn token is refused 403, a turn that is over 409 `lease_lost`."""
+    claims = _claims(authorization)
+    if claims.run_id == session_run_id(id):
+        return await _record_of(session, id)
+    turn = parse_turn_run_id(claims.run_id)
+    if turn is None or turn[0] != id:
+        raise forbidden("this token belongs to another run or another session")
+    record = await _record_of(session, id)
+    lease = aware(record.turn_lease_until)
+    if not on_a_runner(record):
+        raise lease_lost(record, "it is not placed on a personal runner")
+    if turn[1] != record.turns:
+        raise lease_lost(record, f"its turn is {record.turns}, not {turn[1]}")
+    if lease is None or lease <= utcnow():
+        raise lease_lost(record, "the turn is answered or its lease has lapsed")
+    return record
+
+
 SessionPod = Annotated[AgentSessionRecord, Depends(session_pod_record)]
+ToolsCaller = Annotated[AgentSessionRecord, Depends(turn_or_session_pod_record)]
 
 
 def _gone(record: AgentSessionRecord) -> ApiError:
@@ -200,7 +249,7 @@ async def post_socket_frames(
     response_model=AgentSessionTools,
     operation_id="listAgentSessionTools",
 )
-async def list_session_tools(id: str, session: Db, record: SessionPod) -> AgentSessionTools:
+async def list_session_tools(id: str, session: Db, record: ToolsCaller) -> AgentSessionTools:
     """The read tools the agent's `mcp_servers` grant in the project, as MCP announces them."""
     project = await _project(session, record)
     tools = await session_tools(session, await _spec(session, record, project), project)
@@ -213,7 +262,7 @@ async def list_session_tools(id: str, session: Db, record: SessionPod) -> AgentS
     operation_id="callAgentSessionTool",
 )
 async def call_tool(
-    id: str, name: str, body: AgentSessionToolCall, session: Db, record: SessionPod
+    id: str, name: str, body: AgentSessionToolCall, session: Db, record: ToolsCaller
 ) -> AgentSessionToolAnswer:
     """One of the container's tool calls, through the courtier: a tool the session is not granted
     is answered 404, as one that does not exist. The answer says what a run's call says beside its
