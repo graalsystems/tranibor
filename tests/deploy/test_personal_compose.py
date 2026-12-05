@@ -1132,7 +1132,9 @@ def test_the_api_reads_the_personal_posture_from_the_bundle(monkeypatch: pytest.
     assert settings.personal_runners_on
     assert settings.outposts_door_signing_key and settings.outposts_door_keys
     assert settings.outposts_door_origin == f"http://{EDGE}:8080", "the door, as the runner reaches it"
-    assert {"127.0.0.1", "localhost", EDGE} <= set(settings.run_door_hosts)
+    assert set(settings.run_door_hosts) == {"127.0.0.1", "localhost", EDGE}, (
+        "the run doors are the computer's loopback and the edge's name on `runs`, and nothing public"
+    )
     assert settings.internal_api_guard == "enforce"
     assert urlsplit(settings.internal_api_url).hostname == EDGE, "runs call back through the edge"
     assert settings.loopback_url == loopback
@@ -1142,6 +1144,22 @@ def test_the_api_reads_the_personal_posture_from_the_bundle(monkeypatch: pytest.
     assert (url.username, url.hostname) == ("tranibor_app", POSTGRES), "the API is no superuser (RLS)"
     assert len(settings.bootstrap_admin_emails) == 1
     refuse_what_the_settings_forbid(settings)
+
+
+def test_each_edge_is_never_reconfigured_and_serves_no_port_80() -> None:
+    """The global options of both Caddyfiles: no admin API (nothing reconfigures an edge at run time) and
+    no automatic HTTPS redirect listener on :80 (`off` on the loopback door, which has no TLS;
+    `disable_redirects` on the relay door, whose site names its own port)."""
+    expected_https = {doors.LOOPBACK: ["off"], doors.RELAY: ["disable_redirects"]}
+    for door, listener in _listeners().items():
+        options = _global_options(listener.edge).body
+        heads = {line.head[0]: line.head[1:] for line in options if line.head}
+        where = listener.edge.path.name
+        assert heads.get("admin") == ["off"], f"{where}: the admin endpoint is on"
+        assert heads.get("auto_https") == expected_https[door], (
+            f"{where}: auto_https is {heads.get('auto_https')}"
+        )
+        assert heads.get("persist_config") == ["off"], f"{where}: the configuration is persisted"
 
 
 def test_the_run_doors_open_where_runs_call_and_nowhere_public(monkeypatch: pytest.MonkeyPatch) -> None:
