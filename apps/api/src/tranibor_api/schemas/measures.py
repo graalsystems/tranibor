@@ -81,6 +81,38 @@ class MemoryAbReport(Dto):
     without_memory: MemoryAbGroup = Field(default_factory=MemoryAbGroup)
     verdict: str
     detail: str = ""
+    #: Projects with memory on whose runs received no memory over the window (#2776): counted in neither
+    #: group, since their work was done without memory whatever their policy says.
+    starved_projects: list[str] = Field(default_factory=list)
+
+
+class ProjectMemorySummary(Dto):
+    """What a project's agents learnt and whether its memory works (#2776)."""
+
+    project: str
+    name: str | None = None
+    #: The project's policy turns memory on.
+    enabled: bool = False
+    #: `ok`: its backend answered a search; `failing`: it did not (`health_detail` says why); `off`: memory
+    #: is off for this project, nothing was asked.
+    health: Literal["ok", "failing", "off"] = "off"
+    health_detail: str = ""
+    #: Proposals waiting for review in the project's shared memory, counted up to 100; `None` when the
+    #: queue could not be read.
+    pending: int | None = None
+    pending_more: bool = False
+    #: Runs created over the window, and those whose context pack carried at least one memory.
+    runs: int = 0
+    runs_fed: int = 0
+    last_fed_at: datetime | None = None
+
+
+class MemoryOverview(Dto):
+    """The project memories of an organisation, as `/memories` shows them (#2776)."""
+
+    org: str
+    weeks: int = 4
+    projects: list[ProjectMemorySummary] = Field(default_factory=list)
 
 
 class CostRow(Dto):

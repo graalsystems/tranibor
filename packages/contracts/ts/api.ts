@@ -7980,6 +7980,31 @@ export type MemoryAbReport = {
   without_memory?: MemoryAbGroup;
   verdict: string;
   detail?: string;
+  /** Projects with memory on whose runs received no memory over the window (#2776): counted in neither group */
+  starved_projects?: Array<string>;
+};
+
+export type ProjectMemorySummary = {
+  project: string;
+  name?: string;
+  enabled?: boolean;
+  /** `ok`: the backend answered a search; `failing`: it did not (`health_detail` says why); `off`: memory is off for the project */
+  health?: "ok" | "failing" | "off";
+  health_detail?: string;
+  /** proposals waiting for review, counted up to 100; null when the queue could not be read */
+  pending?: number;
+  pending_more?: boolean;
+  /** runs created over the window */
+  runs?: number;
+  /** those whose context pack carried at least one memory */
+  runs_fed?: number;
+  last_fed_at?: string;
+};
+
+export type MemoryOverview = {
+  org: string;
+  weeks?: number;
+  projects?: Array<ProjectMemorySummary>;
 };
 
 export type CrossBackendArm = {
@@ -8740,6 +8765,8 @@ export interface Operations {
   getProjectCosts: { method: "GET"; path: "/projects/{id}/costs"; body: never; response: CostReport };
   getProjectCrossBackend: { method: "GET"; path: "/projects/{id}/metrics/cross-backend"; body: never; response: CrossBackendReport };
   getProjectDora: { method: "GET"; path: "/projects/{id}/metrics/dora"; body: never; response: DoraReport };
+  getProjectMemoryHealth: { method: "GET"; path: "/projects/{id}/memory/health"; body: never; response: ProjectMemorySummary };
+  getProjectMemoryOverview: { method: "GET"; path: "/orgs/{org}/memory/projects"; body: never; response: MemoryOverview };
   getProjectModels: { method: "GET"; path: "/projects/{id}/models"; body: never; response: ProjectModels };
   getProjectNetwork: { method: "GET"; path: "/projects/{id}/network"; body: never; response: ProjectNetwork };
   getProjectReadiness: { method: "GET"; path: "/projects/{id}/readiness"; body: never; response: ProjectReadiness };

@@ -429,6 +429,12 @@ export const project: Record<keyof typeof english, string> = {
   "project.memory.decisionRefused": "décision refusée", // lang: fr-ok
   "project.memory.creationRefused": "Création refusée", // lang: fr-ok
   "project.memory.memory": "Mémoire", // lang: fr-ok
+  // lang: fr-ok
+  "project.memory.failing":
+    "La mémoire de ce projet ne répond pas : les runs ne reçoivent aucune mémoire et ce qu'ils apprennent n'est pas enregistré ({detail}).", // lang: fr-ok
+  // lang: fr-ok
+  "project.memory.unfed":
+    "Aucun des {runs} runs des {weeks} dernières semaines n'a reçu de mémoire : elle est vide, ou rien ne correspondait à leur travail.", // lang: fr-ok
   "project.memory.thisProject": "Ce projet", // lang: fr-ok
   "project.memory.agentOwn": "La mémoire propre d'un agent", // lang: fr-ok
   "project.memory.organisation": "Organisation (lecture seule ici)", // lang: fr-ok

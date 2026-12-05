@@ -222,6 +222,8 @@ import type {
   PendingList,
   Memory,
   MemoryAbReport,
+  MemoryOverview,
+  ProjectMemorySummary,
   GatewayKeyPage,
   ActionPage,
   OrgConnectorPage,
@@ -2051,6 +2053,12 @@ export const api = {
   /** Tickets with and without a memory over the last `weeks` (1-52): the report's verdict says whether memory helps. */
   memoryAbReport: (org: string = DEFAULT_ORG, weeks = 4) =>
     request<MemoryAbReport>(`/orgs/${org}/memory/ab-report${query({ weeks: String(weeks) })}`),
+  /** The project memories the caller reads: on or off, answering or not, the queue and the runs given a memory (#2776). */
+  projectMemoryOverview: (org: string = DEFAULT_ORG, weeks = 4) =>
+    request<MemoryOverview>(`/orgs/${org}/memory/projects${query({ weeks: String(weeks) })}`),
+  /** The same summary for one project, for its memory page (#2776). */
+  projectMemoryHealth: (id: string, weeks = 4) =>
+    request<ProjectMemorySummary>(`/projects/${qualify(id)}/memory/health${query({ weeks: String(weeks) })}`),
   /** Platform administrators only: the keys the model gateway minted for runs, never the secret. */
   gatewayKeys: (params: { q?: string; state?: "active" | "revoked"; cursor?: string; limit?: number } = {}) =>
     request<GatewayKeyPage>(

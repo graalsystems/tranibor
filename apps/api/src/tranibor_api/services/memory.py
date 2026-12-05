@@ -19,6 +19,7 @@ from ..db.models import (
 )
 from ..db.org_aliases import organisation_by_slug_or_alias
 from .definitions import effective_policy
+from .memory_overview import memories_in
 
 MIN_WORK_ITEMS_PER_GROUP = 10
 """Below this, no conclusion is drawn: ten closed work items per arm, at least."""
@@ -37,6 +38,7 @@ async def memory_ab_comparison(session: AsyncSession, org: str, weeks: int = 4) 
         "with_memory": {"projects": [], "rates": [], "costs": [], "tickets": 0},
         "without_memory": {"projects": [], "rates": [], "costs": [], "tickets": 0},
     }
+    starved: list[str] = []
     # `org` may be a slug the organisation had when a workflow was started (ADR 0090).
     organization = await organisation_by_slug_or_alias(session, org)
     if organization is not None:
@@ -57,6 +59,11 @@ async def memory_ab_comparison(session: AsyncSession, org: str, weeks: int = 4) 
             stats = await _window_stats(session, project.id, since)
             if stats["tickets"] == 0:
                 continue
+            if policy.memory.enabled and not stats["fed"]:
+                # Memory on, yet no run received one (an empty memory, or a backend that fails, #2776):
+                # its work was done without memory, so it proves nothing either way.
+                starved.append(project.slug)
+                continue
             bucket["projects"].append(project.slug)
             bucket["tickets"] += stats["tickets"]
             if stats["first_pass_rate"] is not None:
@@ -73,11 +80,17 @@ async def memory_ab_comparison(session: AsyncSession, org: str, weeks: int = 4) 
         for name, bucket in buckets.items()
     }
     verdict, detail = _ab_verdict(groups)
+    if starved:
+        detail = (
+            f"{detail} {len(starved)} project(s) with memory on received no memory in any run and are "
+            f"counted in neither group: {', '.join(sorted(starved))}."
+        )
     return {
         "org": org,
         "weeks": weeks,
         "since": since.isoformat(),
         "groups": groups,
+        "starved": sorted(starved),
         "verdict": "organisation inconnue"
         if organization is None
         else verdict,  # lang: fr-ok — returned, S45-39
@@ -101,8 +114,9 @@ async def _window_stats(session: AsyncSession, project_id: str, since: datetime)
         .all()
     )
     if not items:
-        return {"tickets": 0, "first_pass_rate": None, "costs": []}
+        return {"tickets": 0, "first_pass_rate": None, "costs": [], "fed": False}
     first_pass = 0
+    fed = False
     costs: list[float] = []
     for item in items:
         runs = (await session.execute(select(Run).where(Run.work_item_id == item.id))).scalars().all()
@@ -110,7 +124,13 @@ async def _window_stats(session: AsyncSession, project_id: str, since: datetime)
         if not attempts or max(attempts) <= 1:
             first_pass += 1
         costs.append(round(sum(run.cost_usd or 0.0 for run in runs), 6))
-    return {"tickets": len(items), "first_pass_rate": round(first_pass / len(items), 4), "costs": costs}
+        fed = fed or any(memories_in(run.context_pack) > 0 for run in runs)
+    return {
+        "tickets": len(items),
+        "first_pass_rate": round(first_pass / len(items), 4),
+        "costs": costs,
+        "fed": fed,
+    }
 
 
 def _ab_verdict(groups: dict[str, Any]) -> tuple[str, str]:
