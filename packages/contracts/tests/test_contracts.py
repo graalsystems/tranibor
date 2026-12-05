@@ -1084,6 +1084,10 @@ def test_the_developer_surfaces_read_what_the_door_reads_and_what_waits_for_the_
         assert name in response["properties"] and name not in response["required"], name
     assert set(schemas["AgentPendingAction"]["required"]) == {"id", "summary", "confirm_url"}
     assert set(schemas["AgentMissingAccount"]["required"]) == {"need", "connect_url"}
+    # A message says when it was written; optional and nullable, since old messages have no time.
+    at = schemas["ConversationMessage"]["properties"]["at"]
+    assert at["format"] == "date-time" and set(at["type"]) == {"string", "null"}
+    assert "at" not in schemas["ConversationMessage"]["required"]
     # G2: a turn is followed from elsewhere and survives its client.
     assert schemas["ConversationMessageCreate"]["properties"]["detach"]["default"] is False
     events = spec["paths"]["/me/conversations/{conversation_id}/events"]["get"]

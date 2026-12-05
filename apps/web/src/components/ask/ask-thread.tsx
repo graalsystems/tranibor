@@ -3,13 +3,14 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { MarkdownView } from "@/components/markdown-view";
 import { Badge, ErrorNote } from "@/components/ui";
 import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
 import { assistantsApi, type Conversation, type ConversationMessage } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
 import { effortOf } from "@/lib/effort";
+import { clockOrDate, fullDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { hasReport, isResearchProposal } from "@/lib/research";
 import { carriesFiles, Composer, type ComposerHandle } from "./composer";
@@ -60,12 +61,22 @@ function Mark({ live = false }: { live?: boolean }) {
     <span
       aria-hidden
       className={cn(
-        "mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-agent-line bg-agent-soft text-agent-ink",
+        "mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-pill border border-agent-line bg-agent-soft text-agent-ink",
         live && "motion-safe:animate-pulse",
       )}
     >
       <Sparkles size={14} />
     </span>
+  );
+}
+
+/** When a message was written, discreetly: the time today, the date otherwise; the full date-time on hover. Nothing when unknown or live. */
+function Stamp({ at }: { at?: string | null }) {
+  if (!at) return null;
+  return (
+    <time dateTime={at} title={fullDate(at)} className="text-xs text-ink-muted tabular-nums">
+      {clockOrDate(at)}
+    </time>
   );
 }
 
@@ -120,11 +131,14 @@ function Answer({
   const sources = message.sources ?? [];
   const citations = citationsOf(message.content);
   const prefix = `m${index}-`;
+  const who = useId();
   return (
-    <article className="group/msg flex gap-3 sm:gap-4" data-testid="answer">
+    <article aria-labelledby={who} className="group/msg flex justify-start gap-3 sm:gap-4" data-role="assistant" data-testid="answer">
       <Mark />
       <div className="min-w-0 flex-1 space-y-3">
-        <h2 className="sr-only">{t("ask.assistant")}</h2>
+        <h2 className="sr-only" id={who}>
+          {t("ask.assistant")}
+        </h2>
         <StepList steps={message.steps ?? []} settled />
         <MarkdownView prose text={message.content} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
         <SourceList sources={sources} idPrefix={prefix} />
@@ -144,6 +158,7 @@ function Answer({
           </ul>
         )}
         <ConnectCards links={answerLinks(message)} />
+        <Stamp at={message.at} />
         <MessageActions
           copy={message.content}
           onRetry={retry}
@@ -157,16 +172,26 @@ function Answer({
 }
 
 /** What the person said: a soft bubble on the right, with Edit and Try again under the last one. */
-function Question({ content, onEdit, onRetry }: { content: string; onEdit?: () => void; onRetry?: () => void }) {
+function Question({ content, at, onEdit, onRetry }: { content: string; at?: string | null; onEdit?: () => void; onRetry?: () => void }) {
   const { t } = useMessages();
+  const who = useId();
+  // The bubble is tinted (`accent-soft`, with an `accent-line` rule): the neutral `surface-muted` is 1.2:1 on the
+  // page in dark and 1.1:1 in light, too close to tell the person's words from the assistant's (`tests/ask-who-and-when`).
   return (
-    <div className="group/msg flex flex-col items-end gap-1" data-testid="question">
-      <h2 className="sr-only">{t("ask.you")}</h2>
-      <div className="max-w-[85%] rounded-[1.125rem] bg-surface-muted px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-ink sm:max-w-[80%]">
+    <article aria-labelledby={who} className="group/msg flex flex-col items-end gap-1" data-role="user" data-testid="question">
+      <h2 className="sr-only" id={who}>
+        {t("ask.you")}
+      </h2>
+      <div className="ml-auto max-w-[85%] rounded-xl border border-accent-line bg-accent-soft px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-ink">
         {content}
       </div>
+      {at && (
+        <div className="flex justify-end">
+          <Stamp at={at} />
+        </div>
+      )}
       {(onEdit || onRetry) && <MessageActions onEdit={onEdit} onRetry={onRetry} align="end" />}
-    </div>
+    </article>
   );
 }
 
@@ -376,6 +401,7 @@ export function AskThread({
               <Question
                 key={index}
                 content={m.content}
+                at={m.at}
                 onEdit={isLastUser && idle && !reportAfter ? () => setEditing(true) : undefined}
                 onRetry={isLastUser && idle && lastExchangeEnds && !reportAfter ? () => retry(m.content) : undefined}
               />
@@ -396,7 +422,7 @@ export function AskThread({
         })}
         {turn.pending && <Question content={turn.pending} />}
         {(turn.busy || turn.following) && (
-          <article className="flex gap-3 sm:gap-4" data-testid="answer-live">
+          <article className="flex gap-3 sm:gap-4" data-role="assistant" data-testid="answer-live">
             <Mark live={!turn.text} />
             <div className="min-w-0 flex-1 space-y-3">
               <h2 className="sr-only">{t("ask.assistant")}</h2>
@@ -458,7 +484,7 @@ export function AskThread({
                   aria-label={t("ask.scrollToEnd")}
                   title={t("ask.scrollToEnd")}
                   onClick={toEnd}
-                  className="pointer-events-auto absolute -top-14 left-1/2 inline-flex size-9 -translate-x-1/2 items-center justify-center rounded-full border border-line-strong bg-raised text-ink shadow-raised hover:bg-surface-muted"
+                  className="pointer-events-auto absolute -top-14 left-1/2 inline-flex size-9 -translate-x-1/2 items-center justify-center rounded border border-line-strong bg-raised text-ink shadow-raised hover:bg-surface-muted"
                 >
                   <ArrowDown size={16} aria-hidden />
                 </button>

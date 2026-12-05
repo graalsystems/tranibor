@@ -25,7 +25,7 @@ test("from my assistants to a conversation: the streamed answer, the memory prop
   await expect(page.getByLabel("Citations")).toContainText("Coaching guide · v2");
   await expect(page.getByTestId("memory-proposals")).toContainText("Prefers short meetings");
 
-  await page.getByLabel("Message").fill("And then?");
+  await page.getByLabel("Message", { exact: true }).fill("And then?");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Ask what went well.")).toBeVisible();
 
@@ -148,7 +148,7 @@ test("an owner reveals a task's event door, reads the events journal and seals a
 test("Enter on an effort level chooses it and never sends the message being written (S63-91)", async ({ page, request }) => {
   await page.goto("/ask/c1");
   await page.waitForLoadState("networkidle"); // hydrated: a key before that is lost
-  const box = page.getByLabel("Message");
+  const box = page.getByLabel("Message", { exact: true });
   await box.fill("half-written draft");
   await page.getByTestId("effort-chip").click();
   // The levels sit inside the composer's <form>: in Chromium, Enter on a control of a form can submit it
