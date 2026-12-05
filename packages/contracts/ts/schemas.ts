@@ -2114,6 +2114,11 @@ export type WorkflowJobActor = {
   /** A job image's name, as the platform maps it (TRANIBOR_JOB_IMAGES); absent: the runner image. */
   image?: string;
   max_minutes?: number;
+  /** The connector operations the command may call with the run's token, through the internal API's tool broker (ADR 0056 §4): the only way out of the sandbox. */
+  tools?: Array<{
+    connector: string;
+    tools: Array<string>;
+  }>;
 };
 
 export type WorkflowState = {

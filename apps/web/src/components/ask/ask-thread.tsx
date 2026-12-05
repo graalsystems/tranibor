@@ -125,7 +125,7 @@ function Answer({
     <article className="group/msg flex gap-3 sm:gap-4" data-testid="answer">
       <Mark />
       <div className="min-w-0 flex-1 space-y-3">
-        <h3 className="sr-only">{t("ask.assistant")}</h3>
+        <h2 className="sr-only">{t("ask.assistant")}</h2>
         <StepList steps={message.steps ?? []} settled />
         <MarkdownView prose text={message.content} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
         <SourceList sources={sources} idPrefix={prefix} />
@@ -162,7 +162,7 @@ function Question({ content, onEdit, onRetry }: { content: string; onEdit?: () =
   const { t } = useMessages();
   return (
     <div className="group/msg flex flex-col items-end gap-1" data-testid="question">
-      <h3 className="sr-only">{t("ask.you")}</h3>
+      <h2 className="sr-only">{t("ask.you")}</h2>
       <div className="max-w-[85%] rounded-[1.125rem] bg-surface-muted px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-ink sm:max-w-[80%]">
         {content}
       </div>
@@ -412,7 +412,7 @@ export function AskThread({
           <article className="flex gap-3 sm:gap-4" data-testid="answer-live">
             <Mark live={!turn.text} />
             <div className="min-w-0 flex-1 space-y-3">
-              <h3 className="sr-only">{t("ask.assistant")}</h3>
+              <h2 className="sr-only">{t("ask.assistant")}</h2>
               <StepList steps={turn.steps} />
               <ConnectCards links={connectLinksOfSteps(turn.steps)} />
               {turn.text ? (

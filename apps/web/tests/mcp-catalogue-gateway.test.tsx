@@ -70,6 +70,13 @@ function page() {
   );
 }
 
+/** A local process is listed only once the operator's checkbox is ticked. */
+async function showOperatorServer(id: string) {
+  await screen.findByTestId("entry-github");
+  fireEvent.click(screen.getByLabelText("Include servers your operator hosts"));
+  return screen.getByTestId(`entry-${id}`);
+}
+
 describe("the catalogue through the MCP gateway (ADR 0105)", () => {
   it("a hosting entry is installable through the gateway", async () => {
     gatewayRoutes.clear();
@@ -89,14 +96,13 @@ describe("the catalogue through the MCP gateway (ADR 0105)", () => {
       unchanged: 0,
     });
     page();
-    const card = await screen.findByTestId("entry-playwright");
-    expect(
-      within(card).getByText("Through your MCP gateway"),
-    ).toBeInTheDocument();
-    const button = within(card).getByRole("button", { name: "Install" });
-    expect(button).toBeEnabled();
-    expect(card).not.toHaveTextContent("hosting a third party's code");
-    fireEvent.click(button);
+    const card = await showOperatorServer("playwright");
+    // A local process reached through the organisation's gateway: its detail names the route, the card installs.
+    fireEvent.click(within(card).getByTestId("open-playwright"));
+    expect(within(screen.getByRole("dialog")).getByText("Through your MCP gateway")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("hosting a third party's code");
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(within(card).getByRole("button", { name: "Install" }));
     const drawer = screen.getByRole("dialog");
     expect(within(drawer).queryByLabelText("token value")).toBeNull();
     expect(
@@ -133,6 +139,9 @@ describe("the catalogue through the MCP gateway (ADR 0105)", () => {
     page();
     const card = await screen.findByTestId("entry-github");
     expect(within(card).queryByText("Through your MCP gateway")).toBeNull();
+    fireEvent.click(within(card).getByTestId("open-github"));
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("Through your MCP gateway");
+    fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.click(within(card).getByRole("button", { name: "Install" }));
     const drawer = screen.getByRole("dialog");
     const direct = within(drawer).getByLabelText(
@@ -187,14 +196,15 @@ describe("the catalogue through the MCP gateway (ADR 0105)", () => {
   it("without a gateway nothing changes", async () => {
     gatewayRoutes.clear();
     page();
-    const playwright = await screen.findByTestId("entry-playwright");
+    const playwright = await showOperatorServer("playwright");
     expect(
       within(playwright).getByRole("button", { name: "Install" }),
     ).toBeDisabled();
-    expect(playwright).toHaveTextContent("hosting a third party's code");
-    expect(
-      within(playwright).queryByText("Through your MCP gateway"),
-    ).toBeNull();
+    fireEvent.click(within(playwright).getByTestId("open-playwright"));
+    const detail = screen.getByRole("dialog");
+    expect(detail).toHaveTextContent("hosting a third party's code");
+    expect(within(detail).queryByText("Through your MCP gateway")).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
     expect(
       within(screen.getByTestId("entry-github")).getByRole("button", {
         name: "Install",
