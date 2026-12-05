@@ -37,6 +37,7 @@ RUNNERS = (
 )
 DEDICATED = "global.outposts.door.dedicated=true"
 DOOR = "tranibor-outposts-door"
+DOOR_KEY = f"Deployment/{DOOR}"
 RUN_TOKEN_KEY = "TRANIBOR_RUN_TOKEN_PRIVATE_KEY"
 #: What the chart sets only for personal runners.
 OF_RUNNERS = ("TRANIBOR_PERSONAL_RUNNERS",)
@@ -157,9 +158,10 @@ def test_runs_are_enabled_only_with_a_run_door_hostname() -> None:
     switch = "global.outposts.personalRunners.enabled=true"
     refusal = _refusal(*ON, switch, f'global.internalApiUrl="https://{RUNS}"')
     assert "global.outposts.personalRunners.runDoorHostnames" in refusal
-    assert "global.outposts.personalRunners.runDoorHostnames" in _refusal(
-        *ON, switch, "global.outposts.personalRunners.runDoorHostnames=[]"
-    )
+    # The dedicated message (the callback check also names the value, so the phrase tells them apart).
+    assert "no_run_door" in refusal
+    refusal = _refusal(*ON, switch, "global.outposts.personalRunners.runDoorHostnames=[]")
+    assert "no_run_door" in refusal
     # The outposts' door is the runner's only way in, so the switch needs it too.
     refusal = _refusal(switch, f'global.outposts.personalRunners.runDoorHostnames=["{RUNS}"]')
     assert "global.outposts.enabled" in refusal
@@ -176,7 +178,20 @@ def test_a_run_door_hostname_that_is_no_bare_name_fails_the_render(hostname: str
         f"global.outposts.personalRunners.runDoorHostnames={json.dumps([hostname])}",
         f'global.internalApiUrl="https://{RUNS}"',
     )
-    assert "runDoorHostnames" in refusal
+    # The regex's own message: the callback check, which also names the value, cannot stand for it.
+    assert "is not a bare lower-case DNS name" in refusal
+
+
+@pytest.mark.parametrize("hostname", ["runs", "Runs.Example.com"])
+def test_a_bad_hostname_is_refused_even_when_it_is_the_callback(hostname: str) -> None:
+    """Only the hostname check can reject it: the callback is that very name, over TLS."""
+    refusal = _refusal(
+        *ON,
+        "global.outposts.personalRunners.enabled=true",
+        f"global.outposts.personalRunners.runDoorHostnames={json.dumps([hostname])}",
+        f'global.internalApiUrl="https://{hostname}"',
+    )
+    assert "is not a bare lower-case DNS name" in refusal
 
 
 @pytest.mark.parametrize(
@@ -193,11 +208,55 @@ def test_the_address_the_workers_offer_must_be_the_run_door_over_tls(callback: s
     assert "global.internalApiUrl" in refusal
 
 
-@pytest.mark.parametrize("other", ["tranibor-api.ingress.hostnames", "global.outposts.door.hostnames"])
-def test_a_run_door_that_is_another_entrance_fails_the_render(other: str) -> None:
-    """A run door is a name of its own: not the API's public one, and not the outposts' door."""
-    refusal = _refusal(*ON, *RUNNERS, f'{other}=["{RUNS}"]')
+@pytest.mark.parametrize(
+    "entrance",
+    [
+        'tranibor-api.ingress.hostnames=["runs.example.com"]',
+        'global.outposts.door.hostnames=["runs.example.com"]',
+        'tranibor-web.ingress.hostnames=["runs.example.com"]',
+        'global.publicUrl="https://runs.example.com"',
+        'global.apiUrl="https://runs.example.com"',
+    ],
+)
+def test_a_run_door_that_is_another_entrance_fails_the_render(entrance: str) -> None:
+    """A run door is a name of its own: not the API's, the console's or the outposts' door."""
+    refusal = _refusal(*ON, *RUNNERS, entrance)
     assert RUNS in refusal
+
+
+def test_a_run_door_that_is_the_console_s_fails_the_render_with_its_ingress_on() -> None:
+    refusal = _refusal(
+        *ON,
+        *RUNNERS,
+        'tranibor-web.ingress.hostnames=["runs.example.com"]',
+        "tranibor-web.ingress.enabled=true",
+    )
+    assert RUNS in refusal
+
+
+def _checksums(output: str) -> dict[str, str]:
+    return {
+        f"{doc['kind']}/{doc['metadata']['name']}": template["metadata"]["annotations"]["checksum/config"]
+        for doc in yaml.safe_load_all(output)
+        if doc
+        for template in [(doc.get("spec") or {}).get("template") or {}]
+        if "checksum/config" in (template.get("metadata", {}).get("annotations") or {})
+    }
+
+
+def test_off_the_checksums_of_the_api_and_the_door_leave_personal_runners_out() -> None:
+    plain = _checksums(_render(*ON, DEDICATED).stdout)
+    assert {"Deployment/tranibor-api", DOOR_KEY} <= set(plain), plain
+    named = f'global.outposts.personalRunners.runDoorHostnames=["{RUNS}"]'
+    assert _checksums(_render(*ON, DEDICATED, named).stdout) == plain
+    assert (
+        _checksums(_render(*ON, DEDICATED, "global.outposts.personalRunners.enabled=false", named).stdout)
+        == plain
+    )
+    # Enabled (a switch alone is refused), the block is part of what the checksums cover.
+    on = _checksums(_render(*ON, DEDICATED, *RUNNERS).stdout)
+    assert on["Deployment/tranibor-api"] != plain["Deployment/tranibor-api"]
+    assert on[DOOR_KEY] != plain[DOOR_KEY]
 
 
 def test_the_run_door_is_routed_to_the_run_api_and_to_nothing_else() -> None:
