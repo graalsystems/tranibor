@@ -8,7 +8,7 @@ import { expect, test } from "@playwright/test";
  * scrolling container (`globals.css`).
  */
 const PAGES = [
-  "/",
+  "/projects",
   "/p/billing-api",
   "/p/billing-api/board",
   "/p/billing-api/trains",
@@ -94,7 +94,7 @@ for (const width of [360, 768, 1024, 1280]) {
 
 test("below 1280 px, the navigation folds behind \"menu\", and opens from it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto("/");
+  await page.goto("/projects");
   const navigation = page.getByRole("navigation", { name: "Main navigation" });
   await expect(navigation.getByRole("link", { name: "Skills" })).toBeHidden();
   const menu = navigation.getByRole("button", { name: "Menu" });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useRecordVisit } from "@/lib/use-recents";
 import { ImportedBadge } from "@/components/imported-badge";
 import {
   useInfiniteQuery,
@@ -149,6 +150,7 @@ export default function AgentPage({
     refetchInterval: (query) =>
       buildInProgress(latestRuntime(query.state.data)) ? BUILD_POLL_MS : false,
   });
+  useRecordVisit("agent", `/agents/${slug}`, agent.data?.display_name);
   const [forking, setForking] = useState(false);
   if (agent.error) return <ErrorNote>{String(agent.error)}</ErrorNote>;
   if (!agent.data) return <Empty>{t("agents.agentPage.reading")}</Empty>;

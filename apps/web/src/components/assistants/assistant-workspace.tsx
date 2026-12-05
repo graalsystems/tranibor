@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useRecordVisit } from "@/lib/use-recents";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -280,6 +281,11 @@ export function AssistantWorkspace({
   const [erased, setErased] = useState<string | null>(null);
   const assistant = (mine.data?.items ?? []).find(
     (a) => a.org === org && a.slug === slug,
+  );
+  useRecordVisit(
+    "assistant",
+    `/assistants/${org}/${slug}`,
+    assistant?.display_name ?? assistant?.name ?? undefined,
   );
   return (
     <div className="space-y-6">

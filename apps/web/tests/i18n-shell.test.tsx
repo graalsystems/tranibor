@@ -217,7 +217,7 @@ describe("the shell in French (ADR 0241)", () => {
         within(navigation).getByRole("link", {
           name: fr("shell.nav.projects"),
         }),
-      ).toHaveAttribute("href", "/");
+      ).toHaveAttribute("href", "/projects");
       expect(
         within(navigation).getByRole("link", { name: fr("shell.nav.inbox") }),
       ).toHaveAttribute("href", "/inbox");
