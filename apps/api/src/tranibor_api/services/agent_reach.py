@@ -123,6 +123,21 @@ def _why_not_catalogue(name: str, config: dict[str, Any]) -> str:
     return "the project's `tools` does not open it"
 
 
+async def _task_need_tools(
+    session: AsyncSession, run: Run, spec: dict[str, Any], project: Project
+) -> tuple[dict[str, Any], dict[str, BrokerTool]]:
+    """A step of an assistant's task names NEEDS in its `mcp_servers`, as the installation's conversations do
+    (ADR 0133 point 2): each bound need's read tools, `<need>__<operation>`, through the connector it is
+    bound to. Any other run, and every entry that names no bound need, go the plain way."""
+    from .conversation_needs import task_need_tools
+    from .task_reads import task_run_of
+
+    found = await task_run_of(session, run) if run.work_item_id else None
+    if found is None:
+        return spec, {}
+    return await task_need_tools(session, found.installation.id, spec, project)
+
+
 async def tool_reach(
     session: AsyncSession,
     run: Run,
@@ -174,9 +189,11 @@ async def tool_reach(
 
     note = ProfileReport()
     if spec is not None:
+        plain, from_needs = await _task_need_tools(session, run, spec, project)
         reach.brokered = await tools_of_selection(
-            session, selection_of_spec(spec), project, profiles=profile_entries_of_spec(spec), report=note
+            session, selection_of_spec(plain), project, profiles=profile_entries_of_spec(plain), report=note
         )
+        reach.brokered.update(from_needs)
     else:
         reach.brokered = await broker_tools(session, run, project, note)
     reach.refused += [
