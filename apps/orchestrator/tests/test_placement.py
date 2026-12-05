@@ -252,7 +252,7 @@ async def test_a_standing_run_whose_delegation_cannot_be_resolved_is_still_place
 async def test_never_another_persons_runner(setup: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
     """Ada has no runner; Bob, who started the work, has one online. `required` refuses, naming Ada, before
     any model is resolved or anything reserved: never Bob's runner, never the platform instead."""
-    from tranibor_orchestrator.activities import stage
+    from tranibor_orchestrator.activities import stage, stage_refusals
 
     asked: list[str] = []
 
