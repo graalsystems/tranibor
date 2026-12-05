@@ -99,6 +99,63 @@ async def _space(admin: str) -> None:
     await _open("northwind", admin)
 
 
+async def _opened_payload(conversation_id: str) -> dict[str, Any]:
+    """The payload of the conversation's `conversation.opened` journal row."""
+    from tranibor_api.db.models import AgentSessionEvent
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        rows = await session.execute(
+            select(AgentSessionEvent.payload).where(
+                AgentSessionEvent.session_id == conversation_id,
+                AgentSessionEvent.type == "conversation.opened",
+            )
+        )
+        return dict(rows.scalar_one())
+
+
+async def _runner_of_opener(email: str, status: str) -> None:
+    """The opener's own runner, with the given status and one instance that polled just now."""
+    from datetime import UTC, datetime
+
+    from tranibor_api.db.models import Organization, Outpost, OutpostInstance, User
+    from tranibor_api.db.session import name_the_outpost, session_scope
+
+    from .kits import outposts as kit
+
+    async with session_scope(orgs="*") as session:
+        org = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
+        outpost = Outpost(
+            org_id=org.id,
+            slug="personal-opener",
+            display_name="opener",
+            capabilities=["runs"],
+            owner_user_id=user.id,
+            status=status,
+        )
+        session.add(outpost)
+        await session.flush()
+        await name_the_outpost(session, outpost.id)
+        session.add(
+            OutpostInstance(
+                id=outpost.id.replace("-", "") + "0" * 32,
+                org_id=org.id,
+                outpost_id=outpost.id,
+                status="active",
+                signing_key=kit.signing_key(),
+                sealing_key=kit.sealing_key(),
+                fingerprint="SHA256:" + "a" * 43,
+                daemon_version="0.27.0",
+                last_seen_at=datetime.now(UTC),
+            )
+        )
+        await session.flush()
+        await name_the_outpost(session, None)
+
+
 async def test_opening_on_the_personal_runner_asks_no_gateway(
     client: AsyncClient,
     admin: str,
@@ -123,6 +180,7 @@ async def test_opening_on_the_personal_runner_asks_no_gateway(
         f"the provider's own id, not a gateway alias: {record.model!r}"
     )
     assert "conversation.opened" in await _events(conversation)
+    assert (await _opened_payload(conversation))["placement"] == "personal_runner"
 
     read = (await client.get(f"{ME}/{conversation}")).json()
     assert read["placement"] == "personal_runner"
@@ -143,6 +201,7 @@ async def test_opening_on_the_platform_still_asks_the_gateway(
     conversation = await _open("northwind", admin)
     assert (await _record(conversation)).placement == "platform"
     assert gateway_asked != []
+    assert (await _opened_payload(conversation))["placement"] == "platform"
     assert (await client.get(f"{ME}/{conversation}")).json()["placement"] == "platform"
 
 
@@ -290,3 +349,65 @@ async def test_a_turn_of_a_conversation_on_a_runner_is_never_run_on_the_gateway(
     assert answer.json()["code"] == "runner_turn_not_served"
     assert gateway_asked == [] and upstream.gateway.keys == {} and upstream.urls == []
     assert (await _record(conversation)).turns == 0
+
+
+@pytest.mark.parametrize(("status", "expected"), [("active", "personal_runner"), ("pending", "platform")])
+async def test_preferred_places_on_a_runner_only_when_it_is_online_and_active(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    status: str,
+    expected: str,
+) -> None:
+    """`preferred` reads what a run's placement reads: a runner that polls but is not yet `active` (pending
+    enrolment) is not one to place a conversation on, and the choice is kept for its whole life."""
+    await _agent(client)
+    await _space(admin)
+    await _runner_policy(placement="preferred")
+    await _runner_of_opener(admin, status)
+    conversation = await _open("northwind", admin)
+    assert (await _record(conversation)).placement == expected
+
+
+async def test_an_agent_model_the_provider_does_not_serve_is_refused_naming_the_field(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    gateway_asked: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await _agent(client, "other", model="gpt-5")
+    _personal(monkeypatch)
+    gateway_asked.clear()
+    with pytest.raises(ApiError) as refused:
+        await _open("northwind", admin, "other")
+    assert refused.value.status_code == 422
+    assert ["agent", "model"] in [e["loc"] for e in refused.value.errors or []]
+    assert gateway_asked == []
+
+
+async def test_an_agents_own_model_is_resolved_to_the_providers_id(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The agent's `model` (a profile) is what is resolved, not the default `profile:by_size`: two agents
+    naming two tiers are recorded under two provider ids, each what `subscription_model_id` says."""
+    from tranibor_contracts.enums import SubscriptionProvider
+    from tranibor_core.models import PLATFORM_PROFILES, subscription_model_id
+
+    await _agent(client, "tiered", model="cheap")
+    await _agent(client, "tiered2", model="strong")
+    _personal(monkeypatch)
+    ids = {}
+    for slug, profile in (("tiered", "cheap"), ("tiered2", "strong")):
+        ids[slug] = (await _record(await _open("northwind", admin, slug))).model
+        expected = subscription_model_id(
+            PLATFORM_PROFILES[profile].litellm_model, SubscriptionProvider.ANTHROPIC
+        )
+        assert ids[slug] == expected, (profile, ids[slug], expected)
+    assert ids["tiered"] != ids["tiered2"]

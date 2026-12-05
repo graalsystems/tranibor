@@ -14,8 +14,11 @@ It reads what a run's placement reads, the effective `sandbox.personal_runner` o
 - `required`: `personal_runner`, or a refusal that names the field. A policy that does not list
   `subscription`, an agent a runner cannot serve (a hosted agent, a voice agent, a JSON one) or a model
   the provider does not serve is refused, never given to the platform;
-- `preferred`: `personal_runner` when the opener's runner is online and the agent fits it, else
-  `platform`.
+- `preferred`: `personal_runner` when the opener's runner is online and `active` (as a run's placement
+  requires) and the agent fits it, else `platform`.
+
+A `required` conversation is not refused for want of a runner (none, revoked or offline): that is S89-37's
+`runner_offline`, when its first turn is offered; a run's placement refuses it earlier.
 
 Opening a runner-placed conversation asks no gateway and resolves its model to the provider's own id
 (`SubscriptionResolver`, ADR 0264 §3). Its turns are S89-37's: until then `refuse_platform_turn` stops one
@@ -28,7 +31,7 @@ from typing import Any, Final, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import ProjectConfig
-from tranibor_contracts.enums import SubscriptionProvider
+from tranibor_contracts.enums import OutpostStatus, SubscriptionProvider
 from tranibor_core import ModelResolutionError
 from tranibor_core.models import ResolvedModel, SubscriptionResolver
 from tranibor_core.placement import (
@@ -118,7 +121,8 @@ async def decide(
     why += not_for_a_runner(spec)
     if policy.placement == PREFERRED:
         runner = await runner_of(session, project.org_id, owner_user_id)
-        return PERSONAL_RUNNER if not why and runner is not None and runner.online else PLATFORM
+        fits = runner is not None and runner.online and runner.status == OutpostStatus.ACTIVE.value
+        return PERSONAL_RUNNER if not why and fits else PLATFORM
     assert policy.placement == REQUIRED, policy.placement
     if why:
         raise _refused(why)
