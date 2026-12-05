@@ -4,7 +4,7 @@
     uv run python -m tools.catalogues.build_mcp_catalogue            # replay the recordings, write the file
     uv run python -m tools.catalogues.build_mcp_catalogue --check    # replay, fail if the file differs (CI)
     uv run python -m tools.catalogues.build_mcp_catalogue --record   # a maintainer, WITH network: refresh
-    uv run python -m tools.catalogues.build_mcp_catalogue --discover # candidates outside the seed (network)
+    uv run python -m tools.catalogues.discover_mcp --report c.md     # candidates outside the seed (network)
 
 Inputs: `mcp/seed.yaml` (the human curation), `mcp/overrides.yaml` (what the registry does not say),
 `mcp/exclusions.yaml` (what never enters), and the recordings of the official MCP Registry and of
@@ -397,30 +397,6 @@ def render_web_mock(document: dict[str, Any]) -> str:
     return json.dumps({"meta": meta, "entries": entries}, indent=1, ensure_ascii=False) + "\n"
 
 
-# ------------------------------------------------------------------------------ discover
-
-
-def discover(seed: list[dict[str, Any]], token: str | None, limit: int) -> None:
-    """Prints candidates outside the seed, ranked by stars. Writes nothing; needs the network."""
-    known = {s["repo"].lower() for s in seed if s.get("repo")}
-    readme = httpx.get(
-        "https://raw.githubusercontent.com/punkpeye/awesome-mcp-servers/main/README.md", timeout=60
-    ).text
-    repos = sorted(
-        {
-            f"{m.group(1)}/{m.group(2)}"
-            for m in re.finditer(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", readme)
-        }
-        - known
-    )
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    with httpx.Client(headers=headers, timeout=60) as client:
-        facts = _github.fetch_repo_facts(client, [r for r in repos if r.lower() not in known])
-    ranked = sorted((f for f in facts.values() if f and not f.archived), key=lambda f: -f.stars)
-    for f in ranked[:limit]:
-        print(f"{f.stars:>7}  {f.full_name}  {f.licence or '-'}")
-
-
 # ------------------------------------------------------------------------------ main
 
 
@@ -431,8 +407,9 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--record", action="store_true", help="refresh the recordings from the network first")
     mode.add_argument("--check", action="store_true", help="replay and fail if the committed file differs")
-    mode.add_argument("--discover", action="store_true", help="print candidates outside the seed (network)")
-    parser.add_argument("--limit", type=int, default=40, help="with --discover: how many to print")
+    mode.add_argument(
+        "--discover", action="store_true", help="moved: `python -m tools.catalogues.discover_mcp`"
+    )
     args = parser.parse_args(argv)
 
     seed = _load_yaml("seed.yaml")
@@ -440,10 +417,9 @@ def main(argv: list[str] | None = None) -> int:
     exclusions = _load_yaml("exclusions.yaml")
 
     if args.discover:
-        import os
+        from tools.catalogues import discover_mcp
 
-        discover(seed, os.environ.get("GITHUB_TOKEN"), args.limit)
-        return 0
+        return discover_mcp.main([])
     if args.record:
         import os
 

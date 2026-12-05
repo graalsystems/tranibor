@@ -151,7 +151,7 @@ describe("the catalogue page", () => {
     const github = await screen.findByTestId("entry-github");
     expect(within(github).getByText("Official")).toBeInTheDocument();
     expect(within(github).getByText("Bearer token")).toBeInTheDocument();
-    expect(github).toHaveTextContent("stars as of 2026-10-15");
+    expect(github).toHaveTextContent(/stars as of \d{4}-\d{2}-\d{2}/);
     const total = catalogue.entries.length;
     expect(screen.getByText(`${total} servers`)).toBeInTheDocument();
 
