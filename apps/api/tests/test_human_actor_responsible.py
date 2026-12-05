@@ -17,10 +17,9 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-from .kits.human_actor import _decide, _member, _session
-from .test_approvers_from_the_work_item import _decide as _decide_action
-from .test_approvers_from_the_work_item import graph  # noqa: F401 - the fixture
-from .test_human_actor_user import GROUP, _audit, _waiting_ticket, _workflow
+from .kits.approvals import _decide as _decide_action
+from .kits.approvals import graph  # noqa: F401 - the fixture
+from .kits.human_actor import GROUP, _audit, _decide, _member, _session, _waiting_ticket, _workflow
 
 ME = "/api/v1/me"
 LEA = "lea@northwind.dev"
@@ -308,3 +307,47 @@ def test_a_step_addressed_to_the_responsible_person_without_a_group_is_warned() 
     assert [w.code for w in alone.warnings] == ["actor.responsible_without_group"], alone.as_dict()
     _, grouped = parse_workflow(RESPONSIBLE_THEN_GROUP, strict=False)
     assert not grouped.warnings, grouped.as_dict()
+
+
+# ── the ceiling of an exclusion ──
+
+
+def test_the_ceiling_is_the_contracts() -> None:
+    from tranibor_api.schemas.actions import ApprovalSpec
+    from tranibor_api.services.actions import MAX_EXCLUDED
+
+    (maximum,) = [
+        m.max_length for m in ApprovalSpec.model_fields["excluded"].metadata if hasattr(m, "max_length")
+    ]
+    assert maximum == MAX_EXCLUDED
+
+
+def test_the_holder_added_to_a_full_exclusion_is_refused_and_a_ceiling_one_passes() -> None:
+    from tranibor_api.effects import EffectRefused
+    from tranibor_api.services.actions import MAX_EXCLUDED, rendered_approval
+
+    people = [f"p{n}@northwind.dev" for n in range(MAX_EXCLUDED - 1)]
+    at_the_ceiling = rendered_approval(
+        {"excluded": [*people[:-1], "{{ work_item.responsible }}"]}, {}, responsible=LEA
+    )
+    assert len(at_the_ceiling["excluded"]) == MAX_EXCLUDED - 1 + 1, at_the_ceiling
+    full = rendered_approval({"excluded": [*people, "{{ work_item.responsible }}"]}, {}, responsible=None)
+    assert len(full["excluded"]) == MAX_EXCLUDED, "nobody holds it: the template alone, no address added"
+    with pytest.raises(EffectRefused, match="more than"):
+        rendered_approval({"excluded": [*people, "{{ work_item.responsible }}"]}, {}, responsible=LEA)
+
+
+# ── the validation warning ──
+
+
+async def test_the_responsible_template_is_not_an_unknown_person_but_a_real_unknown_one_still_is(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    path = f"/api/v1/projects/{project['id']}/workflows/validate"
+    templated = (await client.post(path, json={"yaml": RESPONSIBLE_THEN_GROUP})).json()
+    assert templated["valid"] is True, templated
+    assert "actor.user_unknown" not in [w["code"] for w in templated["warnings"]], templated
+
+    stranger = RESPONSIBLE_THEN_GROUP.replace("{{ work_item.responsible }}", "nobody@elsewhere.dev")
+    codes = [w["code"] for w in (await client.post(path, json={"yaml": stranger})).json()["warnings"]]
+    assert "actor.user_unknown" in codes, codes

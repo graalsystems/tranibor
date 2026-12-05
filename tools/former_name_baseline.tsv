@@ -223,7 +223,6 @@
 5	apps/api/tests/test_hosted_builds.py
 2	apps/api/tests/test_hosted_images.py
 12	apps/api/tests/test_human_actor_group.py
-1	apps/api/tests/test_human_actor_user.py
 1	apps/api/tests/test_human_task.py
 5	apps/api/tests/test_identity_groups_both_prefixes.py
 1	apps/api/tests/test_identity_relink.py

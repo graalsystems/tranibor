@@ -11,13 +11,12 @@ asked — whatever their rank, an organisation administrator included.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from httpx import ASGITransport, AsyncClient
+from httpx import AsyncClient
 
-from .conftest import login
+from .kits.approvals import _decide, graph  # noqa: F401 - `graph` is a fixture
 
 ORG = "/api/v1/orgs/northwind"
 GRANT = """
@@ -64,17 +63,6 @@ transitions:
 """
 
 
-@pytest.fixture
-def graph(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
-    import tranibor_adapters
-    from tranibor_adapters.fakes.entra import FakeEntra
-
-    fake_entra = FakeEntra()
-    monkeypatch.setattr(tranibor_adapters, "FAKE_ENTRA", fake_entra)
-    monkeypatch.setenv("CONNECTOR_ENTRA_CLIENT_SECRET", "connector-secret")
-    yield fake_entra
-
-
 async def _member(client: AsyncClient, email: str, role: str, groups: list[str]) -> None:
     from sqlalchemy import select
     from tranibor_api.db.models import User
@@ -85,15 +73,6 @@ async def _member(client: AsyncClient, email: str, role: str, groups: list[str])
     async with session_scope() as session:
         user = (await session.execute(select(User).where(User.email == email))).scalar_one()
         user.groups = groups
-
-
-async def _decide(app: Any, email: str, path: str) -> Any:
-    other = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
-    try:
-        await login(other, email)
-        return await other.post(f"{path}/decision", json={"decision": "approve"})
-    finally:
-        await other.aclose()
 
 
 async def _setup(client: AsyncClient, pid: str) -> None:
@@ -128,7 +107,11 @@ async def _propose(client: AsyncClient, pid: str, fields: dict[str, Any], attemp
 
 
 async def test_the_group_the_work_item_names_decides_and_the_people_it_concerns_do_not(
-    client: AsyncClient, project: dict[str, Any], graph: Any, app: Any, admin: str
+    client: AsyncClient,
+    project: dict[str, Any],
+    graph: Any,  # noqa: F811
+    app: Any,
+    admin: str,
 ) -> None:
     pid = project["id"]
     await _setup(client, pid)
@@ -159,7 +142,9 @@ async def test_the_group_the_work_item_names_decides_and_the_people_it_concerns_
 
 
 async def test_an_exclusion_that_renders_empty_excludes_nobody(
-    client: AsyncClient, project: dict[str, Any], graph: Any
+    client: AsyncClient,
+    project: dict[str, Any],
+    graph: Any,  # noqa: F811
 ) -> None:
     pid = project["id"]
     await _setup(client, pid)
@@ -179,7 +164,10 @@ async def test_an_exclusion_that_renders_empty_excludes_nobody(
     ids=["group-empty", "group-field-absent", "excluded-field-absent"],
 )
 async def test_a_rule_that_cannot_be_rendered_refuses_the_proposal(
-    client: AsyncClient, project: dict[str, Any], graph: Any, fields: dict[str, Any]
+    client: AsyncClient,
+    project: dict[str, Any],
+    graph: Any,  # noqa: F811
+    fields: dict[str, Any],
 ) -> None:
     from tranibor_api.effects import EffectRefused
 

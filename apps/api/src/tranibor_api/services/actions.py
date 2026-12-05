@@ -55,10 +55,11 @@ def rank(principal: Any, org: str, project: str) -> int:
     return max((rank_of(r) for r in roles if r is not None), default=-1)
 
 
-#: The namespace of transition action ids: a work item, a transition and an attempt always give the
-#: same one, so a replayed activity finds the action instead of creating another.
 #: The most an approval may exclude (`ApprovalSpec.excluded`, the schema's `maxItems`).
 MAX_EXCLUDED = 10
+
+#: The namespace of transition action ids: a work item, a transition and an attempt always give the
+#: same one, so a replayed activity finds the action instead of creating another.
 _TRANSITION_NAMESPACE = uuid.UUID("6f1c9a52-3b0e-4d7a-9e21-5c8b0d4f7a13")
 
 
@@ -235,18 +236,25 @@ async def propose_for_transition(
     return proposed
 
 
-async def responsible_email(session: AsyncSession, work_item_id: str | None) -> str | None:
+async def responsible_email(
+    session: AsyncSession, work_item_id: str | None, *, lock: bool = False
+) -> str | None:
     """The address of whoever holds the work item, offered or accepted, lowercase (ADR 0247 §10), or
-    `None` when nobody does (or the session does not read them)."""
+    `None` when nobody does (or the session does not read them).
+
+    `lock` takes a shared row lock on the work item until the transaction ends: a hand-over writes that
+    row, so it waits for a decision that read the holder instead of committing between the read and the
+    decision's write (PostgreSQL; SQLite has a single writer)."""
     if not work_item_id:
         return None
-    email = (
-        await session.execute(
-            select(User.email)
-            .join(WorkItem, WorkItem.responsible_user_id == User.id)
-            .where(WorkItem.id == work_item_id)
-        )
-    ).scalar_one_or_none()
+    query = (
+        select(User.email)
+        .join(WorkItem, WorkItem.responsible_user_id == User.id)
+        .where(WorkItem.id == work_item_id)
+    )
+    if lock:
+        query = query.with_for_update(read=True, of=WorkItem)
+    email = (await session.execute(query)).scalar_one_or_none()
     return str(email).strip().lower() if email else None
 
 
@@ -426,7 +434,7 @@ async def _one_of_its_approvers(
         # Read again now (ADR 0247 §10): the holder at the proposal is already in the list, a hand-over
         # since adds the holder of this moment.
         excluded.discard(RESPONSIBLE_TEMPLATE.lower())
-        holder = await responsible_email(session, action.work_item_id)
+        holder = await responsible_email(session, action.work_item_id, lock=True)
         if holder:
             excluded.add(holder)
     if principal.email.lower() in excluded:
