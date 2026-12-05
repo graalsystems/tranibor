@@ -17,7 +17,7 @@ import pytest
 from httpx import AsyncClient
 
 from .kits import extension_tools as _kit
-from .test_agent_monthly_cap import _agent
+from .kits.agent_monthly_cap import agent as _agent
 from .test_broker import ORG, _prepare, supplier  # noqa: F401 - `supplier` is a fixture
 from .test_budget_alerts import _spend
 from .test_network_policy_api import CEILING_URL
