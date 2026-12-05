@@ -485,3 +485,237 @@ async def test_a_standing_run_without_delegation_searches_and_reads_nothing_of_a
     manual_token = await _task_run(manual, "run-click")
     assert await _search(client, "run-click", manual_token) > 0
     assert await _read(client, "run-click", manual_token) == 200
+
+
+# ───────────────── the accepted responsible person (ADR 0248 §1-2, S89-81) ─────────────────
+
+HOLDER, NEXT, WRITER = "holder@northwind.dev", "next@northwind.dev", "reader@northwind.dev"
+
+
+async def _held(
+    project_id: str,
+    key: str,
+    holder: str | None,
+    state: str = "accepted",
+    initiated_by: str | None = "schedule:nightly",
+) -> str:
+    """A work item of the project held by `holder` in `state`, as the gestures of S89-76 leave it."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        item = WorkItem(
+            project_id=project_id, tracker_key=key, title="T", state="ready", initiated_by=initiated_by
+        )
+        session.add(item)
+        await session.flush()
+        item_id = str(item.id)
+    if holder is not None:
+        await _hand_to(item_id, holder, state)
+    return item_id
+
+
+async def _hand_to(item_id: str, holder: str | None, state: str = "accepted") -> None:
+    """The item changes hands, or is released (`holder` None), as `hand over` and `release` leave it."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import User, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    async with session_scope(orgs="*") as session:
+        item = await session.get(WorkItem, item_id)
+        assert item is not None
+        if holder is None:
+            item.responsible_user_id = item.responsible_state = None
+            item.responsible_since = item.responsible_source = None
+            return
+        item.responsible_user_id = (
+            await session.execute(select(User.id).where(User.email == holder))
+        ).scalar_one()
+        item.responsible_state, item.responsible_since, item.responsible_source = state, utcnow(), "handover"
+
+
+async def _subject(project_id: str, item_id: str) -> tuple[str | None, str | None, str | None]:
+    """What a stage start pins `architecture` for: the person the item acts for, the subject that names them
+    and, when refused, the sentence."""
+    from tranibor_api.db.models import Project, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge.on_behalf import OnBehalf
+    from tranibor_api.knowledge.serving import KnowledgeRefusedError, pin
+
+    async with session_scope(orgs="*") as session:
+        item = await session.get(WorkItem, item_id)
+        space = await session.get(Project, project_id)
+        assert item is not None and space is not None
+        on_behalf = OnBehalf.for_item(session, space.org_id, item)
+        try:
+            await pin(session, space.org_id, space.slug, ["architecture"], on_behalf)
+        except KnowledgeRefusedError as refusal:
+            return on_behalf.email, on_behalf.subject, str(refusal)
+        return on_behalf.email, on_behalf.subject, None
+
+
+async def _contributors(client: AsyncClient, project: dict[str, Any], *emails: str) -> dict[str, str]:
+    """Each person, a contributor of the project (who holds `item:control`) and no more: their ids."""
+    return {email: await _uid(client, email, projects={project["slug"]: "contributor"}) for email in emails}
+
+
+def _viewer(user_id: str) -> dict[str, str]:
+    return {"subject_type": "user", "subject": user_id, "role": "viewer"}
+
+
+async def test_an_accepted_responsible_person_is_the_runs_subject(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """The holder's rights decide, not the initiator's: an item nobody started is served to its holder, and
+    an item started by a reader of the base is refused when its holder does not read it."""
+    await _restricted(client)
+    ids = await _contributors(client, project, HOLDER, NEXT, WRITER)
+    await _grant_to(client, _viewer(ids[HOLDER]), _viewer(ids[WRITER]))
+    pid = project["id"]
+
+    started_by_nobody = await _held(pid, "ACC-1", HOLDER)
+    assert await _subject(pid, started_by_nobody) == (HOLDER, f"responsible:{ids[HOLDER]}", None)
+
+    # `reader` started it and reads the base; `next` holds it and does not: the run is not served.
+    not_the_initiators = await _held(pid, "ACC-2", NEXT, initiated_by=f"person:{WRITER}")
+    email, subject, refused = await _subject(pid, not_the_initiators)
+    assert (email, subject) == (NEXT, f"responsible:{ids[NEXT]}"), "it acts for the holder, not the initiator"
+    assert refused is not None and f"`{NEXT}` may not read it" in refused, "the sentence names the holder"
+
+    # the reverse: `holder` reads, the initiator `next` does not
+    lent_nothing = await _held(pid, "ACC-3", HOLDER, initiated_by=f"person:{NEXT}")
+    assert (await _subject(pid, lent_nothing))[0] == HOLDER
+
+
+async def test_an_offered_item_names_no_subject(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """An offer is not consent: an item only offered, or held by someone who can no longer hold it, acts for
+    its initiator as it did, or for nobody."""
+    await _restricted(client)
+    ids = await _contributors(client, project, HOLDER, WRITER)
+    viewer = await _uid(client, NEXT, org_role="viewer")  # no `item:control` anywhere
+    await _grant_to(client, _viewer(ids[HOLDER]), _viewer(ids[WRITER]), _viewer(viewer))
+    pid = project["id"]
+
+    offered = await _held(pid, "OFF-1", HOLDER, "offered")
+    email, subject, refused = await _subject(pid, offered)
+    assert (email, subject) == (None, None) and refused is not None and "acts for nobody" in refused
+
+    offered_to_an_initiator = await _held(pid, "OFF-2", HOLDER, "offered", initiated_by=f"person:{WRITER}")
+    assert await _subject(pid, offered_to_an_initiator) == (WRITER, f"initiator:{ids[WRITER]}", None)
+
+    lost_control = await _held(pid, "OFF-3", NEXT, initiated_by=f"person:{WRITER}")
+    assert await _subject(pid, lost_control) == (
+        WRITER,
+        f"initiator:{ids[WRITER]}",
+        None,
+    ), "an accepted holder who may no longer hold the item counts as nobody (ADR 0247 §3)"
+
+
+async def test_an_accepted_subscriber_item_keeps_its_delegation_subject(
+    client: AsyncClient, org: str, app: Any, standing: Path, markets: Any
+) -> None:
+    """Paris's standing task runs under her delegation. She then takes charge of the item herself and the
+    subject stays `delegation:<id>`: an acceptance neither widens the delegation's bound nor lifts the
+    refusal that follows its revocation (ADR 0248 §1)."""
+    person = await _paris_subscribed(client, app, "delegated_news")
+    capped = await client.patch(ASSISTANT, json={"policy_overrides": {"delegation": {"max_days": LONG}}})
+    assert capped.status_code == 200, capped.text
+    agreed = await person.post(
+        f"{ME}/delegations",
+        json={
+            "org": "northwind",
+            "assistant": "investment-assistant",
+            "task": "delegated_news",
+            "agree_to": ["news"],
+            "expires_in_days": LONG,
+        },
+    )
+    assert agreed.status_code == 201, agreed.text
+    delegation = agreed.json()["id"]
+    assert list((await _pass(at(6, 30))).values()) == ["schedule:20300107T0630Z"]
+    ((item, _),) = await _runs(PARIS)
+    await _hand_to(item.id, PARIS)
+
+    assert await _subject(item.project_id, item.id) == (PARIS, f"delegation:{delegation}", None)
+    revoked = await person.delete(f"{ME}/delegations/{delegation}")
+    assert revoked.status_code == 204, revoked.text
+    email, subject, refused = await _subject(item.project_id, item.id)
+    assert (email, subject) == (None, None), "no delegation: nobody, though Paris holds the item and reads"
+    assert refused is not None and "revoked" in refused and PARIS in refused
+
+
+async def _placed_run(project: dict[str, Any], item_id: str, key: str, run_id: str, subject: str) -> str:
+    """A run of the item placed with `subject` as it acted at its stage start, over what an administrator
+    pinned; its token."""
+    from tranibor_api.db.models import Run
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.security import mint_run_token
+
+    knowledge = await _pinned(project, "person:admin@northwind.dev")
+    async with session_scope(orgs="*") as session:
+        session.add(
+            Run(
+                id=run_id,
+                work_item_id=item_id,
+                project_id=project["id"],
+                stage_role="implement",
+                status="running",
+                stage_input={"knowledge": knowledge},
+                executed_at="platform",
+                credential="gateway",
+                on_behalf_of=subject,
+            )
+        )
+    return mint_run_token(run_id, project_slug=project["slug"], work_item_key=key, ttl_minutes=30)
+
+
+async def _run_refusal(run_id: str) -> str | None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import KnowledgeBase, Project, Run, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge.on_behalf import OnBehalf
+
+    async with session_scope(orgs="*") as session:
+        run = await session.get(Run, run_id)
+        assert run is not None
+        item, space = (
+            await session.get(WorkItem, run.work_item_id),
+            await session.get(Project, run.project_id),
+        )
+        assert item is not None and space is not None
+        base = (
+            await session.execute(select(KnowledgeBase).where(KnowledgeBase.slug == "architecture"))
+        ).scalar_one()
+        return await OnBehalf.for_run(session, space.org_id, run, item).refusal(base, space.slug)
+
+
+async def test_after_a_hand_over_the_previous_subject_reads_nothing(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """A run keeps the subject it started with, compared with the item's at every read: once the item is
+    handed over, accepted by the next person, or released, the previous holder's run reads no restricted
+    base, though that person still reads it themself. The next holder's own run is served."""
+    await _restricted(client)
+    ids = await _contributors(client, project, HOLDER, NEXT)
+    await _grant_to(client, _viewer(ids[HOLDER]), _viewer(ids[NEXT]))
+    item = await _held(project["id"], "HAND-1", HOLDER)
+    old = await _placed_run(project, item, "HAND-1", "run-old", f"responsible:{ids[HOLDER]}")
+    assert await _door(client, "run-old", old) == 200
+    assert await _run_refusal("run-old") is None
+
+    await _hand_to(item, NEXT, "offered")
+    assert await _door(client, "run-old", old) == 404, "offered to someone else: the previous subject is out"
+    await _hand_to(item, NEXT)
+    assert await _door(client, "run-old", old) == 404, "accepted by someone else since the run started"
+    refused = await _run_refusal("run-old")
+    assert refused is not None and HOLDER in refused and NEXT in refused, "the sentence names both people"
+
+    new = await _placed_run(project, item, "HAND-1", "run-new", f"responsible:{ids[NEXT]}")
+    assert await _door(client, "run-new", new) == 200
+
+    await _hand_to(item, None)
+    assert await _door(client, "run-new", new) == 404, "released: nobody holds it any more"
+    assert await _door(client, "run-old", old) == 404

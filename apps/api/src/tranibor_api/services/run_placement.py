@@ -8,8 +8,11 @@ The rule is `tranibor_core.placement`; the orchestrator's `activities/placement.
   status, and whether one of its machines polled within the poll window (`services.outposts.presence`).
   Nobody else's: the runner is looked up by the work owner, never by the initiator.
 - `name_of`: how the work owner is named in a refusal or a reason: their display name, else their address.
-- `acting_for`: the run's `on_behalf_of` in phase A, `initiator:<user_id>` for a person who started the work
-  (ADR 0097 §1: `person:`, `mcp:`, `trial:`, a fan-out child's parent followed), else nothing.
+- `acting_for`: the run's `on_behalf_of` (ADR 0248 §1): `responsible:<user_id>` for the person who accepted
+  the work item, `delegation:<id>` for a standing task under its delegation, `initiator:<user_id>` for a
+  person who started the work (ADR 0097 §1: `person:`, `mcp:`, `trial:`, a fan-out child's parent
+  followed), else nothing. `work_owner_of`: the run's `work_owner_user_id`: a personal space's owner, else
+  the accepted responsible person, else nothing.
 - `record`: the four columns beside the run's chain (`executed_at`, `credential`, `work_owner_user_id`,
   `on_behalf_of`); `journal`, the `placement.decided` line of its journal (ADR 0262 §7 calls it
   `run.placement`), the platform's, once.
@@ -30,9 +33,9 @@ from tranibor_core import utcnow
 from tranibor_core.placement import Placement, RunnerSeen
 from tranibor_core.run_journal import RUN_PLACEMENT
 
-from ..db.models import Outpost, OutpostInstance, Run, RunEvent, User
+from ..db.models import Outpost, OutpostInstance, Project, Run, RunEvent, User, WorkItem
 from ..db.session import in_outpost_scope
-from ..knowledge.on_behalf import person_of
+from ..knowledge.on_behalf import acts_for_item, work_owner_of
 from .outposts import POLL_WINDOW_S, _aware, presence
 
 
@@ -80,23 +83,12 @@ async def name_of(session: AsyncSession, user_id: str | None) -> str:
     return str(row.display_name or row.email)
 
 
-async def acting_for(
-    session: AsyncSession,
-    org_id: str,
-    project_id: str,
-    initiated_by: str | None,
-    documents: Any = None,
-) -> str | None:
-    """`initiator:<user_id>` when a person with an account started the work (ADR 0097 §1, ADR 0248 §1), else
-    None: a token, an automation or a rule stands for nobody, and a standing task or rule stands for its
-    subscriber only under a delegation its work item's `documents` name (ADR 0267)."""
-    email = await person_of(session, project_id, initiated_by, org_id=org_id, documents=documents)
-    if not email:
-        return None
-    user_id = (
-        await session.execute(select(User.id).where(func.lower(User.email) == email.lower()))
-    ).scalar_one_or_none()
-    return f"initiator:{user_id}" if user_id else None
+async def acting_for(session: AsyncSession, item: WorkItem) -> str | None:
+    """The subject the run acts for (ADR 0248 §1), by the rule restricted reads use (`acts_for_item`): None
+    when nobody stands behind it (a token, an automation, a rule without its delegation, an offer that was not
+    accepted) or the person has no account."""
+    org_id = (await session.execute(select(Project.org_id).where(Project.id == item.project_id))).scalar_one()
+    return (await acts_for_item(session, org_id, item)).ref
 
 
 def record(run: Run, placement: Placement) -> None:
@@ -144,4 +136,4 @@ async def placed_mode(session: Any, run_id: str) -> str | None:
     return str(mode) if mode else None
 
 
-__all__ = ["acting_for", "journal", "name_of", "placed_mode", "record", "runner_of"]
+__all__ = ["acting_for", "journal", "name_of", "placed_mode", "record", "runner_of", "work_owner_of"]

@@ -36,6 +36,7 @@ from tranibor_api.services.run_placement import (
     placed_mode,
     record,
     runner_of,
+    work_owner_of,
 )
 from tranibor_contracts.enums import RunCredential, SubscriptionProvider
 from tranibor_core.models import ModelPolicy, SubscriptionResolver
@@ -79,13 +80,7 @@ async def _acting_for(session: Any, bundle: Any, item: Any) -> str | None:
     The lookup runs in a savepoint so a failed query leaves the step's transaction usable."""
     try:
         async with session.begin_nested():
-            return await acting_for(
-                session,
-                bundle.project.org_id,
-                bundle.project.id,
-                getattr(item, "initiated_by", None),
-                getattr(item, "documents", None),
-            )
+            return await acting_for(session, item)
     except Exception as failure:
         logger.warning(
             "run.acting_for_unresolved",
@@ -152,7 +147,13 @@ async def place_run(
             detail="the agent runs beside the runner on the person's machine; its egress is not observed "
             "(ADR 0222, ADR 0262 §10)",
         )
-    placed = replace(placed, on_behalf_of=await _acting_for(session, bundle, item))
+    # Recorded for whom the run works and acts (ADR 0248 §1); where it executes was decided above from the
+    # personal space's owner alone: a shared project's accepted holder is not offered a runner here (S89-82).
+    placed = replace(
+        placed,
+        work_owner_user_id=await work_owner_of(session, bundle.project, item),
+        on_behalf_of=await _acting_for(session, bundle, item),
+    )
     logger.info(
         "run.placed",
         project=bundle.slug,

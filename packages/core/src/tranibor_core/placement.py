@@ -194,7 +194,7 @@ class Placement:
 
     executed_at: str
     credential: RunCredential
-    #: The person whose run it is; recorded wherever the run executes. None for a shared project's run.
+    #: The person whose run it is (ADR 0248 §1); recorded wherever the run executes. None when nobody owns it.
     work_owner_user_id: str | None
     #: The effective `sandbox.personal_runner.placement` that decided.
     policy: str
@@ -207,7 +207,7 @@ class Placement:
     #: How long the offer waits for a claim, at most: a `preferred` run's `prefer_wait_minutes`. None: the
     #: run's queue bound.
     queue_minutes: int | None = None
-    #: For whom the run acts (ADR 0248 §1): `initiator:<user_id>` in phase A, or None.
+    #: For whom the run acts (ADR 0248 §1): `responsible:<id>`, `delegation:<id>`, `initiator:<id>` or None.
     on_behalf_of: str | None = None
     #: What stood in the way of the runner, for a `preferred` run kept on the platform.
     passed_over: tuple[str, ...] = field(default_factory=tuple)
