@@ -207,11 +207,11 @@ function ModelChoices({
             <span
               aria-hidden
               className={cn(
-                "mt-1 grid size-3.5 shrink-0 place-items-center rounded-full border",
+                "mt-1 grid size-3.5 shrink-0 place-items-center rounded-pill border",
                 checked ? "border-[var(--tranibor-accent)]" : "border-line",
               )}
             >
-              {checked && <span className="size-2 rounded-full bg-[var(--tranibor-accent)]" />}
+              {checked && <span className="size-2 rounded-pill bg-[var(--tranibor-accent)]" />}
             </span>
             <span className="min-w-0">
               <span id={key} className="block text-sm text-ink" data-verbatim={choice.value !== null || undefined}>

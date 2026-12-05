@@ -163,7 +163,7 @@ export function Composer({
       {above}
       <div
         className={cn(
-          "rounded-[1.25rem] border bg-raised shadow-raised transition-colors duration-150",
+          "rounded-panel border bg-raised shadow-raised transition-colors duration-150",
           dragging ? "border-dashed border-accent bg-accent-soft" : "border-line-strong focus-within:border-ink-subtle",
         )}
       >
@@ -225,7 +225,7 @@ export function Composer({
                     type="button"
                     aria-label={t("ask.attach")}
                     onClick={() => picker.current?.click()}
-                    className="inline-flex size-8 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink pointer-coarse:size-10"
+                    className="inline-flex size-8 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink pointer-coarse:size-10"
                   >
                     <Paperclip size={17} aria-hidden />
                   </button>
@@ -270,7 +270,7 @@ export function Composer({
                 type="button"
                 aria-label={t("ask.stop")}
                 onClick={onStop}
-                className="inline-flex size-8 items-center justify-center rounded-full bg-inverse text-inverse-ink transition-colors hover:bg-inverse-hover pointer-coarse:size-10"
+                className="inline-flex size-8 items-center justify-center rounded bg-inverse text-inverse-ink transition-colors hover:bg-inverse-hover pointer-coarse:size-10"
               >
                 <Square size={12} fill="currentColor" aria-hidden />
               </button>
@@ -282,7 +282,7 @@ export function Composer({
                 aria-label={send}
                 disabled={empty || attached.waiting}
                 className={cn(
-                  "inline-flex size-8 items-center justify-center rounded-full transition-colors pointer-coarse:size-10",
+                  "inline-flex size-8 items-center justify-center rounded transition-colors pointer-coarse:size-10",
                   "bg-inverse text-inverse-ink hover:bg-inverse-hover",
                   "disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-subtle",
                 )}
