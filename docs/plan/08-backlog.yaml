@@ -5099,6 +5099,14 @@ stories:
     size: S
     depends_on: [S63-65, S63-78, S81-02, S81-03]
     notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-85
+    title: "feat(plugin): Ask reads the web pages its searches return (tools.web: [search, fetch], eval cases, installed-agent test)"
+    stream: S63
+    sprint: 9
+    priority: 2
+    size: S
+    depends_on: [S63-73]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); S63-81 of the same name was already the later hand-over story, so this one is S63-85."
   - id: S63-86
     title: "fix(api): the house assistant is installed even where the operator sets an offline plugin directory"
     stream: S63
