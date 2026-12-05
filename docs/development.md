@@ -714,7 +714,7 @@ An extension that serves administration routes gives them **screens without ship
 console** ([ADR 0032](adr/0032-admin-sections-by-manifest.md)): it declares each
 section as data — `form` (a JSON Schema, a read path, a write path), `table` (a list path, columns,
 row actions), `action` (a confirmation, `danger`, `reauth`), `secret_once` (a secret shown once,
-never kept) — and the console renders it under `/admin/x/{section}`:
+never kept), `preview` (a mock of the console drawn in light and dark from tokens the extension serves, so a theme can be seen before it is switched on; announced as `theme_preview`) — and the console renders it under `/admin/x/{section}`:
 
 ```python
 from tranibor_api.extensions import declare_admin_section

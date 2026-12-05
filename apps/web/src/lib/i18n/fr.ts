@@ -131,6 +131,64 @@ export const fr: Messages = {
   "ask.connectAction": "Connecter {name}", // lang: fr-ok
   "ask.stepNotConnected":
     "Lecture de {name} impossible : votre compte n'est pas connecté", // lang: fr-ok
+  "ask.step.knowledge_search.doing": "Recherche : {what}", // lang: fr-ok
+  "ask.step.knowledge_search.done": "Recherche terminée : {what}", // lang: fr-ok
+  "ask.step.knowledge_get.doing": "Lecture : {what}", // lang: fr-ok
+  "ask.step.knowledge_get.done": "Lu : {what}", // lang: fr-ok
+  "ask.step.knowledge_list.doing": "Liste en cours : {what}", // lang: fr-ok
+  "ask.step.knowledge_list.done": "Liste établie : {what}", // lang: fr-ok
+  "ask.step.web_search.doing": "Recherche sur le web", // lang: fr-ok
+  "ask.step.web_search.done": "Recherche sur le web terminée", // lang: fr-ok
+  "ask.step.web_fetch.doing": "Lecture : {what}", // lang: fr-ok
+  "ask.step.web_fetch.done": "Lu : {what}", // lang: fr-ok
+  "ask.step.get_work_item.doing": "Lecture : {what}", // lang: fr-ok
+  "ask.step.get_work_item.done": "Lu : {what}", // lang: fr-ok
+  "ask.step.search_work_items.doing": "Recherche dans les tickets", // lang: fr-ok
+  "ask.step.search_work_items.done": "Recherche dans les tickets terminée", // lang: fr-ok
+  "ask.step.list_projects.doing": "Consultation des projets", // lang: fr-ok
+  "ask.step.list_projects.done": "Projets consultés", // lang: fr-ok
+  "ask.step.project_overview.doing": "Lecture : {what}", // lang: fr-ok
+  "ask.step.project_overview.done": "Lu : {what}", // lang: fr-ok
+  "ask.step.whats_waiting.doing": "Vérification de ce qui vous attend", // lang: fr-ok
+  "ask.step.whats_waiting.done": "Ce qui vous attend a été vérifié", // lang: fr-ok
+  "ask.step.whats_changed.doing": "Vérification de ce qui a changé", // lang: fr-ok
+  "ask.step.whats_changed.done": "Ce qui a changé a été vérifié", // lang: fr-ok
+  "ask.step.read_artifact.doing": "Lecture : {what}", // lang: fr-ok
+  "ask.step.read_artifact.done": "Lu : {what}", // lang: fr-ok
+  "ask.step.summarize_run.doing": "Lecture de l'exécution", // lang: fr-ok
+  "ask.step.summarize_run.done": "Exécution lue", // lang: fr-ok
+  "ask.step.list_pending_decisions.doing": "Consultation des décisions en attente", // lang: fr-ok
+  "ask.step.list_pending_decisions.done": "Décisions en attente consultées", // lang: fr-ok
+  "ask.step.get_pending_decision.doing": "Lecture de la décision", // lang: fr-ok
+  "ask.step.get_pending_decision.done": "Décision lue", // lang: fr-ok
+  "ask.step.draft_decision.doing": "Préparation de votre réponse", // lang: fr-ok
+  "ask.step.draft_decision.done": "Votre réponse est préparée", // lang: fr-ok
+  "ask.step.run_task.doing": "Démarrage de la tâche", // lang: fr-ok
+  "ask.step.run_task.done": "Tâche lancée", // lang: fr-ok
+  "ask.step.launch_status.doing": "Vérification de ce qui a été lancé", // lang: fr-ok
+  "ask.step.launch_status.done": "Ce qui a été lancé a été vérifié", // lang: fr-ok
+  "ask.step.family.memory.doing": "Vérification de ce dont je me souviens", // lang: fr-ok
+  "ask.step.family.memory.done": "Souvenirs vérifiés", // lang: fr-ok
+  "ask.step.family.proposal.doing": "Préparation : {what}", // lang: fr-ok
+  "ask.step.family.proposal.done": "Préparé : {what}", // lang: fr-ok
+  "ask.step.family.launch.doing": "Préparation : {what}", // lang: fr-ok
+  "ask.step.family.launch.done": "Préparé : {what}", // lang: fr-ok
+  "ask.step.family.connector.doing": "Lecture : {what}", // lang: fr-ok
+  "ask.step.family.connector.done": "Lu : {what}", // lang: fr-ok
+  "ask.step.what.documents": "les documents", // lang: fr-ok
+  "ask.step.what.document": "un document", // lang: fr-ok
+  "ask.step.what.ticket": "le ticket", // lang: fr-ok
+  "ask.step.what.project": "le projet", // lang: fr-ok
+  "ask.step.what.projectNamed": "le projet {project}", // lang: fr-ok
+  "ask.step.what.file": "un fichier", // lang: fr-ok
+  "ask.step.what.webPage": "une page web", // lang: fr-ok
+  "ask.step.what.something": "quelque chose", // lang: fr-ok
+  "ask.step.what.proposal": "une proposition", // lang: fr-ok
+  "ask.step.what.proposalTitled": "une proposition « {title} »", // lang: fr-ok
+  "ask.step.what.request": "une demande", // lang: fr-ok
+  "ask.step.lookingUp": "Recherche d'une information", // lang: fr-ok
+  "ask.step.titled": "{title}", // lang: fr-ok
+  "ask.step.used": "{title} utilisé", // lang: fr-ok
   "ask.conversation": "Conversation", // lang: fr-ok
   "ask.discussions": "Vos discussions", // lang: fr-ok
   "ask.search": "Chercher dans vos discussions", // lang: fr-ok

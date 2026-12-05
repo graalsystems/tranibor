@@ -147,3 +147,24 @@ its model read `<hr_contact>` (#1784). The stage now asks for the work item's va
 memory of the personal space's owner, empty under `memory.enabled: false`) and renders with them and the
 run's variables (`choregos_core.instructions.render_task_instructions`). A key with no value renders empty;
 a run variable that does not exist is still an error. Any other work item renders as before.
+
+## Amendment (2026-12-04, S63-89): readiness sees what leaves a bound need without tools
+
+A binding the connector fits can still offer no tool in a conversation. On a real deployment an installation
+read `ready` while its needs offered nothing (#2671): the bound connectors were `selected_projects` and not
+turned on for the person's personal space, where a conversation runs (ADR 0134), and a rediscovery had left
+the required operations `forbidden`. Readiness now reads both (`services/assistant_reach.py`):
+
+- **A closed required operation is a readiness item** (`need_closed`, fixed by the organisation
+  administrator): the organisation keeps a `required` operation of a bound need `forbidden`, or under
+  `approval` for a `read` need. The broker drops both from a conversation's read tools, for every person
+  alike, so the installation is `incomplete`. On an optional need it is a warning.
+- **Reach is a warning, never an item** (`need_unreachable`, in `AssistantReadiness.warnings`). The warning
+  names the audience members whose personal space a `selected_projects` connector is not turned on for, and
+  counts those who have no space yet. Readiness belongs to the organisation, and `incomplete` refuses every
+  new conversation: one person's missing connector must not lock the whole audience out, and a person who
+  never conversed has no space to turn it on for yet. Warnings never change `status`.
+- Not decided here (follow-up): whether a binding should make its connector reachable from the installation's
+  conversations whatever the connector's availability (option 1 of #2671). The broker's reach rule (ADR 0074)
+  is unchanged.
+

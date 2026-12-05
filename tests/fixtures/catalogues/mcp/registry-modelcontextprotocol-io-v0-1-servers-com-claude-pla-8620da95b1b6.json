@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.claude.platform/docs\",\"description\":\"Search and read the Claude Platform documentation and API reference.\",\"title\":\"Claude Platform Docs\",\"version\":\"1.0.1\",\"websiteUrl\":\"https://platform.claude.com/docs\",\"icons\":[{\"src\":\"https://platform.claude.com/favicon.svg\",\"mimeType\":\"image/svg+xml\",\"sizes\":[\"any\"]},{\"src\":\"https://platform.claude.com/images/claude-platform-icon-512.png\",\"mimeType\":\"image/png\",\"sizes\":[\"512x512\"]}],\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://platform.claude.com/docs/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-10-20T18:08:42.91662Z\",\"publishedAt\":\"2026-10-20T18:08:42.91662Z\",\"updatedAt\":\"2026-10-20T18:08:42.91662Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.claude.platform%2Fdocs/versions/latest"
+}
