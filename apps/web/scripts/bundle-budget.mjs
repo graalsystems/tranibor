@@ -106,7 +106,11 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // are said through the catalogue: the build measures 3725 kB, on the line.
 // 2026-12-05 (S63-91): 3750 -> 3775 kB. The readable discussion (the effort chip, the row of actions, the waiting
 // bar's sentences, the source list, the code blocks) adds about 25 kB: the build measures 3750 kB. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3775);
+// 2026-12-05 (S63-93): 3775 -> 3800 kB. The images of a discussion (thumbnail chips, thumbnails in the thread, the
+// viewer) measured 3756 kB on main at #2684; main then took the Ask home with recent resources (#2765), the MCP servers
+// library (#2767) and the MCP server requests (#2769), and the `web` job measures this branch at 3781 kB on main at
+// #2781. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3800);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

@@ -11,12 +11,13 @@ import { EVERYTHING } from "@/lib/ask-focus";
 import { handOver } from "@/lib/ask-handoff";
 import { assistantsApi } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
-import { DISCUSSION_ACCEPT, refusalAtDrop, type FileChip, type FileState } from "@/lib/discussion-files";
+import { DISCUSSION_ACCEPT, isImageName, namedPaste, refusalAtDrop, type FileChip, type FileState } from "@/lib/discussion-files";
 import type { Effort } from "@/lib/types";
 import { Textarea } from "@/components/ui";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { MeDto } from "@/lib/types";
+import { ImageThumb, previewOf } from "./discussion-images";
 
 /** The tallest the start box grows before it scrolls inside, in pixels. */
 export const START_MAX_PX = 320;
@@ -98,10 +99,11 @@ export function AskStart() {
     if (opening) return;
     const refused: string[] = [];
     const accepted: StartFile[] = [];
-    for (const file of given) {
+    // A pasted screenshot comes as `image.png`, or with no name: it gets one that says when (S63-93).
+    for (const file of given.map((f) => namedPaste(f))) {
       const why = refusalAtDrop(file, files.length + accepted.length);
       if (why) refused.push(t(why.key, why.values));
-      else accepted.push({ key: `s${++counter}`, file, state: "held" });
+      else accepted.push({ key: `s${++counter}`, file, state: "held", preview: previewOf(file) });
     }
     setNotes(refused);
     if (accepted.length > 0) setFiles((all) => [...all, ...accepted]);
@@ -109,11 +111,12 @@ export function AskStart() {
 
   function remove(chip: StartFile) {
     setFiles((all) => all.filter((f) => f.key !== chip.key));
+    if (chip.preview) URL.revokeObjectURL(chip.preview);
     if (chip.id && opened.current) void assistantsApi.deleteConversationFile(opened.current, chip.id).catch(() => undefined);
   }
 
-  /** Uploads what is not on the server yet; the ids of the files, or null when one did not make it. */
-  async function upload(id: string): Promise<string[] | null> {
+  /** Uploads what is not on the server yet; the files once there, or null when one did not make it. */
+  async function upload(id: string): Promise<StartFile[] | null> {
     const done = await Promise.all(
       files.map(async (chip): Promise<StartFile> => {
         if (chip.state === "ready" && chip.id) return chip;
@@ -132,7 +135,7 @@ export function AskStart() {
       }),
     );
     if (done.length > 0) void client.invalidateQueries({ queryKey: ["conversation-files", id] });
-    return done.every((f) => f.state === "ready" && f.id) ? done.map((f) => f.id as string) : null;
+    return done.every((f) => f.state === "ready" && f.id) ? done : null;
   }
 
   async function start() {
@@ -153,12 +156,14 @@ export function AskStart() {
         client.setQueryData(["conversation", id], await assistantsApi.updateConversation(id, { effort }));
         applied.current = effort;
       }
-      const ids = await upload(id);
-      if (ids === null) {
+      const sent = await upload(id);
+      if (sent === null) {
         setOpening(false);
         return;
       }
-      handOver(id, { text: value, files: ids });
+      // The images among the files (S63-93) show with the message while its first answer is on its way.
+      const images = sent.filter((f) => isImageName(f.file.name)).map((f) => f.id as string);
+      handOver(id, { text: value, files: sent.map((f) => f.id as string), ...(images.length > 0 ? { images } : {}) });
       router.push(`/ask/${encodeURIComponent(id)}`);
     } catch {
       setError(t("ask.home.openFailed"));
@@ -333,7 +338,13 @@ function StartChips({ files, onRemove, disabled }: { files: StartFile[]; onRemov
             chip.state === "failed" ? "border-failed-line" : "border-line",
           )}
         >
-          <Paperclip size={12} aria-hidden className="shrink-0 text-ink-subtle" />
+          {chip.preview && chip.state !== "failed" ? (
+            <span className="inline-flex shrink-0" data-testid="start-image-preview">
+              <ImageThumb src={chip.preview} name={chip.file.name} size={32} />
+            </span>
+          ) : (
+            <Paperclip size={12} aria-hidden className="shrink-0 text-ink-subtle" />
+          )}
           <span className="truncate text-ink" data-verbatim>
             {chip.file.name}
           </span>

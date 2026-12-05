@@ -145,6 +145,8 @@ export const en = {
     "An answer is already being written in this discussion. Wait for it to end, or stop it.",
   "ask.error.turn_on_another_replica":
     "This answer is being written by another server, so it cannot be shown live. It will appear here when it is done.",
+  "ask.error.model_without_vision":
+    "The assistant cannot see images in this discussion. Send the message without the image.",
   "ask.error.network_lost":
     "The connection was lost. Check your network and send the question again.",
   "ask.error.tool_failed":
@@ -272,7 +274,7 @@ export const en = {
   "ask.thisConversation": "this conversation",
   "ask.citations": "Citations",
   "ask.attach": "Attach files",
-  "ask.attachHint": "Drop, paste or attach files: up to 10 MB each, 20 per discussion.",
+  "ask.attachHint": "Drop, paste or attach documents and images (PNG, JPEG, WebP, GIF): up to 10 MB each, 20 per discussion.",
   "ask.dropHere": "Drop files to attach them",
   "ask.fileUploading": "Uploading…",
   "ask.fileReading": "Reading…",
@@ -290,6 +292,10 @@ export const en = {
   "ask.ticketAdded": "{n} added to {ticket}.",
   "ask.ticketSkipped": "{name}: not added to {ticket}, its workflow does not take this kind of file.",
   "ask.ticketRefused": "Nothing was added to {ticket}: it did not accept the files. They are still in this discussion.",
+  "ask.imageOpen": "Enlarge {name}",
+  "ask.imageClose": "Close the image",
+  "ask.imagesOfMessage": "{n} images attached",
+  "ask.imageUnnamed": "Image",
   "next.dead.title": "Stopped by an error",
   "next.dead.detail": "It will not move again until it is restarted.",
   "next.dead.detailIn":

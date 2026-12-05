@@ -19,6 +19,7 @@ import { SuggestionChips, useDiscussionSuggestions } from "./suggestions";
 import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
+import { MessageImages } from "./discussion-images";
 import { ConnectCards, withoutLinks } from "./connect-card";
 import { AnswerDetails } from "./answer-details";
 import { MessageActions } from "./message-actions";
@@ -156,14 +157,39 @@ function Answer({
   );
 }
 
-/** What the person said: a soft bubble on the right, with Edit and Try again under the last one. */
-function Question({ content, onEdit, onRetry }: { content: string; onEdit?: () => void; onRetry?: () => void }) {
+/** The first line of the note the API adds to a message that attaches files (`ATTACHMENT_NOTE_OPENING`). */
+const ATTACHMENT_NOTE = "\n\n[Files attached to this message.";
+
+/** What the person wrote, without the note the API added for the model about the files it attaches. */
+export function spoken(content: string): string {
+  const at = content.indexOf(ATTACHMENT_NOTE);
+  return at < 0 ? content : content.slice(0, at);
+}
+
+/**
+ * What the person said: a soft bubble on the right, the images it attaches above it (S63-93), with Edit and Try
+ * again under the last one.
+ */
+function Question({
+  content,
+  conversation,
+  images = [],
+  onEdit,
+  onRetry,
+}: {
+  content: string;
+  conversation: string;
+  images?: readonly string[];
+  onEdit?: () => void;
+  onRetry?: () => void;
+}) {
   const { t } = useMessages();
   return (
     <div className="group/msg flex flex-col items-end gap-1" data-testid="question">
       <h2 className="sr-only">{t("ask.you")}</h2>
+      <MessageImages conversation={conversation} ids={images} />
       <div className="max-w-[85%] rounded-[1.125rem] bg-surface-muted px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-ink sm:max-w-[80%]">
-        {content}
+        {spoken(content)}
       </div>
       {(onEdit || onRetry) && <MessageActions onEdit={onEdit} onRetry={onRetry} align="end" />}
     </div>
@@ -265,7 +291,12 @@ export function AskThread({
   // The first message written on the Ask home (S63-90), handed over in memory: sent once, as if typed here.
   useFirstMessage(id, idle && !!conversation, (first) => {
     pin();
-    void turn.send(first.text, first.files.length ? { files: first.files } : undefined);
+    // A message the API refuses before its turn (a model that does not read the images, S63-93) goes back
+    // to the box, as a typed one does: the home it was written on is gone.
+    const options = first.files.length ? { files: first.files, images: first.images ?? [] } : undefined;
+    void turn.send(first.text, options).then((started) => {
+      if (started === false) composer.current?.giveBack(first.text);
+    });
   });
 
   function prepare(key: string) {
@@ -376,6 +407,8 @@ export function AskThread({
               <Question
                 key={index}
                 content={m.content}
+                conversation={id}
+                images={m.images}
                 onEdit={isLastUser && idle && !reportAfter ? () => setEditing(true) : undefined}
                 onRetry={isLastUser && idle && lastExchangeEnds && !reportAfter ? () => retry(m.content) : undefined}
               />
@@ -394,7 +427,7 @@ export function AskThread({
             />
           );
         })}
-        {turn.pending && <Question content={turn.pending} />}
+        {turn.pending && <Question content={turn.pending} conversation={id} images={turn.pendingImages} />}
         {(turn.busy || turn.following) && (
           <article className="flex gap-3 sm:gap-4" data-testid="answer-live">
             <Mark live={!turn.text} />
@@ -446,7 +479,7 @@ export function AskThread({
         onSend={(text, options) => {
           pin();
           if (research) return startResearch(text);
-          void turn.send(text, options?.files.length ? options : undefined);
+          return turn.send(text, options?.files.length ? options : undefined);
         }}
         tools={<EffortChip value={effortOf(conversation?.effort)} disabled={!idle} onChange={(effort) => void chooseEffort(effort)} />}
         above={

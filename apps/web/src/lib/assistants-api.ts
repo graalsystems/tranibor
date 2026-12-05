@@ -337,6 +337,11 @@ export const assistantsApi = {
     IS_MOCK
       ? assistantsApi.uploadConversationFiles(id, [file]).then((list) => list.items[0]!)
       : sendFile(`/me/conversations/${enc(id)}/files`, file, onSent),
+  /**
+   * Where an image of the discussion is served (S63-93), for an `<img src>`: same-origin, the owner's alone, as the
+   * API re-encoded it (no metadata). A document has no such address (404).
+   */
+  conversationImageUrl: (id: string, file: string) => `${API_BASE}/me/conversations/${enc(id)}/files/${enc(file)}/content`,
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
   /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */

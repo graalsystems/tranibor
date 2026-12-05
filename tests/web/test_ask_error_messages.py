@@ -28,6 +28,7 @@ CONVERSATION_SOURCES = (
     API / "services" / "turn_cancels.py",
     API / "services" / "agent_sessions.py",
     API / "services" / "assistant_resolution.py",
+    API / "services" / "discussion_images.py",
     API / "routers" / "conversations.py",
     API / "routers" / "assistant_conversations.py",
     API / "schemas" / "agent_sessions.py",
@@ -89,6 +90,7 @@ def test_the_enumeration_finds_the_codes_the_api_names() -> None:
         "turn_limit_reached",
         "turn_running",
         "turn_on_another_replica",
+        "model_without_vision",
     } <= codes
 
 

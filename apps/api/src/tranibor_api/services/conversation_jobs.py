@@ -102,7 +102,11 @@ async def start(
     card = await focus_card(session, record)
     if card:
         fields["focus"] = card[:FOCUS_CAP]
-    ready = [f.id for f in await discussion_files.list_files(session, record.id) if f.state == "ready"]
+    ready = [
+        f.id
+        for f in await discussion_files.list_files(session, record.id)
+        if f.state == "ready" and f.kind == "document"  # S63-93: research reads documents, not images
+    ]
     if ready:
         fields["files"] = ready
         fields["restricted"] = True

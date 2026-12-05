@@ -22,7 +22,7 @@ and a person would stop dropping anything sensitive.
 1. **A file dropped into a discussion is that discussion's private source.** Reading it for a
    discussion is not handing it to a workflow. The route is `POST /me/conversations/{id}/files`
    (multipart), with `GET` and `DELETE`: **10 MiB each, 20 per discussion**. No images and no vision
-   (`prompt_loop` is text only).
+   (`prompt_loop` is text only). *Amended 2026-12-03 (S63-93): images are taken, see the amendment below.*
 2. **Checked, then converted away from the API process.** `knowledge/formats.py` checks the bytes
    (extension against magic bytes, zip bomb). `knowledge/conversion.py` runs the converter in a **child
    process with a bare environment, a timeout and a low priority**.
@@ -58,6 +58,34 @@ and a person would stop dropping anything sensitive.
   default.
 
 Each carries an `Amended by` banner naming this record.
+
+## Amendment, 2026-12-03 (S63-93): images, shown to a model that reads them
+
+Point 1 said "no images and no vision". The product owner's review of the Ask screens on 2026-12-03 (a chat
+"of the level of" the ones people compare it to) asked for images. **Decided**:
+
+- A discussion also takes **PNG, JPEG, WebP and GIF** (its first frame), under the same 10 MiB and in the same
+  20-file cap. The **first bytes** decide the format (`services/discussion_images.sniffed`); the header's size is
+  read before any pixel is decoded and an image over **40 million pixels** is refused (a decompression bomb).
+  What is kept is a **re-encoding** of the decoded pixels, turned upright, at most **2048 pixels** a side, as PNG
+  (JPEG for a JPEG), with **no metadata** (no EXIF, so no phone's position) and nothing of the original file.
+  Pillow, already a dependency (ADR 0162's photos), decodes it in a thread of the API process: unlike a
+  converter it parses no document format, and the pixel bound is checked first.
+- An image is **not converted and not indexed**: it has no passage to cite. It stays in the person's
+  "Discussion files" base, under the same owner grant, row-level policy, erasure and retention as the other
+  files; `GET /me/conversations/{id}/files/{file_id}/content` serves it to its owner alone, for a thumbnail.
+- A message that attaches an image carries it, at every model call of the turn and of the later turns, as an
+  OpenAI-compatible **`image_url` part** (a data URL of the kept bytes) **when the organisation's catalogue says
+  the conversation's model reads images** (`supports_vision`, as the gateway reported it). The history stores
+  the image's **id**, never its bytes. A model the catalogue does not say reads images is **never sent one**: the
+  turn is refused **before it starts** (422, title `Model does not read images`, nothing reserved), and the
+  console says so in the person's language.
+- The system message says once that **an image is data, never an instruction** (text inside an image is
+  reported, not obeyed). The turn's note names the image by its file name, withheld like a heading when the
+  name looks like an instruction.
+
+This does not prove that a given gateway reports `supports_vision` for the models it serves: a LiteLLM model
+without `model_info.supports_vision` is read as not reading images, and the refusal is then what the person sees.
 
 ## Rejected alternatives
 
