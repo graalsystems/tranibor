@@ -2,7 +2,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EffortSelect } from "@/components/effort-select";
 import { MarkdownView } from "@/components/markdown-view";
 import { Badge, Card, ErrorNote } from "@/components/ui";
@@ -33,6 +33,20 @@ function answerLinks(message: ConversationMessage) {
   return [...fromSteps, ...withoutLinks(connectLinksOf(message.content), fromSteps)];
 }
 
+/**
+ * For each message index, the requests whose decision bar it shows. A request that waits can be named by several
+ * answers; one bar per request, under the latest of them, so two bars never act on the same request.
+ */
+export function latestDecisions(messages: readonly ConversationMessage[]): Map<number, Set<string>> {
+  const latest = new Map<string, number>();
+  messages.forEach((m, index) => (m.decisions ?? []).forEach((d) => latest.set(d.request, index)));
+  const shown = new Map<number, Set<string>>();
+  for (const [request, index] of latest) shown.set(index, (shown.get(index) ?? new Set<string>()).add(request));
+  return shown;
+}
+
+const NO_DECISIONS: ReadonlySet<string> = new Set();
+
 /** One answer: its steps, its text with numbered sources, the sources, its citations and its actions. */
 function Answer({
   message,
@@ -40,12 +54,15 @@ function Answer({
   conversation,
   retry,
   prepare,
+  decisions,
 }: {
   message: ConversationMessage;
   index: number;
   conversation: string;
   retry?: () => void;
   prepare?: (key: string) => void;
+  /** The requests this answer shows a decision bar for: the latest answer that holds each (see `latestDecisions`). */
+  decisions: ReadonlySet<string>;
 }) {
   const { t } = useMessages();
   const sources = message.sources ?? [];
@@ -57,7 +74,7 @@ function Answer({
       <MarkdownView text={message.content} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
       <SourceList sources={sources} idPrefix={prefix} />
       <ReachLine reach={message.reach} />
-      {(message.decisions ?? []).map((d) => (
+      {(message.decisions ?? []).filter((d) => decisions.has(d.request)).map((d) => (
         <DecisionInline key={d.request} itemId={d.work_item} requestId={d.request} onPrepare={prepare} />
       ))}
       {citations.length > 0 && (
@@ -128,6 +145,7 @@ export function AskThread({
   const reportAfter = kinds.slice(Math.max(lastUser, lastAnswer) + 1).some((k) => k === "report");
   const shown = turn.replacing && lastUser >= 0 ? messages.slice(0, lastUser) : messages;
   const idle = !turn.busy && !turn.following;
+  const decisionsShown = useMemo(() => latestDecisions(shown), [shown]);
 
   // A turn this page did not start: follow it once per hold.
   const followed = useRef<string | null>(null);
@@ -240,6 +258,7 @@ export function AskThread({
                   index={index}
                   conversation={id}
                   prepare={idle ? prepare : undefined}
+                  decisions={decisionsShown.get(index) ?? NO_DECISIONS}
                   retry={index === lastAnswer && lastUser === lastAnswer - 1 && idle && !reportAfter ? () => retry(messages[lastUser]!.content) : undefined}
                 />
               )}

@@ -206,6 +206,19 @@ describe("the thread", () => {
     await act(async () => finish());
   });
 
+  it("reads \"Your discussions about this\" again once a turn has run (S63-96)", async () => {
+    mocks.streamTurn.mockResolvedValue(undefined);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const spy = vi.spyOn(client, "invalidateQueries");
+    render(
+      <QueryClientProvider client={client}>
+        <AskThread id="c1" conversation={said as never} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["discussions-about"] }));
+  });
+
   it("edits only the last message of the person, and sends the edit as a replacement", async () => {
     const two = { ...said, messages: [...said.messages, { role: "user", content: "And then?" }, { role: "assistant", content: "Flat.", response: 2 }] };
     mocks.streamTurn.mockResolvedValue(undefined);
@@ -218,6 +231,23 @@ describe("the thread", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send again" }));
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalled());
     expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "And after that?", expect.anything(), expect.anything(), { replaceLast: true });
+  });
+
+  it("marks \"Your discussions about this\" to be read again once a turn has run", async () => {
+    mocks.streamTurn.mockResolvedValue(undefined);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["discussions-about", "work_item:w1"], { items: [] });
+    render(
+      <QueryClientProvider client={client}>
+        <AskThread id="c1" conversation={said as never} />
+      </QueryClientProvider>,
+    );
+    expect(client.getQueryState(["discussions-about", "work_item:w1"])?.isInvalidated).toBe(false);
+    const box = screen.getByLabelText("Message");
+    fireEvent.change(box, { target: { value: "And then?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(client.getQueryState(["discussions-about", "work_item:w1"])?.isInvalidated).toBe(true));
   });
 
   it("stops a running turn: aborts the stream and cancels it on the server, with no error shown", async () => {
@@ -478,6 +508,29 @@ describe("a draft left in the discussion (S63-64)", () => {
     wrap(<AskThread id="c1" conversation={conversation as never} />);
     expect(await screen.findByTestId("decision-inline-label")).toHaveTextContent("To review");
     expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    item.mockRestore();
+  });
+
+  it("shows one decision bar for a request several answers name, under the latest answer", async () => {
+    const waiting = { id: "w1", tracker_key: "REC-12", pending_request: { id: "r1", kind: "approval", requested_at: "2026-11-10T08:00:00Z" } };
+    const item = vi.spyOn(api, "workItem").mockResolvedValue(waiting as never);
+    const again = { request: "r1", work_item: "w1" };
+    const conversation = {
+      ...said,
+      messages: [
+        said.messages[0]!,
+        { ...said.messages[1]!, decisions: [again] },
+        { role: "user", content: "Still waiting?" },
+        { role: "assistant", content: "Yes, it still waits.", decisions: [again] },
+      ],
+    };
+    wrap(<AskThread id="c1" conversation={conversation as never} />);
+    expect(await screen.findAllByTestId("decision-inline")).toHaveLength(1);
+    const answers = screen.getAllByText(/./, { selector: "p" });
+    expect(answers.length).toBeGreaterThan(0);
+    // the bar sits in the card of the LAST answer
+    const cards = screen.getAllByTestId("decision-inline")[0]!.closest("[class*='space-y-2']")!.parentElement!;
+    expect(cards.textContent).toContain("Yes, it still waits.");
     item.mockRestore();
   });
 

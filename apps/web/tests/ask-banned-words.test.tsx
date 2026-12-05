@@ -49,7 +49,9 @@ describe("banned words on the Ask surfaces", () => {
       for (const [key, value] of Object.entries(catalogue)) {
         if (!key.startsWith("ask.")) continue;
         if (ALLOWED_DETAILS[key]?.split("|").includes(value)) continue;
-        const text =ALLOWED_NEEDS[key] === value ? value.replace(/Needs your OK/, "") : value;
+        // A `{name}` placeholder is not read: what fills it is checked on the rendered screen below.
+        const read = ALLOWED_NEEDS[key] === value ? value.replace(/Needs your OK/, "") : value;
+        const text = read.replace(/\{\w+\}/g, "");
         expect(found(words, text), `${key}: ${value}`).toEqual([]);
       }
     }

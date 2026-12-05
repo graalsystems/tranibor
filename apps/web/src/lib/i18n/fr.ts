@@ -276,7 +276,7 @@ export const fr: Messages = {
   "ask.alsoAddNote": "Une copie va au ticket, où son workflow la lit.", // lang: fr-ok
   "ask.ticketAdded": "{n} ajouté(s) à {ticket}.", // lang: fr-ok
   "ask.ticketSkipped": "{name} : non ajouté à {ticket}, son workflow n'accepte pas ce type de fichier.", // lang: fr-ok
-  "ask.ticketRefused": "Rien n'a été ajouté à {ticket}. {why}", // lang: fr-ok
+  "ask.ticketRefused": "Rien n'a été ajouté à {ticket} : le ticket n'a pas accepté les fichiers. Ils restent dans cette discussion.", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":
@@ -487,6 +487,43 @@ export const fr: Messages = {
   "proposal.refused": "Refusé", // lang: fr-ok
   "proposal.doneHeading": "Fait depuis cette conversation", // lang: fr-ok
   "proposal.open": "Ouvrir", // lang: fr-ok
+  "ask.phrase.label.where": "Où", // lang: fr-ok
+  "ask.phrase.label.requester": "Demandeur", // lang: fr-ok
+  "ask.phrase.label.what_happens": "Ce qui se passe", // lang: fr-ok
+  "ask.phrase.label.ticket": "Ticket", // lang: fr-ok
+  "ask.phrase.label.what": "Quoi", // lang: fr-ok
+  "ask.phrase.label.step": "Étape", // lang: fr-ok
+  "ask.phrase.label.title": "Titre", // lang: fr-ok
+  "ask.phrase.label.saved_as": "Enregistré comme", // lang: fr-ok
+  "ask.phrase.label.text": "Texte", // lang: fr-ok
+  "ask.phrase.label.what_would_change": "Ce qui changerait", // lang: fr-ok
+  "ask.phrase.value.you": "Vous", // lang: fr-ok
+  "ask.phrase.value.work_item_happens": "Un ticket est créé dans {where} et sa première étape démarre. Vous en êtes le demandeur.", // lang: fr-ok
+  "ask.phrase.value.launch_happens": "Un ticket est créé à votre nom et sa première étape démarre.", // lang: fr-ok
+  "ask.phrase.value.does.pause": "Mettre en pause", // lang: fr-ok
+  "ask.phrase.value.does.resume": "Reprendre", // lang: fr-ok
+  "ask.phrase.value.does.rerun_stage": "Relancer l'étape", // lang: fr-ok
+  "ask.phrase.value.saved_as_file": "Un fichier que son workflow peut lire", // lang: fr-ok
+  "ask.phrase.value.saved_as_note": "Une note sur le ticket", // lang: fr-ok
+  "ask.phrase.title.create_request_in": "Créer une demande dans {where}", // lang: fr-ok
+  "ask.phrase.title.create_request": "Créer une demande", // lang: fr-ok
+  "ask.phrase.title.start_workflow": "Démarrer {workflow} dans {project}", // lang: fr-ok
+  "ask.phrase.warning.restricted_content": "Peut contenir du contenu de {names}. Le nouveau ticket sera marqué restreint.", // lang: fr-ok
+  "ask.phrase.warning.restricted_mark": "Rédigé après la lecture de contenu restreint.", // lang: fr-ok
+  "ask.phrase.warning.approval_in_console": "Une personne habilitée l'approuve dans la console avant qu'il s'exécute.", // lang: fr-ok
+  "ask.phrase.receipt.created": "{key} créé", // lang: fr-ok
+  "ask.phrase.receipt.created_bare": "Créé", // lang: fr-ok
+  "ask.phrase.receipt.started": "Démarré", // lang: fr-ok
+  "ask.phrase.receipt.did.pause": "Mis en pause : {work_item}", // lang: fr-ok
+  "ask.phrase.receipt.did.resume": "Repris : {work_item}", // lang: fr-ok
+  "ask.phrase.receipt.did.rerun_stage": "Étape relancée sur {work_item}", // lang: fr-ok
+  "ask.phrase.receipt.did_other": "Fait sur {work_item}", // lang: fr-ok
+  "ask.phrase.receipt.saved_to": "Enregistré dans {work_item}", // lang: fr-ok
+  "ask.phrase.receipt.done": "Fait : {operation}", // lang: fr-ok
+  "ask.phrase.empty.where": "le projet", // lang: fr-ok
+  "ask.phrase.empty.work_item": "le ticket", // lang: fr-ok
+  "ask.phrase.empty.workflow": "un workflow", // lang: fr-ok
+  "ask.phrase.empty.project": "un projet", // lang: fr-ok
   ...project,
   ...workflow,
   ...agents,
