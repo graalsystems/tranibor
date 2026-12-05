@@ -78,6 +78,7 @@ from tranibor_contracts.outpost import (
 )
 
 from .audit import AuditLog, AuditWriteError, logged_names
+from .awake import Awake
 from .calls import signed_by
 from .identity import Identity
 from .journal import BEGUN, DONE, REFUSED, UNOPENED_KEEP_S, Entry, Journal, JournalError
@@ -171,6 +172,7 @@ class Daemon:
         host: RunHost | None = None,
         secrets: VendorSecrets | None = None,
         run_watch_s: float = WATCH_EVERY_S,
+        awake: Awake | None = None,
     ) -> None:
         self.policy = policy
         self.identity = identity
@@ -198,6 +200,7 @@ class Daemon:
                 secrets=secrets,
                 accepting=self._accepting,
                 cannot_record=self._cannot_record,
+                awake=awake,
                 now=now,
                 watch_every_s=run_watch_s,
             )

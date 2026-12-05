@@ -45,6 +45,7 @@ from . import PROTOCOL, RUNS_PROTOCOL, __version__, doctor, identity, logs, poli
 from . import personal as runner_enrolment
 from . import secrets as vendor_secrets
 from .audit import AuditLog, AuditWriteError
+from .awake import Awake
 from .daemon import Daemon, Exit
 from .journal import Journal, JournalError, held_run_ids
 from .journal import take_lock as journal_lock
@@ -295,6 +296,7 @@ async def _serve(
         grace_s=grace_s,
         host=host,
         secrets=vendor_secrets.VendorSecrets.at(settings.state_dir),
+        awake=Awake(),
     )
     loop = asyncio.get_running_loop()
     for wanted in (signal.SIGTERM, signal.SIGINT):

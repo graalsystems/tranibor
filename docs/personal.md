@@ -227,6 +227,10 @@ not shown to its owner.
   approves. ADR 0242 §3 asks a fresh sign-in for each such decision and records it `sole_member: true`
   (`tranibor_api/personal_installation.py`): it proves the person was there, not that a second person
   looked.
+- **The machine is kept awake only while a run is held.** The runner's daemon holds one `caffeinate` (macOS)
+  or `systemd-inhibit` (Linux, when installed) for all its runs and lets go with the last. Elsewhere, or when
+  the tool will not start, it holds none and says so in its log (`awake.none`): a laptop that sleeps (lid
+  closed, battery) stops the run, and its lease lapses. Only a real macOS or Linux machine shows it works.
 - **Recovery is the person's.** A lost computer is a restore from a backup plus the data directory, kept
   elsewhere: without `secrets.env`, the sealed secrets and the Temporal histories cannot be read.
 

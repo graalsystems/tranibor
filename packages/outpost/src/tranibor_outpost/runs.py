@@ -37,8 +37,9 @@ and the run is not reported before it is carried out.
 **After a restart** nothing is started again: an offer the journal says was taken is asked of its host,
 which outlives the daemon as containers do. One that still lives is held again and listed; one that ended
 is reported; one its host does not have is lost: neither listed nor reported, and its lease lapses.
-**Stopping** the daemon leaves the runs with their host, for the next start to take back while their lease
-runs.
+**Awake** (`awake.py`): while the lane holds a run the machine is kept awake, one inhibitor for all of
+them, released when the last ends. **Stopping** the daemon leaves the runs with their host, for the next
+start to take back while their lease runs.
 
 **What never reaches a file**: the run token and the person's subscription token. The journal and the audit
 log hold the offer's id, its kind, the key that signed it and the exit code. The run token is remembered as
@@ -81,6 +82,7 @@ from tranibor_core.redaction import remember_secret
 
 from . import PROTOCOL, RUNS_PROTOCOL, __version__
 from .audit import AuditLog, AuditWriteError
+from .awake import Awake
 from .calls import run_signed_by
 from .identity import Identity
 from .journal import RUN_STARTED, UNOPENED_KEEP_S, Journal, JournalError, RunEntry
@@ -196,6 +198,7 @@ class RunLane:
         secrets: VendorSecrets,
         accepting: Callable[[], bool],
         cannot_record: Callable[[str], None],
+        awake: Awake | None = None,
         now: Callable[[], float] = time.time,
         watch_every_s: float = WATCH_EVERY_S,
     ) -> None:
@@ -213,6 +216,7 @@ class RunLane:
         self._accepting = accepting
         self._cannot_record = cannot_record
         self._now = now
+        self._awake = awake
         #: The runs this daemon holds: their task (start, then watch) and what stops each.
         self._held: dict[str, asyncio.Task[None]] = {}
         self._stops: dict[str, asyncio.Event] = {}
@@ -348,9 +352,22 @@ class RunLane:
 
     def _hold(self, run_id: str, work: Callable[[asyncio.Event], Coroutine[Any, Any, None]]) -> None:
         stop = asyncio.Event()
-        task = asyncio.create_task(work(stop))
+        task = asyncio.create_task(self._kept_awake(work, stop))
         self._held[run_id], self._stops[run_id] = task, stop
         task.add_done_callback(functools.partial(self._let_go, run_id))
+
+    async def _kept_awake(
+        self, work: Callable[[asyncio.Event], Coroutine[Any, Any, None]], stop: asyncio.Event
+    ) -> None:
+        """Runs `work` with the machine kept awake: from the run's hold to its end (S89-53)."""
+        if self._awake is None:
+            await work(stop)
+            return
+        await self._awake.acquire()
+        try:
+            await work(stop)
+        finally:
+            await asyncio.shield(self._awake.release())
 
     def _let_go(self, run_id: str, task: asyncio.Task[None]) -> None:
         if self._held.get(run_id) is task:
