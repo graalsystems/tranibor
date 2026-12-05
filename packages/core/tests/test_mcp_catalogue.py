@@ -32,8 +32,8 @@ def test_the_file_validates_and_ids_are_unique() -> None:
     assert catalogue.meta.catalogue_version == OVERRIDES["catalogue_version"]
 
 
-def test_the_catalogue_holds_about_a_hundred_entries() -> None:
-    assert 90 <= len(mcp_catalogue.load().entries) <= 130
+def test_the_catalogue_holds_well_known_servers_not_the_whole_registry() -> None:
+    assert 150 <= len(mcp_catalogue.load().entries) <= 400
 
 
 def test_every_installable_entry_has_an_https_remote_and_its_egress_host() -> None:

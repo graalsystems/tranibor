@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"dev.jam/jam\",\"description\":\"Jam recordings (video, console, network) as context and proof of work for your coding agent.\",\"title\":\"Jam\",\"repository\":{\"url\":\"https://github.com/jamdotdev/skills\",\"source\":\"github\",\"id\":\"1186804552\"},\"version\":\"1.36.3\",\"websiteUrl\":\"https://jam.dev/mcp\",\"icons\":[{\"src\":\"https://cdn-jam-assets.jam.dev/cursor-plugin/logo.png\",\"mimeType\":\"image/png\"}],\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.jam.dev/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-11-03T00:25:26.320141Z\",\"publishedAt\":\"2026-11-03T00:25:26.320141Z\",\"updatedAt\":\"2026-11-03T00:25:26.320141Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/dev.jam%2Fjam/versions/latest"
+}

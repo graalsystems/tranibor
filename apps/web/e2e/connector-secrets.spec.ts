@@ -8,7 +8,8 @@ import { expect, test } from "@playwright/test";
 const VALUE = "client-secret-AAAA-1111";
 
 test("declare a SharePoint connector with a typed secret, then replace it", async ({ page }) => {
-  await page.goto("/connectors/installed");
+  // The declaration form is a page of its own; declaring leads to the connector's page (OR-1204-22).
+  await page.goto("/connectors/installed/new");
   await page.getByPlaceholder("entra-acme").fill("globex-sharepoint");
   await page.locator("label:has(span:text-is('Type')) select").selectOption({ label: "SharePoint / OneDrive — documents" });
   await page.getByLabel("tenant id").fill("acme");
@@ -38,7 +39,9 @@ test("declare a SharePoint connector with a typed secret, then replace it", asyn
 });
 
 test("a reference written by an operator shows as a reference, a typed value as set", async ({ page }) => {
-  await page.goto("/connectors/installed");
+  // Each connector's secrets are on its own page (OR-1204-22).
+  await page.goto("/connectors/installed/entra-acme");
   await expect(page.getByTestId("secret-state-client_secret").first()).toContainText("reference env:CONNECTOR_ENTRA_CLIENT_SECRET");
+  await page.goto("/connectors/installed/supplier-agent");
   await expect(page.getByTestId("secret-state-token")).toContainText("set · rotated 3 days ago by");
 });

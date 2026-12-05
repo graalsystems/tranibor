@@ -8,7 +8,7 @@ test("browse, filter, install and land on the connector", async ({ page }) => {
   await page.getByRole("navigation").getByRole("link", { name: "Connectors" }).first().click();
   await page.getByRole("navigation", { name: "Connectors" }).getByRole("link", { name: "MCP servers" }).click();
   await expect(page).toHaveURL(/\/connectors\/mcp-servers$/);
-  await expect(page.getByTestId("catalogue-version")).toContainText("Library 2026.10.0");
+  await expect(page.getByTestId("catalogue-version")).toContainText(/Library \d{4}\.\d{2}\.\d+/);
 
   // An OAuth server installs for each person's own sign-in (ADR 0261); a local process cannot be installed,
   // and the facets narrow the grid.
@@ -38,8 +38,8 @@ test("browse, filter, install and land on the connector", async ({ page }) => {
   await modal.getByRole("button", { name: "Allow and continue" }).click();
   await expect(modal).toBeHidden();
 
-  // It lands on the connector, which exists and offers its discovery.
-  await expect(page).toHaveURL(/\/connectors\/installed\?name=github/);
+  // It lands on the connector's own page (OR-1204-22), which exists and offers its discovery.
+  await expect(page).toHaveURL(/\/connectors\/installed\/github\?discovery=/);
   await expect(page.getByTestId("installed-from-catalogue")).toContainText("Installed github from the library");
   const card = page.getByTestId("connector-github");
   await expect(card).toBeVisible();

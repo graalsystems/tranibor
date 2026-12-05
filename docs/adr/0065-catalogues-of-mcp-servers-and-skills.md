@@ -6,7 +6,7 @@
 > **Amended by [ADR 0261](0261-an-mcp-server-s-sign-in-is-discovered-and-the-platform-registers-itself.md)**: an
 > `oauth` entry installs directly for each person's own sign-in, discovered and registered by the platform (§5).
 
-- **Status**: accepted, 2026-10-15; amended by [ADR 0074](0074-catalogue-rights.md) (rights, per-project enablement); amended by [ADR 0105](0105-choregos-consumes-an-mcp-gateway-it-never-is-one.md) (gateways are consumed, never catalogued); §1 amended by [ADR 0263](0263-the-mcp-catalogue-may-follow-a-signed-feed-between-releases.md) (a deployment may opt in to the project's signed feed of the reviewed MCP catalogue between releases)
+- **Status**: accepted, 2026-10-15; amended by [ADR 0074](0074-catalogue-rights.md) (rights, per-project enablement); amended by [ADR 0105](0105-choregos-consumes-an-mcp-gateway-it-never-is-one.md) (gateways are consumed, never catalogued); §1 amended by [ADR 0263](0263-the-mcp-catalogue-may-follow-a-signed-feed-between-releases.md) (a deployment may opt in to the project's signed feed of the reviewed MCP catalogue between releases); amended 2026-12-02 (a scheduled refresh, three discovery sources)
 - **Concerns**: `packages/core` (`choregos_core.catalogues`, `mcp_catalogue/`, `skill_catalogue/`),
   `tools/catalogues/`, the routes `GET /orgs/{org}/mcp-catalogue` and
   `GET /orgs/{org}/skill-catalogue` with their `install` verbs, the console (`components/catalogue/`);
@@ -78,7 +78,7 @@ relays and proxies), awesome lists, skills.sh install counts. None is a curated 
 ## Consequences
 
 - `/admin/connectors` and `/skills` become useful on day one without enabling anything.
-- The catalogue is a reviewed artifact: a monthly refresh opens a pull request whose diff (new
+- The catalogue is a reviewed artifact: a weekly refresh opens a pull request whose diff (new
   versions, archived entries, stars, risk changes) a person merges.
 - OAuth-only vendors (most hosted remotes) are listed but not installable until a connector can
   carry a per-user OAuth credential.
@@ -98,3 +98,30 @@ relays and proxies), awesome lists, skills.sh install counts. None is a curated 
 - **Proxy skills.sh**: gameable telemetry, not GitHub-only, no licence data.
 - **Bundle every skill**: copyleft text in an Apache-2.0 image, high-risk scripts installed without
   a second reviewer.
+
+## Amendment (2026-12-02): the refresh is scheduled, the discovery reads three sources
+
+The library had not been refreshed for seven weeks: the refresh was a maintainer's errand, and
+`--discover` printed names nobody read. Decision:
+
+1. **A weekly workflow** (`.github/workflows/catalogue-refresh.yml`) records the registry and GitHub
+   again, regenerates the catalogue from the reviewed seed and opens or updates one pull request
+   (`catalogue/mcp-refresh`). Its body says what an administrator would notice (entries added,
+   removed, changed install kind, lost `official`, changed remote URL), lists the seed lines the
+   rules dropped, and carries the candidates outside the seed. The CalVer is bumped only when the
+   file changed. The workflow never merges and never edits the seed: **a person merges, as before**.
+2. **The discovery** (`tools/catalogues/discover_mcp.py`) reads the official MCP Registry (a remote
+   on the domain its namespace proves, that domain ranked in the Tranco list and not under a
+   hosting platform's public suffix), `awesome-remote-mcp-servers` and `awesome-mcp-servers`, and
+   probes each hosted candidate with one unauthenticated `initialize`. The registry alone is not
+   a curation (80,000 servers on 2026-12-02, most of them hobby projects, tunnels and pay-per-call
+   relays); a popular vendor domain that answers like an MCP server is the cheapest signal a
+   reviewer can start from, never a verdict.
+3. **An archived repository no longer removes a hosted server** whose vendor still serves it: the
+   seed line drops its `repo` (PlanetScale, Webflow); a line whose server became per-account
+   (Snowflake, Salesforce) leaves the seed.
+
+Alternative discarded: entering a candidate in the catalogue without a person, in an "unreviewed"
+tier. It would put a stranger's server one click from an administrator's install, on a signal that
+can be bought (a domain's rank) or faked (a registry namespace proves a domain, not a product).
+

@@ -96,7 +96,15 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // (about 376 kB: each sentence now sits under its key, and the key is written again where it is used) ships
 // with every page; the French one (about 413 kB) is a chunk of its own, fetched only by a person reading in
 // French (`loadCatalogue`), but this total counts every chunk served. Main measured about 2800 kB (S63-63); with it, 3613.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3650);
+// 2026-12-04 (OR-1204): 3650 -> 3725 kB. The OR-1204 pages (list pages as tables with search, pages and bulk gestures, ADR
+// 0265; one search box over the page, ADR 0266; the installed connectors' table; the members list; the outpost install
+// page) take main to 3688 kB, measured by the `web` job of pull requests that change no web code (#2663, #2720); main's
+// own `web` job is skipped when only other paths change, so the overrun showed only on pull requests. No new dependency.
+// 2026-12-04 (S63-78): no change. The Research switch, the suggested and live research cards and the report summary
+// bring main with OR-1204's pages to 3696 kB, under this line; no new dependency.
+// 2026-12-05 (S63-96): 3725 -> 3750 kB. The proposal phrases of the server (about 35 keys, English and French) and the restricted mark
+// are said through the catalogue: the build measures 3725 kB, on the line.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3750);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

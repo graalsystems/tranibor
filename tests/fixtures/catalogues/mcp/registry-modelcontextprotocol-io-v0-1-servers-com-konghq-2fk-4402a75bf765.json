@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.konghq/konnect\",\"description\":\"Manage Kong Konnect AI and API gateways, routes, plugins, and analytics from your agent.\",\"title\":\"Kong Konnect\",\"version\":\"1.0.0\",\"websiteUrl\":\"https://developer.konghq.com/konnect-platform/konnect-mcp/\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://global.mcp.konghq.com/\"},{\"type\":\"streamable-http\",\"url\":\"https://{region}.mcp.konghq.com/\",\"variables\":{\"region\":{\"description\":\"Konnect region to connect to directly instead of the global endpoint\",\"isRequired\":true,\"default\":\"us\",\"choices\":[\"us\",\"eu\",\"au\",\"in\"]}}}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-09-29T22:31:29.390777Z\",\"publishedAt\":\"2026-09-29T22:31:29.390777Z\",\"updatedAt\":\"2026-09-29T22:31:29.390777Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.konghq%2Fkonnect/versions/latest"
+}

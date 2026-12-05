@@ -61,3 +61,14 @@ def test_a_lockfile_an_image_copies_runs_the_images_job() -> None:
     assert copied, "no lockfile found in the Dockerfiles: the parsing is wrong"
     missing = copied - set(docker)
     assert not missing, f"lockfiles copied into an image but not in the `docker` filter: {missing}"
+
+
+def test_a_change_to_the_scan_s_exceptions_runs_the_images_job() -> None:
+    """Removing a `.trivyignore` entry must prove, in its own pull request, that the images pass
+    without it; adding one must show what it lets through. Neither ran the scan before (#2732)."""
+    workflow = yaml.safe_load(CI.read_text(encoding="utf-8"))
+    paths_step = next(s for s in workflow["jobs"]["changes"]["steps"] if "filters" in s.get("with", {}))
+    docker = yaml.safe_load(paths_step["with"]["filters"])["docker"]
+    assert ".trivyignore" in docker
+    trivy = _step("aquasecurity/trivy-action")["with"]
+    assert trivy.get("trivyignores", ".trivyignore") == ".trivyignore", "the scan reads that file"
