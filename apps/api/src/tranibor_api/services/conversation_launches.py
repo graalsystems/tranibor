@@ -51,6 +51,7 @@ from ..schemas.tickets import WorkItemCreate
 from ..tenant_host import org_base_url, org_base_url_of_id
 from . import assistant_launches, assistants
 from .agent_sessions import journal
+from .conversation_follow import start_following
 from .conversation_web import carry_mark
 
 #: The tools of a launch are `launch__<name>`; a need may not be called `launch` (ADR 0158 point 1).
@@ -313,6 +314,7 @@ async def confirm(
         canal="assistant",
     )
     now = utcnow()
+    await start_following(session, record, item)
     action.confirmed_by, action.confirmed_at = principal.user_id, now
     action.status, action.executed_at = "executed", now
     action.result = {
@@ -371,6 +373,7 @@ async def _confirm_task(
         conversation_id=record.id,
     )
     now = utcnow()
+    await start_following(session, record, item)
     action.confirmed_by, action.confirmed_at = principal.user_id, now
     action.status, action.executed_at = "executed", now
     action.result = {
