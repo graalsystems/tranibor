@@ -19,7 +19,8 @@ pnpm e2e:live                              # live journeys: the real API on fake
 
 | Route | What one does there |
 | :-- | :-- |
-| `/` | the projects: cost of the month, active tickets, trains, first-pass PR rate |
+| `/` | redirects to `/ask`, the home (Ask is where a person starts) |
+| `/projects` | the projects: cost of the month, active tickets, trains, first-pass PR rate |
 | `/projects/new` | wizard: template → repository → connectors → summary → provisioning |
 | `/p/{slug}` | overview: throughput, quality, costs of the last 14 days |
 | `/p/{slug}/board` | kanban whose **columns are the workflow states**, inline decisions |

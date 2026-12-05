@@ -9,6 +9,11 @@ import { CatalogueGrid } from "@/components/catalogue/catalogue-grid";
 import { McpCard } from "@/components/catalogue/mcp-card";
 import { McpDetailDrawer } from "@/components/catalogue/mcp-detail-drawer";
 import { DocsLink } from "@/components/docs-link";
+import {
+  openOf,
+  RequestForm,
+  RequestsList,
+} from "@/components/catalogue/mcp-requests";
 import { allOrgConnectors } from "@/lib/installed-connectors";
 import { CatalogueFacets } from "@/components/catalogue/facets";
 import { EnablementDrawer } from "@/components/catalogue/enablement-drawer";
@@ -42,6 +47,7 @@ import {
   ReadState,
   ErrorNote,
   Input,
+  tabClasses,
 } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
@@ -64,7 +70,11 @@ import {
 } from "@/lib/mcp-catalogue";
 import { SERVER_PATTERN } from "@/lib/mcp-gateway";
 import { useSession } from "@/lib/session";
-import type { ConnectorEnablement, McpCatalogueEntry } from "@/lib/types";
+import type {
+  ConnectorEnablement,
+  McpCatalogueEntry,
+  McpRequest,
+} from "@/lib/types";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { rich } from "@/components/assistants/rich";
 
@@ -87,15 +97,35 @@ export default function McpCataloguePage() {
     queryKey: ["mcp-catalogue", org],
     queryFn: () => api.mcpCatalogue(org),
   });
+  const client = useQueryClient();
+  const requests = useQuery({
+    queryKey: ["mcp-requests", org],
+    queryFn: () => api.mcpRequests(org, "all"),
+    retry: false,
+  });
   const [filters, setFilters] = useState<CatalogueFilters>(NO_FILTERS);
+  const [view, setView] = useState<"library" | "requests">("library");
   const [installing, setInstalling] = useState<McpCatalogueEntry | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [addingCustom, setAddingCustom] = useState(false);
+  // A member's request (ADR 0267): the form to ask for a server, one of the library's or not.
+  const [requesting, setRequesting] = useState<{
+    entry?: McpCatalogueEntry;
+  } | null>(null);
+  // The request an administrator is answering by installing: it closes once the server is installed.
+  const [approving, setApproving] = useState<McpRequest | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
   const [enabling, setEnabling] = useState<{
     enablement: ConnectorEnablement;
     projects: string[];
   } | null>(null);
   const entries = catalogue.data?.entries ?? [];
+  const asked = requests.data?.items ?? [];
+  const waiting = openOf(asked);
+  // The API says who may decide; until it answers, whoever can install an entry is the administrator.
+  const isAdmin =
+    requests.data?.can_decide ?? entries.some((entry) => entry.can.install);
+  const requested = new Set(waiting.flatMap((r) => (r.entry_id ? [r.entry_id] : [])));
   const anyInstalled = entries.some((e) => (e.installed_as ?? []).length > 0);
   // The tool count of a card: what the installed connectors report. A person who cannot read them sees no count.
   const connectors = useQuery({
@@ -118,26 +148,69 @@ export default function McpCataloguePage() {
       org={org}
       entry={entry}
       tools={toolsOf(entry, counts)}
+      canRequest={!isAdmin && requests.isSuccess}
+      requested={requested.has(entry.id)}
       onOpen={() => setDetailId(entry.id)}
       onInstall={() => setInstalling(entry)}
+      onRequest={() => setRequesting({ entry })}
     />
   );
+  // Approve: the install form opens ready to fill, on the server asked for.
+  function approve(request: McpRequest) {
+    setRequestError(null);
+    if (!request.entry_id) {
+      setApproving(request);
+      setAddingCustom(true);
+      return;
+    }
+    const entry = entries.find((e) => e.id === request.entry_id);
+    if (!entry) {
+      setRequestError(t("assistants.mcp.request.gone"));
+      return;
+    }
+    setApproving(request);
+    setInstalling(entry);
+  }
+  // The inbox's Approve lands here with the request in the address: read once, answered once what it
+  // needs has been read (adjusting state while rendering, not in an effect).
+  const [arrival, setArrival] = useState<string | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("request"),
+  );
+  if (arrival && isAdmin && requests.data && catalogue.data) {
+    setArrival(null);
+    const request = waiting.find((r) => r.id === arrival);
+    if (request) {
+      setView("requests");
+      approve(request);
+    }
+  }
+  async function closeRequest(connector: string) {
+    if (!approving) return;
+    await api.approveMcpRequest(org, approving.id, { connector });
+    await client.invalidateQueries({ queryKey: ["mcp-requests", org] });
+  }
   return (
     <div className="space-y-5">
       <OrgPageHeader
         title={t("assistants.mcp.title")}
         actions={
           // The administrator installs; a member sees the library only (the API decides, ADR 0074).
-          entries.some((entry) => entry.can.install) ? (
+          isAdmin ? (
             <Button tone="accent" onClick={() => setAddingCustom(true)}>
               {t("assistants.mcp.custom.add")}
+            </Button>
+          ) : requests.isSuccess ? (
+            <Button tone="accent" onClick={() => setRequesting({})}>
+              {t("assistants.mcp.request.serverButton")}
             </Button>
           ) : null
         }
       />
       <p className="max-w-3xl text-sm text-ink-muted">
         {t("assistants.mcp.intro")}
-        {entries.some((entry) => entry.can.install) && (
+        {isAdmin && (
           <>
             {" "}
             {rich(t("assistants.mcp.governed"), {
@@ -171,7 +244,44 @@ export default function McpCataloguePage() {
         </p>
       )}
       <ReadState lecture={catalogue} quoi={t("assistants.library.reading")} />
-      {catalogue.data && (
+      {requests.isSuccess && (
+        <div
+          role="tablist"
+          aria-label={t("assistants.mcp.request.tabs")}
+          className="flex gap-6 border-b border-line"
+        >
+          {(
+            [
+              ["library", t("assistants.mcp.request.tabLibrary")],
+              [
+                "requests",
+                t("assistants.mcp.request.tabRequests", { count: waiting.length }),
+              ],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={view === id}
+              className={tabClasses(view === id)}
+              onClick={() => setView(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {requestError && <ErrorNote>{requestError}</ErrorNote>}
+      {view === "requests" && requests.isSuccess && (
+        <RequestsList
+          org={org}
+          requests={asked}
+          canDecide={isAdmin}
+          onApprove={approve}
+        />
+      )}
+      {catalogue.data && (view === "library" || !requests.isSuccess) && (
         <>
           <CatalogueFacets
             filters={filters}
@@ -223,6 +333,12 @@ export default function McpCataloguePage() {
           org={org}
           entry={detail}
           onClose={() => setDetailId(null)}
+          canRequest={!isAdmin && requests.isSuccess}
+          requested={requested.has(detail.id)}
+          onRequest={() => {
+            setDetailId(null);
+            setRequesting({ entry: detail });
+          }}
           onInstall={() => {
             setDetailId(null);
             setInstalling(detail);
@@ -241,24 +357,59 @@ export default function McpCataloguePage() {
           onClose={() => setEnabling(null)}
         />
       )}
+      {requesting && (
+        <InstallDrawer
+          title={requesting.entry?.title ?? ""}
+          verb={
+            requesting.entry
+              ? t("assistants.mcp.request.verb")
+              : t("assistants.mcp.request.serverButton")
+          }
+          onClose={() => setRequesting(null)}
+        >
+          <RequestForm
+            org={org}
+            entry={requesting.entry}
+            onDone={() => setRequesting(null)}
+          />
+        </InstallDrawer>
+      )}
       {addingCustom && (
         <InstallDrawer
           title={t("assistants.mcp.custom.title")}
           verb=""
-          onClose={() => setAddingCustom(false)}
+          onClose={() => {
+            setAddingCustom(false);
+            setApproving(null);
+          }}
         >
-          <CustomServerForm org={org} onDone={() => setAddingCustom(false)} />
+          <CustomServerForm
+            org={org}
+            initialUrl={approving?.url ?? ""}
+            onInstalled={approving ? closeRequest : undefined}
+            onDone={() => {
+              setAddingCustom(false);
+              setApproving(null);
+            }}
+          />
         </InstallDrawer>
       )}
       {installing && (
         <InstallDrawer
           title={installing.title}
-          onClose={() => setInstalling(null)}
+          onClose={() => {
+            setInstalling(null);
+            setApproving(null);
+          }}
         >
           <InstallForm
             org={org}
             entry={installing}
-            onDone={() => setInstalling(null)}
+            onInstalled={approving ? closeRequest : undefined}
+            onDone={() => {
+              setInstalling(null);
+              setApproving(null);
+            }}
           />
         </InstallDrawer>
       )}
@@ -282,14 +433,22 @@ function Entry({
   org,
   entry,
   tools,
+  canRequest,
+  requested,
   onOpen,
   onInstall,
+  onRequest,
 }: {
   org: string;
   entry: McpCatalogueEntry;
   tools: number | null;
+  /** The caller cannot install: they ask an administrator to (ADR 0267). */
+  canRequest: boolean;
+  /** A request for this server already waits. */
+  requested: boolean;
   onOpen: () => void;
   onInstall: () => void;
+  onRequest: () => void;
 }) {
   const { t } = useMessages();
   const why = whyNot(entry);
@@ -325,6 +484,17 @@ function Entry({
           <Button size="sm" onClick={onOpen}>
             {t("assistants.library.installed")}
           </Button>
+        ) : canRequest ? (
+          <Button
+            tone="accent"
+            size="sm"
+            disabled={requested}
+            onClick={onRequest}
+          >
+            {requested
+              ? t("assistants.mcp.request.requested")
+              : t("assistants.mcp.request.action")}
+          </Button>
         ) : (
           <Button
             tone="accent"
@@ -359,10 +529,13 @@ function InstallForm({
   org,
   entry,
   onDone,
+  onInstalled,
 }: {
   org: string;
   entry: McpCatalogueEntry;
   onDone: () => void;
+  /** Told the connector's name once it is installed (it closes the member's request, ADR 0267). */
+  onInstalled?: (connector: string) => Promise<void>;
 }) {
   const { t } = useMessages();
   const router = useRouter();
@@ -440,6 +613,7 @@ function InstallForm({
     }
     await client.invalidateQueries({ queryKey: ["org-connectors", org] });
     await client.invalidateQueries({ queryKey: ["mcp-catalogue", org] });
+    await onInstalled?.(created).catch(() => undefined);
     // The tools are asked for right away; a server that does not answer yet leaves the connector in
     // place, its page says why and offers the discovery again.
     let summary = "";

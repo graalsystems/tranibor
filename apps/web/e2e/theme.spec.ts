@@ -10,7 +10,7 @@ const background = (page: import("@playwright/test").Page) =>
   page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
 test("dark by default, in Geist, monospace kept for code", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/projects");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   // slateDark 1: a cold near-black, no longer the former design system's #0A0A0A.
   expect(await background(page)).toBe("rgb(17, 17, 19)");
@@ -21,7 +21,7 @@ test("dark by default, in Geist, monospace kept for code", async ({ page }) => {
 test("the chosen light theme survives a reload, and applies without the application's JavaScript", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/projects");
   await chooseTheme(page, "Light", "light");
   expect(await background(page)).toBe("rgb(252, 252, 253)");
 
@@ -37,7 +37,7 @@ test("the chosen light theme survives a reload, and applies without the applicat
 
 test("\"system\" follows the system's mode", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto("/");
+  await page.goto("/projects");
   await chooseTheme(page, "System", "dark");
   await page.emulateMedia({ colorScheme: "light" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");

@@ -648,6 +648,39 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.mcp.detail.toolsOf": "Outils de {name}", // lang: fr-ok
   "assistants.mcp.detail.noTools": "Aucun outil découvert pour l'instant pour {name}.", // lang: fr-ok
   "assistants.mcp.detail.readOnlyNote": "Seul un administrateur ouvre ou ferme un outil.", // lang: fr-ok
+  "assistants.mcp.request.action": "Demander", // lang: fr-ok
+  "assistants.mcp.request.requested": "Demandé", // lang: fr-ok
+  "assistants.mcp.request.serverButton": "Demander un serveur", // lang: fr-ok
+  "assistants.mcp.request.verb": "Demander", // lang: fr-ok
+  "assistants.mcp.request.intro":
+    "Seul un administrateur installe un serveur. Votre demande attend dans la boîte de réception des personnes qui le peuvent ; rien n'est installé ni partagé tant qu'elles n'ont pas décidé.", // lang: fr-ok
+  "assistants.mcp.request.reason": "Pourquoi vous en avez besoin (facultatif)", // lang: fr-ok
+  "assistants.mcp.request.send": "Envoyer la demande", // lang: fr-ok
+  "assistants.mcp.request.sent":
+    "Demande envoyée. Les personnes qui peuvent installer des serveurs la verront dans leur boîte de réception ; la réponse apparaît dans l'onglet Demandes.", // lang: fr-ok
+  "assistants.mcp.request.close": "Fermer", // lang: fr-ok
+  "assistants.mcp.request.refused": "La demande a été refusée", // lang: fr-ok
+  "assistants.mcp.request.tabLibrary": "Bibliothèque", // lang: fr-ok
+  "assistants.mcp.request.tabRequests": "Demandes ({count})", // lang: fr-ok
+  "assistants.mcp.request.tabs": "Vues des serveurs MCP", // lang: fr-ok
+  "assistants.mcp.request.none": "Aucune demande", // lang: fr-ok
+  "assistants.mcp.request.noneHint": "Personne n'a demandé de serveur.", // lang: fr-ok
+  "assistants.mcp.request.adminIntro":
+    "Les serveurs que des membres ont demandés. Approuver ouvre le formulaire d'installation prêt à remplir ; la demande se clôt une fois le serveur installé.", // lang: fr-ok
+  "assistants.mcp.request.memberIntro": "Les serveurs que vous avez demandés, et ce que les administrateurs ont répondu.", // lang: fr-ok
+  "assistants.mcp.request.askedBy": "demandé par {who} {when}", // lang: fr-ok
+  "assistants.mcp.request.approve": "Approuver", // lang: fr-ok
+  "assistants.mcp.request.refuse": "Refuser", // lang: fr-ok
+  "assistants.mcp.request.statusWaiting": "En attente", // lang: fr-ok
+  "assistants.mcp.request.statusApproved": "Approuvée", // lang: fr-ok
+  "assistants.mcp.request.statusRefused": "Refusée", // lang: fr-ok
+  "assistants.mcp.request.statusRefusedNote": "Refusée : {note}", // lang: fr-ok
+  "assistants.mcp.request.gone": "Ce serveur n'est plus dans la bibliothèque : installez-le comme serveur personnalisé.", // lang: fr-ok
+  "assistants.mcp.request.inboxTitle": "Serveurs MCP demandés", // lang: fr-ok
+  "assistants.mcp.request.inboxIntro":
+    "Un serveur qu'un membre a demandé. Approuver ouvre le formulaire d'installation prêt à remplir, dans la bibliothèque des serveurs MCP.", // lang: fr-ok
+  "assistants.mcp.request.inboxEmpty": "Personne n'attend de serveur.", // lang: fr-ok
+  "assistants.mcp.request.inboxWaiting": "{count} en attente", // lang: fr-ok
   "assistants.mcp.title": "Serveurs MCP", // lang: fr-ok
   "assistants.mcp.intro":
     "Des serveurs MCP connus, prêts à être déclarés. En installer un crée un connecteur MCP de l'organisation : ses outils sont découverts après l'installation et chacun naît fermé, si bien que rien ne s'exécute tant que vous ne l'ouvrez pas. La bibliothèque n'active rien d'elle-même.", // lang: fr-ok

@@ -43,12 +43,19 @@ export function McpDetailDrawer({
   org,
   entry,
   onClose,
+  canRequest,
+  requested,
+  onRequest,
   onInstall,
   onProjects,
 }: {
   org: string;
   entry: McpCatalogueEntry;
   onClose: () => void;
+  /** The caller cannot install: they ask an administrator to (ADR 0267). */
+  canRequest: boolean;
+  requested: boolean;
+  onRequest: () => void;
   onInstall: () => void;
   onProjects: (enablement: ConnectorEnablement) => void;
 }) {
@@ -152,17 +159,30 @@ export function McpDetailDrawer({
           ))}
         </dl>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            tone="accent"
-            size="sm"
-            disabled={!entry.can.install || why !== null}
-            aria-describedby={why ? `why-${entry.id}` : undefined}
-            onClick={onInstall}
-          >
-            {entry.state === "installed"
-              ? t("assistants.mcp.installAgain")
-              : t("assistants.library.install")}
-          </Button>
+          {canRequest && entry.state !== "installed" ? (
+            <Button
+              tone="accent"
+              size="sm"
+              disabled={requested}
+              onClick={onRequest}
+            >
+              {requested
+                ? t("assistants.mcp.request.requested")
+                : t("assistants.mcp.request.action")}
+            </Button>
+          ) : !canRequest ? (
+            <Button
+              tone="accent"
+              size="sm"
+              disabled={!entry.can.install || why !== null}
+              aria-describedby={why ? `why-${entry.id}` : undefined}
+              onClick={onInstall}
+            >
+              {entry.state === "installed"
+                ? t("assistants.mcp.installAgain")
+                : t("assistants.library.install")}
+            </Button>
+          ) : null}
           {/* Each person connects their own account to a server installed for per-person sign-in (ADR 0261). */}
           {signsInPerPerson(entry) &&
             routes.includes("direct") &&
@@ -189,7 +209,7 @@ export function McpDetailDrawer({
               </Button>
             ))}
         </div>
-        {why && (
+        {why && !canRequest && (
           <p id={`why-${entry.id}`} className="text-xs text-ink-muted">
             {why}
           </p>

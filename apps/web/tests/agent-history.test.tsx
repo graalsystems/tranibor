@@ -238,7 +238,7 @@ describe("the Definition tab", () => {
     const groups = await screen.findByTestId("definition-groups");
     const model = within(groups).getAllByTestId("inherited-agents-models")[0]!;
     expect(model.textContent).toContain("Inherited from the project — set in each project's settings");
-    expect(within(model).getByRole("link", { name: "each project's settings" })).toHaveAttribute("href", "/");
+    expect(within(model).getByRole("link", { name: "each project's settings" })).toHaveAttribute("href", "/projects");
   });
 
   it("folds long instructions behind Show all", async () => {

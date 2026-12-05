@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useRecordVisit } from "@/lib/use-recents";
 import {
   useInfiniteQuery,
   useQuery,
@@ -124,6 +125,7 @@ export function KnowledgeBaseView({
         ? 2000
         : false,
   });
+  useRecordVisit("knowledge", `/knowledge/${slug}`, base.data?.name);
   const [shown, setShown] = useState<string | null>(null);
   const document = useQuery({
     queryKey: ["knowledge-document", org, slug, shown],
