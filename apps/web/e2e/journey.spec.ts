@@ -650,7 +650,8 @@ test("inbox: a work item stopped on a human request is decided there, and the he
   await page.goto("/");
   // Two tickets (Spec to approve; the HR badge task, S30-08), two actions and two crossed budgets (S29-04),
   // and a request for network access (S39-22: counted for an administrator, who decides it) wait for someone.
-  await expect(page.getByRole("link", { name: /^Inbox/ })).toContainText("7");
+  // 7 before the demo seeded an MCP server request that waits for the administrator (ADR 0267).
+  await expect(page.getByRole("link", { name: /^Inbox/ })).toContainText("8");
   await page.getByRole("link", { name: /^Inbox/ }).click();
   await expect(page).toHaveURL(/\/inbox$/);
   const ticket = page.getByTestId("waiting-w2");
