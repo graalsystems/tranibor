@@ -106,7 +106,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // are said through the catalogue: the build measures 3725 kB, on the line.
 // 2026-12-05 (S63-91): 3750 -> 3775 kB. The readable discussion (the effort chip, the row of actions, the waiting
 // bar's sentences, the source list, the code blocks) adds about 25 kB: the build measures 3750 kB. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3775);
+// 2026-12-05 (S63-89): 3775 -> 3800 kB. The installation page's readiness warnings (EN/FR) add about 2 kB (3758 ->
+// 3760 kB on main at 5b260aa7's base); the seven commits merged on main since bring the PR to 3776 kB. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3800);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
