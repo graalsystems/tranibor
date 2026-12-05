@@ -103,6 +103,10 @@ class RunnerSettings(BaseSettings):
     confinement: Literal["off", "best_effort", "enforce"] = Field(
         default="best_effort", validation_alias="TRANIBOR_RUNNER_CONFINEMENT"
     )
+    #: The folders beyond the workspace and the temporary directory that the agent may write (S89-52): a
+    #: person's native runner is given them by its daemon from the machine's policy (`runs.write_roots`), and
+    #: by nothing else. Never the user's home, a link to it or a folder that holds it.
+    write_roots: list[str] = Field(default_factory=list, validation_alias="TRANIBOR_RUNNER_WRITE_ROOTS")
     #: Where the agent runs (ADR 0146): `process`, a child of the runner in its container (the
     #: historical shape), or `container`, in a container of the pod of its own, started by the
     #: launcher there. Under `container` the runner never falls back to a child: with no launcher it

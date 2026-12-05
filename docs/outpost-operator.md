@@ -504,6 +504,14 @@ without it), and the platform offers it runs only under the organisation's
 `sandbox.personal_runner.native: accepted` ([the outposts page](outposts.md)): without that the runner waits for
 runs that placement refuses.
 
+`runs.write_roots` (S89-52, native mode only) names the folders, beyond its own workspace and temporary
+directory, that a run's agent may write: absolute paths of this machine, each a Landlock write rule on Linux.
+On macOS there is no Landlock, so the roots hold nothing there, and the run's journal says so
+(`agent.confinement`: `local_write_roots`, `local_write_roots_enforced: false`). The user's home itself, a link
+to it or a folder that holds it is refused at start (name a folder inside it), and so is a list in docker
+mode, which reaches a folder of the machine only through mounts the policy declares, none of which exists yet.
+Only this file names a root: no offer, stage or platform answer adds one.
+
 For each offer the door hands over, in this order: the journal decides first, and an id it holds is never
 started again, whoever sends it, after a restart too; the door's signature is checked against `door_keys`
 before anything is opened; the envelope is opened with the instance's key and must be a run of a stage, for

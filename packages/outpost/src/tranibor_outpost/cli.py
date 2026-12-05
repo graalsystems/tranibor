@@ -267,7 +267,7 @@ async def _serve(
     if (asked := runs.runs_on(loaded)) is not None:
         if asked.mode == "native":
             try:
-                native = NativeRunHost(directory=settings.state_dir / "native")
+                native = NativeRunHost(directory=settings.state_dir / "native", write_roots=asked.write_roots)
                 native.check()
             except NativeUnavailableError as error:
                 typer.echo(f"tranibor-outpost: {error}", err=True)

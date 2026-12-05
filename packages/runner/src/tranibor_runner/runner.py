@@ -53,6 +53,7 @@ from tranibor_core.production import ENVIRONMENT_VARIABLE, is_production
 from tranibor_core.recap import build_recap, parse_journal
 from tranibor_core.redaction import REDACTED, redact
 from tranibor_core.subscription_stop import SUBSCRIPTION_STOPS, THEN_ITS_AGENTS_WORDS
+from tranibor_core.write_roots import write_root_fault
 
 from . import compression, confine, run_dir, safe_files, tool_scripts
 from .acp import AcpClient, AgentDidNotStartError, AgentExitedError, AgentProtocolError, AgentUnreachableError
@@ -1251,10 +1252,19 @@ class Runner:
             *(str(server["url"]) for server in plan.mcp_servers if server.get("url")),
             *(f"http://127.0.0.1:{port}" for port in plan.local_ports),
         ]
+        for root in self.settings.write_roots:
+            if (fault := write_root_fault(root)) is not None:
+                # The machine named the user's home, or something that leads to it: the agent does not
+                # start with a write rule on all of the user's files, in any mode (S89-52).
+                detail = f"write root refused: {fault}"
+                await journal.record("run.failed", {"phase": "confinement", "error": detail})
+                await journal.flush()
+                return [], RunOutcome(Exit.CONFINEMENT_UNAVAILABLE, detail=detail)
         confinement = confine.Confinement(
             mode=mode,
             write_roots=(str(workspace.path), tempfile.gettempdir(), "/dev"),
             connect_ports=confine.connect_ports(agent_env, endpoints),
+            local_roots=tuple(self.settings.write_roots),
         )
         report = confine.assess(confinement, confine.landlock_abi())
         await journal.record("agent.confinement", report.to_event())

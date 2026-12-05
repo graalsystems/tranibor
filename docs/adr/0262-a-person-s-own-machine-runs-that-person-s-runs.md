@@ -301,7 +301,9 @@ guarantee (ADR 0101).
 - Native mode and the gate change for `measured_only` are built (S89-51): `GateContext.executed_at` makes
   `measured_only` treat an outpost run's facts as declared, and a native runner (`runs.mode: native`, announced at
   each poll and stored in `outpost_instances.run_modes`) is placed only under `native: accepted`, logged and
-  journaled per run. Local write roots come after the first end-to-end run (phase A2, S89-52).
+  journaled per run. The folders a native run may write beyond its own are named in the machine's policy
+  (`runs.write_roots`, S89-52): Landlock rules on Linux, recorded as not enforced on macOS, never the user's home,
+  and docker mode takes none until it declares mounts.
 - Stories S89-08, S89-15 to S89-18, S89-25, S89-34 to S89-39 and S89-51 to S89-55 build it. This record proves
   nothing; each guarantee above names the test that will hold it.
 

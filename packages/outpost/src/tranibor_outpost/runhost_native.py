@@ -5,6 +5,8 @@ runner's child, confined by Landlock where the kernel gives it (ADR 0262 §10, A
 It is the mode of a person who has no Docker and accepts what that costs, and it is named twice:
 
 - by the person, in the daemon's own policy (`runs.mode: native`), which the control plane cannot write;
+  the same file names, in `runs.write_roots`, the folders beyond its own that the agent may write (S89-52),
+  and nothing else adds one;
 - by the organisation, in `sandbox.personal_runner.native: accepted`, without which placement offers this
   runner nothing (`native_not_accepted`) and no offer of `process` isolation is ever made for it.
 
@@ -14,8 +16,9 @@ This host refuses any offer that is not `process` (`start`), as the docker host 
 **What it is not.** The agent is not in a container of its own: it runs as the same user as the runner, which
 holds the run token and the person's subscription token in its environment. Landlock
 (`tranibor_runner.confine`)
-keeps the agent's *writes* to its workspace and its temporary directory, and a Landlock domain cannot `ptrace`
-a process outside it, so the agent cannot read the runner's memory or `/proc/<runner>/environ`; it can still
+keeps the agent's *writes* to its workspace, its temporary directory and the policy's `write_roots`, and a
+Landlock domain cannot `ptrace` a process outside it, so the agent cannot read the runner's memory or
+`/proc/<runner>/environ`; it can still
 read what the user can read, and nothing observes its egress (no proxy: `egress: not observed`, ADR 0262 §12).
 On macOS there is no Landlock: the agent is unconfined. Windows is refused (`policy.runner_faults`), the
 journal and the launcher being POSIX-only.
@@ -35,6 +38,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import errno
+import json
 import os
 import re
 import shutil
@@ -55,6 +59,9 @@ log = get_logger()
 #: The runner's own variables for a native run: the agent is its child, confined where the kernel allows.
 AGENT_ISOLATION_VARIABLE: Final = "TRANIBOR_RUNNER_AGENT_ISOLATION"
 CONFINEMENT_VARIABLE: Final = "TRANIBOR_RUNNER_CONFINEMENT"
+#: The folders beyond its own that the agent may write: the machine's policy (`runs.write_roots`) is their
+#: only source, set after everything else so that nothing inherited, nor an offer, adds one (S89-52).
+WRITE_ROOTS_VARIABLE: Final = "TRANIBOR_RUNNER_WRITE_ROOTS"
 #: A run id is a directory name: nothing else.
 _RUN_ID: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 #: Runs the runner and records its exit code. `$1` is the file, the rest the runner's command. The code is
@@ -116,6 +123,7 @@ class NativeRunHost:
         directory: Path,
         command: Sequence[str] | None = None,
         confinement: str = "best_effort",
+        write_roots: Sequence[str] = (),
     ) -> None:
         if sys.platform == "win32":
             raise NativeUnavailableError(
@@ -125,6 +133,7 @@ class NativeRunHost:
         self.directory = directory
         self._command = command
         self.confinement = confinement
+        self.write_roots = tuple(write_roots)
 
     @property
     def mode(self) -> RunnerMode:
@@ -167,6 +176,7 @@ class NativeRunHost:
             AGENT_ISOLATION_VARIABLE: "process",
             AGENT_ISOLATION_ACCEPT_ENV: NONE_ACCEPTED,
             CONFINEMENT_VARIABLE: self.confinement,
+            WRITE_ROOTS_VARIABLE: json.dumps(list(self.write_roots)),
         }
 
     # ───────────────────────── the host's three verbs ─────────────────────────
@@ -221,6 +231,7 @@ class NativeRunHost:
             run_id=run.id,
             mode="native",
             confinement=self.confinement,
+            write_roots=list(self.write_roots),
             egress="not observed",
             detail="the agent runs beside the runner as this user; its writes are confined where the kernel "
             "allows (Landlock), its egress is not observed (ADR 0222, ADR 0262 §10)",
