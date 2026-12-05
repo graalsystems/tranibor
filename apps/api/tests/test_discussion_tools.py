@@ -307,7 +307,7 @@ async def test_without_the_reach_declaration_no_base_is_said_to_be_searched(
 ) -> None:
     from tranibor_api.services.plugin_supply import use_plugin_supply
 
-    # Ask as dev ran it (0.2.1): the same plugin without `knowledge: [{reach: person}]`.
+    # Ask as dev ran it (0.3.1): the same plugin without `knowledge: [{reach: person}]`.
     copy = plugins / "ask" / _version(ASK)
     manifest = copy / "assistants" / "ask.yaml"
     document = yaml.safe_load(manifest.read_text(encoding="utf-8"))
@@ -451,19 +451,19 @@ def _without_reach(plugin: Path, version: str) -> None:
 async def test_an_ask_older_than_the_reach_is_told_to_upgrade(
     client: AsyncClient, org: str, app: Any, plugins: Path
 ) -> None:
-    """The reconcile never upgrades an installed plugin: an organisation that had Ask 0.2.1 keeps it, and
+    """The reconcile never upgrades an installed plugin: an organisation that had Ask 0.3.1 keeps it, and
     its readiness names the version to take."""
     shipped = plugins / "ask" / _version(ASK)
-    old = plugins / "ask" / "0.2.1"
+    old = plugins / "ask" / "0.3.1"
     shutil.move(shipped, old)
-    _without_reach(old, "0.2.1")
+    _without_reach(old, "0.3.1")
     _supply(plugins)
     await _house(client)
     readiness = await _readiness(client, "ask")
     assert readiness["status"] == "ready", "an Ask without knowledge still answers"
     (warning,) = [w for w in readiness["warnings"] if w["kind"] == "knowledge_not_offered"]
     assert warning["fix_by"] == "org_admin"
-    assert "(0.2.1)" in warning["message"] and "no version of the plugin" in warning["message"], warning[
+    assert "(0.3.1)" in warning["message"] and "no version of the plugin" in warning["message"], warning[
         "message"
     ]
 

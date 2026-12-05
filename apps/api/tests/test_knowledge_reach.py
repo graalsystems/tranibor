@@ -318,7 +318,7 @@ async def _house_assistant() -> None:
         ).scalar_one()
         session.add(
             AssistantInstallation(
-                org_id=org.id, slug="ask", plugin="ask", plugin_version="0.2.2", manifest_digest="sha256:0",
+                org_id=org.id, slug="ask", plugin="ask", plugin_version="0.3.2", manifest_digest="sha256:0",
                 assistant_name="ask", audience_groups=["@members"],
             )
         )  # fmt: skip

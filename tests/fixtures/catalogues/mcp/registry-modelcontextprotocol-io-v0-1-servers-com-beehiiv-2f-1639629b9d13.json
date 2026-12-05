@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.beehiiv/beehiiv\",\"description\":\"Manage beehiiv newsletters, posts, podcasts, community, subscribers, and analytics.\",\"title\":\"beehiiv\",\"repository\":{\"url\":\"https://github.com/beehiiv/agents\",\"source\":\"github\",\"id\":\"1212890297\"},\"version\":\"0.1.0\",\"websiteUrl\":\"https://www.beehiiv.com\",\"icons\":[{\"src\":\"https://media.beehiiv.com/www/logo_dark.png\",\"mimeType\":\"image/png\",\"sizes\":[\"1000x1000\"]}],\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.beehiiv.com/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-10-07T13:21:58.574624Z\",\"publishedAt\":\"2026-10-07T13:21:58.574624Z\",\"updatedAt\":\"2026-10-07T13:21:58.574624Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.beehiiv%2Fbeehiiv/versions/latest"
+}

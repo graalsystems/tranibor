@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"io.prisma/mcp\",\"description\":\"Manage Prisma Postgres and existing Prisma Compute apps. Requires sign-in; does not upload code.\",\"title\":\"Prisma Postgres and Prisma Compute\",\"version\":\"1.1.0\",\"websiteUrl\":\"https://www.prisma.io/docs/ai/tools/mcp-server\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.prisma.io/mcp\",\"headers\":[{\"description\":\"Optional. Clients with MCP OAuth sign in with a Prisma account at auth.prisma.io instead.\",\"isSecret\":true,\"name\":\"Authorization\"}]}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-10-26T11:11:05.276296Z\",\"publishedAt\":\"2026-10-26T11:11:05.276296Z\",\"updatedAt\":\"2026-10-26T11:11:05.276296Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/io.prisma%2Fmcp/versions/latest"
+}

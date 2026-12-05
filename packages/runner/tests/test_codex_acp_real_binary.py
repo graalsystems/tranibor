@@ -10,8 +10,10 @@ OpenAI-compatible server and read where the model call went. Skipped without the
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -34,6 +36,7 @@ async def _open(
     gateway_key: str | None,
     prompt: bool,
     extra_env: dict[str, str],
+    mcp_servers: list[dict[str, object]] | None = None,
 ) -> AcpClient:
     stage_input = _minimal_stage_input(tmp_path)
     stage_input.gateway_key = gateway_key
@@ -59,7 +62,7 @@ async def _open(
     client = AcpClient([BINARY], cwd=str(workspace), env=env)
 
     async def open_session(agent: AcpClient) -> None:
-        await agent.new_session(str(workspace), [])
+        await agent.new_session(str(workspace), mcp_servers or [])
 
     async with started_session(client, open_session):
         if prompt:
@@ -114,3 +117,33 @@ async def test_without_authenticate_the_real_codex_acp_refuses_the_session(
     finally:
         server.stop()
     assert server.requests == []
+
+
+async def test_the_real_codex_acp_calls_a_platform_mcp_tool_with_a_string_request_id(
+    tmp_path: Path,
+) -> None:
+    """#2752: codex-acp 0.16.0 numbers its requests to the client with UUIDs (the permission of an MCP
+    tool call). The runner read them with `int()`, its reader died and the run was lost at its first
+    MCP call. Here the fake model asks for `validate_result` of a stdio MCP server handed through
+    `session/new`, as the platform's tools are: the call must reach the server and the turn end."""
+    server = FakeOpenAIServer(tool_call=("validate_result", {}))
+    log = tmp_path / "mcp-calls.log"
+    mcp = [
+        {
+            "name": "platform",
+            "type": "stdio",
+            "command": sys.executable,
+            "args": [str(Path(__file__).with_name("fake_mcp_server.py")), str(log)],
+            "env": [],
+        }
+    ]
+    try:
+        client = await _open(
+            tmp_path, server, gateway_key="sk-test", prompt=True, extra_env={}, mcp_servers=mcp
+        )
+    finally:
+        server.stop()
+    assert client.reader_error is None
+    assert client.outcome.tool_calls >= 1
+    assert json.loads(log.read_text().splitlines()[0])["name"] == "validate_result"
+    assert "pong" in " ".join(client.outcome.said)

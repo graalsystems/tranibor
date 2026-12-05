@@ -10,6 +10,7 @@ import { OrgPageHeader } from "@/components/org-page-header";
 import { Card, ReadState, buttonClasses } from "@/components/ui";
 import { assistantsApi } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
+import { isResearchProposal } from "@/lib/research";
 
 /**
  * A conversation: the discussion (`AskThread`), the changes waiting for the person's decision
@@ -26,8 +27,9 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
   const org = conversation.data?.org ?? hintOrg;
   const slug = conversation.data?.assistant ?? hintSlug;
   const known = (mine.data?.items ?? []).find((a) => a.org === org && a.slug === slug);
-  const waiting = (actions.data?.items ?? []).filter((a) => a.status === "proposed");
-  const done = (actions.data?.items ?? []).filter((a) => a.status === "executed" && a.receipt);
+  // Research proposals are offered by AskThread itself (the side panel shows them too).
+  const waiting = (actions.data?.items ?? []).filter((a) => a.status === "proposed" && !isResearchProposal(a));
+  const done = (actions.data?.items ?? []).filter((a) => a.status === "executed" && a.receipt && !isResearchProposal(a));
   return (
     <div className="space-y-6">
       <OrgPageHeader
