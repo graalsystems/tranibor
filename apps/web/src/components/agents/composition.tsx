@@ -8,6 +8,7 @@ import {
   Cpu,
   Gauge,
   Library,
+  ShieldCheck,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -43,6 +44,7 @@ import { GROUP_HUES } from "@/components/shell/navigation";
 import type { Translate } from "./registry";
 import { inheritsMemory, missingComponents, toolSources } from "./spec-summary";
 import { orgConnectorHref } from "@/lib/connector-link";
+import { CONTENT_NAME, ownGuardrails, writesNone } from "./own-guardrails";
 
 /**
  * The components of the current version in one card on the Overview tab (S60-07, ADR 0127; redone after the
@@ -679,6 +681,77 @@ function LimitsSection({ spec }: { spec: AgentSpec }) {
   );
 }
 
+/** The version's own guardrails in a line each (owner review of 2026-12-05): they hold in every project, which
+ * only adds to them; the Guardrails tab says them in full, and what a project adds. */
+function GuardrailsSection({ spec, href }: { spec: AgentSpec; href: string }) {
+  const { t } = useMessages();
+  const own = ownGuardrails(spec);
+  const count = (effect: "deny" | "ask" | "allow") =>
+    own.rules.filter((r) => r.effect === effect).length;
+  return (
+    <Section
+      icon={ShieldCheck}
+      title={t("agents.guardrails.title")}
+      testid="composition-guardrails"
+    >
+      {writesNone(own) ? (
+        <Muted testid="composition-guardrails-none">
+          {t("agents.composition.guardrailsNone")}
+        </Muted>
+      ) : (
+        <ul className="space-y-0.5">
+          {own.rules.length > 0 && (
+            <li data-testid="composition-guardrails-rules">
+              {t("agents.composition.guardrailsRules", {
+                deny: count("deny"),
+                ask: count("ask"),
+                allow: count("allow"),
+              })}
+            </li>
+          )}
+          {own.fallback && (
+            <li data-testid="composition-guardrails-default">
+              {t(
+                own.fallback === "deny"
+                  ? "agents.composition.guardrailsDefaultDeny"
+                  : "agents.composition.guardrailsDefaultAsk",
+              )}
+            </li>
+          )}
+          {own.content.length > 0 && (
+            <li data-testid="composition-guardrails-content">
+              {t("agents.composition.guardrailsContent", {
+                checks: own.content
+                  .map(
+                    (c) =>
+                      `${c.name in CONTENT_NAME ? t(CONTENT_NAME[c.name]!) : c.name} (${c.value})`,
+                  )
+                  .join(", "),
+              })}
+            </li>
+          )}
+          {own.hosts != null && (
+            <li data-testid="composition-guardrails-network">
+              {own.hosts.length === 0
+                ? t("agents.guardrails.own.noInternet")
+                : t("agents.guardrails.own.onlyHosts", {
+                    hosts: own.hosts.join(", "),
+                  })}
+            </li>
+          )}
+        </ul>
+      )}
+      <Link
+        href={href}
+        className="underline"
+        data-testid="composition-guardrails-link"
+      >
+        {t("agents.composition.guardrailsSee")}
+      </Link>
+    </Section>
+  );
+}
+
 export function AgentComposition({
   org,
   agent,
@@ -747,6 +820,7 @@ export function AgentComposition({
             <SkillsSection spec={spec} skills={skills.data} />
             <MemorySection spec={spec} stores={stores.data} />
             <LimitsSection spec={spec} />
+            <GuardrailsSection spec={spec} href={`${base}?tab=guardrails`} />
           </div>
         </div>
         <p className="flex flex-wrap gap-x-4 text-sm">
