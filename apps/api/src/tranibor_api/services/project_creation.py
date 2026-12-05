@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The one path that creates a project: `POST /orgs/{org}/projects` and Ask's confirmed `propose_project`.
+
+Both go through `create_project_as`, so the right (`project:create`, org admin), the reserved slugs, the
+gesture check, the template defaults and the owner's membership are the same whoever asks."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts import ProjectConfig, Role
+
+from ..audit import record
+from ..config import get_settings
+from ..db.models import Membership, Project
+from ..errors import conflict, forbidden, unprocessable
+from ..extensions import GestureRequest, check_gesture
+from ..rbac import Permission, Principal
+from ..schemas import ProjectCreate, ProjectDto
+from .definitions import ensure_defaults, require_active_workflows
+from .organisations import organisation_by_slug
+from .personal_spaces import is_reserved_slug
+from .plugin_tracker import wire_template_tracker
+from .projects import project_dto
+from .templates import apply_template_start_rules
+
+
+def with_deployment_defaults(config: ProjectConfig) -> dict[str, Any]:
+    """The configuration of a new project: what the request says, and — for what it leaves out — the
+    backend and the model profiles the deployment can serve (#245). A request that names
+    `agent` or `models` keeps its own: the deployment proposes, the project disposes."""
+    deployment_settings = get_settings()
+    payload = config.model_dump(mode="json", exclude_none=True)
+    if "agent" not in config.model_fields_set and deployment_settings.default_agent_backend:
+        permitted = list(deployment_settings.allowed_agent_backends) or [
+            deployment_settings.default_agent_backend
+        ]
+        payload["agent"] = {
+            "default_backend": deployment_settings.default_agent_backend,
+            "allowed_backends": permitted,
+        }
+    if "models" not in config.model_fields_set and deployment_settings.default_model_profiles:
+        payload["models"] = {
+            **payload.get("models", {}),
+            "profiles": dict(deployment_settings.default_model_profiles),
+        }
+    # Passed back through the contract: a profile is written in shorthand (`standard: platform/standard`).
+    return ProjectConfig.model_validate(payload).model_dump(mode="json", exclude_none=True)
+
+
+async def create_project_as(
+    session: AsyncSession, principal: Principal, org: str, body: ProjectCreate
+) -> ProjectDto:
+    """Creates the project (status `draft`) in `org` as `principal`, who must be its admin."""
+    organization = await organisation_by_slug(session, org)
+    if not principal.can(Permission.PROJECT_CREATE, org):
+        raise forbidden("creating a project needs the org_admin role")
+    if is_reserved_slug(body.slug):
+        # A personal space's slug (ADR 0134): its row is invisible to the caller, so the unique key would
+        # be the only refusal, as a 500.
+        raise unprocessable(f"`{body.slug}` is reserved: a project slug may not start with `personal-`")
+    existing = (
+        await session.execute(
+            select(Project).where(Project.org_id == organization.id, Project.slug == body.slug)
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise conflict(f"project `{body.slug}` already exists in {org}")
+    await check_gesture(session, GestureRequest("project.create", org, principal, {"slug": body.slug}))
+    project = Project(
+        org_id=organization.id,
+        slug=body.slug,
+        name=body.name,
+        template_ref=body.template_ref,
+        config=with_deployment_defaults(body.config),
+        status="draft",
+        provision_state={"status": "pending", "steps": [], "inputs": body.inputs},
+    )
+    session.add(project)
+    await session.flush()
+    await ensure_defaults(session, project, refuse_unenforced=True)
+    if "start_rules" not in body.config.model_fields_set:
+        # The template's start rules (`defaults.start_rules`), unless the request states its own.
+        await apply_template_start_rules(session, project)
+    if body.default_workflow is not None:
+        # The routing endpoint's own rule, once the template's workflows exist (S80-21).
+        await require_active_workflows(session, project.id, [body.default_workflow])
+        project.default_workflow = body.default_workflow
+    # A template whose tracker is a plugin's server wires it, or refuses the project (S43-07).
+    await wire_template_tracker(session, project)
+    session.add(
+        Membership(
+            user_id=principal.user_id,
+            org_id=organization.id,
+            project_id=project.id,
+            role=str(Role.PROJECT_OWNER),
+        )
+    )
+    await record(
+        session,
+        principal,
+        "project.create",
+        org_id=project.org_id,
+        target_type="project",
+        target_id=project.id,
+        slug=body.slug,
+    )
+    return await project_dto(session, project, org)
