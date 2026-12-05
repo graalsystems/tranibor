@@ -118,6 +118,7 @@ import { egressApi } from "./egress";
 import { providersApi } from "./providers";
 import { MOCK_INSTALLATIONS, activityApi } from "./activity";
 import { peopleOps, peopleOpsApi, peopleOpsFixtures } from "./joiners-leavers";
+import { sectionAppearance, themeSwitchApi } from "./theme-switch";
 import mcpCatalogueFile from "./mcp-catalogue.json";
 import { changeOperationAtOutpost, checkOutpostConnector, discoverAtOutpost, outpostsApi, toolSchema, whereItLivesNow } from "./outposts";
 import { pluginsApi, serverConnectorOf } from "./plugins";
@@ -3730,6 +3731,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   const hr = peopleOpsApi(method, path.split("?")[0] ?? path, body);
   if (hr !== undefined) return hr as T;
   const bare = path.split("?")[0] ?? path;
+  const appearance = themeSwitchApi(method, bare, body);
+  if (appearance !== undefined) return structuredClone(appearance) as T;
   // What a version reaches in a project (S60-03, ADR 0127): the five components, each with its origin.
   if (method === "GET" && /^\/orgs\/[^/]+\/agents\/[^/]+\/access$/.test(bare)) {
     const query = new URLSearchParams(path.split("?")[1] ?? "");
@@ -5073,7 +5076,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/orgs\/[^/]+\/knowledge\/[^/]+$/, { ...withWrittenGrants(knowledgeBase), documents: knowledgeBase.documents!.map((d) => ({ ...d, markdown: null })) }],
     [/^\/orgs\/[^/]+\/skills\/[^/]+\/versions\/\d+$/, skillVersion],
     [/^\/orgs\/[^/]+\/skills\/[^/]+$/, skills[0]],
-    [/^\/ui\/admin-sections$/, [sectionScim, sectionAcmeLayered]],
+    [/^\/ui\/admin-sections$/, [sectionScim, sectionAcmeLayered, sectionAppearance]],
     [/^\/orgs\/[^/]+\/scim\/settings$/, { enabled: true, default_role: "viewer" }],
     [/^\/orgs\/[^/]+\/scim\/tokens$/, { items: [{ id: "t1", name: "okta", created_at: iso(60 * 24 * 12) }] }],
     [/^\/orgs\/[^/]+\/members$/, membersOf(path)],

@@ -24,7 +24,8 @@
           { "$ref": "#/$defs/form" },
           { "$ref": "#/$defs/table" },
           { "$ref": "#/$defs/action" },
-          { "$ref": "#/$defs/secret_once" }
+          { "$ref": "#/$defs/secret_once" },
+          { "$ref": "#/$defs/preview" }
         ]
       }
     }
@@ -107,6 +108,19 @@
         "danger": { "type": "boolean", "default": false },
         "reauth": { "type": "boolean", "default": false, "description": "the gesture requires a fresh sign-in" },
         "params": { "type": "object", "description": "the JSON Schema of the parameters asked for before acting" }
+      }
+    },
+    "preview": {
+      "type": "object",
+      "required": ["kind", "title", "list"],
+      "additionalProperties": false,
+      "description": "A small mock of the console's shell (sidebar tiles, a card, a button, an accent) drawn in light and in dark for each item of the list, from the item's own tokens and radii (S91-31b). The console draws it from data with inline styles; colours must be `#rrggbb` and radii whole numbers, anything else is ignored. `list` answers `{items: [...]}` (or an array); an item is `{key, label, active?, product_name?, radius?: {control, surface, pill}, tokens?: {light: {role: \"#rrggbb\"}, dark: {...}}}` where the tokens are the colours to draw (a role it omits takes the colour of the page). Announced by `theme_preview` in `SECTION_FEATURES`.",
+      "properties": {
+        "kind": { "const": "preview" },
+        "permission": { "$ref": "#/$defs/block_permission" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "list": { "$ref": "#/$defs/path" }
       }
     },
     "secret_once": {

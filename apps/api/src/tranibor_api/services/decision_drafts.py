@@ -77,6 +77,8 @@ async def own_requests(
     *,
     work_item_id: str | None = None,
     org_id: str | None = None,
+    org_slug: str | None = None,
+    project_slug: str | None = None,
     limit: int = 50,
 ) -> list[OwnRequest]:
     """The waiting requests the person may answer themselves, oldest first."""
@@ -95,6 +97,10 @@ async def own_requests(
         query = query.where(WorkItem.id == work_item_id)
     if org_id is not None:  # before the limit: another organisation's backlog never crowds this one out
         query = query.where(Project.org_id == org_id)
+    if org_slug is not None:
+        query = query.where(Organization.slug == org_slug)
+    if project_slug is not None:
+        query = query.where(Project.slug == project_slug)
     rows = [
         OwnRequest(row, item, project, org)
         for row, item, project, org in (await session.execute(query)).all()

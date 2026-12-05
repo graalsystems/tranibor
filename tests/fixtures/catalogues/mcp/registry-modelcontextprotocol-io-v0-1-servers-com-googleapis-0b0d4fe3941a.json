@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.googleapis.compute/mcp\",\"description\":\"Provides capabilities that let LLM agents perform a range of infrastructure management tasks.\",\"version\":\"1.0.0\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://compute.googleapis.com/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-04-19T20:01:50.456289Z\",\"publishedAt\":\"2026-04-19T20:01:50.456289Z\",\"updatedAt\":\"2026-04-19T20:01:50.456289Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.googleapis.compute%2Fmcp/versions/latest"
+}

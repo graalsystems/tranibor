@@ -68,6 +68,8 @@ export const shell = {
   "shell.topNav.demo": "Demo · fixtures",
   "shell.topNav.menu": "Menu",
   "shell.account.label": "Account of {name}",
+  "shell.account.blockLabel": "{name}, {organisation}: account menu",
+  "shell.account.blockLabelAlone": "{name}: account menu",
   "shell.account.myAccount": "My account",
   "shell.account.mySessions": "My sessions",
   "shell.account.myTokens": "My access tokens",

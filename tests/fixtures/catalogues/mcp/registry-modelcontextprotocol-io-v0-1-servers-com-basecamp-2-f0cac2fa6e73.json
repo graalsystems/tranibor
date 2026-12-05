@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.basecamp/mcp\",\"description\":\"Basecamp's official server: projects, to-dos, cards, messages, docs, schedules, and Campfire.\",\"title\":\"Basecamp\",\"version\":\"0.2.26\",\"websiteUrl\":\"https://basecamp.com/ai\",\"icons\":[{\"src\":\"https://basecamp.com/brand/basecamp-logo-white-plate.png\",\"mimeType\":\"image/png\",\"sizes\":[\"1024x1024\"]}],\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.basecamp.com/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-10-29T23:17:14.117935Z\",\"publishedAt\":\"2026-10-29T23:17:14.117935Z\",\"updatedAt\":\"2026-10-29T23:17:14.117935Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.basecamp%2Fmcp/versions/latest"
+}
