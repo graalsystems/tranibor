@@ -60,6 +60,9 @@ async def test_the_real_goose_sends_its_prompt_to_the_gateway(tmp_path: Path) ->
     server = FakeOpenAIServer()
     stage_input = _minimal_stage_input(tmp_path)
     stage_input.model.base_url = server.url  # the platform names the gateway by its root
+    # No platform tool here: goose 1.9.0 waits for every configured MCP server at start (and forever for
+    # one that does not answer), and nothing listens on the fixture's URL (#2753).
+    stage_input.tools.mcp = {}
     backend = get_backend("goose")
     plan = backend.launch_plan(stage_input, tmp_path)
     workspace, home = tmp_path / "ws", tmp_path / "home"
