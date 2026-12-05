@@ -94,6 +94,8 @@ const SAME = new Set<string>([
   "assistants.connectors.secretsMany",
   "assistants.connectors.actions",
   "assistants.mcp.licence",
+  "assistants.mcp.detail.licence",
+  "assistants.mcp.detail.transport",
   "assistants.plugins.title",
   "assistants.plugins.sources",
   "assistants.plugins.source",
