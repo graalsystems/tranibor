@@ -69,6 +69,7 @@ from ..security import generate_api_token, read_session, sign_session
 from ..services.api_tokens import api_token_dto, linked_projects
 from ..services.avatars import avatar_url
 from ..services.identity_relink import normalised_issuer, relink_candidates
+from ..services.responsibility import MEMBERSHIP_REMOVED, release_after_membership
 from ..tenant_host import TenantDoor, tenant_door
 from ..tenant_sign_in import OidcProvider, SignInHint, TenantSignIn, email_domain, resolve
 
@@ -823,6 +824,7 @@ async def _revoke_unmapped_memberships(
             canal="oidc",
             reason="no identity-provider group maps to this organisation any more",
         )
+        await release_after_membership(session, None, row.org_id, user.id, reason=MEMBERSHIP_REMOVED)
 
 
 async def _same_organisation(session: Any, first: str, second: str) -> bool:

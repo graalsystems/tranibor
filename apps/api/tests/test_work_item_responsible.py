@@ -421,7 +421,10 @@ def test_the_contract_carries_every_gesture_the_record_decides() -> None:
     for operation_id, (path, verb, story) in RESPONSIBILITY_OPERATIONS.items():
         assert path in spec["paths"] and verb in spec["paths"][path], operation_id
         assert spec["paths"][path][verb]["operationId"] == operation_id
-        assert CONTRACT_ONLY.get(operation_id) == story, f"{operation_id} is served by {story}"
+        if story == "S89-76":  # served since S89-76: no longer contract-only
+            assert operation_id not in CONTRACT_ONLY, f"{operation_id} is served by {story}"
+        else:
+            assert CONTRACT_ONLY.get(operation_id) == story, f"{operation_id} is served by {story}"
     gestures = {op: spec["paths"][path][verb] for op, (path, verb, _) in RESPONSIBILITY_OPERATIONS.items()}
 
     # Accepting is the person's own gesture, freshly authenticated (§2); so is a claim that accepts.

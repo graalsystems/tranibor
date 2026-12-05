@@ -13,23 +13,11 @@ PREFIX = "/api/v1"
 CONTRACT_ONLY: dict[str, str] = {
     # S89-08 (ADR 0262 §11): a runner-placed turn's answer, streamed from its deltas.
     "postAgentSessionTurnDeltas": "S89-37",
-    # S89-75 (ADR 0247, Consequences): a work item's responsible person, its gestures and its history.
-    "claimWorkItem": "S89-76",
-    "offerWorkItem": "S89-76",
-    "acceptWorkItem": "S89-76",
-    "refuseWorkItem": "S89-76",
-    "releaseWorkItem": "S89-76",
-    "listWorkItemResponsibility": "S89-76",
+    # S89-75 (ADR 0247, Consequences): my work, declared before S89-80 serves it (S89-76 serves the gestures).
     "listMyWorkItems": "S89-80",
 }
 CONTRACT_ONLY_PATHS: set[str] = {
     "/internal/agent-sessions/{id}/turns/{turn_id}/deltas",
-    "/work-items/{id}/responsible/claim",
-    "/work-items/{id}/responsible/offer",
-    "/work-items/{id}/responsible/accept",
-    "/work-items/{id}/responsible/refuse",
-    "/work-items/{id}/responsible/release",
-    "/work-items/{id}/responsibility",
     "/me/work-items",
 }
 VERBS = {"get", "post", "put", "patch", "delete"}
