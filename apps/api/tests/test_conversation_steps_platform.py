@@ -84,6 +84,234 @@ async def test_a_ticket_read_is_a_numbered_source_a_step_in_its_key_and_counted(
     assert [s["n"] for s in answer["sources"]] == [1] and answer["steps"][0]["label"] == "Read REC-13"
 
 
+async def test_an_organisation_discussion_counts_every_read_it_cites_in_its_sources_and_reach(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-94 (seen on dev 2026-12-03): an organisation-scope answer cited [1][2] from what waits and a
+    search, yet came back with no source and a reach of zero. Every read is a numbered source, whatever the
+    scope, and what it listed is counted."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    await installed(client, offline)
+    await person(client)
+    item = await _item(project["id"], "REC-13", "Late supplier", waiting=True)
+    async with session_scope() as session:
+        await session.execute(update(WorkItem).where(WorkItem.id == item).values(state="needs_human"))
+    conversation = await about(PERSON, ("organisation", None))
+    upstream.model.call("platform_whats_waiting", {}).call(
+        "platform_search_work_items", {"waiting_for_human": True}
+    ).call("platform_whats_waiting", {}).say("REC-13 waits for you [1][2].")
+    await as_user(client, PERSON)
+    answer = await client.post(f"{ME}/{conversation}/messages", json={"input": "What waits for me?"})
+    assert answer.status_code == 200, answer.text
+
+    body = answer.json()
+    assert [(s["n"], s["title"]) for s in body["sources"]] == [
+        (1, "What waits for you"),
+        (2, "Tickets waiting for a person"),
+    ], "each read is a source, and the same read keeps its number"
+    assert body["sources"][0]["url"].endswith("/inbox")
+    assert body["reach"]["work_items"] == 1 and body["reach"]["projects"] == 1, body["reach"]
+    waiting, search, again = tool_messages(upstream)
+    assert waiting.startswith("[1] <platform_result") and again.startswith("[1] <platform_result")
+    assert search.startswith("[2] <platform_result")
+    # The words the model reads back to the person: a state and a kind in words, never their code.
+    assert "[Needs a human]" in search and "needs_human" not in search
+    assert "a step waiting for your answer" in waiting and "human_step" not in waiting
+
+    read = (await client.get(f"{ME}/{conversation}")).json()
+    shown = next(m for m in read["messages"] if m["role"] == "assistant")
+    assert [s["n"] for s in shown["sources"]] == [1, 2]
+    assert shown["reach"]["work_items"] == 1 and shown["reach"]["projects"] == 1
+
+
+async def _journal(conversation: str) -> list[tuple[str, Any]]:
+    from tranibor_api.db.models import AgentSessionEvent
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        return [
+            (t, p)
+            for t, p in (
+                await session.execute(
+                    select(AgentSessionEvent.type, AgentSessionEvent.payload).where(
+                        AgentSessionEvent.session_id == conversation, AgentSessionEvent.type.like("turn.%")
+                    )
+                )
+            ).all()
+        ]
+
+
+async def test_a_list_read_is_titled_in_plain_words_and_never_journals_the_persons_query(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-94, after review: a search's source is titled without the words of the person's question (the
+    source is journaled, and a journal row holds labels, never content, ADR 0235 §5 / ADR 0236 §3), and a
+    project's sources say its name, never its `org:slug` key (ADR 0236 §6)."""
+    await installed(client, offline)
+    await person(client)
+    await _item(project["id"], "REC-13", "Late supplier", waiting=False)
+    conversation = await about(PERSON, ("organisation", None))
+    secret = "jane.doe@example.com"
+    upstream.model.call("platform_search_work_items", {"query": "supplier"}).call(
+        "platform_search_work_items", {"query": secret}
+    ).call("platform_project_overview", {"project": "northwind:billing-api"}).call(
+        "platform_describe_workflow", {"project": "northwind:billing-api"}
+    ).say("Here [1][2][3][4].")
+    await as_user(client, PERSON)
+    seen = await _stream(client, conversation, ["steps", "sources"])
+
+    titles = [e[2]["title"] for e in seen if e[1] == "source"]
+    expected = ["Tickets found", "Tickets found", "Project Billing API", "How Billing API works"]
+    assert titles == expected, titles
+    assert not any("northwind:" in t for t in titles), "no `org:slug` key shown to the person"
+    journal = await _journal(conversation)
+    assert [p["title"] for t, p in journal if t == "turn.source"] == titles
+    for _, payload in journal:
+        assert "supplier" not in str(payload) and secret not in str(payload), payload
+    read = (await client.get(f"{ME}/{conversation}")).json()
+    shown = next(m for m in read["messages"] if m["role"] == "assistant")
+    assert [s["title"] for s in shown["sources"]] == titles
+    assert secret not in str(shown["sources"]) and "supplier" not in str(shown["sources"])
+
+
+async def test_the_tickets_a_changes_read_lists_count_in_the_reach(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-94, after review: "what changed this week" cites [1] for the tickets it lists; they count in the
+    reach (a changes row names its ticket by id, `work_item_id`), not 0 tickets reached."""
+    from datetime import timedelta
+
+    from tranibor_api.db.models import Event
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    await installed(client, offline)
+    await person(client)
+    first = await _item(project["id"], "REC-13", "Late supplier", waiting=False)
+    second = await _item(project["id"], "REC-14", "Early supplier", waiting=False)
+    async with session_scope() as session:
+        for item in (first, second, first):
+            session.add(
+                Event(
+                    project_id=project["id"],
+                    work_item_id=item,
+                    type="tranibor.workitem.state_changed",
+                    payload={"from": "review", "to": "done"},
+                    ts=utcnow() - timedelta(hours=1),
+                )
+            )
+    conversation = await about(PERSON, ("organisation", None))
+    upstream.model.call("platform_whats_changed", {}).say("Two tickets moved [1].")
+    await as_user(client, PERSON)
+    answer = await client.post(f"{ME}/{conversation}/messages", json={"input": "What changed this week?"})
+    assert answer.status_code == 200, answer.text
+
+    body = answer.json()
+    assert [s["title"][:18] for s in body["sources"]] == ["What changed since"], body["sources"]
+    assert body["reach"]["work_items"] == 2 and body["reach"]["projects"] == 1, body["reach"]
+
+
+async def test_a_project_discussion_says_states_kinds_and_the_project_in_words_never_their_codes(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-94, after review: the card of a project discussion, its overview and its changes give the model
+    the project's name and each state and kind in words. A code (`needs_human`, `scope_change`) or the
+    `org:slug` key there is what the model reads back to the person (seen on dev 2026-12-03)."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+    from tranibor_api.db.models import Event, HumanRequest, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    await installed(client, offline)
+    await person(client)
+    stale = await _item(project["id"], "REC-13", "Late supplier", waiting=True)
+    moved = await _item(project["id"], "REC-14", "Early supplier", waiting=False)
+    async with session_scope() as session:
+        await session.execute(
+            update(WorkItem)
+            .where(WorkItem.id == stale)
+            .values(state="needs_human", created_at=utcnow() - timedelta(days=30))
+        )
+        await session.execute(update(WorkItem).where(WorkItem.id == moved).values(state="ready"))
+        await session.execute(
+            update(HumanRequest).where(HumanRequest.work_item_id == stale).values(kind="scope_change")
+        )
+        session.add(
+            Event(
+                project_id=project["id"],
+                work_item_id=moved,
+                type="tranibor.workitem.state_changed",
+                payload={"from": "needs_human", "to": "ready"},
+                ts=utcnow() - timedelta(hours=1),
+            )
+        )
+    conversation = await about(PERSON, ("project", project["id"]))
+    upstream.model.call("platform_project_overview", {}).call("platform_whats_changed", {}).call(
+        "platform_whats_changed", {"work_item": "REC-14"}
+    ).say("Done [1][2][3].")
+    await as_user(client, PERSON)
+    answer = await client.post(f"{ME}/{conversation}/messages", json={"input": "How is the project?"})
+    assert answer.status_code == 200, answer.text
+
+    (_, opening) = upstream.model.requests[0]
+    card = str(opening["messages"][-1]["content"])
+    overview, changes, of_ticket = tool_messages(upstream)
+    assert card.startswith("<focus_card>") and "Project Billing API:" in card, card
+    assert "1 Needs a human" in card and "[Needs a human]" in card, card
+    assert "(a change of scope to approve)" in card, card
+    assert overview.split("\n")[2].startswith("Project Billing API: 1 Needs a human, 1 Ready"), overview
+    assert '"state": "Needs a human"' in overview and "a change of scope to approve" in overview, overview
+    assert "REC-14: Needs a human → Ready" in changes and " in Billing API since " in changes, changes
+    assert "REC-14: Needs a human → Ready" in of_ticket, "a ticket's own changes too"
+    for said in (card, overview, changes, of_ticket):
+        assert "needs_human" not in said and "scope_change" not in said, said
+        assert "northwind:billing-api" not in said, "a project is named, never by its `org:slug` key"
+
+
+async def test_a_ticket_card_names_its_project_and_says_its_state_changes_in_words(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-94, after review: the card of a ticket discussion, rewritten by this story, says the project's
+    name and each state change of the ticket's last events in words, never the codes or `org:slug`."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+    from tranibor_api.db.models import Event, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    await installed(client, offline)
+    await person(client)
+    item = await _item(project["id"], "REC-14", "Early supplier", waiting=False)
+    async with session_scope() as session:
+        await session.execute(update(WorkItem).where(WorkItem.id == item).values(state="ready"))
+        session.add(
+            Event(
+                project_id=project["id"],
+                work_item_id=item,
+                type="tranibor.workitem.state_changed",
+                payload={"from": "needs_human", "to": "ready"},
+                ts=utcnow() - timedelta(hours=1),
+            )
+        )
+    conversation = await about(PERSON, ("work_item", item))
+    upstream.model.say("Ready.")
+    await as_user(client, PERSON)
+    answer = await client.post(f"{ME}/{conversation}/messages", json={"input": "Where is it?"})
+    assert answer.status_code == 200, answer.text
+
+    (_, opening) = upstream.model.requests[0]
+    card = str(opening["messages"][-1]["content"])
+    assert "Ticket REC-14 — Early supplier (Billing API); state: Ready" in card, card
+    assert "state changed: Needs a human → Ready" in card, card
+    assert "needs_human" not in card and "northwind:billing-api" not in card, card
+
+
 async def test_the_journal_of_a_platform_read_keeps_labels_and_never_the_ticket_text(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
 ) -> None:

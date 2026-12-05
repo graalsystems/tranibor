@@ -19,7 +19,13 @@ from ..schemas.agent_sessions import AgentSource, ConversationReport
 #: The fence around the untrusted lines; no line of the text can imitate it (the delivery defangs them).
 UNTRUSTED_OPEN = "<<<UNTRUSTED REPORT TEXT"
 UNTRUSTED_CLOSE = "UNTRUSTED REPORT TEXT>>>"
-_NOTICE = re.compile(r"^The task `[^`]+` ended: \[[^\]]+\]\((?P<link>[^)\s]+)\)\.?$")
+#: The readable notice the delivery writes (S63-94: plain words, never the task's code name). `_NOTICE` also
+#: reads the notice journaled before that change ("The task `research` ended: …"), so an older discussion
+#: still shows its report card.
+NOTICE_DONE = "The background work you started from this discussion is done"
+_NOTICE = re.compile(
+    rf"^(?:{re.escape(NOTICE_DONE)}|The task `[^`]+` ended): \[[^\]]+\]\((?P<link>[^)\s]+)\)\.?$"
+)
 _SOURCE = re.compile(r"^\[?(\d{1,3})[\].)]\s*(.+)$")
 _URL = re.compile(r"https?://[^\s)>\]]+")
 _LINKED_TITLE = re.compile(r"^\[([^\]]+)\]\([^)]*\)")

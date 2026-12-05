@@ -16,7 +16,7 @@ INTERNAL = [e for e in entries() if e.kind == "internal"]
 #: installed copy is compared with, so no rename may move one (ADR 0098 §4).
 RECORDED_DIGESTS = {
     # The house assistant, born in plugins/ask (S63-50): its agent document as the plugin carries it.
-    "ask": "sha256:b431332744b6e202ea4af5e1315834c6ac5892edc025fddacc2859708d301ba9",
+    "ask": "sha256:3e8399330b436efbbb52312310b77610ff7ea7715eb30bfac93d6abf98e60483",
     # The research task's four agents, born in plugins/ask 0.2.0 (S63-76, ADR 0239).
     "research-offline-gatherer": "sha256:70719db1fe6af91476849d8824d896f2f792f72aa43dae53328c56c4c49f3609",
     "research-planner": "sha256:2a85e49d818f7b3a5d1804fed9b56a51d1d0824b2a8ede6c4c6ff93d5c7b6bc8",
