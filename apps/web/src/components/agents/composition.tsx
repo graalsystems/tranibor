@@ -724,9 +724,9 @@ function GuardrailsSection({ spec, href }: { spec: AgentSpec; href: string }) {
                 checks: own.content
                   .map(
                     (c) =>
-                      `${c.name in CONTENT_NAME ? t(CONTENT_NAME[c.name]!) : c.name} (${c.value})`,
+                      `${c.name in CONTENT_NAME ? t(CONTENT_NAME[c.name]!) : c.name}: ${c.value}`,
                   )
-                  .join(", "),
+                  .join(" · "),
               })}
             </li>
           )}

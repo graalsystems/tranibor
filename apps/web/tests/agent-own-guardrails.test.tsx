@@ -58,7 +58,7 @@ describe("the agent's own guardrails", () => {
     const section = within(screen.getByTestId("composition-guardrails"));
     expect(section.getByTestId("composition-guardrails-rules")).toHaveTextContent("1 never, 1 a person decides, 0 allowed");
     expect(section.getByTestId("composition-guardrails-default")).toHaveTextContent("a person decides");
-    expect(section.getByTestId("composition-guardrails-content")).toHaveTextContent("Prompt injection (block)");
+    expect(section.getByTestId("composition-guardrails-content")).toHaveTextContent("Prompt injection: block · Personal data: mask (email)");
     expect(section.getByTestId("composition-guardrails-network")).toHaveTextContent("only docs.example.com");
     expect(section.getByTestId("composition-guardrails-link")).toHaveAttribute("href", "/agents/architect?tab=guardrails");
   });
