@@ -64,17 +64,18 @@ _SOLE_MEMBER_REFUSAL = (
 )
 _WRITTEN_ONCE_REFUSAL = "SELECT RAISE(ABORT, 'installation: the posture is written once (ADR 0242)');"
 #: A user who holds a membership turned into a person (`is_service` from true to false) while another
-#: person holds one (migration `20261127_1310_s89_10_service_flip.py`).
+#: person holds one, or turned into a machine account (false to true: a person leaving the count lets
+#: another in), migrations `20261127_1310_s89_10_service_flip.py` and `20261205_2000_...`.
 _BECOMES_A_SECOND_PERSON = (
-    "OLD.is_service AND NOT NEW.is_service "
+    "OLD.is_service <> NEW.is_service "
     "AND EXISTS (SELECT 1 FROM installation WHERE posture = 'personal') "
     "AND EXISTS (SELECT 1 FROM memberships WHERE user_id = NEW.id) "
-    "AND EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id "
-    "WHERE m.user_id <> NEW.id AND NOT u.is_service)"
+    "AND (NEW.is_service OR EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id "
+    "WHERE m.user_id <> NEW.id AND NOT u.is_service))"
 )
 _FLIP_REFUSAL = (
     f"SELECT RAISE(ABORT, '{SOLE_MEMBER_MARK}: this installation is personal and holds one person "
-    "(ADR 0242): a user holding a membership may not become a second person');"
+    "(ADR 0242): a user holding a membership may not become a second person or stop being the one');"
 )
 
 #: SQLite's triggers, as the migration writes them (`CREATE TRIGGER IF NOT EXISTS` here: `create_all()` may

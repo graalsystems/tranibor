@@ -275,6 +275,22 @@ async def test_a_machine_account_holding_a_membership_does_not_become_a_second_p
     assert await _people_with_a_membership() == ["u-mach@x.test"]
 
 
+async def test_a_person_holding_a_membership_does_not_become_a_machine_account(app: Any, org: str) -> None:
+    """A person turned into a machine account stops counting, and another person could then join: refused
+    while the person holds a membership (raw SQL only, no route does it); free without one."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.personal_installation import SOLE_MEMBER_MARK
+
+    await _record("personal")
+    await _users_and_memberships(("u-one", False, True), ("u-left", False, False))
+    with pytest.raises(IntegrityError, match=SOLE_MEMBER_MARK):
+        async with session_scope(orgs="*") as session:
+            await session.execute(text("UPDATE users SET is_service = true WHERE id = 'u-one'"))
+    async with session_scope(orgs="*") as session:
+        await session.execute(text("UPDATE users SET is_service = true WHERE id = 'u-left'"))
+    assert await _people_with_a_membership() == ["u-one@x.test"]
+
+
 @pytest.mark.parametrize("posture", [None, "organisation"])
 async def test_outside_the_personal_posture_a_machine_account_becomes_a_person_as_before(
     app: Any, org: str, posture: str | None
@@ -431,3 +447,22 @@ def test_the_migrations_lay_on_sqlite_the_triggers_the_suite_runs_on(
     }
     assert laid == _triggers(f"sqlite:///{tmp_path}/test.db")
     assert "UPDATE OF is_service ON users" in laid["users_sole_member_flip"]
+
+
+async def test_the_sole_member_is_the_person_beside_a_machine_account_of_the_same_organisation(
+    app: Any, org: str
+) -> None:
+    """`the_sole_member` counts persons only: a machine account holding a membership in the same
+    organisation (ADR 0131) is no second person, so the one person still decides alone."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.personal_installation import sole_member, the_sole_member
+
+    await _record("personal")
+    await _users_and_memberships(("u-one", False, True), ("u-mach", True, True))
+    async with session_scope(orgs="*") as session:
+        org_id = (
+            await session.execute(text("SELECT org_id FROM memberships WHERE user_id = 'u-one'"))
+        ).scalar_one()
+    async with session_scope(orgs="*") as session:
+        assert await the_sole_member(session, str(org_id)) == "u-one"
+        assert await sole_member(session, str(org_id)) is True

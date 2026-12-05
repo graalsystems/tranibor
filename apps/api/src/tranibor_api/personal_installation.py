@@ -12,7 +12,8 @@ the installation itself, and its posture.
   an organisation created (`routers/projects.py`), `bootstrap.py`, an extension or a raw `INSERT`
   (`tranibor_sole_member()` on PostgreSQL, its SQLite twin in `db/models/installation.py`). A machine
   account (`users.is_service`, ADR 0131) is not a person and is accepted; it does not become one while it
-  holds a membership and another person holds one (`tranibor_sole_member_flip()` on `users`). The API
+  holds a membership and another person holds one, and a person holding a membership does not become one
+  (`tranibor_sole_member_flip()` on `users`). The API
   answers such a refusal with a 409 whose `code` is `one_person` and whose detail names the record
   (`install_error_handlers`).
 - **The start-up check** (`check_the_installation`, from `main.lifespan`, before the bootstrap) refuses to

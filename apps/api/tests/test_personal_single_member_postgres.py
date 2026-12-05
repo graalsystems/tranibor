@@ -151,6 +151,22 @@ async def test_an_update_handing_a_membership_to_a_second_person_is_refused(owne
     await _as_the_application("UPDATE memberships SET role = 'approver' WHERE id = 'm-mach'")
 
 
+async def test_a_person_joins_beside_a_machine_member_and_holds_a_second_membership(
+    pg_app: Any, orgs: list[str]
+) -> None:
+    """Machine accounts are not persons on either side of the rule: a machine member written first does
+    not count as "another person" for the person who joins after it, nor for that person's second
+    membership (a row of the same user)."""
+    await _record("personal")
+    await _as_the_application(_person("u-mach", machine=True), _membership("m-mach", "u-mach", "b"))
+    await _as_the_application(_person("u-one"), _membership("m-one", "u-one", "b"), scope="b")
+    await _as_the_application(_membership("m-one-bis", "u-one", "a"), scope="a")
+    assert await _fetch(
+        "SELECT u.email, count(*) FROM memberships m JOIN users u ON u.id = m.user_id "
+        "WHERE NOT u.is_service GROUP BY u.email ORDER BY 1"
+    ) == [("u-one@x.test", 2)]
+
+
 async def test_a_machine_account_is_accepted_through_its_route(owner: AsyncClient) -> None:
     await _record("personal")
     project = await owner.post(
@@ -222,6 +238,23 @@ async def test_a_machine_account_holding_a_membership_does_not_become_a_second_p
     assert await _fetch(
         "SELECT u.email FROM memberships m JOIN users u ON u.id = m.user_id WHERE NOT u.is_service"
     ) == [(OWNER,)]
+
+
+async def test_a_person_holding_a_membership_does_not_become_a_machine_account(owner: AsyncClient) -> None:
+    """The other direction: the one person turned into a machine account would let another person join."""
+    import asyncpg
+
+    await _record("personal")
+    await _as_the_application(_person("u-idle"))
+    for scope in ("a", "*"):
+        with pytest.raises(asyncpg.CheckViolationError, match="tranibor_sole_member") as refused:
+            await _as_the_application(
+                f"UPDATE users SET is_service = true WHERE email = '{OWNER}'", scope=scope
+            )
+        assert "stop being a person" in str(refused.value)
+    # Without a membership it is no member.
+    await _as_the_application("UPDATE users SET is_service = true WHERE id = 'u-idle'", scope="b")
+    assert await _fetch(f"SELECT is_service FROM users WHERE email = '{OWNER}'") == [(False,)]
 
 
 async def test_outside_the_personal_posture_a_machine_account_becomes_a_person(owner: AsyncClient) -> None:
@@ -331,6 +364,16 @@ async def test_the_posture_row_is_written_once(pg_app: Any) -> None:
     assert await _fetch("SELECT id, posture FROM installation") == [(1, "personal")]
 
 
+async def test_the_application_role_cannot_truncate_the_installation(pg_app: Any) -> None:
+    """`TRUNCATE` skips the row triggers: it is revoked from the application's role (its table's owner)."""
+    import asyncpg
+
+    await _record("personal")
+    with pytest.raises(asyncpg.InsufficientPrivilegeError):
+        await _as_the_application("TRUNCATE installation")
+    assert await _fetch("SELECT posture FROM installation") == [("personal",)]
+
+
 async def test_outside_the_personal_posture_nothing_changes(owner: AsyncClient) -> None:
     await _record("organisation")
     added = await owner.post("/api/v1/orgs/a/members", json={"email": "second@a.test", "role": "contributor"})
@@ -418,3 +461,52 @@ async def test_the_first_personal_start_records_the_posture_and_bootstraps_its_o
     ]
     async with posture("personal"):
         pass  # the next start finds its own record, and one person
+
+
+async def test_a_machine_account_holding_a_membership_is_not_a_second_person_at_start_up(
+    posture: Any, orgs: list[str]
+) -> None:
+    """The check counts persons: one person and a machine account (ADR 0131) start, and a first start
+    records the posture with both in place."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.personal_installation import check_the_installation, persons_holding_a_membership
+
+    await _as_the_application(
+        _person("u-one"),
+        _person("u-mach", machine=True),
+        _membership("m-one", "u-one", "a"),
+        _membership("m-mach", "u-mach", "b"),
+    )
+    async with session_scope(orgs="*") as session:
+        assert await persons_holding_a_membership(session) == ["u-one@x.test"]
+    async with posture("personal"):
+        pass
+    assert await _fetch("SELECT posture FROM installation") == [("personal",)]
+    from tranibor_api.config import get_settings
+
+    assert await check_the_installation(get_settings()) == "personal"
+
+
+async def test_a_token_is_not_minted_for_a_second_person(owner: AsyncClient) -> None:
+    """`tranibor-admin tokens create` makes the user when absent: in the personal posture, only for the
+    one person (or a machine account's user), never a second address with a `*` token."""
+    from tranibor_api.admin_cli import app as cli
+    from tranibor_api.db import session as db_session
+    from typer.testing import CliRunner
+
+    runner = CliRunner()
+
+    async def invoke(email: str) -> Any:
+        db_session._engine = None
+        db_session._sessionmaker = None
+        return await asyncio.to_thread(runner.invoke, cli, ["tokens", "create", "--email", email])
+
+    await _record("personal")
+    refused = await invoke("Second@a.test")
+    assert refused.exit_code == 1, refused.output
+    assert "personal" in refused.output and OWNER in refused.output
+    assert await _fetch("SELECT count(*) FROM users WHERE email = 'second@a.test'") == [(0,)]
+    assert await _fetch("SELECT count(*) FROM api_tokens") == [(0,)]
+    minted = await invoke(OWNER.upper())
+    assert minted.exit_code == 0, minted.output
+    assert await _fetch("SELECT count(*) FROM api_tokens") == [(1,)]
