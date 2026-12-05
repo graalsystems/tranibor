@@ -168,7 +168,11 @@ async def payload_for_item(session: AsyncSession, item: PendingItem) -> dict[str
 
 
 def payload_several(count: int) -> dict[str, Any]:
-    return payload_of("several", line=f"{count} items wait for you", url="/me/pending")
+    return payload_of(
+        "several",
+        line=f"{count} items wait for you" if count != 1 else "1 item waits for you",
+        url="/me/pending",
+    )
 
 
 def payload_test() -> dict[str, Any]:
@@ -328,7 +332,8 @@ async def _payload_of_row(
     if row.kind == "test":
         return payload_test()
     if row.kind == "several":
-        return payload_several(await _covered(session, subscription))
+        count = await _covered(session, subscription)
+        return payload_several(count) if count else None
     if row.kind in LISTED_KINDS:
         user = await session.get(User, subscription.user_id)
         if user is None:
@@ -342,18 +347,23 @@ async def _payload_of_row(
 
 
 async def _covered(session: AsyncSession, subscription: PushSubscription) -> int:
-    rows = (
+    """How many of the items a `several` message stands for still wait: the covered references that
+    `/me/pending` lists now, so a burst decided earlier is not counted again."""
+    covered = set(
         (
             await session.execute(
-                select(PushDelivery.id).where(
+                select(PushDelivery.reference).where(
                     PushDelivery.subscription_id == subscription.id, PushDelivery.status == COVERED
                 )
             )
-        )
-        .scalars()
-        .all()
+        ).scalars()
     )
-    return max(len(rows), SEVERAL_ABOVE + 1)
+    user = await session.get(User, subscription.user_id)
+    if user is None or not covered:
+        return 0
+    principal = await principal_for_user(session, user, narrow=False)
+    waiting = await pending_for(session, principal, limit=READ_LIMIT)
+    return len({item.id for item in waiting} & covered)
 
 
 async def record(session: AsyncSession, work: Work, result: PushResult, now: datetime) -> None:

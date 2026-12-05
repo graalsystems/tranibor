@@ -45,6 +45,9 @@ REGISTRATION_OPTIONS = "/api/v1/me/passkeys/options"
 SIGN_IN_OPTIONS = "/api/v1/auth/passkey/options"
 SIGN_IN = "/api/v1/auth/passkey"
 PASSKEY_REAUTH = "POST /api/v1/auth/passkey"
+# A real P-256 point and a 16-octet secret: the keys a browser would hand over.
+PUSH_P256DH = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+PUSH_AUTH = "BTBZMqHH6r4Tts7J_aSIgg"
 
 
 # ───────────────────────── the installation, its computer and its phones ─────────────────────────
@@ -1112,6 +1115,41 @@ async def test_deleting_a_passkey_ends_the_sessions_it_opened(
     assert (await phone.get(PASSKEYS, headers=RELAY)).json()["items"] == []
     # And the passkey opens nothing any more.
     assert (await _sign_in(phones(), credential)).status_code == 401
+
+
+async def test_deleting_a_passkey_ends_the_push_subscriptions_of_the_sessions_it_ends(
+    computer: AsyncClient, phone: AsyncClient, phones: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0194 §6: the devices of a session that ends are told nothing; the paired session's device stays."""
+    from tranibor_adapters.notify.web_push import generate_vapid_private_key
+    from tranibor_api.config import reset_settings_cache
+    from tranibor_api.services import web_fetch
+
+    monkeypatch.setenv("TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY", generate_vapid_private_key())
+    reset_settings_cache()
+
+    async def public(host: str) -> list[str]:
+        return ["93.184.216.34"]
+
+    web_fetch.set_resolver(public)
+    try:
+        credential = await _registered(phone)
+        (passkey,) = (await phone.get(PASSKEYS, headers=RELAY)).json()["items"]
+        opened: AsyncClient = phones()
+        assert (await _sign_in(opened, credential)).status_code == 204
+        keys = {"p256dh": PUSH_P256DH, "auth": PUSH_AUTH}
+        for http, name in ((phone, "paired"), (opened, "from the passkey")):
+            body = {"endpoint": f"https://push.example/send/{name[:3]}", "keys": keys, "device_name": name}
+            created = await http.post("/api/v1/me/push-subscriptions", json=body, headers=RELAY)
+            assert created.status_code == 201, created.text
+        assert len(await _rows("PushSubscription")) == 2
+        assert (await opened.delete(f"{PASSKEYS}/{passkey['id']}", headers=RELAY)).status_code == 204
+        left = await _rows("PushSubscription")
+        assert [row.device_name for row in left] == ["paired"], "the ended session's device is gone"
+    finally:
+        web_fetch.set_resolver(None)
+        monkeypatch.delenv("TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY")
+        reset_settings_cache()
 
 
 async def test_the_list_and_the_deletion_are_served_on_either_door(

@@ -10,13 +10,15 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
 from tranibor_adapters.notify.web_push import FakeWebPushSender, generate_vapid_private_key
+from tranibor_core import utcnow
 
 from .conftest import login
 from .kits.human_actor import _decide, _member, _session
@@ -150,6 +152,43 @@ async def test_an_api_token_is_refused_with_403(client: AsyncClient, admin: str)
         assert response.status_code == 403, f"{method} {path}: {response.status_code}"
 
 
+@pytest.mark.parametrize(
+    ("credential", "kind", "session_id"),
+    [
+        ("api_token", "user", "s1"),  # a token that carries a session id all the same
+        ("frame", "user", "s1"),  # an embedded frame
+        ("runner", "user", "s1"),  # an outpost's runner credential
+        ("", "user", "s1"),  # a run, a door's token: a principal built any other way
+        ("cookie", "machine", "s1"),  # a machine account, even with a cookie
+        ("surface", "run", "s1"),
+        ("cookie", "user", None),  # a cookie opened before sessions were recorded
+        ("surface", "user", None),
+    ],
+)
+def test_only_a_persons_own_session_may_register_a_device(
+    credential: str, kind: str, session_id: str | None
+) -> None:
+    from tranibor_api.errors import ApiError
+    from tranibor_api.rbac import Principal
+    from tranibor_api.routers.push_subscriptions import _person_session
+
+    principal = Principal(
+        user_id="u", email="u@x.dev", kind=kind, credential=credential, session_id=session_id
+    )
+    with pytest.raises(ApiError) as refused:
+        _person_session(principal)
+    assert refused.value.status_code == 403
+
+
+@pytest.mark.parametrize("credential", ["cookie", "surface"])
+def test_a_persons_cookie_or_surface_session_may_register_a_device(credential: str) -> None:
+    from tranibor_api.rbac import Principal
+    from tranibor_api.routers.push_subscriptions import _person_session
+
+    principal = Principal(user_id="u", email="u@x.dev", credential=credential, session_id="s1")
+    assert _person_session(principal) == "s1"
+
+
 async def test_a_device_is_registered_listed_and_confirmed_by_posting_it_again(
     client: AsyncClient, org: str, app: Any
 ) -> None:
@@ -219,6 +258,117 @@ async def test_an_endpoint_posted_by_another_person_moves_to_them(
     assert len((await max_.get(PATH)).json()["items"]) == 1
 
 
+async def test_a_refused_move_leaves_the_other_persons_device_alone(
+    client: AsyncClient, org: str, app: Any
+) -> None:
+    """Person B is at ten devices and posts A's endpoint: 409, and A's subscription still exists."""
+    lea = await _person(app, client, LEA)
+    max_ = await _person(app, client, MAX)
+    await _subscribe(lea)
+    for number in range(10):
+        await _subscribe(max_, name=f"d{number}", endpoint=f"https://push.example/send/m{number}")
+    refused = await max_.post(PATH, json=_body("Max's"))
+    assert refused.status_code == 409, refused.text
+    assert len((await lea.get(PATH)).json()["items"]) == 1, "nothing moved"
+    assert len((await max_.get(PATH)).json()["items"]) == 10
+
+
+async def test_a_move_that_cannot_be_stored_leaves_the_other_persons_device_alone(
+    client: AsyncClient, org: str, app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The delete and the insert are one transaction: a failing audit write rolls both back."""
+    from tranibor_api.routers import push_subscriptions
+
+    lea = await _person(app, client, LEA)
+    max_ = await _person(app, client, MAX)
+    await _subscribe(lea)
+    real = push_subscriptions.record
+
+    async def failing(*args: Any, **kwargs: Any) -> None:
+        if args[2] == "push.subscription.create":
+            raise RuntimeError("the insert's own audit failed")
+        await real(*args, **kwargs)
+
+    monkeypatch.setattr(push_subscriptions, "record", failing)
+    assert (await max_.post(PATH, json=_body("Max's"))).status_code == 500
+    monkeypatch.setattr(push_subscriptions, "record", real)
+    assert len((await lea.get(PATH)).json()["items"]) == 1, "the earlier row was not deleted"
+    assert (await max_.get(PATH)).json()["items"] == []
+
+
+async def test_two_first_registrations_of_one_endpoint_make_one_device(
+    client: AsyncClient, org: str, app: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The other post inserts the row between this one's read and its insert: this one confirms it (200)."""
+    from tranibor_api.db.models import PushSubscription
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.routers import push_subscriptions
+
+    lea = await _person(app, client, LEA)
+    real = push_subscriptions.in_platform_scope
+    raced: list[bool] = []
+
+    async def other_tab_wins() -> None:
+        import hashlib
+
+        from sqlalchemy import select
+        from tranibor_api.db.models import User
+
+        endpoint = "https://push.example/send/abc"
+        async with session_scope(orgs="*") as other:
+            user_id = (await other.execute(select(User.id).where(User.email == LEA))).scalar_one()
+            other.add(
+                PushSubscription(
+                    user_id=user_id,
+                    endpoint=endpoint,
+                    endpoint_hash=hashlib.sha256(endpoint.encode()).hexdigest(),
+                    host="push.example",
+                    p256dh=P256DH,
+                    auth=AUTH,
+                    device_name="the other tab",
+                    kinds=[],
+                    confirmed_at=utcnow(),
+                )
+            )
+
+    @asynccontextmanager
+    async def racing(session: Any) -> AsyncIterator[None]:
+        if not raced:
+            raced.append(True)
+            await other_tab_wins()
+        async with real(session):
+            yield
+
+    monkeypatch.setattr(push_subscriptions, "in_platform_scope", racing)
+    response = await lea.post(PATH, json=_body("this tab"))
+    assert response.status_code == 200, response.text
+    assert raced, "the race was staged"
+    (device,) = (await lea.get(PATH)).json()["items"]
+    assert device["device_name"] == "this tab"
+
+
+async def test_two_posts_of_one_endpoint_at_once_are_not_a_500(
+    client: AsyncClient, org: str, app: Any
+) -> None:
+    lea = await _person(app, client, LEA)
+    first, second = await asyncio.gather(lea.post(PATH, json=_body()), lea.post(PATH, json=_body()))
+    assert {first.status_code, second.status_code} <= {200, 201}, (first.text, second.text)
+    assert len((await lea.get(PATH)).json()["items"]) == 1
+
+
+async def test_confirming_a_device_keeps_the_kinds_it_chose_unless_the_body_carries_them(
+    client: AsyncClient, org: str, app: Any
+) -> None:
+    lea = await _person(app, client, LEA)
+    await _subscribe(lea, kinds=["launch", "human_step"])
+    again = await lea.post(PATH, json=_body())  # the console's post at every load: no `kinds`
+    assert again.status_code == 200 and again.json()["kinds"] == ["human_step", "launch"]
+    changed = await lea.post(PATH, json=_body(kinds=["governed_action"]))
+    assert changed.json()["kinds"] == ["governed_action"]
+    cleared = await lea.post(PATH, json=_body(kinds=[]))
+    assert cleared.json()["kinds"] == [], "an explicit empty list asks for every kind"
+
+
 async def test_a_person_never_ends_or_tests_anothers_device(client: AsyncClient, org: str, app: Any) -> None:
     lea = await _person(app, client, LEA)
     max_ = await _person(app, client, MAX)
@@ -238,7 +388,9 @@ async def test_creation_deletion_and_a_move_are_audited(client: AsyncClient, org
     max_ = await _person(app, client, MAX)
     created = await _subscribe(lea)
     await max_.post(PATH, json=_body("Max's"))
-    await lea.delete(f"{PATH}/{created['id']}")  # already moved: 404, nothing recorded
+    assert (await lea.delete(f"{PATH}/{created['id']}")).status_code == 404  # already moved: nothing recorded
+    live = await _subscribe(lea, name="again", endpoint="https://push.example/send/2")
+    assert (await lea.delete(f"{PATH}/{live['id']}")).status_code == 204
     async with session_scope() as session:
         actions = (
             (await session.execute(select(AuditLog.action).where(AuditLog.action.like("push.%"))))
@@ -248,6 +400,8 @@ async def test_creation_deletion_and_a_move_are_audited(client: AsyncClient, org
     assert sorted(actions) == [
         "push.subscription.create",
         "push.subscription.create",
+        "push.subscription.create",
+        "push.subscription.delete",
         "push.subscription.move",
     ]
 
@@ -357,6 +511,112 @@ async def test_more_than_three_new_items_become_one_message(
     (payload,) = _payloads(sender)
     assert payload["kind"] == "several" and payload["line"] == "5 items wait for you"
     assert await _pass() == 0
+
+
+async def test_a_several_message_counts_what_waits_now_not_every_burst_ever_covered(
+    client: AsyncClient, project: dict[str, Any], app: Any, sender: FakeWebPushSender
+) -> None:
+    lea = await _person(app, client, LEA)
+    await _subscribe(lea)
+    first = [(await _request(client, project["id"], f"A{n}", user=LEA))[0] for n in range(5)]
+    assert await _pass() == 1
+    assert _payloads(sender)[-1]["line"] == "5 items wait for you"
+    for item_id in first:
+        assert (await _decide(app, LEA, item_id)).status_code in {200, 201, 202}
+    for number in range(4):
+        await _request(client, project["id"], f"B{number}", user=LEA)
+    assert await _pass() == 1
+    assert _payloads(sender)[-1]["kind"] == "several"
+    assert _payloads(sender)[-1]["line"] == "4 items wait for you", "the decided burst is not counted"
+
+
+async def test_a_several_message_whose_items_are_all_decided_is_moot(
+    client: AsyncClient, project: dict[str, Any], app: Any, sender: FakeWebPushSender
+) -> None:
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import web_push
+
+    lea = await _person(app, client, LEA)
+    await _subscribe(lea)
+    ids = [(await _request(client, project["id"], f"A{n}", user=LEA))[0] for n in range(5)]
+    async with session_scope() as session:
+        await web_push.enqueue_pending(session, web_push.utcnow())
+    for item_id in ids:
+        await _decide(app, LEA, item_id)
+    assert await _pass() == 0 and sender.sent == []
+
+
+async def test_a_second_replica_that_read_the_same_due_rows_takes_nothing(
+    client: AsyncClient, project: dict[str, Any], app: Any, sender: FakeWebPushSender
+) -> None:
+    """Both takers read the due rows before either claims; the compare-and-swap lets exactly one through."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import web_push
+    from tranibor_core import utcnow
+
+    lea = await _person(app, client, LEA)
+    await _subscribe(lea)
+    await _request(client, project["id"], "Ship", user=LEA)
+    async with session_scope() as session:
+        await web_push.enqueue_pending(session, utcnow())
+    both_read = asyncio.Event()
+    first_done = asyncio.Event()
+    reads: list[str] = []
+
+    class Gate:
+        """A session whose first `get` waits: for the other's read (the first), for the first's commit."""
+
+        def __init__(self, session: Any, name: str) -> None:
+            self.session, self.name, self.waited = session, name, False
+
+        def __getattr__(self, attribute: str) -> Any:
+            return getattr(self.session, attribute)
+
+        async def get(self, *args: Any, **kwargs: Any) -> Any:
+            if not self.waited:
+                self.waited = True
+                reads.append(self.name)
+                if self.name == "first":
+                    await both_read.wait()
+                else:
+                    both_read.set()
+                    await first_done.wait()
+            return await self.session.get(*args, **kwargs)
+
+    async def taker(name: str) -> list[Any]:
+        async with session_scope(orgs="*") as session:
+            work = await web_push.take(Gate(session, name), utcnow())  # type: ignore[arg-type]
+        if name == "first":
+            first_done.set()
+        return work
+
+    first_task = asyncio.create_task(taker("first"))
+    await asyncio.sleep(0.2)
+    second_task = asyncio.create_task(taker("second"))
+    first_work, second_work = await asyncio.gather(first_task, second_task)
+    assert reads == ["first", "second"], "both read the due rows before either claimed"
+    assert len(first_work) == 1 and second_work == [], "the swap on the due time lets one taker through"
+
+
+async def test_a_subscription_of_a_revoked_session_is_swept(client: AsyncClient, org: str, app: Any) -> None:
+    from sqlalchemy import select, update
+    from tranibor_api.db.models import PushSubscription, UserSession
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    lea = await _person(app, client, LEA)
+    other = await _session(app, LEA)
+    await _subscribe(lea, name="kept", endpoint="https://push.example/send/1")
+    await _subscribe(other, name="revoked", endpoint="https://push.example/send/2")
+    async with session_scope(orgs="*") as session:
+        sid = (
+            await session.execute(
+                select(PushSubscription.session_id).where(PushSubscription.device_name == "revoked")
+            )
+        ).scalar_one()
+        await session.execute(update(UserSession).where(UserSession.id == sid).values(revoked_at=utcnow()))
+    await _pass()
+    assert [d["device_name"] for d in (await lea.get(PATH)).json()["items"]] == ["kept"]
 
 
 async def test_an_item_decided_before_it_is_sent_is_moot(

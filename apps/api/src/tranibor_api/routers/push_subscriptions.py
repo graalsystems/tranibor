@@ -15,13 +15,14 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Response, status
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from tranibor_adapters.notify.web_push import endpoint_problem, public_addresses, valid_subscription_keys
 from tranibor_core import utcnow
 
 from ..audit import record
 from ..config import get_settings
 from ..db.models import PushSubscription
-from ..db.session import session_scope
+from ..db.session import in_platform_scope
 from ..deps import Db, Me
 from ..errors import ApiError, conflict, forbidden, not_found, unprocessable
 from ..rbac import Principal
@@ -134,36 +135,35 @@ async def register_my_push_subscription(
     if problem is not None:
         raise unprocessable(problem)
     digest = hashlib.sha256(body.endpoint.encode()).hexdigest()
-    # One endpoint belongs to one person: posted by another, it moves to them and the earlier row
-    # is deleted. The
-    # earlier row is another person's, so it is deleted in the platform scope, in a transaction of its own.
-    async with session_scope(orgs="*") as platform:
-        moved = await platform.execute(
-            delete(PushSubscription).where(
-                PushSubscription.endpoint_hash == digest, PushSubscription.user_id != principal.user_id
-            )
-        )
-        if getattr(moved, "rowcount", 0):
-            await record(
-                platform,
-                principal,
-                "push.subscription.move",
-                org_id=None,
-                target_type="push_subscription",
-                host=host,
-            )
     now = utcnow()
-    existing = (
-        await session.execute(select(PushSubscription).where(PushSubscription.endpoint_hash == digest))
-    ).scalar_one_or_none()
+    # `kinds` the body does not carry stay as they were: the console confirms at every load without them.
+    kinds_given = "kinds" in body.model_fields_set
     kinds: list[str] = sorted(set(body.kinds))
-    if existing is not None:
+
+    async def own() -> PushSubscription | None:
+        return (
+            await session.execute(
+                select(PushSubscription).where(
+                    PushSubscription.endpoint_hash == digest, PushSubscription.user_id == principal.user_id
+                )
+            )
+        ).scalar_one_or_none()
+
+    def confirm(existing: PushSubscription) -> PushSubscriptionDevice:
         existing.session_id, existing.confirmed_at = sid, now
         existing.p256dh, existing.auth = body.keys.p256dh, body.keys.auth
-        existing.device_name, existing.kinds = body.device_name, kinds
+        existing.device_name = body.device_name
+        if kinds_given:
+            existing.kinds = kinds
         response.status_code = status.HTTP_200_OK
-        await session.flush()
         return _dto(existing, sid)
+
+    found = await own()
+    if found is not None:
+        result = confirm(found)
+        await session.flush()
+        return result
+    # The caller's row is checked before anything of another person's is touched: a refusal moves nothing.
     count = (
         await session.execute(
             select(func.count())
@@ -173,6 +173,24 @@ async def register_my_push_subscription(
     ).scalar_one()
     if count >= MAX_SUBSCRIPTIONS:
         raise conflict(f"at most {MAX_SUBSCRIPTIONS} devices per person: remove one first")
+    # One endpoint belongs to one person: posted by another, it moves to them. The earlier row is another
+    # person's, so it is deleted in the platform scope, in THIS transaction: the move and the insert stand
+    # or fall together.
+    async with in_platform_scope(session):
+        moved = await session.execute(
+            delete(PushSubscription).where(
+                PushSubscription.endpoint_hash == digest, PushSubscription.user_id != principal.user_id
+            )
+        )
+        if getattr(moved, "rowcount", 0):
+            await record(
+                session,
+                principal,
+                "push.subscription.move",
+                org_id=None,
+                target_type="push_subscription",
+                host=host,
+            )
     row = PushSubscription(
         user_id=principal.user_id,
         session_id=sid,
@@ -185,8 +203,17 @@ async def register_my_push_subscription(
         kinds=kinds,
         confirmed_at=now,
     )
-    session.add(row)
-    await session.flush()
+    try:
+        async with session.begin_nested():
+            session.add(row)
+    except IntegrityError:
+        # Two first posts of one endpoint raced and the other won: this one confirms what it left.
+        raced = await own()
+        if raced is None:
+            raise
+        result = confirm(raced)
+        await session.flush()
+        return result
     await record(
         session, principal, "push.subscription.create", org_id=None, target_type="push_subscription",
         target_id=row.id, host=host,

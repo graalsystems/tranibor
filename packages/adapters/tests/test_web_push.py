@@ -7,8 +7,6 @@ sender may and may not do with an endpoint.
 
 from __future__ import annotations
 
-import base64
-
 import httpx
 import jwt
 import pytest
@@ -143,6 +141,7 @@ async def test_the_sender_connects_to_the_checked_address_and_to_nothing_else() 
     assert request.headers["urgency"] == "high" and request.headers["ttl"] == str(24 * 3600)
     assert request.headers["authorization"].startswith("vapid t=")
     assert "r1" not in request.headers["topic"] and len(request.headers["topic"]) <= 32
+    assert request.headers["topic"] == wp.topic_of("human_step", "r1")
 
 
 async def test_a_host_with_a_private_address_is_never_called() -> None:
@@ -190,6 +189,28 @@ async def test_a_network_failure_is_retried_later() -> None:
     assert result.outcome == "retry"
 
 
-def test_the_test_message_lives_a_minute() -> None:
-    assert wp.TEST_TTL_S == 60
-    assert base64  # the module's alphabet is the URL-safe one
+async def _sent(kind: str, reference: str) -> httpx.Request:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(201)
+
+    await _sender(httpx.MockTransport(handler), ["93.184.216.34"]).send(
+        _subscription(), b"{}", kind=kind, reference=reference, urgent=False
+    )
+    return seen[0]
+
+
+async def test_the_test_message_lives_a_minute_and_the_others_a_day() -> None:
+    assert (await _sent("test", "t")).headers["ttl"] == "60"
+    assert (await _sent("human_step", "t")).headers["ttl"] == str(24 * 3600)
+
+
+async def test_the_topic_is_a_url_safe_digest_that_differs_between_references() -> None:
+    first, second = await _sent("human_step", "r1"), await _sent("human_step", "r2")
+    topic = first.headers["topic"]
+    assert topic == wp.topic_of("human_step", "r1") and len(topic) <= 32
+    assert all(c.isalnum() or c in "-_" for c in topic)
+    assert topic != second.headers["topic"], "a constant topic would make each push replace the last"
+    assert topic != (await _sent("launch", "r1")).headers["topic"]
