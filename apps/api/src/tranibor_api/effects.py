@@ -293,6 +293,12 @@ async def _reach_the_server(
             lambda: identity_of_action(ctx.session, ctx.action, ctx.project, instance, operation),
             effect_key=delivery.key if delivery is not None else None,
         )
+        if ctx.action.run_id and hasattr(client, "with_header"):
+            # The proposing run's W3C trace, as the broker sends it: a server that honours an incoming
+            # `traceparent` journals the governed write under the same trace as the platform's spans.
+            from tranibor_core import telemetry
+
+            client.with_header("traceparent", telemetry.traceparent(ctx.action.run_id))
         if hasattr(client, "call_tool"):
             result = await client.call_tool(operation, arguments)
             if result.get("isError"):
