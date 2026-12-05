@@ -219,6 +219,36 @@ async def test_the_run_goes_to_its_work_owner_s_runner_never_the_initiator_s(set
     assert line.payload["credential"] == "subscription"
 
 
+async def test_a_standing_run_whose_delegation_cannot_be_resolved_is_still_placed_acting_for_nobody(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A standing run (`subscriber:`) has its delegation resolved at placement (ADR 0267 §12). When that
+    resolution fails (a lookup or `check` raising), the step is still placed, and the run
+    acts for nobody: the read door judges it again, so no restricted base is read. A placement that fails for
+    that would stop a run that may read no restricted base at all."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge import on_behalf
+
+    async def broken(*_: Any, **__: Any) -> str | None:
+        raise RuntimeError("the delegation check failed")
+
+    monkeypatch.setattr(on_behalf, "_unbacked", broken)
+    await _scene(
+        setup, ada_runner="online", bob_runner=None, personal_runner=REQUIRED, llm_security_analyzer=False
+    )
+    async with session_scope() as session:
+        item = await session.get(WorkItem, setup.work_item_id)
+        assert item is not None
+        item.initiated_by = f"subscriber:{BOB}"
+        item.documents = {"task": {"task": "morning_brief", "delegation_id": "d-1"}}
+
+    run = await _prepared(setup)
+
+    assert run.on_behalf_of is None
+    assert run.executed_at is not None and run.credential == "subscription", "placed all the same"
+
+
 async def test_never_another_persons_runner(setup: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
     """Ada has no runner; Bob, who started the work, has one online. `required` refuses, naming Ada, before
     any model is resolved or anything reserved: never Bob's runner, never the platform instead."""

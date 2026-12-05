@@ -204,11 +204,16 @@ def standing(offline: Path) -> Path:
     return offline
 
 
-async def _paris_subscribed(client: AsyncClient, app: Any, task: str) -> AsyncClient:
-    """Paris is in the assistant's audience, reads the restricted base by a grant, and runs `task` on a
-    schedule (07:30 in Paris, 06:30 UTC on the kit's Monday)."""
+async def _paris_subscribed(
+    client: AsyncClient, app: Any, task: str, *, indexed: bool = False
+) -> AsyncClient:
+    """Paris is in the assistant's audience, reads the restricted base (served as files, or `indexed`) by a
+    grant, and runs `task` on a schedule (07:30 in Paris, 06:30 UTC on the kit's Monday)."""
     await _ready(client)
-    await _restricted(client)
+    if indexed:
+        await _indexed_base(client, "architecture", restricted=True)
+    else:
+        await _restricted(client)
     person = await _subscriber(client, app, PARIS)
     await _grant_to(client, {"subject_type": "user", "subject": PARIS, "role": "viewer"})
     put = await person.put(f"{TASKS}/{task}", json={"kind": "schedule", "timezone": "Europe/Paris"})
@@ -249,6 +254,44 @@ async def _door(client: AsyncClient, run_id: str, token: str) -> int:
     client.cookies.clear()
     answer = await client.get(
         f"/api/v1/internal/runs/{run_id}/knowledge", headers={"Authorization": f"Bearer {token}"}
+    )
+    return answer.status_code
+
+
+async def _search(client: AsyncClient, run_id: str, token: str) -> int:
+    """How many passages the run's search door (`POST /internal/runs/{id}/knowledge/search`) answers; a base
+    the run does not act for is filtered out, so none."""
+    client.cookies.clear()
+    answer = await client.post(
+        f"/api/v1/internal/runs/{run_id}/knowledge/search",
+        json={"query": "Which TLS version in transit?"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert answer.status_code == 200, answer.text
+    return len(answer.json()["hits"])
+
+
+async def _read(client: AsyncClient, run_id: str, token: str) -> int:
+    """What the run's read door (`POST /internal/runs/{id}/knowledge/read`) answers for one document of the
+    indexed base."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import KnowledgeBase, KnowledgeDocument
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        document_id = (
+            await session.execute(
+                select(KnowledgeDocument.id)
+                .join(KnowledgeBase, KnowledgeBase.id == KnowledgeDocument.knowledge_base_id)
+                .where(KnowledgeBase.slug == "architecture", KnowledgeDocument.status == "ready")
+                .limit(1)
+            )
+        ).scalar_one()
+    client.cookies.clear()
+    answer = await client.post(
+        f"/api/v1/internal/runs/{run_id}/knowledge/read",
+        json={"knowledge_base": "architecture", "document_id": document_id},
+        headers={"Authorization": f"Bearer {token}"},
     )
     return answer.status_code
 
@@ -334,6 +377,8 @@ async def test_a_scheduled_task_run_under_a_valid_delegation_reads_it_while_the_
     from types import SimpleNamespace
 
     from temporalio.exceptions import ApplicationError
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge.on_behalf import acts_for
 
     person = await _paris_subscribed(client, app, "delegated_news")
     capped = await client.patch(ASSISTANT, json={"policy_overrides": {"delegation": {"max_days": LONG}}})
@@ -364,6 +409,22 @@ async def test_a_scheduled_task_run_under_a_valid_delegation_reads_it_while_the_
     )
     with pytest.raises(ApplicationError, match="acts for nobody"):
         await _prepared(borrowed)
+    # Nor does it back another task, another installation or another organisation.
+    task = item.documents["task"]
+    for other in ({"task": "morning_brief"}, {"installation_id": "another-installation"}):
+        elsewhere = SimpleNamespace(
+            project_id=item.project_id,
+            initiated_by=item.initiated_by,
+            documents={**item.documents, "task": {**task, **other}},
+        )
+        with pytest.raises(ApplicationError, match="acts for nobody") as refused:
+            await _prepared(elsewhere)
+        assert "is not this task's" in str(refused.value), other
+    async with session_scope(orgs="*") as session:
+        abroad = await acts_for(
+            session, "another-organisation", item.project_id, item.initiated_by, item.documents
+        )
+    assert abroad.email is None and abroad.why == "the delegation its work item names is not this task's"
 
     revoked = await person.delete(f"{ME}/delegations/{delegation}")
     assert revoked.status_code == 204, revoked.text
@@ -371,3 +432,56 @@ async def test_a_scheduled_task_run_under_a_valid_delegation_reads_it_while_the_
     with pytest.raises(ApplicationError, match="revoked") as refused:
         await _prepared(item)
     assert PARIS in str(refused.value)
+
+
+async def test_a_standing_run_searches_and_reads_an_indexed_base_by_its_delegation(
+    client: AsyncClient, org: str, app: Any, standing: Path, markets: Any
+) -> None:
+    """The search door and the read door judge a standing run (`subscriber:`) by the delegation its work item
+    names, like the files door: under a valid delegation the run searches and reads the restricted indexed
+    base (200); a standing task with none reads nothing (no passage, 404); once the delegation is revoked the
+    next search and read are refused."""
+    person = await _paris_subscribed(client, app, "delegated_news", indexed=True)
+    await client.patch(ASSISTANT, json={"policy_overrides": {"delegation": {"max_days": LONG}}})
+    agreement = {
+        "org": "northwind",
+        "assistant": "investment-assistant",
+        "task": "delegated_news",
+        "agree_to": ["news"],
+        "expires_in_days": LONG,
+    }
+    agreed = await person.post(f"{ME}/delegations", json=agreement)
+    assert agreed.status_code == 201, agreed.text
+    assert list((await _pass(at(6, 30))).values()) == ["schedule:20300107T0630Z"]
+    ((item, _),) = await _runs(PARIS)
+    assert item.documents["task"]["delegation_id"] == agreed.json()["id"]
+    token = await _task_run(item, "run-indexed")
+
+    assert await _search(client, "run-indexed", token) > 0
+    assert await _read(client, "run-indexed", token) == 200
+
+    revoked = await person.delete(f"{ME}/delegations/{agreed.json()['id']}")
+    assert revoked.status_code == 204, revoked.text
+    assert await _search(client, "run-indexed", token) == 0, "judged again at the next search"
+    assert await _read(client, "run-indexed", token) == 404, "and at the next read"
+
+
+async def test_a_standing_run_without_delegation_searches_and_reads_nothing_of_an_indexed_base(
+    client: AsyncClient, org: str, app: Any, offline: Path, markets: Any
+) -> None:
+    """`morning_brief` has no delegation: its scheduled run acts for nobody, so its search finds nothing and
+    its read is 404, though Paris herself reads the base; her own click on the same task is served."""
+    person = await _paris_subscribed(client, app, "morning_brief", indexed=True)
+    assert list((await _pass(at(6, 30))).values()) == ["schedule:20300107T0630Z"]
+    ((item, _),) = await _runs(PARIS)
+    token = await _task_run(item, "run-bare")
+
+    assert await _search(client, "run-bare", token) == 0
+    assert await _read(client, "run-bare", token) == 404
+
+    ran = await person.post(f"{TASKS}/morning_brief/run")
+    assert ran.status_code == 201, ran.text
+    (manual,) = [i for i, _ in await _runs(PARIS) if i.documents["task"]["trigger"] == "on_demand"]
+    manual_token = await _task_run(manual, "run-click")
+    assert await _search(client, "run-click", manual_token) > 0
+    assert await _read(client, "run-click", manual_token) == 200
