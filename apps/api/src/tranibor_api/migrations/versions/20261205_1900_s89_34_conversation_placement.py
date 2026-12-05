@@ -13,7 +13,7 @@ The table's row-level security is unchanged: the column is read and written unde
 `agent_sessions` already has. The downgrade drops the column, and with it where each conversation ran.
 
 Revision ID: 5d1b8e3a7c24
-Revises: 183e4ef669ae
+Revises: 5b1c8e2f7a40
 Create Date: 2026-12-05 19:00:00+00:00
 """
 
@@ -25,7 +25,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "5d1b8e3a7c24"
-down_revision: str | None = "183e4ef669ae"
+down_revision: str | None = "5b1c8e2f7a40"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

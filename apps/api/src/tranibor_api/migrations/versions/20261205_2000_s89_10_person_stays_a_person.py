@@ -12,7 +12,7 @@ with `tranibor_sole_member`, answered by the API as `one_person`).
 The downgrade puts the function and the SQLite trigger back as `42cc5be65e2b` wrote them.
 
 Revision ID: 5d1e7a90c4b2
-Revises: 183e4ef669ae
+Revises: 5d1b8e3a7c24
 Create Date: 2026-12-05 20:00:00+00:00
 """
 
@@ -23,7 +23,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "5d1e7a90c4b2"
-down_revision: str | None = "183e4ef669ae"
+down_revision: str | None = "5d1b8e3a7c24"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
