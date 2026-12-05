@@ -2357,7 +2357,7 @@ export type WorkflowHumanActor = {
   type: "human";
   /** the group that answers the step; optional when `user` names a person (ADR 0153) */
   group?: string;
-  /** a person who answers the step, by e-mail (ADR 0153); with `group`, the person is asked first and the group may answer once the SLA has passed */
+  /** a person who answers the step, by e-mail (ADR 0153), or `{{ work_item.responsible }}`: the work item's accepted responsible person, resolved when the request is listed or answered (ADR 0247 §9); with `group`, the person is asked first and the group may answer once the SLA has passed */
   user?: string;
   sla_hours?: number;
   escalate_to?: string;
@@ -2439,7 +2439,7 @@ export type WorkflowActionApproval = {
   }>;
   step_up_minutes?: number;
   separation_of_duties?: boolean;
-  /** who may not decide the action, whatever their rank: e-mail addresses, or in a workflow's action `{{ fields.<name> }}`, rendered when it is proposed; an empty value excludes nobody (ADR 0196) */
+  /** who may not decide the action, whatever their rank: e-mail addresses, or in a workflow's action `{{ fields.<name> }}`, rendered when it is proposed; an empty value excludes nobody (ADR 0196); or exactly `{{ work_item.responsible }}`, alone in its entry: whoever holds the work item when the action is proposed and whoever holds it when it is decided (ADR 0247 §10) */
   excluded?: Array<string>;
 };
 

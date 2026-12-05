@@ -252,6 +252,7 @@ from .stage import (
     skill_digest,
 )
 from .workflow import (
+    RESPONSIBLE_TEMPLATE,
     RUN_ACTORS,
     STEP_EFFECTS,
     ActionApprovalSpec,
@@ -422,6 +423,7 @@ __all__ = [
     "OUTPOST_PROTOCOL",
     "REQUEST_SIGNATURE_TYPE",
     "RESERVED_ARTIFACT_NAMES",
+    "RESPONSIBLE_TEMPLATE",
     "ROUTING_QUESTION",
     "ROUTING_STEP",
     "RUN_ACTORS",

@@ -6997,6 +6997,8 @@ export type HumanRequestAssignee = {
   group?: string | null;
   /** An organisation administrator reassigned the request. */
   reassigned?: boolean;
+  /** The step is addressed to the work item's responsible person (ADR 0247 point 9): `user` is the accepted holder, null while nobody has accepted the work item. */
+  responsible?: boolean;
 };
 
 /** A waiting request readdressed (ADR 0153): a person, a group, or both, and why. */

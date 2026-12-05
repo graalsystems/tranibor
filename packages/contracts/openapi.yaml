@@ -15504,6 +15504,7 @@ components:
         user: { type: [string, "null"], description: "The person, by e-mail, lowercase." }
         group: { type: [string, "null"], description: "The group, resolved for the project (`{project}` replaced)." }
         reassigned: { type: boolean, default: false, description: An organisation administrator reassigned the request. }
+        responsible: { type: boolean, default: false, description: "The step is addressed to the work item's responsible person (ADR 0247 point 9): `user` is the accepted holder, null while nobody has accepted the work item." }
     AssigneeChange:
       type: object
       required: [reason]
