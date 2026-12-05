@@ -57,6 +57,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.pageGuardrails": "Garde-fous", // lang: fr-ok
   "shell.nav.pagePeople": "Personnes", // lang: fr-ok
   "shell.nav.pageDangerZone": "Zone de danger", // lang: fr-ok
+  "shell.nav.recent": "Récents", // lang: fr-ok
   "shell.nav.waiting": "{n} en attente", // lang: fr-ok
   "shell.nav.allOf": "Retour à", // lang: fr-ok
   "shell.nav.allOfTitle": "Retour à {org}", // lang: fr-ok

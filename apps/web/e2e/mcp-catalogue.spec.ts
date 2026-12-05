@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 test("browse, filter, install and land on the connector", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
+  await page.goto("/projects");
   await page.getByRole("navigation").getByRole("link", { name: "Connectors" }).first().click();
   await page.getByRole("navigation", { name: "Connectors" }).getByRole("link", { name: "MCP servers" }).click();
   await expect(page).toHaveURL(/\/connectors\/mcp-servers$/);
