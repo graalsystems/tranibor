@@ -106,7 +106,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // are said through the catalogue: the build measures 3725 kB, on the line.
 // 2026-12-05 (S63-91): 3750 -> 3775 kB. The readable discussion (the effort chip, the row of actions, the waiting
 // bar's sentences, the source list, the code blocks) adds about 25 kB: the build measures 3750 kB. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3775);
+// 2026-12-05 (OR-1205-01): 3775 -> 3800 kB. The agent's own guardrails (the Composition section, the Guardrails tab's
+// own card, 12 keys in English and French) take the build to 3781 kB (CI of #2777). No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3800);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
