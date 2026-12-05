@@ -1901,7 +1901,14 @@ export type AgentResponse = {
 export type AgentStep = {
   id: string;
   kind: "read" | "search" | "knowledge" | "web" | "file" | "propose" | "research";
+  /** The step in English: the fallback for a client that does not know `label_key`. */
   label: string;
+  /** S63-97: the key of the console's message catalogue that says the step in the person's language; absent on a step journaled before the key existed. */
+  label_key?: string | null;
+  /** S63-97: what fills the `{placeholders}` of `label_key`'s message; a `what_key` entry is itself a catalogue key, filling `what`; `query` follows the label. */
+  params?: {
+    [key: string]: string;
+  } | null;
   url?: string | null;
   state: "started" | "done" | "failed";
   /** S63-67: on a failed step, the connector whose source was not read because the person has not connected her own account there. */
@@ -6136,7 +6143,7 @@ export type ConversationScope = {
 };
 
 export type AssistantReadinessItem = {
-  kind: "assistant_missing" | "config_missing" | "need_unbound" | "need_not_served" | "identity_unsupported" | "launch_unbound" | "launch_workflow_missing" | "launch_inputs_mismatch" | "knowledge_unbound";
+  kind: "assistant_missing" | "config_missing" | "need_unbound" | "need_not_served" | "identity_unsupported" | "need_closed" | "need_unreachable" | "launch_unbound" | "launch_workflow_missing" | "launch_inputs_mismatch" | "knowledge_unbound";
   /** The tool need, or for `knowledge_unbound` the knowledge need's name. */
   need?: string | null;
   /** The launch, for the `launch_*` kinds (ADR 0158). */
@@ -6180,6 +6187,8 @@ export type KnowledgeUpdateDecision = {
 export type AssistantReadiness = {
   status: "incomplete" | "ready" | "suspended";
   items: Array<AssistantReadinessItem>;
+  /** What leaves some conversations without a need's tools but never changes `status` (S63-89): a `selected_projects` connector an audience member's personal space cannot reach (`need_unreachable`), an optional need's closed operations (`need_closed`). */
+  warnings?: Array<AssistantReadinessItem>;
 };
 
 export type MachineAccountCreate = {

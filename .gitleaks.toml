@@ -75,4 +75,9 @@ regexes = [
   # reads as a key. The CI scans the history, so it turned the `secrets` job red on main and on every open pull
   # request (2026-12-04). This value only: a public example, not a door's key.
   '''3k9fZti-P3Z9Du9RmNmJm-pNxgUQSHfGN_bx7DmXwNw''',
+  # Same branch (ccr-1c818e13-bjmncf, commit 02c79696): the native outpost's smoke test
+  # (`tools/cli_binary/smoke.py`) gives its fake door `SMOKE_DOOR_KEY`, the PUBLIC key of RFC 8032's first
+  # Ed25519 test vector (d75a9801…511a, base64url): it signs nothing and the door refuses every request.
+  # The nightly scans every branch, so it turned `secrets-all-branches` red (2026-12-01 to 12-04). This value only.
+  '''11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo''',
 ]

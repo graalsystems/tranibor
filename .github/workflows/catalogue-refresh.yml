@@ -1,0 +1,88 @@
+# Every week: the MCP server catalogue refreshed as a pull request a person merges (ADR 0065,
+# amended 2026-12-02). The registry and GitHub are recorded again, the catalogue is regenerated from
+# the reviewed seed (`tools/catalogues/mcp/`), and `discover_mcp` lists the candidates outside the
+# seed: the official MCP Registry (vendor domains), awesome-remote-mcp-servers and
+# awesome-mcp-servers, each hosted candidate probed with an unauthenticated `initialize`.
+#
+# Nothing follows upstream by itself: the seed changes only when a reviewer pastes a candidate's
+# line, and the refreshed file ships only when the pull request is merged. One pull request at a
+# time: the branch `catalogue/mcp-refresh` is rewritten each week and its pull request's body
+# updated.
+#
+# A pull request opened with the workflow's own token starts no workflow (GitHub's rule), so CI
+# would not run on it. Give the repository a `CATALOGUE_REFRESH_TOKEN` secret (a fine-grained token
+# or a GitHub App token with contents and pull-requests write on this repository) and CI runs as on
+# any pull request; without it, the pull request is still opened and a maintainer re-runs CI by
+# closing and reopening it. The repository setting "Allow GitHub Actions to create and approve pull
+# requests" must be on. `tests/ci/test_catalogue_refresh_job.py` holds the steps below.
+name: catalogue-refresh (the MCP library, weekly, as a pull request)
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalogue-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      BRANCH: catalogue/mcp-refresh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.CATALOGUE_REFRESH_TOKEN || github.token }}
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --frozen
+      - name: the catalogue before the refresh
+        run: cp packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml "$RUNNER_TEMP/base.yaml"
+      - name: record the registry and GitHub, regenerate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          uv run python -m tools.catalogues.build_mcp_catalogue --record 2> >(tee "$RUNNER_TEMP/drops.log" >&2)
+          if git diff --quiet -- packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml; then
+            echo "UNCHANGED=1" >> "$GITHUB_ENV"
+          else
+            # A release of the library gets its own CalVer, then the file is replayed under it.
+            uv run python -m tools.catalogues.refresh_report bump
+            uv run python -m tools.catalogues.build_mcp_catalogue
+            uv run python -m tools.catalogues.build_mcp_catalogue --check
+          fi
+      - name: candidates outside the seed
+        if: env.UNCHANGED != '1'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        # A source that cannot be read leaves the candidates out, never the refresh.
+        run: uv run python -m tools.catalogues.discover_mcp --report "$RUNNER_TEMP/candidates.md" || echo "discovery failed" > "$RUNNER_TEMP/candidates.md"
+      - name: the pull request
+        if: env.UNCHANGED != '1'
+        env:
+          GH_TOKEN: ${{ secrets.CATALOGUE_REFRESH_TOKEN || github.token }}
+        run: |
+          uv run python -m tools.catalogues.refresh_report body --base "$RUNNER_TEMP/base.yaml" \
+            --drops "$RUNNER_TEMP/drops.log" --candidates "$RUNNER_TEMP/candidates.md" > "$RUNNER_TEMP/body.md"
+          version=$(uv run python -c "import yaml; print(yaml.safe_load(open('tools/catalogues/mcp/overrides.yaml'))['catalogue_version'])")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add tools/catalogues/mcp/overrides.yaml packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml \
+            apps/web/src/mocks/mcp-catalogue.json tests/fixtures/catalogues/mcp
+          git commit -s -m "chore(catalogue): the MCP library refreshed, $version" -m "Recorded by .github/workflows/catalogue-refresh.yml (ADR 0065)."
+          git push --force origin "$BRANCH"
+          title="chore(catalogue): the MCP library refreshed, $version"
+          if gh pr view "$BRANCH" --json state --jq .state 2>/dev/null | grep -q OPEN; then
+            gh pr edit "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --head "$BRANCH" --base main --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi

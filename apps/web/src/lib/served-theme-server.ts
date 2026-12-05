@@ -48,9 +48,15 @@ function remember(key: string, at: number, look: ServedLook): void {
 
 async function mockTheme(org: string | null): Promise<ServedTheme> {
   // The demo build has no API: a cookie picks a fixture, so a Playwright run can see a theme.
-  const choice = (await cookies()).get("tranibor_mock_theme")?.value;
+  const jar = await cookies();
+  const choice = jar.get("tranibor_mock_theme")?.value;
   const { SAMPLE_THEME, SAMPLE_ORG_THEMES } = await import("@/mocks/theme-sample");
-  if (org && org in SAMPLE_ORG_THEMES) return SAMPLE_ORG_THEMES[org]!;
+  // "Use this theme" switched off (S91-31b): the organisation's theme is kept but the layer beneath is served.
+  // The mock session names its own organisation (the org cookie is rewritten on load), so once the switch has
+  // been used its cookie alone decides: "0" is the sample organisation's theme, "1" the layer beneath.
+  const switched = jar.get("tranibor_mock_theme_off")?.value;
+  if (switched === "0") return SAMPLE_ORG_THEMES["square-co"]!;
+  if (org && org in SAMPLE_ORG_THEMES && switched !== "1") return SAMPLE_ORG_THEMES[org]!;
   return choice === "sample" ? SAMPLE_THEME : DEFAULT_SERVED_THEME;
 }
 

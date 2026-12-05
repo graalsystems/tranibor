@@ -111,6 +111,11 @@ class AgentStep(Dto):
     id: str
     kind: StepKind
     label: str
+    #: The console's catalogue key that says `label` in the person's language, and what fills its
+    #: `{placeholders}` (S63-97). `label` stays, in English, for a client that does not know the key and for
+    #: journal rows written before the key existed (both fields absent there).
+    label_key: str | None = None
+    params: dict[str, str] | None = None
     url: str | None = None
     state: Literal["started", "done", "failed"] = "done"
     #: A step that could not read a source because the person has not connected her own account there
