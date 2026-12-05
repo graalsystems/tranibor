@@ -25,6 +25,7 @@ and `cryptography` are used here: the runner and the server are never imported (
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -33,7 +34,7 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -70,7 +71,8 @@ POLL_S = 0.1
 HTTP_TIMEOUT_S = 30.0
 #: The vendors `login` takes: one, whose token `claude setup-token` prints (ADR 0264 §4).
 VENDORS = ("claude",)
-#: Where the runner profile's container finds the daemon, in the Windows case (ADR 0243 §3).
+#: The runner profile's service: `login` execs in it on Windows. `up` does not start it there: no policy for
+#: the container's own door (`http://edge:8080`) is written yet, and its bind mount would not resolve.
 RUNNER_SERVICE = "runner"
 
 Say = Callable[[str], None]
@@ -88,16 +90,23 @@ class Entry:
 # ─────────────────────────────── the files ───────────────────────────────
 
 
+def _platform() -> str:
+    return sys.platform
+
+
+def _machine() -> str:
+    return os.uname().machine
+
+
 def target() -> tuple[str, str]:
     """`(os, arch)` of this machine in the manifest's words, or a refusal naming what is not served."""
-    system = {"linux": "linux", "darwin": "macos"}.get(sys.platform)
+    platform = _platform()
+    system = {"linux": "linux", "darwin": "macos"}.get(platform)
     if system is None:
         raise LocalError(
-            f"there is no native runner for {sys.platform} (ADR 0262 §10): run the bundle's `runner` "
-            "profile, "
-            "or `tranibor-outpost` inside WSL2"
+            f"there is no native runner for {platform} (ADR 0262 §10): run `tranibor-outpost` inside WSL2"
         )
-    machine = os.uname().machine.lower()
+    machine = _machine().lower()
     arch = {"x86_64": "x86_64", "amd64": "x86_64", "arm64": "arm64", "aarch64": "arm64"}.get(machine)
     if arch is None:
         raise LocalError(f"there is no runner for the processor {machine!r}")
@@ -351,11 +360,54 @@ def _is_runner(layout: Layout, pid: int) -> bool:
         return False
     except PermissionError:
         return False
+    command = _command_of(pid)
+    return command is not None and str(layout.runner_binary) in command
+
+
+def _proc_command(pid: int) -> str:
+    return Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+
+
+def _ps_command(pid: int) -> str | None:
+    """The command line of `pid` from `ps` (macOS has no /proc), or None when it cannot be read."""
     try:
-        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+        done = subprocess.run(  # noqa: S603 - absolute path, an argument list, no shell
+            ["/bin/ps", "-p", str(pid), "-o", "command="],
+            capture_output=True,
+            text=True,
+            timeout=10.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout.strip() if done.returncode == 0 and done.stdout.strip() else None
+
+
+def _command_of(pid: int) -> str | None:
+    """What `pid` runs, or None when that cannot be read: then it is not taken for the runner, so a pid file
+    left by a crash and a pid since reused by another process is never signalled."""
+    try:
+        return _proc_command(pid)
     except OSError:
-        return True  # no /proc (macOS): a live pid of ours is the best the pid file can say
-    return str(layout.runner_binary) in cmdline
+        return _ps_command(pid)
+
+
+@contextlib.contextmanager
+def _exclusive(layout: Layout) -> Iterator[None]:
+    """One `up` or `down` at a time on this data directory (a flock on `runner/lock`, released if the process
+    dies). Windows has no `fcntl` and starts no runner."""
+    try:
+        import fcntl
+    except ImportError:
+        yield
+        return
+    _private_directory(layout.runner_dir)
+    with (layout.runner_dir / "lock").open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def running_pid(layout: Layout) -> int | None:
@@ -430,7 +482,16 @@ class Door:
         return self
 
     def __exit__(self, *_: object) -> None:
+        self.sign_out()
         self._http.close()
+
+    def sign_out(self) -> None:
+        """End the console session `sign_in` opened, so that polling `status` leaves none behind."""
+        if self._cookie is None:
+            return
+        with contextlib.suppress(LocalError):
+            self._call("POST", "/auth/logout")
+        self._cookie = None
 
     def _call(self, method: str, path: str, body: dict[str, Any] | None = None) -> httpx.Response:
         headers = {"Cookie": f"{SESSION_COOKIE}={self._cookie}"} if self._cookie else {}
@@ -509,6 +570,17 @@ def identity_of(layout: Layout) -> tuple[str | None, str | None]:
     return found.group(1), found.group(2)
 
 
+def recorded_instance(layout: Layout) -> str | None:
+    """The instance id in the enrolment record the daemon keeps (`state/identity/instance.json`), read as a
+    file: no subprocess, so `status` (which the desktop app polls) never waits on the daemon."""
+    try:
+        value = json.loads((layout.runner_state / "identity" / "instance.json").read_text(encoding="utf-8"))
+        instance = value["instance_id"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return instance if isinstance(instance, str) and instance else None
+
+
 def _enrol(layout: Layout, door: Door, org: str) -> tuple[str, str]:
     """The daemon enrols with a one-time token that lives in a 0600 file for the seconds it takes. Returns
     `(fingerprint, instance id)` as the daemon printed them from its own key. The token is in no argument and
@@ -567,6 +639,17 @@ def bring_up(
 ) -> None:
     """Everything `up` does for the runner, after the stack is healthy. Idempotent: a second `up` fetches,
     enrols and starts nothing that is already there."""
+    if _platform() == "win32":
+        say(
+            "runner: not started: Windows has no native runner (ADR 0262 §10); run `tranibor-outpost` "
+            "inside WSL2"
+        )
+        return
+    with _exclusive(layout):
+        _bring_up(layout, settings, version, binary, say)
+
+
+def _bring_up(layout: Layout, settings: Settings, version: str, binary: Path | None, say: Say) -> None:
     system, arch = target()
     entry = entry_for(fetch_manifest(settings.url, version), system, arch)
     replaced = install(layout, settings.url, version, entry, binary)
@@ -598,7 +681,8 @@ def bring_up(
 
 def shutdown(layout: Layout) -> str | None:
     """`down`'s first step: the runner stops before the stack does. A word for the person, or None."""
-    return "runner: stopped" if stop(layout) else None
+    with _exclusive(layout):
+        return "runner: stopped" if stop(layout) else None
 
 
 # ─────────────────────────────── status ───────────────────────────────
@@ -609,11 +693,8 @@ def state(layout: Layout, settings: Settings) -> dict[str, Any]:
     version = installed_version(layout)
     if version is None:
         return {"state": "not_installed", "version": None, "providers": []}
+    instance = recorded_instance(layout)
     if running_pid(layout) is None:
-        try:
-            _, instance = identity_of(layout)
-        except LocalError:
-            instance = None
         return {
             "state": "stopped" if instance else "not_enrolled",
             "version": version,
@@ -622,7 +703,6 @@ def state(layout: Layout, settings: Settings) -> dict[str, Any]:
     try:
         with Door(layout, settings) as door:
             door.sign_in()
-            _, instance = identity_of(layout)
             listed = door.instance(instance) if instance else None
     except LocalError:
         listed = None

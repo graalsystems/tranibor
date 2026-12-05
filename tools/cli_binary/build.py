@@ -11,7 +11,7 @@ Two targets. `cli` is the `tranibor` command line (S62-07, ADR 0151), for five p
 `tranibor-outpost`, a person's runner (S89-26, ADR 0262): the daemon, and the runner it starts as a process
 of its own in native mode (ADR 0262 §10), in one file (`outpost_entry.py` hands `runner …` to the runner and
 everything else to the daemon). It is built for Linux and macOS only: on Windows the daemon's journal and the
-runner's launcher are POSIX-only, and the build points to WSL2 or the runner's container instead.
+runner's launcher are POSIX-only, and the build points to WSL2 instead.
 
 Nuitka compiles the entry point and everything it imports to C, links it with the Python runtime, and packs
 the result in one executable (`--mode=onefile`, standalone inside): the person who runs it installs no
@@ -118,8 +118,10 @@ OUTPOST_TARGETS: dict[tuple[str, str], str] = {
 OUTPOST_FORBIDDEN_MODULES = ("tranibor_api", "tranibor_orchestrator", "sqlalchemy", "temporalio")
 NO_WINDOWS_OUTPOST = (
     "there is no native tranibor-outpost for Windows: the daemon's journal and the runner's launcher are "
-    "POSIX-only (ADR 0262 §10). On Windows, run tranibor-outpost-linux-x86_64 inside WSL2, or the runner's "
-    "container in docker mode: `tranibor local up` starts it there (ADR 0243 §3)."
+    "POSIX-only (ADR 0262 §10). On Windows, run tranibor-outpost-linux-x86_64 inside WSL2: "
+    "`tranibor local up` starts the stack there and starts no runner (the container profile needs a "
+    "policy for the container's "
+    "own door, which it does not write yet)."
 )
 OUTPOST_UNSIGNED = (
     "tranibor-outpost is not signed: no signing certificate exists until BLOCKERS S62-07 is resolved. "

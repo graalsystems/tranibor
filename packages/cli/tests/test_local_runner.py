@@ -13,6 +13,7 @@ import base64
 import hashlib
 import json
 import os
+import shutil
 import signal
 import socket
 import stat
@@ -33,6 +34,7 @@ from local_harness import install
 from tranibor_cli.local import envfile, release, runner
 from tranibor_cli.main import app
 from tranibor_core.owner_ticket import verify_owner_ticket
+from tranibor_core.subscription_credentials import SUBSCRIPTION_VARIABLES
 from typer.testing import CliRunner
 
 VERSION = "1.2.3"
@@ -57,12 +59,11 @@ state = argv[argv.index("--state-dir") + 1] if "--state-dir" in argv else ""
 verb = next((a for a in argv if a in ("doctor", "enrol", "run", "personal")), None)
 record = {{"argv": argv, "verb": verb, "env_names": sorted(os.environ),
           "leaked": [k for k, v in os.environ.items() if "ZZZZZZZZZZ" in v or "QQQQQQQQQQ" in v]}}
-identity = os.path.join(state, "identity.json")
+identity = os.path.join(state, "identity", "instance.json")
 if verb == "doctor":
     if os.path.exists(identity):
         enrolled = json.load(open(identity))
-        detail = "{fingerprint}, instance " + enrolled["instance"] + " of personal/runner"
-        detail = detail if enrolled["instance"] else "{fingerprint}, not enrolled yet"
+        detail = "{fingerprint}, instance " + enrolled["instance_id"] + " of personal/runner"
     else:
         detail = "no key yet"
     print(json.dumps({{"ok": True, "checks": [{{"name": "identity", "status": "ok", "detail": detail}}]}}))
@@ -70,12 +71,14 @@ elif verb == "enrol":
     token_file = argv[argv.index("--token-file") + 1]
     record["token_file_mode"] = oct(os.stat(token_file).st_mode & 0o777)
     record["token_read"] = open(token_file).read().strip()
-    os.makedirs(state, exist_ok=True)
-    json.dump({{"instance": "{instance}"}}, open(identity, "w"))
+    os.makedirs(os.path.dirname(identity), exist_ok=True)
+    json.dump({{"instance_id": "{instance}"}}, open(identity, "w"))
     print("Enrolled as instance {instance} of outpost personal/runner: pending.")
     print("Fingerprint of this instance's signing key:")
     print("")
     print("    " + os.environ.get("FAKE_DAEMON_FINGERPRINT", "{fingerprint}"))
+    if os.environ.get("FAKE_TWO_FINGERPRINTS"):
+        print("    SHA256:" + "C" * 43)
     if os.environ.get("FAKE_ECHO_WARNING"):
         print("tranibor-outpost: WARNING: the answer echoed another fingerprint", file=sys.stderr)
 elif verb == "run":
@@ -119,6 +122,9 @@ class Door:
         self.cookie = "session-" + "c" * 20
         self.approved_with: list[str] = []
         self.manifest_status = 200
+        self.manifest_redirect = False
+        self.ticket_status = 204
+        self.logouts = 0
         self.server: ThreadingHTTPServer | None = None
 
     def serve(self, version: str, content: bytes) -> None:
@@ -138,7 +144,7 @@ class Door:
             ],
         }
 
-    def start(self, port: int) -> None:
+    def start(self, port: int) -> None:  # noqa: C901 - one handler, one branch per route
         door = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -163,7 +169,9 @@ class Door:
             def do_GET(self) -> None:
                 path = urlsplit(self.path).path
                 door.calls.append(("GET", path, None))
-                if path == "/downloads/outpost/manifest.json":
+                if path == "/downloads/outpost/manifest.json" and door.manifest_redirect:
+                    self._send(302, headers={"Location": "/elsewhere/manifest.json"})
+                elif path in ("/downloads/outpost/manifest.json", "/elsewhere/manifest.json"):
                     self._send(door.manifest_status, json.dumps(door.manifest).encode())
                 elif path.startswith("/downloads/outpost/") and path.rsplit("/", 1)[1] in door.files:
                     self._send(200, door.files[path.rsplit("/", 1)[1]])
@@ -180,10 +188,14 @@ class Door:
                     assert door.owner_pub is not None and body is not None
                     verify_owner_ticket(body["ticket"], door.owner_pub.read_bytes())
                     self._send(
-                        204, headers={"Set-Cookie": f"tranibor_session={door.cookie}; HttpOnly; Path=/"}
+                        door.ticket_status,
+                        headers={"Set-Cookie": f"tranibor_session={door.cookie}; HttpOnly; Path=/"},
                     )
                 elif not self._signed_in():
                     self._send(401)
+                elif path == "/api/v1/auth/logout":
+                    door.logouts += 1
+                    self._send(204)
                 elif path == "/api/v1/me/runners/personal/enrolments":
                     door.instances = [
                         {
@@ -381,11 +393,13 @@ def test_up_enrols_approves_then_starts(stack: Any) -> None:
     door, data, _, _ = stack
     done = up(data)
     assert done.exit_code == 0, done.output
-    # In this order: manifest, binary, the owner's ticket, the enrolment, the approval; then the process.
+    # In this order: manifest, binary, the owner's ticket, the enrolment, the approval, the sign-out;
+    # then the process.
     assert door.paths("POST") == [
         "/api/v1/auth/owner",
         "/api/v1/me/runners/personal/enrolments",
         f"/api/v1/me/runners/instances/{INSTANCE}/approval",
+        "/api/v1/auth/logout",  # the session `up` opened is ended
     ]
     assert door.approved_with == [FINGERPRINT]
     enrol = runner_calls("enrol")
@@ -608,3 +622,252 @@ def test_login_on_windows_runs_in_the_runners_container_with_stdin_attached(
 def test_the_cli_reads_nothing_from_its_own_standard_input() -> None:
     source = (Path(runner.__file__)).read_text(encoding="utf-8")
     assert "sys.stdin" not in source and "input(" not in source and "getpass" not in source
+
+
+# ───────────────────────────── Windows and unsupported machines ─────────────────────────────
+
+
+def test_target_refuses_what_it_has_no_runner_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(runner, "_platform", lambda: "win32")
+    with pytest.raises(runner.LocalError, match="no native runner for win32"):
+        runner.target()
+    monkeypatch.setattr(runner, "_platform", lambda: "linux")
+    monkeypatch.setattr(runner, "_machine", lambda: "riscv64")
+    with pytest.raises(runner.LocalError, match="no runner for the processor 'riscv64'"):
+        runner.target()
+    monkeypatch.setattr(runner, "_machine", lambda: "AMD64")
+    assert runner.target() == ("linux", "x86_64")
+
+
+def test_up_on_windows_starts_the_stack_and_says_the_runner_is_not_started(
+    stack: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    door, data, fakes, _ = stack
+    monkeypatch.setattr(runner, "_platform", lambda: "win32")
+    done = up(data)
+    assert done.exit_code == 0, done.output
+    assert "runner: not started: Windows has no native runner" in done.output
+    assert "running:" in done.output, "the stack itself came up"
+    assert not runner_layout(data).runner_binary.exists()
+    assert door.calls == [], "nothing was fetched, nothing signed in"
+    assert runner_calls("run") == [] and runner_calls("enrol") == []
+    assert not [c for c in fakes.compose_verbs("up") if "runner" in c["argv"]], (
+        "the container profile is not started: no policy for its door exists"
+    )
+    assert up(data, "--no-runner").exit_code == 0
+
+
+def test_up_on_a_processor_with_no_runner_leaves_the_stack_up(
+    stack: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    door, data, _, _ = stack
+    monkeypatch.setattr(runner, "_machine", lambda: "riscv64")
+    done = up(data)
+    assert done.exit_code == 1
+    assert "the stack is running; the runner is not" in done.output
+    assert "no runner for the processor 'riscv64'" in done.output
+    assert door.calls == []
+    assert up(data, "--no-runner").exit_code == 0
+
+
+# ───────────────────────────── the pid file ─────────────────────────────
+
+
+def _unrelated_process() -> subprocess.Popen[bytes]:
+    return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+
+
+def test_a_pid_file_naming_an_unrelated_live_process_is_not_the_runner(stack: Any) -> None:
+    _door, data, _, _ = stack
+    layout = runner_layout(data)
+    layout.runner_dir.mkdir(parents=True, exist_ok=True)
+    other = _unrelated_process()
+    try:
+        envfile.write_private(layout.runner_pid, f"{other.pid}\n", replace=True)
+        assert runner.running_pid(layout) is None
+        assert runner.stop(layout) is False
+        assert other.poll() is None, "down did not signal a process that is not the runner"
+        assert not layout.runner_pid.exists()
+    finally:
+        other.kill()
+        other.wait()
+
+
+def test_without_proc_the_process_is_read_with_ps(stack: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without /proc (macOS) the command line comes from `ps`; what cannot be read is not the runner."""
+    _door, data, _, _ = stack
+    layout = runner_layout(data)
+
+    def no_proc(_pid: int) -> str:
+        raise FileNotFoundError
+
+    monkeypatch.setattr(runner, "_proc_command", no_proc)
+    assert up(data).exit_code == 0
+    pid = runner.running_pid(layout)
+    assert pid, "the runner is recognised by `ps -p <pid> -o command=`"
+    other = _unrelated_process()
+    try:
+        envfile.write_private(layout.runner_pid, f"{other.pid}\n", replace=True)
+        assert runner.running_pid(layout) is None, "a reused pid is not the runner"
+        assert runner.stop(layout) is False and other.poll() is None
+        envfile.write_private(layout.runner_pid, f"{pid}\n", replace=True)
+        monkeypatch.setattr(runner, "_ps_command", lambda _pid: None)
+        assert runner.running_pid(layout) is None, "a command line that cannot be read is not the runner"
+    finally:
+        other.kill()
+        other.wait()
+
+
+# ───────────────────────────── one at a time ─────────────────────────────
+
+
+def test_two_ups_at_once_start_one_runner(stack: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    _door, data, _, _ = stack
+    layout = runner_layout(data)
+    from tranibor_cli.local import _loaded
+
+    settings = _loaded(layout)
+    real = runner.identity_of
+
+    def slow(lay: Any) -> tuple[str | None, str | None]:
+        time.sleep(0.4)  # the window in which a second `up` would see no runner
+        return real(lay)
+
+    monkeypatch.setattr(runner, "identity_of", slow)
+    errors: list[BaseException] = []
+
+    def one() -> None:
+        try:
+            runner.bring_up(layout, settings, VERSION)
+        except BaseException as error:
+            errors.append(error)
+
+    threads = [threading.Thread(target=one) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(60)
+    assert errors == []
+    assert len(runner_calls("run")) == 1, "one daemon"
+    assert len(runner_calls("enrol")) == 1
+    assert runner.running_pid(layout) == int(layout.runner_pid.read_text())
+
+
+def test_down_waits_for_an_up_in_progress(stack: Any) -> None:
+    _door, data, _, _ = stack
+    layout = runner_layout(data)
+    assert up(data).exit_code == 0
+    done: list[str | None] = []
+    with runner._exclusive(layout):
+        thread = threading.Thread(target=lambda: done.append(runner.shutdown(layout)))
+        thread.start()
+        thread.join(0.5)
+        assert thread.is_alive() and runner.running_pid(layout), "stop waits for the lock"
+    thread.join(30)
+    assert done == ["runner: stopped"] and runner.running_pid(layout) is None
+
+
+# ───────────────────────────── what the daemon is given ─────────────────────────────
+
+
+def test_the_daemon_never_inherits_a_subscription_token_or_its_own_variables(
+    stack: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _door, data, _, _ = stack
+    variable = sorted(SUBSCRIPTION_VARIABLES)[0]
+    monkeypatch.setenv(variable, TOKEN)
+    monkeypatch.setenv("TRANIBOR_OUTPOST_STATE_DIR", "/elsewhere")
+    assert up(data).exit_code == 0
+    assert login(data, "claude", stdin=TOKEN).returncode == 0
+    seen = calls(os.environ["FAKE_RUNNER_LOG"])
+    assert {c["verb"] for c in seen} >= {"doctor", "enrol", "run", "personal"}
+    for record in seen:
+        assert variable not in record["env_names"], record["verb"]
+        assert "TRANIBOR_OUTPOST_STATE_DIR" not in record["env_names"], record["verb"]
+        assert record["leaked"] == [], record["verb"]
+    assert "PATH" in seen[0]["env_names"], "the rest of the person's environment is kept"
+
+
+# ───────────────────────────── the door and the files, hardened ─────────────────────────────
+
+
+def test_status_before_the_enrolment_is_not_enrolled(stack: Any) -> None:
+    _door, data, _, _ = stack
+    layout = runner_layout(data)
+    assert up(data).exit_code == 0
+    runner.stop(layout)
+    shutil.rmtree(layout.runner_state)
+    document = json.loads(cli("status", "--json", data=data).output)
+    assert document["runner"]["state"] == "not_enrolled"
+
+
+def test_status_runs_no_subprocess_and_ends_the_session_it_opened(stack: Any) -> None:
+    door, data, _, _ = stack
+    assert up(data).exit_code == 0
+    doctors, signed, outs = len(runner_calls("doctor")), len(door.paths("POST")), door.logouts
+    assert outs == door.paths("POST").count("/api/v1/auth/owner"), "`up` leaves no session open"
+    for _ in range(3):
+        assert json.loads(cli("status", "--json", data=data).output)["runner"]["state"] == "running"
+    assert len(runner_calls("doctor")) == doctors, "status asks the daemon nothing"
+    assert len(door.paths("POST")) - signed == 6, "three sign-ins and three sign-outs"
+    assert door.logouts == outs + 3 == door.paths("POST").count("/api/v1/auth/owner")
+
+
+def test_a_door_that_refuses_the_owner_ticket_enrols_nothing(stack: Any) -> None:
+    door, data, _, _ = stack
+    door.ticket_status = 401  # with a cookie set: only the status code says no
+    done = up(data)
+    assert done.exit_code == 1 and "refused the owner's ticket (401)" in done.output
+    assert door.paths("POST") == ["/api/v1/auth/owner"]
+    assert runner_calls("enrol") == [] and runner_calls("run") == []
+
+
+def test_a_manifest_redirect_is_refused(stack: Any) -> None:
+    door, data, _, _ = stack
+    door.manifest_redirect = True  # the target serves a valid manifest: only not following refuses it
+    done = up(data)
+    assert done.exit_code == 1 and "serves no runner manifest (302)" in done.output
+    assert not runner_layout(data).runner_binary.exists()
+
+
+def test_the_stack_is_never_reached_through_a_proxy_the_shell_names(
+    stack: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _door, data, _, _ = stack
+    for name in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(name, "http://127.0.0.1:9")  # nothing listens there
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    done = up(data)
+    assert done.exit_code == 0, done.output
+
+
+def test_a_download_longer_than_the_manifest_says_is_refused_and_deleted(stack: Any) -> None:
+    door, data, _, _ = stack
+    name = next(iter(door.files))
+    door.files[name] = runner_bytes() + b"# appended, not in the manifest\n"
+    done = up(data)
+    assert done.exit_code == 1 and "larger than the manifest says" in done.output
+    assert not runner_layout(data).runner_binary.exists()
+    assert not list(runner_layout(data).runner_binary.parent.glob("*.part"))
+
+
+def test_a_manifest_with_two_files_for_this_machine_is_refused(stack: Any) -> None:
+    door, data, _, _ = stack
+    door.manifest["files"].append({**door.manifest["files"][0], "sha256": "0" * 64})
+    done = up(data)
+    assert done.exit_code == 1 and "2 files for" in done.output and "not one" in done.output
+    assert not runner_layout(data).runner_binary.exists()
+    door.manifest["files"].clear()
+    done = up(data)
+    assert done.exit_code == 1 and "0 files for" in done.output
+
+
+def test_an_enrolment_that_prints_two_fingerprints_is_not_approved(
+    stack: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    door, data, _, _ = stack
+    monkeypatch.setenv("FAKE_TWO_FINGERPRINTS", "1")
+    done = up(data)
+    assert done.exit_code == 1 and "names no instance and one fingerprint" in done.output
+    assert door.approved_with == [] and runner_calls("run") == []

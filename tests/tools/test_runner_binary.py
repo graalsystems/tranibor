@@ -58,7 +58,7 @@ def test_windows_is_pointed_to_wsl2() -> None:
         build.file_name("windows", "x86_64", build.OUTPOST)
     said = str(refused.value.code)
     assert "WSL2" in said and "tranibor-outpost-linux-x86_64" in said
-    assert "docker" in said, "the other way on Windows: the runner's container"
+    assert "starts no runner" in said, "`tranibor local up` does not start a container runner on Windows"
 
 
 def _never(what: str) -> Callable[..., object]:
