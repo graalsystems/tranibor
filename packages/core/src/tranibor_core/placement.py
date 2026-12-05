@@ -82,6 +82,8 @@ NATIVE_NOT_ACCEPTED: Final = "native_not_accepted"
 #: Why `start_run` refused a run that would start somewhere else than where it was placed.
 SUBSCRIPTION_NEEDS_PERSONAL_RUNNER: Final = "subscription_needs_personal_runner"
 PLACED_ON_THE_PLATFORM: Final = "placed_on_the_platform"
+#: A job step is recorded on the platform and the executor here only offers runs to a person's runner.
+A_JOB_HAS_NO_PLATFORM_EXECUTOR: Final = "a_job_has_no_platform_executor"
 
 #: The vendor whose own CLI each backend is, for a run on that vendor's subscription (ADR 0264 §5). Every
 #: other backend runs on the gateway only.
@@ -325,7 +327,8 @@ def not_for_a_runner(facts: RunFacts) -> list[str]:
         reasons.append(
             "`sandbox.llm_security_analyzer` masks secrets on the gateway's path, and a subscription run's "
             "model calls do not cross the gateway (ADR 0084, ADR 0264 §5): the policy turns it on; write "
-            "`sandbox.llm_security_analyzer: false` in the project's policy to place runs on the runner"
+            "`sandbox.llm_security_analyzer: false` in the project's policy to place runs on the runner "
+            "(the organisation's ceiling refuses it where it requires secret masking)"
         )
     return reasons
 
@@ -464,11 +467,13 @@ def decide(
 
 
 def refusal_at_start(
-    *, executed_at: str | None, credential: str | None, claims: bool
+    *, executed_at: str | None, credential: str | None, claims: bool, job: bool = False
 ) -> tuple[str, str] | None:
     """Why the executor that would take a run cannot start it where it was placed, None when it can. `claims`:
     that executor offers its runs to a person's runner, whose machine claims them (the `claim` capability,
-    ADR 0262 §4). A run placed before placement was recorded is not judged."""
+    ADR 0262 §4). `job`: a deterministic job step, recorded on the platform, with no model or credential
+    for a runner to honour: with such an executor it has nowhere to start (a personal installation's executor
+    is the outpost's alone, ADR 0242 §6). A run placed before placement was recorded is not judged."""
     on_a_runner = outpost_of(executed_at) is not None or credential == _SUBSCRIPTION
     if on_a_runner and not claims:
         return (
@@ -476,6 +481,13 @@ def refusal_at_start(
             "the run was placed on its work owner's runner, on their own subscription, and the executor that "
             "would take it here is the platform's: a run placed on a person's runner is never started on the "
             "platform instead (ADR 0262 §9, ADR 0264 §2)",
+        )
+    if executed_at == PLATFORM and claims and job:
+        return (
+            A_JOB_HAS_NO_PLATFORM_EXECUTOR,
+            "a personal installation has no platform executor for a job step: the job is recorded on the "
+            "platform, and the only executor here offers its runs to a person's runner, which runs a model "
+            "step on their subscription, never a job",
         )
     if executed_at == PLATFORM and claims:
         return (
@@ -488,6 +500,7 @@ def refusal_at_start(
 
 
 __all__ = [
+    "A_JOB_HAS_NO_PLATFORM_EXECUTOR",
     "BACKEND_PROVIDERS",
     "DOCKER",
     "GATEWAY_NOT_LISTED",

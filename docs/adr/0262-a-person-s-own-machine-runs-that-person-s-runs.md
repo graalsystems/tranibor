@@ -141,9 +141,14 @@ one else's), and what the platform promises about them (what it refuses at place
    backend `job`), and it runs on the platform under every policy, `required` included: it has no model and no
    credential, so it uses no subscription and there is nothing for a runner to honour. It is recorded as any
    placed run (`executed_at` `platform`, its work owner, `on_behalf_of`, one `placement.decided` line; the
-   credential column reads `gateway` though no key is minted), and never offered to a person's runner. An
-   agent step is the opposite: under `required` it is refused rather than run on the platform. Held by
-   `test_placement.py::test_a_job_step_runs_on_the_platform_and_is_recorded_there_under_every_policy`.
+   credential column reads `gateway` though no key is minted), and never offered to a person's runner. Every
+   deployment records it so (hosted ones too: `executed_at`, `credential`, one `placement.decided`). In a personal
+   installation, whose one executor is the outpost's (ADR 0242 §6), a job is only recorded: it cannot start there,
+   and `refusal_at_start` says so (`a_job_has_no_platform_executor`: "a personal installation has no platform
+   executor for a job step"). An agent step is the opposite: under `required` it is refused rather than run on the platform. Held by
+   `test_placement.py::test_a_job_step_runs_on_the_platform_and_is_recorded_there_under_every_policy`,
+   `::test_a_job_step_of_a_personal_installation_is_refused_at_start_with_its_own_message` and
+   `::test_a_job_step_on_a_hosted_deployment_is_recorded_and_journaled_like_any_placed_run`.
 8. **Whose runner: the work owner's, never the initiator's.** A run is offered only to the personal outpost
    whose `owner_user_id` is the run's work owner: in phase A, the owner of the personal space the run belongs
    to; in phase C, the responsible person who accepted the work item (ADR 0247 and ADR 0248, both planned).

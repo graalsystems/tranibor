@@ -43,7 +43,7 @@ from ..config import get_settings
 from ..gitops import PRIVATE_RANGES
 from .base import db, project_bundle, without_secrets
 from .outcome import close_run_spend
-from .placement import placed_mode, placed_on_a_runner, start_facts
+from .placement import JOB_BACKEND, placed_mode, placed_on_a_runner, start_facts
 from .remote import mint_remote_token
 from .run_key import mint_run_key
 
@@ -230,6 +230,7 @@ def _refuse_another_place(executor: Any, spec: StageJobSpec, run: Run | None) ->
         executed_at=run.executed_at,
         credential=run.credential,
         claims=CLAIM in _capabilities_to_start(executor, spec),
+        job=run.backend == JOB_BACKEND,
     )
     if refusal is not None:
         raise _PlacedElsewhereError(*refusal)

@@ -788,6 +788,128 @@ async def test_an_earlier_space_that_never_wrote_the_analyser_gets_it_off_with_i
     assert (await _placing_of(state["policy"])).subscription
 
 
+async def _refused_with_the_way_out(policy: Any) -> None:
+    from tranibor_core.placement import PlacementRefused
+
+    with pytest.raises(PlacementRefused) as refused:
+        await _placing_of(policy)
+    assert refused.value.code == "not_for_a_runner"
+    assert "`sandbox.llm_security_analyzer: false`" in str(refused.value), str(refused.value)
+
+
+def _the_analyser_is_unwritten(state: dict[str, Any], secrets: str) -> None:
+    stored = yaml.safe_load(state["policy_row"].yaml)
+    assert "llm_security_analyzer" not in (stored.get("sandbox") or {}), stored["sandbox"]
+    assert stored["content"]["secrets"] == secrets, "the two names of one setting do not differ (ADR 0257 §7)"
+    assert state["policy"].sandbox.llm_security_analyzer is True
+
+
+SECRETS = [
+    "mask",
+    pytest.param(
+        "off",
+        marks=pytest.mark.xfail(
+            strict=True,
+            reason="finding (s89-notes/findings.md): `content.secrets: off` alone cannot be stored, its full "
+            "dump "
+            "writes `llm_security_analyzer: true` beside it and reloads as two names that differ",
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize("secrets", SECRETS)
+async def test_a_template_that_writes_content_secrets_keeps_the_analyser_unwritten(
+    database: Any, offline: Callable[[Path | None], None], tmp_path: Path, secrets: str
+) -> None:
+    """`content.secrets` is the second name of `sandbox.llm_security_analyzer`: a text that writes it, as the
+    template here, is not given the first name beside it (S89-18b). Its subscription run is refused with the
+    way out."""
+    await _the_owner()
+    changes = ((ANALYSER_OFF, ""), ("attempts:\n", f"content:\n  secrets: {secrets}\nattempts:\n"))
+    offline(build_offline(tmp_path / "offline", policy=changes))
+    assert (await _seed()).outcome == "seeded"
+    state = await _state()
+    _the_analyser_is_unwritten(state, secrets)
+    await _refused_with_the_way_out(state["policy"])
+
+
+@pytest.mark.parametrize("secrets", SECRETS)
+async def test_an_earlier_space_that_writes_content_secrets_keeps_the_analyser_unwritten(
+    database: Any, starter: Path, secrets: str
+) -> None:
+    """The same for a space the owner opened before the seed and whose text writes `content.secrets`."""
+    await _the_owner()
+    space_id, _ = await _an_earlier_space()
+    await _put_policy(database, space_id, lambda document: document.update(content={"secrets": secrets}))
+    assert (await _seed()).outcome == "seeded"
+    state = await _state()
+    _the_analyser_is_unwritten(state, secrets)
+    await _refused_with_the_way_out(state["policy"])
+
+
+async def _a_ceiling(guardrails: dict[str, Any] | None = None, content: dict[str, Any] | None = None) -> None:
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.definitions import CEILING_KEY
+
+    ceiling: dict[str, Any] = {}
+    if guardrails:
+        ceiling["guardrails"] = guardrails
+    if content:
+        ceiling["content"] = content
+    async with session_scope(orgs="*") as session:
+        org = (
+            await session.execute(select(Organization).where(Organization.slug == ORGANISATION))
+        ).scalar_one()
+        org.settings = {**(org.settings or {}), CEILING_KEY: {"ceiling": ceiling}}
+
+
+CEILINGS = [
+    pytest.param({"guardrails": {"secret_masking": "required"}}, id="guardrails"),
+    pytest.param({"content": {"secrets": "mask"}}, id="content"),
+]
+
+
+@pytest.mark.parametrize("ceiling", CEILINGS)
+async def test_a_ceiling_that_requires_masking_keeps_the_seed_from_writing_false(
+    database: Any, offline: Callable[[Path | None], None], tmp_path: Path, ceiling: dict[str, Any]
+) -> None:
+    """The policy route refuses `false` where the organisation requires masking and the load forces it back to
+    `true`: the seed writes none, the stored policy is one the route would accept, and the run is refused with
+    the way out (which the message says the ceiling may refuse)."""
+    from tranibor_core.policy_ceiling import PolicyCeiling, widenings
+
+    await _the_owner()
+    await _a_ceiling(**ceiling)
+    offline(build_offline(tmp_path / "offline", policy=((ANALYSER_OFF, ""),)))
+    assert (await _seed()).outcome == "seeded"
+    state = await _state()
+    assert "llm_security_analyzer" not in yaml.safe_load(state["policy_row"].yaml)["sandbox"]
+    assert widenings(state["policy"], PolicyCeiling.model_validate(ceiling)) == []
+    await _refused_with_the_way_out(state["policy"])
+
+
+@pytest.mark.parametrize("ceiling", CEILINGS)
+async def test_a_ceiling_that_requires_masking_keeps_the_runner_s_version_from_writing_false(
+    database: Any, starter: Path, ceiling: dict[str, Any]
+) -> None:
+    await _the_owner()
+    await _an_earlier_space()
+    await _a_ceiling(**ceiling)
+    assert (await _seed()).outcome == "seeded"
+    state = await _state()
+    assert "llm_security_analyzer" not in (yaml.safe_load(state["policy_row"].yaml).get("sandbox") or {})
+    assert (
+        state["policy"].sandbox.personal_runner.placement,
+        state["policy"].sandbox.personal_runner.credential,
+    ) == (
+        "required",
+        ["subscription"],
+    )
+    await _refused_with_the_way_out(state["policy"])
+
+
 # ───────────────────────── the space read by its owner only ─────────────────────────
 
 

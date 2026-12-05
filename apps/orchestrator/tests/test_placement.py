@@ -771,6 +771,60 @@ async def test_a_job_step_runs_on_the_platform_and_is_recorded_there_under_every
             await session.delete(await session.get(type(run), run.id))
 
 
+async def test_a_job_step_of_a_personal_installation_is_refused_at_start_with_its_own_message(
+    setup: Fixture,
+) -> None:
+    """A personal installation's only executor is the outpost's (ADR 0242 §6), which offers its runs to a
+    person's runner. A job is recorded on the platform (ADR 0262 §7) and never offered there, so it cannot
+    start: the refusal says that a personal installation has no platform executor for a job step, not that the
+    run was placed on the platform as an agent step would be (S89-18b). Nothing is offered, no key minted."""
+    from tranibor_adapters.executor.outpost_runs import OutpostRunExecutor
+    from tranibor_adapters.fakes.outpost_runs import FakeRunOffers
+
+    await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
+    prepared = await _prepare(project_id=setup.project_id, work_item_id=setup.work_item_id, **JOB_PLAN)
+    run = await _run(str(prepared["run_id"]))
+    assert (run.executed_at, run.backend) == ("platform", "job")
+    offers = FakeRunOffers()
+    setup.adapters.executor = OutpostRunExecutor(offers)
+    keys_before = dict(setup.adapters.gateway.keys)
+
+    with pytest.raises(ApplicationError) as refused:
+        await _start(setup, run)
+
+    assert refused.value.type == "a_job_has_no_platform_executor" and refused.value.non_retryable
+    assert "no platform executor for a job step" in str(refused.value), str(refused.value)
+    assert offers.asked == [] and setup.adapters.gateway.keys == keys_before
+
+
+async def test_a_job_step_on_a_hosted_deployment_is_recorded_and_journaled_like_any_placed_run(
+    setup: Fixture,
+) -> None:
+    """Hosted deployments record a job too (`executed_at`, `credential`, one `placement.decided`): the
+    platform's
+    executor starts it where it was placed."""
+    from tranibor_api.db.models import RunEvent
+    from tranibor_api.db.session import session_scope
+
+    await _scene(setup, ada_runner="online", personal_runner=GATEWAY_ONLY)
+    prepared = await _prepare(project_id=setup.project_id, work_item_id=setup.work_item_id, **JOB_PLAN)
+    run = await _run(str(prepared["run_id"]))
+    assert (run.executed_at, run.credential) == ("platform", "gateway")
+    async with session_scope() as session:
+        lines = (
+            (
+                await session.execute(
+                    select(RunEvent).where(RunEvent.run_id == run.id, RunEvent.type == "placement.decided")
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert len(lines) == 1
+    await _start(setup, run)  # the fake platform executor: starts it
+    assert setup.adapters.executor.started, "the platform's executor starts a job it was placed for"
+
+
 async def test_the_placement_is_journaled_once_when_the_step_is_prepared_again(setup: Fixture) -> None:
     """The same step prepared twice with no reset (a replayed activity that finds its run without a
     `stage_input` yet): exactly one `placement.decided` line."""

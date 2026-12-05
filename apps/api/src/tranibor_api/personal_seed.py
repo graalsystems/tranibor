@@ -30,7 +30,10 @@ a member of the bootstrap organisation), it:
   §5), and since S91-07 the schema's default is `true`, so the posture's every run would be refused. It is
   decided on what the policy's text says, not on its stored value (a full dump that has lost which keys were
   written): a text that writes the key, or `content.secrets`, keeps it, `true` included, and a subscription
-  run is then refused with a message naming the setting. The hosted presets keep S91-07's default;
+  run is then refused with a message naming the setting. Where the organisation's ceiling requires secret
+  masking (`guardrails.secret_masking`, `content.secrets: mask`) `false` is not written either, since the
+  policy route would refuse it. A space this seed already seeded keeps its stored policy (the seed writes
+  once). The hosted presets keep S91-07's default;
 - **keeps every agent stage of the starter on `claude-code`**, the vendor's own CLI, the only backend a run on
   a person's subscription can be (ADR 0264 §5): every agent actor of its workflows names it itself, which wins
   over its agent's spec and the space's default (`stage_backend._agent_plan`). A starter one of whose agent
@@ -425,10 +428,15 @@ async def _give_the_space_its_starter(
     space = await personal_space(session, organisation, owner)
     space.template_ref = STARTER_TEMPLATE
     current = await active_policy(session, space.id)
+    masking = _masking_required(organisation)
     if current is None:
-        await _write_the_template_policy(session, space, *starter.policy)
+        # `starter.policy` was checked from the archive, without the organisation; what is written is decided
+        # with its ceiling (`_masking_required`).
+        await _write_the_template_policy(
+            session, space, *_with_the_runner(starter.template.policy, masking_required=masking)
+        )
     else:
-        await _write_the_runner_down(session, space, current)
+        await _write_the_runner_down(session, space, current, masking_required=masking)
     has_workflows = (
         await session.execute(
             select(WorkflowDef.id)
@@ -476,11 +484,12 @@ def _refuse_another_backend(workflows: list[str]) -> None:
                 )
 
 
-def _with_the_runner(text: str) -> tuple[str, Policy]:
+def _with_the_runner(text: str, *, masking_required: bool = False) -> tuple[str, Policy]:
     """`text`, the template's policy, with `sandbox.personal_runner` exactly at the starter's two values: the
     YAML stored and the policy it parses to, read as a person's policy is (`PUT /projects/{id}/policy`). The
     template's other keys there are not written by the platform: `native: accepted`, ADR 0222's opt-out, is
-    the organisation's to write, never the deployment's (ADR 0262 §10)."""
+    the organisation's to write, never the deployment's (ADR 0262 §10). `masking_required`: the organisation's
+    ceiling refuses `llm_security_analyzer: false` (`_masking_required`), which is then not written."""
     from tranibor_core import parse_policy
 
     document = yaml.safe_load(fold_policy_text(text))
@@ -488,11 +497,26 @@ def _with_the_runner(text: str) -> tuple[str, Policy]:
         raise _Refused(f"`{STARTER_TEMPLATE}` ships a policy that is not a mapping")
     sandbox: dict[str, Any] = dict(document.get("sandbox") or {})
     sandbox["personal_runner"] = {"placement": PLACEMENT, "credential": list(CREDENTIAL)}
-    if _analyzer_unwritten(document):
+    if _analyzer_unwritten(document) and not masking_required:
         sandbox["llm_security_analyzer"] = ANALYZER
     document["sandbox"] = sandbox
     written = yaml.safe_dump(document, sort_keys=False, allow_unicode=True, width=110)
     return written, parse_policy(written)
+
+
+def _masking_required(organisation: Organization) -> bool:
+    """The organisation's ceiling requires secret masking (`guardrails.secret_masking`, or `content.secrets:
+    mask`, which the load applies as the same setting): `llm_security_analyzer: false` is an excess the policy
+    route refuses (`policy_ceiling.widenings`) and the load forces back to `true`, so the seed does not write
+    it and the run keeps its refusal."""
+    from .services.definitions import ceiling_of
+
+    ceiling = ceiling_of(organisation)
+    if ceiling is None:
+        return False
+    return ceiling.guardrails.secret_masking is not None or (
+        ceiling.content is not None and ceiling.content.secrets == "mask"
+    )
 
 
 def _analyzer_unwritten(document: dict[str, Any]) -> bool:
@@ -537,7 +561,9 @@ async def _write_the_template_policy(
     await session.flush()
 
 
-async def _write_the_runner_down(session: AsyncSession, space: Project, current: PolicyDef) -> None:
+async def _write_the_runner_down(
+    session: AsyncSession, space: Project, current: PolicyDef, *, masking_required: bool = False
+) -> None:
     """The space's own policy, kept: whoever wrote it, a person through `PUT /projects/{id}/policy` or the
     defaults a space receives, its document stands. Only while its `sandbox.personal_runner` still holds the
     schema's defaults (`never`, `[gateway]`, which the posture reads as the starter's values) is its next
@@ -565,7 +591,9 @@ async def _write_the_runner_down(session: AsyncSession, space: Project, current:
     written = _runner_set_in(text, document) or yaml.safe_dump(
         document, sort_keys=False, allow_unicode=True, width=110
     )
-    if _analyzer_unwritten(document):  # `document` is the owner's text, read before the runner's values
+    if (
+        _analyzer_unwritten(document) and not masking_required
+    ):  # `document` is the owner's text, read before the runner's values
         sandbox["llm_security_analyzer"] = ANALYZER
         written = _analyzer_set_in(written, document) or yaml.safe_dump(
             document, sort_keys=False, allow_unicode=True, width=110
