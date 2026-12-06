@@ -6245,6 +6245,218 @@
    ]
   ]
  },
+ "event_proposals": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "user_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "project_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "rule_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "connector",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": null,
+    "name": "event_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=255)"
+   },
+   {
+    "default": null,
+    "name": "source",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "workflow",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=64)"
+   },
+   {
+    "default": null,
+    "name": "title",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=500)"
+   },
+   {
+    "default": "<function dict>",
+    "name": "fields",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "permalink",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=2048)"
+   },
+   {
+    "default": "'proposed'",
+    "name": "status",
+    "nullable": false,
+    "server_default": "'proposed'",
+    "type": "String(length=12)"
+   },
+   {
+    "default": null,
+    "name": "reason",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=500)"
+   },
+   {
+    "default": null,
+    "name": "work_item_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "expires_at",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "decided_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_event_proposals_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_event_proposals_project_id_projects"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_event_proposals_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_event_proposals_org_id",
+    [
+     "event_proposals.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_event_proposals_org_user_status",
+    [
+     "event_proposals.org_id",
+     "event_proposals.user_id",
+     "event_proposals.status"
+    ],
+    false
+   ],
+   [
+    "ix_event_proposals_project_id",
+    [
+     "event_proposals.project_id"
+    ],
+    false
+   ],
+   [
+    "ix_event_proposals_user_id",
+    [
+     "event_proposals.user_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_event_proposals_event",
+    [
+     "user_id",
+     "rule_id",
+     "connector",
+     "event_id"
+    ]
+   ]
+  ]
+ },
  "event_rules": {
   "checks": [],
   "columns": [

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """What waits for the person, across the organisations they belong to (ADR 0154 §4, G8).
 
-Four kinds, each read from its own table and each filtered by the rule of the route that decides it, so
+Five kinds, each read from its own table and each filtered by the rule of the route that decides it, so
 that the list never offers what the decision would refuse:
 
 - `human_step`: a waiting human request the person may answer themselves (`own_requests`: read right,
@@ -32,6 +32,7 @@ from ..rbac import Permission, Principal
 from ..schemas.pending import PendingDecision, PendingItem, PendingWhere
 from ..tenant_host import org_base_url
 from . import actions as governed
+from . import event_proposals
 from .conversation_actions import confirm_url
 from .decision_drafts import own_requests
 from .personal_spaces import listed
@@ -214,6 +215,32 @@ async def _conversation_actions(
     return found, capped
 
 
+async def _event_proposals(
+    session: AsyncSession, principal: Principal, org: str | None, project_slug: str | None
+) -> tuple[list[PendingItem], bool]:
+    """What the person's own `propose` rules filed from chat events and they could confirm now (S89-67)."""
+    rows = await event_proposals.waiting(
+        session, principal, org=org, project_slug=project_slug, limit=READ_AHEAD + 1
+    )
+    found: list[PendingItem] = []
+    for proposal, org_slug, slug in rows[:READ_AHEAD]:
+        found.append(
+            PendingItem(
+                kind="event_proposal",
+                id=proposal.id,
+                what=f"{proposal.title}: start `{proposal.workflow}` in `{slug}`",
+                where=PendingWhere(org=org_slug, project_slug=slug),
+                since=_utc(proposal.created_at),
+                due_at=_utc(proposal.expires_at),
+                decision=PendingDecision(
+                    path=f"/me/event-proposals/{proposal.id}/confirm",
+                    url=await _console(org_slug, f"/me/pending?proposal={proposal.id}"),
+                ),
+            )
+        )
+    return found, len(rows) > READ_AHEAD
+
+
 async def read_pending(
     session: AsyncSession,
     principal: Principal,
@@ -226,9 +253,10 @@ async def read_pending(
     steps, steps_capped = await _human_steps(session, principal, org, project_slug)
     actions, actions_capped = await _governed_actions(session, principal, org, project_slug)
     proposals, proposals_capped = await _conversation_actions(session, principal, org, project_slug)
-    items = [*steps, *actions, *proposals]
+    events, events_capped = await _event_proposals(session, principal, org, project_slug)
+    items = [*steps, *actions, *proposals, *events]
     items.sort(key=lambda i: (i.since, i.id), reverse=True)
-    return PendingReading(items, steps_capped or actions_capped or proposals_capped)
+    return PendingReading(items, steps_capped or actions_capped or proposals_capped or events_capped)
 
 
 async def pending_for(session: AsyncSession, principal: Principal, *, limit: int = 100) -> list[PendingItem]:

@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, func, true
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, Json, PkMixin
@@ -68,3 +68,39 @@ class EventRule(Base, PkMixin):
     limit_per_hour: Mapped[int] = mapped_column(Integer, default=10)
     target: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EventProposal(Base, PkMixin):
+    """A proposal to start a project's workflow that one of a person's `propose` rules made from a chat event
+    (S89-67, ADR 0267 §11). It waits in the person's `/me/pending` and only their own session confirms it.
+
+    Owner-only like the rules (a restrictive policy). `fields` hold what the rule's JSON pointers took from
+    the event, and `permalink` the event's own link: never the vendor's payload, a header or the author. The
+    title names the rule, not the event's text. `status` is `proposed`, `confirmed` or `refused`; one that is
+    still `proposed` past `expires_at` (seven days on) is expired, and is nothing to confirm. `reason` is the
+    refusal's. `work_item_id` is the work item a confirmation filed (no foreign key: it outlives it)."""
+
+    __tablename__ = "event_proposals"
+    __table_args__ = (
+        Index("ix_event_proposals_org_user_status", "org_id", "user_id", "status"),
+        UniqueConstraint("user_id", "rule_id", "connector", "event_id", name="uq_event_proposals_event"),
+    )
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    #: The rule that made it (no foreign key: a deleted rule stays named), and the delivery it came from.
+    rule_id: Mapped[str] = mapped_column(String(36))
+    connector: Mapped[str] = mapped_column(String(64))
+    event_id: Mapped[str] = mapped_column(String(255))
+    source: Mapped[str] = mapped_column(String(16))
+    workflow: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(500))
+    fields: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)
+    permalink: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="proposed", server_default="proposed")
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    work_item_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

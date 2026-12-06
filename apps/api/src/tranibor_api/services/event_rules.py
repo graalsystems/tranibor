@@ -4,8 +4,9 @@
 `chat_intake` asks `decide` once per addressee. The addressee's enabled rules are read in their order, the
 first one that matches acts, and one routed event does at most one thing:
 
-- `notify` and `propose` only RECORD the decision here (`routed`, the rule's id): the personal notice
-  (ADR 0246, S89-68) and the proposal (S89-67) are written by their own services from that row.
+- `notify` only RECORDS the decision here (`routed`, the rule's id): the personal notice (ADR 0246, S89-68) is
+  written by its own service from that row. `propose` files an `event_proposals` row (S89-67) that
+  waits in the person's pending list; a target that cannot be proposed is `refused` with a code.
 - `task`: the person's enabled subscription to the installation's task, through `assistant_tasks.gate` and
   `start_run`, as `subscriber:<email>`.
 - `start`: a work item in the person's personal space on a workflow that space already runs, as
@@ -52,6 +53,7 @@ from ..errors import ApiError, not_found, unprocessable
 from ..rbac import Principal
 from ..schemas import WorkItemCreate
 from ..schemas.event_rules import MAX_RULES, EventRuleCreate, EventRuleDto
+from . import event_proposals
 from .assistant_tasks import gate, start_run
 from .definitions import active_workflow_named
 from .initiator import initiator
@@ -87,6 +89,8 @@ def check_rule(body: EventRuleCreate) -> None:
             "an event someone else wrote may only notify or propose"
         )
     allowed, required = TARGETS[body.action]
+    if body.action == "propose":
+        event_proposals.check_fields(body.target.get("fields"))
     if unknown := sorted(set(body.target) - allowed):
         raise unprocessable(f"the action `{body.action}` takes no target key `{unknown[0]}`")
     for key in sorted(required):
@@ -271,12 +275,14 @@ async def decide(
 async def _act(session: AsyncSession, rule: EventRule, event: ChatEvent, user_id: str) -> str | None:
     """Does what the rule says; the code of why it could not, or `None`. A failure never reaches
     the vendor."""
-    if rule.action in ("notify", "propose"):
+    if rule.action == "notify":
         return None
     org = await session.get(Organization, rule.org_id)
     user = await session.get(User, user_id)
     if org is None or user is None:
         return "gone"
+    if rule.action == "propose":  # nothing starts: the person's pending list holds it (S89-67)
+        return await event_proposals.file_proposal(session, rule, event, org, user)
     digest = hashlib.sha256(f"{event.connector}:{event.event_id}:{rule.id}".encode()).hexdigest()[:24]
     try:
         async with session.begin_nested():
