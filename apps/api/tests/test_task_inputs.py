@@ -301,7 +301,8 @@ async def test_what_a_person_reads_of_a_task_is_plain_words_and_the_report_comes
     """S63-94 (seen on dev 2026-12-03): Ask said a research "will arrive in your inbox" although ADR 0239
     brings the report back into the discussion, and the card and the notice named the task by its code. The
     model is told where each task's result comes back; the card and the notice say it in plain words."""
-    from tranibor_api.db.models import AgentSessionRecord
+    from sqlalchemy import select
+    from tranibor_api.db.models import AgentSessionEvent, AgentSessionRecord
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.conversation_extras import conversation_extras
     from tranibor_api.services.task_delivery import deliver_pending
@@ -329,6 +330,17 @@ async def test_what_a_person_reads_of_a_task_is_plain_words_and_the_report_comes
     )
     assert "`" not in action.summary and "ask_confirmed" not in action.summary
     assert "investment-assistant" not in action.summary, "no code name on the card"
+    # The journal keeps labels, never content (ADR 0235 §5): the task's description, never the question.
+    async with session_scope(orgs="*") as session:
+        journaled = (
+            await session.execute(
+                select(AgentSessionEvent.payload).where(
+                    AgentSessionEvent.session_id == conversation, AgentSessionEvent.type == "action.proposed"
+                )
+            )
+        ).scalar_one()
+    assert journaled["summary"] == "Research a question in the background.", journaled
+    assert "overheated" not in str(journaled), journaled
 
     # The card the person confirms is the PREVIEW the console shows, not the summary (proposal-card.tsx).
     await _call(conversation, {"task": "ask_confirmed_inbox", "inputs": INPUTS})

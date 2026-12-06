@@ -37,7 +37,7 @@ from ..errors import ApiError
 from ..rbac import Principal
 from . import assistant_tasks, assistants
 from .agent_sessions import journal
-from .conversation_web import carry_mark
+from .conversation_web import MARKED_SUMMARY, carry_mark
 from .org_groups import groups_of
 
 TOOL = "run_task"
@@ -209,11 +209,14 @@ async def _propose(
     marked = carry_mark(record, action)
     session.add(action)
     await session.flush()
+    # The journal keeps labels, never content (ADR 0235 §5): the task's description, never the person's
+    # question, which the stored proposal and its card carry.
+    labelled = in_words(declared, {}) + (MARKED_SUMMARY if marked else "")
     await journal(
         session,
         record,
         "action.proposed",
-        {"action_id": action.id, "need": task, "operation": "start", "summary": action.summary, **marked},
+        {"action_id": action.id, "need": task, "operation": "start", "summary": labelled, **marked},
     )
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. NOTHING "

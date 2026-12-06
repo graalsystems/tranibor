@@ -40,8 +40,8 @@ export const fr: Messages = {
   "ask.searched": "Recherché : {what}", // lang: fr-ok
   "ask.reachProjects": "{n} projets", // lang: fr-ok
   "ask.reachProjectsOne": "1 projet", // lang: fr-ok
-  "ask.reachWorkItems": "{n} tâches", // lang: fr-ok
-  "ask.reachWorkItemsOne": "1 tâche", // lang: fr-ok
+  "ask.reachWorkItems": "{n} tickets", // lang: fr-ok
+  "ask.reachWorkItemsOne": "1 ticket", // lang: fr-ok
   "ask.reachBases": "{n} bases de connaissances", // lang: fr-ok
   "ask.reachBasesOne": "1 base de connaissances", // lang: fr-ok
   "ask.reachWebPages": "{n} pages web", // lang: fr-ok

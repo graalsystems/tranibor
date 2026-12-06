@@ -338,14 +338,14 @@ async def test_a_project_discussion_says_states_kinds_and_the_project_in_words_n
     conversation = await about(PERSON, ("project", project["id"]))
     upstream.model.call("platform_project_overview", {}).call("platform_whats_changed", {}).call(
         "platform_whats_changed", {"work_item": "REC-14"}
-    ).say("Done [1][2][3].")
+    ).call("platform_describe_workflow", {}).say("Done [1][2][3][4].")
     await as_user(client, PERSON)
     answer = await client.post(f"{ME}/{conversation}/messages", json={"input": "How is the project?"})
     assert answer.status_code == 200, answer.text
 
     (_, opening) = upstream.model.requests[0]
     card = str(opening["messages"][-1]["content"])
-    overview, changes, of_ticket = tool_messages(upstream)
+    overview, changes, of_ticket, workflow = tool_messages(upstream)
     assert card.startswith("<focus_card>") and "Project Billing API:" in card, card
     assert "1 Needs a human" in card and "[Needs a human]" in card, card
     assert "(a change of scope to approve)" in card, card
@@ -353,7 +353,9 @@ async def test_a_project_discussion_says_states_kinds_and_the_project_in_words_n
     assert '"state": "Needs a human"' in overview and "a change of scope to approve" in overview, overview
     assert "REC-14: Needs a human → Ready" in changes and " in Billing API since " in changes, changes
     assert "REC-14: Needs a human → Ready" in of_ticket, "a ticket's own changes too"
-    for said in (card, overview, changes, of_ticket):
+    # After the second adversarial review: how the project works says its states in words too.
+    assert " of Billing API, starting at “" in workflow and "- Needs a human → " in workflow, workflow
+    for said in (card, overview, changes, of_ticket, workflow):
         assert "needs_human" not in said and "scope_change" not in said, said
         assert "northwind:billing-api" not in said, "a project is named, never by its `org:slug` key"
 
@@ -395,6 +397,74 @@ async def test_a_ticket_card_names_its_project_and_says_its_state_changes_in_wor
     assert "Ticket REC-14 — Early supplier (Billing API); state: Ready" in card, card
     assert "state changed: Needs a human → Ready" in card, card
     assert "needs_human" not in card and "northwind:billing-api" not in card, card
+
+
+async def test_a_ticket_read_and_its_card_say_what_waits_and_each_event_in_words_never_their_codes(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-94, after the second adversarial review: `platform_get_work_item`, the read a discussion makes
+    most, said `waiting for a person (scope_change)` and gave its timeline as `"kind": "state_change"`,
+    `"title": "ready → needs_human"` and `human request: scope_change`; the ticket card said a decision event
+    as `decision: human request: scope_change`. Both now say what waits, each state change and each
+    decision in words: in an organisation discussion's read and on a ticket discussion's card."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+    from tranibor_api.db.models import Event, HumanRequest, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    await installed(client, offline)
+    await person(client)
+    item = await _item(project["id"], "REC-14", "Early supplier", waiting=True)
+    async with session_scope() as session:
+        await session.execute(update(WorkItem).where(WorkItem.id == item).values(state="needs_human"))
+        await session.execute(
+            update(HumanRequest).where(HumanRequest.work_item_id == item).values(kind="scope_change")
+        )
+        session.add(
+            HumanRequest(
+                work_item_id=item,
+                project_id=project["id"],
+                kind="approval",
+                payload={"question": "Merge?"},
+                requested_at=utcnow() - timedelta(hours=3),
+                decided_at=utcnow() - timedelta(hours=2),
+                decision={"kind": "approve"},
+            )
+        )
+        session.add(
+            Event(
+                project_id=project["id"],
+                work_item_id=item,
+                type="tranibor.workitem.state_changed",
+                payload={"from": "ready", "to": "needs_human"},
+                ts=utcnow() - timedelta(minutes=30),
+            )
+        )
+
+    organisation = await about(PERSON, ("organisation", None))
+    upstream.model.call("platform_get_work_item", {"work_item": "REC-14"}).say("REC-14 waits [1].")
+    await as_user(client, PERSON)
+    answer = await client.post(f"{ME}/{organisation}/messages", json={"input": "Where is REC-14?"})
+    assert answer.status_code == 200, answer.text
+    (read,) = tool_messages(upstream)
+    assert "waiting for a person (a change of scope to approve): decide at" in read, read
+    assert '"event": "state changed: Ready → Needs a human"' in read, read
+    assert '"event": "waiting for a person: a change of scope to approve"' in read, read
+    assert '"event": "a person decided: approved"' in read, read
+
+    ticket = await about(PERSON, ("work_item", item))
+    upstream.model.say("It waits.")
+    answer = await client.post(f"{ME}/{ticket}/messages", json={"input": "Where is it?"})
+    assert answer.status_code == 200, answer.text
+    card = str(upstream.model.requests[-1][1]["messages"][-1]["content"])
+    assert "state changed: Ready → Needs a human" in card, card
+    assert "waiting for a person: a change of scope to approve" in card, card
+
+    for said in (read, card):
+        for code in ("scope_change", "needs_human", "state_change", "human request", "decision:"):
+            assert code not in said, f"{code!r} in {said}"
 
 
 async def test_the_journal_of_a_platform_read_keeps_labels_and_never_the_ticket_text(

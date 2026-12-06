@@ -33,7 +33,7 @@ from tranibor_core.prompt_loop import LoopTool
 from ..db.models import AgentSessionRecord, HumanRequest, Organization, WorkItem
 from ..errors import ApiError
 from ..mcp.caller import Caller
-from ..mcp.tools import TITLES_ARE_DATA, Context, Tool, ToolRefused, core_tools
+from ..mcp.tools import TITLES_ARE_DATA, WORK_ITEM_IS_DATA, Context, Tool, ToolRefused, core_tools
 from ..tenant_host import org_base_url
 from .conversation_launches import person_of
 from .conversation_steps import TurnObserver, current, numbered
@@ -329,6 +329,59 @@ def _decision_kind(kind: Any) -> str:
     return DECISION_KINDS.get(str(kind), str(kind).replace("_", " "))
 
 
+#: What a person decided, by the decision's kind, in plain words.
+DECISION_OUTCOMES = {
+    "approve": "approved",
+    "reject": "rejected",
+    "answer": "answered",
+    "answered": "answered",
+    "scope_change": "changed the scope",
+    "complete": "marked the task done",
+}
+
+
+def _event_in_words(entry: Mapping[str, Any]) -> str:
+    """A timeline entry as a person says it (S63-94): a state change says its two states as the workflow
+    names them, a decision what it asks for or what was decided, never a state's or a kind's code."""
+    kind, title = str(entry.get("kind") or ""), str(entry.get("title") or "")
+    if entry.get("from_display") and entry.get("to_display"):
+        return f"state changed: {entry['from_display']} → {entry['to_display']}"
+    if kind == "decision" and title.startswith("human request: "):
+        return f"waiting for a person: {_decision_kind(title.removeprefix('human request: '))}"
+    if kind == "decision" and title.startswith("decision: "):
+        outcome = title.removeprefix("decision: ")
+        return f"a person decided: {DECISION_OUTCOMES.get(outcome, outcome.replace('_', ' '))}"
+    if kind == "state_change":
+        return f"state changed: {title}"
+    return f"{kind.replace('_', ' ')}: {title}"
+
+
+def _work_item_in_words(text: str, structured: dict[str, Any]) -> str:
+    """`get_work_item` as a discussion reads it: what the ticket waits for in words, and its timeline's
+    entries each said as a person says it (`_event_in_words`), with no state or kind code. The JSON follows
+    the LAST `WORK_ITEM_IS_DATA` line (the JSON escapes the newlines of what it quotes); the door's own text
+    is unchanged."""
+    pending = structured.get("pending_decision")
+    if isinstance(pending, dict):
+        before = f"\nwaiting for a person ({pending.get('kind')}): "
+        text = text.replace(before, f"\nwaiting for a person ({_decision_kind(pending.get('kind'))}): ", 1)
+    head, marker, _ = text.rpartition(WORK_ITEM_IS_DATA)
+    if not marker:
+        return text
+    timeline = [
+        {"at": e.get("at"), "event": _event_in_words(e), "detail": e.get("detail")}
+        for e in structured.get("timeline") or []
+        if isinstance(e, dict)
+    ]
+    tail = {
+        "reporter": structured.get("reporter"),
+        "body": structured.get("body"),
+        "timeline": timeline,
+        "artifacts": [a.get("name") for a in structured.get("artifacts") or [] if isinstance(a, dict)],
+    }
+    return f"{head}{marker}{json.dumps(tail, ensure_ascii=False, indent=2)}"
+
+
 def _states_in_words(data: Mapping[str, Any]) -> str:
     """An overview's counts by state, each state as the project's workflow names it (S63-94)."""
     names = data.get("states_display") or {}
@@ -399,6 +452,35 @@ def _changes_in_words(text: str, structured: dict[str, Any]) -> str:
     return "\n".join([first, *lines])
 
 
+def _workflow_in_words(text: str, structured: dict[str, Any]) -> str:
+    """`describe_workflow` as a discussion reads it: the project by its name, where it starts and each
+    transition's two states as the workflow names them, never their codes (S63-94). The door's text is
+    unchanged."""
+    shown = {
+        str(s.get("state")): str(s.get("display") or s.get("state"))
+        for s in structured.get("states") or []
+        if isinstance(s, dict)
+    }
+    first, _, rest = text.partition("\n")
+    project, initial = structured.get("project"), structured.get("initial")
+    if project and structured.get("project_name"):
+        first = first.replace(f" of {project}, ", f" of {structured['project_name']}, ", 1)
+    if initial in shown:
+        first = first.replace(f"starting at `{initial}`", f"starting at “{shown[initial]}”", 1)
+    lines = rest.split("\n")
+    done: set[int] = set()
+    for t in structured.get("transitions") or []:
+        before = f"- {t.get('from')} → {t.get('to')} by "
+        source, target = str(t.get("from")), str(t.get("to"))
+        after = f"- {shown.get(source, source)} → {shown.get(target, target)} by "
+        for i, line in enumerate(lines):
+            if i not in done and line.startswith(before):
+                lines[i] = after + line[len(before) :]
+                done.add(i)
+                break
+    return "\n".join([first, *lines])
+
+
 def _decisions_in_words(text: str, structured: dict[str, Any]) -> str:
     """What `get_pending_decision` says of a decision waiting, its kind in words and its project by its name
     (S63-94): the one request (`waits for you (scope_change)`) and each line of the list alike."""
@@ -428,6 +510,10 @@ def _in_plain_words(tool: str, text: str, structured: Any) -> str:
         return text
     if tool == "project_overview":
         return _overview_in_words(text, structured)
+    if tool == "get_work_item":
+        return _work_item_in_words(text, structured)
+    if tool == "describe_workflow":
+        return _workflow_in_words(text, structured)
     if tool == "whats_changed":
         return _changes_in_words(text, structured)
     if tool == "search_work_items":
@@ -479,13 +565,6 @@ async def _read(ctx: Context, name: str, arguments: dict[str, Any]) -> dict[str,
     except (ToolRefused, ApiError):
         return None
     return structured if isinstance(structured, dict) else None
-
-
-def _event_in_words(entry: Mapping[str, Any]) -> str:
-    """A timeline entry of the card; a state change says its two states in words (S63-94)."""
-    if entry.get("from_display") and entry.get("to_display"):
-        return f"state changed: {entry['from_display']} → {entry['to_display']}"
-    return f"{entry['kind']}: {entry['title']}"
 
 
 def _who(assignee: Any) -> str:
