@@ -282,9 +282,7 @@ def runner_login(
         raise typer.Exit(2)
     layout = _layout(data_dir)
     try:
-        settings = _loaded(layout)
-        engine = find() if sys.platform.startswith("win") else None
-        code = runner.login(layout, settings, vendor, engine)
+        code = runner.login(layout, vendor)
     except LocalError as error:
         raise _fail(error) from None
     raise typer.Exit(code)

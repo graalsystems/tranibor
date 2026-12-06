@@ -48,7 +48,7 @@ from tranibor_core.owner_ticket import sign_owner_ticket
 from tranibor_core.subscription_credentials import SUBSCRIPTION_VARIABLES
 
 from . import envfile
-from .engine import Engine, LocalError, compose_args, environment, run
+from .engine import LocalError, run
 from .paths import Layout, Settings
 
 #: Where the stack serves the runner's files (ADR 0243 §3), as it serves the CLI's at `/downloads/cli/`.
@@ -71,9 +71,6 @@ POLL_S = 0.1
 HTTP_TIMEOUT_S = 30.0
 #: The vendors `login` takes: one, whose token `claude setup-token` prints (ADR 0264 §4).
 VENDORS = ("claude",)
-#: The runner profile's service: `login` execs in it on Windows. `up` does not start it there: no policy for
-#: the container's own door (`http://edge:8080`) is written yet, and its bind mount would not resolve.
-RUNNER_SERVICE = "runner"
 
 Say = Callable[[str], None]
 
@@ -718,34 +715,27 @@ def state(layout: Layout, settings: Settings) -> dict[str, Any]:
 # ─────────────────────────────── login ───────────────────────────────
 
 
-def login_argv(layout: Layout, vendor: str, engine: Engine | None) -> list[str]:
-    """The command `login` runs. On Windows, which has no native runner, the runner's container's own."""
+def login_argv(layout: Layout, vendor: str) -> list[str]:
+    """The command `login` runs: the installed runner's own. Windows has no native runner and `up` starts no
+    runner container there, so there is nothing to sign in."""
     if vendor not in VENDORS:
         raise LocalError(f"`runner login` takes the vendor's name: one of {', '.join(VENDORS)}")
-    if engine is not None:
-        return [
-            *compose_args(engine, layout),
-            "--profile",
-            RUNNER_SERVICE,
-            "exec",
-            "-T",
-            RUNNER_SERVICE,
-            "tranibor-outpost",
-            "personal",
-            "login",
-            vendor,
-        ]
+    if _platform() == "win32":
+        raise LocalError(
+            "there is no native runner on Windows (ADR 0262 §10): run `tranibor-outpost personal login "
+            f"{vendor}` inside WSL2, where the runner lives"
+        )
     if not layout.runner_binary.is_file():
         raise LocalError("the runner is not installed: run `tranibor local up` first")
     return [*_daemon(layout)[:1], "--state-dir", str(layout.runner_state), "personal", "login", vendor]
 
 
-def login(layout: Layout, settings: Settings, vendor: str, engine: Engine | None = None) -> int:
+def login(layout: Layout, vendor: str) -> int:
     """Run the vendor's login with this process's own standard input, standard output and error handed to the
     child as they are. The CLI reads nothing from standard input, passes nothing in an argument or an
     environment variable, and logs nothing: the exit code is the child's."""
-    argv = login_argv(layout, vendor, engine)
-    env = environment(layout, settings, engine) if engine is not None else _daemon_environment()
+    argv = login_argv(layout, vendor)
+    env = _daemon_environment()
     try:
         return subprocess.run(argv, check=False, env=env).returncode  # noqa: S603 - argument list, no shell
     except OSError as error:

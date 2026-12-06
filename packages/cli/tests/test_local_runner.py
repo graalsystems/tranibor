@@ -595,28 +595,26 @@ def test_login_before_the_runner_is_installed_says_so(stack: Any) -> None:
     assert TOKEN not in done.stdout + done.stderr
 
 
-def test_login_on_windows_runs_in_the_runners_container_with_stdin_attached(
+def test_login_on_windows_says_there_is_no_native_runner_and_runs_nothing(
     stack: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _door, data, _fakes, _ = stack
+    """`up` starts no runner container on Windows, so `login` must not aim at one: it says where the runner
+    lives (WSL2) and starts no process, whatever the platform's installed files."""
+    _door, data, fakes, _ = stack
     layout = runner_layout(data)
-    from tranibor_cli.local import bundle, engine
-
-    bundle.extract(layout.bundle)
-    envfile.write_private(layout.release_env, "TRANIBOR_VERSION=1.2.3\n")
-    argv = runner.login_argv(layout, "claude", engine.find())
-    assert argv[-9:] == [
-        "--profile",
-        "runner",
-        "exec",
-        "-T",
-        "runner",
-        "tranibor-outpost",
-        "personal",
-        "login",
-        "claude",
-    ]
-    assert TOKEN not in " ".join(argv)
+    layout.runner_binary.parent.mkdir(parents=True, exist_ok=True)
+    layout.runner_binary.write_bytes(runner_bytes())
+    layout.runner_binary.chmod(0o755)
+    monkeypatch.setattr(runner, "_platform", lambda: "win32")
+    started: list[Any] = []
+    monkeypatch.setattr(runner.subprocess, "run", lambda *a, **k: started.append(a))
+    done = cli("runner", "login", "claude", data=data, input=TOKEN)
+    assert done.exit_code == 1, done.output
+    assert "no native runner" in done.output and "WSL2" in done.output
+    assert TOKEN not in done.output
+    assert started == [] and fakes.compose_verbs("exec") == [], "no process, no `compose exec`"
+    with pytest.raises(runner.LocalError, match="WSL2"):
+        runner.login_argv(layout, "claude")
 
 
 def test_the_cli_reads_nothing_from_its_own_standard_input() -> None:
