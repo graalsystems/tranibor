@@ -8,6 +8,7 @@
 //! - [`deeplink`]: the one link of the `tranibor` scheme that does anything;
 //! - [`guard`]: a command answers only to the windows it is for;
 //! - [`connect_claude`]: the token goes to the runner's standard input and nowhere else.
+//! - [`updater`]: what the updater trusts: a signed manifest, a signed artifact, nothing older than the data, a gesture.
 //!
 //! `main.rs` (feature `app`) only wires these to windows.
 
@@ -19,3 +20,4 @@ pub mod settings;
 pub mod sidecar;
 pub mod status;
 pub mod supervisor;
+pub mod updater;

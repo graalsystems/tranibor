@@ -46,6 +46,11 @@ class Layout:
         return self.root / "release.env"
 
     @property
+    def migrated_by(self) -> Path:
+        """The release that last migrated the data (once its stack was healthy): no older CLI starts it."""
+        return self.root / "migrated-by"
+
+    @property
     def owner_key(self) -> Path:
         return self.root / "owner.key"
 

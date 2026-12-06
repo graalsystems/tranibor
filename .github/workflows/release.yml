@@ -774,3 +774,234 @@ jobs:
             dist/*
             dist/cli/*
             dist/outpost/*
+
+  # The desktop app (S89-50, ADR 0243 section 9): a disk image for macOS (notarized), an installer for Windows
+  # (Authenticode), an AppImage and a deb for Linux, each with the release's own `tranibor` and `tranibor-outpost`
+  # inside. Built on runners of their own system, after the binaries it ships.
+  #
+  # The signing secrets are BLOCKERS S62-07's: MACOS_CERTIFICATE_P12_BASE64, MACOS_CERTIFICATE_PASSWORD,
+  # MACOS_SIGNING_IDENTITY, MACOS_NOTARY_APPLE_ID, MACOS_NOTARY_TEAM_ID, MACOS_NOTARY_PASSWORD (Developer ID and
+  # notarization), WINDOWS_CERTIFICATE_PFX_BASE64, WINDOWS_CERTIFICATE_PASSWORD (Authenticode), and the updater's
+  # own Ed25519 key, TAURI_SIGNING_PRIVATE_KEY (+ _PASSWORD) with its public half in the variable
+  # DESKTOP_UPDATER_PUBKEY (`cargo tauri signer generate`). The first step REFUSES a build without them
+  # (`tools/desktop_release.py preflight`, tests/tools/test_desktop_release.py): nothing is built, nothing published.
+  # The operating systems' certificates may be waived on purpose with the variable DESKTOP_ALLOW_UNSIGNED=true (the
+  # release notes then say what Gatekeeper and SmartScreen will do); the updater's key never.
+  #
+  # None of the three desktop jobs is a `needs` of another job: a desktop build that is refused leaves the red job
+  # and the rest of the release as it was.
+  desktop-binaries:
+    name: desktop (${{ matrix.platform }})
+    needs: [cli-release, outpost-release]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: macos-arm64, runner: macos-15, bundles: "dmg,app" }
+          - { platform: macos-x86_64, runner: macos-15-intel, bundles: "dmg,app" }
+          - { platform: windows-x86_64, runner: windows-2022, bundles: nsis }
+          - { platform: linux-x86_64, runner: ubuntu-24.04, bundles: "appimage,deb" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION_TAG: ${{ github.ref_name }}
+      # Whether a certificate exists, never its value (a step's own `env` is not visible to its `if`).
+      HAS_MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 != '' && secrets.MACOS_NOTARY_APPLE_ID != '' }}
+      HAS_WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12" }
+      - name: refuse an unsigned build, before anything is built
+        # Reads which secrets are set, never their values. Only the operating systems' certificates can be waived.
+        env:
+          DESKTOP_ALLOW_UNSIGNED: ${{ vars.DESKTOP_ALLOW_UNSIGNED }}
+          DESKTOP_UPDATER_PUBKEY: ${{ vars.DESKTOP_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+          WINDOWS_CERTIFICATE_PFX_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          set -o pipefail
+          flag=""
+          if [ "$DESKTOP_ALLOW_UNSIGNED" = "true" ]; then flag="--allow-unsigned"; fi
+          mkdir -p dist/desktop-warnings
+          python3 tools/desktop_release.py preflight --platform "${{ matrix.platform }}" $flag \
+            | tee "dist/desktop-warnings/${{ matrix.platform }}.txt"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-dist
+          path: dist/cli
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: outpost-dist
+          path: dist/outpost
+      - name: the release's own binaries, placed where Tauri's externalBin looks
+        id: sidecars
+        run: |
+          version="${VERSION_TAG#v}"
+          external="$(python3 tools/desktop_release.py sidecars --platform "${{ matrix.platform }}" \
+            --cli dist/cli --outpost dist/outpost --out apps/desktop/src-tauri/binaries --version "$version")"
+          echo "external=$external" >> "$GITHUB_OUTPUT"
+          ls -l apps/desktop/src-tauri/binaries
+      - name: Linux libraries of the WebView and the AppImage
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf libfuse2 xdg-utils
+      - run: rustup toolchain install stable --profile minimal
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/bin/cargo-tauri*
+            ~/.cargo/registry
+            apps/desktop/src-tauri/target
+          key: desktop-${{ matrix.platform }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+      - name: Tauri's CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: the build's configuration (the tag's version, this system's sidecars, the updater's public key)
+        env:
+          DESKTOP_UPDATER_PUBKEY: ${{ vars.DESKTOP_UPDATER_PUBKEY }}
+          WINDOWS_CERTIFICATE_PFX_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}
+        run: |
+          args=(--platform "${{ matrix.platform }}" --version "${VERSION_TAG#v}")
+          for each in $(python3 -c 'import json,sys; print(" ".join(json.loads(sys.argv[1])))' '${{ steps.sidecars.outputs.external }}'); do
+            args+=(--external-bin "$each")
+          done
+          if [ "${{ runner.os }}" = "Windows" ] && [ -n "$WINDOWS_CERTIFICATE_PFX_BASE64" ]; then args+=(--sign-windows); fi
+          python3 tools/desktop_release.py config "${args[@]}" > "$RUNNER_TEMP/tauri-config.json"
+      - name: build the installers (signed and notarized where the certificates exist)
+        working-directory: apps/desktop/src-tauri
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Tauri reads these names; it imports the certificate into a keychain of its own and notarizes.
+          APPLE_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+          APPLE_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+          WINDOWS_CERTIFICATE_PFX_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          # An empty variable is "no certificate", not an empty one: Tauri would try to import it.
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_TEAM_ID APPLE_PASSWORD; do
+            if [ -z "${!name}" ]; then unset "$name"; fi
+          done
+          cargo tauri build --bundles "${{ matrix.bundles }}" --config "$RUNNER_TEMP/tauri-config.json" -- --locked
+      - name: the macOS app is signed, notarized and stapled (when the certificates exist)
+        if: runner.os == 'macOS' && env.HAS_MACOS_CERTIFICATE == 'true'
+        run: |
+          bundle=apps/desktop/src-tauri/target/release/bundle
+          codesign --verify --deep --strict --verbose=2 "$bundle/macos/Tranibor.app"
+          spctl --assess --type execute --verbose=2 "$bundle/macos/Tranibor.app"
+          xcrun stapler validate "$bundle"/dmg/*.dmg
+      - name: the Windows installer carries a valid signature (when the certificate exists)
+        if: runner.os == 'Windows' && env.HAS_WINDOWS_CERTIFICATE == 'true'
+        shell: pwsh
+        run: |
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe | ForEach-Object {
+            & $signtool.FullName verify /pa $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: stage under the release's names (each updater artifact with its signature, or nothing)
+        run: |
+          python3 tools/desktop_release.py stage --platform "${{ matrix.platform }}" \
+            --bundle apps/desktop/src-tauri/target/release/bundle --version "${VERSION_TAG#v}" --out dist/desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: |
+            dist/desktop/*
+            dist/desktop-warnings/*
+          if-no-files-found: error
+          retention-days: 1
+
+  desktop-release:
+    # The four installers together: the updater's manifest (`latest.json`) signed with the updater's own key, the
+    # checksums, and a keyless cosign signature of each file (ADR 0151).
+    name: desktop installers, updater manifest and signatures
+    needs: desktop-binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # keyless cosign (GitHub OIDC)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: dist
+      - name: updater manifest, for the four platforms or none
+        run: |
+          mkdir -p dist/desktop
+          python3 tools/desktop_release.py manifest dist/desktop --version "${GITHUB_REF_NAME#v}" \
+            --repository "${{ github.server_url }}/${{ github.repository }}"
+          cat dist/desktop/latest.json
+      - run: rustup toolchain install stable --profile minimal
+      - name: Tauri's CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: sign the manifest with the updater's own key (signer sign)
+        working-directory: dist/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          cargo tauri signer sign latest.json
+          test -s latest.json.sig
+      - name: SHA256SUMS, and sign every file (cosign, keyless)
+        working-directory: dist/desktop
+        run: |
+          sha256sum Tranibor-* latest.json latest.json.sig > SHA256SUMS
+          for file in Tranibor-*.dmg Tranibor-*.deb Tranibor-*.AppImage Tranibor-*-setup.exe Tranibor-*.app.tar.gz latest.json SHA256SUMS; do
+            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-dist
+          path: |
+            dist/desktop/*
+            dist/desktop-warnings/*
+          if-no-files-found: error
+          retention-days: 1
+
+  desktop-publish:
+    # Attached to the release the `changelog` job wrote (whose notes it leaves as they are, adding only what an
+    # unsigned build costs the person).
+    needs: [changelog, desktop-release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-dist
+          path: dist
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          files: dist/desktop/*
+      - name: the notes say what an unsigned installer costs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if cat dist/desktop-warnings/*.txt 2>/dev/null | grep -q UNSIGNED; then
+            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+            {
+              printf '\n\n### Desktop app: UNSIGNED installers\n\n'
+              sed 's/^::warning:://' dist/desktop-warnings/*.txt | grep UNSIGNED | sed 's/^/- /'
+            } >> notes.md
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+          fi

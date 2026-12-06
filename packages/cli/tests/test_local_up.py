@@ -409,3 +409,37 @@ def test_an_upgrade_of_a_stack_without_data_saves_nothing(
     monkeypatch.setenv("FAKE_NO_VOLUME", "1")
     assert _start(initialised, monkeypatch, "1.2.3").exit_code == 0
     assert not (initialised / "backups").exists()
+
+
+def test_up_refuses_a_data_directory_migrated_by_a_newer_version(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0243 §9: the data directory records the release that last migrated it (once the stack was
+    healthy); an older CLI refuses `up` before it saves, writes or starts anything, and names a restore."""
+    assert _start(initialised, monkeypatch, "1.2.3").exit_code == 0
+    assert (initialised / "migrated-by").read_text().strip() == "1.2.3"
+    release_env = (initialised / "release.env").read_text()
+    calls = len(fakes.calls("docker"))
+    done = _start(initialised, monkeypatch, "1.2.2")
+    assert done.exit_code == 1, done.output
+    assert "local_downgrade_refused" in done.output and "1.2.3" in done.output, done.output
+    assert "tranibor local restore" in done.output, "the way back is named"
+    assert len(fakes.calls("docker")) == calls, "no engine call: nothing saved, stopped or started"
+    assert (initialised / "release.env").read_text() == release_env, "release.env still names 1.2.3"
+    assert (initialised / "migrated-by").read_text().strip() == "1.2.3"
+    # A pre-release is older than its release; a newer or equal release goes through and is recorded.
+    assert _start(initialised, monkeypatch, "1.2.3-rc.1").exit_code == 1
+    assert _start(initialised, monkeypatch, "1.2.3").exit_code == 0
+    assert _start(initialised, monkeypatch, "1.10.0").exit_code == 0
+    assert (initialised / "migrated-by").read_text().strip() == "1.10.0", "numeric order, not text order"
+
+
+def test_a_start_that_never_became_healthy_records_no_migration(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The record says a release migrated the data: a start that failed before the stack was healthy has not
+    proved it, so it must not lock the person out of the release they were on."""
+    assert _start(initialised, monkeypatch, "1.2.2").exit_code == 0
+    monkeypatch.setenv("FAKE_EXEC_FAILS", "1")  # the pre-upgrade backup fails: nothing of 1.2.3 starts
+    assert _start(initialised, monkeypatch, "1.2.3").exit_code == 1
+    assert (initialised / "migrated-by").read_text().strip() == "1.2.2"

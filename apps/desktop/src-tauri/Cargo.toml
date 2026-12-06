@@ -29,11 +29,15 @@ url = "2"
 tauri = { version = "2", optional = true, features = ["tray-icon"] }
 tauri-plugin-deep-link = { version = "2", optional = true }
 tauri-plugin-single-instance = { version = "2", optional = true, features = ["deep-link"] }
+minisign-verify = "0.3.0"
+base64 = "0.22"
+semver = "1"
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true }
 
 [dev-dependencies]
+minisign = "0.10.0"
 tempfile = "3"
 
 [profile.release]

@@ -5,7 +5,9 @@
   "identifier": "dev.tranibor.desktop",
   "build": {
     "frontendDist": "../ui",
-    "features": ["app"]
+    "features": [
+      "app"
+    ]
   },
   "app": {
     "withGlobalTauri": false,
@@ -16,13 +18,49 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
-    "icon": ["icons/icon.png", "icons/icon.ico"],
-    "externalBin": ["binaries/tranibor", "binaries/tranibor-outpost"]
+    "targets": [
+      "dmg",
+      "app",
+      "nsis",
+      "appimage",
+      "deb"
+    ],
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "externalBin": [
+      "binaries/tranibor",
+      "binaries/tranibor-outpost"
+    ],
+    "createUpdaterArtifacts": true,
+    "macOS": {
+      "hardenedRuntime": true,
+      "minimumSystemVersion": "12.0"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "publisher": "Varga Foundation"
   },
   "plugins": {
     "deep-link": {
-      "desktop": { "schemes": ["tranibor"] }
+      "desktop": {
+        "schemes": [
+          "tranibor"
+        ]
+      }
+    },
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/graalsystems/tranibor/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

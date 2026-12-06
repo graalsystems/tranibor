@@ -10,6 +10,7 @@ installation only through their `--json` (`packages/contracts/schemas/local-stat
 | `src-tauri/src/navigation.rs` | the console window stays on its loopback origin; elsewhere is the system browser |
 | `src-tauri/src/deeplink.rs` | exactly `tranibor://connect-claude` opens Connect Claude; anything else is ignored |
 | `src-tauri/src/connect_claude.rs` | the token goes to the runner's standard input only |
+| `src-tauri/src/updater.rs` | what the updater trusts: a manifest signed by the updater's own key, a signed artifact, nothing older than `migrated-by`, a yes from the person |
 | `src-tauri/src/main.rs` | the windows, the tray and the link (built with `--features app`) |
 | `src-tauri/capabilities/` | the two windows the app ships; none names the console window |
 | `ui/` | the two pages the app bundles (content security policy `default-src 'self'`) |
@@ -44,3 +45,22 @@ DESKTOP_E2E_MODE=fake DESKTOP_E2E_APP=... pnpm test
 
 `binaries/tranibor-<triple>` and `binaries/tranibor-outpost-<triple>` are placed by the release job (S89-50), at
 the app's own version; they are not in the repository.
+
+## Release and updates (S89-50, ADR 0243 section 9)
+
+`.github/workflows/release.yml` (`desktop-binaries`, `desktop-release`, `desktop-publish`) builds a notarized disk
+image (macOS arm64, x86_64), an Authenticode installer (Windows) and an AppImage and a deb (Linux), writes
+`latest.json` (Tauri's static manifest) and signs it with the updater's own Ed25519 key. `tools/desktop_release.py`
+holds what the job decides; its first step **refuses an unsigned build**, naming the missing secrets:
+
+| Secret or variable | What it is |
+|:--|:--|
+| `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | the updater's key (`cargo tauri signer generate`); never waived |
+| variable `DESKTOP_UPDATER_PUBKEY` | its public half, compiled in as `plugins.updater.pubkey` |
+| `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY`, `MACOS_NOTARY_APPLE_ID`, `MACOS_NOTARY_TEAM_ID`, `MACOS_NOTARY_PASSWORD` | Developer ID and notarization (BLOCKERS S62-07) |
+| `WINDOWS_CERTIFICATE_PFX_BASE64`, `WINDOWS_CERTIFICATE_PASSWORD` | Authenticode (BLOCKERS S62-07) |
+| variable `DESKTOP_ALLOW_UNSIGNED=true` | publish without the two certificates on purpose; the release notes then say what Gatekeeper and SmartScreen do |
+
+An update changes the CLI, so the stack's version: `tranibor local up` backs up before it starts another release,
+records the release that migrated the data (`migrated-by`, once the stack is healthy) and an older CLI refuses
+(`local_downgrade_refused`); `updater.rs` offers nothing older than that record.

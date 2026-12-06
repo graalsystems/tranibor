@@ -29,7 +29,7 @@ from tranibor_core.owner_ticket import sign_owner_ticket
 
 from .. import __version__
 from . import backup as backups
-from . import bundle, envfile, keys, release, runner, status
+from . import bundle, envfile, keys, migrated, release, runner, status
 from .engine import LocalError, compose_args, environment, find, own_variables, run
 from .paths import DIRECTORY_MODE, Layout, Settings, default_data_dir, read_settings
 from .refusal import refuse_subscription, refuse_values
@@ -144,6 +144,8 @@ def up(
     layout = _layout(data_dir)
     try:
         settings = _loaded(layout)
+        # An older CLI than the release that migrated the data starts nothing (ADR 0243 section 9).
+        migrated.refuse_downgrade(layout, __version__)
         secrets_text = layout.secrets_env.read_text(encoding="utf-8")
         # Before anything else, compose included: no subscription credential reaches a container.
         refuse_subscription({"secrets.env": secrets_text})
@@ -172,6 +174,7 @@ def up(
         if done.returncode != 0:
             raise LocalError(f"`docker compose up` failed ({done.returncode})")
         _wait(engine, layout, settings, timeout)
+        migrated.record(layout, values[release.VERSION_VARIABLE])
     except LocalError as error:
         raise _fail(error) from None
     typer.echo(f"running: {settings.url}")

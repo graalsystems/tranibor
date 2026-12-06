@@ -69,6 +69,8 @@ DERIVED: tuple[str, ...] = (
     "docs/support/clusters.yaml",
     # The personal bundle pins its images by digest and names the registry (S89-27).
     "packages/cli/src/tranibor_cli/local/bundle/compose.yaml",
+    # The desktop app's updater endpoint: the release's `latest.json` (S89-50).
+    "apps/desktop/src-tauri/tauri.conf.json",
     # Repository metadata: GitHub teams, notices, the Claude Code marketplace and plugin.
     ".claude-plugin/marketplace.json",
     "CODEOWNERS",
