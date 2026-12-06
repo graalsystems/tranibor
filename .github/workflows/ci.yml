@@ -1349,18 +1349,15 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - name: empty sidecar placeholders for the build script
-        # `tauri.conf.json` declares `externalBin` and `build.rs` panics when the files are missing; `binaries/` is
-        # not committed (the release job places the real ones, S89-50). Empty files satisfy the existence check.
-        if: runner.os == 'Windows'
+      - name: placeholder sidecars, which tauri-build wants to find (a build is not a launch)
+        # `tauri.conf.json` declares `externalBin` and `binaries/` is not committed: without the files the build
+        # script panics. Empty files named for the host's target triple are enough to build or check the shell.
         shell: bash
         run: |
-          triple=$(rustc -vV | sed -n 's/^host: //p')
-          ext=''
-          if [ "$RUNNER_OS" = Windows ]; then ext='.exe'; fi
+          triple="$(rustc -vV | sed -n 's/^host: //p')"
+          ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
           mkdir -p binaries
-          : > "binaries/tranibor-${triple}${ext}"
-          : > "binaries/tranibor-outpost-${triple}${ext}"
+          touch "binaries/tranibor-$triple$ext" "binaries/tranibor-outpost-$triple$ext"
       - name: the window shell (main.rs) type-checks
         # Windows needs no WebKitGTK; this compiles `main.rs`, which `cargo test` does not build. It is a
         # type check, not a launch: the launch is `desktop-e2e-windows` and `desktop-e2e-linux`, below.

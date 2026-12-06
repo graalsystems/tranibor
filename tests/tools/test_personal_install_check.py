@@ -394,3 +394,27 @@ def test_the_api_image_can_carry_the_runner_it_serves(tmp_path: Path) -> None:
     assert "--build-context" in check.build_argv("orchestrator", "1.2.3", outpost_dir=tmp_path)
     for component in ("web", "outpost", "relay"):
         assert "--build-context" not in check.build_argv(component, "1.2.3", outpost_dir=tmp_path)
+
+
+def test_images_command_hands_the_runner_directory_to_the_builds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The wiring of `images --outpost-dir` (argparse, then `main`) and not only `build_argv`: dropping either
+    # leaves the API image without the runner the app carries.
+    builds: list[list[str]] = []
+
+    def fake_run(argv: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        builds.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(check.subprocess, "run", fake_run)
+    assert check.main(["images", "--version", "1.2.3", "--outpost-dir", str(tmp_path)]) == 0
+    bundled = [build for build in builds if "--build-context" in build]
+    assert {build[build.index("-t") + 1] for build in bundled} == {
+        check.image_ref("api", "1.2.3"),
+        check.image_ref("orchestrator", "1.2.3"),
+    }
+    assert all(build[build.index("--build-context") + 1] == f"outpost={tmp_path}" for build in bundled)
+    builds.clear()
+    assert check.main(["images", "--version", "1.2.3"]) == 0
+    assert builds and all("--build-context" not in build for build in builds)

@@ -8,7 +8,7 @@
 use crate::navigation;
 use crate::sidecar::{Output, Program, Sidecar};
 use crate::status::{LocalStatus, RunnerState, StackState};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// `up` is run again this many times in a row for a runner that stays down; `retry` starts the count again.
 pub const RESTARTS_IN_A_ROW: u32 = 3;
@@ -214,10 +214,33 @@ impl<S: Sidecar> Supervisor<S> {
 
     /// On quit: the stack is stopped, or left running, by the setting (the runner first, as `down` does).
     pub fn quit(&self, stop_the_stack: bool) -> Result<(), Failure> {
-        if stop_the_stack {
-            self.must(Step::Down, &["down"])?;
-        }
+        stop_on_quit(&self.sidecar, self.data_dir.as_deref(), stop_the_stack)
+    }
+}
+
+/// `quit` without the supervisor: it needs only the sidecar and the setting. The window shell keeps the supervisor
+/// behind a lock that a first launch holds for the whole of `up` (minutes), and Quit must not queue behind it.
+pub fn stop_on_quit<S: Sidecar>(
+    sidecar: &S,
+    data_dir: Option<&Path>,
+    stop_the_stack: bool,
+) -> Result<(), Failure> {
+    if !stop_the_stack {
+        return Ok(());
+    }
+    let mut args: Vec<String> = vec!["local".into(), "down".into()];
+    if let Some(directory) = data_dir {
+        args.push("--data-dir".into());
+        args.push(directory.to_string_lossy().into_owned());
+    }
+    let step = Step::Down;
+    let done = sidecar
+        .run(Program::Tranibor, &args, None)
+        .map_err(|error| Failure::NotStarted { step, detail: error.kind().to_string() })?;
+    if done.success() {
         Ok(())
+    } else {
+        Err(Failure::Command { step, detail: last_line(&done) })
     }
 }
 

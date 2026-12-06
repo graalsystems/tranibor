@@ -17,7 +17,9 @@ const CANARY: &str = "sk-ant-oat01-FAKECANARYFAKECANARYFAKECANARY";
 static ENVIRONMENT: Mutex<()> = Mutex::new(());
 
 /// The fake is an example of the crate, not a binary: a binary of the package would be bundled into the app that
-/// ships. `cargo test` builds the examples first; they sit beside `deps/`.
+/// ships. `cargo test` builds the examples first; they sit beside `deps/`. Only a `cargo test` with NO target
+/// filter does: `cargo test --examples --test fake_cli` builds the example as a test harness and leaves the plain
+/// binary this looks for stale, so the tests below can pass against an old fake. CI runs plain `cargo test --locked`.
 fn fake() -> PathBuf {
     let deps = std::env::current_exe().unwrap();
     let name = format!("tranibor_fake_cli{}", std::env::consts::EXE_SUFFIX);

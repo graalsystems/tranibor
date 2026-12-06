@@ -25,7 +25,7 @@ use tranibor_desktop::guard;
 use tranibor_desktop::navigation::{self, Navigation};
 use tranibor_desktop::settings::Settings;
 use tranibor_desktop::sidecar::CommandSidecar;
-use tranibor_desktop::supervisor::{tray_lines, Failure, Restart, Supervisor};
+use tranibor_desktop::supervisor::{stop_on_quit, tray_lines, Failure, Restart, Supervisor};
 
 const CONSOLE: &str = "console";
 const WELCOME: &str = "welcome";
@@ -216,13 +216,19 @@ fn close_window(window: WebviewWindow) -> Result<(), String> {
     window.close().map_err(|error| error.to_string())
 }
 
+/// On its own thread and without the supervisor's lock: a first launch (or a runner restart) holds that lock for the
+/// whole of `up`, and the tray's menu thread must not wait for it. `down` may then run beside a running `up`; `up`
+/// fails and is shown or the app is already gone.
 fn quit(app: &AppHandle) {
-    let shell = app.state::<Arc<Shell>>();
-    let stop = shell.settings.lock().expect("settings").stop_stack_on_quit;
-    if let Err(failure) = shell.supervisor.lock().expect("supervisor").quit(stop) {
-        show_problem(&shell, &failure.explain());
-    }
-    app.exit(0);
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let shell = handle.state::<Arc<Shell>>();
+        let stop = shell.settings.lock().expect("settings").stop_stack_on_quit;
+        if let Err(failure) = stop_on_quit(&shell.sidecar, None, stop) {
+            show_problem(&shell, &failure.explain());
+        }
+        handle.exit(0);
+    });
 }
 
 fn main() {

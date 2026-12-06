@@ -43,15 +43,32 @@ describe("the desktop app, first launch to a work item", () => {
       { timeout: 120_000, interval: 1000, timeoutMsg: "the console window is not signed in as the owner" },
     );
     // The ticket in the address was used up and removed from what the window shows.
-    expect(await browser.getUrl()).not.toMatch(/FAKETICKET|#.+\./);
+    // Whatever a ticket looks like (the fake's, the real one's), the window holds neither a fragment nor a `ticket`.
+    const shown = new URL(await browser.getUrl());
+    expect(shown.hash).toBe("");
+    expect(shown.href.toLowerCase()).not.toContain("ticket");
+    expect(shown.search).toBe("");
   });
 
   it("gives the console window no way into the app's commands", async () => {
     await focus("console");
-    // Neither the app's own commands nor the core's (window, event, path, ...) answer a page no capability names.
-    for (const command of ["close_window", "submit_claude_token", "submit_owner_email", "plugin:event|listen"]) {
+    // Neither the app's own commands nor the core's (window, event, webview, deep-link, ...) answer a page no
+    // capability names. The answer must be the ACL's own refusal: a thrown error from a command that WAS reached
+    // (a wrong argument) is not a refusal, and neither is a missing bridge.
+    const commands = [
+      "close_window",
+      "submit_claude_token",
+      "submit_owner_email",
+      "plugin:event|listen",
+      "plugin:window|close",
+      "plugin:window|destroy",
+      "plugin:webview|create_webview_window",
+      "plugin:webview|webview_close",
+      "plugin:deep-link|get_current",
+    ];
+    for (const command of commands) {
       const answer = await invokeFromPage(command, { token: TOKEN, email: "x@y.invalid", event: "x", handler: 0 });
-      expect(answer).not.toBe("accepted");
+      expect(`${command}: ${answer}`).toMatch(/: refused: .*(not allowed|not found)/i);
     }
     expect(await isOpen("console")).toBe(true);
     if (!real) {

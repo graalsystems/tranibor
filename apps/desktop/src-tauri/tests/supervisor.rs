@@ -231,3 +231,67 @@ fn the_tray_names_the_stack_the_runner_and_the_relay() {
     let lines = tray_lines(&LocalStatus::parse(&fixture("status_runner_stopped")).unwrap());
     assert_eq!(lines, ["Stack: Running", "Runner: stopped", "Relay: off"]);
 }
+
+/// A sidecar whose `up` waits until the test lets it finish, as a first launch does for minutes.
+struct SlowUp {
+    started: std::sync::mpsc::Sender<()>,
+    finish: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+    calls: std::sync::Mutex<Vec<String>>,
+}
+
+#[derive(Clone)]
+struct Shared(std::sync::Arc<SlowUp>);
+
+impl tranibor_desktop::sidecar::Sidecar for Shared {
+    fn run(
+        &self,
+        _program: Program,
+        args: &[String],
+        _stdin: Option<&[u8]>,
+    ) -> std::io::Result<tranibor_desktop::sidecar::Output> {
+        let this = &self.0;
+        let verb = args[1].clone();
+        this.calls.lock().unwrap().push(verb.clone());
+        match verb.as_str() {
+            "doctor" | "status" => Ok(said(0, &fixture("status_stopped"), "")),
+            "up" => {
+                this.started.send(()).unwrap();
+                this.finish.lock().unwrap().recv().unwrap();
+                Ok(said(0, "running\n", ""))
+            }
+            "open" => Ok(said(0, &fixture("open_url"), "")),
+            _ => Ok(said(0, "ok\n", "")),
+        }
+    }
+}
+
+#[test]
+fn quit_does_not_wait_for_an_up_that_is_running() {
+    // The shell keeps the supervisor behind a lock for the whole of a first launch (`up` takes minutes);
+    // Quit, chosen from the tray meanwhile, must not queue behind it.
+    let (started, started_rx) = std::sync::mpsc::channel();
+    let (finish_tx, finish) = std::sync::mpsc::channel();
+    let cli = Shared(std::sync::Arc::new(SlowUp {
+        started,
+        finish: std::sync::Mutex::new(finish),
+        calls: std::sync::Mutex::new(Vec::new()),
+    }));
+    let held = std::sync::Arc::new(std::sync::Mutex::new(Supervisor::new(cli.clone(), false, None, None)));
+    let launching = {
+        let held = held.clone();
+        std::thread::spawn(move || held.lock().unwrap().first_launch(None).map(|_| ()))
+    };
+    started_rx.recv_timeout(std::time::Duration::from_secs(10)).expect("up started");
+
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let quitting = {
+        let cli = cli.clone();
+        std::thread::spawn(move || done_tx.send(tranibor_desktop::supervisor::stop_on_quit(&cli, None, true)))
+    };
+    let quit = done_rx.recv_timeout(std::time::Duration::from_secs(5));
+    finish_tx.send(()).unwrap(); // let the launch end whatever happened, so the test cannot hang
+    launching.join().unwrap().unwrap();
+    let _ = quitting.join().unwrap();
+    assert!(quit.expect("Quit waited for `up`").is_ok());
+    assert!(cli.0.calls.lock().unwrap().contains(&"down".to_owned()));
+}
