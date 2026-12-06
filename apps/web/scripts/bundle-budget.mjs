@@ -110,7 +110,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // build over the line, at 3775 kB; S63-101's time stamps follow in the same space. No new dependency.
 // 2026-12-06 (S63-93): no change. The images of a discussion (thumbnail chips, thumbnails in the thread, the viewer)
 // add about 6 kB: the build measures 3788 kB with main at #2802, under this line. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3800);
+// 2026-12-06 (inbox-list-and-detail): 3800 -> 3825 kB. The inbox as one list and one detail (the classing by need,
+// the filters and search, the keyboard, the paged list, one detail per kind of entry) adds about 11 kB on main's
+// 3794 kB: the build measures 3805 kB. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3825);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

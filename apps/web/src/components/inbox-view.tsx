@@ -167,8 +167,8 @@ export function InboxView({
     setRefus(null);
     call
       .then(() => refresh(entry))
-      .catch((erreur: unknown) =>
-        setRefus(erreur instanceof Error ? erreur.message : String(erreur)),
+      .catch((error: unknown) =>
+        setRefus(error instanceof Error ? error.message : String(error)),
       )
       .finally(() => {
         busy.current = false;
@@ -846,8 +846,8 @@ function EntryDetail({
       onRefused(null);
       try {
         await api.refuseMcpRequest(org, request.id);
-      } catch (erreur) {
-        onRefused(erreur instanceof Error ? erreur.message : String(erreur));
+      } catch (error) {
+        onRefused(error instanceof Error ? error.message : String(error));
         return;
       }
       onDone();
@@ -896,8 +896,8 @@ function EntryDetail({
     onRefused(null);
     try {
       await api.acknowledgeBudgetAlert(org, alert.id);
-    } catch (erreur) {
-      onRefused(erreur instanceof Error ? erreur.message : String(erreur));
+    } catch (error) {
+      onRefused(error instanceof Error ? error.message : String(error));
       return;
     }
     onDone();
