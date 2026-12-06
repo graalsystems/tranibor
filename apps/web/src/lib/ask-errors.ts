@@ -24,6 +24,7 @@ export const ASK_ERROR_CODES = [
   "turn_on_another_replica",
   "conversation_closed",
   "nothing_to_replace",
+  "model_without_vision",
   // Only this client can tell these (the last two from the HTTP status, the others from what it saw):
   "network_lost",
   "tool_failed",

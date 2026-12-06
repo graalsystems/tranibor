@@ -137,6 +137,7 @@ export const fr: Messages = {
   "ask.error.turn_on_another_replica": "Cette réponse est en cours d'écriture sur un autre serveur : elle ne peut pas s'afficher en direct. Elle apparaîtra ici dès qu'elle sera terminée.", // lang: fr-ok
   "ask.error.conversation_closed": "Cette discussion est fermée ou a expiré : elle n'accepte plus de messages. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
   "ask.error.nothing_to_replace": "Il ne reste aucun message de vous à relancer ou à modifier dans cette discussion. Envoyez plutôt un nouveau message.", // lang: fr-ok
+  "ask.error.model_without_vision": "L'assistant ne peut pas voir les images dans cette discussion. Envoyez le message sans l'image.", // lang: fr-ok
   "ask.error.network_lost": "La connexion a été perdue. Vérifiez votre réseau et renvoyez la question.", // lang: fr-ok
   "ask.error.tool_failed": "Cette recherche a échoué, ou une source n'a pas pu être lue. La réponse peut être incomplète : dites-le si cela compte, ou réessayez.", // lang: fr-ok
   "ask.error.no_access": "Vous n'avez pas accès à cette discussion ni à l'une de ses sources. Demandez à son propriétaire ou à un administrateur.", // lang: fr-ok
@@ -263,7 +264,7 @@ export const fr: Messages = {
   "ask.thisConversation": "cette conversation", // lang: fr-ok
   "ask.citations": "Citations", // lang: fr-ok
   "ask.attach": "Joindre des fichiers", // lang: fr-ok
-  "ask.attachHint": "Déposez, collez ou joignez des fichiers : 10 Mo au plus chacun, 20 par discussion.", // lang: fr-ok
+  "ask.attachHint": "Déposez, collez ou joignez des documents et des images (PNG, JPEG, WebP, GIF) : 10 Mo au plus chacun, 20 par discussion.", // lang: fr-ok
   "ask.dropHere": "Déposez les fichiers pour les joindre", // lang: fr-ok
   "ask.fileUploading": "Envoi…", // lang: fr-ok
   "ask.fileReading": "Lecture…", // lang: fr-ok
@@ -281,6 +282,10 @@ export const fr: Messages = {
   "ask.ticketAdded": "{n} ajouté(s) à {ticket}.", // lang: fr-ok
   "ask.ticketSkipped": "{name} : non ajouté à {ticket}, son workflow n'accepte pas ce type de fichier.", // lang: fr-ok
   "ask.ticketRefused": "Rien n'a été ajouté à {ticket} : le ticket n'a pas accepté les fichiers. Ils restent dans cette discussion.", // lang: fr-ok
+  "ask.imageOpen": "Agrandir {name}", // lang: fr-ok
+  "ask.imageClose": "Fermer l'image", // lang: fr-ok
+  "ask.imagesOfMessage": "{n} images jointes", // lang: fr-ok
+  "ask.imageUnnamed": "Image",
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":

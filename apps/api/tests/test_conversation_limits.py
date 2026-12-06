@@ -67,6 +67,7 @@ async def test_a_turn_streams_one_delta_per_chunk_the_model_sent(
         "response": 1,
         "reach": None,
         "decisions": [],
+        "images": [],
         "report": None,
         "phrase": None,  # S63-110
     }

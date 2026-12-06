@@ -35,6 +35,7 @@ def _dto(file: files.DiscussionFile) -> ConversationFile:
         state="failed" if file.state == "failed" else "ready",
         title=file.title,
         error=file.error,
+        kind="image" if file.kind == "image" else "document",
     )
 
 
@@ -83,3 +84,26 @@ async def delete_conversation_file(
     record = await mine(session, principal, conversation_id)
     await files.erase_file(session, principal, record, file_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/me/conversations/{conversation_id}/files/{file_id}/content",
+    operation_id="getMyConversationImage",
+    response_class=Response,
+    responses={200: {"content": {"image/png": {}, "image/jpeg": {}}}},
+)
+async def get_conversation_image(conversation_id: str, file_id: str, session: Db, principal: Me) -> Response:
+    """An image of the discussion, as it was re-encoded (S63-93): for its thumbnail and its enlargement. A
+    document has no such view (404). Only the conversation's owner (404 otherwise)."""
+    await mine(session, principal, conversation_id)
+    image = await files.image_of(session, conversation_id, file_id)
+    return Response(
+        content=image.data,
+        media_type=image.mime,
+        headers={
+            "Cache-Control": "private, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Content-Disposition": "inline",
+        },
+    )
