@@ -263,7 +263,7 @@ LEAKS = [
 FAILS = [
     {
         "stderr": ["fatal: could not use {TOKEN}"],
-        "error": {"code": -32000, "message": "request refused for {TOKEN}"},
+        "error": {"code": -32603, "message": "request refused for {TOKEN}"},
         "say": ["Partial answer {TOKEN}"],
     }
 ]
@@ -411,8 +411,26 @@ def _controls(turn: Turn) -> None:
     for route, body in zip(turn.wire.routes, turn.wire.sent, strict=True):
         if route.endswith(("/deltas", "/tools/launch__growth")):
             assert SCRUBBED in body, f"the leak was sent to {route}, and scrubbed"
+    # The object store is read too, but this path writes nothing to it: it is not in this list.
     for store in ("runner-sent", "platform-answered", "person-stream", "table", "log", "journal"):
         assert turn.hunt.stores.get(store), f"the hunt read the {store}"
+
+
+def _title_stays_in_the_runner(turn: Turn) -> None:
+    """The title of a tool call the agent reports travels on no route of the platform: nothing the runner sent
+    holds it, scrubbed or not (so it is not a leak path, and the hunt over it proves only that)."""
+    assert [r for r, body in zip(turn.wire.routes, turn.wire.sent, strict=True) if "Read " in body] == []
+
+
+def _result_posted(turn: Turn) -> str:
+    """The body of the turn's result, as the runner posted it (not its deltas)."""
+    bodies = [
+        body
+        for route, body in zip(turn.wire.routes, turn.wire.sent, strict=True)
+        if route.startswith("POST") and "/turns/turn-" in route and not route.endswith("/deltas")
+    ]
+    assert len(bodies) == 1, turn.wire.routes
+    return bodies[0]
 
 
 @pytest.mark.asyncio
@@ -434,6 +452,7 @@ async def test_the_canary_is_found_nowhere_after_a_conversation_turn(
         turn.wire.routes,
         turn.wire.sent[-1][-600:],
     )
+    _title_stays_in_the_runner(turn)
     assert turn.hunt.found == [], f"the canary reached the platform side: {turn.hunt.found}"
     _controls(turn)
     assert gateway_asked == []
@@ -457,7 +476,10 @@ async def test_the_canary_is_found_nowhere_after_a_turn_that_failed_with_it_in_t
     assert received(turn.agent)["env"][TOKEN_VARIABLE] == CANARY
     assert turn.final.get("status") == "failed", turn.final
     assert any("/turns/turn-" in r and r.startswith("POST") for r in turn.wire.routes), "a result was posted"
-    assert SCRUBBED in "\n".join(turn.wire.sent), "the error went out scrubbed"
+    result = _result_posted(turn)
+    assert '"status":"failed"' in result and '"error":"request refused for ' in result, result[-400:]
+    assert f"request refused for {SCRUBBED}" in result, "the agent's error was posted, scrubbed"
+    assert "fatal: could not use" not in "\n".join(turn.wire.sent), "the agent's stderr stays in the runner"
     assert turn.hunt.found == [], f"the canary reached the platform side: {turn.hunt.found}"
 
 
@@ -479,3 +501,25 @@ async def test_the_hunt_finds_the_canary_when_the_runner_does_not_scrub_it(
 
     places = {hit.split(":")[0] for hit in turn.hunt.found}
     assert {"runner-sent", "person-stream", "table", "journal"} <= places, turn.hunt.found
+    _title_stays_in_the_runner(turn)
+
+
+@pytest.mark.asyncio
+async def test_the_hunt_finds_the_canary_in_a_failed_turn_when_the_runner_does_not_scrub_it(
+    runner_door: Any,
+    app: Any,
+    client: AsyncClient,
+    admin: str,
+    gateway_asked: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    logs: Any,
+) -> None:
+    """The failing turn with the scrub taken out: the canary in the agent's error reaches the posted result
+    and the person's stream, and the hunt sees it there: the clean failed run looked in that path too."""
+    turn = await a_turn(app, client, monkeypatch, tmp_path, logs, FAILS, scrub=False)
+
+    assert f"request refused for {CANARY}" in _result_posted(turn)
+    places = {hit.split(":")[0] for hit in turn.hunt.found}
+    assert {"runner-sent", "person-stream"} <= places, turn.hunt.found
+    assert places & {"journal", "table"}, turn.hunt.found
