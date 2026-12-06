@@ -14,22 +14,16 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from PIL import Image
-from sqlalchemy import select
 
 from .egress_support import as_person
 from .kits.conversations import ME, _open, _record
 from .kits.discussion_files import rows as _rows
+from .kits.discussion_images import image as _image
+from .kits.discussion_images import upload as _upload
+from .kits.discussion_images import vision as _vision
 from .test_agent_sessions import Upstream, _agent, upstream  # noqa: F401
 
 PLAN = b"# Launch plan\n\n## Budget\n\nThe launch budget is forty thousand euros.\n"
-
-
-def _image(
-    fmt: str, size: tuple[int, int] = (64, 48), colour: tuple[int, ...] = (200, 30, 30), **save: Any
-) -> bytes:
-    out = io.BytesIO()
-    Image.new("RGB", size, colour).save(out, format=fmt, **save)
-    return out.getvalue()
 
 
 def _with_gps() -> bytes:
@@ -53,25 +47,6 @@ def _png_bomb(width: int = 100_000, height: int = 100_000) -> bytes:
     header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
     rows = zlib.compress(b"\0" * 1024)
     return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", header) + _chunk(b"IDAT", rows) + _chunk(b"IEND", b"")
-
-
-async def _upload(client: AsyncClient, conversation: str, name: str, data: bytes) -> Any:
-    return await client.post(
-        f"{ME}/{conversation}/files", files={"file": (name, data, "application/octet-stream")}
-    )
-
-
-async def _vision(model: str, reads: bool) -> None:
-    from tranibor_api.db.models import ModelCatalogueRow, Organization
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope() as session:
-        org = (
-            await session.execute(select(Organization).where(Organization.slug == "northwind"))
-        ).scalar_one()
-        session.add(
-            ModelCatalogueRow(org_id=org.id, model_name=model, gateway_facts={"supports_vision": reads})
-        )
 
 
 def _parts(body: dict[str, Any]) -> list[Any]:

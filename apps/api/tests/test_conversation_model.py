@@ -277,19 +277,19 @@ async def test_the_images_are_judged_against_the_model_chosen_with_the_message(
     """A message that chooses a model and carries an image (S63-93): the image goes when the chosen model
     reads images, whatever the version's does; when it does not, the message is refused
     and the choice is not kept."""
-    from .test_discussion_images import _image, _upload, _vision
+    from .kits.discussion_images import image, upload, vision
 
     await _agent(client)
     conversation = await _open("northwind", admin)
     assert (await _record(conversation)).model == "platform/standard"
-    await _vision("platform/standard", reads=False)
-    await _vision("platform/strong", reads=True)
-    await _vision("platform/cheap", reads=False)
-    (image,) = (await _upload(client, conversation, "shot.png", _image("PNG"))).json()["items"]
+    await vision("platform/standard", reads=False)
+    await vision("platform/strong", reads=True)
+    await vision("platform/cheap", reads=False)
+    (shot,) = (await upload(client, conversation, "shot.png", image("PNG"))).json()["items"]
 
     refused = await client.post(
         f"{ME}/{conversation}/messages",
-        json={"input": "Look", "files": [image["id"]], "model": "platform/cheap"},
+        json={"input": "Look", "files": [shot["id"]], "model": "platform/cheap"},
     )
     assert refused.status_code == 422 and refused.json()["code"] == "model_without_vision", refused.text
     assert (await _record(conversation)).model_choice is None, "a refused message keeps no choice"
@@ -298,7 +298,7 @@ async def test_the_images_are_judged_against_the_model_chosen_with_the_message(
     upstream.model.say("A red square.")
     seen = await client.post(
         f"{ME}/{conversation}/messages",
-        json={"input": "Look", "files": [image["id"]], "model": "platform/strong"},
+        json={"input": "Look", "files": [shot["id"]], "model": "platform/strong"},
     )
     assert seen.status_code == 200, seen.text
     assert (await _record(conversation)).model_choice == "platform/strong"
