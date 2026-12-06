@@ -6,7 +6,7 @@ Run by `tests/cluster/test_tekton_agent_run.py` as the step's program, with the 
 own environment (the run's token from its Secret, `TRANIBOR_RUNNER_AGENT_ISOLATION=container`, the
 launcher's port, `TMPDIR=/exchange`, the Task's workspace). It calls the runner's CLI (`tranibor-runner
 run`) unchanged, with one test double: the platform's internal API, in memory, in place of
-`InternalClient` (as `tests/live/agent_shape/runner_side.py` does). The agent is the runner tests' scripted
+the runner's `platform_client`. The agent is the runner tests' scripted
 ACP agent (`packages/runner/tests/fixtures/fake_agent.py`, handed in `S87_FAKE_AGENT`): the runner asks the
 launcher of the agent's sidecar to start it, as it would start a harness.
 
@@ -156,7 +156,8 @@ def owner() -> None:
     )
 
 
-runner_module.InternalClient = InMemoryApi  # type: ignore[attr-defined,assignment]
+# The runner builds its one client through `platform_client` (S89), so that is the seam, not the class.
+runner_module.platform_client = lambda *_, **__: InMemoryApi()  # type: ignore[attr-defined,assignment]
 try:
     app(args=sys.argv[1:], prog_name="tranibor-runner")
 finally:
