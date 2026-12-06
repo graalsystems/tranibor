@@ -1,0 +1,19 @@
+//! The desktop surface of Tranibor (ADR 0243 section 6): it supervises a personal installation and its runner.
+//!
+//! Everything that decides something lives here, with no window library, so the tests run anywhere:
+//!
+//! - [`supervisor`]: first launch (doctor, init, up, open), the tray's state, the runner restarted;
+//! - [`status`]: the one document the app reads, `local-status.schema.json`, through its sidecars only;
+//! - [`navigation`]: where the console window may go (the loopback origin, nothing else);
+//! - [`deeplink`]: the one link of the `tranibor` scheme that does anything;
+//! - [`connect_claude`]: the token goes to the runner's standard input and nowhere else.
+//!
+//! `main.rs` (feature `app`) only wires these to windows.
+
+pub mod connect_claude;
+pub mod deeplink;
+pub mod navigation;
+pub mod settings;
+pub mod sidecar;
+pub mod status;
+pub mod supervisor;

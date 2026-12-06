@@ -39,6 +39,7 @@ jobs:
       relay-e2e: ${{ steps.filter.outputs.relay-e2e }}
       scenario-one: ${{ steps.filter.outputs.scenario-one }}
       personal-install: ${{ steps.filter.outputs.personal-install }}
+      desktop: ${{ steps.filter.outputs.desktop }}
       hosted-build: ${{ steps.filter.outputs.hosted-build }}
       hosted-cosign: ${{ steps.filter.outputs.hosted-cosign }}
       hosted-admission: ${{ steps.filter.outputs.hosted-admission }}
@@ -81,6 +82,10 @@ jobs:
             android:
               - 'apps/android/**'
               - 'packages/contracts/openapi.yaml'
+            # The desktop app (ADR 0243 section 6): its supervision logic and its tests, read against the status schema.
+            desktop:
+              - 'apps/desktop/**'
+              - 'packages/contracts/schemas/local-status.schema.json'
             charts:
               - 'charts/**'
               - 'infra/**'
@@ -1305,6 +1310,27 @@ jobs:
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 \
             detect --source /repo --config /repo/.gitleaks.toml --log-opts=HEAD --redact --verbose --exit-code 1 --no-banner
 
+  desktop:
+    # The desktop app's supervision logic (ADR 0243 section 6) with a fake CLI sidecar, on the three systems it
+    # ships for (section 10). The library needs no WebView, so the tests run on a bare runner; the window shell
+    # (`--features app`) is built by the release (S89-50) and driven by the end-to-end test (S89-49).
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run: { working-directory: apps/desktop/src-tauri }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
   dco:
     # Every commit certifies the Developer Certificate of Origin (`DCO` file) with a
     # `Signed-off-by` line. This job exists because a certificate nobody checks is
@@ -1595,7 +1621,7 @@ jobs:
     # 2026-10-05, the hosted runners stopped acquiring jobs, `python` came back
     # `abandoned`, and a PR's gate was green without a single Python test having run. Whatever
     # GitHub invents tomorrow will close the gate too: we enumerate what passes, not what breaks.
-    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, charts, conformance-backends, images, local-install, relay-e2e, scenario-one, personal-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, cli-binary, secrets, dco, english]
+    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, desktop, charts, conformance-backends, images, local-install, relay-e2e, scenario-one, personal-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, cli-binary, secrets, dco, english]
     if: always()
     runs-on: ubuntu-latest
     steps:

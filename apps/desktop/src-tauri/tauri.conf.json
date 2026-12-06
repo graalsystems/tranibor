@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Tranibor",
+  "version": "0.0.0",
+  "identifier": "dev.tranibor.desktop",
+  "build": {
+    "frontendDist": "../ui",
+    "features": ["app"]
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": ["icons/icon.png", "icons/icon.ico"],
+    "externalBin": ["binaries/tranibor", "binaries/tranibor-outpost"]
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": { "schemes": ["tranibor"] }
+    }
+  }
+}

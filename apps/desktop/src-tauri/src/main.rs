@@ -1,0 +1,335 @@
+//! The window shell: a tray, the console window and two native windows with pages the app bundles. Everything that
+//! decides something is in the library (`supervisor`, `navigation`, `deeplink`, `connect_claude`); this file wires
+//! those to windows. Built with `--features app` (tauri.conf.json).
+//!
+//! What the windows may do (ADR 0243 sections 7 and 8):
+//! - `console` loads the loopback URL of `tranibor local open --print-url`. No capability names it, so it has no IPC.
+//!   Navigation goes through `navigation::decide`: its own origin, or the system browser.
+//! - `welcome` and `connect-claude` load pages the app bundles and may call the three commands below.
+//! - No plugin of the shell, file system, HTTP or process is installed. Sidecars are started from here only.
+//! - No log plugin: no address, ticket, token or deep link is ever written down.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_deep_link::DeepLinkExt;
+use tranibor_desktop::connect_claude::{self, Refusal};
+use tranibor_desktop::deeplink::{self, Link};
+use tranibor_desktop::navigation::{self, Navigation};
+use tranibor_desktop::settings::Settings;
+use tranibor_desktop::sidecar::CommandSidecar;
+use tranibor_desktop::supervisor::{tray_lines, Failure, Restart, Supervisor};
+
+const CONSOLE: &str = "console";
+const WELCOME: &str = "welcome";
+const CONNECT_CLAUDE: &str = "connect-claude";
+const POLL: Duration = Duration::from_secs(15);
+
+struct Shell {
+    supervisor: Mutex<Supervisor<CommandSidecar>>,
+    sidecar: CommandSidecar,
+    settings: Mutex<Settings>,
+    settings_path: PathBuf,
+    items: Items,
+}
+
+struct Items {
+    stack: MenuItem<tauri::Wry>,
+    runner: MenuItem<tauri::Wry>,
+    relay: MenuItem<tauri::Wry>,
+    problem: MenuItem<tauri::Wry>,
+}
+
+fn windows() -> bool {
+    cfg!(windows)
+}
+
+fn show_problem(shell: &Shell, text: &str) {
+    let _ = shell.items.problem.set_text(text);
+    let _ = shell.items.problem.set_enabled(false);
+}
+
+fn show_status(shell: &Shell, status: &tranibor_desktop::status::LocalStatus) {
+    let [stack, runner, relay] = tray_lines(status);
+    let _ = shell.items.stack.set_text(stack);
+    let _ = shell.items.runner.set_text(runner);
+    let _ = shell.items.relay.set_text(relay);
+}
+
+/// Opens the console on the single-use URL `open --print-url` printed; the URL is used once and dropped.
+fn open_console(app: &AppHandle, url: String) {
+    if let Some(window) = app.get_webview_window(CONSOLE) {
+        let _ = window.close();
+    }
+    let Some(origin) = navigation::console_origin(&url) else { return };
+    let Ok(external) = url.parse() else { return };
+    let outcome = WebviewWindowBuilder::new(app, CONSOLE, WebviewUrl::External(external))
+        .title("Tranibor")
+        .inner_size(1280.0, 860.0)
+        .on_navigation(move |target| match navigation::decide(&origin, target.as_str()) {
+            Navigation::Allow => true,
+            Navigation::OpenInBrowser => {
+                open_in_browser(target.as_str());
+                false
+            }
+            Navigation::Refuse => false,
+        })
+        .build();
+    drop(url);
+    let _ = outcome;
+}
+
+/// The system browser, for an `http(s)` address `navigation::decide` already sorted out. No shell string is built.
+fn open_in_browser(url: &str) {
+    #[cfg(target_os = "macos")]
+    let started = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(target_os = "windows")]
+    let started = std::process::Command::new("rundll32").arg("url.dll,FileProtocolHandler").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let started = std::process::Command::new("xdg-open").arg(url).spawn();
+    let _ = started;
+}
+
+fn show_own_window(app: &AppHandle, label: &str, page: &str, title: &str, size: (f64, f64)) {
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.set_focus();
+        return;
+    }
+    let _ = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
+        .title(title)
+        .inner_size(size.0, size.1)
+        .resizable(false)
+        .build();
+}
+
+fn show_connect_claude(app: &AppHandle) {
+    show_own_window(app, CONNECT_CLAUDE, "connect-claude.html", "Connect Claude", (520.0, 480.0));
+}
+
+fn show_welcome(app: &AppHandle) {
+    show_own_window(app, WELCOME, "welcome.html", "Welcome to Tranibor", (520.0, 420.0));
+}
+
+/// First launch, or the person's retry. Runs on its own thread: `up` takes minutes.
+fn launch(app: AppHandle, email: Option<String>) {
+    std::thread::spawn(move || {
+        let shell = app.state::<Arc<Shell>>();
+        let result = {
+            let mut supervisor = shell.supervisor.lock().expect("supervisor");
+            supervisor.retry();
+            supervisor.first_launch(email.as_deref())
+        };
+        match result {
+            Ok(launch) => {
+                show_status(&shell, &launch.status);
+                let _ = shell.items.problem.set_text("");
+                open_console(&app, launch.console_url);
+            }
+            Err(Failure::NeedsOwnerEmail) => show_welcome(&app),
+            Err(failure) => show_problem(&shell, &failure.explain()),
+        }
+    });
+}
+
+/// The tray's look at the installation; `tick` runs `up` again when the runner is down.
+fn watch(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(POLL);
+        let shell = app.state::<Arc<Shell>>();
+        let tick = shell.supervisor.lock().expect("supervisor").tick();
+        match tick {
+            Ok(tick) => {
+                show_status(&shell, &tick.status);
+                match tick.restart {
+                    Some(Restart::Failed(reason)) => show_problem(&shell, &reason),
+                    Some(Restart::GaveUp) => show_problem(
+                        &shell,
+                        "The runner does not start. See `tranibor local logs`, then Retry.",
+                    ),
+                    _ => {}
+                }
+            }
+            Err(failure) => show_problem(&shell, &failure.explain()),
+        }
+    });
+}
+
+fn own_window(window: &WebviewWindow, label: &str) -> Result<(), String> {
+    if window.label() == label {
+        Ok(())
+    } else {
+        Err("this command is not for this window".into())
+    }
+}
+
+#[tauri::command]
+fn submit_owner_email(window: WebviewWindow, email: String) -> Result<(), String> {
+    own_window(&window, WELCOME)?;
+    let address = email.trim();
+    if address.is_empty()
+        || address.len() > 254
+        || address.contains(char::is_whitespace)
+        || !address.contains('@')
+    {
+        return Err("Enter an e-mail address.".into());
+    }
+    launch(window.app_handle().clone(), Some(address.to_owned()));
+    Ok(())
+}
+
+#[tauri::command]
+fn submit_claude_token(window: WebviewWindow, token: String) -> Result<(), String> {
+    own_window(&window, CONNECT_CLAUDE)?;
+    let shell = window.app_handle().state::<Arc<Shell>>();
+    connect_claude::connect(&shell.sidecar, windows(), token).map_err(|refusal| match refusal {
+        Refusal::Empty => "Paste the token first.".to_owned(),
+        Refusal::NotStarted(_) => "The runner could not be started.".to_owned(),
+        Refusal::NotKept(said) if said.is_empty() => "Nothing was kept.".to_owned(),
+        Refusal::NotKept(said) => said,
+    })
+}
+
+#[tauri::command]
+fn close_window(window: WebviewWindow) -> Result<(), String> {
+    if window.label() == WELCOME || window.label() == CONNECT_CLAUDE {
+        window.close().map_err(|error| error.to_string())
+    } else {
+        Err("this command is not for this window".into())
+    }
+}
+
+fn quit(app: &AppHandle) {
+    let shell = app.state::<Arc<Shell>>();
+    let stop = shell.settings.lock().expect("settings").stop_stack_on_quit;
+    if let Err(failure) = shell.supervisor.lock().expect("supervisor").quit(stop) {
+        show_problem(&shell, &failure.explain());
+    }
+    app.exit(0);
+}
+
+fn main() {
+    let sidecar = CommandSidecar::beside_the_executable().expect("the sidecars sit beside the executable");
+    let runner_binary = (!windows()).then(|| sidecar.outpost.clone());
+    tauri::Builder::default()
+        // First, so that a second launch (the link of the system) reaches the running app and its deep-link plugin.
+        .plugin(tauri_plugin_single_instance::init(|_app, _arguments, _directory| {}))
+        .plugin(tauri_plugin_deep_link::init())
+        .invoke_handler(tauri::generate_handler![submit_owner_email, submit_claude_token, close_window])
+        .setup(move |app| {
+            let settings_path = app.path().app_data_dir()?.join("settings.json");
+            let settings = Settings::load(&settings_path);
+            let handle = app.handle().clone();
+
+            let item = |text: &str| MenuItem::new(&handle, text, false, None::<&str>);
+            let items = Items {
+                stack: item("Stack: ...")?,
+                runner: item("Runner: ...")?,
+                relay: item("Relay: ...")?,
+                problem: item("")?,
+            };
+            let open = MenuItem::with_id(&handle, "open", "Open the console", true, None::<&str>)?;
+            let connect = MenuItem::with_id(&handle, "connect", "Connect Claude...", true, None::<&str>)?;
+            let retry = MenuItem::with_id(&handle, "retry", "Retry", true, None::<&str>)?;
+            let stop = CheckMenuItem::with_id(
+                &handle,
+                "stop",
+                "Stop Tranibor when I quit",
+                true,
+                settings.stop_stack_on_quit,
+                None::<&str>,
+            )?;
+            let leave = MenuItem::with_id(&handle, "quit", "Quit", true, None::<&str>)?;
+            let line = PredefinedMenuItem::separator(&handle)?;
+            let menu = Menu::with_items(
+                &handle,
+                &[
+                    &items.stack,
+                    &items.runner,
+                    &items.relay,
+                    &items.problem,
+                    &line,
+                    &open,
+                    &connect,
+                    &retry,
+                    &stop,
+                    &leave,
+                ],
+            )?;
+
+            app.manage(Arc::new(Shell {
+                supervisor: Mutex::new(Supervisor::new(
+                    sidecar.clone(),
+                    windows(),
+                    None,
+                    runner_binary.clone(),
+                )),
+                sidecar: sidecar.clone(),
+                settings: Mutex::new(settings),
+                settings_path,
+                items,
+            }));
+
+            let stop_item = stop.clone();
+            TrayIconBuilder::new()
+                .icon(app.default_window_icon().expect("the app's icon").clone())
+                .tooltip("Tranibor")
+                .menu(&menu)
+                .on_menu_event(move |app, event| match event.id().as_ref() {
+                    "open" => {
+                        let handle = app.clone();
+                        std::thread::spawn(move || {
+                            let shell = handle.state::<Arc<Shell>>();
+                            let opened = shell.supervisor.lock().expect("supervisor").open();
+                            match opened {
+                                Ok(launch) => open_console(&handle, launch.console_url),
+                                Err(failure) => show_problem(&shell, &failure.explain()),
+                            }
+                        });
+                    }
+                    "connect" => show_connect_claude(app),
+                    "retry" => launch(app.clone(), None),
+                    "stop" => {
+                        let shell = app.state::<Arc<Shell>>();
+                        let mut settings = shell.settings.lock().expect("settings");
+                        settings.stop_stack_on_quit = stop_item.is_checked().unwrap_or(false);
+                        let _ = settings.save(&shell.settings_path);
+                    }
+                    "quit" => quit(app),
+                    _ => {}
+                })
+                .build(app)?;
+
+            // The only link that does anything: exactly `tranibor://connect-claude`. Nothing else is looked at,
+            // stored or written down.
+            let linked = app.handle().clone();
+            app.deep_link().on_open_url(move |event| {
+                if event.urls().iter().any(|url| deeplink::parse(url.as_str()) == Some(Link::ConnectClaude)) {
+                    show_connect_claude(&linked);
+                }
+            });
+            #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
+            {
+                let _ = app.deep_link().register_all();
+            }
+
+            launch(handle.clone(), None);
+            watch(handle);
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("the app could not be built")
+        .run(|_app, event| {
+            // Closing the last window leaves the tray: the app quits from its menu only.
+            if let RunEvent::ExitRequested { api, code, .. } = event {
+                if code.is_none() {
+                    api.prevent_exit();
+                }
+            }
+        });
+}

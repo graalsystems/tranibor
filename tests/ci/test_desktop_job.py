@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The desktop app's tests run in CI on the three systems it ships for (S89-48, ADR 0243 section 10).
+
+An application nobody builds is not checked: the job runs on the app and on the status schema it reads,
+runs the Rust tests on Linux, macOS and Windows, and the gate waits for it."""
+
+from __future__ import annotations
+
+import pathlib
+
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+CI = ROOT / ".github" / "workflows" / "ci.yml"
+
+
+def _workflow() -> dict:  # type: ignore[type-arg]
+    return yaml.safe_load(CI.read_text(encoding="utf-8"))
+
+
+def test_the_job_runs_on_the_app_and_on_the_schema_it_reads() -> None:
+    (step,) = [s for s in _workflow()["jobs"]["changes"]["steps"] if s.get("id") == "filter"]
+    filters = yaml.safe_load(step["with"]["filters"])
+    assert set(filters["desktop"]) >= {
+        "apps/desktop/**",
+        "packages/contracts/schemas/local-status.schema.json",
+    }
+    job = _workflow()["jobs"]["desktop"]
+    assert job["if"] == "needs.changes.outputs.desktop == 'true'"
+    assert _workflow()["jobs"]["changes"]["outputs"]["desktop"] == "${{ steps.filter.outputs.desktop }}"
+
+
+def test_it_runs_the_rust_tests_on_the_three_systems_with_the_lockfile() -> None:
+    job = _workflow()["jobs"]["desktop"]
+    assert set(job["strategy"]["matrix"]["os"]) == {"ubuntu-latest", "macos-latest", "windows-latest"}
+    runs = [s["run"] for s in job["steps"] if "run" in s]
+    assert "cargo test --locked" in runs
+    assert any(r.startswith("cargo clippy --locked") and "-D warnings" in r for r in runs)
+
+
+def test_the_gate_waits_for_it() -> None:
+    assert "desktop" in _workflow()["jobs"]["ci-ok"]["needs"]
+
+
+def test_the_lockfile_is_committed_beside_the_manifest() -> None:
+    assert (ROOT / "apps/desktop/src-tauri/Cargo.lock").is_file()

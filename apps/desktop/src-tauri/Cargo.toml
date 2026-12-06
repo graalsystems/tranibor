@@ -1,0 +1,44 @@
+[package]
+name = "tranibor-desktop"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+publish = false
+description = "The desktop surface of Tranibor: it supervises a personal installation and its runner (ADR 0243 section 6)."
+
+[lib]
+name = "tranibor_desktop"
+path = "src/lib.rs"
+
+# The window shell needs the platform's WebView libraries; the supervision logic and its tests do not.
+# `cargo test` builds the library alone, `tauri build` passes `--features app` (tauri.conf.json, build.features).
+[[bin]]
+name = "tranibor-desktop"
+path = "src/main.rs"
+required-features = ["app"]
+
+[features]
+default = []
+app = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-deep-link", "dep:tauri-plugin-single-instance"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+tauri = { version = "2", optional = true, features = ["tray-icon"] }
+tauri-plugin-deep-link = { version = "2", optional = true }
+tauri-plugin-single-instance = { version = "2", optional = true, features = ["deep-link"] }
+
+[build-dependencies]
+tauri-build = { version = "2", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
