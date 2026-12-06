@@ -304,22 +304,7 @@ async def _turn(
         # transaction that commits its claim: a refused or failed turn keeps what the person read.
         cut_last_exchange(record, asked=replace_last)
         await release_connection(session)  # the number, the lease and the key's row, and the locks, end here
-        from .model_catalogue import max_input_tokens_of
-
-        window = await max_input_tokens_of(session, record.org_id, record.model)
-        compressed = await compress_history(
-            record,
-            text,
-            threshold=compression_threshold(window),
-            writer=summary_writer(session, record, str(key.key)),
-        )
-        if compressed:
-            await journal(
-                session,
-                record,
-                "conversation.compressed",
-                {"turns_summarised": compressed.turns_summarised, "receipts": compressed.receipts},
-            )
+        await _compress_for_the_turn(session, record, text, str(key.key))
         await journal(
             session,
             record,
@@ -379,6 +364,26 @@ async def _turn(
     if cancelled:
         await release_connection(session)
     return answer
+
+
+async def _compress_for_the_turn(
+    session: AsyncSession, record: AgentSessionRecord, text: str, key: str
+) -> None:
+    """The history summarised on the turn's key when it no longer fits the window of the model the turn
+    calls (S63-92: the chosen one), journaled as `conversation.compressed`."""
+    from .model_catalogue import max_input_tokens_of
+
+    window = await max_input_tokens_of(session, record.org_id, record.model)
+    compressed = await compress_history(
+        record, text, threshold=compression_threshold(window), writer=summary_writer(session, record, key)
+    )
+    if compressed:
+        await journal(
+            session,
+            record,
+            "conversation.compressed",
+            {"turns_summarised": compressed.turns_summarised, "receipts": compressed.receipts},
+        )
 
 
 async def _end_lease(session: AsyncSession, record: AgentSessionRecord) -> None:
