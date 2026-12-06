@@ -4,7 +4,7 @@
 
 What the person does, with the CLI they would use and nothing else of the platform:
 
-    tools/personal_install_check.py images      # build the four images the bundle runs (a PR has no release)
+    tools/personal_install_check.py images      # build the five images the bundle runs (a PR has no release)
     tools/personal_install_check.py manifest    # name them by digest in the CLI's release manifest
     tools/personal_install_check.py run         # init, up, a request, two approvals, done
     # nightly: `run --tranibor <the released binary>`, no `images`, no `manifest`: the release's own digests
@@ -66,6 +66,7 @@ IMAGES: dict[str, tuple[str, str | None]] = {
     "orchestrator": ("docker/api.Dockerfile", "worker"),
     "web": ("docker/web.Dockerfile", None),
     "outpost": ("docker/outpost.Dockerfile", None),
+    "relay": ("docker/relay.Dockerfile", None),
 }
 
 #: A Claude subscription token as the vendor writes one, and nothing behind it. The runner refuses anything
@@ -447,7 +448,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    version = commands.add_parser("images", help="build the bundle's four images from this tree")
+    version = commands.add_parser("images", help="build the bundle's five images from this tree")
     version.add_argument("--version", required=True)
     manifest = commands.add_parser("manifest", help="write the CLI's release manifest from the built images")
     manifest.add_argument("--version", required=True)
