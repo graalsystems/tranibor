@@ -227,12 +227,20 @@ def _numbered_list(
 ) -> int | None:
     """A read that is a list or an overview: one source for the read (the same read keeps its number), and
     the projects and tickets it listed counted in the reach (S63-94)."""
-    for row in structured.get("waiting") or structured.get("work_items") or structured.get("changes") or []:
+    rows = (
+        structured.get("waiting")
+        or structured.get("work_items")
+        or structured.get("changes")
+        or structured.get("pending")  # `get_pending_decision` without a ticket: the decisions waiting
+        or []
+    )
+    by_id = tool in ("search_work_items", "get_pending_decision")  # their `work_item` is the id, not the key
+    for row in rows:
         if not isinstance(row, dict) or row.get("restricted"):
             continue  # a ticket listed but not served (ADR 0114) was not read
         if isinstance(row.get("project"), str) and row["project"]:
             turn.reached("project", row["project"])
-        item = row.get("work_item_id") or (row.get("work_item") if tool == "search_work_items" else None)
+        item = row.get("work_item_id") or (row.get("work_item") if by_id else None)
         if isinstance(item, str) and item:
             turn.reached("work_item", item)
     titled = _list_title(tool, structured, arguments, console)
@@ -249,6 +257,8 @@ def _list_title(
     """The source line of a list read, in words a person knows, and the console page that shows the same."""
     if tool == "whats_waiting":
         return "What waits for you", f"{console}/inbox" if console else ""
+    if tool == "get_pending_decision":  # the list form: the single one is a ticket's own source
+        return "Decisions waiting for you", f"{console}/inbox" if console else ""
     if tool == "search_work_items":
         # A fixed title: the source is journaled (`turn.source`) and a journal row holds labels, never the
         # words of the person's question (ADR 0235 §5, ADR 0236 §3), which may carry an address or a secret.
@@ -389,6 +399,28 @@ def _changes_in_words(text: str, structured: dict[str, Any]) -> str:
     return "\n".join([first, *lines])
 
 
+def _decisions_in_words(text: str, structured: dict[str, Any]) -> str:
+    """What `get_pending_decision` says of a decision waiting, its kind in words and its project by its name
+    (S63-94): the one request (`waits for you (scope_change)`) and each line of the list alike."""
+    if structured.get("request_id"):
+        before = f"{structured.get('key')} waits for you ({structured.get('kind')}); "
+        after = f"{structured.get('key')} waits for you ({_decision_kind(structured.get('kind'))}); "
+        return text.replace(before, after, 1) if text.startswith(before) else text
+    lines = text.split("\n")
+    done: set[int] = set()  # two decisions alike rewrite two lines, never the same one twice
+    for row in structured.get("pending") or []:
+        if not isinstance(row, dict):
+            continue
+        before = f"- {row.get('project')} {row.get('key')} ({row.get('kind')}): "
+        after = f"- {_project_named(row)} {row.get('key')} ({_decision_kind(row.get('kind'))}): "
+        for i, line in enumerate(lines):
+            if i not in done and line.startswith(before):
+                lines[i] = after + line[len(before) :]
+                done.add(i)
+                break
+    return "\n".join(lines)
+
+
 def _in_plain_words(tool: str, text: str, structured: Any) -> str:
     """The lines a person will read back in an answer say a state and a kind in words (S63-94): a ticket's
     state as its workflow names it, never its code, what waits by what it is, and a project by its name."""
@@ -405,6 +437,8 @@ def _in_plain_words(tool: str, text: str, structured: Any) -> str:
                 text = text.replace(
                     f"- {item.get('key')} [{item.get('state')}] ", f"- {item.get('key')} [{shown}] ", 1
                 )
+    if tool == "get_pending_decision":
+        return _decisions_in_words(text, structured)
     if tool == "whats_waiting":
         for group in structured.get("groups") or []:  # the summary by group says each kind in words too
             counted = WAITING_KINDS_COUNTED.get(str(group.get("kind")))

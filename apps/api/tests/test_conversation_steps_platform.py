@@ -127,6 +127,85 @@ async def test_an_organisation_discussion_counts_every_read_it_cites_in_its_sour
     assert shown["reach"]["work_items"] == 1 and shown["reach"]["projects"] == 1
 
 
+async def test_the_decisions_waiting_for_the_person_are_a_numbered_source_counted_and_in_plain_words(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-94, after the adversarial review: `platform_get_pending_decision` without a ticket (an
+    organisation discussion) lists the decisions waiting for the person. That read is a numbered source
+    like any other, the tickets and project it lists count in the reach, and it says each kind and the
+    project in words, never `scope_change` or the `org:slug` key, in the list and in the one request."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
+
+    await installed(client, offline)
+    await person(client)
+    item = await _item(project["id"], "REC-13", "Late supplier", waiting=True)
+    async with session_scope() as session:
+        await session.execute(
+            update(HumanRequest).where(HumanRequest.work_item_id == item).values(kind="scope_change")
+        )
+    conversation = await about(PERSON, ("organisation", None))
+    upstream.model.call("platform_get_pending_decision", {}).call(
+        "platform_get_pending_decision", {"work_item": "REC-13"}
+    ).say("REC-13 waits for you [1][2].")
+    await as_user(client, PERSON)
+    answer = await client.post(f"{ME}/{conversation}/messages", json={"input": "Qu'est-ce qui m'attend ?"})
+    assert answer.status_code == 200, answer.text
+
+    body = answer.json()
+    assert [(s["n"], s["title"]) for s in body["sources"]] == [
+        (1, "Decisions waiting for you"),
+        (2, "REC-13 — Late supplier"),
+    ], body["sources"]
+    assert body["sources"][0]["url"].endswith("/inbox")
+    assert body["reach"]["work_items"] == 1 and body["reach"]["projects"] == 1, body["reach"]
+    listed, one = tool_messages(upstream)
+    assert listed.startswith("[1] <platform_result") and one.startswith("[2] <platform_result")
+    assert "- Billing API REC-13 (a change of scope to approve): Late supplier" in listed, listed
+    assert "REC-13 waits for you (a change of scope to approve);" in one, one
+    for said in (listed, one):
+        assert "scope_change" not in said and "northwind:billing-api" not in said, said
+
+    read = (await client.get(f"{ME}/{conversation}")).json()
+    shown = next(m for m in read["messages"] if m["role"] == "assistant")
+    assert [s["n"] for s in shown["sources"]] == [1, 2]
+    assert shown["reach"]["work_items"] == 1 and shown["reach"]["projects"] == 1, shown["reach"]
+
+
+async def test_a_ticket_listed_but_not_served_does_not_count_in_the_reach(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-94, after the adversarial review: a search lists a ticket marked by a base the person was not
+    granted (ADR 0114, "listed, not served"). The person did not read it: it is absent from what the model
+    reads and from the reach of the turn, as answered and as read back."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    await installed(client, offline)
+    await person(client)
+    await _item(project["id"], "REC-13", "Late supplier", waiting=False)
+    hidden = await _item(project["id"], "REC-14", "Hidden payroll", waiting=False)
+    async with session_scope(orgs="*") as session:
+        await session.execute(
+            update(WorkItem).where(WorkItem.id == hidden).values(restricted_knowledge=["payroll-secret"])
+        )
+    conversation = await about(PERSON, ("organisation", None))
+    upstream.model.call("platform_search_work_items", {}).say("One ticket [1].")
+    await as_user(client, PERSON)
+    answer = await client.post(f"{ME}/{conversation}/messages", json={"input": "Which tickets?"})
+    assert answer.status_code == 200, answer.text
+
+    (searched,) = tool_messages(upstream)
+    assert "REC-13" in searched and "REC-14" not in searched, searched
+    body = answer.json()
+    assert body["reach"]["work_items"] == 1 and body["reach"]["projects"] == 1, body["reach"]
+    read = (await client.get(f"{ME}/{conversation}")).json()
+    shown = next(m for m in read["messages"] if m["role"] == "assistant")
+    assert shown["reach"]["work_items"] == 1, shown["reach"]
+
+
 async def _journal(conversation: str) -> list[tuple[str, Any]]:
     from tranibor_api.db.models import AgentSessionEvent
     from tranibor_api.db.session import session_scope

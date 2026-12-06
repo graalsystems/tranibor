@@ -1528,6 +1528,8 @@ async def _get_pending_decision(ctx: Context, arguments: dict[str, Any]) -> tupl
             "work_item": own.item.id,
             "key": own.item.tracker_key,
             "project": _name(own.org, own.project),
+            # The project as a person knows it (S63-94): Ask names it so, never by its `org:slug` key.
+            "project_name": own.project.name,
             "title": own.item.title,
             "kind": own.request.kind,
             "question": (own.request.payload or {}).get("question")
