@@ -474,7 +474,7 @@ describe("what a settled answer says of its work", () => {
   it("says what was searched, from the reach the server counted, live and from the history", async () => {
     const reach = { projects: 3, work_items: 1, bases: 5, web_pages: 0 };
     wrap(<AskThread id="c1" conversation={{ ...said, messages: [said.messages[0], { ...said.messages[1], reach }] } as never} />);
-    expect(screen.getByTestId("reach-line")).toHaveTextContent("Searched: 3 projects, 1 work item, 5 knowledge bases");
+    expect(screen.getByTestId("reach-line")).toHaveTextContent("Searched: 3 projects, 1 ticket, 5 knowledge bases");
 
     mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: Record<string, (x: unknown) => void>) => {
       h.onDelta!("Done");

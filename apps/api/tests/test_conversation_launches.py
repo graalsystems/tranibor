@@ -280,7 +280,7 @@ async def test_the_mcp_door_lists_the_launch_with_a_console_link_and_starts_noth
     answer = await _call(client, token, "get_conversation", {"conversation_id": conversation})
     (pending,) = answer["pending_actions"]
     assert pending["id"] == action["id"] and "growth portfolio" in pending["summary"]
-    assert pending["confirm_url"].endswith(f"/conversations/{conversation}?action={action['id']}")
+    assert pending["confirm_url"].endswith(f"/ask/{conversation}?action={action['id']}")
     assert await work_items() == []
 
 

@@ -28,8 +28,13 @@ PHRASES: Final = ("note.moved", "note.moved_open", "notice.task_ended")
 #: What `conversation_follow.append_notes` writes after `NOTE_PREFIX`: `REC-12 moved to waiting legal [Open]`.
 OPEN_MARK: Final = " [Open]"
 _NOTE = re.compile(r"^(?P<key>\S+) moved to (?P<state>.+?)(?P<open> \[Open\])?$", re.S)
-#: What `task_delivery` writes as the notice of a finished task.
-_NOTICE = re.compile(r"^The task `(?P<task>[^`]+)` ended: \[[^\]]+\]\((?P<link>[^)\s]+)\)\.?$")
+#: What `task_delivery` writes as the notice of a finished task, in plain words (S63-94: never the task's code
+#: name). `_NOTICE` also reads the notice journaled before ("The task `research` ended: …"), so an older
+#: discussion still shows its report card and reads in the person's language.
+NOTICE_DONE: Final = "The background work you started from this discussion is done"
+_NOTICE = re.compile(
+    rf"^(?:{re.escape(NOTICE_DONE)}|The task `[^`]+` ended): \[[^\]]+\]\((?P<link>[^)\s]+)\)\.?$"
+)
 
 
 def humanise_state(state: str) -> str:
@@ -54,7 +59,7 @@ def notice_phrase(text: str) -> Phrase | None:
     found = _NOTICE.match(text.strip())
     if found is None:
         return None
-    return Phrase(key=TASK_ENDED, params={"task": found.group("task"), "link": found.group("link")})
+    return Phrase(key=TASK_ENDED, params={"link": found.group("link")})
 
 
 def note_text(key: str, state: str, waiting: bool) -> str:
@@ -62,6 +67,6 @@ def note_text(key: str, state: str, waiting: bool) -> str:
     return f"{key} moved to {state}{OPEN_MARK if waiting else ''}"
 
 
-def task_ended_text(task: object, link: str) -> str:
+def task_ended_text(link: str) -> str:
     """The English text of the notice of a finished task, as `notice_phrase` reads it back."""
-    return f"The task `{task}` ended: [read its report]({link})."
+    return f"{NOTICE_DONE}: [read its report]({link})."

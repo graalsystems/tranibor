@@ -191,7 +191,7 @@ async def test_the_proposals_of_my_conversations_are_mine_alone_and_a_launch_is_
     start = next(i for i in items if i["kind"] == "launch")
     assert start["where"]["conversation_id"] == mine and start["where"]["project_slug"] == "billing-api"
     assert start["decision"]["path"] == f"/me/conversations/{mine}/actions/{launch}/confirm"
-    assert start["decision"]["url"].endswith(f"/conversations/{mine}?action={launch}")
+    assert start["decision"]["url"].endswith(f"/ask/{mine}?action={launch}")
 
     await _member(client, LEA, "project_owner", [])
     assert await _pending(app, LEA) == [], "a proposal is its conversation's owner's alone"
