@@ -11,11 +11,41 @@ use tranibor_desktop::runner_only::{
     health_of, policy_document, route_claude, Claude, Enrolled, Failure, JoinGate, Refusal, Route,
     RunnerOnly, Target, Tick,
 };
-use tranibor_desktop::sidecar::CommandSidecar;
+use tranibor_desktop::sidecar::{CommandSidecar, Launcher, Output, Process, Program, Sidecar};
 
 const CANARY: &str = "sk-ant-oat01-CANARYCANARYCANARYCANARY";
 const KEY: &str = "11CZ4YEm-fT0kGZQxXwQrO0cJmEYUaFr0nDT_xd1nc0";
 const PLATFORM: &str = "https://tranibor.example.com";
+
+/// The shipped sidecar, started again when the kernel says the script is still open for writing. Every test writes
+/// its own fake script and starts it while the other tests start theirs: a `fork` of another thread can hold the
+/// write descriptor of this script for an instant, and `execve` then answers ETXTBSY. Real sidecars are never
+/// written by the app, so the shipped code does not retry; only this bench does.
+struct Retrying(CommandSidecar);
+
+fn unbusy<T>(mut attempt: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    for _ in 0..200 {
+        match attempt() {
+            Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            other => return other,
+        }
+    }
+    attempt()
+}
+
+impl Sidecar for Retrying {
+    fn run(&self, program: Program, args: &[String], stdin: Option<&[u8]>) -> std::io::Result<Output> {
+        unbusy(|| self.0.run(program, args, stdin))
+    }
+}
+
+impl Launcher for Retrying {
+    fn start(&self, program: Program, args: &[String]) -> std::io::Result<Box<dyn Process>> {
+        unbusy(|| self.0.start(program, args))
+    }
+}
 
 struct Bench {
     root: tempfile::TempDir,
@@ -75,11 +105,11 @@ esac
         Self { root }
     }
 
-    fn mode(&self) -> RunnerOnly<CommandSidecar> {
-        let sidecar = CommandSidecar {
+    fn mode(&self) -> RunnerOnly<Retrying> {
+        let sidecar = Retrying(CommandSidecar {
             tranibor: self.root.path().join("tranibor"),
             outpost: self.root.path().join("tranibor-outpost"),
-        };
+        });
         RunnerOnly::new(sidecar, self.data().join("runner-only"), false).unwrap()
     }
 
@@ -97,6 +127,18 @@ esac
             .lines()
             .map(|line| line.trim().parse().unwrap())
             .collect()
+    }
+
+    /// Waits until `run` has started `count` times: `start` returns when the process is spawned, not when its script
+    /// has recorded its argument vector (the script records that before it writes its pid).
+    fn runners_started(&self, count: usize) {
+        for _ in 0..500 {
+            if self.pids("run.pids").len() >= count {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("`run` was not started {count} time(s) within five seconds");
     }
 
     fn set(&self, name: &str, content: &str) {
@@ -180,6 +222,7 @@ fn the_flow_starts_no_stack_and_no_container_engine() {
     let enrolled = mode.enrol(&target(), |pending| shown.push(pending.clone())).expect("enrolled");
     mode.write_policy(&enrolled).unwrap();
     mode.start().unwrap();
+    bench.runners_started(1);
     mode.health().unwrap();
     mode.connect_claude(CANARY.to_owned()).unwrap();
     assert_eq!(mode.tick(), Tick::Running);
@@ -418,6 +461,7 @@ fn stopping_ends_the_runner_and_starting_twice_starts_one() {
     let mut mode = bench.mode();
     mode.start().unwrap();
     mode.start().unwrap();
+    bench.runners_started(1);
     std::thread::sleep(std::time::Duration::from_millis(300));
     let pids = bench.pids("run.pids");
     assert_eq!(pids.len(), 1, "{pids:?}");
@@ -462,13 +506,13 @@ fn joining_again_ends_the_old_runner_before_the_new_policy_is_in_force() {
     let mut mode = bench.mode();
     mode.write_policy(&enrolled()).unwrap();
     mode.start().unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    bench.runners_started(1);
     let before = bench.pids("run.pids");
     assert_eq!(before.len(), 1);
     let mut other = enrolled();
     other.control_plane = "https://door.other.example.com".into();
     mode.adopt(&other).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    bench.runners_started(2);
     assert!(!alive(before[0]), "the old runner still serves the old deployment");
     let after = bench.pids("run.pids");
     assert_eq!(after.len(), 2, "{after:?}");

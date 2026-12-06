@@ -332,11 +332,14 @@ fn the_data_directory_is_the_one_the_cli_defaults_to() {
     let environment = |pairs: &'static [(&'static str, &'static str)]| {
         move |name: &str| pairs.iter().find(|(key, _)| *key == name).map(|(_, value)| (*value).to_owned())
     };
-    let at = |pairs, os| default_data_directory(&environment(pairs), os).map(|p| p.display().to_string());
-    assert_eq!(at(&[("TRANIBOR_DATA_DIR", "/srv/t"), ("HOME", "/h")], "linux").as_deref(), Some("/srv/t"));
-    assert_eq!(at(&[("HOME", "/h")], "linux").as_deref(), Some("/h/.local/share/tranibor"));
-    assert_eq!(at(&[("XDG_DATA_HOME", "/x"), ("HOME", "/h")], "linux").as_deref(), Some("/x/tranibor"));
-    assert_eq!(at(&[("HOME", "/h")], "macos").as_deref(), Some("/h/Library/Application Support/Tranibor"));
-    assert_eq!(at(&[("LOCALAPPDATA", "C:/L")], "windows").as_deref(), Some("C:/L/Tranibor"));
+    // Compared as paths, not as text: a path joined on Windows is spelled with backslashes, and `Path` equality
+    // compares components, which is what the CLI's `default_data_dir` agrees on.
+    let at = |pairs, os| default_data_directory(&environment(pairs), os);
+    let is = |path: &str| Some(std::path::PathBuf::from(path));
+    assert_eq!(at(&[("TRANIBOR_DATA_DIR", "/srv/t"), ("HOME", "/h")], "linux"), is("/srv/t"));
+    assert_eq!(at(&[("HOME", "/h")], "linux"), is("/h/.local/share/tranibor"));
+    assert_eq!(at(&[("XDG_DATA_HOME", "/x"), ("HOME", "/h")], "linux"), is("/x/tranibor"));
+    assert_eq!(at(&[("HOME", "/h")], "macos"), is("/h/Library/Application Support/Tranibor"));
+    assert_eq!(at(&[("LOCALAPPDATA", "C:/L")], "windows"), is("C:/L/Tranibor"));
     assert_eq!(at(&[], "linux"), None, "no home, no guess: the update is not offered");
 }
