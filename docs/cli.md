@@ -1037,6 +1037,54 @@ Options:
   --help             Show this message and exit.
 ```
 
+## `tranibor local relay`
+
+Reach this installation from your phone, through a relay that passes TLS through unread.
+
+### `tranibor local relay disable`
+
+```text
+Usage: tranibor local relay disable [OPTIONS]
+
+  Stop the relay agent and the relay door, forget the agent's key, and go back
+  to the loopback URL.
+
+Options:
+  --data-dir <path>  The data directory.
+  --timeout <float>  Seconds to wait for the stack.  [default: 300.0]
+  --help             Show this message and exit.
+```
+
+### `tranibor local relay enable`
+
+```text
+Usage: tranibor local relay enable [OPTIONS]
+
+  Pair this installation with a relay and set its public URL to the name the
+  relay draws for it.
+
+Options:
+  --relay <str>      The relay's own host, https://<host>. No default: a relay
+                     is named, never assumed.  [env var: TRANIBOR_RELAY_URL]
+  --data-dir <path>  The data directory.
+  --timeout <float>  Seconds to wait for the stack.  [default: 300.0]
+  --help             Show this message and exit.
+```
+
+### `tranibor local relay status`
+
+```text
+Usage: tranibor local relay status [OPTIONS]
+
+  Whether this installation is paired with a relay, under which name, or
+  waiting for the owner's code.
+
+Options:
+  --data-dir <path>  The data directory.
+  --json             Print the `relay` object of the status document.
+  --help             Show this message and exit.
+```
+
 ## `tranibor local runner`
 
 The personal runner beside the stack.
