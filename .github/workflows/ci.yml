@@ -390,6 +390,15 @@ jobs:
             --deselect tests/e2e/test_subscription_never_reaches_platform.py::test_the_bundle_holds_no_canary \
             | tee pytest.out
           ! grep -qi skipped pytest.out
+      - name: the subscription canary of a conversation turn (S89-40)
+        # The suite above already plays `tests/subscription`; it is named once more, by path, so that no test
+        # of it can skip unseen (a missing kit or fixture would turn the canary into a pass that looked at
+        # nothing). The real `serve-turn` against the real API, in process; the same step as S89-33's, under
+        # `shell: bash` (`-eo pipefail`) for the same reason.
+        shell: bash
+        run: |
+          uv run pytest tests/subscription -q -rs -p no:cacheprovider | tee pytest-turn.out
+          ! grep -qi skipped pytest-turn.out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: coverage, path: coverage.xml, if-no-files-found: ignore }
@@ -422,7 +431,7 @@ jobs:
       # only showed up there — webhooks that routed nothing, `POST /orgs` returning 500, and a
       # project role that became an organisation role (2026-09-29).
       - name: API suite on PostgreSQL
-        run: uv run pytest apps/api/tests -n 4 -q
+        run: uv run pytest apps/api/tests tests/subscription -n 4 -q
         env:
           TRANIBOR_TEST_SUITE_ON_POSTGRES: "1"
       # The orchestrator's suite, on the same PostgreSQL. The orchestrator is the component that

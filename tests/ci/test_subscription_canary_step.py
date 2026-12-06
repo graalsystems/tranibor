@@ -65,3 +65,17 @@ def test_the_step_fails_unless_the_canary_passes_clean(
 
 def test_the_step_passes_when_every_canary_test_passes(tmp_path: pathlib.Path) -> None:
     assert _run(tmp_path, "7 passed in 3s", 0) == 0
+
+
+TURN_STEP = "the subscription canary of a conversation turn (S89-40)"
+
+
+def test_the_conversation_canary_is_a_step_that_fails_on_a_skip_and_runs_on_postgresql_too() -> None:
+    """S89-40: `tests/subscription` is named by path in the `python` job, under the shell that keeps a red
+    pytest's exit code, and no skip passes; the `python-postgres` job plays it under RLS beside the API's."""
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    (step,) = [s for s in jobs["python"]["steps"] if s.get("name") == TURN_STEP]
+    assert step.get("shell") == "bash"
+    assert "pytest tests/subscription" in step["run"] and "grep -qi skipped" in step["run"]
+    postgres = [s for s in jobs["python-postgres"]["steps"] if "tests/subscription" in str(s.get("run", ""))]
+    assert len(postgres) == 1 and postgres[0]["env"]["TRANIBOR_TEST_SUITE_ON_POSTGRES"] == "1"

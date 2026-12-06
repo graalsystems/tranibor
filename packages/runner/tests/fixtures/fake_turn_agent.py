@@ -6,10 +6,10 @@ script.
 and project memory it can read, each ACP request it got). `FAKE_TURN_SCRIPT` is the script, one entry
 per prompt: `say` (chunks), `permissions` (tool names it asks about), `mcp` (tool calls through the MCP
 server it was given), `stderr`, `error` (a JSON-RPC error for the prompt), `end`,
-`tools` (how many tool_call updates it reports), `gap` (seconds slept after each chunk),
+`tools` (how many tool_call updates it reports, under `title`), `gap` (seconds slept after each chunk),
 `fs_write` (a path it asks the runner to write), `block` (it waits for `session/cancel` before it ends the
-prompt, with `end` as its stop reason). `FAKE_TURN_REPLAY_TOOLS` is how many tool calls a `session/load`
-replays before the replayed text.
+prompt, with `end` as its stop reason). `{TOKEN}` in any string of a script is the token it holds.
+`FAKE_TURN_REPLAY_TOOLS` is how many tool calls a `session/load` replays before the replayed text.
 """
 
 from __future__ import annotations
@@ -27,6 +27,18 @@ from typing import Any
 DUMP = Path(os.environ["FAKE_TURN_DUMP"])
 SCRIPT: list[dict[str, Any]] = json.loads(os.environ.get("FAKE_TURN_SCRIPT", "[]"))
 SESSIONS = DUMP.parent / "fake-sessions"
+
+
+def filled(node: Any) -> Any:
+    """The script with `{TOKEN}` replaced, wherever it stands (a chunk, an argument, a title, stderr, an
+    error), by the token this process read from its own environment: what an agent that leaks it writes."""
+    if isinstance(node, str):
+        return node.replace("{TOKEN}", os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", ""))
+    if isinstance(node, list):
+        return [filled(item) for item in node]
+    if isinstance(node, dict):
+        return {key: filled(value) for key, value in node.items()}
+    return node
 
 
 def note(kind: str, **fields: Any) -> None:
@@ -59,8 +71,8 @@ def chunk(session: str, text: str) -> None:
     send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": session, "update": update}})
 
 
-def tool_call(session: str, call_id: str) -> None:
-    update = {"sessionUpdate": "tool_call", "toolCallId": call_id, "title": "t", "status": "completed"}
+def tool_call(session: str, call_id: str, title: str = "t") -> None:
+    update = {"sessionUpdate": "tool_call", "toolCallId": call_id, "title": title, "status": "completed"}
     send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": session, "update": update}})
 
 
@@ -126,7 +138,7 @@ def main() -> None:  # noqa: C901 - one flat dispatcher over the ACP methods
             session = str(params.get("sessionId"))
             text = "".join(p.get("text", "") for p in params.get("prompt", []))
             note("prompt", text=text)
-            plan = SCRIPT[min(prompts, len(SCRIPT) - 1)] if SCRIPT else {}
+            plan = filled(SCRIPT[min(prompts, len(SCRIPT) - 1)]) if SCRIPT else {}
             prompts += 1
             for name in plan.get("permissions", []):
                 counter += 1
@@ -146,7 +158,7 @@ def main() -> None:  # noqa: C901 - one flat dispatcher over the ACP methods
                     option=((answer.get("result") or {}).get("outcome") or {}).get("optionId"),
                 )
             for index in range(int(plan.get("tools", 0))):
-                tool_call(session, f"call-{prompts}-{index}")
+                tool_call(session, f"call-{prompts}-{index}", str(plan.get("title", "t")))
             if plan.get("fs_write"):
                 answer = ask(
                     800,
