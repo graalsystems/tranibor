@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.nvidia.ngc.nsight.copilot.api/cuda-docs\",\"description\":\"Search NVIDIA CUDA documentation and code samples from AI coding agents.\",\"title\":\"NVIDIA CUDA Docs\",\"version\":\"2026.2.1\",\"websiteUrl\":\"https://developer.nvidia.com/nsight-ai\",\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://api.copilot.nsight.ngc.nvidia.com/mcp/cuda-docs\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-07-23T05:25:36.314282Z\",\"publishedAt\":\"2026-07-23T05:25:36.314282Z\",\"updatedAt\":\"2026-07-23T05:25:36.314282Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.nvidia.ngc.nsight.copilot.api%2Fcuda-docs/versions/latest"
+}

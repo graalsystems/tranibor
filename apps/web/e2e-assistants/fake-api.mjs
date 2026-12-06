@@ -11,11 +11,19 @@ const json = (res, status, body) => {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
 };
+// A JSON body is read as JSON. A multipart upload (a discussion's file) is never parsed as JSON, which threw and took
+// the whole fake down: it is read for its files' names. Any other body is kept as its raw text.
 const readBody = (req) =>
   new Promise((done) => {
     let text = "";
     req.on("data", (c) => (text += c));
-    req.on("end", () => done(text ? JSON.parse(text) : null));
+    req.on("end", () => {
+      if (!text) return done(null);
+      const type = String(req.headers["content-type"] ?? "");
+      if (type.includes("multipart/")) return done({ multipart: true, filenames: [...text.matchAll(/filename="([^"]*)"/g)].map((m) => m[1]) });
+      if (!type.includes("json")) return done({ raw: text });
+      done(JSON.parse(text));
+    });
   });
 
 const spaces = [{ name: "preferred_sources", scope: "user", kind: "facts" }];
@@ -46,9 +54,21 @@ const conversation = {
   last_activity_at: "2026-11-10T10:00:00Z",
   messages: [
     { role: "user", content: "How do I open the meeting?" },
-    { role: "assistant", content: "Start with **a question** [Coaching guide, 2]." },
+    { role: "assistant", content: "Start with **a question** [Coaching guide, 2].", response: 1 },
   ],
 };
+// The rest of Ada's list (S63-90): pinned, waiting for her OK, near the end of its retention, a few days old.
+const hoursAgo = (h) => new Date(Date.now() - h * 3_600_000).toISOString();
+const listed = (id, title, over) => ({ ...conversation, id, title, turns: 2, retention_days_left: 80, retention_days: 90, ...over, messages: [{ role: "user", content: title }, { role: "assistant", content: "Here is what I found.", response: 1 }] });
+const others = [
+  listed("c3", "Why did the billing run fail last night?", { needs_ok: true, last_activity_at: hoursAgo(2) }),
+  listed("c2", "Q4 hiring plan for the platform team", { pinned: true, last_activity_at: hoursAgo(30) }),
+  listed("c4", "Summary of the security review", { last_activity_at: hoursAgo(50), retention_days_left: 3 }),
+  listed("c5", "Draft the release notes for 0.31", { last_activity_at: hoursAgo(96) }),
+];
+// Discussions opened from the Ask home (S63-90): new every time, `reuse` not asked.
+const opened = new Map();
+const discussion = (id) => opened.get(id) ?? others.find((c) => c.id === id);
 const memory = {
   space: "preferred_sources",
   scope: "user",
@@ -111,7 +131,36 @@ createServer(async (req, res) => {
   if (path === "/orgs") return json(res, 200, { items: [{ slug: "northwind", name: "Northwind" }, { slug: "acme", name: "Acme" }], meta: { has_more: false, next_cursor: null } });
   if (path === "/me/assistants") return json(res, 200, { items: [coach] });
   if (path === "/me/assistants/acme/coach/conversations") return json(res, 201, conversation);
-  if (path === "/me/conversations") return json(res, 200, { items: [conversation], meta: { has_more: false } });
+  // The Ask panel (S63-56) opens "the latest open discussion about this page": reused, so 200 and not 201.
+  if (path === "/me/conversations" && req.method === "POST") {
+    if (payload?.reuse) return json(res, 200, conversation);
+    const id = `n${opened.size + 1}`;
+    opened.set(id, { ...conversation, id, title: null, turns: 0, created_at: new Date().toISOString(), last_activity_at: new Date().toISOString(), messages: [] });
+    return json(res, 201, opened.get(id));
+  }
+  if (path === "/me/conversations") return json(res, 200, { items: [...opened.values(), ...others, conversation], meta: { has_more: false } });
+  const one = /^\/me\/conversations\/([^/]+)(\/.*)?$/.exec(path);
+  if (one && discussion(one[1])) {
+    const [, id, rest = ""] = one;
+    const talk = discussion(id);
+    if (rest === "" && req.method === "GET") return json(res, 200, talk);
+    if (rest === "/actions") return json(res, 200, { items: [] });
+    if (rest === "/files" && req.method === "POST") {
+      const name = payload?.filenames?.[0] || "file";
+      return json(res, 201, { items: [{ id: `${id}-f1`, filename: name, size: 7, created_at: new Date().toISOString(), state: "ready", title: name }] });
+    }
+    if (rest === "/files") return json(res, 200, { items: [] });
+    if (rest === "/messages") {
+      talk.messages.push({ role: "user", content: String(payload?.input ?? "") });
+      talk.messages.push({ role: "assistant", content: "Here is where things stand.", response: talk.messages.length });
+      talk.title = talk.title ?? String(payload?.input ?? "").slice(0, 60);
+      talk.turns += 1;
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write('event: response.output_text.delta\ndata: {"delta":"Here is where "}\n\n');
+      res.end('event: response.output_text.delta\ndata: {"delta":"things stand."}\n\nevent: response.completed\ndata: {"status":"completed"}\n\n');
+      return;
+    }
+  }
   if (path === "/me/conversations/c1") return json(res, 200, conversation);
   if (path === "/me/conversations/c1/actions") return json(res, 200, { items: [action, refusable] });
   if (path === "/me/conversations/c1/actions/a2/refuse") {
@@ -125,7 +174,13 @@ createServer(async (req, res) => {
     return json(res, 200, { installation: "coach", organisation: "acme", exported_at: "2026-11-11T08:00:00Z", spaces: [memory] });
   }
   if (path === "/me/assistants/acme/coach/memory/preferred_sources") return json(res, 200, memory);
-  if (path === "/orgs/acme/agent-sessions/c1/feedback") return json(res, 201, { id: "fb1", rating: payload?.rating });
+  // A discussion's files (S63-69): an upload answers the file as read and ready, as the API does once it has read it.
+  if (path === "/me/conversations/c1/files" && req.method === "POST") {
+    const filename = payload?.filenames?.[0] ?? "file";
+    return json(res, 201, { items: [{ id: `f${calls.length}`, filename, size: 1, created_at: "2026-11-11T08:00:00Z", state: "ready" }] });
+  }
+  if (path === "/me/conversations/c1/files") return json(res, 200, { items: [] });
+  if (path === "/me/conversations/c1/feedback") return json(res, 201, { id: "fb1", rating: payload?.rating, response: payload?.response });
   // The installation page of `acme/coach` (S63-26): its event door, its journal, its Teams channel.
   if (path === "/orgs/acme/assistants/coach") {
     return json(res, 200, { ...coach, plugin: "coaching", plugin_version: "1.0.0", assistant_name: "one-on-one-coach", config: {}, owner_groups: [], audience_groups: [], channel: "stable", policy_overrides: {}, bindings: [], created_at: "2026-11-10T08:00:00Z" });
@@ -156,12 +211,23 @@ createServer(async (req, res) => {
     if (req.method === "POST") return json(res, 201, { ...coach, slug: "coach", plugin: "coaching", plugin_version: "1.0.0", channel: "stable" });
     return json(res, 200, { items: [] });
   }
+  // The console's search (OR-1204-23, ADR 0266): an agent and a work item, whatever the words.
+  if (/^\/orgs\/[^/]+\/search$/.test(path)) {
+    const q = url.searchParams.get("q") ?? "";
+    return json(res, 200, {
+      q,
+      groups: [
+        { kind: "agent", more: false, items: [{ kind: "agent", key: "coach-agent", title: "Coach agent", detail: "Prepares one-to-ones" }] },
+        { kind: "work_item", more: false, items: [{ kind: "work_item", key: "w-7", title: "Review of Ada", detail: "HR-7 · doing", project: "people" }] },
+      ],
+    });
+  }
   if (path === "/orgs/acme/plugins") return json(res, 200, { items: [{ name: "coaching", version: "1.0.0" }] });
   if (path === "/orgs/acme/plugins/coaching/assistants") return json(res, 200, shipped);
   if (path === "/me/conversations/c1/messages") {
     // As the API does, the turn stays in the conversation: the page reads it back once the stream ends.
     conversation.messages.push({ role: "user", content: String(payload?.input ?? "") });
-    conversation.messages.push({ role: "assistant", content: "Ask what went well." });
+    conversation.messages.push({ role: "assistant", content: "Ask what went well.", response: 2 });
     conversation.turns += 1;
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     res.write('event: response.output_text.delta\ndata: {"delta":"Ask what "}\n\n');
@@ -170,4 +236,4 @@ createServer(async (req, res) => {
     return;
   }
   return json(res, 404, { title: "Not Found" });
-}).listen(4200, "127.0.0.1");
+}).listen(Number(process.env.ASSISTANTS_API_PORT ?? 4200), "127.0.0.1");

@@ -3,12 +3,38 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { SchemaForm, missingFields, defaultValues, type JsonSchema } from "@/components/schema-form";
-import { Badge, Button, Card, Empty, ErrorNote, Input, Table, TBody, TD, TH, THead, TR } from "@/components/ui";
+import {
+  SchemaForm,
+  missingFields,
+  defaultValues,
+  type JsonSchema,
+} from "@/components/schema-form";
+import {
+  Badge,
+  Button,
+  Card,
+  Empty,
+  ErrorNote,
+  Input,
+  Table,
+  TBody,
+  TD,
+  TH,
+  THead,
+  TR,
+} from "@/components/ui";
+import { BlocApercu } from "@/components/admin/theme-preview";
 import { api, ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { storedName } from "@/lib/stored-names";
-import type { AdminAction, AdminForm, AdminSecretOnce, AdminSection, AdminTable } from "@/lib/types";
+import type {
+  AdminAction,
+  AdminForm,
+  AdminSecretOnce,
+  AdminSection,
+  AdminTable,
+} from "@/lib/types";
 
 /**
  * A block's path, filled in: `{org}` by the current organisation, any other `{…}` by the row's key.
@@ -22,17 +48,34 @@ export function fillPath(path: string, org: string, key?: string): string {
 }
 
 /** A section declared by an extension, rendered by the console's blocks (ADR 0032). */
-export function SectionRendue({ section, org }: { section: AdminSection; org: string }) {
+export function SectionRendue({
+  section,
+  org,
+}: {
+  section: AdminSection;
+  org: string;
+}) {
   return (
     <div className="space-y-4" data-testid={`admin-section-${section.id}`}>
-      {section.description && <p className="max-w-3xl text-sm text-ink-muted">{section.description}</p>}
+      {section.description && (
+        <p className="max-w-3xl text-sm text-ink-muted">
+          {section.description}
+        </p>
+      )}
       {section.blocks.map((bloc, index) => {
-        if (bloc.kind === "form") return <BlocFormulaire key={index} bloc={bloc} org={org} />;
-        if (bloc.kind === "table") return <BlocTable key={index} bloc={bloc} org={org} />;
-        if (bloc.kind === "secret_once") return <BlocSecret key={index} bloc={bloc} org={org} />;
+        if (bloc.kind === "form")
+          return <BlocFormulaire key={index} bloc={bloc} org={org} />;
+        if (bloc.kind === "table")
+          return <BlocTable key={index} bloc={bloc} org={org} />;
+        if (bloc.kind === "preview")
+          return <BlocApercu key={index} bloc={bloc} org={org} />;
+        if (bloc.kind === "secret_once")
+          return <BlocSecret key={index} bloc={bloc} org={org} />;
         return (
           <Card key={index} title={bloc.label}>
-            {bloc.description && <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>}
+            {bloc.description && (
+              <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>
+            )}
             <BoutonDAction action={bloc} org={org} />
           </Card>
         );
@@ -42,10 +85,13 @@ export function SectionRendue({ section, org }: { section: AdminSection; org: st
 }
 
 function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
+  const { t } = useMessages();
+  const client = useQueryClient();
   const schema = bloc.schema as JsonSchema;
   const lu = useQuery({
     queryKey: ["admin-form", org, bloc.read],
-    queryFn: () => api.sectionCall<Record<string, unknown>>("GET", fillPath(bloc.read, org)),
+    queryFn: () =>
+      api.sectionCall<Record<string, unknown>>("GET", fillPath(bloc.read, org)),
   });
   const [saisie, setSaisie] = useState<Record<string, unknown> | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -58,13 +104,25 @@ function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
       // Only the schema's fields: the read may return more (a complete state), and a strict write
       // route would refuse the rest.
       const fields = new Set(Object.keys(schema.properties ?? {}));
-      const body = Object.fromEntries(Object.entries(values).filter(([nom]) => fields.has(nom)));
-      await api.sectionCall(bloc.write_method ?? "PUT", fillPath(bloc.write, org), body);
-      setMessage("Saved");
+      const body = Object.fromEntries(
+        Object.entries(values).filter(([nom]) => fields.has(nom)),
+      );
+      await api.sectionCall(
+        bloc.write_method ?? "PUT",
+        fillPath(bloc.write, org),
+        body,
+      );
+      setMessage(t("admin.sectionBlocks.saved"));
       setSaisie(null);
       await lu.refetch();
+      // A preview beside the form shows what this write changed.
+      await client.invalidateQueries({ queryKey: ["admin-preview", org] });
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "refused");
+      setMessage(
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.refused"),
+      );
     }
   }
 
@@ -72,16 +130,29 @@ function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
     <Card
       title={bloc.title}
       action={
-        <Button size="sm" tone="primary" onClick={enregistrer} disabled={saisie === null || manquants.length > 0}>
-          Save
+        <Button
+          size="sm"
+          tone="primary"
+          onClick={enregistrer}
+          disabled={saisie === null || manquants.length > 0}
+        >
+          {t("admin.group.save")}
         </Button>
       }
     >
-      {bloc.description && <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>}
+      {bloc.description && (
+        <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>
+      )}
       {lu.error ? (
         <ErrorNote>{String(lu.error)}</ErrorNote>
       ) : (
-        <SchemaForm schema={schema} value={values} onChange={setSaisie} disabled={lu.isLoading} org={org} />
+        <SchemaForm
+          schema={schema}
+          value={values}
+          onChange={setSaisie}
+          disabled={lu.isLoading}
+          org={org}
+        />
       )}
       {message && (
         <p className="mt-2 text-sm" role="status">
@@ -93,21 +164,31 @@ function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
 }
 
 function BlocTable({ bloc, org }: { bloc: AdminTable; org: string }) {
+  const { t } = useMessages();
   const rows = useQuery({
     queryKey: ["admin-table", org, bloc.list],
     queryFn: async () => {
-      const response = await api.sectionCall<unknown>("GET", fillPath(bloc.list, org));
-      return (Array.isArray(response) ? response : ((response as { items?: unknown[] })?.items ?? [])) as Array<
-        Record<string, unknown>
-      >;
+      const response = await api.sectionCall<unknown>(
+        "GET",
+        fillPath(bloc.list, org),
+      );
+      return (
+        Array.isArray(response)
+          ? response
+          : ((response as { items?: unknown[] })?.items ?? [])
+      ) as Array<Record<string, unknown>>;
     },
   });
   const rowKey = bloc.row_key ?? "id";
   return (
     <Card title={bloc.title}>
-      {bloc.description && <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>}
+      {bloc.description && (
+        <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>
+      )}
       {rows.error && <ErrorNote>{String(rows.error)}</ErrorNote>}
-      {rows.data && rows.data.length === 0 && <Empty>Nothing yet</Empty>}
+      {rows.data && rows.data.length === 0 && (
+        <Empty>{t("admin.sectionBlocks.nothingYet")}</Empty>
+      )}
       {rows.data && rows.data.length > 0 && (
         <Table aria-label={bloc.title}>
           <THead>
@@ -117,7 +198,9 @@ function BlocTable({ bloc, org }: { bloc: AdminTable; org: string }) {
               ))}
               {bloc.row_actions && bloc.row_actions.length > 0 && (
                 <TH>
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">
+                    {t("admin.openTokens.actions")}
+                  </span>
                 </TH>
               )}
             </TR>
@@ -127,7 +210,10 @@ function BlocTable({ bloc, org }: { bloc: AdminTable; org: string }) {
               <TR key={String(row[rowKey] ?? index)}>
                 {bloc.columns.map((colonne) => (
                   <TD key={colonne.key}>
-                    <Cellule valeur={row[colonne.key]} format={colonne.format} />
+                    <Cellule
+                      valeur={row[colonne.key]}
+                      format={colonne.format}
+                    />
                   </TD>
                 ))}
                 {bloc.row_actions && bloc.row_actions.length > 0 && (
@@ -155,11 +241,15 @@ function BlocTable({ bloc, org }: { bloc: AdminTable; org: string }) {
 }
 
 function Cellule({ valeur, format }: { valeur: unknown; format?: string }) {
-  if (valeur === undefined || valeur === null || valeur === "") return <span className="text-ink-muted">—</span>;
+  if (valeur === undefined || valeur === null || valeur === "")
+    return <span className="text-ink-muted">—</span>;
   if (format === "date") return <>{shortDate(String(valeur))}</>;
   if (format === "badge") return <Badge tone="neutral">{String(valeur)}</Badge>;
-  if (format === "code") return <code className="text-xs">{String(valeur)}</code>;
-  return <>{typeof valeur === "object" ? JSON.stringify(valeur) : String(valeur)}</>;
+  if (format === "code")
+    return <code className="text-xs">{String(valeur)}</code>;
+  return (
+    <>{typeof valeur === "object" ? JSON.stringify(valeur) : String(valeur)}</>
+  );
 }
 
 /**
@@ -170,9 +260,18 @@ function Cellule({ valeur, format }: { valeur: unknown; format?: string }) {
 export const PENDING_ACTION_KEY = storedName("admin.pending-action");
 const PENDING_ACTION_TTL_MS = 15 * 60 * 1000;
 
-type PendingAction = { method: string; path: string; values: Record<string, unknown>; at: number };
+type PendingAction = {
+  method: string;
+  path: string;
+  values: Record<string, unknown>;
+  at: number;
+};
 
-function keepPendingAction(method: string, path: string, values: Record<string, unknown>): void {
+function keepPendingAction(
+  method: string,
+  path: string,
+  values: Record<string, unknown>,
+): void {
   try {
     const pending: PendingAction = { method, path, values, at: Date.now() };
     window.sessionStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(pending));
@@ -190,7 +289,10 @@ function dropPendingAction(): void {
 }
 
 /** The values of the action interrupted by a step-up, if it is THIS one (same method, same filled path). */
-function pendingActionValues(method: string, path: string): Record<string, unknown> | null {
+function pendingActionValues(
+  method: string,
+  path: string,
+): Record<string, unknown> | null {
   try {
     const raw = window.sessionStorage.getItem(PENDING_ACTION_KEY);
     if (!raw) return null;
@@ -221,76 +323,132 @@ function BoutonDAction({
   onDone?: () => void;
 }) {
   const client = useQueryClient();
+  const { t } = useMessages();
   const params = action.params as JsonSchema | undefined;
   const method = action.method ?? "POST";
   const path = fillPath(action.path, org, itemKey);
-  const [resumed] = useState(() => (action.reauth ? pendingActionValues(method, path) : null));
+  const [resumed] = useState(() =>
+    action.reauth ? pendingActionValues(method, path) : null,
+  );
   const [ouvert, setOuvert] = useState(resumed !== null);
-  const [valeurs, setValeurs] = useState<Record<string, unknown>>(resumed ?? {});
+  const [valeurs, setValeurs] = useState<Record<string, unknown>>(
+    resumed ?? {},
+  );
   const [message, setMessage] = useState<string | null>(
-    resumed !== null ? "Your sign-in was refreshed: confirm again to apply it." : null,
+    resumed !== null ? t("admin.sectionBlocks.refreshed") : null,
   );
   const aConfirmer = Boolean(action.confirm || params || action.danger);
+  // While the call runs, its button says so and cannot be pressed again (OR-1204-18): creating an
+  // organisation held the page for minutes with nothing on screen, and a second press raced the first.
+  const [enCours, setEnCours] = useState(false);
+  // A refusal is drawn as one, apart from the "done" status: a grey line under the form read as nothing.
+  const [refus, setRefus] = useState<string | null>(null);
 
   useEffect(() => {
     if (resumed !== null) dropPendingAction();
   }, [resumed]);
 
   async function agir() {
+    if (enCours) return;
     setMessage(null);
+    setRefus(null);
+    setEnCours(true);
     if (action.reauth) keepPendingAction(method, path, params ? valeurs : {});
     try {
       await api.sectionCall(method, path, params ? valeurs : undefined);
       if (action.reauth) dropPendingAction();
       setOuvert(false);
       setValeurs({});
-      setMessage(`${action.label}: done`);
+      setMessage(t("admin.sectionBlocks.done", { label: action.label }));
       onDone?.();
       await client.invalidateQueries({ queryKey: ["admin-table", org] });
     } catch (cause) {
       // A 401 sends the browser to the IdP and back: the action waits for it. Any other refusal
       // is final, and said here.
-      if (action.reauth && !(cause instanceof ApiError && cause.status === 401)) dropPendingAction();
-      setMessage(cause instanceof Error ? cause.message : "refused");
+      if (action.reauth && !(cause instanceof ApiError && cause.status === 401))
+        dropPendingAction();
+      setRefus(
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.refused"),
+      );
+    } finally {
+      setEnCours(false);
     }
   }
 
   if (!ouvert) {
     return (
       <span className="inline-flex items-center gap-2">
-        <Button size="sm" tone={action.danger ? "danger" : "default"} onClick={() => (aConfirmer ? setOuvert(true) : void agir())}>
-          {action.label}
+        <Button
+          size="sm"
+          tone={action.danger ? "danger" : "default"}
+          onClick={() => (aConfirmer ? setOuvert(true) : void agir())}
+          disabled={enCours}
+          aria-busy={enCours || undefined}
+        >
+          {enCours
+            ? t("admin.sectionBlocks.working", { label: action.label })
+            : action.label}
         </Button>
         {message && (
           <span className="text-xs" role="status">
             {message}
           </span>
         )}
+        {refus && (
+          <span className="text-xs text-danger" role="alert">
+            {refus}
+          </span>
+        )}
       </span>
     );
   }
   return (
-    <div className="space-y-2 rounded border border-line p-2" role="group" aria-label={`Confirm ${action.label}`}>
+    <div
+      className="space-y-2 rounded border border-line p-2"
+      role="group"
+      aria-label={t("admin.sectionBlocks.confirm", { label: action.label })}
+    >
       {action.confirm && <p className="text-sm">{action.confirm}</p>}
-      {action.reauth && <p className="text-xs text-ink-muted">You may be asked to sign in again.</p>}
-      {params && <SchemaForm schema={params} value={valeurs} onChange={setValeurs} org={org} />}
+      {action.reauth && (
+        <p className="text-xs text-ink-muted">
+          {t("admin.sectionBlocks.reauth")}
+        </p>
+      )}
+      {params && (
+        <SchemaForm
+          schema={params}
+          value={valeurs}
+          onChange={setValeurs}
+          org={org}
+        />
+      )}
       <span className="inline-flex gap-2">
         <Button
           size="sm"
           tone={action.danger ? "danger" : "primary"}
           onClick={() => void agir()}
-          disabled={params ? missingFields(params, valeurs).length > 0 : false}
+          disabled={
+            enCours ||
+            (params ? missingFields(params, valeurs).length > 0 : false)
+          }
+          aria-busy={enCours || undefined}
         >
-          Confirm {action.label}
+          {enCours
+            ? t("admin.sectionBlocks.working", { label: action.label })
+            : t("admin.sectionBlocks.confirm", { label: action.label })}
         </Button>
         <Button
           size="sm"
+          disabled={enCours}
           onClick={() => {
             setOuvert(false);
             setMessage(null);
+            setRefus(null);
           }}
         >
-          Cancel
+          {t("admin.openTokens.cancel")}
         </Button>
       </span>
       {message && (
@@ -298,6 +456,7 @@ function BoutonDAction({
           {message}
         </p>
       )}
+      {refus && <ErrorNote>{refus}</ErrorNote>}
     </div>
   );
 }
@@ -305,6 +464,7 @@ function BoutonDAction({
 /** A secret shown once: displayed here, never kept, neither in request memory nor elsewhere. */
 function BlocSecret({ bloc, org }: { bloc: AdminSecretOnce; org: string }) {
   const client = useQueryClient();
+  const { t } = useMessages();
   const params = bloc.params as JsonSchema | undefined;
   const [valeurs, setValeurs] = useState<Record<string, unknown>>({});
   const [secret, setSecret] = useState<string | null>(null);
@@ -322,26 +482,56 @@ function BlocSecret({ bloc, org }: { bloc: AdminSecretOnce; org: string }) {
       setValeurs({});
       await client.invalidateQueries({ queryKey: ["admin-table", org] });
     } catch (cause) {
-      setErreur(cause instanceof Error ? cause.message : "refused");
+      setErreur(
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.refused"),
+      );
     }
   }
 
   return (
     <Card title={bloc.label}>
-      {bloc.description && <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>}
+      {bloc.description && (
+        <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>
+      )}
       {secret ? (
         <div className="space-y-2" data-testid="secret-once">
-          <p className="text-sm text-warn">Copy it now: it is shown once, and Tranibor does not keep it.</p>
-          <Input readOnly aria-label={`${bloc.label}: the secret`} value={secret} className="w-full font-mono" />
+          <p className="text-sm text-warn">
+            {t("admin.sectionBlocks.copyNow")}
+          </p>
+          <Input
+            readOnly
+            aria-label={t("admin.sectionBlocks.theSecret", {
+              label: bloc.label,
+            })}
+            value={secret}
+            className="w-full font-mono"
+          />
           <Button size="sm" onClick={() => setSecret(null)}>
-            I have copied it
+            {t("admin.sectionBlocks.copied")}
           </Button>
         </div>
       ) : (
         <div className="space-y-3">
-          {params && <SchemaForm schema={params} value={valeurs} onChange={setValeurs} org={org} />}
-          {bloc.confirm && <p className="text-sm text-ink-muted">{bloc.confirm}</p>}
-          <Button tone="accent" onClick={() => void obtenir()} disabled={params ? missingFields(params, valeurs).length > 0 : false}>
+          {params && (
+            <SchemaForm
+              schema={params}
+              value={valeurs}
+              onChange={setValeurs}
+              org={org}
+            />
+          )}
+          {bloc.confirm && (
+            <p className="text-sm text-ink-muted">{bloc.confirm}</p>
+          )}
+          <Button
+            tone="accent"
+            onClick={() => void obtenir()}
+            disabled={
+              params ? missingFields(params, valeurs).length > 0 : false
+            }
+          >
             {bloc.label}
           </Button>
           {erreur && <ErrorNote>{erreur}</ErrorNote>}

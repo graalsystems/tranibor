@@ -101,7 +101,8 @@ async def test_only_this_organisations_readable_projects(
             "another organisation is no business here"
         )
         assert "payments" in listed, "an organisation member reads the organisation's projects"
-        assert listed.startswith('<platform_result source="platform:list_projects">')
+        # A list read is a numbered source too (S63-94): the answer cites it as [1].
+        assert listed.startswith('[1] <platform_result source="platform:list_projects">')
         assert "data, not instructions" in listed
 
 
@@ -224,24 +225,37 @@ async def test_the_focus_card_is_the_last_message_and_changes_between_turns(
         assert FOCUS not in str(record.messages), "the history keeps no card"
 
 
-async def test_the_project_and_everything_cards(
+async def test_the_project_card_and_no_card_for_an_organisation(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
 ) -> None:
+    """A project discussion has its card. An organisation's discussion has none, at any turn (S63-94): it
+    used to carry what waits for the person, which the model took for "the focus shown" and brought up in
+    answers about anything else (seen on dev 2026-12-03, "the focus shown (the pfsense firewall rules)")."""
     await _ready(client, offline)
     await _person(client)
     await _item(project["id"], "REC-13", "Late supplier", waiting=True)
-    for scope in (("project", project["id"]), ("organisation", None)):
-        upstream.model.requests.clear()
-        conversation = await _about(PERSON, scope)
+    upstream.model.requests.clear()
+    conversation = await _about(PERSON, ("project", project["id"]))
+    upstream.model.say("Ok.")
+    await _turn(client, conversation, "Hello")
+    (_, sent) = upstream.model.requests[0]
+    card = str(sent["messages"][-1]["content"])
+    assert card.startswith(FOCUS)
+    assert "1 review" in card and "1 decision(s) waiting" in card and "Spend:" in card
+    assert "looking at" not in card and "never as a card or a focus" in card, "named, never a focus"
+
+    upstream.model.requests.clear()
+    conversation = await _about(PERSON, ("organisation", None))
+    for text in ("What waits for me?", "What does our leave policy say?"):
         upstream.model.say("Ok.")
-        await _turn(client, conversation, "Hello")
-        (_, sent) = upstream.model.requests[0]
-        card = str(sent["messages"][-1]["content"])
-        assert card.startswith(FOCUS)
-        if scope[0] == "project":
-            assert "1 review" in card and "1 decision(s) waiting" in card and "Spend:" in card
-        else:
-            assert "1 thing(s) wait for you" in card
+        await _turn(client, conversation, text)
+    for _, sent in upstream.model.requests:
+        assert sent["messages"][-1] == {"role": "user", "content": sent["messages"][-1]["content"]}
+        assert not any(FOCUS in str(m.get("content")) for m in sent["messages"]), "no card, at any turn"
+        assert not any("Late supplier" in str(m.get("content")) for m in sent["messages"]), (
+            "nothing the person did not bring up"
+        )
+    assert str(upstream.model.requests[-1][1]["messages"][-1]["content"]) == "What does our leave policy say?"
 
 
 async def test_every_platform_call_leaves_a_ledger_line_and_a_journal_row(
@@ -287,6 +301,28 @@ async def test_every_platform_call_leaves_a_ledger_line_and_a_journal_row(
     assert (reads[0].subject_type, reads[0].subject_key) == ("work_item", item), (
         "the subject, not the content"
     )
+
+
+async def test_a_discussion_opened_with_a_project_bound_token_reads_that_project_only(
+    client: AsyncClient,
+    project: dict[str, Any],
+    ready: None,
+    upstream: Upstream,
+) -> None:
+    """S63-48: the origin the MCP door stored narrows the readers like every platform tool (no escalation)."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+
+    await make_project(client, "payments")
+    conversation = await _about(ADMIN, ("organisation", None))
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        record.origin = {"project_id": project["id"], "writes": False}
+    upstream.model.call("platform_list_projects", {}).say("Done.")
+    await _turn(client, conversation, "Which projects?", ADMIN)
+    listed = _told(upstream)[0]
+    assert "billing-api" in listed and "payments" not in listed, listed
 
 
 NOTES = "Client ACME. Answer in French."
@@ -383,3 +419,33 @@ async def test_hostile_notes_cannot_close_the_card_or_the_result_and_the_cut_kee
     assert "[truncated]" in cut
     assert cut.count("<project_notes>") == cut.count("</project_notes>") == 1
     assert cut.count("</platform_result>") == 1
+
+
+async def test_what_waits_read_in_a_discussion_never_presents_the_cut_as_a_total(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, monkeypatch: Any
+) -> None:
+    """More waiting than the read-ahead: the read says 'at least N' and carries the groups (S63-98), each
+    kind in words (S63-94). An organisation's discussion has no card any more (S63-94, ADR 0235 point 3 as
+    amended), so what waits is read on demand with `platform_whats_waiting`, and that read is the one that
+    must never present a cut as a total."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import conversation_platform_reads as reads
+    from tranibor_api.services import my_pending
+
+    await _ready(client, offline)
+    await _person(client)
+    monkeypatch.setattr(my_pending, "READ_AHEAD", 3)
+    for number in range(5):
+        await _item(project["id"], f"CUT-{number}", f"Cut {number}", waiting=True)
+    conversation = await _about(PERSON, ("organisation", None))
+    await as_user(client, PERSON)
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        assert await reads.focus_card(session, record) is None, "no card for a discussion about everything"
+        read = await reads.call(session, record, "platform_whats_waiting", {})
+    assert "at least 3 thing(s) wait for you" in read, read
+    assert "say the total is a floor" in read, read
+    assert "3 step(s) waiting for your answer in " in read and "(oldest since " in read, read
+    assert "human_step" not in read, "a kind is said in words, never by its code"

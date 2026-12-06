@@ -3,11 +3,21 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { use, useState } from "react";
-import { Button, Card, Empty, ErrorNote, ReadState, Input, StateBadge } from "@/components/ui";
+import {
+  Button,
+  Card,
+  Empty,
+  ErrorNote,
+  ReadState,
+  Input,
+  StateBadge,
+} from "@/components/ui";
 import { api } from "@/lib/api";
 import { relative, shortDate } from "@/lib/format";
 import type { PolicyDef } from "@/lib/types";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
+import { rich } from "@/components/project/rich";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * The environments that have a release train: the keys of the active policy's `delivery.release_train`, in
@@ -18,16 +28,26 @@ function trainEnvironments(policy: PolicyDef): string[] {
   return Object.keys(policy.json?.delivery?.release_train ?? {});
 }
 
-export default function TrainsPage({ params }: { params: Promise<{ slug: string }> }) {
+export default function TrainsPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
   const { slug } = use(params);
-  const policy = useQuery({ queryKey: ["policy", slug], queryFn: () => api.policy(slug) });
+  const { t } = useMessages();
+  const policy = useQuery({
+    queryKey: ["policy", slug],
+    queryFn: () => api.policy(slug),
+  });
   const envs = policy.data ? trainEnvironments(policy.data) : [];
   return (
     <div className="space-y-4">
       {!policy.data ? (
-        <ReadState lecture={policy} quoi="the policy's release trains" />
+        <ReadState lecture={policy} quoi={t("project.trains.read")} />
       ) : envs.length === 0 ? (
-        <Empty title="No release train">This project&apos;s policy declares no release_train environment.</Empty>
+        <Empty title={t("project.trains.noneTitle")}>
+          {t("project.trains.none")}
+        </Empty>
       ) : (
         envs.map((env) => <TrainCard key={env} slug={slug} env={env} />)
       )}
@@ -38,6 +58,7 @@ export default function TrainsPage({ params }: { params: Promise<{ slug: string 
 
 function TrainCard({ slug, env }: { slug: string; env: string }) {
   const queryClient = useQueryClient();
+  const { t } = useMessages();
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const train = useQuery({
@@ -52,7 +73,7 @@ function TrainCard({ slug, env }: { slug: string; env: string }) {
       if (action === "depart") await api.departTrain(slug, env);
       if (action === "freeze") {
         if (!reason.trim()) {
-          setError("A reason for the freeze is required");
+          setError(t("project.trains.reasonRequired"));
           return;
         }
         await api.freezeTrain(slug, env, reason);
@@ -60,52 +81,89 @@ function TrainCard({ slug, env }: { slug: string; env: string }) {
       if (action === "unfreeze") await api.unfreezeTrain(slug, env);
       queryClient.invalidateQueries({ queryKey: ["train", slug, env] });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "action refused");
+      setError(
+        cause instanceof Error ? cause.message : t("project.trains.refused"),
+      );
     }
   }
 
   const data = train.data;
   return (
     <Card
-      title={`Environment ${env}`}
-      action={data && <StateBadge state={data.status} display={data.status} kind={data.frozen ? "blocked" : "work"} />}
+      title={t("project.trains.environment", { env })}
+      action={
+        data && (
+          <StateBadge
+            state={data.status}
+            display={data.status}
+            kind={data.frozen ? "blocked" : "work"}
+          />
+        )
+      }
     >
       {!data ? (
-        <ReadState lecture={train} quoi={`the ${env} train`} />
+        <ReadState
+          lecture={train}
+          quoi={t("project.trains.readTrain", { env })}
+        />
       ) : (
         <div className="space-y-3">
           <p className="text-sm">
-            Pending batch: <strong>{data.batch_size}</strong> ticket(s)
+            {rich(t("project.trains.pending"), {
+              count: <strong>{data.batch_size}</strong>,
+            })}
             {data.next_departure && (
-              <span className="text-ink-muted"> · departure {relative(data.next_departure)}</span>
+              <span className="text-ink-muted">
+                {t("project.trains.departure", {
+                  when: relative(data.next_departure),
+                })}
+              </span>
             )}
-            {!data.window_open && <span className="text-warn"> · outside the window</span>}
+            {!data.window_open && (
+              <span className="text-warn">
+                {t("project.trains.outsideWindow")}
+              </span>
+            )}
           </p>
           <ul className="font-mono text-xs text-ink-muted">
             {data.pending_items?.map((key) => (
               <li key={key}>{key}</li>
             ))}
           </ul>
-          {data.frozen && <ErrorNote>Train frozen: {data.freeze_reason ?? "no reason"}</ErrorNote>}
+          {data.frozen && (
+            <ErrorNote>
+              {t("project.trains.frozen", {
+                reason: data.freeze_reason ?? t("project.trains.noReason"),
+              })}
+            </ErrorNote>
+          )}
           <div className="flex flex-wrap items-end gap-2">
-            <Button tone="primary" onClick={() => act("depart")} disabled={data.frozen || data.batch_size === 0}>
-              Depart now
+            <Button
+              tone="primary"
+              onClick={() => act("depart")}
+              disabled={data.frozen || data.batch_size === 0}
+            >
+              {t("project.trains.depart")}
             </Button>
             {data.frozen ? (
-              <Button onClick={() => act("unfreeze")}>Unfreeze</Button>
+              <Button onClick={() => act("unfreeze")}>
+                {t("project.trains.unfreeze")}
+              </Button>
             ) : (
               <>
                 <label className="flex min-w-0 flex-col gap-1">
-                  <span className="text-xs text-ink-muted">Freeze reason</span>
+                  <span className="text-xs text-ink-muted">
+                    {t("project.trains.freezeReason")}
+                  </span>
                   <Input
                     value={reason}
                     onChange={(event) => setReason(event.target.value)}
-                    placeholder="Freeze reason (required)"
+                    placeholder={t("project.trains.freezePlaceholder")}
                     className="w-auto min-w-56"
                   />
                 </label>
                 <Button tone="danger" onClick={() => act("freeze")}>
-                  Freeze
+                  {t("project.trains.freeze")}
                 </Button>
               </>
             )}
@@ -119,21 +177,25 @@ function TrainCard({ slug, env }: { slug: string; env: string }) {
 
 function History({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
-  const releases = useQuery({ queryKey: ["releases", slug], queryFn: () => api.releases(slug) });
+  const { t } = useMessages();
+  const releases = useQuery({
+    queryKey: ["releases", slug],
+    queryFn: () => api.releases(slug),
+  });
   return (
-    <Card title="Batch history">
+    <Card title={t("project.trains.history")}>
       <div className="overflow-x-auto">
         <table>
           <thead>
             <tr>
-              <th>Batch</th>
-              <th>Env</th>
-              <th>Status</th>
-              <th>Tickets</th>
-              <th>When</th>
-              <th>Verdict</th>
+              <th>{t("project.trains.batch")}</th>
+              <th>{t("project.trains.env")}</th>
+              <th>{t("project.trains.status")}</th>
+              <th>{t("project.trains.tickets")}</th>
+              <th>{t("project.trains.when")}</th>
+              <th>{t("project.trains.verdict")}</th>
               <th>
-                <span className="sr-only">Actions</span>
+                <span className="sr-only">{t("project.trains.actions")}</span>
               </th>
             </tr>
           </thead>
@@ -147,14 +209,23 @@ function History({ slug }: { slug: string }) {
                     state={release.status}
                     display={release.status}
                     kind={
-                      release.status === "done" ? "terminal" : release.status === "rolled_back" ? "blocked" : "work"
+                      release.status === "done"
+                        ? "terminal"
+                        : release.status === "rolled_back"
+                          ? "blocked"
+                          : "work"
                     }
                   />
                 </td>
                 <td>{release.items?.length ?? 0}</td>
-                <td title={shortDate(release.started_at)}>{relative(release.started_at)}</td>
+                <td title={shortDate(release.started_at)}>
+                  {relative(release.started_at)}
+                </td>
                 <td className="text-xs text-ink-muted">
-                  {String(release.verdict?.reason ?? (release.verdict?.go ? "go" : ""))}
+                  {String(
+                    release.verdict?.reason ??
+                      (release.verdict?.go ? "go" : ""),
+                  )}
                 </td>
                 <td>
                   {release.status === "awaiting_approval" && (
@@ -162,26 +233,44 @@ function History({ slug }: { slug: string }) {
                       <ConfirmedGesture
                         tonDuBouton="primary"
                         ton="primary"
-                        question={`Approve the production release of batch R-${release.batch_no}? Its ${release.items?.length ?? 0} item(s) go to ${release.env}.`}
-                        confirmer={`Approve R-${release.batch_no}`}
+                        question={t("project.trains.approveQuestion", {
+                          batch: release.batch_no,
+                          count: release.items?.length ?? 0,
+                          env: release.env,
+                        })}
+                        confirmer={t("project.trains.approveConfirm", {
+                          batch: release.batch_no,
+                        })}
                         action={async () => {
                           await api.approveRelease(release.id);
-                          await queryClient.invalidateQueries({ queryKey: ["releases", slug] });
+                          await queryClient.invalidateQueries({
+                            queryKey: ["releases", slug],
+                          });
                         }}
                       >
-                        Approve
+                        {t("project.trains.approve")}
                       </ConfirmedGesture>
                       <ConfirmedGesture
                         tonDuBouton="danger"
-                        question={`Abort batch R-${release.batch_no}? Nothing of it reaches ${release.env}.`}
-                        confirmer={`Abort R-${release.batch_no}`}
-                        reason={{ label: "Why", required: true }}
+                        question={t("project.trains.abortQuestion", {
+                          batch: release.batch_no,
+                          env: release.env,
+                        })}
+                        confirmer={t("project.trains.abortConfirm", {
+                          batch: release.batch_no,
+                        })}
+                        reason={{
+                          label: t("project.trains.why"),
+                          required: true,
+                        }}
                         action={async (reason) => {
                           await api.abortRelease(release.id, reason);
-                          await queryClient.invalidateQueries({ queryKey: ["releases", slug] });
+                          await queryClient.invalidateQueries({
+                            queryKey: ["releases", slug],
+                          });
                         }}
                       >
-                        Abort
+                        {t("project.trains.abort")}
                       </ConfirmedGesture>
                     </span>
                   )}
@@ -191,8 +280,10 @@ function History({ slug }: { slug: string }) {
           </tbody>
         </table>
       </div>
-      <ReadState lecture={releases} quoi="the batches" />
-      {releases.data?.items.length === 0 && <Empty>No batch</Empty>}
+      <ReadState lecture={releases} quoi={t("project.trains.readBatches")} />
+      {releases.data?.items.length === 0 && (
+        <Empty>{t("project.trains.noBatch")}</Empty>
+      )}
     </Card>
   );
 }

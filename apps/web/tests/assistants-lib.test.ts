@@ -73,7 +73,7 @@ describe("the streamed turn", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(sse(['event: error\ndata: {"status":409,"detail":"closed"}\n\n'])));
     const onError = vi.fn();
     await streamTurn("c1", "hi", { onDelta: vi.fn(), onDone: vi.fn(), onError });
-    expect(onError).toHaveBeenCalledWith("closed");
+    expect(onError).toHaveBeenCalledWith("closed", undefined);
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: "not yours" }), { status: 403, headers: { "Content-Type": "application/json" } })),
@@ -143,5 +143,30 @@ describe("the files of a discussion", () => {
     await assistantsApi.deleteConversationFile("c1", "f1");
     expect(fetchMock.mock.calls[2]![0]).toBe("/api/v1/me/conversations/c1/files/f1");
     expect(fetchMock.mock.calls[2]![1].method).toBe("DELETE");
+  });
+});
+
+describe("the jobs of a discussion", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  it("starts the research run and lists the jobs", async () => {
+    const job = { id: "w1", key: "K-1", task: "research", state: "brief", status: "running", step: "Gathering" };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json(job, 201))
+      .mockResolvedValueOnce(json({ items: [job] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const started = await assistantsApi.startConversationJob("c1", { task: "research", question: "Why?" });
+    expect(started.id).toBe("w1");
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/v1/me/conversations/c1/jobs");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ task: "research", question: "Why?" });
+    const listed = await assistantsApi.conversationJobs("c1");
+    expect(listed.items[0]?.step).toBe("Gathering");
+    expect(fetchMock.mock.calls[1]![0]).toBe("/api/v1/me/conversations/c1/jobs");
   });
 });

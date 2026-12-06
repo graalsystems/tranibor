@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 /** The plan's five key journeys (§3.4), played on the demo-mode fixtures. */
 
 test("projects list and access to a project", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/projects");
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
   await expect(page.getByText("Billing API")).toBeVisible();
   // The console says which edition it runs on (ADR 0024).
@@ -14,7 +14,7 @@ test("projects list and access to a project", async ({ page }) => {
   // The title is the project's name (S23-04); the trail starts at the project list (S30-03).
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Billing API");
   const fil = page.getByRole("navigation", { name: "Breadcrumb" });
-  await expect(fil.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/");
+  await expect(fil.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/projects");
   await expect(fil.locator("[aria-current=page]")).toHaveText("Billing API");
 });
 
@@ -139,7 +139,10 @@ test("administration: members have a screen, my tokens are on my account", async
   await page.goto("/admin");
   await page.getByRole("link", { name: "Members" }).click();
   await expect(page.getByText(/Members of/)).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Remove / }).first()).toBeVisible();
+  // The list is read-only since OR-1204-14: a row opens the member's page, where the removal is.
+  await page.getByRole("table", { name: /^Members of / }).getByRole("link", { name: "u3" }).click();
+  await expect(page).toHaveURL(/\/admin\/members\/u3$/);
+  await expect(page.getByRole("button", { name: "Remove from the organisation" })).toBeVisible();
 });
 
 test("my account lists my roles by scope (S40-07)", async ({ page }) => {
@@ -151,11 +154,17 @@ test("my account lists my roles by scope (S40-07)", async ({ page }) => {
 
 test("members: a person appears once; a project has its members; org_admin is not a project role (S30-06)", async ({ page }) => {
   await page.goto("/admin/members");
+  // Marc holds three memberships (the organisation, billing-api, checkout-web): one row.
   const membres = page.getByTestId("members");
-  await expect(membres.getByTestId("member-marc@acme.dev")).toHaveCount(1);
-  await expect(membres.getByTestId("member-marc@acme.dev")).toContainText("checkout-web · Approver");
+  await expect(membres.getByRole("row", { name: /marc@acme\.dev/ })).toHaveCount(1);
   await expect(page.getByTestId("additive-roles")).toContainText("cannot take anything away");
-  // The scope of an invitation is picked among the projects; a project leaves org_admin out.
+  // His project roles are on his page since OR-1204-14 (the list is read-only).
+  await membres.getByRole("row", { name: /marc@acme\.dev/ }).getByRole("link").click();
+  const projectRoles = page.getByRole("list", { name: "Project roles" });
+  await expect(projectRoles.getByRole("listitem").filter({ hasText: "Checkout Web" })).toContainText("Approver");
+  // The scope of an invitation is picked among the projects; a project leaves org_admin out. Inviting has
+  // its own page since OR-1204-14.
+  await page.goto("/admin/members/new");
   await page.getByLabel("Scope").selectOption("billing-api");
   await expect(page.getByLabel("Role", { exact: true }).locator("option[value=org_admin]")).toHaveCount(0);
 
@@ -346,6 +355,12 @@ test("agents: the registry, and a connected Claude Code that acts as an external
   await expect(page.getByTestId("definition-groups")).toContainText("onboarding-procedure@1");
   await page.locator("summary", { hasText: "Knowledge and skills" }).click();
   await page.getByRole("link", { name: "onboarding-procedure@1" }).click();
+  // A skill opens on its Preview (OR-1204-09): its instructions, read as a person reads them; the files
+  // as stored are under Raw.
+  await expect(page.getByRole("region", { name: "Instructions (SKILL.md)" })).toContainText(
+    "Entra accounts ten days before the start date",
+  );
+  await page.getByRole("button", { name: "Raw", exact: true }).click();
   await expect(page.getByTestId("files")).toContainText("Entra accounts ten days before the start date");
 });
 
@@ -475,10 +490,20 @@ test("an agent made from the form runs on a sample under a capped budget, and a 
   await expect(page.getByTestId("history").getByRole("listitem")).toHaveCount(1);
 });
 
-test("an agent's page is in tabs: overview, definition, history, forks, lifecycle, runs, access (S30-05, S40-12)", async ({ page }) => {
+test("an agent's page is in tabs: overview, definition, history, forks, lifecycle, runs, access, guardrails (S30-05, S40-12)", async ({ page }) => {
   await page.goto("/agents/onboarding-coordinator");
   const tabs = page.getByRole("navigation", { name: "Sections of Onboarding coordinator" });
-  await expect(tabs.getByRole("link")).toHaveText(["Overview", "Definition", "History", "Forks", "Lifecycle", "Runs", "Access"]);
+  // Guardrails joined the tabs with OR-1204-01 (the agent page says its guardrails).
+  await expect(tabs.getByRole("link")).toHaveText([
+    "Overview",
+    "Definition",
+    "History",
+    "Forks",
+    "Lifecycle",
+    "Runs",
+    "Access",
+    "Guardrails",
+  ]);
   await expect(tabs.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("measures")).toBeVisible();
   await expect(page.getByTestId("version")).toHaveCount(0);
@@ -537,10 +562,14 @@ test("settings: the connectors the workflows require, and why; a secret by refer
 });
 
 test("organisation connectors: every operation carries its policy; a project can only tighten", async ({ page }) => {
-  await page.goto("/admin/connectors");
+  // Every tool's policy is on the connector's own page (OR-1204-22).
+  await page.goto("/connectors/installed/entra-acme");
   const operations = page.getByTestId("operations-entra-acme");
   await expect(operations).toContainText("create_account");
-  await expect(page.getByLabel("Policy of create_account")).toHaveValue("approval");
+  const policy = page.getByRole("radiogroup", { name: "Policy of create_account" });
+  await expect(policy.getByRole("radio", { name: "Approval" })).toBeChecked();
+  await expect(operations.getByTestId("customised-create_account")).toBeVisible();
+  await operations.getByRole("button", { name: "Settings of create_account" }).click();
   await expect(page.getByLabel("Project groups of create_account")).toHaveValue("hr");
 
   await page.goto("/p/billing-api/settings/security");
@@ -551,24 +580,33 @@ test("organisation connectors: every operation carries its policy; a project can
   await expect(choice.locator("option")).toHaveText(["As the organisation", "approval", "forbidden"]);
 });
 
-test("connectors: business systems, MCP servers and delivery tools of the projects, each in its section", async ({
+test("connectors: business systems and MCP servers in one table, a row opens its page, delivery tools fold below", async ({
   page,
 }) => {
-  await page.goto("/admin/connectors");
-  await expect(page.getByTestId("glossary")).toHaveAttribute("open", "");
-  await expect(page.getByTestId("business-section")).toContainText("entra-acme");
-  await expect(page.getByTestId("business-section")).toContainText("directory (identity)");
-  await expect(page.getByTestId("section-mcp")).toContainText("supplier-agent");
-  await expect(page.getByTestId("business-section")).not.toContainText("supplier-agent");
+  // The installed connectors are one table (OR-1204-22, ADR 0265), whatever their kind.
+  await page.goto("/connectors/installed");
+  const rows = page.getByRole("table").getByRole("row");
+  await expect(rows.filter({ hasText: "entra-acme" })).toContainText("directory (identity)");
+  await expect(rows.filter({ hasText: "supplier-agent" })).toBeVisible();
+  // Each project's delivery tools are read only once their section is opened.
+  await page.getByText("Project delivery tools — configured in each project").click();
   await expect(page.getByTestId("delivery-checkout-web")).toContainText("Work tracker: jira");
   await expect(page.getByTestId("delivery-checkout-web")).toContainText("Deployment (CD): argocd");
+  // A row leads to the connector's own page.
+  await rows.filter({ hasText: "entra-acme" }).getByRole("link", { name: "entra-acme" }).click();
+  await expect(page).toHaveURL(/\/connectors\/installed\/entra-acme$/);
+  await expect(page.getByTestId("operations-entra-acme")).toContainText("create_account");
+  await page.goto("/connectors/installed");
+  await page.getByText("Project delivery tools — configured in each project").click();
   await page.getByTestId("delivery-checkout-web").getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/p\/checkout-web\/settings$/);
 });
 
 test("an organisation MCP server: discovering says what is born closed", async ({ page }) => {
-  await page.goto("/admin/connectors");
-  await expect(page.getByLabel("Policy of order_laptop")).toHaveValue("forbidden");
+  await page.goto("/connectors/installed/supplier-agent");
+  await expect(
+    page.getByRole("radiogroup", { name: "Policy of order_laptop" }).getByRole("radio", { name: "Forbidden" }),
+  ).toBeChecked();
   // The demo also runs a plugin's server (S43-08): discover the supplier's.
   await page.getByTestId("connector-supplier-agent").getByRole("button", { name: "Discover" }).click();
   await expect(page.getByRole("status")).toHaveText(
@@ -609,10 +647,11 @@ test("agents: the catalogue installs, and Claude Code connects in one click", as
 });
 
 test("inbox: a work item stopped on a human request is decided there, and the header counts it (S23-02)", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/projects");
   // Two tickets (Spec to approve; the HR badge task, S30-08), two actions and two crossed budgets (S29-04),
   // and a request for network access (S39-22: counted for an administrator, who decides it) wait for someone.
-  await expect(page.getByRole("link", { name: /^Inbox/ })).toContainText("7");
+  // 7 before the demo seeded an MCP server request that waits for the administrator (ADR 0267).
+  await expect(page.getByRole("link", { name: /^Inbox/ })).toContainText("8");
   await page.getByRole("link", { name: /^Inbox/ }).click();
   await expect(page).toHaveURL(/\/inbox$/);
   const ticket = page.getByTestId("waiting-w2");
@@ -655,9 +694,16 @@ test("board: what waits for a person is said at the top, and leads there even of
   await expect(mapBox.getByRole("button", { name: "Approve" })).toBeVisible();
   // Each workflow's summary names each of its shown columns, and says where someone is waited for.
   const sommaire = page.getByRole("navigation", { name: "Columns of default-simple" });
-  await expect(sommaire.getByRole("link")).toHaveCount(
-    await page.locator('section[id^="colonne-default-simple-"]').count(),
-  );
+  const colonnes = page.locator('section[id^="colonne-default-simple-"]');
+  // Both counts are read in one poll: the columns are the tickets' states until the workflow's graph
+  // answers, then the graph's; a count read once could fall before the change and the links after it.
+  await expect(colonnes).not.toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const [links, columns] = [await sommaire.getByRole("link").count(), await colonnes.count()];
+      return links === columns ? "each column named" : `${links} links for ${columns} columns`;
+    })
+    .toBe("each column named");
   await expect(sommaire).toContainText("1 waiting");
 });
 

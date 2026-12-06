@@ -6,8 +6,12 @@ sources its answer rests on as `[1]`, `[2]`, and what it prepared for her to con
 every surface, so they are computed once, here:
 
 - `label_of(name, arguments, result)` says a call in plain words: the door's tool title, a base's display
-  name and a ticket's key, never a tool's name. Called without a `result` it says what is happening
-  ("Reading REC-12"), with one what happened ("Read REC-12").
+  name and a ticket's key, never a tool's name. A connector's tool (`<need>__<operation>`,
+  `<connector>__<operation>`) is said by those two names, `finance · get_unpaid_invoices` (S63-87).
+  Called without a `result` it says what is happening ("Reading REC-12"), with one what happened
+  ("Read REC-12"). Each label is also a key of the console's catalogue plus its parameters
+  (`label_key`, `params`: S63-97), so the person reads it in her language; `label` stays the English
+  fallback for a client that does not know the key (`PHRASES` lists every key).
 - `TurnObserver` wraps every tool call of a turn. It sends the opt-in server-sent events `step`, `source`
   and `proposal` (names deliberately outside `response.*`, so a client that does not know them ignores them),
   journals the same facts as labels (`turn.step`, `turn.source`, `turn.reach`: facts, never content),
@@ -27,20 +31,24 @@ import contextlib
 import contextvars
 import json
 import re
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import quote, urlparse
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
+from tranibor_core.redaction import redact
 
 from ..db.models import AgentSessionEvent
 from ..schemas.agent_sessions import (
+    AgentDecision,
     AgentReach,
     AgentSource,
     AgentStep,
+    AgentTurnUsage,
     Conversation,
     SourceKind,
     StepKind,
@@ -54,6 +62,10 @@ if TYPE_CHECKING:
 STEP, SOURCE, PROPOSAL = "step", "source", "proposal"
 #: The journal's rows (labels and numbers only).
 JOURNAL_STEP, JOURNAL_SOURCE, JOURNAL_REACH = "turn.step", "turn.source", "turn.reach"
+#: A draft left for the person (S63-64, `conversation_decision_drafts`): ids only.
+JOURNAL_DRAFT = "turn.draft"
+#: What the turn cost (S63-87): model, tokens, tool calls, money, time; written when the turn settles.
+JOURNAL_USAGE = "turn.usage"
 #: The `events` a client may ask for, by the event each one switches on.
 OPT_IN = {"steps": STEP, "sources": SOURCE, "proposals": PROPOSAL}
 
@@ -68,6 +80,9 @@ class Label:
     kind: StepKind
     text: str
     url: str | None = None
+    #: The catalogue key that says `text` in the person's language, and what fills its `{placeholders}`.
+    key: str | None = None
+    params: Mapping[str, str] = field(default_factory=dict)
 
 
 #: name -> (kind, "doing" template, "done" template); `{what}` is what the call is about.
@@ -87,6 +102,7 @@ _KNOWN: dict[str, tuple[StepKind, str, str]] = {
     "summarize_run": ("read", "Reading the run", "Read the run"),
     "list_pending_decisions": ("read", "Looking at the decisions waiting", "Looked at the decisions waiting"),
     "get_pending_decision": ("read", "Reading the decision", "Read the decision"),
+    "draft_decision": ("propose", "Preparing your answer", "Prepared your answer"),
     "run_task": ("research", "Starting the task", "Started the task"),
     "launch_status": ("read", "Checking what was started", "Checked what was started"),
 }
@@ -94,7 +110,64 @@ _FAMILY: dict[str, tuple[StepKind, str, str]] = {
     "memory": ("read", "Checking what I remember", "Checked what I remember"),
     "proposal": ("propose", "Preparing {what}", "Prepared {what}"),
     "launch": ("propose", "Preparing {what}", "Prepared {what}"),
+    # A connector's read, offered by an agent's `mcp_servers` or an assistant's need (S63-87): `{what}` is
+    # `<need or connector> · <operation>`, the names the agent reads, never the call's arguments.
+    "connector": ("read", "Reading {what}", "Read {what}"),
 }
+#: What a call is about when nothing more specific is known: the words of `{what}`, each a catalogue key too.
+_WHAT = {
+    "documents": "the documents",
+    "document": "a document",
+    "ticket": "the ticket",
+    "project": "the project",
+    "projectNamed": "the project {project}",
+    "file": "a file",
+    "webPage": "a web page",
+    "something": "something",
+    "proposal": "a proposal",
+    "proposalTitled": "a proposal: {title}",
+    "request": "a request",
+}
+#: The words of a call that is no table's (`label_of`'s fallback) and of a step that could not read a source.
+UNKNOWN_DOING = "ask.step.lookingUp"
+UNKNOWN_TITLED = "ask.step.titled"
+UNKNOWN_USED = "ask.step.used"
+NOT_CONNECTED = "ask.stepNotConnected"
+
+
+def _phrases() -> dict[str, str]:
+    """Every catalogue key a step label can carry, with its English text (what `label` says)."""
+    out: dict[str, str] = {}
+    for name, (_, doing, done) in _KNOWN.items():
+        out[f"ask.step.{name}.doing"], out[f"ask.step.{name}.done"] = doing, done
+    for family, (_, doing, done) in _FAMILY.items():
+        out[f"ask.step.family.{family}.doing"], out[f"ask.step.family.{family}.done"] = doing, done
+    out.update({f"ask.step.what.{k}": v for k, v in _WHAT.items()})
+    out[UNKNOWN_DOING] = "Looking something up"
+    out[UNKNOWN_TITLED] = "{title}"
+    out[UNKNOWN_USED] = "Used {title}"
+    out[NOT_CONNECTED] = "Could not read {name}: your account is not connected"
+    return out
+
+
+#: Key -> English text of every step label the server can emit (S63-97). The console's two catalogues must
+#: hold each one (`tests/test_step_label_keys.py`); `label` is built from these, so they cannot drift.
+PHRASES: dict[str, str] = _phrases()
+
+
+@dataclass(frozen=True)
+class _What:
+    text: str
+    #: The catalogue key of `text` when it is a generic phrase rather than a name, and its placeholders.
+    key: str | None = None
+    params: Mapping[str, str] = field(default_factory=dict)
+
+
+def _generic(word: str, **params: str) -> _What:
+    key = f"ask.step.what.{word}"
+    return _What(PHRASES[key].format(**params), key, params)
+
+
 _TITLE = re.compile(r'title=("(?:[^"\\]|\\.)*")')
 _GENERIC = "something"
 
@@ -114,25 +187,32 @@ def _host(url: object) -> str | None:
 
 def _what(
     name: str, arguments: Mapping[str, Any], result: str | None, bases: Mapping[str, str], title: str | None
-) -> str:
+) -> _What:
     """What the call is about, in words a person knows: a key, a base's name, a page's host."""
     if name == "knowledge_search":
         base = str(arguments.get("base") or "")
-        return bases.get(base) or base or "the documents"
+        found = bases.get(base) or base
+        return _What(found) if found else _generic("documents")
     if name == "knowledge_get":
-        return _quoted_title(result) or bases.get(str(arguments.get("base") or "")) or "a document"
+        titled = _quoted_title(result) or bases.get(str(arguments.get("base") or ""))
+        return _What(titled) if titled else _generic("document")
     if name == "knowledge_list":
-        base = str(arguments.get("base") or "")
-        return bases.get(base) or "the documents"
+        listed = bases.get(str(arguments.get("base") or ""))
+        return _What(listed) if listed else _generic("documents")
     if name == "web_fetch":
-        return _host(arguments.get("url")) or "a web page"
+        host = _host(arguments.get("url"))
+        return _What(host) if host else _generic("webPage")
     if name == "get_work_item":
-        return str(arguments.get("work_item") or arguments.get("key") or "the ticket")
+        found = str(arguments.get("work_item") or arguments.get("key") or "")
+        return _What(found) if found else _generic("ticket")
     if name == "project_overview":
-        return f"the project {arguments['project']}" if arguments.get("project") else "the project"
+        if arguments.get("project"):
+            return _generic("projectNamed", project=str(arguments["project"]))
+        return _generic("project")
     if name == "read_artifact":
-        return str(arguments.get("name") or arguments.get("artifact") or "a file")
-    return title or _GENERIC
+        found = str(arguments.get("name") or arguments.get("artifact") or "")
+        return _What(found) if found else _generic("file")
+    return _What(title) if title else _generic("something")
 
 
 def label_of(
@@ -151,21 +231,71 @@ def label_of(
     ticket key the model left out because the discussion's own was the default). Without `result`: what is
     happening; with one: what happened."""
     name = name.removeprefix("platform_")  # the door's readers, offered to a discussion under a prefix
-    entry = _KNOWN.get(name) or _FAMILY.get(family or "")
+    entry = _KNOWN.get(name)
+    key_base = f"ask.step.{name}"
+    if entry is None:
+        entry = _FAMILY.get(family or "")
+        key_base = f"ask.step.family.{family}"
     done = result is not None
     if entry is None:
-        text = f"Used {title}" if done and title else (title or "Looking something up")
-        return Label("read", text)
+        if done and title:
+            return Label("read", f"Used {title}", key=UNKNOWN_USED, params={"title": title})
+        if title:
+            return Label("read", title, key=UNKNOWN_TITLED, params={"title": title})
+        return Label("read", PHRASES[UNKNOWN_DOING], key=UNKNOWN_DOING)
     kind, doing, finished = entry
     what = _what(name, arguments, result, bases or {}, title)
-    if named and result is not None and what in ("the ticket", "a file"):
-        what = named
+    if named and result is not None and what.key in ("ask.step.what.ticket", "ask.step.what.file"):
+        what = _What(named)
     if family == "proposal" and name not in _KNOWN:
-        what = f"a proposal: {title}" if title else "a proposal"
+        what = _generic("proposalTitled", title=title) if title else _generic("proposal")
     elif family == "launch" and name not in _KNOWN:
-        what = title or "a request"
+        what = _What(title) if title else _generic("request")
     url = str(arguments["url"]) if name == "web_fetch" and arguments.get("url") else None
-    return Label(kind, (finished if done else doing).format(what=what), url)
+    template = finished if done else doing
+    params: dict[str, str] = {}
+    if "{what}" in template:
+        params["what"] = what.text
+        if what.key:
+            params["what_key"] = what.key
+            params.update(what.params)
+    return Label(
+        kind,
+        template.format(what=what.text),
+        url,
+        f"{key_base}.{'done' if done else 'doing'}",
+        params,
+    )
+
+
+_QUERY_SHOWN = 80
+
+
+def _query_shown(name: str, arguments: Mapping[str, Any]) -> str | None:
+    """The live label of a web search carries its query (truncated); a query the redaction would change
+    is never echoed, and the journal row keeps the plain label (the query is a fingerprint there)."""
+    if name.removeprefix("platform_") != "web_search":
+        return None
+    query = " ".join(str(arguments.get("query") or "").split())
+    if not query or redact(query) != query:
+        return None
+    return query if len(query) <= _QUERY_SHOWN else query[: _QUERY_SHOWN - 1].rstrip() + "…"
+
+
+def _with_query(name: str, arguments: Mapping[str, Any], text: str) -> str:
+    shown = _query_shown(name, arguments)
+    return text if shown is None else f"{text}: {shown}"
+
+
+def _live(step: AgentStep, name: str, arguments: Mapping[str, Any]) -> AgentStep:
+    """The step as it is sent: a web search's query follows its label (and travels as `params.query`, which
+    the console appends after the translated label)."""
+    shown = _query_shown(name, arguments)
+    if shown is None:
+        return step
+    return step.model_copy(
+        update={"label": f"{step.label}: {shown}", "params": {**(step.params or {}), "query": shown}}
+    )
 
 
 # ───────────────────────────── the turn ─────────────────────────────
@@ -189,25 +319,52 @@ class TurnObserver:
     _fresh: list[AgentSource] = field(default_factory=list)
     _proposed: list[tuple[str, str]] = field(default_factory=list)
     _covered: dict[str, set[str]] = field(default_factory=dict)
+    _uncounted: set[tuple[str, str]] = field(default_factory=set)
     _steps: int = 0
     #: What the call being made was about (set by a tool that numbers its result), for its "done" label.
     named: str | None = None
+    #: `(connector, connect_url)` when the call being made answered `account_not_connected` (S63-67).
+    unconnected: tuple[str, str] | None = None
 
     def name_it(self, what: str) -> None:
         self.named = what
 
     # ── the registry ──
 
-    def number(self, kind: SourceKind, key: str, title: str, url: str, version: str | None = None) -> int:
+    def number(
+        self,
+        kind: SourceKind,
+        key: str,
+        title: str,
+        url: str,
+        version: str | None = None,
+        *,
+        counted: bool = True,
+        title_key: str | None = None,
+        params: Mapping[str, str] | None = None,
+    ) -> int:
         """The number of a citable result: the same result keeps it for the whole turn, a new one takes the
-        next. A number is never reused, so `[n]` in the text and `sources[n - 1]` agree."""
+        next. A number is never reused, so `[n]` in the text and `sources[n - 1]` agree. `counted=False`: the
+        source is a read of a list (S63-94), not one thing the reach counts; what it listed is counted by
+        `reached`. `title_key` and `params`: the catalogue key that says `title` in the person's language."""
         known = self._numbers.get((kind, key))
         if known is not None:
             return known
         n = len(self.sources) + 1
-        source = AgentSource(n=n, kind=kind, title=title, version=version, url=url, read_at=utcnow())
+        source = AgentSource(
+            n=n,
+            kind=kind,
+            title=title,
+            title_key=title_key,
+            params=dict(params) if params else None,
+            version=version,
+            url=url,
+            read_at=utcnow(),
+        )
         self.sources.append(source)
         self._numbers[(kind, key)] = n
+        if not counted:
+            self._uncounted.add((kind, key))
         self._fresh.append(source)
         return n
 
@@ -218,7 +375,11 @@ class TurnObserver:
     def reach(self) -> AgentReach:
         def count(what: str, kind: SourceKind | None = None) -> int:
             keys = set(self._covered.get(what, set()))
-            keys |= {k for (kd, k) in self._numbers if kd == kind} if kind else set()
+            keys |= (
+                {k for (kd, k) in self._numbers if kd == kind and (kd, k) not in self._uncounted}
+                if kind
+                else set()
+            )
             return len(keys)
 
         return AgentReach(
@@ -239,32 +400,45 @@ class TurnObserver:
         step_id = f"step_{self._steps}"
         title, family = self.titles.get(name), self.families.get(name)
         started = label_of(name, arguments, title=title, family=family, bases=self.bases)
-        await self._send(
-            STEP,
-            AgentStep(id=step_id, kind=started.kind, label=started.text, url=started.url, state="started"),
-        )
+        started_step = _step(step_id, started, "started")
+        await self._send(STEP, _live(started_step, name, arguments))
         token = _CURRENT.set(self)
         self.named = None
+        self.unconnected = None
         try:
             result = await call()
         except BaseException:
-            await self._journal_step(
-                AgentStep(id=step_id, kind=started.kind, label=started.text, url=started.url, state="failed")
-            )
-            await self._send(
-                STEP,
-                AgentStep(id=step_id, kind=started.kind, label=started.text, url=started.url, state="failed"),
-            )
+            failed = started_step.model_copy(update={"state": "failed"})
+            await self._journal_step(failed)
+            await self._send(STEP, _live(failed, name, arguments))
             raise
         finally:
             _CURRENT.reset(token)
+        if self.unconnected is not None:
+            # The source was not read: the step says so, with where the person connects her account.
+            connector, connect_url = self.unconnected
+            await self._flush()
+            service = service_name(connector)
+            step = AgentStep(
+                id=step_id,
+                kind=started.kind,
+                label=PHRASES[NOT_CONNECTED].format(name=service),
+                label_key=NOT_CONNECTED,
+                params={"name": service},
+                state="failed",
+                connector=connector,
+                connect_url=connect_url,
+            )
+            await self._journal_step(step)
+            await self._send(STEP, step)
+            return result
         done = label_of(
             name, arguments, result, title=title, family=family, bases=self.bases, named=self.named
         )
         await self._flush()
-        step = AgentStep(id=step_id, kind=done.kind, label=done.text, url=done.url, state="done")
+        step = _step(step_id, done, "done")
         await self._journal_step(step)
-        await self._send(STEP, step)
+        await self._send(STEP, _live(step, name, arguments))
         return result
 
     async def _flush(self) -> None:
@@ -302,9 +476,33 @@ class TurnObserver:
 _CURRENT: contextvars.ContextVar[TurnObserver | None] = contextvars.ContextVar("turn_observer", default=None)
 
 
+def _step(step_id: str, label: Label, state: Literal["started", "done", "failed"]) -> AgentStep:
+    return AgentStep(
+        id=step_id,
+        kind=label.kind,
+        label=label.text,
+        label_key=label.key,
+        params=dict(label.params) or None,
+        url=label.url,
+        state=state,
+    )
+
+
 def current() -> TurnObserver | None:
     """The observer of the call being made, for a tool that has something to number or to say."""
     return _CURRENT.get()
+
+
+def service_name(connector: str) -> str:
+    """A connector's name in words: `microsoft-365` is `Microsoft 365`."""
+    return re.sub(r"[-_.]+", " ", connector).strip().title() or connector
+
+
+def note_unconnected(connector: str, connect_url: str) -> None:
+    """The call being made answered `account_not_connected`: its step will fail, plainly (S63-67)."""
+    observer = current()
+    if observer is not None:
+        observer.unconnected = (connector, connect_url)
 
 
 def note_proposal(action_id: str, summary: str) -> None:
@@ -313,21 +511,44 @@ def note_proposal(action_id: str, summary: str) -> None:
         observer.proposed(action_id, summary)
 
 
+def connector_titles(names: Iterable[str]) -> dict[str, str]:
+    """`<need or connector> · <operation>` for each connector tool the turn offers (S63-87): the step of a
+    call to `finance__get_unpaid_invoices` reads "Read finance · get_unpaid_invoices", not "Looking
+    something up". A name without the separator is not a connector's and gets no title here."""
+    from .broker import SEPARATOR
+
+    titles: dict[str, str] = {}
+    for name in names:
+        prefix, separator, operation = name.partition(SEPARATOR)
+        if separator and prefix and operation:
+            titles[name] = f"{prefix} · {operation}"
+    return titles
+
+
 def observing(
-    record: Any, session: AsyncSession, extras: Any, emit: Emit | None, wants: frozenset[str]
+    record: Any,
+    session: AsyncSession,
+    extras: Any,
+    emit: Emit | None,
+    wants: frozenset[str],
+    connector_tools: Iterable[str] = (),
 ) -> TurnObserver | None:
-    """The observer of a conversation's turn (any other session shows no work)."""
+    """The observer of a conversation's turn (any other session shows no work). `connector_tools` are the
+    names of the connector tools the turn offers (its `mcp_servers` and its needs)."""
     if record.kind != "conversation":
         return None
+    by_connector = connector_titles(connector_tools)
     families = {
+        **dict.fromkeys(by_connector, "connector"),
         **dict.fromkeys(extras.memory, "memory"),
         **dict.fromkeys(extras.actions, "proposal"),
         **dict.fromkeys(extras.platform, "proposal"),
         **dict.fromkeys(extras.launches, "launch"),
     }
     bases = {b.slug: b.name for b in extras.knowledge}
+    titles = {**by_connector, **extras.titles}
     return TurnObserver(
-        record, session, emit=emit, wants=wants, bases=bases, families=families, titles=extras.titles
+        record, session, emit=emit, wants=wants, bases=bases, families=families, titles=titles
     )
 
 
@@ -394,16 +615,54 @@ async def sources_of(session: AsyncSession, conversation_id: str) -> tuple[list[
     return sources, reach
 
 
+def _aware(moment: datetime | None) -> datetime | None:
+    """A time read back from a database that drops the zone (SQLite) is UTC."""
+    if moment is None:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _date_questions(
+    conversation: Conversation, matched: dict[int, dict[str, Any]], asked: list[tuple[str, datetime]]
+) -> None:
+    """`messages[].at` of the person's questions: the time its turn took the text. A question whose answer is
+    on screen takes its own turn's time (a retried or replaced one repeats the same words); the last
+    question, still unanswered, takes the latest row that says the same words. Else null."""
+    for index, message in enumerate(conversation.messages):
+        if message.role != "user":
+            continue
+        turn = matched.get(index + 1)
+        if turn is not None and turn["asked_at"] is not None:
+            message.at = _aware(turn["asked_at"])
+            continue
+        if turn is None and index + 1 >= len(conversation.messages):
+            when = next((ts for text, ts in reversed(asked) if text == message.content[:2000]), None)
+            message.at = _aware(when)
+
+
 async def attach_to_messages(session: AsyncSession, conversation: Conversation) -> Conversation:
-    """`messages[].steps[]` and `messages[].sources[]`: each completed turn's steps and sources go to the
-    answer that turn gave (matched by its text, which the turn's `response.completed` row keeps)."""
+    """`messages[].steps[]`, `messages[].sources[]`, `messages[].response` and `messages[].usage`: each
+    completed turn's steps, sources, answer number and cost go to the answer that turn gave (matched by its
+    text, which the turn's `response.completed` row keeps). `response` is the number `POST …/feedback`
+    takes."""
     rows = (
         await session.execute(
-            select(AgentSessionEvent.type, AgentSessionEvent.payload)
+            select(AgentSessionEvent.type, AgentSessionEvent.payload, AgentSessionEvent.ts)
             .where(
                 AgentSessionEvent.session_id == conversation.id,
-                AgentSessionEvent.type.in_(
-                    ["turn.started", JOURNAL_STEP, JOURNAL_SOURCE, "response.completed"]
+                or_(
+                    AgentSessionEvent.type.in_(
+                        [
+                            "turn.started",
+                            "input.text",
+                            JOURNAL_STEP,
+                            JOURNAL_SOURCE,
+                            JOURNAL_REACH,
+                            JOURNAL_DRAFT,
+                            JOURNAL_USAGE,
+                        ]
+                    ),
+                    AgentSessionEvent.type.like("response.%"),
                 ),
             )
             .order_by(AgentSessionEvent.seq)
@@ -411,25 +670,66 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
     ).all()
     turns: list[dict[str, Any]] = []
     current_turn: dict[str, Any] | None = None
-    for type_, payload in rows:
-        if type_ == "turn.started":
-            current_turn = {"steps": [], "sources": [], "text": None}
+    responses = 0
+    asked: list[tuple[str, datetime]] = []  # every `input.text`, in order: what was said, and when
+    for type_, payload, ts in rows:
+        if type_ == "input.text":
+            asked.append((str((payload or {}).get("text", "")), ts))
+            if current_turn is not None and current_turn["asked_at"] is None:
+                current_turn["asked_at"] = ts
+        elif type_ == "turn.started":
+            current_turn = {
+                "asked_at": None,
+                "answered_at": None,
+                "steps": [],
+                "sources": [],
+                "reach": None,
+                "decisions": [],
+                "text": None,
+                "response": None,
+                "usage": None,
+            }
             turns.append(current_turn)
-        elif current_turn is None:
-            continue
-        elif type_ == JOURNAL_STEP:
+        elif type_ == JOURNAL_STEP and current_turn is not None:
             current_turn["steps"].append(AgentStep.model_validate(payload))
-        elif type_ == JOURNAL_SOURCE:
+        elif type_ == JOURNAL_SOURCE and current_turn is not None:
             current_turn["sources"].append(AgentSource.model_validate(payload))
-        else:
-            current_turn["text"] = str((payload or {}).get("text", ""))
-    answered = [t for t in turns if t["text"] is not None and (t["steps"] or t["sources"])]
+        elif type_ == JOURNAL_DRAFT and current_turn is not None:
+            current_turn["decisions"].append(AgentDecision.model_validate(payload))
+        elif type_ == JOURNAL_REACH and current_turn is not None:
+            current_turn["reach"] = AgentReach.model_validate(payload)
+        elif type_ == JOURNAL_USAGE and current_turn is not None:
+            # Written when the turn settles, after its answer: it still belongs to that turn.
+            current_turn["usage"] = AgentTurnUsage.model_validate(payload)
+        elif type_.startswith("response."):
+            responses += 1
+            if type_ == "response.completed" and current_turn is not None:
+                current_turn["text"] = str((payload or {}).get("text", ""))
+                current_turn["response"] = responses
+                current_turn["answered_at"] = ts
+    answered = [t for t in turns if t["text"] is not None]
     position = 0
-    for message in conversation.messages:
-        if message.role != "assistant" or position >= len(answered):
+    matched: dict[int, dict[str, Any]] = {}
+    for index, message in enumerate(conversation.messages):
+        if message.role != "assistant":
             continue
-        turn = answered[position]
-        if message.content[:2000] == turn["text"]:
-            message.steps, message.sources = turn["steps"], turn["sources"]
-            position += 1
+        # A turn the person replaced (Retry, Edit last: S63-54) stays in the journal with no answer on screen:
+        # look forward for the turn whose text this is rather than stopping at the one that was cut.
+        found = next(
+            (i for i in range(position, len(answered)) if message.content[:2000] == answered[i]["text"]), None
+        )
+        if found is not None:
+            turn = answered[found]
+            message.steps, message.sources, message.response = (
+                turn["steps"],
+                turn["sources"],
+                turn["response"],
+            )
+            message.reach = turn["reach"]
+            message.decisions = turn["decisions"]
+            message.usage = turn["usage"]
+            message.at = _aware(turn["answered_at"])
+            position = found + 1
+            matched[index] = turn
+    _date_questions(conversation, matched, asked)
     return conversation

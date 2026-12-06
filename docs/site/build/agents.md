@@ -205,7 +205,7 @@ result is checked like any agent's.
 ### 1. Write it
 
 ```shell
-pip install ./tranibor_agent_sdk-0.30.2-py3-none-any.whl ./tranibor_contracts-0.30.2-py3-none-any.whl
+pip install ./tranibor_agent_sdk-0.30.11-py3-none-any.whl ./tranibor_contracts-0.30.11-py3-none-any.whl
 ```
 
 The SDK's wheel and the contracts it validates against are attached to each
@@ -315,6 +315,7 @@ operator gave. The platform's conformance suite checks a code agent the same way
 
 ## Go further
 
+- [Agents at work, end to end](agents-at-work.md): model, effort, permissions, import and capability requests.
 - [Tools and network](tools.md): what an agent may call and reach.
 - [Package agents as a plugin](plugins.md), to install them in other organisations.
 - [Workflow YAML reference](../reference/workflow-yaml.md): every key of a step.

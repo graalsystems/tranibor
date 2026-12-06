@@ -1,10 +1,10 @@
 {
  "meta": {
-  "catalogue_version": "2026.10.0",
-  "generated_at": "2026-10-15T00:00:00Z",
+  "catalogue_version": "2026.12.0",
+  "generated_at": "2026-12-02T00:00:00Z",
   "sources": {
-   "registry": "https://registry.modelcontextprotocol.io (fetched 2026-10-15)",
-   "github_stars_as_of": "2026-10-15"
+   "registry": "https://registry.modelcontextprotocol.io (fetched 2026-12-02)",
+   "github_stars_as_of": "2026-12-02"
   }
  },
  "entries": [
@@ -16,7 +16,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.upstash/context7",
-   "registry_version": "4.4.2",
+   "registry_version": "4.9.2",
    "repo": "https://github.com/upstash/context7",
    "licence": "MIT",
    "terms_url": null,
@@ -33,9 +33,11 @@
     "developer-tools",
     "documentation"
    ],
-   "stars": 63088,
-   "stars_as_of": "2026-10-15",
+   "stars": 65792,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -50,7 +52,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.github/github-mcp-server",
-   "registry_version": "2.0.2",
+   "registry_version": "2.3.0",
    "repo": "https://github.com/github/github-mcp-server",
    "licence": "MIT",
    "terms_url": null,
@@ -67,9 +69,11 @@
     "developer-tools",
     "source-control"
    ],
-   "stars": 33641,
-   "stars_as_of": "2026-10-15",
+   "stars": 34918,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -84,7 +88,7 @@
    "official": true,
    "reference": false,
    "registry_name": "com.apify/apify-mcp-server",
-   "registry_version": "0.18.3",
+   "registry_version": "0.23.1",
    "repo": "https://github.com/apify/apify-mcp-server",
    "licence": "MIT",
    "terms_url": null,
@@ -101,9 +105,11 @@
     "data",
     "search"
    ],
-   "stars": 11392,
-   "stars_as_of": "2026-10-15",
+   "stars": 18923,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -118,7 +124,7 @@
    "official": true,
    "reference": false,
    "registry_name": "ai.exa/exa",
-   "registry_version": "3.4.1",
+   "registry_version": "3.5.1",
    "repo": "https://github.com/exa-labs/exa-mcp-server",
    "licence": "MIT",
    "terms_url": null,
@@ -134,9 +140,11 @@
    "categories": [
     "search"
    ],
-   "stars": 5134,
-   "stars_as_of": "2026-10-15",
+   "stars": 5291,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -168,9 +176,11 @@
     "cloud",
     "documentation"
    ],
-   "stars": 4381,
-   "stars_as_of": "2026-10-15",
+   "stars": 4508,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -185,7 +195,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.grafana/mcp-grafana",
-   "registry_version": "v2.0.2",
+   "registry_version": "v2.4.0",
    "repo": "https://github.com/grafana/mcp-grafana",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -201,9 +211,11 @@
    "categories": [
     "observability"
    ],
-   "stars": 3564,
-   "stars_as_of": "2026-10-15",
+   "stars": 3724,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -218,7 +230,7 @@
    "official": true,
    "reference": false,
    "registry_name": "com.supabase/mcp",
-   "registry_version": "0.14.0",
+   "registry_version": "0.21.0",
    "repo": "https://github.com/supabase/mcp",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -235,9 +247,11 @@
     "cloud",
     "databases"
    ],
-   "stars": 2952,
-   "stars_as_of": "2026-10-15",
+   "stars": 3032,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -269,9 +283,11 @@
     "commerce",
     "finance"
    ],
-   "stars": 1952,
-   "stars_as_of": "2026-10-15",
+   "stars": 2108,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -303,9 +319,11 @@
     "cloud",
     "documentation"
    ],
-   "stars": 1947,
-   "stars_as_of": "2026-10-15",
+   "stars": 2029,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -337,9 +355,11 @@
     "documentation",
     "project-management"
    ],
-   "stars": 1100,
-   "stars_as_of": "2026-10-15",
+   "stars": 1204,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -354,7 +374,7 @@
    "official": true,
    "reference": false,
    "registry_name": "com.neon/mcp",
-   "registry_version": "1.0.0",
+   "registry_version": "2.0.0",
    "repo": "https://github.com/neondatabase/mcp-server-neon",
    "licence": "MIT",
    "terms_url": null,
@@ -371,9 +391,11 @@
     "cloud",
     "databases"
    ],
-   "stars": 651,
-   "stars_as_of": "2026-10-15",
+   "stars": 667,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -388,7 +410,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.mapbox/mcp-server",
-   "registry_version": "99.0.0-dev",
+   "registry_version": "0.18.1",
    "repo": "https://github.com/mapbox/mcp-server",
    "licence": "MIT",
    "terms_url": null,
@@ -405,9 +427,11 @@
     "data",
     "search"
    ],
-   "stars": 360,
-   "stars_as_of": "2026-10-15",
+   "stars": 377,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -422,7 +446,7 @@
    "official": true,
    "reference": false,
    "registry_name": "com.postman/postman-mcp-server",
-   "registry_version": "2.13.0",
+   "registry_version": "2.15.0",
    "repo": "https://github.com/postmanlabs/postman-mcp-server",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -438,9 +462,11 @@
    "categories": [
     "developer-tools"
    ],
-   "stars": 319,
-   "stars_as_of": "2026-10-15",
+   "stars": 336,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -472,9 +498,11 @@
     "ai-ml",
     "search"
    ],
-   "stars": 305,
-   "stars_as_of": "2026-10-15",
+   "stars": 326,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -489,7 +517,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.comet-ml/opik-mcp",
-   "registry_version": "3.0.5",
+   "registry_version": "3.0.13",
    "repo": "https://github.com/comet-ml/opik-mcp",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -506,9 +534,11 @@
     "ai-ml",
     "observability"
    ],
-   "stars": 222,
-   "stars_as_of": "2026-10-15",
+   "stars": 227,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -523,7 +553,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.serpapi/serpapi-mcp",
-   "registry_version": "2.0.0",
+   "registry_version": "2.3.1",
    "repo": "https://github.com/serpapi/serpapi-mcp",
    "licence": "MIT",
    "terms_url": null,
@@ -539,9 +569,11 @@
    "categories": [
     "search"
    ],
-   "stars": 180,
-   "stars_as_of": "2026-10-15",
+   "stars": 190,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -574,8 +606,82 @@
     "finance"
    ],
    "stars": 13,
-   "stars_as_of": "2026-10-15",
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "installable",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "astro-docs",
+   "title": "Astro Docs",
+   "description": "Search the Astro web framework's documentation. No authentication.",
+   "publisher": "Astro",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.docs.astro.build/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "none",
+   "egress_hosts": [
+    "mcp.docs.astro.build"
+   ],
+   "categories": [
+    "developer-tools",
+    "documentation"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "installable",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "autodesk-help",
+   "title": "Autodesk Product Help",
+   "description": "Official Autodesk documentation for more than 110 products. No key required.",
+   "publisher": "Autodesk",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.autodesk.aps.api/product-help-mcp",
+   "registry_version": "1.0.12",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://api.aps.autodesk.com/knowledge/public/v1/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "none",
+   "egress_hosts": [
+    "api.aps.autodesk.com"
+   ],
+   "categories": [
+    "design",
+    "documentation"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -610,6 +716,80 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "installable",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "claude-docs",
+   "title": "Claude Platform Docs",
+   "description": "Search and read the Claude Platform documentation and API reference. No authentication.",
+   "publisher": "Anthropic",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.claude.platform/docs",
+   "registry_version": "1.0.1",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://platform.claude.com/docs/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "none",
+   "egress_hosts": [
+    "platform.claude.com"
+   ],
+   "categories": [
+    "ai-ml",
+    "documentation"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "installable",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "clerk",
+   "title": "Clerk",
+   "description": "Clerk SDK snippets and implementation guides, through Clerk's hosted server. No authentication.",
+   "publisher": "Clerk",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.clerk/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.clerk.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "none",
+   "egress_hosts": [
+    "mcp.clerk.com"
+   ],
+   "categories": [
+    "developer-tools",
+    "security"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -644,6 +824,8 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -678,6 +860,8 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -692,7 +876,7 @@
    "official": true,
    "reference": false,
    "registry_name": "app.linear/linear",
-   "registry_version": "1.0.1",
+   "registry_version": "1.0.2",
    "repo": null,
    "licence": null,
    "terms_url": null,
@@ -712,6 +896,115 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "installable",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "mariadb-docs",
+   "title": "MariaDB Docs",
+   "description": "Search and read the MariaDB documentation and release notes. No authentication.",
+   "publisher": "MariaDB",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.mariadb/mariadb-docs",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mariadb.com/docs/~gitbook/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "none",
+   "egress_hosts": [
+    "mariadb.com"
+   ],
+   "categories": [
+    "databases",
+    "documentation"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "installable",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "openzeppelin-solidity",
+   "title": "OpenZeppelin Solidity Contracts",
+   "description": "Generate secure Solidity contracts from OpenZeppelin's audited library.",
+   "publisher": "OpenZeppelin",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.openzeppelin.com/contracts/solidity/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "none",
+   "egress_hosts": [
+    "mcp.openzeppelin.com"
+   ],
+   "categories": [
+    "developer-tools",
+    "security"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "installable",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "parallel-search",
+   "title": "Parallel Search",
+   "description": "Web search built for agents, by Parallel.",
+   "publisher": "Parallel Web Systems",
+   "official": true,
+   "reference": false,
+   "registry_name": "ai.parallel/search-mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://search-mcp.parallel.ai/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "bearer",
+   "egress_hosts": [
+    "search-mcp.parallel.ai"
+   ],
+   "categories": [
+    "search"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -725,8 +1018,8 @@
    "publisher": "PostHog",
    "official": true,
    "reference": false,
-   "registry_name": "io.github.PostHog/mcp",
-   "registry_version": "1.0.1",
+   "registry_name": "com.posthog/mcp",
+   "registry_version": "1.0.0",
    "repo": null,
    "licence": null,
    "terms_url": null,
@@ -746,6 +1039,44 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "installable",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "qt-docs",
+   "title": "Qt Documentation",
+   "description": "Qt 5 and Qt 6 framework and tools documentation.",
+   "publisher": "The Qt Company",
+   "official": true,
+   "reference": false,
+   "registry_name": "io.qt.qt-docs-mcp/qt-documentation",
+   "registry_version": "0.4.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://qt-docs-mcp.qt.io/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "none",
+   "egress_hosts": [
+    "qt-docs-mcp.qt.io"
+   ],
+   "categories": [
+    "developer-tools",
+    "documentation"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -780,6 +1111,150 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "installable",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "sonatype",
+   "title": "Sonatype Guide",
+   "description": "Component versions, vulnerabilities and Trust Score recommendations from Sonatype.",
+   "publisher": "Sonatype",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.sonatype/dependency-management-mcp-server",
+   "registry_version": "1.0.2",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.guide.sonatype.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "bearer",
+   "egress_hosts": [
+    "mcp.guide.sonatype.com"
+   ],
+   "categories": [
+    "developer-tools",
+    "security"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "installable",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "teamwork",
+   "title": "Teamwork.com",
+   "description": "Client projects, tasks, time and people in Teamwork.com, through its hosted server.",
+   "publisher": "Teamwork.com",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.teamwork/mcp",
+   "registry_version": "1.64.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.ai.teamwork.com",
+    "protocol": "streamable-http"
+   },
+   "auth": "bearer",
+   "egress_hosts": [
+    "mcp.ai.teamwork.com"
+   ],
+   "categories": [
+    "project-management"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "installable",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "telnyx",
+   "title": "Telnyx",
+   "description": "Telnyx messaging, voice, numbers and AI assistants.",
+   "publisher": "Telnyx",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://api.telnyx.com/v2/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "bearer",
+   "egress_hosts": [
+    "api.telnyx.com"
+   ],
+   "categories": [
+    "communication"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "installable",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "wolfram",
+   "title": "Wolfram",
+   "description": "Wolfram Language and Wolfram|Alpha computation over curated data.",
+   "publisher": "Wolfram Research",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.wolfram/mcp",
+   "registry_version": "1.0.1",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://agenttools.wolfram.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "none",
+   "egress_hosts": [
+    "agenttools.wolfram.com"
+   ],
+   "categories": [
+    "data",
+    "knowledge"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "installable",
    "state": "available",
@@ -794,7 +1269,7 @@
    "official": true,
    "reference": false,
    "registry_name": "com.notion/mcp",
-   "registry_version": "1.0.1",
+   "registry_version": "1.2.0",
    "repo": "https://github.com/makenotion/notion-mcp-server",
    "licence": "MIT",
    "terms_url": null,
@@ -811,9 +1286,11 @@
     "knowledge",
     "productivity"
    ],
-   "stars": 4667,
-   "stars_as_of": "2026-10-15",
+   "stars": 4738,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -845,9 +1322,11 @@
     "cloud",
     "developer-tools"
    ],
-   "stars": 4381,
-   "stars_as_of": "2026-10-15",
+   "stars": 4508,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -879,9 +1358,11 @@
     "cloud",
     "observability"
    ],
-   "stars": 4381,
-   "stars_as_of": "2026-10-15",
+   "stars": 4508,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -913,9 +1394,11 @@
     "observability",
     "security"
    ],
-   "stars": 4381,
-   "stars_as_of": "2026-10-15",
+   "stars": 4508,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -946,9 +1429,11 @@
    "categories": [
     "design"
    ],
-   "stars": 2076,
-   "stars_as_of": "2026-10-15",
+   "stars": 2254,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -963,7 +1448,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.getsentry/sentry-mcp",
-   "registry_version": "0.42.0",
+   "registry_version": "0.51.0",
    "repo": "https://github.com/getsentry/toolkit",
    "licence": null,
    "terms_url": null,
@@ -980,9 +1465,11 @@
     "developer-tools",
     "observability"
    ],
-   "stars": 928,
-   "stars_as_of": "2026-10-15",
+   "stars": 984,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -997,8 +1484,8 @@
    "official": true,
    "reference": false,
    "registry_name": "com.zapier/mcp",
-   "registry_version": "1.0.1",
-   "repo": "https://github.com/zapier/zapier-mcp",
+   "registry_version": "1.0.2",
+   "repo": "https://github.com/zapier/mcp",
    "licence": "MIT",
    "terms_url": null,
    "transport": "remote",
@@ -1013,9 +1500,11 @@
    "categories": [
     "productivity"
    ],
-   "stars": 438,
-   "stars_as_of": "2026-10-15",
+   "stars": 467,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1046,9 +1535,11 @@
    "categories": [
     "project-management"
    ],
-   "stars": 430,
-   "stars_as_of": "2026-10-15",
+   "stars": 442,
+   "stars_as_of": "2026-12-02",
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1056,67 +1547,35 @@
    "egress": "unknown"
   },
   {
-   "id": "webflow",
-   "title": "Webflow",
-   "description": "Sites, CMS collections and pages in Webflow, through Webflow's hosted server.",
-   "publisher": "Webflow",
+   "id": "ahrefs",
+   "title": "Ahrefs",
+   "description": "SEO data from Ahrefs: backlinks, keywords, rankings and competitors.",
+   "publisher": "Ahrefs",
    "official": true,
    "reference": false,
-   "registry_name": "com.webflow/mcp",
-   "registry_version": "2.0.0",
-   "repo": "https://github.com/webflow/mcp-server",
-   "licence": "MIT",
-   "terms_url": null,
-   "transport": "remote",
-   "remote": {
-    "url": "https://mcp.webflow.com/mcp",
-    "protocol": "streamable-http"
-   },
-   "auth": "oauth",
-   "egress_hosts": [
-    "mcp.webflow.com"
-   ],
-   "categories": [
-    "commerce",
-    "design"
-   ],
-   "stars": 141,
-   "stars_as_of": "2026-10-15",
-   "hosting": null,
-   "origin": "catalogue",
-   "install": "needs_oauth",
-   "state": "available",
-   "installed_as": [],
-   "egress": "unknown"
-  },
-  {
-   "id": "planetscale",
-   "title": "PlanetScale",
-   "description": "PlanetScale databases, branches, schema and query insights, through the hosted server.",
-   "publisher": "PlanetScale",
-   "official": true,
-   "reference": false,
-   "registry_name": "io.github.planetscale/mcp-server",
+   "registry_name": "com.ahrefs/mcp",
    "registry_version": "1.0.0",
-   "repo": "https://github.com/planetscale/mcp-server",
-   "licence": "Apache-2.0",
+   "repo": null,
+   "licence": null,
    "terms_url": null,
    "transport": "remote",
    "remote": {
-    "url": "https://mcp.pscale.dev/mcp/planetscale",
+    "url": "https://api.ahrefs.com/mcp/mcp",
     "protocol": "streamable-http"
    },
    "auth": "oauth",
    "egress_hosts": [
-    "mcp.pscale.dev"
+    "api.ahrefs.com"
    ],
    "categories": [
-    "cloud",
-    "databases"
+    "data",
+    "search"
    ],
-   "stars": 5,
-   "stars_as_of": "2026-10-15",
+   "stars": null,
+   "stars_as_of": null,
    "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1151,6 +1610,114 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "altmetric",
+   "title": "Altmetric",
+   "description": "Attention to research outputs across news, policy documents and social media.",
+   "publisher": "Digital Science",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.altmetric.mcp/altmetric-mcp",
+   "registry_version": "1.2.7",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.altmetric.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.altmetric.com"
+   ],
+   "categories": [
+    "data",
+    "knowledge"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "amplitude",
+   "title": "Amplitude",
+   "description": "Search and query Amplitude charts, dashboards, cohorts and events.",
+   "publisher": "Amplitude",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.amplitude/mcp-server",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.amplitude.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.amplitude.com"
+   ],
+   "categories": [
+    "data"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "appsflyer",
+   "title": "AppsFlyer",
+   "description": "Mobile attribution and campaign performance data from AppsFlyer.",
+   "publisher": "AppsFlyer",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.appsflyer/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.appsflyer.com/auth/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.appsflyer.com"
+   ],
+   "categories": [
+    "data"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1184,6 +1751,185 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "attio",
+   "title": "Attio",
+   "description": "Records, lists, notes and tasks of an Attio CRM workspace, through Attio's hosted server.",
+   "publisher": "Attio",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.attio.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.attio.com"
+   ],
+   "categories": [
+    "crm"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "axiom",
+   "title": "Axiom",
+   "description": "Axiom datasets and schemas, APL queries, and prompts for anomalies and monitoring.",
+   "publisher": "Axiom",
+   "official": true,
+   "reference": false,
+   "registry_name": "co.axiom/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.axiom.co/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.axiom.co"
+   ],
+   "categories": [
+    "data",
+    "observability"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "basecamp",
+   "title": "Basecamp",
+   "description": "Basecamp projects, to-dos, card tables, messages, docs, schedules and Campfire chats.",
+   "publisher": "37signals",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.basecamp/mcp",
+   "registry_version": "0.2.26",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.basecamp.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.basecamp.com"
+   ],
+   "categories": [
+    "communication",
+    "project-management"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "beehiiv",
+   "title": "beehiiv",
+   "description": "beehiiv newsletters, posts, subscribers and analytics.",
+   "publisher": "beehiiv",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.beehiiv/beehiiv",
+   "registry_version": "0.1.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.beehiiv.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.beehiiv.com"
+   ],
+   "categories": [
+    "communication"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "bitly",
+   "title": "Bitly",
+   "description": "Shorten links, create QR codes and track their performance in Bitly.",
+   "publisher": "Bitly",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.bitly/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://api-ssl.bitly.com/v4/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "api-ssl.bitly.com"
+   ],
+   "categories": [
+    "productivity"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1218,6 +1964,113 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "buffer",
+   "title": "Buffer",
+   "description": "Plan, schedule and analyse social media posts in Buffer.",
+   "publisher": "Buffer",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.buffer/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.buffer.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.buffer.com"
+   ],
+   "categories": [
+    "communication"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "buildkite",
+   "title": "Buildkite",
+   "description": "Pipelines, builds, jobs, logs and test results on Buildkite, through its hosted server.",
+   "publisher": "Buildkite",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.buildkite.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.buildkite.com"
+   ],
+   "categories": [
+    "developer-tools"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "calendly",
+   "title": "Calendly",
+   "description": "Calendly event types, scheduled events and invitees.",
+   "publisher": "Calendly",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.calendly.com",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.calendly.com"
+   ],
+   "categories": [
+    "productivity"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1251,6 +2104,8 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1284,6 +2139,8 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1317,6 +2174,434 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "close",
+   "title": "Close",
+   "description": "Leads, contacts, opportunities and activities in Close CRM, through Close's hosted server.",
+   "publisher": "Close",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.close/close-mcp",
+   "registry_version": "1.0.1",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.close.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.close.com"
+   ],
+   "categories": [
+    "crm"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "cloudinary",
+   "title": "Cloudinary",
+   "description": "Upload, transform, organise and search media assets in Cloudinary.",
+   "publisher": "Cloudinary",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.cloudinary/asset-management-mcp",
+   "registry_version": "0.11.9",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://asset-management.mcp.cloudinary.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "asset-management.mcp.cloudinary.com"
+   ],
+   "categories": [
+    "design",
+    "developer-tools"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "cortex",
+   "title": "Cortex",
+   "description": "The Cortex internal developer portal: services, ownership, scorecards and initiatives.",
+   "publisher": "Cortex",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.cortex.io/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.cortex.io"
+   ],
+   "categories": [
+    "developer-tools"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "devcycle",
+   "title": "DevCycle",
+   "description": "Feature flags, variations and targeting in DevCycle.",
+   "publisher": "DevCycle",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.devcycle/mcp",
+   "registry_version": "6.7.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.devcycle.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.devcycle.com"
+   ],
+   "categories": [
+    "developer-tools"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "digitalocean",
+   "title": "DigitalOcean",
+   "description": "Apps, Droplets, databases, networking and other DigitalOcean resources.",
+   "publisher": "DigitalOcean",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.digitalocean/mcp",
+   "registry_version": "0.1.1",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.digitalocean.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.digitalocean.com"
+   ],
+   "categories": [
+    "cloud"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "dropbox",
+   "title": "Dropbox",
+   "description": "Search and read files and folders in Dropbox.",
+   "publisher": "Dropbox",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.dropbox.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.dropbox.com"
+   ],
+   "categories": [
+    "knowledge",
+    "productivity"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "egnyte",
+   "title": "Egnyte",
+   "description": "Search, read, upload and manage files in an Egnyte account.",
+   "publisher": "Egnyte",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.egnyte/mcp-server",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp-server.egnyte.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp-server.egnyte.com"
+   ],
+   "categories": [
+    "knowledge",
+    "productivity"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "elevenlabs",
+   "title": "ElevenLabs",
+   "description": "ElevenLabs voice agents, speech, music and sound effects.",
+   "publisher": "ElevenLabs",
+   "official": true,
+   "reference": false,
+   "registry_name": "io.elevenlabs/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://api.us.elevenlabs.io/v1/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "api.us.elevenlabs.io"
+   ],
+   "categories": [
+    "ai-ml"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "fathom",
+   "title": "Fathom",
+   "description": "Fathom meeting recordings, transcripts and summaries.",
+   "publisher": "Fathom",
+   "official": true,
+   "reference": false,
+   "registry_name": "ai.fathom.api/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://api.fathom.ai/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "api.fathom.ai"
+   ],
+   "categories": [
+    "communication",
+    "knowledge"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "fireflies",
+   "title": "Fireflies.ai",
+   "description": "Search and analyse Fireflies meeting transcripts, summaries and soundbites.",
+   "publisher": "Fireflies.ai",
+   "official": true,
+   "reference": false,
+   "registry_name": "ai.fireflies/fireflies",
+   "registry_version": "1.1.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://api.fireflies.ai/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "api.fireflies.ai"
+   ],
+   "categories": [
+    "communication",
+    "knowledge"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "frameio",
+   "title": "Frame.io",
+   "description": "Search and share assets for creative review in Frame.io.",
+   "publisher": "Adobe",
+   "official": true,
+   "reference": false,
+   "registry_name": "io.frame.mcp/frameio",
+   "registry_version": "1.2.3",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.frame.io/v1/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.frame.io"
+   ],
+   "categories": [
+    "design"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "gamma",
+   "title": "Gamma",
+   "description": "Generate presentations, documents and web pages with Gamma.",
+   "publisher": "Gamma",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.gamma.app/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.gamma.app"
+   ],
+   "categories": [
+    "design",
+    "productivity"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1351,6 +2636,256 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "gocardless",
+   "title": "GoCardless",
+   "description": "GoCardless payments, mandates, subscriptions, refunds and payouts.",
+   "publisher": "GoCardless",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.gocardless/gc-mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.gocardless.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.gocardless.com"
+   ],
+   "categories": [
+    "finance"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "google-bigquery",
+   "title": "BigQuery",
+   "description": "Datasets, tables, schemas and SQL queries in Google BigQuery, through Google's hosted endpoint.",
+   "publisher": "Google",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://bigquery.googleapis.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "bigquery.googleapis.com"
+   ],
+   "categories": [
+    "cloud",
+    "data",
+    "databases"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "google-compute",
+   "title": "Compute Engine",
+   "description": "Instances, disks and networks on Google Compute Engine, through Google's hosted endpoint.",
+   "publisher": "Google",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.googleapis.compute/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://compute.googleapis.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "compute.googleapis.com"
+   ],
+   "categories": [
+    "cloud"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "google-gke",
+   "title": "Google Kubernetes Engine",
+   "description": "Clusters and workloads on Google Kubernetes Engine, through Google's hosted endpoint.",
+   "publisher": "Google",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.googleapis.container/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://container.googleapis.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "container.googleapis.com"
+   ],
+   "categories": [
+    "cloud"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "google-maps",
+   "title": "Google Maps",
+   "description": "Places, routes and geocoding from Google Maps Platform, through Google's hosted endpoint.",
+   "publisher": "Google",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.googleapis.mapstools/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mapstools.googleapis.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mapstools.googleapis.com"
+   ],
+   "categories": [
+    "data"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "granola",
+   "title": "Granola",
+   "description": "Granola meeting notes and transcripts.",
+   "publisher": "Granola",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.granola.ai/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.granola.ai"
+   ],
+   "categories": [
+    "communication",
+    "knowledge"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "honeycomb",
+   "title": "Honeycomb",
+   "description": "Query Honeycomb traces, events, metrics, SLOs, triggers and boards.",
+   "publisher": "Honeycomb",
+   "official": true,
+   "reference": false,
+   "registry_name": "io.honeycomb/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.honeycomb.io/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.honeycomb.io"
+   ],
+   "categories": [
+    "observability"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1384,6 +2919,79 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "infobip",
+   "title": "Infobip",
+   "description": "Send SMS through Infobip's omnichannel platform.",
+   "publisher": "Infobip",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.infobip/mcp",
+   "registry_version": "2.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.infobip.com/sms",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.infobip.com"
+   ],
+   "categories": [
+    "communication"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "instatus",
+   "title": "Instatus",
+   "description": "Status pages, incidents, monitors and maintenance windows on Instatus.",
+   "publisher": "Instatus",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.instatus/mcp",
+   "registry_version": "1.1.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.instatus.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.instatus.com"
+   ],
+   "categories": [
+    "communication",
+    "observability"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1418,6 +3026,221 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "jam",
+   "title": "Jam",
+   "description": "Jam bug recordings (video, console, network requests, repro steps) as context for a coding agent.",
+   "publisher": "Jam",
+   "official": true,
+   "reference": false,
+   "registry_name": "dev.jam/jam",
+   "registry_version": "1.36.3",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.jam.dev/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.jam.dev"
+   ],
+   "categories": [
+    "developer-tools"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "jotform",
+   "title": "Jotform",
+   "description": "Jotform forms and their submissions.",
+   "publisher": "Jotform",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.jotform/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.jotform.com/",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.jotform.com"
+   ],
+   "categories": [
+    "productivity"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "klaviyo",
+   "title": "Klaviyo",
+   "description": "Klaviyo profiles, lists, campaigns, flows and metrics.",
+   "publisher": "Klaviyo",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.klaviyo.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.klaviyo.com"
+   ],
+   "categories": [
+    "commerce",
+    "communication"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "kong-konnect",
+   "title": "Kong Konnect",
+   "description": "Kong Konnect API gateways, routes, plugins and analytics.",
+   "publisher": "Kong",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.konghq/konnect",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://global.mcp.konghq.com/",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "global.mcp.konghq.com"
+   ],
+   "categories": [
+    "cloud",
+    "developer-tools"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "make",
+   "title": "Make",
+   "description": "Build, run and debug Make automation scenarios, through Make's hosted server.",
+   "publisher": "Make",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.make/mcp-server",
+   "registry_version": "2.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.make.com/v2",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.make.com"
+   ],
+   "categories": [
+    "productivity"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "mercado-pago",
+   "title": "Mercado Pago",
+   "description": "Mercado Pago payment integration documentation and tools.",
+   "publisher": "Mercado Pago",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.mercadopago.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.mercadopago.com"
+   ],
+   "categories": [
+    "commerce",
+    "finance"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1452,6 +3275,687 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "morningstar",
+   "title": "Morningstar",
+   "description": "Morningstar investment research data on funds, stocks and ETFs.",
+   "publisher": "Morningstar",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.morningstar.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.morningstar.com"
+   ],
+   "categories": [
+    "data",
+    "finance"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "new-relic",
+   "title": "New Relic",
+   "description": "New Relic metrics, logs, traces, entities and alerts, queried with NRQL.",
+   "publisher": "New Relic",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.newrelic/mcp-server",
+   "registry_version": "0.1.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.newrelic.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.newrelic.com"
+   ],
+   "categories": [
+    "observability"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "nvidia-cuda-docs",
+   "title": "NVIDIA CUDA Docs",
+   "description": "Search NVIDIA CUDA documentation and code samples.",
+   "publisher": "NVIDIA",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.nvidia.ngc.nsight.copilot.api/cuda-docs",
+   "registry_version": "2026.2.1",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://api.copilot.nsight.ngc.nvidia.com/mcp/cuda-docs",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "api.copilot.nsight.ngc.nvidia.com"
+   ],
+   "categories": [
+    "ai-ml",
+    "documentation"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "openalex",
+   "title": "OpenAlex",
+   "description": "Search more than 250 million research works, citations, authors and institutions.",
+   "publisher": "OurResearch",
+   "official": true,
+   "reference": false,
+   "registry_name": "org.openalex/openalex",
+   "registry_version": "0.5.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.openalex.org/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.openalex.org"
+   ],
+   "categories": [
+    "knowledge",
+    "search"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "otter",
+   "title": "Otter.ai",
+   "description": "Otter.ai meeting transcripts and summaries.",
+   "publisher": "Otter.ai",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.otter.ai/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.otter.ai"
+   ],
+   "categories": [
+    "communication",
+    "knowledge"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "paddle",
+   "title": "Paddle",
+   "description": "Paddle Billing products, prices, subscriptions, payments and revenue reports.",
+   "publisher": "Paddle",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.paddle/mcp",
+   "registry_version": "0.1.2",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.paddle.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.paddle.com"
+   ],
+   "categories": [
+    "commerce",
+    "finance"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "pagerduty",
+   "title": "PagerDuty",
+   "description": "PagerDuty incidents, services, schedules, on-calls and escalation policies.",
+   "publisher": "PagerDuty",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.pagerduty.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.pagerduty.com"
+   ],
+   "categories": [
+    "observability"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "pandadoc",
+   "title": "PandaDoc",
+   "description": "Create, send, sign and track PandaDoc documents.",
+   "publisher": "PandaDoc",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.pandadoc.mcp/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.pandadoc.com/v1/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.pandadoc.com"
+   ],
+   "categories": [
+    "crm",
+    "productivity"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "parallel-task",
+   "title": "Parallel Task",
+   "description": "Deep web research and enrichment tasks run by Parallel.",
+   "publisher": "Parallel Web Systems",
+   "official": true,
+   "reference": false,
+   "registry_name": "ai.parallel/task-mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://task-mcp.parallel.ai/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "task-mcp.parallel.ai"
+   ],
+   "categories": [
+    "data",
+    "search"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "parsely",
+   "title": "Parse.ly",
+   "description": "Parse.ly content analytics: top content, referrers, campaigns and real-time data.",
+   "publisher": "WordPress VIP",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.parsely.dash/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://dash.parsely.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "dash.parsely.com"
+   ],
+   "categories": [
+    "data"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "planetscale",
+   "title": "PlanetScale",
+   "description": "PlanetScale databases, branches, schema and query insights, through the hosted server.",
+   "publisher": "PlanetScale",
+   "official": true,
+   "reference": false,
+   "registry_name": "io.github.planetscale/mcp-server",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.pscale.dev/mcp/planetscale",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.pscale.dev"
+   ],
+   "categories": [
+    "cloud",
+    "databases"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "port",
+   "title": "Port",
+   "description": "The Port internal developer portal: catalog entities, scorecards and self-service actions.",
+   "publisher": "Port",
+   "official": true,
+   "reference": false,
+   "registry_name": "io.port/Port",
+   "registry_version": "1.0.3",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.port.io/v1",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.port.io"
+   ],
+   "categories": [
+    "developer-tools"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "prisma-postgres",
+   "title": "Prisma Postgres",
+   "description": "Create and manage Prisma Postgres databases, backups and connection strings.",
+   "publisher": "Prisma",
+   "official": true,
+   "reference": false,
+   "registry_name": "io.prisma/mcp",
+   "registry_version": "1.1.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.prisma.io/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.prisma.io"
+   ],
+   "categories": [
+    "cloud",
+    "databases"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "productboard",
+   "title": "Productboard",
+   "description": "Product feedback, features and roadmaps in Productboard, through its hosted server.",
+   "publisher": "Productboard",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.productboard/productboard",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.productboard.com",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.productboard.com"
+   ],
+   "categories": [
+    "productivity",
+    "project-management"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "railway",
+   "title": "Railway",
+   "description": "Projects, services, deployments, logs and variables on Railway.",
+   "publisher": "Railway",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.railway/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.railway.com/",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.railway.com"
+   ],
+   "categories": [
+    "cloud",
+    "developer-tools"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "ramp",
+   "title": "Ramp",
+   "description": "Ramp spend, transactions, reimbursements, bills and vendors.",
+   "publisher": "Ramp",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://ramp-mcp-remote.ramp.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "ramp-mcp-remote.ramp.com"
+   ],
+   "categories": [
+    "finance"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "read-ai",
+   "title": "Read AI",
+   "description": "Read AI meeting reports, transcripts and action items.",
+   "publisher": "Read AI",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://api.read.ai/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "api.read.ai"
+   ],
+   "categories": [
+    "communication",
+    "knowledge"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "render",
+   "title": "Render",
+   "description": "Services, deploys, logs, metrics and Postgres databases on Render, through its hosted server.",
+   "publisher": "Render",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.render.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.render.com"
+   ],
+   "categories": [
+    "cloud",
+    "developer-tools"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "runway",
+   "title": "Runway",
+   "description": "Generate and edit video, images and audio with Runway.",
+   "publisher": "Runway",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.runwayml/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.runwayml.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.runwayml.com"
+   ],
+   "categories": [
+    "ai-ml",
+    "design"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1485,6 +3989,79 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "scite",
+   "title": "Scite",
+   "description": "Scientific literature with citation statements: search, evaluate trust and read full text.",
+   "publisher": "Scite",
+   "official": true,
+   "reference": false,
+   "registry_name": "ai.scite/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://api.scite.ai/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "api.scite.ai"
+   ],
+   "categories": [
+    "knowledge",
+    "search"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "searchapi",
+   "title": "SearchAPI",
+   "description": "Search engine results (Google, Bing, YouTube and more) through SearchAPI.",
+   "publisher": "SearchAPI",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://www.searchapi.io/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "www.searchapi.io"
+   ],
+   "categories": [
+    "search"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1519,6 +4096,292 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "sentinel",
+   "title": "Microsoft Sentinel",
+   "description": "Explore the security data of a Microsoft Sentinel data lake.",
+   "publisher": "Microsoft",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.microsoft/sentinel-data-exploration",
+   "registry_version": "1.0.1",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://sentinel.microsoft.com/mcp/data-exploration",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "sentinel.microsoft.com"
+   ],
+   "categories": [
+    "security"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "smartbear-swagger",
+   "title": "Swagger",
+   "description": "API definitions, portals and governance in SwaggerHub.",
+   "publisher": "SmartBear",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.smartbear/swagger-mcp",
+   "registry_version": "0.33.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://swagger.mcp.smartbear.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "swagger.mcp.smartbear.com"
+   ],
+   "categories": [
+    "developer-tools"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "stack-overflow",
+   "title": "Stack Overflow",
+   "description": "Search and read Stack Overflow questions and answers.",
+   "publisher": "Stack Overflow",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.stackoverflow.mcp/mcp",
+   "registry_version": "1.1.3",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.stackoverflow.com",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.stackoverflow.com"
+   ],
+   "categories": [
+    "developer-tools",
+    "knowledge"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "statsig",
+   "title": "Statsig",
+   "description": "Statsig feature gates, experiments and analytics.",
+   "publisher": "Statsig",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.statsig/statsig-mcp-server",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://api.statsig.com/v1/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "api.statsig.com"
+   ],
+   "categories": [
+    "data",
+    "developer-tools"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "stytch",
+   "title": "Stytch",
+   "description": "Stytch projects, authentication settings, redirect URLs and secrets.",
+   "publisher": "Stytch",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.stytch.dev/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.stytch.dev"
+   ],
+   "categories": [
+    "developer-tools",
+    "security"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "thoughtspot",
+   "title": "ThoughtSpot",
+   "description": "Ask ThoughtSpot questions in natural language and retrieve answers and liveboards.",
+   "publisher": "ThoughtSpot",
+   "official": true,
+   "reference": false,
+   "registry_name": "app.thoughtspot/mcp-server",
+   "registry_version": "1.0.1",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://agent.thoughtspot.app/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "agent.thoughtspot.app"
+   ],
+   "categories": [
+    "data"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "thousandeyes",
+   "title": "ThousandEyes",
+   "description": "ThousandEyes network intelligence: outages, anomalies, alerts, events and tests.",
+   "publisher": "Cisco ThousandEyes",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.thousandeyes/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://api.thousandeyes.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "api.thousandeyes.com"
+   ],
+   "categories": [
+    "observability"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "tldv",
+   "title": "tl;dv",
+   "description": "tl;dv meeting recordings, transcripts and notes.",
+   "publisher": "tl;dv",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.tldv.io/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.tldv.io"
+   ],
+   "categories": [
+    "communication",
+    "knowledge"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1553,6 +4416,114 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "typeform",
+   "title": "Typeform",
+   "description": "Build and edit Typeform forms and analyse their responses.",
+   "publisher": "Typeform",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.typeform/typeform",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://api.typeform.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "api.typeform.com"
+   ],
+   "categories": [
+    "data",
+    "productivity"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "uptimerobot",
+   "title": "UptimeRobot",
+   "description": "UptimeRobot monitors, incidents and uptime statistics.",
+   "publisher": "UptimeRobot",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.uptimerobot/uptimerobot",
+   "registry_version": "0.1.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.uptimerobot.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.uptimerobot.com"
+   ],
+   "categories": [
+    "observability"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "userpilot",
+   "title": "Userpilot",
+   "description": "Product analytics, user and company insights, surveys and NPS in Userpilot.",
+   "publisher": "Userpilot",
+   "official": true,
+   "reference": false,
+   "registry_name": "io.userpilot/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.userpilot.io/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.userpilot.io"
+   ],
+   "categories": [
+    "data"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1587,6 +4558,187 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "visa-developer",
+   "title": "Visa Developer",
+   "description": "Search Visa Developer documentation and fetch the OpenAPI specifications of Visa product APIs.",
+   "publisher": "Visa",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.visa.developer/vdp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://developer.visa.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "developer.visa.com"
+   ],
+   "categories": [
+    "documentation",
+    "finance"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "webflow",
+   "title": "Webflow",
+   "description": "Sites, CMS collections and pages in Webflow, through Webflow's hosted server.",
+   "publisher": "Webflow",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.webflow/mcp",
+   "registry_version": "2.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.webflow.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.webflow.com"
+   ],
+   "categories": [
+    "commerce",
+    "design"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "wix",
+   "title": "Wix",
+   "description": "Build and manage Wix sites, stores and bookings.",
+   "publisher": "Wix",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.wix/mcp",
+   "registry_version": "1.0.2",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.wix.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.wix.com"
+   ],
+   "categories": [
+    "commerce",
+    "design"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "workos",
+   "title": "WorkOS",
+   "description": "Organizations, users, SSO, Directory Sync and AuthKit in a WorkOS workspace.",
+   "publisher": "WorkOS",
+   "official": true,
+   "reference": false,
+   "registry_name": "com.workos/mcp",
+   "registry_version": "1.0.0",
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.workos.com/mcp",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.workos.com"
+   ],
+   "categories": [
+    "developer-tools",
+    "security"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_oauth",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "zoom",
+   "title": "Zoom",
+   "description": "Zoom meetings, recordings and their transcripts.",
+   "publisher": "Zoom",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": null,
+   "licence": null,
+   "terms_url": null,
+   "transport": "remote",
+   "remote": {
+    "url": "https://mcp.zoom.us/mcp/zoom/streamable",
+    "protocol": "streamable-http"
+   },
+   "auth": "oauth",
+   "egress_hosts": [
+    "mcp.zoom.us"
+   ],
+   "categories": [
+    "communication"
+   ],
+   "stars": null,
+   "stars_as_of": null,
+   "hosting": null,
+   "probed_at": "2026-12-02",
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_oauth",
    "state": "available",
@@ -1601,7 +4753,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.ChromeDevTools/chrome-devtools-mcp",
-   "registry_version": "1.11.0",
+   "registry_version": "1.15.0",
    "repo": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -1613,12 +4765,14 @@
     "browser",
     "developer-tools"
    ],
-   "stars": 53595,
-   "stars_as_of": "2026-10-15",
+   "stars": 60171,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:chrome-devtools-mcp",
-    "version": "1.11.0"
+    "version": "1.15.0"
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -1645,12 +4799,14 @@
     "browser",
     "developer-tools"
    ],
-   "stars": 38196,
-   "stars_as_of": "2026-10-15",
+   "stars": 40432,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@playwright/mcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -1665,7 +4821,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.googleapis/mcp-toolbox",
-   "registry_version": "1.14.0",
+   "registry_version": "1.18.0",
    "repo": "https://github.com/googleapis/mcp-toolbox",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -1677,12 +4833,14 @@
     "cloud",
     "databases"
    ],
-   "stars": 16664,
-   "stars_as_of": "2026-10-15",
+   "stars": 17033,
+   "stars_as_of": "2026-12-02",
    "hosting": {
-    "package": "oci:us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:1.14.0",
+    "package": "oci:us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:1.18.0",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -1697,7 +4855,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.brightdata/brightdata-mcp",
-   "registry_version": "3.1.0",
+   "registry_version": "4.12.0",
    "repo": "https://github.com/brightdata/brightdata-mcp",
    "licence": "MIT",
    "terms_url": null,
@@ -1709,12 +4867,14 @@
     "browser",
     "search"
    ],
-   "stars": 2677,
-   "stars_as_of": "2026-10-15",
+   "stars": 2776,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@brightdata/mcp",
-    "version": "3.1.0"
+    "version": "4.12.0"
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -1741,12 +4901,14 @@
     "ai-ml",
     "search"
    ],
-   "stars": 2574,
-   "stars_as_of": "2026-10-15",
+   "stars": 2675,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@perplexity-ai/mcp-server",
     "version": "0.7.0"
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -1772,12 +4934,14 @@
    "categories": [
     "search"
    ],
-   "stars": 2434,
-   "stars_as_of": "2026-10-15",
+   "stars": 2509,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:tavily-mcp",
     "version": "0.2.15"
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -1792,7 +4956,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.containers/kubernetes-mcp-server",
-   "registry_version": "0.0.67",
+   "registry_version": "0.1.0",
    "repo": "https://github.com/containers/kubernetes-mcp-server",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -1804,12 +4968,14 @@
     "cloud",
     "developer-tools"
    ],
-   "stars": 2161,
-   "stars_as_of": "2026-10-15",
+   "stars": 2300,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:kubernetes-mcp-server",
-    "version": "0.0.67"
+    "version": "0.1.0"
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -1817,31 +4983,32 @@
    "egress": "unknown"
   },
   {
-   "id": "terraform",
-   "title": "Terraform",
-   "description": "Terraform Registry providers, modules and policies, and HCP Terraform workspaces. Runs as a container the operator hosts.",
-   "publisher": "HashiCorp",
+   "id": "brave-search",
+   "title": "Brave Search",
+   "description": "Web, news, image, video and local search with Brave Search's API.",
+   "publisher": "Brave",
    "official": true,
    "reference": false,
-   "registry_name": "io.github.hashicorp/terraform-mcp-server",
-   "registry_version": "1.0.0",
-   "repo": "https://github.com/hashicorp/terraform-mcp-server",
-   "licence": "MPL-2.0",
+   "registry_name": "io.github.brave/brave-search-mcp-server",
+   "registry_version": "2.2.0",
+   "repo": "https://github.com/brave/brave-search-mcp-server",
+   "licence": "MIT",
    "terms_url": null,
    "transport": "stdio",
    "remote": null,
    "auth": "bearer",
    "egress_hosts": [],
    "categories": [
-    "cloud",
-    "developer-tools"
+    "search"
    ],
-   "stars": 1550,
-   "stars_as_of": "2026-10-15",
+   "stars": 1605,
+   "stars_as_of": "2026-12-02",
    "hosting": {
-    "package": "oci:docker.io/hashicorp/terraform-mcp-server:1.0.0",
-    "version": null
+    "package": "npm:@brave/brave-search-mcp-server",
+    "version": "2.2.0"
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -1868,12 +5035,14 @@
     "ai-ml",
     "databases"
    ],
-   "stars": 1549,
-   "stars_as_of": "2026-10-15",
+   "stars": 1582,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:mcp-server-qdrant",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -1881,30 +5050,33 @@
    "egress": "unknown"
   },
   {
-   "id": "brave-search",
-   "title": "Brave Search",
-   "description": "Web, news, image, video and local search with Brave Search's API.",
-   "publisher": "Brave",
+   "id": "terraform",
+   "title": "Terraform",
+   "description": "Terraform Registry providers, modules and policies, and HCP Terraform workspaces. Runs as a container the operator hosts.",
+   "publisher": "HashiCorp",
    "official": true,
    "reference": false,
-   "registry_name": "io.github.brave/brave-search-mcp-server",
-   "registry_version": "2.1.3",
-   "repo": "https://github.com/brave/brave-search-mcp-server",
-   "licence": "MIT",
+   "registry_name": "io.github.hashicorp/terraform-mcp-server",
+   "registry_version": "1.4.1",
+   "repo": "https://github.com/hashicorp/terraform-mcp-server",
+   "licence": "MPL-2.0",
    "terms_url": null,
    "transport": "stdio",
    "remote": null,
    "auth": "bearer",
    "egress_hosts": [],
    "categories": [
-    "search"
+    "cloud",
+    "developer-tools"
    ],
-   "stars": 1502,
-   "stars_as_of": "2026-10-15",
+   "stars": 1564,
+   "stars_as_of": "2026-12-02",
    "hosting": {
-    "package": "npm:@brave/brave-search-mcp-server",
-    "version": "2.1.3"
+    "package": "oci:docker.io/hashicorp/terraform-mcp-server:1.4.1",
+    "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -1931,12 +5103,14 @@
     "data",
     "developer-tools"
    ],
-   "stars": 1303,
-   "stars_as_of": "2026-10-15",
+   "stars": 1336,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:jupyter-mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -1951,7 +5125,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.mongodb-js/mongodb-mcp-server",
-   "registry_version": "2.1.0",
+   "registry_version": "3.4.0",
    "repo": "https://github.com/mongodb-js/mongodb-mcp-server",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -1962,12 +5136,14 @@
    "categories": [
     "databases"
    ],
-   "stars": 1142,
-   "stars_as_of": "2026-10-15",
+   "stars": 1168,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:mongodb-mcp-server",
-    "version": "2.1.0"
+    "version": "3.4.0"
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -1993,12 +5169,14 @@
    "categories": [
     "databases"
    ],
-   "stars": 988,
-   "stars_as_of": "2026-10-15",
+   "stars": 994,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:mcp-neo4j-cypher",
     "version": "0.5.1"
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2013,7 +5191,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.ClickHouse/mcp-clickhouse",
-   "registry_version": "0.7.0",
+   "registry_version": "0.8.0",
    "repo": "https://github.com/ClickHouse/mcp-clickhouse",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -2025,12 +5203,14 @@
     "data",
     "databases"
    ],
-   "stars": 887,
-   "stars_as_of": "2026-10-15",
+   "stars": 919,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:mcp-clickhouse",
-    "version": "0.7.0"
+    "version": "0.8.0"
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2057,12 +5237,14 @@
     "data",
     "search"
    ],
-   "stars": 718,
-   "stars_as_of": "2026-10-15",
+   "stars": 740,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "oci:docker.elastic.co/mcp/elasticsearch",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2088,12 +5270,14 @@
    "categories": [
     "databases"
    ],
-   "stars": 634,
-   "stars_as_of": "2026-10-15",
+   "stars": 647,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:redis-mcp-server",
     "version": "0.5.1"
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2120,44 +5304,14 @@
     "data",
     "developer-tools"
    ],
-   "stars": 608,
-   "stars_as_of": "2026-10-15",
+   "stars": 626,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:dbt-mcp",
     "version": null
    },
-   "origin": "catalogue",
-   "install": "needs_hosting",
-   "state": "available",
-   "installed_as": [],
-   "egress": "unknown"
-  },
-  {
-   "id": "chroma",
-   "title": "Chroma",
-   "description": "Create collections and query documents in a Chroma vector database.",
-   "publisher": "Chroma",
-   "official": true,
-   "reference": false,
-   "registry_name": null,
-   "registry_version": null,
-   "repo": "https://github.com/chroma-core/chroma-mcp",
-   "licence": "Apache-2.0",
-   "terms_url": null,
-   "transport": "stdio",
-   "remote": null,
-   "auth": "bearer",
-   "egress_hosts": [],
-   "categories": [
-    "ai-ml",
-    "databases"
-   ],
-   "stars": 599,
-   "stars_as_of": "2026-10-15",
-   "hosting": {
-    "package": "pypi:chroma-mcp",
-    "version": null
-   },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2184,12 +5338,48 @@
     "cloud",
     "developer-tools"
    ],
-   "stars": 587,
-   "stars_as_of": "2026-10-15",
+   "stars": 612,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:argocd-mcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_hosting",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "chroma",
+   "title": "Chroma",
+   "description": "Create collections and query documents in a Chroma vector database.",
+   "publisher": "Chroma",
+   "official": true,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": "https://github.com/chroma-core/chroma-mcp",
+   "licence": "Apache-2.0",
+   "terms_url": null,
+   "transport": "stdio",
+   "remote": null,
+   "auth": "bearer",
+   "egress_hosts": [],
+   "categories": [
+    "ai-ml",
+    "databases"
+   ],
+   "stars": 604,
+   "stars_as_of": "2026-12-02",
+   "hosting": {
+    "package": "pypi:chroma-mcp",
+    "version": null
+   },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2215,12 +5405,14 @@
    "categories": [
     "communication"
    ],
-   "stars": 576,
-   "stars_as_of": "2026-10-15",
+   "stars": 588,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:resend-mcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2246,12 +5438,14 @@
    "categories": [
     "search"
    ],
-   "stars": 543,
-   "stars_as_of": "2026-10-15",
+   "stars": 582,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:kagimcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2266,7 +5460,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.motherduckdb/mcp-server-motherduck",
-   "registry_version": "1.1.0",
+   "registry_version": "1.1.1",
    "repo": "https://github.com/motherduckdb/mcp-server-motherduck",
    "licence": "MIT",
    "terms_url": null,
@@ -2278,44 +5472,14 @@
     "data",
     "databases"
    ],
-   "stars": 528,
-   "stars_as_of": "2026-10-15",
+   "stars": 547,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:mcp-server-motherduck",
-    "version": "1.1.0"
+    "version": "1.1.1"
    },
-   "origin": "catalogue",
-   "install": "needs_hosting",
-   "state": "available",
-   "installed_as": [],
-   "egress": "unknown"
-  },
-  {
-   "id": "salesforce",
-   "title": "Salesforce",
-   "description": "Orgs, metadata, SOQL and Apex tooling from the Salesforce CLI team.",
-   "publisher": "Salesforce",
-   "official": true,
-   "reference": false,
-   "registry_name": null,
-   "registry_version": null,
-   "repo": "https://github.com/salesforcecli/mcp",
-   "licence": "Apache-2.0",
-   "terms_url": null,
-   "transport": "stdio",
-   "remote": null,
-   "auth": "oauth",
-   "egress_hosts": [],
-   "categories": [
-    "crm",
-    "developer-tools"
-   ],
-   "stars": 485,
-   "stars_as_of": "2026-10-15",
-   "hosting": {
-    "package": "npm:@salesforce/mcp",
-    "version": null
-   },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2341,12 +5505,14 @@
    "categories": [
     "finance"
    ],
-   "stars": 376,
-   "stars_as_of": "2026-10-15",
+   "stars": 399,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@xeroapi/xero-mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2354,15 +5520,15 @@
    "egress": "unknown"
   },
   {
-   "id": "snowflake",
-   "title": "Snowflake",
-   "description": "Cortex Search, Cortex Analyst and SQL over a Snowflake account.",
-   "publisher": "Snowflake",
+   "id": "victoriametrics",
+   "title": "VictoriaMetrics",
+   "description": "Query metrics, alerts and cardinality in VictoriaMetrics. Runs as a container the operator hosts.",
+   "publisher": "VictoriaMetrics",
    "official": true,
    "reference": false,
-   "registry_name": "io.github.Snowflake-Labs/mcp",
-   "registry_version": "1.3.5",
-   "repo": "https://github.com/Snowflake-Labs/mcp",
+   "registry_name": "io.github.VictoriaMetrics/mcp-victoriametrics",
+   "registry_version": "1.120.1",
+   "repo": "https://github.com/VictoriaMetrics/mcp-victoriametrics",
    "licence": "Apache-2.0",
    "terms_url": null,
    "transport": "stdio",
@@ -2370,15 +5536,16 @@
    "auth": "bearer",
    "egress_hosts": [],
    "categories": [
-    "data",
-    "databases"
+    "observability"
    ],
-   "stars": 300,
-   "stars_as_of": "2026-10-15",
+   "stars": 248,
+   "stars_as_of": "2026-12-02",
    "hosting": {
-    "package": "pypi:snowflake-labs-mcp",
-    "version": "1.3.5"
+    "package": "oci:ghcr.io/victoriametrics/mcp-victoriametrics:1.120.1",
+    "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2406,73 +5573,13 @@
     "databases"
    ],
    "stars": 244,
-   "stars_as_of": "2026-10-15",
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:mcp-server-milvus",
     "version": null
    },
-   "origin": "catalogue",
-   "install": "needs_hosting",
-   "state": "available",
-   "installed_as": [],
-   "egress": "unknown"
-  },
-  {
-   "id": "victoriametrics",
-   "title": "VictoriaMetrics",
-   "description": "Query metrics, alerts and cardinality in VictoriaMetrics. Runs as a container the operator hosts.",
-   "publisher": "VictoriaMetrics",
-   "official": true,
-   "reference": false,
-   "registry_name": "io.github.VictoriaMetrics/mcp-victoriametrics",
-   "registry_version": "1.120.1",
-   "repo": "https://github.com/VictoriaMetrics/mcp-victoriametrics",
-   "licence": "Apache-2.0",
-   "terms_url": null,
-   "transport": "stdio",
-   "remote": null,
-   "auth": "bearer",
-   "egress_hosts": [],
-   "categories": [
-    "observability"
-   ],
-   "stars": 238,
-   "stars_as_of": "2026-10-15",
-   "hosting": {
-    "package": "oci:ghcr.io/victoriametrics/mcp-victoriametrics:1.120.1",
-    "version": null
-   },
-   "origin": "catalogue",
-   "install": "needs_hosting",
-   "state": "available",
-   "installed_as": [],
-   "egress": "unknown"
-  },
-  {
-   "id": "make",
-   "title": "Make",
-   "description": "Run Make scenarios as tools, and manage them.",
-   "publisher": "Make",
-   "official": true,
-   "reference": false,
-   "registry_name": null,
-   "registry_version": null,
-   "repo": "https://github.com/integromat/make-mcp-server",
-   "licence": "MIT",
-   "terms_url": null,
-   "transport": "stdio",
-   "remote": null,
-   "auth": "bearer",
-   "egress_hosts": [],
-   "categories": [
-    "productivity"
-   ],
-   "stars": 173,
-   "stars_as_of": "2026-10-15",
-   "hosting": {
-    "package": "npm:@makehq/mcp-server",
-    "version": null
-   },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2499,12 +5606,14 @@
     "cloud",
     "developer-tools"
    ],
-   "stars": 169,
-   "stars_as_of": "2026-10-15",
+   "stars": 173,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@docker/hub-mcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2531,12 +5640,14 @@
     "cloud",
     "data"
    ],
-   "stars": 167,
-   "stars_as_of": "2026-10-15",
+   "stars": 171,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@confluentinc/mcp-confluent",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2562,12 +5673,14 @@
    "categories": [
     "observability"
    ],
-   "stars": 161,
-   "stars_as_of": "2026-10-15",
+   "stars": 162,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:logfire-mcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2594,12 +5707,14 @@
     "data",
     "search"
    ],
-   "stars": 155,
-   "stars_as_of": "2026-10-15",
+   "stars": 160,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:opensearch-mcp-server-py",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2626,12 +5741,14 @@
     "developer-tools",
     "security"
    ],
-   "stars": 122,
-   "stars_as_of": "2026-10-15",
+   "stars": 125,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@auth0/auth0-mcp-server",
     "version": "0.1.0-beta.10"
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2657,12 +5774,14 @@
    "categories": [
     "communication"
    ],
-   "stars": 113,
-   "stars_as_of": "2026-10-15",
+   "stars": 115,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@twilio-alpha/mcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2689,12 +5808,14 @@
     "commerce",
     "finance"
    ],
-   "stars": 108,
-   "stars_as_of": "2026-10-15",
+   "stars": 112,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:square-mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2720,12 +5841,14 @@
    "categories": [
     "cloud"
    ],
-   "stars": 82,
-   "stars_as_of": "2026-10-15",
+   "stars": 83,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@heroku/mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2753,11 +5876,13 @@
     "databases"
    ],
    "stars": 72,
-   "stars_as_of": "2026-10-15",
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@pinecone-database/mcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2783,12 +5908,14 @@
    "categories": [
     "communication"
    ],
-   "stars": 62,
-   "stars_as_of": "2026-10-15",
+   "stars": 66,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@mailgun/mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2815,12 +5942,14 @@
     "commerce",
     "documentation"
    ],
-   "stars": 61,
-   "stars_as_of": "2026-10-15",
+   "stars": 64,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@contentful/mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2846,12 +5975,14 @@
    "categories": [
     "security"
    ],
-   "stars": 53,
-   "stars_as_of": "2026-10-15",
+   "stars": 60,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "oci:ghcr.io/aquasecurity/trivy-mcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2877,12 +6008,14 @@
    "categories": [
     "security"
    ],
-   "stars": 39,
-   "stars_as_of": "2026-10-15",
+   "stars": 44,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:ggmcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2909,11 +6042,13 @@
     "developer-tools"
    ],
    "stars": 27,
-   "stars_as_of": "2026-10-15",
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@launchdarkly/mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2946,6 +6081,8 @@
     "package": "pypi:awslabs.cdk-mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -2978,6 +6115,8 @@
     "package": "pypi:awslabs.cost-analysis-mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3010,6 +6149,8 @@
     "package": "pypi:awslabs.aws-documentation-mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3042,6 +6183,8 @@
     "package": "pypi:awslabs.terraform-mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3073,6 +6216,8 @@
     "package": "npm:@azure/mcp",
     "version": "3.0.0-beta.48"
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3105,6 +6250,8 @@
     "package": "npm:firebase-tools",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3137,6 +6284,8 @@
     "package": "pypi:markitdown-mcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3163,12 +6312,14 @@
     "developer-tools",
     "productivity"
    ],
-   "stars": 23077,
-   "stars_as_of": "2026-10-15",
+   "stars": 23335,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:n8n-mcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3195,12 +6346,14 @@
     "design",
     "developer-tools"
    ],
-   "stars": 15993,
-   "stars_as_of": "2026-10-15",
+   "stars": 16362,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:figma-developer-mcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3227,12 +6380,14 @@
     "documentation",
     "project-management"
    ],
-   "stars": 6005,
-   "stars_as_of": "2026-10-15",
+   "stars": 6182,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:mcp-atlassian",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3259,43 +6414,14 @@
     "knowledge",
     "productivity"
    ],
-   "stars": 4479,
-   "stars_as_of": "2026-10-15",
+   "stars": 4559,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:mcp-obsidian",
     "version": null
    },
-   "origin": "catalogue",
-   "install": "needs_hosting",
-   "state": "available",
-   "installed_as": [],
-   "egress": "unknown"
-  },
-  {
-   "id": "postgres",
-   "title": "Postgres",
-   "description": "Index tuning, query plans, health checks and read-only SQL for Postgres.",
-   "publisher": "Crystal DBA",
-   "official": false,
-   "reference": false,
-   "registry_name": null,
-   "registry_version": null,
-   "repo": "https://github.com/crystaldba/postgres-mcp",
-   "licence": "MIT",
-   "terms_url": null,
-   "transport": "stdio",
-   "remote": null,
-   "auth": "bearer",
-   "egress_hosts": [],
-   "categories": [
-    "databases"
-   ],
-   "stars": 3400,
-   "stars_as_of": "2026-10-15",
-   "hosting": {
-    "package": "pypi:postgres-mcp",
-    "version": null
-   },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3322,12 +6448,47 @@
     "communication",
     "productivity"
    ],
-   "stars": 3344,
-   "stars_as_of": "2026-10-15",
+   "stars": 3614,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:workspace-mcp",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
+   "origin": "catalogue",
+   "install": "needs_hosting",
+   "state": "available",
+   "installed_as": [],
+   "egress": "unknown"
+  },
+  {
+   "id": "postgres",
+   "title": "Postgres",
+   "description": "Index tuning, query plans, health checks and read-only SQL for Postgres.",
+   "publisher": "Crystal DBA",
+   "official": false,
+   "reference": false,
+   "registry_name": null,
+   "registry_version": null,
+   "repo": "https://github.com/crystaldba/postgres-mcp",
+   "licence": "MIT",
+   "terms_url": null,
+   "transport": "stdio",
+   "remote": null,
+   "auth": "bearer",
+   "egress_hosts": [],
+   "categories": [
+    "databases"
+   ],
+   "stars": 3515,
+   "stars_as_of": "2026-12-02",
+   "hosting": {
+    "package": "pypi:postgres-mcp",
+    "version": null
+   },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3354,12 +6515,14 @@
     "knowledge",
     "search"
    ],
-   "stars": 3221,
-   "stars_as_of": "2026-10-15",
+   "stars": 3318,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:arxiv-mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3385,12 +6548,14 @@
    "categories": [
     "communication"
    ],
-   "stars": 1867,
-   "stars_as_of": "2026-10-15",
+   "stars": 1910,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:slack-mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3405,7 +6570,7 @@
    "official": false,
    "reference": false,
    "registry_name": "io.github.Softeria/ms-365-mcp-server",
-   "registry_version": "0.166.0",
+   "registry_version": "0.196.0",
    "repo": "https://github.com/Softeria/ms-365-mcp-server",
    "licence": "MIT",
    "terms_url": null,
@@ -3417,12 +6582,14 @@
     "communication",
     "productivity"
    ],
-   "stars": 1043,
-   "stars_as_of": "2026-10-15",
+   "stars": 1185,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "npm:@softeria/ms-365-mcp-server",
-    "version": "0.166.0"
+    "version": "0.196.0"
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3448,12 +6615,14 @@
    "categories": [
     "observability"
    ],
-   "stars": 519,
-   "stars_as_of": "2026-10-15",
+   "stars": 527,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:prometheus-mcp-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3479,12 +6648,14 @@
    "categories": [
     "communication"
    ],
-   "stars": 446,
-   "stars_as_of": "2026-10-15",
+   "stars": 470,
+   "stars_as_of": "2026-12-02",
    "hosting": {
     "package": "pypi:mcp-teams-server",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3516,6 +6687,8 @@
     "package": "pypi:mcp-server-fetch",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3547,6 +6720,8 @@
     "package": "npm:@modelcontextprotocol/server-filesystem",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3578,6 +6753,8 @@
     "package": "pypi:mcp-server-git",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3610,6 +6787,8 @@
     "package": "npm:@modelcontextprotocol/server-memory",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3641,6 +6820,8 @@
     "package": "npm:@modelcontextprotocol/server-sequential-thinking",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",
@@ -3672,6 +6853,8 @@
     "package": "pypi:mcp-server-time",
     "version": null
    },
+   "probed_at": null,
+   "icon_url": null,
    "origin": "catalogue",
    "install": "needs_hosting",
    "state": "available",

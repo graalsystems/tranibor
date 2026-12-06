@@ -4,14 +4,27 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Alert, Button, Card, Code, ErrorNote, Tabs, Select, tabClasses } from "@/components/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  Code,
+  ErrorNote,
+  Tabs,
+  Select,
+  tabClasses,
+} from "@/components/ui";
 import { api, orgSlug, qualifyNow } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import {
   A2A_ENTRY,
   CLIENTS,
   type ClientId,
+  callsFromLabel,
+  clientAuthLabel,
+  clientLabel,
   clientOAuth,
+  clientStatusLabel,
   clientState,
   extrait,
   PLACEHOLDER,
@@ -19,6 +32,8 @@ import {
   origineDe,
 } from "@/lib/integrations";
 import type { ApiTokenCreated } from "@/lib/types";
+import { useMessages } from "@/lib/i18n";
+import { rich } from "@/components/assistants/rich";
 import { CliDownload } from "./cli-download";
 
 const DUREES = [7, 30, 90] as const;
@@ -34,9 +49,22 @@ const DUREES = [7, 30, 90] as const;
  * single sign-on comes first: nothing to paste, nothing to expire.
  * The token is still offered, one click further.
  */
-export function IntegrationsPanel({ client, projet, base }: { client: ClientId; projet?: string; base: string }) {
+export function IntegrationsPanel({
+  client,
+  projet,
+  base,
+}: {
+  client: ClientId;
+  projet?: string;
+  base: string;
+}) {
+  const { t } = useMessages();
   const scope = projet ? qualifyNow(projet) : undefined;
-  const infos = useQuery({ queryKey: ["integrations"], queryFn: () => api.integrations(), staleTime: Infinity });
+  const infos = useQuery({
+    queryKey: ["integrations"],
+    queryFn: () => api.integrations(),
+    staleTime: Infinity,
+  });
   const url = infos.data ? gateUrl(infos.data.mcp_url, scope) : "…";
   const [ecriture, setEcriture] = useState(false);
   const [duree, setDuree] = useState<(typeof DUREES)[number]>(30);
@@ -48,22 +76,32 @@ export function IntegrationsPanel({ client, projet, base }: { client: ClientId; 
   // Single sign-on first, when the IdP has a client for this one; the token on request.
   const sso = clientOAuth(client, oauth) !== null && !parJeton;
   const info = sso ? clientState(generique, url, oauth) : generique;
-  const code = extrait(client, url, frappe?.token ?? PLACEHOLDER, sso ? oauth : null);
+  const code = extrait(
+    client,
+    url,
+    frappe?.token ?? PLACEHOLDER,
+    sso ? oauth : null,
+  );
   const withMcpToken = info.auth === "MCP token";
-  const alsoByToken = clientOAuth(client, oauth) !== null && generique.auth === "MCP token";
+  const alsoByToken =
+    clientOAuth(client, oauth) !== null && generique.auth === "MCP token";
 
   async function frapper() {
     setErreur(null);
     try {
       const cree = await api.createToken({
-        name: info.label,
+        name: clientLabel(info.id),
         scopes: [ecriture ? "mcp:write" : "mcp:read"],
         project: scope ?? null,
         expires_in_days: duree,
       });
       setFrappe(cree);
     } catch (cause) {
-      setErreur(cause instanceof Error ? cause.message : "token refused");
+      setErreur(
+        cause instanceof Error
+          ? cause.message
+          : t("assistants.panel.tokenRefused"),
+      );
     }
   }
 
@@ -74,51 +112,79 @@ export function IntegrationsPanel({ client, projet, base }: { client: ClientId; 
       {erreur && <ErrorNote>{erreur}</ErrorNote>}
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card title={`Connect ${info.label}`} className="lg:col-span-2">
+        <Card
+          title={t("assistants.panel.connect", {
+            client: clientLabel(info.id),
+          })}
+          className="lg:col-span-2"
+        >
           <p className="text-sm text-ink-muted">
-            {scope ? (
-              <>
-                The door of project <Code>{scope}</Code>: tools need no project argument, and the token is bound to
-                this project.
-              </>
-            ) : (
-              <>The door serves every project you can read; tools take a project argument.</>
-            )}
+            {scope
+              ? rich(t("assistants.panel.projectDoor"), {
+                  scope: <Code>{scope}</Code>,
+                })
+              : t("assistants.panel.orgDoor")}
           </p>
           <p className="mt-2 break-all text-sm">
-            MCP URL <Code data-testid="mcp-url">{url}</Code>
+            {rich(t("assistants.panel.mcpUrl"), {
+              url: <Code data-testid="mcp-url">{url}</Code>,
+            })}
           </p>
 
           {code ? (
             <div className="mt-4 space-y-2">
-              <p className="text-xs text-ink-muted">Paste into {code.where}</p>
+              <p className="text-xs text-ink-muted">
+                {t("assistants.panel.pasteInto", { where: code.where })}
+              </p>
               <Extrait code={code.code} />
             </div>
           ) : clientOAuth(client, oauth) ? (
-            <Alert tone="warn" title="Not reachable from here yet" className="mt-4">
-              {info.label} calls MCP servers from its vendor&apos;s network: the door accepts its sign-in, but this
-              platform has no public HTTPS address for <Code>/mcp</Code>. A platform behind a VPN stays out of its
-              reach: use Claude Code meanwhile.
+            <Alert
+              tone="warn"
+              title={t("assistants.panel.unreachableTitle")}
+              className="mt-4"
+            >
+              {rich(
+                t("assistants.panel.unreachableSso", {
+                  client: clientLabel(info.id),
+                }),
+                { path: <Code>/mcp</Code> },
+              )}
             </Alert>
           ) : (
-            <Alert tone="warn" title="Not reachable from here yet" className="mt-4">
-              {info.label} calls MCP servers from its vendor&apos;s network and signs in with OAuth. It needs a public
-              HTTPS address for <Code>/mcp</Code> and OAuth on the door, which this platform does not offer yet. A platform behind a
-              VPN stays out of its reach: use Claude Code or Claude Desktop meanwhile.
+            <Alert
+              tone="warn"
+              title={t("assistants.panel.unreachableTitle")}
+              className="mt-4"
+            >
+              {rich(
+                t("assistants.panel.unreachableOAuth", {
+                  client: clientLabel(info.id),
+                }),
+                { path: <Code>/mcp</Code> },
+              )}
             </Alert>
           )}
           {alsoByToken && (
             <p className="mt-3 text-xs text-ink-muted">
               {sso ? (
                 <>
-                  you sign in with your single sign-on: nothing to paste, your session decides.{" "}
-                  <button type="button" className="underline" onClick={() => setParJeton(true)}>
-                    Use an MCP token instead
+                  {t("assistants.panel.ssoNote")}{" "}
+                  <button
+                    type="button"
+                    className="underline"
+                    onClick={() => setParJeton(true)}
+                  >
+                    {t("assistants.panel.useToken")}
                   </button>
                 </>
               ) : (
-                <button type="button" className="underline" onClick={() => setParJeton(false)}>
-                  Sign in with single sign-on instead
+                <button
+                  type="button"
+                  className="underline"
+                  onClick={() => setParJeton(false)}
+                >
+                  {t("assistants.panel.useSso")}
                 </button>
               )}
             </p>
@@ -126,44 +192,71 @@ export function IntegrationsPanel({ client, projet, base }: { client: ClientId; 
         </Card>
 
         {withMcpToken && (
-          <Card title="A token for this client">
+          <Card title={t("assistants.panel.tokenTitle")}>
             {frappe ? (
               <div className="space-y-3 text-sm">
                 <p>
-                  Token <strong>{frappe.name}</strong> ({(frappe.scopes ?? []).join(", ")}
-                  {frappe.project ? `, ${frappe.project}` : ""}) — shown once, already in the snippet.
+                  {rich(
+                    t("assistants.panel.tokenShown", {
+                      details: `${(frappe.scopes ?? []).join(", ")}${frappe.project ? `, ${frappe.project}` : ""}`,
+                    }),
+                    { name: <strong>{frappe.name}</strong> },
+                  )}
                 </p>
                 <TokenState id={frappe.id} />
               </div>
             ) : (
               <div className="space-y-3 text-sm">
                 <label className="flex items-center gap-2">
-                  <input type="checkbox" checked={ecriture} onChange={(e) => setEcriture(e.target.checked)} />
-                  <span>Can open work items (mcp:write)</span>
+                  <input
+                    type="checkbox"
+                    checked={ecriture}
+                    onChange={(e) => setEcriture(e.target.checked)}
+                  />
+                  <span>{t("assistants.panel.canWrite")}</span>
                 </label>
                 <label className="flex items-center gap-2">
-                  <span className="text-ink-muted">Expires in</span>
+                  <span className="text-ink-muted">
+                    {t("assistants.panel.expiresIn")}
+                  </span>
                   <Select
-                    aria-label="Expires in"
+                    aria-label={t("assistants.panel.expiresIn")}
                     value={duree}
-                    onChange={(e) => setDuree(Number(e.target.value) as (typeof DUREES)[number])}
+                    onChange={(e) =>
+                      setDuree(
+                        Number(e.target.value) as (typeof DUREES)[number],
+                      )
+                    }
                     className="w-auto"
                   >
                     {DUREES.map((days) => (
                       <option key={days} value={days}>
-                        {days} days
+                        {t("assistants.panel.days", { days })}
                       </option>
                     ))}
                   </Select>
                 </label>
                 <Button tone="accent" onClick={() => void frapper()}>
-                  Create an access token
+                  {t("assistants.panel.createToken")}
                 </Button>
                 <p className="text-xs text-ink-muted">
-                  It opens the MCP door only: the REST API refuses it, and it can never decide. Connected this way,{" "}
-                  {info.label} acts as you. To give it a name, limits and an audit trail of its own, connect it from{" "}
-                  <Link href="/agents">Agents</Link> instead: it becomes an external agent. Every token is listed, and
-                  revoked, in <Link href="/account#tokens">My account › Access tokens</Link>.
+                  {rich(
+                    t("assistants.panel.tokenNote", {
+                      client: clientLabel(info.id),
+                    }),
+                    {
+                      agents: (
+                        <Link href="/agents">
+                          {t("assistants.panel.agents")}
+                        </Link>
+                      ),
+                      tokens: (
+                        <Link href="/account#tokens">
+                          {t("assistants.panel.myTokens")}
+                        </Link>
+                      ),
+                    },
+                  )}
                 </p>
               </div>
             )}
@@ -173,30 +266,36 @@ export function IntegrationsPanel({ client, projet, base }: { client: ClientId; 
 
       {client === "cli" && (
         <CliDownload
-          origin={infos.data ? origineDe(infos.data.mcp_url) : typeof window !== "undefined" ? window.location.origin : ""}
+          origin={
+            infos.data
+              ? origineDe(infos.data.mcp_url)
+              : typeof window !== "undefined"
+                ? window.location.origin
+                : ""
+          }
           version={infos.data?.version}
           org={orgSlug()}
         />
       )}
 
-      <Card title="Which client reaches what">
+      <Card title={t("assistants.panel.capabilitiesTitle")}>
         <div className="overflow-x-auto">
-          <table aria-label="Capabilities">
+          <table aria-label={t("assistants.panel.capabilities")}>
             <thead>
               <tr>
-                <th>Client</th>
-                <th>Calls from</th>
-                <th>Signs in with</th>
-                <th>Here and now</th>
+                <th>{t("assistants.panel.client")}</th>
+                <th>{t("assistants.panel.callsFrom")}</th>
+                <th>{t("assistants.panel.signsIn")}</th>
+                <th>{t("assistants.panel.hereNow")}</th>
               </tr>
             </thead>
             <tbody>
               {CLIENTS.map((c) => clientState(c, url, oauth)).map((c) => (
                 <tr key={c.id}>
-                  <td>{c.label}</td>
-                  <td className="text-xs">{c.calls_from}</td>
-                  <td className="text-xs">{c.auth}</td>
-                  <td className="text-xs">{c.status}</td>
+                  <td>{clientLabel(c.id)}</td>
+                  <td className="text-xs">{callsFromLabel(c.calls_from)}</td>
+                  <td className="text-xs">{clientAuthLabel(c.auth)}</td>
+                  <td className="text-xs">{clientStatusLabel(c.status)}</td>
                 </tr>
               ))}
             </tbody>
@@ -204,27 +303,35 @@ export function IntegrationsPanel({ client, projet, base }: { client: ClientId; 
         </div>
       </Card>
 
-      <Card title="When it does not connect">
+      <Card title={t("assistants.panel.troubleTitle")}>
         <ul className="space-y-2 text-sm">
           <li>
-            <strong>401</strong> — the token is missing, revoked or expired. <strong>403 insufficient_scope</strong> — a
-            full-access token: create an MCP one here.
+            {rich(t("assistants.panel.trouble401"), {
+              code: <strong>401</strong>,
+              scope: <strong>403 insufficient_scope</strong>,
+            })}
           </li>
           <li>
-            <strong>The console&apos;s 404 page</strong> — the ingress does not route <Code>/mcp</Code> to the API
-            (chart 0.14 or later).
+            {rich(t("assistants.panel.trouble404"), {
+              title: <strong>{t("assistants.panel.trouble404Title")}</strong>,
+              path: <Code>/mcp</Code>,
+            })}
           </li>
           <li>
-            <strong>Plain HTTP</strong> — Claude Desktop&apos;s bridge needs <Code>--allow-http</Code>; claude.ai and
-            ChatGPT refuse it.
+            {rich(t("assistants.panel.troubleHttp"), {
+              title: <strong>{t("assistants.panel.troubleHttpTitle")}</strong>,
+              flag: <Code>--allow-http</Code>,
+            })}
           </li>
           <li>
-            <strong>An internal host</strong> — claude.ai and ChatGPT call from their vendor&apos;s cloud (Anthropic:
-            160.79.104.0/21) and cannot reach a host behind your VPN; Claude Code can.
+            {rich(t("assistants.panel.troubleHost"), {
+              title: <strong>{t("assistants.panel.troubleHostTitle")}</strong>,
+            })}
           </li>
           <li>
-            <strong>A tool is missing</strong> — a read-only token, a role without the right, or a project whose tracker
-            is external.
+            {rich(t("assistants.panel.troubleTool"), {
+              title: <strong>{t("assistants.panel.troubleToolTitle")}</strong>,
+            })}
           </li>
         </ul>
       </Card>
@@ -237,14 +344,20 @@ export function IntegrationsPanel({ client, projet, base }: { client: ClientId; 
  * an MCP client, so it has a page of its own rather than a row of the capability table.
  */
 export function ClientTabs({ client, base }: { client: string; base: string }) {
+  const { t } = useMessages();
   return (
-    <Tabs aria-label="Clients">
+    <Tabs aria-label={t("assistants.panel.clients")}>
       {[...CLIENTS, A2A_ENTRY].map((c) => {
         const href = `${base}/${c.id}`;
         const active = c.id === client;
         return (
-          <Link key={c.id} href={href} aria-current={active ? "page" : undefined} className={tabClasses(active)}>
-            {c.label}
+          <Link
+            key={c.id}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={tabClasses(active)}
+          >
+            {clientLabel(c.id)}
           </Link>
         );
       })}
@@ -253,14 +366,25 @@ export function ClientTabs({ client, base }: { client: string; base: string }) {
 }
 
 /** A block to copy. Without `navigator.clipboard` (a page over HTTP), the text stays selectable. */
-export function Extrait({ code, testId = "snippet" }: { code: string; testId?: string }) {
+export function Extrait({
+  code,
+  testId = "snippet",
+}: {
+  code: string;
+  testId?: string;
+}) {
+  const { t } = useMessages();
   const [copie, setCopie] = useState(false);
-  const pressePapier = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+  const pressePapier =
+    typeof navigator !== "undefined" ? navigator.clipboard : undefined;
   return (
     <div className="relative">
       {/* Lines wrap rather than scroll: a block that scrolls would have to be
               reachable by keyboard (axe), and the copy keeps the exact text. */}
-      <pre className="whitespace-pre-wrap break-all bg-surface-sunken p-3 text-xs" data-testid={testId}>
+      <pre
+        className="whitespace-pre-wrap break-all bg-surface-sunken p-3 text-xs"
+        data-testid={testId}
+      >
         <code>{code}</code>
       </pre>
       {pressePapier && (
@@ -271,7 +395,9 @@ export function Extrait({ code, testId = "snippet" }: { code: string; testId?: s
               void pressePapier.writeText(code).then(() => setCopie(true));
             }}
           >
-            {copie ? "Copied" : "Copy"}
+            {copie
+              ? t("assistants.common.copied")
+              : t("assistants.common.copy")}
           </Button>
         </div>
       )}
@@ -281,24 +407,30 @@ export function Extrait({ code, testId = "snippet" }: { code: string; testId?: s
 
 /** "Connected": the token's last use, re-read every three seconds until there is one. */
 function TokenState({ id }: { id: string }) {
+  const { t } = useMessages();
   const tokens = useQuery({
     // The server finds the one token by its id: it may be on any page of the person's tokens.
     queryKey: ["tokens", "id", id],
     queryFn: () => api.myTokens({ id, limit: 1 }),
-    refetchInterval: (query) => (query.state.data?.items[0]?.last_used_at ? false : 3000),
+    refetchInterval: (query) =>
+      query.state.data?.items[0]?.last_used_at ? false : 3000,
   });
   const usedToken = tokens.data?.items[0];
   if (!usedToken?.last_used_at) {
     return (
       <p className="text-xs text-ink-muted" data-testid="connection-status">
-        Waiting for the first call from your client…
+        {t("assistants.panel.waiting")}
       </p>
     );
   }
   return (
     <p className="text-xs" data-testid="connection-status">
-      Connected — last call {shortDate(usedToken.last_used_at)}
-      {usedToken.last_client ? ` from ${usedToken.last_client}` : ""}
+      {t("assistants.panel.connected", {
+        when: shortDate(usedToken.last_used_at),
+      })}
+      {usedToken.last_client
+        ? t("assistants.panel.from", { client: usedToken.last_client })
+        : ""}
     </p>
   );
 }

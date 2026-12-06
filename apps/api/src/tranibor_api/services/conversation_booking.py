@@ -28,7 +28,7 @@ A session with no turns (a pod's, a realtime one) has no turn count: its cap is 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -210,7 +210,7 @@ def need_of_extra(name: str) -> str:
 def status_of_extra(text: str) -> int:
     """The status a conversation's own tool reports through its text: the tools answer in prose (or in
     memory's `{"error": ...}` payload): a refusal is read from its opening (422), the rest is a 200."""
-    if text.startswith(("task not started", "not proposed", '{"error"')):
+    if text.startswith(("task not started", "not proposed", "not drafted", '{"error"')):
         return 422
     return 200
 
@@ -250,6 +250,60 @@ async def call_extra(
     cap = PolicyEngine(policy).max_tool_calls_per_run()
     if (refused := ceiling_reached(record, cap, turn_calls)) is not None:
         return _say(refused, 429, calls_left(cap, record, turn_calls))
+    from .conversation_web import call_fetch, call_web
+    from .web_fetch import TOOL_NAME as WEB_FETCH
+    from .web_search import TOOL_NAME as WEB_SEARCH
+
+    if name == WEB_FETCH:
+        text, status, body, provider, audit = await call_fetch(session, record, project, arguments)
+        if provider is None:
+            return _say(text, status, calls_left(cap, record, turn_calls))
+        # The one writer of the page's line: `web:<host>`, with the session (a run's is the router's).
+        booked = await book_call(
+            session,
+            record,
+            tool=name,
+            provider=provider,
+            need="web",
+            status=status,
+            text=text,
+            body=body,
+            subject=("url", audit["url_sha256"]),
+            guard_mode="block",  # a web page is not trusted, whatever the policy says
+            project=project,
+            mode=policy.sandbox.prompt_injection,
+            operation=name,
+            audit=audit,
+        )
+        if booked.status == 200:
+            from .conversation_steps import number_web_page
+
+            booked = replace(booked, text=number_web_page(str(arguments["url"]), booked.text))
+        return _say(booked.text, booked.status, calls_left(cap, record, turn_calls), booked.suspicions)
+
+    if name == WEB_SEARCH:
+        text, status, body, price, provider, audit = await call_web(session, record, project, arguments)
+        if provider is None:
+            return _say(text, status, calls_left(cap, record, turn_calls))
+        # The one writer of the search's line: the router's `search:<backend>` line, with the session.
+        booked = await book_call(
+            session,
+            record,
+            tool=name,
+            provider=provider,
+            need="web",
+            status=status,
+            text=text,
+            body=body,
+            price_usd=price,
+            subject=("query", audit["query_sha256"]),
+            guard_mode="block",  # a web page is not trusted, whatever the policy says
+            project=project,
+            mode=policy.sandbox.prompt_injection,
+            operation=name,
+            audit=audit,
+        )
+        return _say(booked.text, booked.status, calls_left(cap, record, turn_calls), booked.suspicions)
     result = await extras.call(session, name, arguments)
     if name in extras.actions:
         # A proposed write costs nothing and reads nothing: it is booked as a tool call when the person

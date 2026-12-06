@@ -209,7 +209,7 @@ async def test_a_sync_that_changed_the_base_audits_it_again_and_one_that_changed
     from tranibor_api.knowledge import audit
     from tranibor_api.knowledge.sync import sync_source
 
-    from .test_knowledge_sources import _sharepoint
+    from .kits.knowledge_sources import sharepoint as _sharepoint
 
     judge = Labelled()
     real = audit.run_audit
@@ -243,7 +243,7 @@ async def test_a_base_that_does_not_ask_is_not_audited_after_a_sync(
     from tranibor_api.knowledge import audit
     from tranibor_api.knowledge.sync import sync_source
 
-    from .test_knowledge_sources import _sharepoint
+    from .kits.knowledge_sources import sharepoint as _sharepoint
 
     called: list[str] = []
 

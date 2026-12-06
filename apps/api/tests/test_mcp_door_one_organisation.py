@@ -111,6 +111,104 @@ async def test_search_reads_in_statements_that_do_not_grow_with_the_rows(
     assert many == few, "search_work_items: statements grew with the rows"
 
 
+async def _pinned(billing: dict[str, Any], start: int, stop: int) -> None:
+    """Work items `PIN-<n>`, each pinned to its own retired version `n` of a workflow whose state `request`
+    is displayed `Request v<n>`."""
+    from tranibor_api.db.models import WorkflowDef, WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        for n in range(start, stop):
+            yaml = (
+                "apiVersion: tranibor/v1\nkind: Workflow\n"
+                f"metadata: {{name: pinned, version: {n + 1}}}\n"
+                "actors:\n  hr: {type: human, group: hr}\n"
+                f"states:\n  request: {{display: Request v{n + 1}, kind: wait}}\n"
+                "  filled: {display: Filled, terminal: true}\n"
+                "transitions:\n  - {id: t-fill, from: request, to: filled, by: hr}\n"
+            )
+            version = WorkflowDef(
+                project_id=billing["id"],
+                name="pinned",
+                version=n + 1,
+                yaml=yaml,
+                json_doc={},
+                checksum=f"pinned-{n + 1}",
+                is_active=False,
+            )
+            session.add(version)
+            await session.flush()
+            session.add(
+                WorkItem(
+                    project_id=billing["id"],
+                    tracker_key=f"PIN-{n}",
+                    title=f"Pinned {n}",
+                    state="request",
+                    workflow_def_id=version.id,
+                )
+            )
+
+
+async def test_search_reads_the_workflows_of_a_page_at_once(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """S63-94, after review: the state in words (`state_display`) is read from the workflow each work item
+    was born in, for the whole page at once (`work_item_workflows`, #2285): work items pinned to many
+    versions do not cost a statement each."""
+    token = await _token(client, "mcp:read")
+    client.cookies.clear()
+    await _pinned(project, 0, 3)
+    few, _ = await _statements(client, token, "search_work_items", project="billing-api", limit=50)
+    await _pinned(project, 3, 18)
+    many, answer = await _statements(client, token, "search_work_items", project="billing-api", limit=50)
+    shown = {w["key"]: w["state_display"] for w in answer["work_items"]}
+    assert shown == {f"PIN-{n}": f"Request v{n + 1}" for n in range(18)}, "each in its own version's words"
+    assert many == few, f"18 versions read {many} statements and 3 read {few}: one read per version"
+
+
+async def test_a_stored_workflow_that_no_longer_parses_leaves_the_state_as_it_is(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """S63-94, after the second adversarial review: the state in words is read from the workflow a work item
+    was pinned to. A stored definition that no longer parses (broken YAML, or a stored document a newer
+    model refuses) must not fail the read: the state is said as it is."""
+    from tranibor_api.db.models import WorkflowDef, WorkItem
+    from tranibor_api.db.session import session_scope
+
+    broken = {
+        "BRK-1": ("states: [unclosed\n", {}),
+        "BRK-2": ("", {"initial": "request", "states": "not a mapping"}),
+    }
+    async with session_scope() as session:
+        for n, (key, (yaml, doc)) in enumerate(broken.items()):
+            version = WorkflowDef(
+                project_id=project["id"],
+                name="broken",
+                version=n + 1,
+                yaml=yaml,
+                json_doc=doc,
+                checksum=f"broken-{n + 1}",
+                is_active=False,
+            )
+            session.add(version)
+            await session.flush()
+            session.add(
+                WorkItem(
+                    project_id=project["id"],
+                    tracker_key=key,
+                    title=f"Broken {n}",
+                    state="request",
+                    workflow_def_id=version.id,
+                )
+            )
+    token = await _token(client, "mcp:read")
+    client.cookies.clear()
+    answer = await _tool(client, token, "search_work_items", project="billing-api", limit=50)
+    assert "error" not in answer, answer
+    shown = {w["key"]: w["state_display"] for w in answer["result"]["structuredContent"]["work_items"]}
+    assert shown == {"BRK-1": "request", "BRK-2": "request"}, shown
+
+
 async def test_pending_decisions_read_in_statements_that_do_not_grow_with_the_rows(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:

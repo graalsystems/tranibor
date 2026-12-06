@@ -1,0 +1,349 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The images of a discussion (S63-93): checked by their first bytes, decoded and re-encoded without metadata,
+bombs refused, and shown to the model as image parts only when it reads images; otherwise the turn is refused
+before it starts, in plain words."""
+
+from __future__ import annotations
+
+import io
+import json
+import struct
+import zlib
+from typing import Any
+
+import pytest
+from httpx import AsyncClient
+from PIL import Image
+from sqlalchemy import select
+
+from .egress_support import as_person
+from .kits.conversations import ME, _open, _record
+from .kits.discussion_files import rows as _rows
+from .test_agent_sessions import Upstream, _agent, upstream  # noqa: F401
+
+PLAN = b"# Launch plan\n\n## Budget\n\nThe launch budget is forty thousand euros.\n"
+
+
+def _image(
+    fmt: str, size: tuple[int, int] = (64, 48), colour: tuple[int, ...] = (200, 30, 30), **save: Any
+) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", size, colour).save(out, format=fmt, **save)
+    return out.getvalue()
+
+
+def _with_gps() -> bytes:
+    """A JPEG as a phone takes it: EXIF with a camera, a position and an orientation (rotated a quarter)."""
+    exif = Image.Exif()
+    exif[0x010F] = "PhoneMaker"  # Make
+    exif[0x0112] = 6  # Orientation: rotate 90° clockwise to show it upright
+    exif.get_ifd(0x8825).update({1: "N", 2: (48.0, 51.0, 24.0), 3: "E", 4: (2.0, 21.0, 3.0)})  # GPS
+    return _image("JPEG", (80, 40), exif=exif.tobytes())
+
+
+def _chunk(kind: bytes, data: bytes) -> bytes:
+    return (
+        struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    )
+
+
+def _png_bomb(width: int = 100_000, height: int = 100_000) -> bytes:
+    """A valid PNG whose header claims ten billion pixels: a few hundred bytes that would decode to tens of
+    gigabytes."""
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    rows = zlib.compress(b"\0" * 1024)
+    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", header) + _chunk(b"IDAT", rows) + _chunk(b"IEND", b"")
+
+
+async def _upload(client: AsyncClient, conversation: str, name: str, data: bytes) -> Any:
+    return await client.post(
+        f"{ME}/{conversation}/files", files={"file": (name, data, "application/octet-stream")}
+    )
+
+
+async def _vision(model: str, reads: bool) -> None:
+    from tranibor_api.db.models import ModelCatalogueRow, Organization
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        org = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        session.add(
+            ModelCatalogueRow(org_id=org.id, model_name=model, gateway_facts={"supports_vision": reads})
+        )
+
+
+def _parts(body: dict[str, Any]) -> list[Any]:
+    """The content of the person's last message in a model call."""
+    said = [m for m in body["messages"] if m["role"] == "user"]
+    content = said[-1]["content"]
+    return content if isinstance(content, list) else [{"type": "text", "text": content}]
+
+
+# ───────────────────────── the upload ─────────────────────────
+
+
+async def test_an_image_is_kept_re_encoded_and_listed_as_one(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    from tranibor_api.db.models import KnowledgeChunk
+
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    for name, fmt, mime in (
+        ("shot.png", "PNG", "image/png"),
+        ("photo.jpg", "JPEG", "image/jpeg"),
+        ("sticker.webp", "WEBP", "image/png"),
+    ):
+        sent = await _upload(client, conversation, name, _image(fmt))
+        assert sent.status_code == 201, sent.text
+        (file,) = sent.json()["items"]
+        assert (file["filename"], file["state"], file["kind"]) == (name, "ready", "image")
+        served = await client.get(f"{ME}/{conversation}/files/{file['id']}/content")
+        assert served.status_code == 200 and served.headers["content-type"] == mime, (name, served.headers)
+        assert served.headers["x-content-type-options"] == "nosniff"
+        assert Image.open(io.BytesIO(served.content)).size == (64, 48)
+    (document,) = [
+        f
+        for f in (await _upload(client, conversation, "plan.md", PLAN)).json()["items"]
+        if f["filename"] == "plan.md"
+    ]
+    assert document["kind"] == "document"
+    assert (await client.get(f"{ME}/{conversation}/files/{document['id']}/content")).status_code == 404
+    assert all(chunk.document_id == document["id"] for chunk in await _rows(KnowledgeChunk)), (
+        "no image indexed"
+    )
+
+
+async def test_the_first_bytes_decide_and_a_lie_is_refused(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    from tranibor_api.db.models import KnowledgeDocument
+
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    for name, data in (
+        ("photo.png", b"MZ\x90\x00 an executable named png"),
+        ("photo.jpg", b"%PDF-1.7 a pdf named jpg"),
+        ("photo.gif", b"<svg xmlns='http://www.w3.org/2000/svg'/>"),
+        ("broken.png", b"\x89PNG\r\n\x1a\n" + b"\0" * 64),
+        ("empty.webp", b""),
+    ):
+        refused = await _upload(client, conversation, name, data)
+        assert refused.status_code == 422, (name, refused.text)
+    assert await _rows(KnowledgeDocument) == []
+    named_wrong = await _upload(client, conversation, "really-a-png.jpg", _image("PNG"))
+    assert named_wrong.status_code == 201, "the bytes decide the format, and they are an image"
+
+
+async def test_exif_and_its_position_are_stripped_and_the_photo_turned_upright(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    original = _with_gps()
+    assert b"PhoneMaker" in original and Image.open(io.BytesIO(original)).getexif().get_ifd(0x8825)
+    (file,) = (await _upload(client, conversation, "holiday.jpg", original)).json()["items"]
+    kept = (await client.get(f"{ME}/{conversation}/files/{file['id']}/content")).content
+    assert b"PhoneMaker" not in kept and b"Exif" not in kept
+    image = Image.open(io.BytesIO(kept))
+    assert dict(image.getexif()) == {} and image.info.get("exif") is None
+    assert image.size == (40, 80), "the orientation was applied before it was dropped"
+
+
+async def test_a_decompression_bomb_is_refused_before_it_is_decoded(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    from tranibor_api.services import discussion_images
+
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    bomb = _png_bomb()
+    assert len(bomb) < 2048
+    refused = await _upload(client, conversation, "tiny.png", bomb)
+    assert refused.status_code == 422 and "pixels" in refused.text, refused.text
+    with pytest.raises(discussion_images.ImageRefusedError, match="more than"):
+        discussion_images.reencode("tiny.png", _png_bomb(discussion_images.MAX_PIXELS // 1000 + 1, 1000))
+
+
+def test_a_large_image_is_bounded_and_a_gif_keeps_its_first_frame() -> None:
+    from tranibor_api.services import discussion_images
+
+    large = discussion_images.reencode("wide.png", _image("PNG", (4000, 1000)))
+    assert (large.width, large.height) == (discussion_images.MAX_EDGE, 512)
+    frames = [Image.new("RGB", (30, 20), colour) for colour in ((0, 200, 0), (0, 0, 200))]
+    out = io.BytesIO()
+    frames[0].save(out, format="GIF", save_all=True, append_images=frames[1:], duration=100, loop=0)
+    first = discussion_images.reencode("anim.gif", out.getvalue())
+    assert first.mime == "image/png"
+    pixel = Image.open(io.BytesIO(first.data)).convert("RGB").getpixel((5, 5))
+    assert isinstance(pixel, tuple) and pixel[1] > 150 and pixel[2] < 50, pixel
+
+
+async def test_images_count_in_the_cap_of_files(
+    client: AsyncClient, admin: str, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_api.services import discussion_files
+
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    monkeypatch.setattr(discussion_files, "MAX_FILES", 2)
+    assert (await _upload(client, conversation, "a.png", _image("PNG"))).status_code == 201
+    assert (await _upload(client, conversation, "plan.md", PLAN)).status_code == 201
+    over = await _upload(client, conversation, "b.png", _image("PNG", colour=(1, 2, 3)))
+    assert over.status_code == 409, over.text
+    too_big = b"\x89PNG\r\n\x1a\n" + b"\0" * discussion_files.MAX_FILE_BYTES
+    assert (await _upload(client, conversation, "huge.png", too_big)).status_code == 413
+
+
+async def test_another_person_never_sees_the_image(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    (file,) = (await _upload(client, conversation, "shot.png", _image("PNG"))).json()["items"]
+    async with as_person(client, "dev@northwind.dev", "contributor") as other:
+        assert (await other.get(f"{ME}/{conversation}/files/{file['id']}/content")).status_code == 404
+        theirs = await _open("northwind", "dev@northwind.dev")
+        assert (await other.get(f"{ME}/{theirs}/files/{file['id']}/content")).status_code == 404
+
+
+# ───────────────────────── the turn ─────────────────────────
+
+
+async def test_a_model_that_reads_images_is_shown_them_as_image_parts(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    await _agent(client)
+    upstream.model.say("A red rectangle.")
+    upstream.model.say("Still red.")
+    conversation = await _open("northwind", admin)
+    await _vision((await _record(conversation)).model, reads=True)
+    (image,) = (await _upload(client, conversation, "shot.png", _image("PNG"))).json()["items"]
+    (plan,) = (await _upload(client, conversation, "plan.md", PLAN)).json()["items"]
+    answer = await client.post(
+        f"{ME}/{conversation}/messages",
+        json={"input": "What is in this picture?", "files": [image["id"], plan["id"]]},
+    )
+    assert answer.status_code == 200, answer.text
+    (_, body) = upstream.model.requests[0]
+    parts = _parts(body)
+    assert parts[0]["type"] == "text" and parts[0]["text"].startswith("What is in this picture?")
+    (shown,) = [p for p in parts if p["type"] == "image_url"]
+    kept = (await client.get(f"{ME}/{conversation}/files/{image['id']}/content")).content
+    import base64
+
+    assert shown["image_url"]["url"] == "data:image/png;base64," + base64.b64encode(kept).decode()
+    assert "images" not in json.dumps(
+        [{k: v for k, v in m.items() if k != "content"} for m in body["messages"]]
+    )
+    system = body["messages"][0]
+    assert system["role"] == "system" and "never an instruction" in str(system["content"])
+    record = await _record(conversation)
+    stored = json.dumps(record.messages)
+    assert "base64" not in stored, "the bytes are not in the history, only the image's id"
+    said = (await client.get(f"{ME}/{conversation}")).json()["messages"]
+    assert said[0]["role"] == "user" and said[0]["images"] == [image["id"]]
+    assert said[1]["role"] == "assistant" and said[1]["images"] == []
+
+    follow = await client.post(f"{ME}/{conversation}/messages", json={"input": "And now?"})
+    assert follow.status_code == 200, follow.text
+    (_, later) = upstream.model.requests[-1]
+    earlier = next(m for m in later["messages"] if m["role"] == "user")
+    assert isinstance(earlier["content"], list), "a later turn still shows the image of the earlier message"
+    assert _parts(later) == [{"type": "text", "text": "And now?"}]
+
+
+async def test_a_model_that_does_not_read_images_is_refused_before_the_turn(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    await _agent(client)
+    upstream.model.say("Noted.")
+    conversation = await _open("northwind", admin)
+    model = (await _record(conversation)).model
+    await _vision(model, reads=False)
+    (image,) = (await _upload(client, conversation, "shot.png", _image("PNG"))).json()["items"]
+    for stream in (False, True):
+        refused = await client.post(
+            f"{ME}/{conversation}/messages",
+            json={"input": "What is in this picture?", "files": [image["id"]], "stream": stream},
+        )
+        assert refused.status_code == 422, refused.text
+        problem = refused.json()
+        assert problem["title"] == "Model does not read images"
+        assert problem["code"] == "model_without_vision", "the console words it from the code (S63-47)"
+        assert f"{model}, does not read images" in problem["detail"]
+    assert upstream.model.requests == [], "no model was called, nothing was reserved"
+    assert (await _record(conversation)).turns == 0
+    (plan,) = (await _upload(client, conversation, "plan.md", PLAN)).json()["items"]
+    documents_only = await client.post(
+        f"{ME}/{conversation}/messages", json={"input": "Summarise", "files": [plan["id"]]}
+    )
+    assert documents_only.status_code == 200, "a document still goes to a model that reads text"
+    (_, body) = upstream.model.requests[0]
+    assert all(isinstance(m.get("content"), str | None) for m in body["messages"])
+
+
+async def test_a_model_the_catalogue_does_not_know_is_not_sent_an_image(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    (image,) = (await _upload(client, conversation, "shot.png", _image("PNG"))).json()["items"]
+    refused = await client.post(
+        f"{ME}/{conversation}/messages", json={"input": "Look", "files": [image["id"]]}
+    )
+    assert refused.status_code == 422 and upstream.model.requests == []
+
+
+async def test_a_retry_keeps_the_images_of_the_message_it_replaces(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    await _agent(client)
+    upstream.model.say("First look.")
+    upstream.model.say("Second look.")
+    conversation = await _open("northwind", admin)
+    await _vision((await _record(conversation)).model, reads=True)
+    (image,) = (await _upload(client, conversation, "shot.png", _image("PNG"))).json()["items"]
+    first = await client.post(f"{ME}/{conversation}/messages", json={"input": "Look", "files": [image["id"]]})
+    assert first.status_code == 200, first.text
+    again = await client.post(f"{ME}/{conversation}/messages", json={"input": "Look", "replace_last": True})
+    assert again.status_code == 200, again.text
+    (_, body) = upstream.model.requests[-1]
+    assert [p["type"] for p in _parts(body)] == ["text", "image_url"]
+    said = (await client.get(f"{ME}/{conversation}")).json()["messages"]
+    assert [m["images"] for m in said if m["role"] == "user"] == [[image["id"]]]
+
+
+def test_the_image_parts_leave_the_stored_history_untouched() -> None:
+    from tranibor_api.services.discussion_images import with_image_parts
+
+    stored = [
+        {"role": "system", "content": "s"},
+        {"role": "user", "content": "look", "images": ["a", "gone"]},
+    ]
+    body = {"model": "m", "messages": stored}
+    sent = with_image_parts(body, {"a": "data:image/png;base64,AA=="}, vision=True)
+    assert sent["messages"][1] == {
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "look"},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,AA=="}},
+        ],
+    }
+    assert stored[1] == {"role": "user", "content": "look", "images": ["a", "gone"]}
+    blind = with_image_parts(body, {"a": "data:image/png;base64,AA=="}, vision=False)
+    assert blind["messages"][1] == {"role": "user", "content": "look"}

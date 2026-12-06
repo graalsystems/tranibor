@@ -103,6 +103,24 @@ def facts(title: Text | str, rows: list[tuple[str, Text | str]], *notes: Text) -
     return Group(head, Text(""), grid, *([Text("")] if notes else []), *notes)
 
 
+#: The conversation statuses a new message continues: `idle` is reopened (as `tranibor ask` has it).
+RESUMABLE = frozenset({"open", "idle"})
+
+
+def step_line(step: dict[str, Any]) -> Text:
+    """What the assistant did to answer, as a dim line: `· Read REC-13`; a step that failed says so."""
+    failed = step.get("state") == "failed"
+    line = Text(f"{'✗' if failed else '·'} {step.get('label') or ''}", style="dim red" if failed else "dim")
+    return one_line(line)
+
+
+def source_line(source: dict[str, Any]) -> Text:
+    """A numbered source of the answer, `[1] REC-13 · work item`: what `[n]` in the text refers to."""
+    kind = str(source.get("kind") or "").replace("_", " ")
+    version = f" {source['version']}" if source.get("version") else ""
+    return one_line(Text(f"[{source.get('n')}] {source.get('title') or ''}{version} · {kind}", style="dim"))
+
+
 def one_line(text: Text) -> Text:
     """A row that never wraps: cut with an ellipsis where the pane ends."""
     text.no_wrap, text.overflow = True, "ellipsis"
@@ -364,7 +382,10 @@ class DecisionScreen(ModalScreen[str | None]):
 class PickScreen(ModalScreen[str | None]):
     """A list to choose one from: the person's conversations, the assistants ready for them."""
 
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "dismiss(None)", "Close")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape", "dismiss(None)", "Close"),
+        Binding("q", "dismiss(None)", "Close", show=False),
+    ]
 
     def __init__(self, title: str, options: list[tuple[str, RenderableType]], empty: str) -> None:
         super().__init__()
@@ -377,7 +398,7 @@ class PickScreen(ModalScreen[str | None]):
                 yield OptionList(*(Option(label, id=key) for key, label in self.options), id="choices")
             else:
                 yield Static(self.empty)
-            yield Static("Enter chooses · Esc closes")
+            yield Static("Enter chooses · q or Esc closes")
 
     @on(OptionList.OptionSelected)
     def chosen(self, event: OptionList.OptionSelected) -> None:
@@ -574,6 +595,11 @@ class Workspace(App[None]):
         self.assistant = assistant
         self.conversation_id = conversation
         self.conversation: dict[str, Any] | None = None
+        #: What the discussion is about (`{"kind", "ref"}` of a project or a work item), `None` for
+        #: everything: it follows the Projects tab's selection (S63-58, ADR 0235).
+        self._focus: dict[str, str] | None = None
+        #: Ctrl+N asked for a discussion of its own: the next one is not the latest open one, reused.
+        self._fresh = False
         self.out = theme.console()
         self.board = activity.Board()
         self.today = money.Amount()
@@ -609,6 +635,8 @@ class Workspace(App[None]):
         self._tree_keys: list[Key] = []
         self._by_key: dict[Key, TreeNode[dict[str, Any]]] = {}
         self._turn_running = False
+        #: Ids of the discussion's files given with `/attach`, sent with the next message (S63-70).
+        self.discussion_files: list[str] = []
         #: The runs whose node the person has expanded, by run id: they are read while they are open.
         self._open_runs: set[str] = set()
         #: At most `RUN_READERS` rounds of reads are in flight, whatever the number of open runs.
@@ -977,9 +1005,10 @@ class Workspace(App[None]):
         except NoMatches:  # a read that lands while the workspace closes: nothing left to draw on
             return
         left = Text(self.organisation, style="bold")
-        if self.assistant:
+        who = self._who(None)
+        if who:
             left.append(" · ")
-            left.append(self.assistant, style=theme.hue_style(self.assistant))
+            left.append(who, style=theme.hue_style(who))
         org.update(left)
         waiting = DASH if self.pending is None else str(len(self.pending))
         right = Text()
@@ -1450,6 +1479,7 @@ class Workspace(App[None]):
                 )
         self._project_shape = None
         self.draw_projects()
+        self.sync_focus()
         if self.depth == 3:
             self.query_one("#projects-run").focus()
 
@@ -1498,6 +1528,7 @@ class Workspace(App[None]):
             self.run_summary = None
         self._project_shape = None
         self.draw_projects()
+        self.sync_focus()
         self.query_one("#projects-list").focus()
 
     @on(OptionList.OptionHighlighted)
@@ -1564,7 +1595,7 @@ class Workspace(App[None]):
             parts.append(
                 facts(
                     "New conversation",
-                    [("assistant", self.assistant or DASH)],
+                    [("assistant", self.assistant or "chosen by the platform"), ("about", self._about())],
                     Text("It is opened with your first message.", style="dim"),
                 )
             )
@@ -1574,6 +1605,7 @@ class Workspace(App[None]):
                     str(found.get("title") or "(untitled)"),
                     [
                         ("assistant", str(found.get("assistant") or found.get("agent") or DASH)),
+                        ("about", self._about()),
                         ("status", str(found.get("status") or DASH)),
                         ("turns", str(found.get("turns") or 0)),
                         ("cost", self.price(money.amount(found), 4)),
@@ -1777,23 +1809,75 @@ class Workspace(App[None]):
     # ─────────────────────────── the conversation ───────────────────────────
 
     def pick_assistant_quietly(self) -> None:
-        if self.assistant:
+        """Nothing to pick: the platform resolves the assistant of a discussion (ADR 0236). The one the person
+        names with `--assistant` or Ctrl+A is the only choice, and it is optional."""
+
+    def _who(self, default: str | None = "assistant") -> str | None:
+        """Who speaks in this discussion: its assistant, else the person's choice, else `default`."""
+        return str((self.conversation or {}).get("assistant") or self.assistant or "") or default
+
+    # ── what the discussion is about (S63-58) ──
+
+    def focus_scope(self) -> dict[str, str] | None:
+        """The scope the Projects tab's selection gives: an item opened is a work item, a project opened is a
+        project, the project list is everything (`None`)."""
+        if self.depth >= 2 and self.item:
+            return {"kind": "work_item", "ref": str(self.item["tracker_key"])}
+        if self.depth >= 1 and self.project:
+            return {"kind": "project", "ref": f"{self.organisation}:{self.project['slug']}"}
+        return None
+
+    def sync_focus(self) -> None:
+        """The discussion follows the selection: when what is selected changed, show the latest open
+        discussion about it, or an empty one that the first message opens. Never under a running turn (it is
+        retried when the turn ends)."""
+        scope = self.focus_scope()
+        if scope == self._focus or self._turn_running:
             return
-        ready = [a["slug"] for a in self.assistants if a.get("status") == "ready"]
-        if len(ready) == 1:
-            self.assistant = ready[0]
+        self._focus, self._fresh = scope, False
+        self.run_worker(self.follow_focus(scope), group="focus", exit_on_error=False)
+
+    async def follow_focus(self, scope: dict[str, str] | None) -> None:
+        params: dict[str, Any] = {"limit": 50, "scope_kind": scope["kind"] if scope else "organisation"}
+        if scope:
+            params["scope_ref"] = scope["ref"]
+        page = await self._read("/me/conversations", **params)
+        found = next(
+            (
+                c
+                for c in (page or {}).get("items") or []
+                if c.get("org") in (self.organisation, None)
+                and c.get("status") in RESUMABLE
+                and (not self.assistant or c.get("assistant") == self.assistant)
+            ),
+            None,
+        )
+        if scope != self._focus:  # the selection moved again while this was read
+            return
+        if found is not None:
+            await self.open_conversation(str(found["id"]))
+            return
+        self.conversation_id, self.conversation = None, None
+        self.show_welcome()
+
+    def _about(self) -> str:
+        found = self.conversation or {}
+        if found.get("scope_name") or found.get("scope_ref"):
+            return str(found.get("scope_name") or found.get("scope_ref"))
+        return str((self._focus or {}).get("ref") or "everything")
 
     def show_welcome(self) -> None:
         pane = self.query_one("#conversation", VerticalScroll)
         pane.remove_children()
-        ready = [str(a["slug"]) for a in self.assistants if a.get("status") == "ready"]
-        if self.assistant:
-            text = Text(f"Talking to {self.assistant}. ")
-            text.append("Type below and press Enter.")
-        elif ready:
-            text = Text(f"Several assistants are ready for you ({', '.join(ready)}): Ctrl+A chooses one.")
-        else:
-            text = Text(f"{DASH} no assistant is ready for you in {self.organisation}.")
+        text = Text("New discussion about " if self._focus else "New discussion. ")
+        if self._focus:
+            text.append(self._focus["ref"])
+            text.append(". ")
+        text.append("Type below and press Enter")
+        text.append(
+            f"; {self.assistant} answers." if self.assistant else "; the platform picks the assistant."
+        )
+        text.append(" Ctrl+A chooses one.")
         text.stylize("dim")
         pane.mount(Static(text, classes="message"))
         self.draw_header()
@@ -1807,16 +1891,32 @@ class Workspace(App[None]):
         pane.scroll_end(animate=False)
         return widget
 
-    def _message(self, role: str, text: str, *, note: str = "") -> RenderableType:
-        """`you   …` and `finance   …`: the speaker in a quiet column, what was said beside it."""
+    def _message(
+        self,
+        role: str,
+        text: str,
+        *,
+        note: str = "",
+        steps: list[dict[str, Any]] | None = None,
+        sources: list[dict[str, Any]] | None = None,
+    ) -> RenderableType:
+        """`you   …` and `finance   …`: the speaker in a quiet column, what was said beside it. An answer's
+        steps are dim lines above it and its numbered sources dim lines below it (S63-52, S63-58)."""
         grid = Table.grid(padding=(0, 2), expand=True)
         grid.add_column(width=12, no_wrap=True, overflow="ellipsis")
         grid.add_column(ratio=1)
         if role == "user":
             grid.add_row(Text("you", style="dim"), Text(text))
             return grid
-        who = self.assistant or "assistant"
-        body: list[RenderableType] = [Markdown(text)] if text else []
+        if role == "note":
+            # A line the platform wrote (a work item the discussion started moved, S63-65): nobody said it.
+            grid.add_row(Text(""), Text(text, style="dim italic"))
+            return grid
+        who = self._who() or "assistant"
+        body: list[RenderableType] = [step_line(step) for step in steps or []]
+        if text:
+            body.append(Markdown(text))
+        body += [source_line(source) for source in sources or []]
         if note:
             body.append(Text(note, style="red" if note.startswith("✗") else "dim"))
         grid.add_row(Text(who, style=f"bold {theme.hue_style(who)}"), Group(*body))
@@ -1834,12 +1934,35 @@ class Workspace(App[None]):
         if self._turn_running:
             self.notify("a turn is running: Esc cancels it", severity="warning")
             return
-        if not self.assistant and not self.conversation_id:
-            self.action_assistants()
-            self.notify("choose the assistant first", severity="warning")
-            return
         event.input.value = ""
         self.run_worker(self.converse(text), group="turn", exit_on_error=False)
+
+    async def open_discussion(self) -> dict[str, Any]:
+        """The discussion a first message goes to. The assistant is the platform's choice, unless the person
+        named one; the latest open discussion about the same thing is reused, unless Ctrl+N asked for a
+        new one."""
+        if self.assistant:
+            body: dict[str, Any] = {"scope": self._focus} if self._focus else {}
+            found = await self.api.post(
+                f"/me/assistants/{self.organisation}/{self.assistant}/conversations", json=body
+            )
+        else:
+            asked: dict[str, Any] = {"org": self.organisation}
+            if self._focus:
+                asked["about"] = self._focus
+            if not self._fresh:
+                asked["reuse"] = "latest_open"
+            found = await self.api.post("/me/conversations", json=asked)
+        self._fresh = False
+        return dict(found)
+
+    async def ensure_discussion(self) -> None:
+        """Open the discussion (or reuse the latest open one) when none is on screen yet."""
+        opened = await self.open_discussion()
+        self.conversation_id, self.conversation = str(opened["id"]), opened
+        if opened.get("turns"):  # the latest open discussion, reused: its history first
+            await self.open_conversation(self.conversation_id)
+        self.draw_header()
 
     async def converse(self, text: str) -> None:
         """One turn. Cancelling this worker ends the stream, and the platform cancels the turn."""
@@ -1847,27 +1970,45 @@ class Workspace(App[None]):
         answer = ""
         view: Static | None = None
         note = ""
+        steps: dict[str, dict[str, Any]] = {}
+        sources: list[dict[str, Any]] = []
+
+        def draw(tail: str = "") -> None:
+            assert view is not None
+            view.update(
+                self._message("assistant", answer, note=tail, steps=list(steps.values()), sources=sources)
+            )
+            self.query_one("#conversation", VerticalScroll).scroll_end(animate=False)
+
         try:
             if not self.conversation_id:
-                opened = await self.api.post(
-                    f"/me/assistants/{self.organisation}/{self.assistant}/conversations", json={}
-                )
-                self.conversation_id = str(opened["id"])
-                self.conversation = opened
+                await self.ensure_discussion()
+            sent, self.discussion_files = self.discussion_files, []
             self.say("user", text)
             view = self.say("assistant", "")
             async for event, data in self.api.stream_events(
                 "POST",
                 f"/me/conversations/{self.conversation_id}/messages",
-                json={"input": text, "stream": True},
+                json={
+                    "input": text,
+                    "stream": True,
+                    "events": ["steps", "sources"],
+                    **({"files": sent} if sent else {}),
+                },
             ):
                 if event == "response.output_text.delta":
                     answer += str(data.get("delta") or "")
-                    view.update(self._message("assistant", answer, note="… answering"))
-                    self.query_one("#conversation", VerticalScroll).scroll_end(animate=False)
+                    draw("… answering")
+                elif event == "step":
+                    steps[str(data.get("id"))] = data
+                    draw("… working")
+                elif event == "source":
+                    sources.append(data)
+                    draw("… working")
                 elif event in ("response.completed", "response.failed"):
                     note = self._ending(data)
                     answer = answer or str(data.get("output_text") or "")
+                    sources = sources or list(data.get("sources") or [])
                 elif event == "error":
                     note = "✗ " + str(data.get("detail") or data.get("text") or "the turn was refused")
         except asyncio.CancelledError:
@@ -1879,7 +2020,9 @@ class Workspace(App[None]):
         finally:
             self._turn_running = False
             if view is not None:
-                view.update(self._message("assistant", answer, note=note))
+                view.update(
+                    self._message("assistant", answer, note=note, steps=list(steps.values()), sources=sources)
+                )
             self.draw_header()
         await self.after_turn()
 
@@ -1901,6 +2044,7 @@ class Workspace(App[None]):
         self.draw_header()
         self.draw_cost()
         self.draw_context()
+        self.sync_focus()  # the selection may have moved under the turn
 
     def action_cancel_turn(self) -> None:
         """Escape: end the stream (the platform cancels the turn) and keep what was already said."""
@@ -1911,12 +2055,19 @@ class Workspace(App[None]):
         summary = await self._read(f"/me/conversations/{conversation_id}")
         if summary is None:
             return
+        if conversation_id != self.conversation_id:
+            self.discussion_files = []  # queued ids belong to the discussion they were attached to
         self.conversation_id, self.conversation = conversation_id, summary
-        self.assistant = summary.get("assistant") or self.assistant
         pane = self.query_one("#conversation", VerticalScroll)
         await pane.remove_children()
         for message in summary.get("messages") or []:
-            pane.mount(Static(self._message(message["role"], str(message["content"])), classes="message"))
+            shown = self._message(
+                message["role"],
+                str(message["content"]),
+                steps=message.get("steps"),
+                sources=message.get("sources"),
+            )
+            pane.mount(Static(shown, classes="message"))
         pane.scroll_end(animate=False)
         await self.refresh_decisions()
         self.draw_header()
@@ -1928,6 +2079,8 @@ class Workspace(App[None]):
             self.notify("a turn is running: Esc cancels it", severity="warning")
             return
         self.conversation_id, self.conversation = None, None
+        self.discussion_files = []
+        self._fresh = True
         self.show_welcome()
         self.draw_decisions()
         self.action_show_view("conversation")
@@ -1937,7 +2090,9 @@ class Workspace(App[None]):
         for summary in self.conversations:
             label = Text(str(summary.get("title") or "(untitled)"), style="bold")
             who = summary.get("assistant") or summary.get("agent")
+            about = summary.get("scope_name") or summary.get("scope_ref")
             tail = f"  {who} · {summary.get('status')} · {self.price(money.amount(summary))}"
+            label.append(f"  about {about}" if about else "", style="dim")
             label.append(tail)
             options.append((str(summary["id"]), label))
 
@@ -2006,20 +2161,93 @@ class Workspace(App[None]):
 
     NO_FOCUS = (
         "no work item in focus: select one in the Projects tab, or confirm the launch of one in the "
-        "conversation (files are handed to work items, not to conversations)"
+        "conversation (--ticket hands files to a work item; without it they go to the discussion)"
     )
 
     async def attach_typed(self, argument: str) -> None:
-        """`/attach <path>...` typed in the composer."""
+        """`/attach [--ticket] <path>...` typed in the composer: the discussion by default (S63-70)."""
         try:
             words = shlex.split(argument)
         except ValueError as exc:
             self.notify(f"/attach: {exc}", severity="error")
             return
+        ticket = "--ticket" in words
+        words = [w for w in words if w != "--ticket"]
         if not words:
-            self.notify("usage: /attach <path> [<path>...]", severity="warning")
+            self.notify("usage: /attach [--ticket] <path> [<path>...]", severity="warning")
             return
-        await self.attach_to_focus([Path(w) for w in words])
+        paths = [Path(w) for w in words]
+        if ticket:
+            await self.attach_to_focus(paths)
+        else:
+            await self.attach_to_discussion(paths)
+
+    async def attach_to_discussion(self, paths: list[Path]) -> None:
+        """Hand files to the discussion; their ids go with the next message (refused before any upload).
+
+        The files go up one at a time. When one fails after others went up, those are stored on the discussion
+        already: their ids are queued before the error is shown, and the error says what went up.
+        """
+        added: list[dict[str, Any]] = []
+        #: The name of the upload under way, and those still to go: what a failure says about them.
+        trying: list[str] = []
+        waiting: list[str] = []
+
+        def failed_after(reason: str) -> str:
+            ready = [f for f in added if f.get("state") == "ready"]
+            self.discussion_files += [str(f["id"]) for f in ready]
+            says = [f"{trying[0]}: {reason}" if trying else reason]
+            if waiting:
+                says.append("not sent: " + ", ".join(waiting))
+            if added:
+                names = ", ".join(str(f.get("filename")) for f in added)
+                queued = "; they go with your next message" if ready else ""
+                says.append(
+                    f"{len(added)} file(s) went up before it and stay on the discussion: {names}{queued}"
+                )
+            return says[0] if len(says) == 1 else f"{says[0]} ({'; '.join(says[1:])})"
+
+        try:
+            attachments.check_for_discussion(paths)  # type and size: before anything is opened
+            if not self.conversation_id:
+                await self.ensure_discussion()
+            path = attachments.discussion_files_path(str(self.conversation_id))
+            listed = await self.api.get(path)
+            held = {f["id"] for f in (listed or {}).get("items", [])}
+            uploads = await asyncio.to_thread(attachments.read_discussion_uploads, paths, len(held))
+            for index, upload in enumerate(uploads):
+                trying[:] = [upload.name]
+                waiting[:] = [u.name for u in uploads[index + 1 :]]
+                listed = await self.api.post(path, files=[upload.part("file")])
+                fresh = [f for f in (listed or {}).get("items", []) if f["id"] not in held]
+                held |= {f["id"] for f in fresh}
+                added += fresh
+            trying.clear()
+            waiting.clear()
+        except attachments.AttachError as exc:
+            self.outcome = failed_after(str(exc))
+            self.notify(self.outcome, title="nothing attached", severity="error", timeout=15)
+            return
+        except ApiError as exc:
+            self.outcome = failed_after(attachments.explain(exc))
+            self.notify(self.outcome, title="files refused", severity="error", timeout=20)
+            return
+        except httpx.TransportError:
+            # The transport's own text is a socket message, not something to act on.
+            self.outcome = failed_after("the connection to the platform was lost; send it again")
+            self.notify(self.outcome, title="files not sent", severity="error", timeout=20)
+            return
+        ready = [f for f in added if f.get("state") == "ready"]
+        failed = [f for f in added if f.get("state") != "ready"]
+        self.discussion_files += [str(f["id"]) for f in ready]
+        self.outcome = f"{len(ready)} file(s) added to the discussion; they go with your next message"
+        if failed:
+            self.outcome += "; not read: " + ", ".join(
+                f"{f['filename']} ({f.get('error') or 'failed'})" for f in failed
+            )
+        self.notify(
+            ("✓ " if not failed else "") + self.outcome, severity="warning" if failed else "information"
+        )
 
     async def attach_to_focus(self, paths: list[Path]) -> None:
         focus = await self.work_item_in_focus()
@@ -2059,7 +2287,7 @@ class Workspace(App[None]):
 
         def chosen(line: str | None) -> None:
             if line:
-                self.run_worker(self.attach_typed(line), exit_on_error=False)
+                self.run_worker(self.attach_typed("--ticket " + line), exit_on_error=False)
 
         self.push_screen(
             TextScreen(
@@ -2091,7 +2319,12 @@ class Workspace(App[None]):
             Entry("command", "Decide what waits for me", "F2", self.action_decide),
             Entry("command", "Stop the selected run or item", "x", self._stop_from_palette),
             Entry("command", "Relaunch the selected failed run or item", "r", self._relaunch_from_palette),
-            Entry("command", "Attach a file to the work item in focus", "/attach", self.action_attach),
+            Entry(
+                "command",
+                "Attach a file to the work item in focus (/attach --ticket)",
+                "/attach --ticket",
+                self.action_attach,
+            ),
             Entry("command", "New conversation", "Ctrl-N", self.action_new_conversation),
             Entry("command", "Open a conversation", "Ctrl-O", self.action_conversations),
             Entry("command", "Choose the assistant", "Ctrl-A", self.action_assistants),
@@ -2166,6 +2399,7 @@ class Workspace(App[None]):
         self.project, self.item, self.run_summary = project, None, None
         self.depth, self.items, self.item_runs = 1, None, None
         self._project_shape = None
+        self.sync_focus()
         self.action_show_view("projects")
         self.run_worker(self.read_then_open(item_id), group="projects-read", exit_on_error=False)
 
@@ -2178,6 +2412,7 @@ class Workspace(App[None]):
             self.notify("that work item is not in this project's list", severity="warning")
             return
         self.depth, self.item_runs = 2, None
+        self.sync_focus()
         await self.read_item_runs()
 
     def _stop_from_palette(self) -> None:
@@ -2200,6 +2435,7 @@ class Workspace(App[None]):
             worker.cancel()
         self.organisation, self.assistant = slug, None
         self.conversation_id, self.conversation = None, None
+        self._focus, self._fresh = None, False
         self.board, self.live = activity.Board(), False
         self.today, self.currency, self.rate, self.declared = money.Amount(), None, None, None
         self.assistants, self.conversations, self.inbox, self.projects = [], [], [], None

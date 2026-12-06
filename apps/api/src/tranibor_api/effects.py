@@ -260,6 +260,33 @@ async def _unless_a_delivery_is_out(
     ) from refused
 
 
+def _error_detail(result: dict[str, Any]) -> str:
+    """What an MCP server said when it refused a write, for the action's error: its stable `code` and a short
+    `message`, so the person reading a failed action (and the triage after it) can tell a policy refusal
+    (`AGENT_INSTANCE_TYPE_NOT_ALLOWED`, `AGENT_CONCURRENT_RUNS_EXCEEDED`...) from an outage. Without it the
+    action said only "an error". Found on 2026-12-06 replaying a data platform's guardrails through this path.
+    The text is the server's own and is cut short; a text that is not a JSON object is quoted as is."""
+    import json
+
+    content = result.get("content")
+    blocks: list[Any] = content if isinstance(content, list) else []
+    text: str = next(
+        (b["text"] for b in blocks if isinstance(b, dict) and isinstance(b.get("text"), str)), ""
+    )
+    if not text.strip():
+        return ""
+    try:
+        body = json.loads(text)
+    except ValueError:
+        body = None
+    if isinstance(body, dict):
+        code = str(body.get("code") or body.get("kind") or "").strip()
+        message = str(body.get("message") or body.get("error") or "").strip()
+        text = ": ".join(part for part in (code, message) if part)
+    text = " ".join(text.split())
+    return f": {text[:240]}" if text else ""
+
+
 async def _reach_the_server(
     ctx: EffectContext,
     instance: OrgConnector,
@@ -271,7 +298,7 @@ async def _reach_the_server(
     for the action: a final refusal, a failure Temporal retries, or a doubt."""
     import httpx
     from tranibor_adapters.errors import AdapterError, UpstreamError
-    from tranibor_adapters.mcp import McpError
+    from tranibor_adapters.mcp import McpError, calling_with
     from tranibor_adapters.outpost import OutpostInDoubt, OutpostNotAdmitted, OutpostOffline, port
     from tranibor_core.egress import EgressRefusedError
 
@@ -294,9 +321,11 @@ async def _reach_the_server(
             effect_key=delivery.key if delivery is not None else None,
         )
         if hasattr(client, "call_tool"):
-            result = await client.call_tool(operation, arguments)
+            with calling_with(_carried_with_the_call(ctx, instance, row)):
+                result = await client.call_tool(operation, arguments)
             if result.get("isError"):
-                raise EffectRefused(f"{name}/{operation}: the server answered with an error")
+                detail = _error_detail(result)
+                raise EffectRefused(f"{name}/{operation}: the server answered with an error{detail}")
             # What the tool STRUCTURED, when it does: a following effect cites `effects[0].serial`
             # as for a typed connector, not the protocol's envelope (S20-07).
             structure = result.get("structuredContent")
@@ -335,6 +364,28 @@ async def _reach_the_server(
         raise
     except AdapterError as refusal:
         raise EffectRefused(f"{name}/{operation} : {refusal}") from refusal
+
+
+def _carried_with_the_call(
+    ctx: EffectContext, instance: OrgConnector, row: ConnectorOperation
+) -> dict[str, str]:
+    """The headers one `tools/call` of an effect carries, besides the connector's credentials.
+
+    The W3C trace context of the action's run (ADR 0169 §6), so that the call is found in the remote
+    system's logs; and, for a write, `Idempotency-Key`: the effect's own key, the same on every retry
+    of this effect, which a server MAY honour (nothing here depends on it: ADR 0008 and the outpost's
+    rules of ADR 0149 hold without it). A connector at an outpost is placed at a rendezvous that
+    carries neither, and an action with no run has no trace."""
+    from tranibor_core import telemetry
+
+    from .services import outpost_writes
+
+    if outpost_writes.at_an_outpost(instance):
+        return {}
+    headers = telemetry.propagation_headers(ctx.action.run_id) if ctx.action.run_id else {}
+    if ctx.key is not None and row.access != "read":
+        headers["Idempotency-Key"] = ctx.key
+    return headers
 
 
 def _delivery_through_an_outpost(ctx: EffectContext, instance: OrgConnector, row: ConnectorOperation) -> Any:

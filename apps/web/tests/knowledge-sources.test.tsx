@@ -167,7 +167,7 @@ describe("the sources of a base (S33-04)", () => {
     fireEvent.change(screen.getByLabelText("source kind"), { target: { value: "sharepoint" } });
     const note = await screen.findByTestId("no-documents-connector");
     expect(screen.queryByLabelText("documents connector")).toBeNull();
-    expect(within(note).getByRole("link")).toHaveAttribute("href", "/admin/connectors?type=documents/sharepoint");
+    expect(within(note).getByRole("link")).toHaveAttribute("href", "/connectors/installed/new?type=documents/sharepoint");
     expect(screen.getByRole("button", { name: "Add source" })).toBeDisabled();
   });
 
@@ -342,7 +342,7 @@ describe("the sources of a base (S33-04)", () => {
     fireEvent.change(screen.getByLabelText("source kind"), { target: { value: "mcp" } });
     const note = await screen.findByTestId("no-documents-connector");
     expect(note).toHaveTextContent("no MCP connector yet");
-    expect(within(note).getByRole("link")).toHaveAttribute("href", "/admin/connectors?type=mcp/mcp");
+    expect(within(note).getByRole("link")).toHaveAttribute("href", "/connectors/installed/new?type=mcp/mcp");
   });
 
   it("extracts page ids from numbers and pasted Confluence URLs (S42-09d)", () => {
@@ -436,7 +436,7 @@ describe("the sources of a base (S33-04)", () => {
     fireEvent.change(screen.getByLabelText("url"), { target: { value: "https://example.com/" } });
     fireEvent.change(screen.getByLabelText("http headers"), { target: { value: "Authorization: Bearer abc" } });
     expect(screen.getByTestId("secret-header")).toHaveTextContent("Authorization looks like a credential");
-    expect(await screen.findByTestId("no-web-connector")).toHaveAttribute("href", "/admin/connectors?type=documents/web");
+    expect(await screen.findByTestId("no-web-connector")).toHaveAttribute("href", "/connectors/installed/new?type=documents/web");
     fireEvent.change(screen.getByLabelText("http headers"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Add source" }));
     await waitFor(() =>

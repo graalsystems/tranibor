@@ -41,13 +41,13 @@ from tranibor_core.outbound_proxy import OutboundProxyError
 from tranibor_core.redaction import redact
 from tranibor_core.web_search import DataHandling, shortfalls, stricter
 
-from ..db.models import CostLedger, Organization, OrgConnector, Project, Run
+from ..db.models import CostLedger, Organization, OrgConnector, Project
 from ..db.session import outside_the_transaction
 from .catalogue_rights import connector_enabled_for
 from .definitions import ceiling_of, effective_policy
-from .network import run_network
 from .outbound_proxy import proxy_scope
 from .platform_network import ceiling_network, decide, journal
+from .web_caller import WebCaller
 
 if TYPE_CHECKING:
     from tranibor_adapters.fakes.scenes import WebScene
@@ -183,10 +183,12 @@ async def _calls_this_minute(session: AsyncSession, org_id: str, provider: str) 
 
 
 async def search(
-    session: AsyncSession, run: Run, project: Project, arguments: dict[str, Any]
+    session: AsyncSession, caller: WebCaller, arguments: dict[str, Any]
 ) -> tuple[int, dict[str, Any], Backend | None]:
-    """One search. Returns (status code, result, backend); the backend is `None` when none serves the
-    project (a 404: the tool is not offered)."""
+    """One search for `caller`, a run or a discussion's turn (S63-72, S63-73, ADR 0238). Returns (status
+    code, result, backend); the backend is `None` when none serves the project (a 404: the tool is not
+    offered). Each result says whether the caller's network lets `web_fetch` read it."""
+    project = caller.project
     backend, reasons = await backend_for(session, project)
     if backend is None:
         return (
@@ -220,7 +222,14 @@ async def search(
         ok, reason = decide(host, net)
         if not ok:
             await journal(
-                session, project, host, "denied", reason, "broker", run_id=run.id, agent_slug=run.agent_slug
+                session,
+                project,
+                host,
+                "denied",
+                reason,
+                "broker",
+                run_id=caller.run_id,
+                agent_slug=caller.agent_slug,
             )
             return (
                 *_refusal(
@@ -275,7 +284,7 @@ async def search(
     except OutboundProxyError as unusable:
         # Fail closed (ADR 0087 §2): the proxy applies and cannot be built, so nothing is sent.
         return (*_refusal(502, "proxy_unavailable", redact(str(unusable))), backend)
-    network = await run_network(session, run)
+    network = await caller.network(session)
     reach = [*network.allow, *network.implied]
     results = []
     for hit in found[:MAX_RESULTS]:

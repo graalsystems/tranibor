@@ -29,13 +29,16 @@ import type {
   AgentEvalCase,
   AgentEvalResult,
   AgentAccess,
+  CapabilityAsked,
   AgentSpec,
   AgentTrialCreate,
+  AgentTrialTurn,
   ConnectorType,
   ConnectorCatalogue,
   McpCatalogue,
   McpCatalogueEntry,
   McpCatalogueInstall,
+  McpServerProbe,
   OperationPatch,
   OrgConnector,
   SkillCatalogue,
@@ -93,6 +96,7 @@ import type {
   WorkItemDto,
   WorkItemPage,
 } from "@/lib/types";
+import type { SearchGroup, SearchHit, SearchResults } from "@tranibor/contracts/api";
 import { normalizeSpec } from "@/lib/agent-diff";
 import { ApiError } from "@/lib/api";
 import type {
@@ -107,11 +111,15 @@ import type {
   WorkflowAdopt,
   WorkflowCatalogueEntry,
 } from "@/lib/types";
+import { parseRule, type PermissionsIn, ruleText } from "@/lib/permission-rules";
 import { readSandboxNetwork } from "@/lib/policy-network";
 import { journeyInProgress, journeyFinished, journeyOf } from "./journey";
 import { egressApi } from "./egress";
+import { mcpRequestsApi } from "./mcp-requests";
+import { providersApi } from "./providers";
 import { MOCK_INSTALLATIONS, activityApi } from "./activity";
 import { peopleOps, peopleOpsApi, peopleOpsFixtures } from "./joiners-leavers";
+import { sectionAppearance, themeSwitchApi } from "./theme-switch";
 import mcpCatalogueFile from "./mcp-catalogue.json";
 import { changeOperationAtOutpost, checkOutpostConnector, discoverAtOutpost, outpostsApi, toolSchema, whereItLivesNow } from "./outposts";
 import { pluginsApi, serverConnectorOf } from "./plugins";
@@ -584,6 +592,8 @@ function run(id: string, role: string, status: string, cost: number, summary: st
     allowed_paths: ["src/orders/**", "tests/orders/**"],
     // Who it runs as and what it may call (ADR 0107): resolved by the API, never a secret.
     agent_slug: "developer",
+    configured_effort: "high",
+    effort: "high",
     agent_version: 3,
     initiated_by: "person:augustin@northwind.dev",
     tool_connectors: [{ name: "atlassian", type: "mcp", auth_scheme: "basic", account: "svc-tranibor@northwind.dev" }],
@@ -1922,6 +1932,9 @@ export const agents: Agent[] = [
             { scope: "project", slug: "shared", mode: "write" },
           ],
           network: { domains: ["pypi.org", "api.github.com"], per_host_per_minute: 10 },
+          // The version's own guardrails (they hold in every project; the project's access adds to them).
+          permissions: { deny: ["shell(rm -rf*)"], ask: ["mcp:*/create_account"], default: "ask" },
+          content: { injection: "block", pii: { mode: "mask", types: ["email"] } },
         },
         checksum: "sha256:9c1d0f4e2b7a6c3d5e8f1a2b3c4d5e6f",
         created_by: "lea@acme.dev",
@@ -2162,6 +2175,9 @@ export const trialRun: Run = {
   cost_usd: 0.04,
   result: { status: "done", summary: "Sorted: urgent — the checkout is down for every customer." } as Run["result"],
 };
+
+/** The turns of the trial conversations of the demo, by conversation (S91-28). */
+const mockTrialTurns = new Map<string, AgentTrialTurn[]>();
 
 /** The gateway's models and the agent backends, for the builder's pickers (S32-01). */
 export const platformModels: GatewayModel[] = [
@@ -2728,9 +2744,65 @@ export function connectorCatalogue(): ConnectorCatalogue {
 /** How the organisation can install an entry, by the API's rule (ADR 0105): the gateway carries any entry once it is on. */
 function mockInstallRoutes(entry: McpCatalogueEntry): Array<"direct" | "gateway"> {
   const mode = mockMcpGateway.gateway?.mode ?? "off";
-  const direct = entry.install === "installable" && mode !== "required";
+  // An OAuth server installs directly too: each person signs in with their own account (ADR 0261).
+  const direct = (entry.install === "installable" || entry.install === "needs_oauth") && mode !== "required";
   const gateway = mode !== "off";
   return [...(direct ? (["direct"] as const) : []), ...(gateway ? (["gateway"] as const) : [])];
+}
+
+/** What the demo's servers answer a probe (ADR 0261): a catalogue OAuth entry leads to its sign-in, any other address
+ * answers without a credential with two tools. */
+export function mockProbe(url: string): McpServerProbe {
+  const host = (() => {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return url;
+    }
+  })();
+  const entry = (mcpCatalogueFile as unknown as McpCatalogue).entries.find((e) => e.remote?.url === url);
+  const base = {
+    url,
+    host,
+    suggested_name: entry?.id ?? host.split(".")[0] ?? "mcp-server",
+    egress: "unknown" as const,
+    per_person_sign_in: true,
+  };
+  if (entry?.auth === "oauth") {
+    const issuer = `https://${host.replace(/^mcp\./, "auth.")}`;
+    return {
+      ...base,
+      auth: "oauth",
+      server: null,
+      tools: null,
+      tool_count: null,
+      oauth: {
+        resource: url,
+        authorization_server: issuer,
+        authorization_endpoint: `${issuer}/authorize`,
+        token_endpoint: `${issuer}/token`,
+        registration_endpoint: `${issuer}/register`,
+        revocation_endpoint: null,
+        resource_metadata_url: `https://${host}/.well-known/oauth-protected-resource`,
+        scopes: ["read", "offline_access"],
+        pkce: true,
+        dynamic_registration: true,
+        redirect_uri: "http://localhost:8000/api/v1/me/connected-accounts/callback",
+        problem: null,
+      },
+    };
+  }
+  return {
+    ...base,
+    auth: "none",
+    server: { name: entry?.title ?? host, title: entry?.title ?? null, icons: [] },
+    tools: [
+      { name: "search", title: "Search", description: "Search the server's content", read_only: true },
+      { name: "create_item", title: null, description: "Create an item", read_only: false },
+    ],
+    tool_count: 2,
+    oauth: null,
+  };
 }
 
 export function mcpCatalogue(): McpCatalogue {
@@ -3193,8 +3265,66 @@ const mockForgeInstances = [
 ] as const;
 
 let mockCeiling: { ceiling: Record<string, unknown> | null; updated_by?: string; updated_at?: string } = {
-  ceiling: { budgets: { ticket_usd: { M: 20 } }, network: { allow_domains: null, deny_domains: [], per_host_per_minute: 60 } },
+  ceiling: {
+    budgets: { ticket_usd: { M: 20 } },
+    network: { allow_domains: null, deny_domains: [], per_host_per_minute: 60 },
+    permissions: { deny: ["egress(*.evil.example)", "mcp:*/delete_*"] },
+    content: { secrets: "mask" },
+  },
 };
+
+/** What the project's mock policy writes under `permissions:` (S91-25). */
+const MOCK_PROJECT_PERMISSIONS: PermissionsIn = {
+  deny: ["shell(terraform apply*)", "read(secrets/**)"],
+  ask: ["connector:argocd.sync(application=*-prod)", "mcp:github/create_*"],
+  allow: ["mcp:github/get_*"],
+};
+
+function globRegExp(glob: string): RegExp {
+  return new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*+/g, ".*")}$`);
+}
+
+/** The demo's decision function: the same grammar and precedence as the API's, enough to try a call. */
+function mockTryCall(call: { kind: string; target?: string; name?: string; arguments?: Record<string, unknown> | null }) {
+  const levels: Array<["ceiling" | "project", PermissionsIn]> = [
+    ["ceiling", mockCeiling.ceiling?.permissions as PermissionsIn],
+    ["project", MOCK_PROJECT_PERMISSIONS],
+  ];
+  const matches = (rule: string): boolean => {
+    const r = parseRule(rule);
+    if (!r || r.kind !== call.kind) return false;
+    if (r.kind === "mcp") return globRegExp(r.target).test(call.target ?? "") && globRegExp(r.name).test(call.name ?? "");
+    if (r.kind === "connector") {
+      return (
+        globRegExp(r.target).test(call.target ?? "") &&
+        globRegExp(r.name).test(call.name ?? "") &&
+        r.conditions.every((c) => globRegExp(c.pattern).test(String(call.arguments?.[c.argument] ?? "")) !== c.negated)
+      );
+    }
+    return globRegExp(r.target).test(call.target ?? "");
+  };
+  const trail: Array<{ level: "ceiling" | "project"; effect: "allow" | "ask" | "deny"; rule: string | null }> = [];
+  for (const [level, block] of levels) {
+    let verdict: { effect: "allow" | "ask" | "deny"; rule: string | null } = { effect: block?.default ?? "allow", rule: null };
+    for (const effect of ["deny", "ask", "allow"] as const) {
+      const hit = (block?.[effect] ?? []).map(ruleText).find(matches);
+      if (hit) {
+        verdict = { effect, rule: hit };
+        break;
+      }
+    }
+    trail.push({ level, ...verdict });
+  }
+  const order = { deny: 0, ask: 1, allow: 2 };
+  const decided = trail.reduce((a, b) => (order[b.effect] < order[a.effect] ? b : a));
+  const sentence =
+    decided.effect === "allow"
+      ? decided.rule
+        ? `Allowed by ${decided.rule} (${decided.level}).`
+        : "Allowed: no rule says otherwise."
+      : `${decided.effect === "deny" ? "Refused" : "A person must approve it"}${decided.rule ? ` by ${decided.rule}` : " by a default"} (${decided.level}).`;
+  return { effect: decided.effect, rule: decided.rule, level: decided.rule ? decided.level : null, source: decided.rule ? "rule" : "default", trail, sentence };
+}
 
 /** The organisation's outbound proxy (ADR 0087), kept for the time of the page; the password is never stored here, as in the API. */
 let mockOutboundProxy: OutboundProxyState = { proxy: null, updated_by: null, updated_at: null };
@@ -3314,6 +3444,25 @@ const mockOrg: { slug: string; name: string; role: string; currency: string } = 
 };
 
 /** The demo project's policy, kept for the time of the page: the network card and the Policy editor write it (S41-22). */
+/** What the demo agent asked for (S91-24): one granted, one refused, one waiting, one text that must stay text. */
+const mockAsked: CapabilityAsked[] = [
+  {
+    kind: "host", name: "api.stripe.com", status: "granted", runs: 3, can_propose: true, proposed_version: null,
+    reason: "Reconcile the refund the customer asked about.", refused_reason: null, decided_by: "marie@northwind.test",
+    first_asked: iso(6 * 1440), last_asked: iso(1440), pending_request_id: null,
+  },
+  {
+    kind: "tool", name: "jira_comment", status: "refused", runs: 1, can_propose: false, proposed_version: null,
+    reason: "I would like to comment <b>on the ticket</b> directly.", refused_reason: "Comments go through the reviewer.", decided_by: "marie@northwind.test",
+    first_asked: iso(3 * 1440), last_asked: iso(3 * 1440), pending_request_id: null,
+  },
+  {
+    kind: "operation", name: "connector:entra.disable_account", status: "pending", runs: 1, can_propose: false, proposed_version: null,
+    reason: "The leaver's account must be closed today.", refused_reason: null, decided_by: null,
+    first_asked: iso(60), last_asked: iso(60), pending_request_id: "req-92",
+  },
+];
+
 let mockPolicyYaml = [
   "budgets:",
   "  per_ticket_usd: 25",
@@ -3332,6 +3481,15 @@ let mockPolicyYaml = [
   "      - registry.npmjs.org",
   "    deny_domains: []",
   "    builtin_web_tools: allow",
+  "permissions:",
+  "  deny:",
+  '    - "shell(terraform apply*)"',
+  '    - "read(secrets/**)"',
+  "  ask:",
+  '    - "connector:argocd.sync(application=*-prod)"',
+  '    - "mcp:github/create_*"',
+  "  allow:",
+  '    - "mcp:github/get_*"',
   "",
 ].join("\n");
 
@@ -3495,6 +3653,26 @@ const mockTriggerAck = {
 /** A version that closes its catalogue and web, and leaves its model, extensions and memories to the project. */
 function agentAccessFixture(agent: string, project: string): AgentAccess {
   return {
+    guardrails: {
+      rules: [
+        { effect: "deny", rule: "egress(*.evil.example)", level: "ceiling", source: "rule", locked: true },
+        { effect: "deny", rule: "mcp:*/delete_*", level: "ceiling", source: "rule", locked: true },
+        { effect: "deny", rule: "shell(terraform apply*)", level: "project", source: "rule", locked: false },
+        { effect: "ask", rule: "connector:argocd.sync(application=*-prod)", level: "project", source: "rule", locked: false },
+        { effect: "ask", rule: "mcp:*/search_company", level: "agent", source: "rule", locked: false },
+        { effect: "allow", rule: "mcp:github/get_*", level: "project", source: "rule", locked: false },
+        { effect: "deny", rule: "write(secrets/**)", level: "project", source: "legacy", locked: false },
+      ],
+      defaults: [],
+      content: [
+        { name: "prompt injection", value: "warn", level: "platform", locked: false },
+        { name: "secrets", value: "mask", level: "ceiling", locked: true },
+      ],
+      limits: [
+        { name: "tool calls per run", value: "200", level: "platform" },
+        { name: "budget per ticket (size M)", value: "$20", level: "ceiling", locked: true },
+      ],
+    },
     agent,
     version: 1,
     project,
@@ -3527,6 +3705,26 @@ function agentAccessFixture(agent: string, project: string): AgentAccess {
   };
 }
 
+/** What the demo's search finds: its projects, agents, skills, knowledge bases and connectors. */
+function mockSearch(q: string, limit: number): SearchResults {
+  const needle = q.trim().toLowerCase();
+  const hits = (kind: SearchHit["kind"], found: Omit<SearchHit, "kind">[]): SearchGroup[] => {
+    const kept = found.filter((h) => `${h.key} ${h.title} ${h.detail ?? ""}`.toLowerCase().includes(needle));
+    return kept.length ? [{ kind, items: kept.slice(0, limit).map((h) => ({ kind, ...h })), more: kept.length > limit }] : [];
+  };
+  if (!needle) return { q, groups: [] };
+  return {
+    q,
+    groups: [
+      ...hits("project", projects.items.map((p) => ({ key: p.slug, title: p.name, detail: p.slug }))),
+      ...hits("agent", agents.map((a) => ({ key: a.slug, title: a.display_name, detail: a.description ?? null }))),
+      ...hits("skill", skills.map((k) => ({ key: k.slug, title: k.slug, detail: k.description ?? null }))),
+      ...hits("knowledge_base", knowledgeBases.map((b) => ({ key: b.slug, title: b.name, detail: b.description ?? null }))),
+      ...hits("connector", orgConnectors.map((c) => ({ key: c.name, title: c.name, detail: `${c.kind} · ${c.type}` }))),
+    ],
+  };
+}
+
 export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   await new Promise((resolve) => setTimeout(resolve, 40));
@@ -3537,6 +3735,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   const hr = peopleOpsApi(method, path.split("?")[0] ?? path, body);
   if (hr !== undefined) return hr as T;
   const bare = path.split("?")[0] ?? path;
+  const appearance = themeSwitchApi(method, bare, body);
+  if (appearance !== undefined) return structuredClone(appearance) as T;
   // What a version reaches in a project (S60-03, ADR 0127): the five components, each with its origin.
   if (method === "GET" && /^\/orgs\/[^/]+\/agents\/[^/]+\/access$/.test(bare)) {
     const query = new URLSearchParams(path.split("?")[1] ?? "");
@@ -3703,6 +3903,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     }
     return structuredClone(mockCeiling) as T;
   }
+  if (method === "POST" && /^\/orgs\/[^/]+\/permissions\/try$/.test(bare)) {
+    return mockTryCall((body as { call: Parameters<typeof mockTryCall>[0] }).call) as T;
+  }
   if (method === "GET" && /^\/projects\/[^/]+\/network$/.test(bare)) return mockProjectNetwork() as T;
   if (method === "PUT" && /^\/projects\/[^/]+\/policy$/.test(bare)) mockPolicyYaml = (body as { yaml: string }).yaml;
   if (method === "GET" && /^\/orgs\/[^/]+\/network-activity$/.test(bare)) return structuredClone(mockNetworkActivity) as T;
@@ -3714,6 +3917,11 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (social !== undefined) return structuredClone(social) as T;
   const network = egressApi(method, path.split("?")[0] ?? path, body);
   if (network !== undefined) return network as T;
+  const mcpAsks = mcpRequestsApi(method, path.split("?")[0] ?? path, path.split("?")[1] ?? "", body);
+  if (mcpAsks !== undefined) return mcpAsks as T;
+  // The model providers of the organisation and of the platform (S91-23, ADR 0258).
+  const providers = providersApi(method, path.split("?")[0] ?? path, body);
+  if (providers !== undefined) return providers as T;
   // What is running, and stopping it (S64-06): the list, a run's cancel, an agent's stop.
   const activity = activityApi(method, path, body);
   if (activity !== undefined) return activity as T;
@@ -4111,14 +4319,69 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (method === "POST" && /^\/orgs\/[^/]+\/agent-trials$/.test(chemin ?? "")) {
     const reqBody = JSON.parse(String(init.body ?? "{}")) as AgentTrialCreate;
     const publiee = agents.find((a) => a.slug === reqBody.agent);
-    const budget = Math.min(0.5, reqBody.budget_usd ?? 0.25, reqBody.spec.budget?.run_usd ?? 0.5);
+    let budget = Math.min(0.5, reqBody.budget_usd ?? 0.25, reqBody.spec.budget?.run_usd ?? 0.5);
+    const conversation = reqBody.conversation ?? null;
+    // A conversation's turns share the one cap, as the API holds it (S91-28).
+    const turns = conversation ? (mockTrialTurns.get(conversation) ?? []) : [];
+    const committed = turns.reduce((sum, t) => sum + t.budget_usd, 0);
+    if (conversation && committed >= 0.5) {
+      const { ApiError } = await import("@/lib/api");
+      throw new ApiError(409, { title: "Conflict", detail: "this conversation has used its trial cap of $0.50: start a new one to keep trying the draft" });
+    }
+    if (conversation) budget = Math.round(Math.min(budget, 0.5 - committed) * 10000) / 10000;
+    const turn = conversation ? turns.length + 1 : null;
+    const runId = turn ? `trial-run-${turn}` : trialRun.id;
+    if (conversation && turn) {
+      mockTrialTurns.set(conversation, [
+        ...turns,
+        { turn, run_id: runId, work_item_id: `trial-wi-${turn}`, project: reqBody.project, budget_usd: budget, status: "succeeded", cost_usd: null },
+      ]);
+    }
     return {
-      run_id: trialRun.id,
-      work_item_id: "trial-wi-1",
+      run_id: runId,
+      work_item_id: turn ? `trial-wi-${turn}` : "trial-wi-1",
       project: reqBody.project,
       budget_usd: budget,
       status: "queued",
       evals: evalsOf(reqBody.spec, [...(publiee?.versions?.[0]?.spec.evals ?? []), ...(reqBody.spec.evals ?? [])]),
+      conversation,
+      turn,
+      remaining_usd: conversation ? Math.round((0.5 - committed - budget) * 10000) / 10000 : null,
+    } as T;
+  }
+  const trialConversation = /^\/orgs\/[^/]+\/agent-trials\/([^/]+)$/.exec(chemin ?? "");
+  if (method === "GET" && trialConversation) {
+    const turns = mockTrialTurns.get(trialConversation[1]!) ?? [];
+    // The demo's spend is never collected: a turn counts for its budget, as for a run still open.
+    const committed = turns.reduce((sum, t) => sum + t.budget_usd, 0);
+    return {
+      conversation: trialConversation[1],
+      cap_usd: 0.5,
+      committed_usd: Math.round(committed * 10000) / 10000,
+      remaining_usd: Math.round((0.5 - committed) * 10000) / 10000,
+      turns,
+    } as T;
+  }
+  // The import (ADR 0260, S91-27): a preview of four items, one per gate, then the answer per item.
+  if (method === "POST" && /^\/orgs\/[^/]+\/agent-imports\/preview$/.test(bare)) {
+    const item = (path: string, shape: string, name: string, outcome: string, extra: object = {}) => ({
+      path, shape, name, applicable: outcome === "creates", outcome, notes: [], ignored: [], problem: null, why: null, ...extra,
+    });
+    return {
+      source: "https://github.com/acme/agents", sha: "0123456789abcdef0123456789abcdef01234567", digest: "sha256:demo",
+      items: [
+        item("agents/triage.yaml", "declarative_agent", "triage", "creates"),
+        item("hosted/summarizer", "hosted_sources", "summarizer", "creates"),
+        item("plugins/acme", "plugin", "acme", "waits"),
+        item("skills/shell", "skill", "shell", "listed", { why: "a script skill keeps its own gate" }),
+      ],
+    } as T;
+  }
+  if (method === "POST" && /^\/orgs\/[^/]+\/agent-imports\/apply-items$/.test(bare)) {
+    return {
+      created: [{ path: "agents/triage.yaml", shape: "declarative_agent", ref: "triage", detail: "created, ready to use" }],
+      waiting: [{ path: "plugins/acme", shape: "plugin", ref: "acme", detail: "install requested", waits_for: "a second administrator's approval of the plugin install", request: "r1" }],
+      refused: [{ path: "hosted/summarizer", shape: "hosted_sources", ref: null, detail: "refused: the folder holds a link" }],
     } as T;
   }
   const duCatalogue = /^\/orgs\/[^/]+\/agent-catalogue\/([^/]+)\/(install|connect)$/.exec(chemin ?? "");
@@ -4135,6 +4398,34 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       token: { id: "tok-catalogue", name: foundEntry.display_name, created_at: iso(0), scopes: [lecture ? "mcp:read" : "mcp:write"], token: "chg_demo_shown_once" },
       oauth_client_id: null,
     } as T;
+  }
+  // What the agent asked for through `request_capability`, and "Add it to the agent" (S91-24, ADR 0256).
+  const askedRoute = /^\/orgs\/[^/]+\/agents\/([^/]+)\/capability-requests(\/propose)?$/.exec(chemin ?? "");
+  if (askedRoute) {
+    const agent = agents.find((a) => a.slug === askedRoute[1]) ?? agents[0]!;
+    if (method === "GET") return { items: structuredClone(mockAsked) } as T;
+    const body = JSON.parse(String(init.body ?? "{}")) as { kind: string; name: string };
+    const target = mockAsked.find((c) => c.kind === body.kind && c.name === body.name);
+    if (!target || target.status !== "granted") throw new ApiError(422, { detail: "no run of this agent was granted this capability: there is nothing to add" });
+    if (target.proposed_version != null) throw new ApiError(409, { detail: "this capability is already proposed for the agent", code: "already_proposed" });
+    const latest = agent.versions?.find((v) => v.version === agent.latest_version);
+    const spec = structuredClone(latest?.spec ?? {}) as AgentSpec;
+    if (body.kind === "host") spec.network = { ...(spec.network ?? {}), domains: [...(spec.network?.domains ?? []), body.name] };
+    touchAgent(agent);
+    const version = {
+      version: agent.latest_version + 1,
+      spec,
+      checksum: `sha256:${agent.latest_version + 1}`.padEnd(40, "0"),
+      created_by: me.email,
+      created_at: iso(0),
+      message: `proposed by run run-7f3a on request req-91: ${target.reason ?? ""}`,
+      restored_from: null,
+    };
+    agent.latest_version = version.version;
+    agent.versions = [version, ...(agent.versions ?? [])];
+    target.proposed_version = version.version;
+    target.can_propose = false;
+    return { ...structuredClone(version), channels: [] } as T;
   }
   // Publish with a message, from a base; restore as a new version (S40-12). The same refusals as the API.
   const versionsEcrit = /^\/orgs\/[^/]+\/agents\/([^/]+)\/versions\/(?:publish|(\d+)\/restore)$/.exec(chemin ?? "");
@@ -4268,6 +4559,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       secret_refs?: Record<string, string>;
       secret_values?: Record<string, string>;
       availability?: "all_projects" | "selected_projects";
+      description?: string | null;
     };
     const maintenant = new Date().toISOString();
     const secretState = (field: string, version = 1): NonNullable<OrgConnector["secrets"]>[number] => ({
@@ -4296,11 +4588,22 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         ],
         status: "unknown",
         operations: [],
+        description: reqBody.description?.trim() || null,
+        description_source: reqBody.description?.trim() ? "organisation" : null,
+        created_at: maintenant,
+        created_by: me.email,
+        auth_mode: Object.keys({ ...reqBody.secret_refs, ...reqBody.secret_values }).length ? "token" : "none",
       };
       orgConnectors.push(cree);
       return cree as T;
     }
     const target = orgConnectors.find((c) => c.name === wfName);
+    // Uninstalling: the connector goes, with its operations (a plugin's server is the plugin's to remove).
+    if (target && method === "DELETE" && !champ) {
+      if (target.server) throw new ApiError(409, { title: "Conflict", detail: `\`${target.name}\` is the server of the plugin \`${target.server.plugin}\`: uninstall the plugin to remove it` });
+      orgConnectors.splice(orgConnectors.indexOf(target), 1);
+      return undefined as T;
+    }
     if (target && method === "PUT" && champ) {
       const avant = target.secrets?.find((s) => s.field === champ);
       target.secrets = [...(target.secrets ?? []).filter((s) => s.field !== champ), secretState(champ, (avant?.version ?? 0) + 1)];
@@ -4311,6 +4614,10 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       return structuredClone(target) as T;
     }
     if (target && method === "PATCH") {
+      if ("description" in reqBody) {
+        target.description = reqBody.description?.trim() || null;
+        target.description_source = target.description ? "organisation" : null;
+      }
       target.config = reqBody.config ?? target.config;
       if (reqBody.availability && reqBody.availability !== target.availability) {
         // As the API does: restricting turns it on for no project.
@@ -4375,6 +4682,24 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     catalogueSkills.set(entry.id, { skill, version });
     return skill as T;
   }
+  if (method === "POST" && /^\/orgs\/[^/]+\/mcp-servers\/probe$/.test(chemin ?? "")) {
+    const { url } = JSON.parse(String(init.body ?? "{}")) as { url: string };
+    return mockProbe(url) as T;
+  }
+  if (method === "POST" && /^\/orgs\/[^/]+\/mcp-servers\/oauth-client$/.test(chemin ?? "")) {
+    const { url } = JSON.parse(String(init.body ?? "{}")) as { url: string };
+    const oauth = mockProbe(url).oauth;
+    if (!oauth) throw new ApiError(422, { title: "Unprocessable", detail: "there is no authorization server to register at" });
+    return {
+      authorization_endpoint: oauth.authorization_endpoint,
+      token_endpoint: oauth.token_endpoint,
+      client_id: "tranibor-demo-client",
+      client_secret: null,
+      scopes: oauth.scopes,
+      revocation_endpoint: oauth.revocation_endpoint,
+      resource: oauth.resource,
+    } as T;
+  }
   const catalogueInstall = /^\/orgs\/[^/]+\/mcp-catalogue\/([^/]+)\/install$/.exec(chemin ?? "");
   if (method === "POST" && catalogueInstall) {
     // As the API does: a connector declared with the entry's URL, no operation until a discovery.
@@ -4406,7 +4731,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       name: reqBody.name || entry.id,
       kind: "mcp",
       type: "mcp",
-      config: { url: entry.remote?.url },
+      config: reqBody.user_consent
+        ? { url: entry.remote?.url, identity_modes: ["user_consent"], user_consent: { ...reqBody.user_consent, client_secret: undefined } }
+        : { url: entry.remote?.url },
       secret_refs: reqBody.secret_refs ?? {},
       status: "unknown",
       created_by: me.email,
@@ -4453,10 +4780,11 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "PATCH" && catalogueEcrit?.[1]) {
     const foundEntry = modelCatalogue.entries.find((e) => e.id === catalogueEcrit[1]) ?? modelCatalogue.entries[0]!;
-    const reqBody = JSON.parse(String(init.body ?? "{}")) as { clear_price_override?: boolean } & Partial<ModelCatalogue["entries"][number]>;
-    const { clear_price_override: effacer, ...champs } = reqBody;
+    const reqBody = JSON.parse(String(init.body ?? "{}")) as { clear_price_override?: boolean; clear_provider_name?: boolean } & Partial<ModelCatalogue["entries"][number]>;
+    const { clear_price_override: effacer, clear_provider_name: effacerFournisseur, ...champs } = reqBody;
     Object.assign(foundEntry, champs);
     if (effacer) foundEntry.price_override = null;
+    if (effacerFournisseur) foundEntry.provider_name = null;
     return foundEntry as T;
   }
   if (method === "DELETE" && catalogueEcrit?.[1]) {
@@ -4521,6 +4849,11 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (installedVersion && catalogueSkills.has(installedVersion[1]!)) return catalogueSkills.get(installedVersion[1]!)!.version as T;
   const installedSkill = /^\/orgs\/[^/]+\/skills\/([^/]+)$/.exec(route ?? "");
   if (installedSkill && catalogueSkills.has(installedSkill[1]!)) return catalogueSkills.get(installedSkill[1]!)!.skill as T;
+  // The console's search (OR-1204-23, ADR 0266): the demo's own fixtures, grouped by kind like the API.
+  if (method === "GET" && /^\/orgs\/[^/]+\/search$/.test(route ?? "")) {
+    const search = new URLSearchParams(path.split("?")[1] ?? "");
+    return mockSearch(search.get("q") ?? "", Number(search.get("limit") ?? 5)) as T;
+  }
   // The skill library and the knowledge bases, paged by slug like the server (ADR 0206).
   if (method === "GET" && /^\/orgs\/[^/]+\/skills$/.test(route ?? "")) {
     const search = new URLSearchParams(path.split("?")[1] ?? "");
@@ -4595,7 +4928,20 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   // would be seen by the query cache as unchanged.
   if (/^\/orgs\/[^/]+\/connectors$/.test(route ?? "")) {
     const search = new URLSearchParams(path.split("?")[1] ?? "");
-    return structuredClone(pageOfMock(connectorsFiltered(orgConnectors, search), search)) as T;
+    // `summary` leaves the operations out and counts them, as the API does (OR-1204-22).
+    const summary = search.get("summary") === "true";
+    const rows = connectorsFiltered(orgConnectors, search).map((c) => ({
+      ...c,
+      operation_count: c.operations?.length ?? 0,
+      operations: summary ? [] : c.operations,
+    }));
+    return structuredClone(pageOfMock(rows, search)) as T;
+  }
+  const oneConnector = /^\/orgs\/[^/]+\/connectors\/([^/]+)$/.exec(route ?? "");
+  if (oneConnector) {
+    const found = orgConnectors.find((c) => c.name === decodeURIComponent(oneConnector[1] ?? ""));
+    if (!found) throw new ApiError(404, { title: "Not found", detail: `no connector ${oneConnector[1]}` });
+    return structuredClone({ ...found, operation_count: found.operations?.length ?? 0 }) as T;
   }
   if (/^\/orgs\/[^/]+\/agents$/.test(route ?? "")) {
     // Filtered, sorted and paged like the API (ADR 0206): `tag` repeated is an AND (S40-10).
@@ -4736,7 +5082,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/orgs\/[^/]+\/knowledge\/[^/]+$/, { ...withWrittenGrants(knowledgeBase), documents: knowledgeBase.documents!.map((d) => ({ ...d, markdown: null })) }],
     [/^\/orgs\/[^/]+\/skills\/[^/]+\/versions\/\d+$/, skillVersion],
     [/^\/orgs\/[^/]+\/skills\/[^/]+$/, skills[0]],
-    [/^\/ui\/admin-sections$/, [sectionScim, sectionAcmeLayered]],
+    [/^\/ui\/admin-sections$/, [sectionScim, sectionAcmeLayered, sectionAppearance]],
     [/^\/orgs\/[^/]+\/scim\/settings$/, { enabled: true, default_role: "viewer" }],
     [/^\/orgs\/[^/]+\/scim\/tokens$/, { items: [{ id: "t1", name: "okta", created_at: iso(60 * 24 * 12) }] }],
     [/^\/orgs\/[^/]+\/members$/, membersOf(path)],
@@ -4791,6 +5137,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
           metadata: { name: "solo", version: 1 },
           budgets: { per_ticket_usd: 25 },
           delivery: { release_train: { prod: { mode: "train" }, staging: { mode: "train" } } },
+          permissions: MOCK_PROJECT_PERMISSIONS,
         },
         is_active: true,
       },
@@ -4801,6 +5148,23 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     // Checkout Web is being provisioned: no ticket yet, so the inbox does not count Billing API's twice.
     [/^\/projects\/[^/]*checkout-web\/work-items$/, { items: [], meta: { has_more: false } }],
     [/^\/projects\/[^/]+\/work-items$/, workItems],
+    // The demo's person may answer every waiting request (#2399): its inbox offers each of them to decide.
+    [
+      /^\/me\/pending$/,
+      {
+        // The people-ops project's ticket waits for its badge task too (S30-08): the demo's person may do it.
+        items: [...workItems.items, peopleOpsFixtures.waitingForBadge]
+          .filter((w) => w.pending_request && !w.pending_request.decided_at)
+          .map((w) => ({
+            kind: "human_step",
+            id: w.pending_request?.id ?? "",
+            what: w.title,
+            where: { org: "northwind", project_slug: w.project_slug, work_item_id: w.id, work_item_key: w.tracker_key },
+            since: w.pending_request?.requested_at ?? iso(0),
+            decision: { method: "POST", path: `/work-items/${w.id}/decisions`, url: `/p/${w.project_slug}/items/${w.id}` },
+          })),
+      },
+    ],
     [/^\/projects\/[^/]+\/findings$/, findings],
     [/^\/projects\/[^/]+\/releases$/, releases],
     [/^\/projects\/[^/]+\/trains\/prod$/, trains.prod],
@@ -4851,7 +5215,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/runs\/[^/]+\/access$/, runAccess],
     [/^\/runs\/[^/]+\/diff$/, runDiff],
     [/^\/runs\/[^/]+\/context-breakdown$/, runContext],
-    [/^\/runs\/trial-run-1$/, trialRun],
+    [/^\/runs\/trial-run-\d+$/, trialRun],
     [/^\/runs\/[^/]+$/, runs[2]],
     [/^\/audit$/, { items: [], meta: { has_more: false } }],
   ];

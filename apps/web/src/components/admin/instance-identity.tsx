@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Card, ReadState } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * How people sign in to this instance (S42-03): the deployment's sign-in configuration, read-only.
@@ -11,34 +12,53 @@ import { ApiError, api } from "@/lib/api";
  * administrator (the route answers 403).
  */
 export function InstanceIdentityCard() {
+  const { t } = useMessages();
   const identity = useQuery({
     queryKey: ["platform-identity"],
     queryFn: () => api.platformIdentity(),
     retry: false,
   });
-  if (identity.error instanceof ApiError && identity.error.status === 403) return null;
+  if (identity.error instanceof ApiError && identity.error.status === 403)
+    return null;
   return (
-    <Card title="How people sign in to this instance" className="lg:col-span-2">
+    <Card title={t("admin.instanceIdentity.title")} className="lg:col-span-2">
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
           <tbody>
             {(identity.data?.items ?? []).map((row) => (
               <tr key={row.key} className="border-b border-line last:border-0">
-                <th scope="row" className="py-1 pr-3 text-left font-normal text-ink-muted">
+                <th
+                  scope="row"
+                  className="py-1 pr-3 text-left font-normal text-ink-muted"
+                >
                   {row.label}
                 </th>
-                <td className="py-1 font-mono [overflow-wrap:anywhere]" data-verbatim>
-                  {row.value === "missing" ? <Badge tone="danger">missing</Badge> : row.value}
+                <td
+                  className="py-1 font-mono [overflow-wrap:anywhere]"
+                  data-verbatim
+                >
+                  {row.value === "missing" ? (
+                    <Badge tone="danger">
+                      {t("admin.instanceIdentity.missing")}
+                    </Badge>
+                  ) : (
+                    row.value
+                  )}
                 </td>
-                <td className="py-1 pl-3 text-right text-ink-muted [overflow-wrap:anywhere]">{row.source}</td>
+                <td className="py-1 pl-3 text-right text-ink-muted [overflow-wrap:anywhere]">
+                  {row.source}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <ReadState lecture={identity} quoi="the sign-in configuration" />
+      <ReadState
+        lecture={identity}
+        quoi={t("admin.instanceIdentity.reading")}
+      />
       <p className="mt-2 text-xs text-ink-muted">
-        Set in the deployment (chart global.oidc / global.mcp.oauth); read-only here.
+        {t("admin.instanceIdentity.note")}
       </p>
     </Card>
   );

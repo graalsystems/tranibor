@@ -6,12 +6,25 @@ import { Circle, CircleCheck, CircleDot } from "lucide-react";
 import Link from "next/link";
 import { Card } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import { localHref } from "@/components/project-settings/readiness-panel";
 
 const ICON = {
-  done: { Icon: CircleCheck, tone: "text-ok", words: "done" },
-  check: { Icon: CircleDot, tone: "text-warn", words: "to check" },
-  todo: { Icon: Circle, tone: "text-danger", words: "to do" },
+  done: {
+    Icon: CircleCheck,
+    tone: "text-ok",
+    words: "partsA.gettingStarted.state.done",
+  },
+  check: {
+    Icon: CircleDot,
+    tone: "text-warn",
+    words: "partsA.gettingStarted.state.check",
+  },
+  todo: {
+    Icon: Circle,
+    tone: "text-danger",
+    words: "partsA.gettingStarted.state.todo",
+  },
 } as const;
 
 /**
@@ -21,16 +34,22 @@ const ICON = {
  * its answer had drifted from the truth: a required CD with no connector read as done.)
  */
 export function GettingStarted({ slug }: { slug: string }) {
-  const readiness = useQuery({ queryKey: ["readiness", slug], queryFn: () => api.projectReadiness(slug) });
+  const readiness = useQuery({
+    queryKey: ["readiness", slug],
+    queryFn: () => api.projectReadiness(slug),
+  });
+  const { t } = useMessages();
   if (!readiness.data || readiness.data.ready) return null;
-  const items = readiness.data.items.filter((item) => item.state !== "not_needed");
+  const items = readiness.data.items.filter(
+    (item) => item.state !== "not_needed",
+  );
   const { done } = readiness.data.summary;
   return (
     <Card
-      title="Getting started"
+      title={t("partsA.gettingStarted.title")}
       action={
         <span className="text-xs text-ink-muted">
-          {done} of {items.length} done
+          {t("partsA.gettingStarted.progress", { done, total: items.length })}
         </span>
       }
     >
@@ -38,16 +57,32 @@ export function GettingStarted({ slug }: { slug: string }) {
         {items.map((item) => {
           const { Icon, tone, words } = ICON[item.state as keyof typeof ICON];
           return (
-            <li key={item.id} className="flex items-start gap-3 py-2.5 text-sm" data-testid={`step-${item.id}`} data-state={item.state}>
+            <li
+              key={item.id}
+              className="flex items-start gap-3 py-2.5 text-sm"
+              data-testid={`step-${item.id}`}
+              data-state={item.state}
+            >
               <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${tone}`} />
               <span className="min-w-0 flex-1">
-                <span className={item.state === "done" ? "text-ink-muted" : "font-medium"}>{item.title}</span>
-                <span className="sr-only">{` (${words})`}</span>
-                <span className="block text-xs text-ink-muted">{item.detail}</span>
+                <span
+                  className={
+                    item.state === "done" ? "text-ink-muted" : "font-medium"
+                  }
+                >
+                  {item.title}
+                </span>
+                <span className="sr-only">{` (${t(words)})`}</span>
+                <span className="block text-xs text-ink-muted">
+                  {item.detail}
+                </span>
               </span>
               {item.state !== "done" && item.fix.href && (
-                <Link href={localHref(item.fix.href, slug)} className="shrink-0 text-xs">
-                  Fix
+                <Link
+                  href={localHref(item.fix.href, slug)}
+                  className="shrink-0 text-xs"
+                >
+                  {t("partsA.gettingStarted.fix")}
                 </Link>
               )}
             </li>

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { chooseTheme } from "./choose-theme";
 
 /**
  * A theme the API serves is applied before the first paint, inside the console's CSP (S39-03b,
@@ -18,7 +19,7 @@ test("the sample theme changes the page: colours, title font, name, favicon, def
   });
   const font = page.waitForResponse((response) => response.url().includes("/api/v1/mock-theme-assets/sample-serif.woff2"));
 
-  await page.goto("/");
+  await page.goto("/projects");
 
   // default_mode: light, with no stored preference.
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -43,19 +44,17 @@ test("the sample theme changes the page: colours, title font, name, favicon, def
 });
 
 test("a dark override never leaks into the light mode, and the reverse", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/projects");
   const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--tranibor-accent").trim());
   expect(await accent()).toBe("#0b6e4f");
-  await page.getByRole("radio", { name: "Dark" }).check({ force: true });
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await chooseTheme(page, "Dark", "dark");
   expect(await accent()).toBe("#1f7a5a");
 });
 
 test("the person's own choice still wins over the theme's default mode", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("radio", { name: "Dark" }).check({ force: true });
+  await page.goto("/projects");
   // The choice is applied (and stored) before the reload, or the reload can race it (S41-27).
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await chooseTheme(page, "Dark", "dark");
   expect(await page.evaluate(() => localStorage.getItem("tranibor.theme"))).toBe("dark");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

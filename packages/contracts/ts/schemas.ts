@@ -7,6 +7,179 @@
  */
 
 
+export type AgentExportComponent = "instructions" | "model" | "tools" | "knowledge" | "memory" | "network" | "workspace" | "runtime";
+
+/** `agent`: the version names it; `project`: the version leaves it to the project; `organisation`: an organisation rule; `plugin`: a plugin's or a connector type's floor; `frame`: the platform's own, every run has it */
+export type AgentExportOrigin = "agent" | "project" | "organisation" | "plugin" | "frame" | "unresolved";
+
+export type AgentExportIdentity = {
+  slug: string;
+  display_name: string;
+  version: number;
+  /** The version's digest */
+  digest: string;
+  scope: "platform" | "org" | "project" | "personal";
+  /** The responsible person (ADR 0252); null for a platform agent or an orphaned personal agent */
+  responsible: {
+    email: string;
+  } | null;
+  /** The roles that hold the right to stop it (ADR 0252 §5), computed, never declared */
+  may_stop: Array<string>;
+  provenance: {
+    kind: "authored" | "plugin" | "fork";
+    /** `plugin:<plugin>/<slug>@<v>`, or the fork's upstream `<slug>@<v>` */
+    ref?: string;
+    /** The plugin's content digest (ADR 0093) */
+    plugin_digest?: string;
+    /** The plugin source it was installed from */
+    source?: string;
+  };
+};
+
+export type AgentExportNamed = {
+  /** A knowledge base's slug, or a memory binding as `scope:slug` */
+  name: string;
+  origin: AgentExportOrigin;
+  mode?: "read" | "write" | null;
+};
+
+export type AgentExportLevelled = {
+  level: "plugin" | "organisation" | "project" | "agent";
+  /** A JSON Schema over the call's arguments (ADR 0128 for `arguments`, ADR 0250 for `approval_when`) */
+  schema: {
+    [key: string]: unknown;
+  };
+  /** An approval condition at a level where the operation already needs a person for every call (ADR 0250 §6) */
+  inert?: boolean;
+};
+
+export type AgentExportApprovers = {
+  role: "contributor" | "approver" | "project_owner" | "org_admin";
+  /** The identity-provider group an approver must also belong to */
+  group: string | null;
+  min: number;
+  separation_of_duties: boolean;
+  step_up_minutes: number;
+};
+
+export type AgentExportTool = {
+  name: string;
+  source: "frame" | "catalogue" | "extension" | "connector" | "web";
+  /** The connector, for a tool of `connector` source */
+  connector?: string;
+  origin: AgentExportOrigin;
+  /** `unknown` counts as a write (ADR 0249 §3) */
+  access: "read" | "write" | "unknown";
+  /** What the write does beyond `access` (ADR 0253) */
+  effects?: Array<"destructive" | "external" | "exports_data">;
+  /** `conditional`: a person is needed for the calls an `approval_when` matches (ADR 0250) */
+  policy: "allowed" | "approval" | "conditional";
+  approvers?: AgentExportApprovers | null;
+  /** The argument constraints per level, all of which a call must satisfy (ADR 0128) */
+  arguments?: Array<AgentExportLevelled>;
+  /** The approval conditions per level, any of which needs a person (ADR 0250) */
+  approval_when?: Array<AgentExportLevelled>;
+};
+
+export type AgentExportNotOffered = {
+  name: string;
+  source: "catalogue" | "extension" | "connector" | "web";
+  connector?: string;
+  /** Why a run is not offered it */
+  reason: "forbidden_by_organisation" | "forbidden_by_project" | "not_named_by_version" | "undeclared_by_plugin" | "closed_by_drift" | "not_opened_by_project";
+  detail?: string;
+};
+
+/** A summary of `can`, computed, never declared (ADR 0249 §3). The table is the truth. */
+export type AgentExportAutonomy = {
+  /** null when tools are unresolved */
+  level: number | null;
+  label: "advisory" | "supervised" | "bounded" | "self_initiated" | null;
+  /** The tools and settings that set the level */
+  reasons: Array<string>;
+  /** What starts a run of it in the project: a run is never started by the agent itself */
+  started_by: Array<{
+    kind: "workflow" | "trigger" | "schedule" | "person";
+    name: string;
+  }>;
+};
+
+/** An agent's definition as the platform enforces it, for a person to read and keep (ADR 0249). Computed, never written: with a project, by the function GET /orgs/{org}/agents/{slug}/access and a run's tool listing share; without one, from the stored version, every component that depends on a project listed in `unresolved`. */
+export type AgentExport = {
+  apiVersion: "tranibor/v1";
+  kind: "AgentExport";
+  /** When it was computed: the organisation's rules may change, so two exports of one version may differ */
+  exported_at: string;
+  /** The platform's version that computed it */
+  platform_version: string;
+  /** The project's slug the export is resolved in; null for the version alone */
+  project: string | null;
+  /** The components that depend on a project and were not resolved (every one of them when `project` is null) */
+  unresolved: Array<AgentExportComponent>;
+  identity: AgentExportIdentity;
+  purpose: {
+    description: string;
+    /** The version's instructions in full (ADR 0249 §2): whoever may read the version may read them */
+    instructions: string;
+  };
+  model: {
+    /** A model or `profile:<tier>`; null when the version names none */
+    requested: string | null;
+    /** The model it resolves to in the project; null when unresolved or not resolvable */
+    resolved: string | null;
+    origin: AgentExportOrigin;
+  };
+  /** Every tool a run is offered, by source */
+  can: Array<AgentExportTool>;
+  /** What the agent will not be offered, with the reason (ADR 0249 §2): every operation of the connectors it reaches that it is not offered, and the tools its project opens that its version leaves out. Computed, never declared: it replaces a `forbidden_tools` list */
+  cannot: Array<AgentExportNotOffered>;
+  reads: {
+    knowledge: Array<AgentExportNamed>;
+    skills: Array<{
+      slug: string;
+      /** null: the latest, read at run time */
+      version: number | null;
+    }>;
+    memories: Array<AgentExportNamed>;
+    /** null when unresolved */
+    workspace: "none" | "read" | "write" | null;
+    network: {
+      /** The hosts a run may reach; [] for none; null when it is the project's list and unresolved */
+      domains: Array<string> | null;
+      per_host_per_minute: number | null;
+    };
+  };
+  bounds: {
+    limits: {
+      max_turns: number | null;
+      max_minutes: number | null;
+    };
+    /** What happens at each ceiling: a run's key is minted at what is left and a refusal stops the step (ADR 0047); the monthly ceiling suspends the agent */
+    budget: {
+      run_usd: number | null;
+      daily_usd: number | null;
+      monthly_usd: number | null;
+    };
+    runtime: {
+      kind: "acp" | "code" | "a2a" | "prompt" | "voice" | "hosted";
+      /** How a run of it is isolated in the project's deployment (`container`, `process`, `remote`); null when unresolved */
+      isolation: string | null;
+    };
+  };
+  release: {
+    on_publish: "stable" | "candidate" | "none";
+    /** The release policy's gates, as the version stores them */
+    gates?: {
+      [key: string]: unknown;
+    };
+    evals: Array<{
+      name: string;
+      live: boolean;
+    }>;
+  };
+  autonomy: AgentExportAutonomy;
+};
+
 export type ArtifactDisplay = {
   /** The type it is drawn as; null only in a stage's input, when its value will settle it. */
   type?: string | null;
@@ -180,7 +353,7 @@ export type ContextPack = {
   generated_at?: string;
 };
 
-/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235) */
+/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), and the web tools `web_search` and `web_fetch` (ADR 0238, S63-81) */
 export type ConversationEvalsTool = string;
 
 /** a word or phrase (case-insensitive, whole words) or an object with a regular expression */
@@ -464,7 +637,7 @@ export type Event = {
   id: string;
   /** /tranibor/orchestrator, /tranibor/api, /tranibor/runner/<run_id>… */
   source: string;
-  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the release train's `tranibor.release.*` are the software-delivery plugin's since round D). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
+  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the release train's `tranibor.release.*` are the software-delivery plugin's since round D). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
   type: string;
   subject?: string | null;
   time: string;
@@ -491,7 +664,7 @@ export type Finding = {
 /** A person's decision, routed to a WorkflowInterpreter (console, board, comment, Slack, CLI). */
 export type HumanDecision = {
   request_id?: string | null;
-  kind: "approval" | "question" | "scope_change" | "task";
+  kind: "approval" | "question" | "scope_change" | "task" | "capability";
   approved?: boolean | null;
   answer?: string | null;
   granted_paths?: Array<string>;
@@ -1146,6 +1319,14 @@ export type Plugin = {
   };
 };
 
+export type PolicyPermissionRule = string | {
+  match: string;
+  /** A JSON Schema (draft 2020-12, no reference, 8 KiB) on the call's arguments, with ADR 0250's semantics */
+  when: {
+    [key: string]: unknown;
+  };
+};
+
 export type PolicyApprovalRule = {
   required: "always" | "never" | "by_size" | "by_risk";
   group?: string;
@@ -1324,6 +1505,35 @@ export type Policy = {
     cross_backend?: boolean;
     require_human_for_risk?: Array<"low" | "medium" | "high" | "critical">;
   };
+  /** Rules a person can read (ADR 0257): deny over ask over allow; `default` is what a call matching none gets. Refused when written: a malformed rule, an `ask` on shell/read/egress/model, an `allow` under `default: allow`, a rule written twice. */
+  permissions?: {
+    deny?: Array<PolicyPermissionRule>;
+    ask?: Array<PolicyPermissionRule>;
+    allow?: Array<PolicyPermissionRule>;
+    default?: "allow" | "ask" | "deny";
+  } | null;
+  /** Content guardrails as floors a lower level only raises (ADR 0257 §7). `injection` and `secrets` are the readable names of `sandbox.prompt_injection` and `sandbox.llm_security_analyzer`. */
+  content?: {
+    injection?: "ignore" | "warn" | "block" | null;
+    secrets?: "off" | "mask" | null;
+    pii?: {
+      mode?: "off" | "mask" | "block";
+      types?: Array<"email" | "phone" | "iban" | "card" | "national_id" | "address" | "name">;
+    } | null;
+    moderation?: {
+      mode?: "off" | "warn" | "block";
+      categories?: Array<string>;
+      threshold?: number;
+    } | null;
+    denied_topics?: {
+      mode?: "off" | "warn" | "block";
+      topics?: Array<string>;
+    } | null;
+    grounding?: {
+      mode?: "off" | "warn" | "block";
+      min_score?: number;
+    } | null;
+  } | null;
   /** The built-in web_search tool (ADR 0083): a project can only narrow the organisation's ceiling, which opens it. */
   web_search?: {
     mode?: "allow" | "deny";
@@ -1547,9 +1757,12 @@ export type StageInput = {
     litellm_model: string;
     base_url: string;
     api_format: "openai" | "anthropic" | "gemini";
+    /** Call parameters. `effort` (ADR 0255) carries the run's resolved reasoning effort, a value of the platform's scale (`auto`, `low`, `medium`, `high`, `max`), never a provider's parameter; absent means `auto`. */
     params?: {
       [key: string]: unknown;
     };
+    /** The declared model provider the run's key comes from (ADR 0258); null when the run reaches the deployment's gateway or a project's own. */
+    provider_name?: string | null;
     /** The real model behind the platform alias: what a constrained backend checks. */
     provider_model?: string | null;
   };
@@ -1585,6 +1798,31 @@ export type StageInput = {
     } | null;
   };
   permissions?: {
+    /** The permission rules of the levels that wrote some (ADR 0257), strictest answer wins: the runner decides shell, read and write calls with them. Empty before the field existed. */
+    rule_levels?: Array<{
+      name: "ceiling" | "project" | "agent";
+      rules: {
+        deny?: Array<string | {
+          match: string;
+          when: {
+            [key: string]: unknown;
+          };
+        }>;
+        ask?: Array<string | {
+          match: string;
+          when: {
+            [key: string]: unknown;
+          };
+        }>;
+        allow?: Array<string | {
+          match: string;
+          when: {
+            [key: string]: unknown;
+          };
+        }>;
+        default?: "allow" | "ask" | "deny";
+      };
+    }>;
     write_paths?: Array<string>;
     /** Paths the run must never write, the project policy's scope.deny_paths: a deny wins over write_paths, and no scope change grants one. */
     deny_paths?: Array<string>;
@@ -1940,6 +2178,15 @@ export type UiManifestAction = {
   };
 };
 
+/** A small mock of the console's shell (sidebar tiles, a card, a button, an accent) drawn in light and in dark for each item of the list, from the item's own tokens and radii (S91-31b). The console draws it from data with inline styles; colours must be `#rrggbb` and radii whole numbers, anything else is ignored. `list` answers `{items: [...]}` (or an array); an item is `{key, label, active?, product_name?, radius?: {control, surface, pill}, tokens?: {light: {role: "#rrggbb"}, dark: {...}}}` where the tokens are the colours to draw (a role it omits takes the colour of the page). Announced by `theme_preview` in `SECTION_FEATURES`. */
+export type UiManifestPreview = {
+  kind: "preview";
+  permission?: UiManifestBlockPermission;
+  title: string;
+  description?: string;
+  list: UiManifestPath;
+};
+
 export type UiManifestSecretOnce = {
   kind: "secret_once";
   permission?: UiManifestBlockPermission;
@@ -1965,7 +2212,7 @@ export type UiManifest = {
   scope: "platform" | "organisation";
   /** a core permission, e.g. member:manage; platform:admin for the platform scope */
   permission: string;
-  blocks: Array<UiManifestForm | UiManifestTable | UiManifestAction | UiManifestSecretOnce>;
+  blocks: Array<UiManifestForm | UiManifestTable | UiManifestAction | UiManifestSecretOnce | UiManifestPreview>;
 };
 
 /** What a workflow says of one output name: its type, its scale, where it is seen (ADR 0129). */
@@ -2002,6 +2249,8 @@ export type WorkflowAgentActor = {
   role: string;
   /** profile:<name>, profile:by_size, or a direct LiteLLM identifier. */
   model?: string;
+  /** How hard the model thinks (ADR 0255), on the platform's scale; wins over the agent version's. Absent means the version's, else `auto`. */
+  effort?: "auto" | "low" | "medium" | "high" | "max";
   /** The ACP backend to use (otherwise the project's default). */
   backend?: string;
   fresh_context?: boolean;
@@ -2038,6 +2287,11 @@ export type WorkflowJobActor = {
   /** A job image's name, as the platform maps it (TRANIBOR_JOB_IMAGES); absent: the runner image. */
   image?: string;
   max_minutes?: number;
+  /** The connector operations the command may call with the run's token, through the internal API's tool broker (ADR 0056 §4): the only way out of the sandbox. */
+  tools?: Array<{
+    connector: string;
+    tools: Array<string>;
+  }>;
 };
 
 export type WorkflowState = {
@@ -2183,6 +2437,8 @@ export type WorkflowDecisionActor = {
   role: string;
   /** A model catalogue entry with the `decide` usage (ADR 0060), routed by the project's gateway. */
   model?: string;
+  /** How hard the model thinks (ADR 0255), on the platform's scale; absent means `auto`. */
+  effort?: "auto" | "low" | "medium" | "high" | "max";
   /** What is sent to the model, and nothing else: the work item's title, description, labels and type, its fields (`fields.<name>`) and the last stage's outputs (`outputs.<name>`). */
   state: Array<string>;
   /** Output name → question. The name is the output that carries the answer; `<name>_confidence` carries its probability. */
@@ -2268,6 +2524,7 @@ export type Workflow = {
 };
 
 export type ChoregosContract =
+  | AgentExport
   | Artifact
   | Assistant
   | ContextPack

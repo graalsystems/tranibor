@@ -18,9 +18,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 import respx
 from httpx import Response
+from rich.text import Text
 from textual.binding import Binding
 from typer.testing import CliRunner
 
@@ -265,20 +267,17 @@ class Platform:
         self.opened = router.post(f"{V1}/me/assistants/acme/finance/conversations").mock(
             return_value=Response(201, json=contract("Conversation", _summary(turns=0, messages=[])))
         )
+        #: The discussion the platform resolves, with no assistant named (ADR 0236 point 4).
+        self.resolved = router.post(f"{V1}/me/conversations").mock(
+            return_value=Response(201, json=contract("Conversation", _summary(turns=0, messages=[])))
+        )
         router.get(f"{V1}/me/conversations/{CID}").mock(side_effect=self._conversation)
         router.get(f"{V1}/me/conversations/{CID}/actions").mock(side_effect=self._actions)
-        router.get(f"{V1}/me/conversations").mock(
-            return_value=Response(
-                200,
-                json=contract(
-                    "ConversationPage",
-                    {
-                        "items": [_summary(), _summary(id="conv-8", title="Hiring plan", assistant="legal")],
-                        "meta": {"has_more": False},
-                    },
-                ),
-            )
-        )
+        #: The discussions about one thing, by `(scope_kind, scope_ref)`: what the list answers for one.
+        self.discussions: dict[tuple[str, str | None], list[dict[str, Any]]] = {}
+        #: The query of every list read: what the workspace asked the platform for.
+        self.list_queries: list[dict[str, str]] = []
+        router.get(f"{V1}/me/conversations").mock(side_effect=self._discussions)
         router.get(f"{V1}/me/inbox").mock(
             return_value=Response(
                 200,
@@ -492,6 +491,17 @@ class Platform:
             return response
 
         return answer
+
+    def _discussions(self, request: Any) -> Response:
+        params = dict(request.url.params)
+        self.list_queries.append(params)
+        if "scope_kind" in params:
+            items = self.discussions.get((params["scope_kind"], params.get("scope_ref")), [])
+        else:
+            items = [_summary(), _summary(id="conv-8", title="Hiring plan", assistant="legal")]
+        return Response(
+            200, json=self.contract("ConversationPage", {"items": items, "meta": {"has_more": False}})
+        )
 
     def _conversation(self, request: Any) -> Response:
         return Response(200, json=self.contract("Conversation", _summary(messages=self.messages)))
@@ -1002,7 +1012,9 @@ async def test_the_header_counts_what_runs_and_what_waits(platform: Platform) ->
         await ready(pilot)
         await until(pilot, lambda: bool(app.pending), "the decisions")
         head = screen_text(app).splitlines()[1]
-    assert "acme" in head and "finance" in head
+    assert "acme" in head and "finance" not in head, (
+        "no assistant is in the header before a discussion has one"
+    )
     assert "1 running" in head and "2 waiting for you" in head and "$1.23 today" in head
 
 
@@ -1068,8 +1080,12 @@ async def test_a_turn_is_sent_streamed_and_its_writes_are_listed(platform: Platf
         text = screen_text(app)
         await show(pilot, "decisions")
         decisions = screen_text(app)
-    assert platform.opened.call_count == 1, "the conversation is opened at the first message"
-    assert platform.sent_turns == [{"input": "How is the close?", "stream": True}]
+    assert platform.resolved.call_count == 1, "the conversation is opened at the first message"
+    assert platform.opened.call_count == 0, "no assistant is named: the platform resolves it"
+    assert json.loads(platform.resolved.calls.last.request.content) == {"org": "acme", "reuse": "latest_open"}
+    assert platform.sent_turns == [
+        {"input": "How is the close?", "stream": True, "events": ["steps", "sources"]}
+    ]
     assert "Hello, Quarter close is on track." in text and "you" in text
     assert "$0.0125" in text and re.search(r"4 +Decisions +1", text)
     assert "Create the ticket FIN-12" in decisions and "write proposed by an assistant" in decisions
@@ -1108,26 +1124,201 @@ async def test_a_refused_turn_is_said_not_swallowed(platform: Platform) -> None:
         await until(pilot, lambda: "cap is reached" in screen_text(app), "the refusal")
 
 
-async def test_several_ready_assistants_ask_for_a_choice_before_a_turn(platform: Platform) -> None:
+async def test_several_ready_assistants_force_no_choice_before_a_turn(platform: Platform) -> None:
     platform.assistants(
         [
             {"org": "acme", "slug": "finance", "name": "Finance", "status": "ready"},
             {"org": "acme", "slug": "legal", "name": "Legal", "status": "ready"},
-            {"org": "acme", "slug": "draft", "name": "Draft", "status": "incomplete"},
         ]
+    )
+    platform.turn(_sse(_delta("Done."), ("response.completed", COMPLETED)))
+    app = make_app()
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        assert "the platform picks the assistant" in screen_text(app)
+        await pilot.press(*"hello", "enter")
+        await until(pilot, lambda: bool(platform.sent_turns), "the turn, with no choice asked first")
+        assert "Assistants ready for you" not in screen_text(app)
+    assert platform.resolved.call_count == 1 and platform.opened.call_count == 0
+
+
+async def test_an_assistant_the_person_names_is_still_used(platform: Platform) -> None:
+    platform.turn(_sse(_delta("Done."), ("response.completed", COMPLETED)))
+    app = make_app(assistant="finance")
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await pilot.press(*"hello", "enter")
+        await until(pilot, lambda: bool(platform.sent_turns), "the turn")
+    assert platform.opened.call_count == 1 and platform.resolved.call_count == 0
+
+
+async def _open_item(pilot: Any) -> None:
+    await _palette(pilot, "billing")
+    await pilot.press("enter")
+    await until(pilot, lambda: "FIN-9" in screen_text(pilot.app), "the project's items")
+    await _palette(pilot, "fin9")
+    await pilot.press("enter")
+    await until(pilot, lambda: pilot.app.depth == 2, "the item's runs")
+
+
+async def test_the_discussion_follows_the_projects_selection(platform: Platform) -> None:
+    about_item = _summary(
+        id=CID,
+        title="About FIN-9",
+        scope_kind="work_item",
+        scope_ref="FIN-9",
+        scope_name="FIN-9",
+    )
+    platform.messages = [{"role": "user", "content": "Why is it blocked?"}]
+    platform.discussions[("work_item", "FIN-9")] = [about_item]
+    platform.discussions[("project", "acme:billing-api")] = []
+    app = make_app()
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await until(pilot, lambda: app.projects is not None, "the projects")
+        await _palette(pilot, "billing")
+        await pilot.press("enter")
+        await until(pilot, lambda: app.depth == 1, "the project open")
+        await until(pilot, lambda: app._focus == {"kind": "project", "ref": "acme:billing-api"}, "the focus")
+        await show(pilot, "conversation")
+        await until(
+            pilot,
+            lambda: "New discussion about acme:billing-api" in screen_text(app),
+            "a new project discussion",
+        )
+        assert app.conversation_id is None
+        await show(pilot, "projects")
+        await _palette(pilot, "fin9")
+        await pilot.press("enter")
+        await until(pilot, lambda: app.conversation_id == CID, "the item's latest discussion")
+        assert {"scope_kind": "work_item", "scope_ref": "FIN-9"}.items() <= platform.list_queries[-1].items()
+        await show(pilot, "conversation")
+        assert "Why is it blocked?" in screen_text(app)
+        app.projects_up()
+        await until(
+            pilot, lambda: app._focus == {"kind": "project", "ref": "acme:billing-api"}, "back to the project"
+        )
+        await until(pilot, lambda: app.conversation_id is None, "the project's discussion, none yet")
+
+
+async def test_the_first_message_opens_the_discussion_about_the_selection(platform: Platform) -> None:
+    platform.turn(_sse(_delta("Done."), ("response.completed", COMPLETED)))
+    app = make_app()
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await until(pilot, lambda: app.projects is not None, "the projects")
+        await _open_item(pilot)
+        await until(pilot, lambda: app._focus is not None and app.conversation_id is None, "the focus read")
+        await show(pilot, "conversation")
+        await pilot.press(*"why?", "enter")
+        await until(pilot, lambda: bool(platform.sent_turns), "the turn")
+    assert json.loads(platform.resolved.calls.last.request.content) == {
+        "org": "acme",
+        "about": {"kind": "work_item", "ref": "FIN-9"},
+        "reuse": "latest_open",
+    }
+
+
+async def test_a_new_discussion_asked_for_with_ctrl_n_is_not_the_reused_one(platform: Platform) -> None:
+    platform.turn(_sse(_delta("Done."), ("response.completed", COMPLETED)))
+    app = make_app()
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await pilot.press("ctrl+n")
+        await pilot.press(*"hello", "enter")
+        await until(pilot, lambda: bool(platform.sent_turns), "the turn")
+    assert json.loads(platform.resolved.calls.last.request.content) == {"org": "acme"}
+
+
+async def test_steps_are_dim_lines_and_sources_are_numbered(platform: Platform) -> None:
+    step = {"id": "step_1", "kind": "read", "label": "Reading FIN-9", "state": "started"}
+    platform.turn(
+        _sse(
+            ("step", step),
+            ("step", step | {"label": "Read FIN-9", "state": "done"}),
+            (
+                "source",
+                {
+                    "n": 1,
+                    "kind": "work_item",
+                    "title": "FIN-9",
+                    "url": "/x",
+                    "read_at": "2026-11-16T09:30:00Z",
+                },
+            ),
+            _delta("It waits on review [1]."),
+            ("response.completed", COMPLETED),
+        )
     )
     app = make_app()
     async with app.run_test(size=(160, 40)) as pilot:
         await ready(pilot)
-        assert "Ctrl+A chooses one" in screen_text(app)
-        await pilot.press(*"hello", "enter")
+        await pilot.press(*"why?", "enter")
+        await until(pilot, lambda: "✓ 1200 in / 80 out" in screen_text(app), "the end of the turn")
+        text = screen_text(app)
+        assert "· Read FIN-9" in text and "Reading FIN-9" not in text, "a step's end replaces its start"
+        assert "[1] FIN-9 · work item" in text and text.index("· Read FIN-9") < text.index(
+            "It waits on review"
+        )
+    assert platform.sent_turns[0]["events"] == ["steps", "sources"]
+
+
+async def test_a_resumed_discussion_shows_its_steps_and_sources(platform: Platform) -> None:
+    platform.messages = [
+        {"role": "user", "content": "Where are we?"},
+        {
+            "role": "assistant",
+            "content": "Two tasks are left [1].",
+            "steps": [{"id": "step_1", "kind": "read", "label": "Read FIN-9", "state": "done"}],
+            "sources": [
+                {
+                    "n": 1,
+                    "kind": "work_item",
+                    "title": "FIN-9",
+                    "url": "/x",
+                    "read_at": "2026-11-16T09:30:00Z",
+                }
+            ],
+        },
+    ]
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await until(pilot, lambda: "Two tasks are left" in screen_text(app), "the messages")
+        assert "· Read FIN-9" in screen_text(app) and "[1] FIN-9 · work item" in screen_text(app)
+
+
+async def test_a_platform_note_is_a_dim_line_nobody_said(platform: Platform) -> None:
+    """S63-65: a note (a work item the discussion started moved) is the platform's, not the assistant's: no
+    speaker beside it, dim, and its text as written (not read as Markdown)."""
+    note = "FIN-9 moved to **Waiting for Legal** [Open]"
+    platform.messages = [
+        {"role": "user", "content": "Where are we?"},
+        {"role": "assistant", "content": "Two tasks are left."},
+        {"role": "note", "content": note},
+    ]
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await until(pilot, lambda: "FIN-9 moved to" in screen_text(app), "the note")
+        lines = screen_text(app).splitlines()
+        (shown,) = [line for line in lines if "FIN-9 moved to" in line]
+        assert note in shown, "the text as written, the asterisks kept"
+        assert "finance" not in shown and shown[: shown.index("FIN-9")].strip() == "", "no speaker"
+        assert any("finance" in line and "Two tasks are left" in line for line in lines)
+    grid = app._message("note", note)
+    (cell,) = list(grid.columns[1].cells)
+    assert isinstance(cell, Text) and "dim" in str(cell.style)
+
+
+async def test_q_closes_the_discussion_list(platform: Platform) -> None:
+    app = make_app()
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await pilot.press("ctrl+o")
         await pilot.pause()
-        assert "Assistants ready for you" in screen_text(app)
-        assert "draft" not in screen_text(app).split("Assistants ready for you")[1].split("Enter chooses")[0]
-        await pilot.press("down", "enter")
+        assert "Your conversations" in screen_text(app)
+        await pilot.press("q")
         await pilot.pause()
-        assert app.assistant == "legal"
-    assert not platform.sent_turns
+        assert "Your conversations" not in screen_text(app)
 
 
 async def test_a_conversation_is_resumed_from_the_list(platform: Platform) -> None:
@@ -2002,7 +2193,7 @@ async def test_the_palette_lists_every_kind_with_the_key_that_also_reaches_it(pl
             if entry.kind == "tab":
                 assert entry.reach.removeprefix("key ") in bound, entry
             elif entry.kind == "command" and entry.reach.startswith("/"):
-                assert entry.reach == "/attach"  # a typed command of the composer (S85-19)
+                assert entry.reach == "/attach --ticket"  # a typed command of the composer (S85-19)
             elif entry.kind == "command" and entry.reach not in tree_keys:
                 assert entry.reach.lower().replace("esc", "escape").replace("-", "+") in bound, entry
             elif entry.kind == "assistant":
@@ -2540,7 +2731,7 @@ async def test_attach_in_the_composer_hands_the_file_to_the_last_confirmed_launc
     app = make_app(conversation=CID)
     async with app.run_test(size=(160, 40)) as pilot:
         await ready(pilot)
-        await _type_in_composer(pilot, f"/attach {offer}")
+        await _type_in_composer(pilot, f"/attach --ticket {offer}")
         await until(pilot, lambda: sent.called, "the files route")
         await until(pilot, lambda: "handed to FIN-77" in app.outcome, "the outcome")
     body = sent.calls.last.request.content
@@ -2557,9 +2748,9 @@ async def test_attach_with_nothing_in_focus_says_so_and_sends_nothing(
     app = make_app(conversation=CID)
     async with app.run_test(size=(160, 40)) as pilot:
         await ready(pilot)
-        await _type_in_composer(pilot, f"/attach {offer}")
+        await _type_in_composer(pilot, f"/attach --ticket {offer}")
         await until(pilot, lambda: "no work item in focus" in app.outcome, "the refusal")
-        assert "not to conversations" in app.outcome
+        assert "without it they go to the discussion" in app.outcome
     assert not sent.called
 
 
@@ -2599,10 +2790,10 @@ async def test_a_refused_attach_shows_the_apis_words_and_a_missing_file_sends_no
     app = make_app(conversation=CID)
     async with app.run_test(size=(160, 40)) as pilot:
         await ready(pilot)
-        await _type_in_composer(pilot, f"/attach {tmp_path}/absent.csv")
+        await _type_in_composer(pilot, f"/attach --ticket {tmp_path}/absent.csv")
         await until(pilot, lambda: "absent.csv: no such file" in app.outcome, "the local refusal")
         assert not sent.called
-        await _type_in_composer(pilot, f"/attach {offer}")
+        await _type_in_composer(pilot, f"/attach --ticket {offer}")
         await until(pilot, lambda: "takes no file from a person" in app.outcome, "the API's refusal")
         assert app.outcome.startswith("422")
 
@@ -2615,6 +2806,174 @@ async def test_attach_quotes_let_a_path_hold_spaces(platform: Platform, tmp_path
     app = make_app(conversation=CID)
     async with app.run_test(size=(160, 40)) as pilot:
         await ready(pilot)
-        await _type_in_composer(pilot, f'/attach "{offer}"')
+        await _type_in_composer(pilot, f'/attach --ticket "{offer}"')
         await until(pilot, lambda: sent.called, "the files route")
     assert b'filename="my offer.csv"' in sent.calls.last.request.content
+
+
+# ───────────────── /attach: the discussion by default, --ticket for the work item (S63-70) ─────────────────
+
+
+def _discussion_files(platform: Platform, held: list[str] | None = None) -> tuple[respx.Route, respx.Route]:
+    """`GET` and `POST /me/conversations/{id}/files`: the list held, then the list after an upload."""
+
+    def one(file_id: str, name: str) -> dict[str, Any]:
+        return {
+            "id": file_id,
+            "filename": name,
+            "size": 4,
+            "created_at": "2026-12-02T09:00:00Z",
+            "state": "ready",
+            "title": name,
+        }
+
+    before = [one(f, f"{f}.md") for f in held or []]
+    listing = platform.router.get(f"{V1}/me/conversations/{CID}/files").mock(
+        return_value=Response(200, json=platform.contract("ConversationFileList", {"items": before}))
+    )
+    after = platform.contract("ConversationFileList", {"items": [*before, one("file-new", "notes.md")]})
+    sent = platform.router.post(f"{V1}/me/conversations/{CID}/files").mock(
+        return_value=Response(201, json=after)
+    )
+    return listing, sent
+
+
+async def test_attach_goes_to_the_discussion_by_default_and_its_id_rides_the_next_message(
+    platform: Platform, tmp_path: Path
+) -> None:
+    listing, sent = _discussion_files(platform)
+    ticket = _handed_route(platform, "wi-77")
+    platform.proposals = [_launched("wi-77", "FIN-77", "2026-11-12T09:30:00Z")]
+    notes = tmp_path / "notes.md"
+    notes.write_bytes(b"# a\n")
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {notes}")
+        await until(pilot, lambda: "added to the discussion" in app.outcome, "the outcome")
+        assert not platform.sent_turns, "the file alone sends no message"
+        await _type_in_composer(pilot, "what is in it?")
+        await until(pilot, lambda: bool(platform.sent_turns), "the turn")
+        await _type_in_composer(pilot, "and again?")
+        await until(pilot, lambda: len(platform.sent_turns) == 2, "the second turn")
+    body = sent.calls.last.request.content
+    assert b'name="file"; filename="notes.md"' in body and b"# a\n" in body
+    assert listing.called and not ticket.called
+    assert platform.sent_turns[0] == {
+        "input": "what is in it?",
+        "stream": True,
+        "events": ["steps", "sources"],
+        "files": ["file-new"],
+    }
+    assert "files" not in platform.sent_turns[1], "a file rides one message only"
+
+
+async def test_a_file_that_fails_after_another_went_up_still_queues_the_first_and_says_it_went_up(
+    platform: Platform, tmp_path: Path
+) -> None:
+    listing, sent = _discussion_files(platform)
+    first = platform.contract(
+        "ConversationFileList",
+        {
+            "items": [
+                {
+                    "id": "file-1",
+                    "filename": "one.md",
+                    "size": 4,
+                    "created_at": "2026-12-02T09:00:00Z",
+                    "state": "ready",
+                    "title": "one.md",
+                }
+            ]
+        },
+    )
+    sent.mock(side_effect=[Response(201, json=first), Response(503, json={"detail": "converter down"})])
+    platform.turn(_sse(_delta("Done."), ("response.completed", COMPLETED)))
+    paths = []
+    for name in ("one.md", "two.md", "three.md"):
+        path = tmp_path / name
+        path.write_bytes(b"x")
+        paths.append(str(path))
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, "/attach " + " ".join(paths))
+        await until(pilot, lambda: "went up before it" in app.outcome, "the outcome")
+        assert "one.md" in app.outcome and "go with your next message" in app.outcome
+        assert app.discussion_files == ["file-1"], "the file that went up is queued"
+        assert "two.md: " in app.outcome, "the file that failed is named"
+        assert "not sent: three.md" in app.outcome, "the file never tried is named"
+        await _type_in_composer(pilot, "what is in it?")
+        await until(pilot, lambda: bool(platform.sent_turns), "the turn")
+    assert listing.called and sent.call_count == 2, "the third file is not tried after the second failed"
+    assert platform.sent_turns[0]["files"] == ["file-1"]
+
+
+async def test_a_lost_connection_during_an_upload_is_said_plainly_and_names_the_file(
+    platform: Platform, tmp_path: Path
+) -> None:
+    _, sent = _discussion_files(platform)
+    sent.mock(side_effect=httpx.ConnectError("[Errno 111] Connection refused"))
+    path = tmp_path / "one.md"
+    path.write_bytes(b"x")
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {path}")
+        await until(pilot, lambda: "connection" in app.outcome, "the outcome")
+        assert app.outcome.startswith("one.md: the connection to the platform was lost")
+        assert "Errno" not in app.outcome, "the socket's own message is not shown"
+
+
+async def test_attach_refuses_at_the_drop_a_type_a_size_and_a_twenty_first_file(
+    platform: Platform, tmp_path: Path
+) -> None:
+    _, sent = _discussion_files(platform, held=[f"f{n}" for n in range(18)])
+    image = tmp_path / "logo.png"
+    image.write_bytes(b"x")
+    big = tmp_path / "big.pdf"
+    big.write_bytes(b"x" * (10 * 1024 * 1024 + 1))
+    fine = tmp_path / "fine.md"
+    fine.write_bytes(b"x")
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {image}")
+        await until(pilot, lambda: "logo.png: a discussion reads" in app.outcome, "the type refusal")
+        await _type_in_composer(pilot, f"/attach {big}")
+        await until(pilot, lambda: "a discussion takes" in app.outcome, "the size refusal")
+        await _type_in_composer(pilot, f"/attach {fine} {fine} {fine}")
+        await until(pilot, lambda: "holds 20 files at most" in app.outcome, "the count refusal")
+    assert not sent.called, "nothing is uploaded when the drop is refused"
+
+
+async def test_attach_before_any_message_opens_the_discussion_and_adds_the_file(
+    platform: Platform, tmp_path: Path
+) -> None:
+    _, sent = _discussion_files(platform)
+    notes = tmp_path / "notes.md"
+    notes.write_bytes(b"x")
+    app = make_app()
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {notes}")
+        await until(pilot, lambda: "added to the discussion" in app.outcome, "the outcome")
+    assert platform.resolved.call_count == 1 and sent.called
+
+
+async def test_files_attached_in_one_discussion_do_not_ride_a_message_of_another(
+    platform: Platform, tmp_path: Path
+) -> None:
+    _discussion_files(platform)
+    platform.turn(_sse(_delta("Done."), ("response.completed", COMPLETED)))
+    notes = tmp_path / "notes.md"
+    notes.write_bytes(b"x")
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {notes}")
+        await until(pilot, lambda: "added to the discussion" in app.outcome, "the outcome")
+        await pilot.press("ctrl+n")
+        await pilot.press(*"hello", "enter")
+        await until(pilot, lambda: bool(platform.sent_turns), "the turn")
+    assert "files" not in platform.sent_turns[0]

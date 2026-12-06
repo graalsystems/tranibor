@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import httpx
 import pytest
 from tranibor_adapters.fakes import FakeModelServer
 from tranibor_adapters.fakes.mcp import FakeMcpServer
@@ -287,3 +288,99 @@ async def test_an_answer_read_up_to_a_raised_bound_reaches_the_model_whole(
     from tranibor_runner import prompt
 
     assert prompt._MAX_TOOL_TEXT == RESULT_CEILING_BYTES + MAX_NOTICES, "the most the tool server writes"
+
+
+async def test_a_prompt_step_sends_the_runs_effort_and_journals_it(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    """ADR 0255: the loop's chat completions carry `reasoning_effort`, the journal says so, and a run that
+    asked for nothing sends nothing."""
+    effort = ModelRef(
+        litellm_model="platform/standard",
+        provider_model="openai/gpt-5.1",
+        base_url="http://gateway:4000/v1",
+        params={"effort": "high"},
+    )
+    model = FakeModelServer(key=KEY).call("submit_result", {"status": "done", "summary": "ok"})
+    _, client = await _run(_prompt(stage_input, model=effort), model, runner_settings)
+    assert model.requests[0][1]["reasoning_effort"] == "high"
+    assert _events(client, "prompt.started")[0]["effort"] == "reasoning_effort=high"
+    assert _events(client, "run.effort") == [{"requested": "high", "applied": "high", "via": "runner"}]
+
+    plain = FakeModelServer(key=KEY).call("submit_result", {"status": "done", "summary": "ok"})
+    _, client = await _run(_prompt(stage_input), plain, runner_settings)
+    assert "reasoning_effort" not in plain.requests[0][1]
+    assert _events(client, "run.effort") == []
+
+
+async def test_a_run_whose_model_cannot_reason_journals_why_it_ran_at_auto(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    refused = ModelRef(
+        litellm_model="platform/standard",
+        base_url="http://gateway:4000/v1",
+        params={"effort": "auto", "effort_requested": "high", "effort_note": "model_without_reasoning"},
+    )
+    model = FakeModelServer(key=KEY).call("submit_result", {"status": "done", "summary": "ok"})
+    _, client = await _run(_prompt(stage_input, model=refused), model, runner_settings)
+    assert "reasoning_effort" not in model.requests[0][1]
+    assert _events(client, "run.effort") == [
+        {"requested": "high", "applied": "auto", "note": "model_without_reasoning"}
+    ]
+
+
+class _Journal:
+    def __init__(self) -> None:
+        self.events: list[tuple[str, dict[str, Any]]] = []
+
+    async def record(self, type_: str, payload: dict[str, Any]) -> None:
+        self.events.append((type_, payload))
+
+
+@pytest.mark.parametrize(
+    ("backend", "expected"),
+    [
+        ("codex", {"requested": "high", "applied": "high", "via": "backend"}),
+        ("gemini-cli", {"requested": "high", "applied": "auto", "note": "backend_without_effort"}),
+    ],
+)
+async def test_an_acp_agent_outside_a_container_is_told_whether_its_backend_carries_the_effort(
+    stage_input: StageInput, runner_settings: Any, backend: str, expected: dict[str, Any]
+) -> None:
+    """ADR 0255 §4: with no listener in front of the agent, only its own configuration can carry the effort;
+    a backend with none is journaled as such, never as applied."""
+    stage = stage_input.model_copy(
+        update={
+            "agent": AgentRef(backend=backend),
+            "model": ModelRef(
+                litellm_model="platform/standard",
+                base_url="http://gateway:4000/v1",
+                params={"effort": "high"},
+            ),
+        }
+    )
+    runner = Runner(runner_settings, FakeInternalClient(stage))  # type: ignore[arg-type]
+    assert runner.launcher is None
+    journal = _Journal()
+    await runner._journal_effort(journal, stage)  # type: ignore[arg-type]
+    assert journal.events == [("run.effort", expected)]
+
+
+async def test_an_mcp_server_that_times_out_with_an_empty_message_names_the_exception(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    """#2821: `str(httpx.ReadTimeout(""))` is empty, so the journal said `"error": ""`."""
+
+    def time_out(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("")
+
+    model = FakeModelServer(key=KEY).say("Nothing.")
+    stage = _prompt(stage_input, tools=ToolsRef(mcp={"crm": McpServerRef(url=CRM)}))
+    client = FakeInternalClient(stage)
+    runner = Runner(runner_settings, client)  # type: ignore[arg-type]
+    runner.model_transport = model.transport()
+    runner.mcp_transport = httpx.MockTransport(time_out)
+    await runner.execute(stage, client)  # type: ignore[arg-type]
+
+    error = _events(client, "prompt.mcp_unavailable")[0]["error"]
+    assert error.startswith("ReadTimeout")

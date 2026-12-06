@@ -280,5 +280,22 @@ async def test_the_mcp_door_lists_the_launch_with_a_console_link_and_starts_noth
     answer = await _call(client, token, "get_conversation", {"conversation_id": conversation})
     (pending,) = answer["pending_actions"]
     assert pending["id"] == action["id"] and "growth portfolio" in pending["summary"]
-    assert pending["confirm_url"].endswith(f"/conversations/{conversation}?action={action['id']}")
+    assert pending["confirm_url"].endswith(f"/ask/{conversation}?action={action['id']}")
+    assert await work_items() == []
+
+
+async def test_a_launch_proposed_after_a_restricted_read_carries_the_mark(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    from tranibor_api.services.conversation_web import MARKED_SUMMARY
+
+    from .kits.conversations import proposed_events, taint
+
+    await _bound(client, project, offline)
+    conversation = await _conversation()
+    await taint(conversation)
+    (action,) = await _propose(client, upstream, conversation)
+    assert action["summary"].endswith(MARKED_SUMMARY), action["summary"]
+    (event,) = await proposed_events(conversation)
+    assert event["tainted_restricted"] is True and event["summary"].endswith(MARKED_SUMMARY)
     assert await work_items() == []

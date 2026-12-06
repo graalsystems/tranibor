@@ -72,6 +72,33 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "request_capability",
+        "description": (
+            "Asks for a capability you lack, with the reason a person will read: a tool, a connector "
+            "operation, an egress host or a path to write. Immediate answer: granted (for this run), "
+            "pending (a person decides) or refused. A refused capability is not asked again."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["kind", "name", "reason"],
+            "properties": {
+                "kind": {"type": "string", "enum": ["tool", "operation", "host", "scope"]},
+                "name": {
+                    "type": "string",
+                    "description": (
+                        "A tool (`<server>/<tool>`), an operation (`connector:<type>.<operation>`), "
+                        "a host (`api.example.com`) or a path glob."
+                    ),
+                },
+                "reason": {"type": "string"},
+                "arguments": {
+                    "type": "object",
+                    "description": "For an operation: the call's arguments you ask to be limited to.",
+                },
+            },
+        },
+    },
+    {
         "name": "ask_human",
         "description": (
             "Asks a human a question when a decision commits you. "

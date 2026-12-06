@@ -25,6 +25,9 @@ gesture: a work item that ended, a pause that is no longer one, a step the work 
   the work item, produced by the assistant (`artifacts.record_note`). The file lives under the work item, so
   the work item's restricted mark governs who reads it: the person must read the work item to save to it.
 
+A discussion opened through the MCP door keeps the restriction of its token (`conversation_origin`, S63-48):
+`person_of` narrows the person to the token's project, and a read-only token proposes nothing.
+
 Every call of both tools writes a line of the reads journal (ADR 0133 point 6) and the proposal a
 `action.proposed` event, as launches do. The ledger booking through `conversation_booking.book_call` is
 ADR 0235's S63-41, not on main yet: these calls are not booked there (ledger and tool-call count) until it is.
@@ -60,6 +63,7 @@ from ..tenant_host import org_base_url_of_id
 from .agent_sessions import journal
 from .artifacts import handed_artifacts, record_note
 from .conversation_launches import person_of
+from .conversation_web import carry_mark
 from .definitions import work_item_workflow, workflow_model
 from .handed_files import HandedFile, attachments_of, hand_files, is_terminal, slug
 from .work_item_controls import apply_control, rerun_stage
@@ -70,9 +74,11 @@ ITEM_ACTION: Final = "item_action"
 SAVE: Final = "save_to_ticket"
 PROPOSE_ITEM_ACTION: Final = "propose_item_action"
 PROPOSE_WORK_ITEM: Final = "propose_work_item"
+#: S63-64: `conversation_decision_drafts`, served from `call` like the others.
+DRAFT_DECISION: Final = "draft_decision"
 #: The operation a work item's proposal stores (`conversation_work_items.OPERATION`).
 WORK_ITEM_OPERATION: Final = "create_work_item"
-TOOLS: Final = frozenset({PROPOSE_ITEM_ACTION, SAVE, PROPOSE_WORK_ITEM})
+TOOLS: Final = frozenset({PROPOSE_ITEM_ACTION, SAVE, PROPOSE_WORK_ITEM, DRAFT_DECISION})
 ACTIONS: Final = ("pause", "resume", "rerun_stage")
 TITLE_MAX = 120
 MARKDOWN_MAX = 100_000
@@ -228,6 +234,20 @@ async def call(
     session: AsyncSession, record: AgentSessionRecord, name: str, arguments: dict[str, Any]
 ) -> str:
     """The agent called one of the two tools; what it reads back. Nothing is executed."""
+    from .conversation_origin import writes_allowed
+
+    if not writes_allowed(record):  # S63-48: opened with a read-only token, never offered, never served
+        return "not proposed: this discussion was opened with a read-only token. Nothing was proposed."
+    if name == DRAFT_DECISION:  # S63-64: a draft on the person's own request, never a decision
+        from .conversation_decision_drafts import call as draft_decision
+
+        return await draft_decision(session, record, arguments)
+    from .conversation_project_proposals import TOOLS as PROJECT_TOOLS
+
+    if name in PROJECT_TOOLS:  # a new project, the copy of a workflow: proposals with no work item
+        from .conversation_project_proposals import call as propose_project
+
+        return await propose_project(session, record, name, arguments)
     if name == PROPOSE_WORK_ITEM:  # S63-61: no work item yet, a project and a workflow
         from .conversation_work_items import call as propose_work_item
 
@@ -255,6 +275,7 @@ async def call(
         proposed = await _save(session, record, project, item, workflow, arguments)
     if isinstance(proposed, str):
         return proposed
+    marked = carry_mark(record, proposed)
     session.add(proposed)
     await session.flush()
     await journal(
@@ -266,6 +287,7 @@ async def call(
             "need": NEED,
             "operation": proposed.operation,
             "summary": proposed.summary,
+            **marked,
         },
     )
     return (
@@ -377,8 +399,14 @@ async def confirm(
             title=edits.title if edits else None,
             fields=edits.fields if edits else None,
         )
+    from .conversation_project_proposals import OPERATIONS as PROJECT_OPERATIONS
+
     if edits is not None:
         raise conflict("this proposal has no form to edit: nothing was done", extra={"code": "no_form"})
+    if action.operation in PROJECT_OPERATIONS:
+        from .conversation_project_proposals import confirm as confirm_project
+
+        return await confirm_project(session, record, action, principal)
     target = action.target or {}
     item = await session.get(WorkItem, str(target.get("work_item_id") or ""))
     project, org_slug = (

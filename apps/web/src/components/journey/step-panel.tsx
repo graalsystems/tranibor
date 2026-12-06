@@ -14,13 +14,21 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { duration, relative, shortDate, usd } from "@/lib/format";
 import { agentPlan } from "@/lib/agent-plan";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import { DELIVERY_FACTS, evidenceValue } from "@/lib/neutral-names";
 import { evidenceProvenance } from "@/lib/provenance";
 import { useEventStream } from "@/lib/sse";
+import { ModelMark } from "@/components/model-mark";
 import type { JourneyStep, ProcessStep, RunEventDto } from "@/lib/types";
 import { type Step, type StepState, outputsOf } from "./model";
 
-const KIND_LABEL: Record<Step["kind"], string> = { agent: "agent", human: "person", platform: "platform", train: "release train", decision: "decision" };
+const KIND_LABEL: Record<Step["kind"], MessageKey> = {
+  agent: "workflow.stepPanel.kindAgent",
+  human: "workflow.stepPanel.kindHuman",
+  platform: "workflow.stepPanel.kindPlatform",
+  train: "workflow.stepPanel.kindTrain",
+  decision: "workflow.stepPanel.kindDecision",
+};
 const RUNNING = new Set(["queued", "running", "waiting", "pending_approval"]);
 
 /**
@@ -48,30 +56,32 @@ export function StepPanel({
   onDecided?: () => void;
   decisionAnchor?: string;
 }) {
+  const { t } = useMessages();
   const attempts = state.attempts;
   const [chosen, setChosen] = useState<string | null>(null);
-  const attempt = attempts.find((t) => t.id === chosen) ?? attempts.at(-1);
+  const attempt = attempts.find((a) => a.id === chosen) ?? attempts.at(-1);
   return (
     <aside
       className="raised min-w-0 self-start border border-line p-4 xl:sticky xl:top-16"
-      aria-label={`${step.label}: attempts, actions and log`}
+      aria-label={t("workflow.stepPanel.label", { step: step.label })}
       data-testid="journey-panel"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className={LEGENDE}>
-            {KIND_LABEL[step.kind]}
+            {t(KIND_LABEL[step.kind])}
             {step.actor && step.kind !== "platform" ? ` · ${step.actor}` : ""}
           </p>
           <h3 className="text-lg font-semibold text-ink">
-            {step.label} <span className="font-normal text-ink-muted">{step.action}</span>
+            {step.label}{" "}
+            <span className="font-normal text-ink-muted">{step.action}</span>
           </h3>
         </div>
         <button
           type="button"
           onClick={onClose}
           className="px-2 py-1 text-sm text-ink-muted hover:text-ink pointer-coarse:min-h-11"
-          aria-label="Close the panel"
+          aria-label={t("workflow.stepPanel.close")}
         >
           ✕
         </button>
@@ -80,9 +90,12 @@ export function StepPanel({
       {/* The step's technical name and its checks are there for who needs them, folded (S55-05). */}
       {
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer text-ink-muted">What this step does</summary>
+          <summary className="cursor-pointer text-ink-muted">
+            {t("workflow.stepPanel.whatItDoes")}
+          </summary>
           <p className="mt-1 text-xs text-ink-muted">
-            Transition <span className="font-mono">{step.id}</span>
+            {t("workflow.stepPanel.transition")}{" "}
+            <span className="font-mono">{step.id}</span>
           </p>
           {step.sentence && (
             <p className="mt-1 text-ink-muted">
@@ -90,8 +103,13 @@ export function StepPanel({
             </p>
           )}
           {outputsOf(step) && (
-            <p className="mt-1 text-xs text-ink-muted" data-testid="step-outputs">
-              Produces {outputsOf(step)!.slice(2)}
+            <p
+              className="mt-1 text-xs text-ink-muted"
+              data-testid="step-outputs"
+            >
+              {t("workflow.stepPanel.produces", {
+                outputs: outputsOf(step)!.slice(2),
+              })}
             </p>
           )}
           {(process?.gates ?? []).length > 0 && (
@@ -109,30 +127,37 @@ export function StepPanel({
       {attempts.length === 0 ? (
         <p className="mt-4 text-sm text-ink-muted">
           {state.status === "running"
-            ? "The platform is on it: this step has no agent run of its own."
+            ? t("workflow.stepPanel.platformOnIt")
             : state.status === "done"
-              ? "Done by the platform, without an agent run."
-              : "Not reached yet."}
+              ? t("workflow.stepPanel.doneByPlatform")
+              : t("workflow.stepPanel.notReached")}
         </p>
       ) : (
         <>
-          <div className="mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Attempts">
-            {attempts.map((t) => (
+          <div
+            className="mt-4 flex flex-wrap gap-1.5"
+            role="tablist"
+            aria-label={t("workflow.stepPanel.attempts")}
+          >
+            {attempts.map((a) => (
               <button
-                key={t.id}
+                key={a.id}
                 type="button"
                 role="tab"
-                aria-selected={t.id === attempt?.id}
-                data-testid={`attempt-${t.id}`}
-                onClick={() => setChosen(t.id)}
+                aria-selected={a.id === attempt?.id}
+                data-testid={`attempt-${a.id}`}
+                onClick={() => setChosen(a.id)}
                 className={cn(
                   "rounded-pill border px-2.5 py-0.5 text-xs pointer-coarse:min-h-11",
-                  t.id === attempt?.id
+                  a.id === attempt?.id
                     ? "border-accent-line bg-accent-soft text-accent-strong"
                     : "border-line text-ink-muted hover:text-ink",
                 )}
               >
-                Attempt {t.attempt} · {t.status.replace(/_/g, " ")}
+                {t("workflow.stepPanel.attempt", {
+                  attempt: a.attempt,
+                  status: a.status.replace(/_/g, " "),
+                })}
               </button>
             ))}
           </div>
@@ -141,7 +166,12 @@ export function StepPanel({
               {attempt.kind === "agent" ? (
                 <AgentAttempt attempt={attempt} slug={slug} />
               ) : attempt.kind === "human" ? (
-                <HumanAttempt attempt={attempt} itemId={itemId} onDecided={onDecided} decisionAnchor={decisionAnchor} />
+                <HumanAttempt
+                  attempt={attempt}
+                  itemId={itemId}
+                  onDecided={onDecided}
+                  decisionAnchor={decisionAnchor}
+                />
               ) : (
                 <ActionAttempt attempt={attempt} slug={slug} />
               )}
@@ -154,42 +184,59 @@ export function StepPanel({
 }
 
 function Facts({ attempt }: { attempt: JourneyStep }) {
-  const seconds = attempt.started_at && attempt.ended_at ? (Date.parse(attempt.ended_at) - Date.parse(attempt.started_at)) / 1000 : null;
+  const { t } = useMessages();
+  const seconds =
+    attempt.started_at && attempt.ended_at
+      ? (Date.parse(attempt.ended_at) - Date.parse(attempt.started_at)) / 1000
+      : null;
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs">
-      <dt className="text-ink-muted">Status</dt>
-      <dd className={cn(attempt.status === "failed" || attempt.status === "rejected" ? "text-failed-ink" : "text-ink")}>
+      <dt className="text-ink-muted">{t("workflow.stepPanel.status")}</dt>
+      <dd
+        className={cn(
+          attempt.status === "failed" || attempt.status === "rejected"
+            ? "text-failed-ink"
+            : "text-ink",
+        )}
+      >
         {attempt.status.replace(/_/g, " ")}
       </dd>
-      <dt className="text-ink-muted">Started</dt>
-      <dd title={shortDate(attempt.started_at)}>{relative(attempt.started_at)}</dd>
+      <dt className="text-ink-muted">{t("workflow.stepPanel.started")}</dt>
+      <dd title={shortDate(attempt.started_at)}>
+        {relative(attempt.started_at)}
+      </dd>
       {attempt.ended_at && (
         <>
-          <dt className="text-ink-muted">Took</dt>
+          <dt className="text-ink-muted">{t("workflow.stepPanel.took")}</dt>
           <dd>{duration(seconds)}</dd>
         </>
       )}
       {attempt.model && (
         <>
-          <dt className="text-ink-muted">Model</dt>
-          <dd className="font-mono">{attempt.model}</dd>
+          <dt className="text-ink-muted">{t("workflow.stepPanel.model")}</dt>
+          <dd className="flex items-center gap-1.5 font-mono">
+            <ModelMark model={attempt.model} />
+            {attempt.model}
+          </dd>
         </>
       )}
       {attempt.kind === "agent" && (
         <>
-          <dt className="text-ink-muted">Cost</dt>
+          <dt className="text-ink-muted">{t("workflow.stepPanel.cost")}</dt>
           <dd>{usd(attempt.cost_usd)}</dd>
         </>
       )}
       {attempt.decided_by && (
         <>
-          <dt className="text-ink-muted">Decided by</dt>
+          <dt className="text-ink-muted">
+            {t("workflow.stepPanel.decidedBy")}
+          </dt>
           <dd>{attempt.decided_by}</dd>
         </>
       )}
       {attempt.due_at && !attempt.ended_at && (
         <>
-          <dt className="text-ink-muted">Due</dt>
+          <dt className="text-ink-muted">{t("workflow.stepPanel.due")}</dt>
           <dd title={shortDate(attempt.due_at)}>{relative(attempt.due_at)}</dd>
         </>
       )}
@@ -198,29 +245,50 @@ function Facts({ attempt }: { attempt: JourneyStep }) {
 }
 
 function EvidenceList({ evidence }: { evidence: Record<string, unknown> }) {
-  const factEntries = Object.entries((evidence.facts ?? {}) as Record<string, unknown>).filter(([k]) => !DELIVERY_FACTS.has(k));
+  const { t } = useMessages();
+  const factEntries = Object.entries(
+    (evidence.facts ?? {}) as Record<string, unknown>,
+  ).filter(([k]) => !DELIVERY_FACTS.has(k));
   // [label, value, contract field]: the field says, through `measured`, who established it (ADR 0045).
   // The software's measures are named facts too (ADR 0181 C2), shown after the trade's own.
   const rows: [string, string, string][] = [
     ...factEntries.map(
-      ([k, v]) => [k.replace(/_/g, " "), typeof v === "boolean" ? (v ? "✓" : "✗") : String(v), `facts.${k}`] as [string, string, string],
+      ([k, v]) =>
+        [
+          k.replace(/_/g, " "),
+          typeof v === "boolean" ? (v ? "✓" : "✗") : String(v),
+          `facts.${k}`,
+        ] as [string, string, string],
     ),
     ...(typeof evidenceValue(evidence, "tests_run") === "number"
       ? [
           [
-            "tests",
-            `${Number(evidenceValue(evidence, "tests_failed") ?? 0) > 0 ? "✗" : "✓"} ${evidenceValue(evidence, "tests_run")} run, ${evidenceValue(evidence, "tests_failed") ?? 0} failed`,
+            t("workflow.stepPanel.tests"),
+            `${Number(evidenceValue(evidence, "tests_failed") ?? 0) > 0 ? "✗" : "✓"} ${t(
+              "workflow.stepPanel.testsRun",
+              {
+                run: String(evidenceValue(evidence, "tests_run")),
+                failed: String(evidenceValue(evidence, "tests_failed") ?? 0),
+              },
+            )}`,
             "facts.tests_run",
           ] as [string, string, string],
         ]
       : []),
     ...(["lint", "typecheck", "security_scan"] as const)
       .filter((k) => evidenceValue(evidence, k))
-      .map((k) => [k.replace(/_/g, " "), String(evidenceValue(evidence, k)), `facts.${k}`] as [string, string, string]),
+      .map(
+        (k) =>
+          [
+            k.replace(/_/g, " "),
+            String(evidenceValue(evidence, k)),
+            `facts.${k}`,
+          ] as [string, string, string],
+      ),
     ...(typeof evidenceValue(evidence, "coverage_delta") === "number"
       ? [
           [
-            "coverage",
+            t("workflow.stepPanel.coverage"),
             `${Number(evidenceValue(evidence, "coverage_delta")) > 0 ? "+" : ""}${evidenceValue(evidence, "coverage_delta")}`,
             "facts.coverage_delta",
           ] as [string, string, string],
@@ -228,11 +296,19 @@ function EvidenceList({ evidence }: { evidence: Record<string, unknown> }) {
       : []),
   ];
   if (rows.length === 0) return null;
-  const measured = Array.isArray(evidence.measured) ? { measured: evidence.measured.map(String) } : undefined;
+  const measured = Array.isArray(evidence.measured)
+    ? { measured: evidence.measured.map(String) }
+    : undefined;
   return (
-    <ul className="flex flex-wrap gap-1.5 text-xs" aria-label="Evidence">
+    <ul
+      className="flex flex-wrap gap-1.5 text-xs"
+      aria-label={t("workflow.stepPanel.evidence")}
+    >
       {rows.map(([name, value, key]) => (
-        <li key={name} className="flex items-baseline gap-1.5 border border-line px-1.5 py-0.5">
+        <li
+          key={name}
+          className="flex items-baseline gap-1.5 border border-line px-1.5 py-0.5"
+        >
           <span className="text-ink-muted">{name}</span> {value}
           <Provenance de={evidenceProvenance(measured, key)} />
         </li>
@@ -241,14 +317,25 @@ function EvidenceList({ evidence }: { evidence: Record<string, unknown> }) {
   );
 }
 
-function AgentAttempt({ attempt, slug }: { attempt: JourneyStep; slug: string }) {
+function AgentAttempt({
+  attempt,
+  slug,
+}: {
+  attempt: JourneyStep;
+  slug: string;
+}) {
+  const { t } = useMessages();
   const [view, setView] = useState<"actions" | "log">("actions");
   const running = RUNNING.has(attempt.status) && !attempt.ended_at;
-  const stored = useQuery({ queryKey: ["run-events", attempt.id], queryFn: () => api.runEvents(attempt.id) });
+  const stored = useQuery({
+    queryKey: ["run-events", attempt.id],
+    queryFn: () => api.runEvents(attempt.id),
+  });
   const live = useEventStream<RunEventDto>({
     path: `/runs/${attempt.id}/events`,
     enabled: running,
-    mockEvents: () => import("@/mocks/data").then((fixtures) => fixtures.runEvents),
+    mockEvents: () =>
+      import("@/mocks/data").then((fixtures) => fixtures.runEvents),
   });
   const events = dedupe([...(stored.data ?? []), ...live.events]);
   return (
@@ -260,16 +347,37 @@ function AgentAttempt({ attempt, slug }: { attempt: JourneyStep; slug: string })
         </p>
       )}
       {attempt.verdict && (
-        <p className={cn("text-sm font-medium", attempt.verdict === "approve" ? "text-succeeded-ink" : "text-retrying-ink")}>
-          Verdict: {attempt.verdict.replace(/_/g, " ")} <Provenance de="declared" />
+        <p
+          className={cn(
+            "text-sm font-medium",
+            attempt.verdict === "approve"
+              ? "text-succeeded-ink"
+              : "text-retrying-ink",
+          )}
+        >
+          {t("workflow.stepPanel.verdict", {
+            verdict: attempt.verdict.replace(/_/g, " "),
+          })}{" "}
+          <Provenance de="declared" />
         </p>
       )}
-      <EvidenceList evidence={(attempt.evidence ?? {}) as Record<string, unknown>} />
-      <div className="flex gap-4 border-b border-line text-sm" role="tablist" aria-label="What the agent did">
+      <EvidenceList
+        evidence={(attempt.evidence ?? {}) as Record<string, unknown>}
+      />
+      <div
+        className="flex gap-4 border-b border-line text-sm"
+        role="tablist"
+        aria-label={t("workflow.stepPanel.agentDid")}
+      >
         {(
           [
-            ["actions", "What it did"],
-            ["log", running ? "Log · live" : "Log"],
+            ["actions", t("workflow.stepPanel.whatItDid")],
+            [
+              "log",
+              running
+                ? t("workflow.stepPanel.logLive")
+                : t("workflow.stepPanel.log"),
+            ],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -280,25 +388,47 @@ function AgentAttempt({ attempt, slug }: { attempt: JourneyStep; slug: string })
             onClick={() => setView(key)}
             className={cn(
               "-mb-px border-b-2 py-1.5",
-              view === key ? "border-accent font-medium text-ink" : "border-transparent text-ink-muted hover:text-ink",
+              view === key
+                ? "border-accent font-medium text-ink"
+                : "border-transparent text-ink-muted hover:text-ink",
             )}
           >
             {label}
           </button>
         ))}
       </div>
-      {view === "actions" ? <WhatItDid runId={attempt.id} events={events} /> : <LiveLog events={events} height={320} />}
-      <Link href={`/p/${slug}/runs/${attempt.id}`} className="inline-block text-sm">
-        Open the full run →
+      {view === "actions" ? (
+        <WhatItDid runId={attempt.id} events={events} />
+      ) : (
+        <LiveLog events={events} height={320} />
+      )}
+      <Link
+        href={`/p/${slug}/runs/${attempt.id}`}
+        className="inline-block text-sm"
+      >
+        {t("workflow.stepPanel.openRun")}
       </Link>
     </div>
   );
 }
 
 /** What the agent did: its gates, what it touched (refusals first), the files it changed. */
-function WhatItDid({ runId, events }: { runId: string; events: RunEventDto[] }) {
-  const access = useQuery({ queryKey: ["run-access", runId], queryFn: () => api.runAccess(runId) });
-  const diff = useQuery({ queryKey: ["run-diff", runId], queryFn: () => api.runDiff(runId) });
+function WhatItDid({
+  runId,
+  events,
+}: {
+  runId: string;
+  events: RunEventDto[];
+}) {
+  const { t } = useMessages();
+  const access = useQuery({
+    queryKey: ["run-access", runId],
+    queryFn: () => api.runAccess(runId),
+  });
+  const diff = useQuery({
+    queryKey: ["run-diff", runId],
+    queryFn: () => api.runDiff(runId),
+  });
   const gates = verdictsDe(events);
   const rows = access.data?.access ?? [];
   const files = diff.data?.files ?? [];
@@ -307,27 +437,45 @@ function WhatItDid({ runId, events }: { runId: string; events: RunEventDto[] }) 
     <div className="space-y-3 text-sm" data-testid="what-it-did">
       {plan && (
         <section>
-          <h4 className={cn(LEGENDE, "mb-1")}>Agent plan</h4>
+          <h4 className={cn(LEGENDE, "mb-1")}>
+            {t("workflow.stepPanel.agentPlan")}
+          </h4>
           <AgentPlanView plan={plan} />
         </section>
       )}
       <section>
-        <h4 className={LEGENDE}>Gates</h4>
+        <h4 className={LEGENDE}>{t("workflow.stepPanel.gates")}</h4>
         {gates.length === 0 ? (
-          <p className="text-xs text-ink-muted">No gate evaluated on this run.</p>
+          <p className="text-xs text-ink-muted">
+            {t("workflow.stepPanel.noGate")}
+          </p>
         ) : (
           <ul className="space-y-0.5">
             {gates.map((g, i) => (
               <li key={`${g.name}-${i}`} className="flex gap-2 text-xs">
                 <span
-                  className={g.pending ? "text-waiting-ink" : g.passed ? "text-succeeded-ink" : "text-failed-ink"}
-                  aria-label={g.pending ? "Pending" : g.passed ? "Passed" : "Refused"}
+                  className={
+                    g.pending
+                      ? "text-waiting-ink"
+                      : g.passed
+                        ? "text-succeeded-ink"
+                        : "text-failed-ink"
+                  }
+                  aria-label={
+                    g.pending
+                      ? t("workflow.stepPanel.pending")
+                      : g.passed
+                        ? t("workflow.stepPanel.passed")
+                        : t("workflow.stepPanel.refused")
+                  }
                 >
                   {g.pending ? "…" : g.passed ? "✓" : "✗"}
                 </span>
                 <span>
                   <span className="font-mono">{g.name}</span>
-                  {g.detail && <span className="text-ink-muted"> — {g.detail}</span>}
+                  {g.detail && (
+                    <span className="text-ink-muted"> — {g.detail}</span>
+                  )}
                 </span>
               </li>
             ))}
@@ -336,20 +484,46 @@ function WhatItDid({ runId, events }: { runId: string; events: RunEventDto[] }) 
       </section>
       <section>
         <h4 className={LEGENDE}>
-          Access {access.data ? `· ${access.data.events} events, ${access.data.refusals} refused` : ""}
+          {t("workflow.stepPanel.access")}{" "}
+          {access.data
+            ? t("workflow.stepPanel.accessCounts", {
+                events: access.data.events,
+                refusals: access.data.refusals,
+              })
+            : ""}
         </h4>
         {rows.length === 0 ? (
-          <p className="text-xs text-ink-muted">No access recorded.</p>
+          <p className="text-xs text-ink-muted">
+            {t("workflow.stepPanel.noAccess")}
+          </p>
         ) : (
           <ul className="space-y-0.5 text-xs">
             {[...rows]
               .sort((a, b) => b.refusals - a.refusals)
               .map((l) => (
-                <li key={`${l.nature}:${l.target}`} className={cn("flex gap-2", l.refusals > 0 && "text-failed-ink")}>
-                  <span className="w-14 shrink-0 text-ink-muted">{l.nature}</span>
+                <li
+                  key={`${l.nature}:${l.target}`}
+                  className={cn(
+                    "flex gap-2",
+                    l.refusals > 0 && "text-failed-ink",
+                  )}
+                >
+                  <span className="w-14 shrink-0 text-ink-muted">
+                    {l.nature}
+                  </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block break-all font-mono">{l.target}</span>
-                    {l.refusals > 0 && <span className="block">Refused{l.reasons?.length ? `: ${l.reasons.join(" · ")}` : ""}</span>}
+                    <span className="block break-all font-mono">
+                      {l.target}
+                    </span>
+                    {l.refusals > 0 && (
+                      <span className="block">
+                        {l.reasons?.length
+                          ? t("workflow.stepPanel.refusedWhy", {
+                              reasons: l.reasons.join(" · "),
+                            })
+                          : t("workflow.stepPanel.refused")}
+                      </span>
+                    )}
                   </span>
                 </li>
               ))}
@@ -358,18 +532,25 @@ function WhatItDid({ runId, events }: { runId: string; events: RunEventDto[] }) 
       </section>
       <section>
         <h4 className={LEGENDE}>
-          Files changed {diff.data ? `· +${diff.data.additions} −${diff.data.deletions}` : ""}
+          {t("workflow.stepPanel.filesChanged")}{" "}
+          {diff.data ? `· +${diff.data.additions} −${diff.data.deletions}` : ""}
         </h4>
         {files.length === 0 ? (
-          <Empty>No file changed</Empty>
+          <Empty>{t("workflow.stepPanel.noFile")}</Empty>
         ) : (
           <ul className="space-y-0.5 text-xs">
             {files.map((f) => (
               <li key={f.path} className="flex gap-2">
-                <span className="min-w-0 flex-1 break-all font-mono">{f.path}</span>
+                <span className="min-w-0 flex-1 break-all font-mono">
+                  {f.path}
+                </span>
                 <span className="text-succeeded-ink">+{f.additions}</span>
                 <span className="text-failed-ink">−{f.deletions}</span>
-                {f.in_scope === false && <span className="text-failed-ink">Out of scope</span>}
+                {f.in_scope === false && (
+                  <span className="text-failed-ink">
+                    {t("workflow.stepPanel.outOfScope")}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -390,6 +571,7 @@ function HumanAttempt({
   onDecided?: () => void;
   decisionAnchor?: string;
 }) {
+  const { t } = useMessages();
   const awaited = attempt.status === "waiting";
   return (
     <div className="space-y-3">
@@ -397,19 +579,39 @@ function HumanAttempt({
       {attempt.summary && <p className="text-sm text-ink">{attempt.summary}</p>}
       {awaited && decisionAnchor ? (
         // One place to decide (S55-05): the page shows the decision with what the agent proposes.
-        <p className="border border-line border-l-2 border-l-waiting p-3 text-sm" data-testid="decision-elsewhere">
-          This decision is taken at the top of the page, with what the agent proposes.{" "}
-          <a href={`#${decisionAnchor}`}>Go to the decision</a>
+        <p
+          className="border border-line border-l-2 border-l-waiting p-3 text-sm"
+          data-testid="decision-elsewhere"
+        >
+          {t("workflow.stepPanel.decisionElsewhere")}{" "}
+          <a href={`#${decisionAnchor}`}>
+            {t("workflow.stepPanel.goToDecision")}
+          </a>
         </p>
       ) : awaited ? (
         <div className="border border-line border-l-2 border-l-waiting p-3">
-          <p className={cn(LEGENDE, "mb-2")}>Decide here</p>
-          <DecisionBar itemId={itemId} kind={attempt.role ?? "approval"} onDone={onDecided} />
+          <p className={cn(LEGENDE, "mb-2")}>
+            {t("workflow.stepPanel.decideHere")}
+          </p>
+          <DecisionBar
+            itemId={itemId}
+            kind={attempt.role ?? "approval"}
+            onDone={onDecided}
+          />
         </div>
       ) : (
-        <p className={cn("text-sm", attempt.status === "rejected" ? "text-failed-ink" : "text-succeeded-ink")}>
+        <p
+          className={cn(
+            "text-sm",
+            attempt.status === "rejected"
+              ? "text-failed-ink"
+              : "text-succeeded-ink",
+          )}
+        >
           {attempt.status.replace(/_/g, " ")}
-          {attempt.decided_by ? ` by ${attempt.decided_by}` : ""}
+          {attempt.decided_by
+            ? t("workflow.stepPanel.by", { who: attempt.decided_by })
+            : ""}
           {attempt.ended_at ? `, ${relative(attempt.ended_at)}` : ""}
         </p>
       )}
@@ -417,14 +619,26 @@ function HumanAttempt({
   );
 }
 
-function ActionAttempt({ attempt, slug }: { attempt: JourneyStep; slug: string }) {
+function ActionAttempt({
+  attempt,
+  slug,
+}: {
+  attempt: JourneyStep;
+  slug: string;
+}) {
+  const { t } = useMessages();
   const train = attempt.actor === "release_train";
   return (
     <div className="space-y-3">
       <Facts attempt={attempt} />
       {attempt.summary && <p className="text-sm text-ink">{attempt.summary}</p>}
-      <Link href={train ? `/p/${slug}/trains` : `/p/${slug}/actions/${attempt.id}`} className="inline-block text-sm">
-        {train ? "Open the release trains →" : "Open the governed action →"}
+      <Link
+        href={train ? `/p/${slug}/trains` : `/p/${slug}/actions/${attempt.id}`}
+        className="inline-block text-sm"
+      >
+        {train
+          ? t("workflow.stepPanel.openTrains")
+          : t("workflow.stepPanel.openAction")}
       </Link>
     </div>
   );

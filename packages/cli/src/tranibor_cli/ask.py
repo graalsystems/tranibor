@@ -15,6 +15,7 @@ the confirmation is the console's until a developer-surface session exists (ADR 
 from __future__ import annotations
 
 import json
+import re
 import sys
 from typing import Annotated, Any
 
@@ -48,6 +49,14 @@ def ask(
     resume: Annotated[
         bool, typer.Option("--continue", help="continue the assistant's most recent conversation")
     ] = False,
+    about: Annotated[
+        str | None,
+        typer.Option(
+            "--about",
+            help="what the discussion is about: a work item's key (REC-12 or `org:REC-12`) "
+            "or a project (`org:project`); reuses the most recent open discussion about it, or opens one",
+        ),
+    ] = None,
     as_json: Annotated[
         bool, typer.Option("--json", help="print one JSON object once the turn ended, nothing while it runs")
     ] = False,
@@ -67,11 +76,17 @@ def ask(
     text = _message(message)
     if conversation and resume:
         main.fail("`--conversation` and `--continue` are two ways to choose one conversation: give one")
+    if conversation and about:
+        main.fail("`--conversation` already has its subject: give `--about` only to open or reuse one")
+    if resume and about:
+        main.fail("`--continue` and `--about` are two ways to choose one conversation: give one")
     api = main.client()
     try:
-        cid = conversation or _conversation(api, org, assistant, resume)
-        before = set() if conversation is None and not resume else {a["id"] for a in _actions(api, cid)}
-    except (AskError, NoOrganisationError) as exc:
+        cid, reused = (
+            (conversation, True) if conversation else _conversation(api, org, assistant, resume, about)
+        )
+        before = set() if not (reused or resume) else {a["id"] for a in _actions(api, cid)}
+    except (AskError, NoOrganisationError, ApiError) as exc:
         main.fail(str(exc))
         return
     streamed, final = _turn(api, cid, text, echo=not as_json)
@@ -113,21 +128,54 @@ def _message(message: str | None) -> str:
     return text
 
 
-def _conversation(api: Client, org: str | None, assistant: str | None, resume: bool) -> str:
-    """The conversation to talk in: the assistant's most recent one with `--continue`, a new one otherwise."""
-    organisation = api.profile.organisation(org)
+#: A work item's tracker key (`REC-12`); a project's slug is lower case, so the two never collide (the same
+#: rule as the API's `scope_from_about`).
+_KEY = re.compile(r"[A-Z][A-Z0-9_]*-\d+")
+
+
+def about_scope(about: str) -> tuple[dict[str, str], str | None]:
+    """`(scope, organisation)` of `--about`: `org:project` (or `org/project`) names a project and its
+    organisation, `org:KEY` (`northwind:REC-12`, an upper-case tracker key) a work item of that organisation;
+    anything else is a work item's key (or id), in the organisation the profile gives."""
+    text = about.strip()
+    if not text:
+        raise AskError("`--about` is empty: give a work item's key (REC-12) or `org:project`")
+    org, sep, project = text.replace("/", ":", 1).partition(":")
+    if sep:
+        if not org or not project:
+            raise AskError(f"`--about {text}`: a project is `org:project`")
+        if _KEY.fullmatch(project):
+            return {"kind": "work_item", "ref": f"{org}:{project}"}, org
+        return {"kind": "project", "ref": f"{org}:{project}"}, org
+    return {"kind": "work_item", "ref": text}, None
+
+
+def _conversation(
+    api: Client, org: str | None, assistant: str | None, resume: bool, about: str | None = None
+) -> tuple[str, bool]:
+    """`(conversation, existing)`: the assistant's most recent one with `--continue`, the most recent open
+    one about `--about`'s subject (else a new one opened with that scope), a new one otherwise."""
+    scope, scope_org = about_scope(about) if about else (None, None)
+    if org and scope_org and org != scope_org:
+        raise AskError(f"`--org {org}` and `--about {about}` name two organisations: give one")
+    organisation = api.profile.organisation(org or scope_org)
     slug = _assistant(api, organisation, assistant)
-    if resume:
-        page = api.get("/me/conversations", params={"limit": 50})
+    if resume or scope:
+        params: dict[str, Any] = {"limit": 50}
+        if scope:
+            params |= {"scope_kind": scope["kind"], "scope_ref": scope["ref"]}
+        page = api.get("/me/conversations", params=params)
         for summary in page.get("items") or []:
             if (
                 summary.get("org") == organisation
                 and summary.get("assistant") == slug
                 and summary.get("status") in RESUMABLE
             ):
-                return str(summary["id"])
-    opened = api.post(f"/me/assistants/{organisation}/{slug}/conversations", json={})
-    return str(opened["id"])
+                return str(summary["id"]), True
+    opened = api.post(
+        f"/me/assistants/{organisation}/{slug}/conversations", json={"scope": scope} if scope else {}
+    )
+    return str(opened["id"]), False
 
 
 def _assistant(api: Client, organisation: str, chosen: str | None) -> str:
@@ -198,7 +246,7 @@ def confirm_url(api: Client, cid: str, action_id: str) -> str:
 
 
 def confirm_link(api_url: str, cid: str, action_id: str) -> str:
-    return f"{api_url.rstrip('/')}/conversations/{cid}?action={action_id}"
+    return f"{api_url.rstrip('/')}/ask/{cid}?action={action_id}"  # the canonical page (S63-94)
 
 
 def _footer(err: Any, api: Client, cid: str, final: dict[str, Any], pending: list[dict[str, str]]) -> None:

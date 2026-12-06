@@ -23,6 +23,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
         meta: { has_more: false },
       }),
       orgActions: vi.fn().mockResolvedValue({ items: [{ id: "a1" }, { id: "a2" }], meta: { has_more: false, next_cursor: null } }),
+      // The ticket is addressed to the person (#2399): the inbox counts only what waits for them.
+      myPending: vi.fn().mockResolvedValue({ items: [{ kind: "human_step", id: "hr", where: { work_item_id: "w2" } }] }),
     },
   };
 });
@@ -66,14 +68,18 @@ describe("la navigation (S21-03, S24-03)", () => {
   });
 
   it("projects stay active inside a project, and a single entry is active at a time", () => {
-    expect(isActiveEntry("/", "/p/billing-api/board")).toBe(true);
-    for (const pathname of ["/", "/agents", "/skills", "/inbox", "/integrations", "/admin/connectors", "/p/x"]) {
+    expect(isActiveEntry("/projects", "/p/billing-api/board")).toBe(true);
+    expect(isActiveEntry("/projects", "/projects")).toBe(true);
+    expect(isActiveEntry("/projects", "/ask")).toBe(false);
+    expect(isActiveEntry("/ask", "/ask/c1")).toBe(true);
+    expect(isActiveEntry("/ask", "/")).toBe(false);
+    for (const pathname of ["/ask", "/projects", "/agents", "/skills", "/inbox", "/integrations", "/connectors/installed", "/p/x"]) {
       expect(NAV.filter((entry) => isActiveEntry(entry.href, pathname))).toHaveLength(1);
     }
   });
 
   it("below 1280 px, folds behind \"menu\": the panel opens, closes on Escape and gives back the focus (S23-01)", () => {
-    const navigation = mount("/");
+    const navigation = mount("/projects");
     const menu = screen.getByRole("button", { name: /^Menu/ });
     expect(menu).toHaveAttribute("aria-expanded", "false");
     expect(navigation.querySelector("#menu-principal")).toBeNull();

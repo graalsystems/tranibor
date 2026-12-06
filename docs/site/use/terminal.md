@@ -153,7 +153,7 @@ and what was spent today (`—` when the platform cannot say, never a false zero
 
 | Tab | Shows |
 | --- | --- |
-| 1 Conversation | The conversation, and the composer (`›`, the cost of the turn at its right) |
+| 1 Conversation | The discussion about what you opened in Projects (a project, a work item, else everything): the platform picks the assistant, and the latest open discussion about the same thing is reused. What the assistant did is dim lines above its answer, the sources it numbered `[1]` below it. The composer (`›`) shows the cost of the turn at its right |
 | 2 Activity | The live tree: projects, work items, runs; what ended in the last hour |
 | 3 Projects | Every project you can read, including those with no activity: running, waiting for you, spend this month. Enter opens a project's work items, Enter again an item's runs, Enter again a run's plan and steps; Backspace or Esc goes back up. Amounts are in the organisation's currency. |
 | 4 Decisions | What waits for you, grouped by project, with its count in the tab |
@@ -178,7 +178,7 @@ activity` prints the same words.
 | `x`, in the tree | Stops the run or work item under the cursor, **after asking why** |
 | `r`, in the tree | Relaunches the failed, cancelled or timed-out run (or the work item whose last run ended so) under the cursor: replays its stage, **after asking why** |
 | Esc | Cancels the turn being answered; the platform books what it spent |
-| Ctrl-O, Ctrl-N, Ctrl-A | Switches conversation, starts a new one, switches assistant |
+| Ctrl-O, Ctrl-N, Ctrl-A | Opens the list of your discussions (Enter opens one whole, `q` or Esc closes the list), starts a new one, names the assistant (optional) |
 | F2, or Enter or `d` on a decision | Opens a decision (see [Decide](#decide)) |
 | Ctrl-K | Opens the [palette](#the-palette) |
 | Ctrl-Q | Quits |
@@ -203,7 +203,7 @@ letters are underlined. Up and Down move, Enter chooses, Esc closes. It lists:
   starting `tranibor chat --org <slug>`);
 - the **commands**: decide what waits for you, stop the selected run or work item (`x` in Activity; it still
   asks why), relaunch the selected failed run or work item (`r` in Activity; it asks why too), new conversation, open a conversation, choose the assistant, cancel the turn, quit, and
-  [attach a file](#hand-files-to-a-work-item) to the work item in focus (typed `/attach`).
+  [attach a file](#hand-files-to-a-work-item) to the work item in focus (typed `/attach --ticket`; `/attach` alone adds files to the discussion).
 
 Nothing is only in the palette: each line says on its right the key, the tab or the typed command that reaches it too, and the
 footer keeps every key. The palette does not open over a dialog.
@@ -291,11 +291,15 @@ a file of the same name again makes a new revision; there is no command to take 
 platform has no route for it. A work item whose workflow requires files cannot be started until they are
 there: `tranibor items action WORK_ITEM mark_agent_ready` says so and points to `attach`.
 
-In the workspace, type `/attach PATH...` in the composer (quote a path holding spaces) or choose **Attach
-a file to the work item in focus** in the palette (it asks for the path). The work item in focus is the
-one highlighted or open in the Projects tab when you use the palette there, otherwise the one the
-conversation last launched after you confirmed it, otherwise the one left open in the Projects tab. With
-none in focus it says so and sends nothing: files go to work items, not to conversations.
+In the workspace, `/attach PATH...` in the composer (quote a path holding spaces) adds the files to the
+**discussion**: they go with your next message, and the assistant reads them (a discussion takes `docx`,
+`pptx`, `xlsx`, `pdf`, `md`, `txt`, `html`, `yaml`, `json` and `toml` files, 10 MiB each, 20 per discussion;
+a file that breaks a limit is refused before anything is sent). With no discussion open yet, `/attach`
+opens one. `/attach --ticket PATH...` hands the files to a work item
+instead, or choose **Attach a file to the work item in focus** in the palette (it asks for the path). The work
+item in focus is the one highlighted or open in the Projects tab when you use the palette there, otherwise
+the one the conversation last launched after you confirmed it, otherwise the one left open in the Projects
+tab. With none in focus it says so and sends nothing.
 
 ## Artefacts
 

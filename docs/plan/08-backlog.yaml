@@ -5099,6 +5099,102 @@ stories:
     size: S
     depends_on: [S63-65, S63-78, S81-02, S81-03]
     notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); see the phase and verification in the plan of 2026-11-30."
+  - id: S63-85
+    title: "feat(plugin): Ask reads the web pages its searches return (tools.web: [search, fetch], eval cases, installed-agent test)"
+    stream: S63
+    sprint: 9
+    priority: 2
+    size: S
+    depends_on: [S63-73]
+    notes: "Ask redesign, ADR 0235 (docs/adr/0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md); S63-81 of the same name was already the later hand-over story, so this one is S63-85."
+  - id: S63-86
+    title: "fix(api): the house assistant is installed even where the operator sets an offline plugin directory"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-51]
+    notes: "ADR 0236: ask_install looked for ask only in plugins_offline; a deployment with its own offline directory never got Ask. The image's bundled directory is the fallback for ask alone."
+  - id: S63-90
+    title: "feat(web): start a new discussion from Ask, and a light sidebar"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-55, S63-70]
+    notes: "Ask was far from the chats people compare it to (claude.ai, Onyx): no way to start a discussion from the Ask screen, every row a bordered card with three buttons. New discussion at the top of the list and Ctrl/Cmd+Shift+O; the Ask home is a start screen (greeting, one box, ideas) that opens a new discussion, uploads the files given there and hands the first message over in memory; rows are a title and an age with their actions in a menu."
+  - id: S63-91
+    title: "feat(web): a readable discussion: messages without boxes, one row of actions, one composer"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-54, S63-64, S63-70]
+    notes: "Ask redesign after the first user review (2026-12-03: heavy and hard to read next to Onyx or orca). Reading column of 48rem, the person's turns as bubbles, answers as prose with a mark, one row of ghost icon actions, the waiting requests in one folded bar in plain words (no raw gateway error), one rounded composer with paperclip, file chips, the effort chip and a round Send, drop and paste on the whole thread, typing indicator and jump to the end. S63-90 does the sidebar and home and may reuse the composer; S63-92 adds the model chip to its tools slot."
+  - id: S63-93
+    title: "feat(api,web): give images to a discussion and the assistant sees them"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-69, S63-70, S63-91]
+    notes: "ADR 0237 extended to images: PNG, JPEG, WebP, GIF (first frame) checked by their first bytes, at most 10 MiB, decoded and re-encoded without metadata (EXIF stripped), at most 2048 px a side, a decompression bomb (over 40 Mpx) refused before decoding; they count in the 20-file cap and are never indexed. A turn whose message attaches images sends them as OpenAI-compatible image_url parts when the catalogue says the conversation's model has supports_vision; otherwise the turn is refused before it starts (422, title `Model does not read images`), worded by the console. The system message says an image is data. Web: paste or drop an image into the composer, thumbnail chips, thumbnails in the person's message, click to enlarge."
+  - id: S63-90b
+    title: "fix(web): Ask's row menus above the other rows and whole at the list's end"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-90]
+    notes: "Follow-up of S63-90 found by a review after #2692: an open row menu sat under the rows below it (each row's menu wrapper is its own stacking context), the last rows' menus were cut off by the list's scroller, and cancelling the delete confirmation inside the phone drawer closed the drawer. The menu panel is drawn in a portal at the trigger's corner, upwards when the room below is short; the drawer reacts to its own events only."
+  - id: S63-91b
+    title: "fix(web): the effort levels whole on a phone, and the discussion's headings in order"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-91]
+    notes: "Follow-up of S63-91 found by a review after #2684 merged: with the Research switch before it, the effort chip's 288 px levels opened at its start ran past a 390 px screen (hints cut, the page scrolled sideways, as it already did by 6 px through the centred Edit tooltip of the person's bubble), and each message's screen-reader heading was an h3 under the discussion's h1 (axe heading-order). An open popover is kept on the screen, the tooltips of an end-aligned row end with their buttons, the message headings are h2; the discussion gets an axe check in e2e-assistants."
+  - id: S63-96
+    title: "fix(web,cli): the Ask follow-ups found in review, screens and terminal"
+    stream: S63
+    sprint: 8
+    priority: 2
+    size: S
+    depends_on: [S63-54, S63-56, S63-64, S63-70, S63-95]
+    notes: "Non-blocking defects found by adversarial reviews of merged Ask stories: one decision bar per waiting request, the discussions-about list refreshed after a turn, a fixed refusal sentence, the server's proposal phrases and restricted mark said through the catalogue (server side: S63-95), the CLI queueing files that went up before a failure; S63-54 back to partial for want of the live check."
+  - id: S63-95
+    title: "fix(api): the Ask follow-ups found in review, server side"
+    stream: S63
+    sprint: 9
+    priority: 1
+    size: M
+    depends_on: [S63-47, S63-57, S63-65, S63-78, S63-85, S63-86]
+    notes: "Retry/Edit cuts the old exchange only once the new turn is admitted; the conversation's jobs are filtered in SQL; a work-item focus accepts org:KEY; the server-built texts carry stable keys and params (additive); an ask installed from the image is upgraded from the image. Web side: S63-88."
+  - id: S63-97
+    title: "feat(api,web): step labels the person reads in her language"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-52, S63-53]
+    notes: "Found live on dev (finding #2696): a step's words ('Checked what is waiting for you', 'Searched the tickets') were English text written by the server, so a French person read English (ADR 0236 section 8, ADR 0241). The server now says each step as a catalogue key plus parameters (label_key, params: additive in the step event, the journal row and messages[].steps[], ADR 0168) and keeps label as the English fallback; the console says the key from en.ts or fr.ts, and falls back to label for an unknown key or an old journal row."
+  - id: S63-98
+    title: "fix(api): what is waiting for you counts truthfully, in this organisation, grouped"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-43]
+    notes: "Found live on dev: asked what waits, Ask announced 500 items and read 50. The door reader whats_waiting cut the newest 500 across every organisation, then filtered to the organisation, so the cap was the total and another organisation's items could push this one's out. The organisation and project are now part of each kind's query (before the cut), the total is exact or flagged total_is_lower_bound, and the answer carries a summary by project display name and kind with a few items of each group (additive, ADR 0168)."
+  - id: S63-94
+    title: "fix(api,plugin): what Ask answers: sources counted, no phantom focus, plain words, the right links"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-45, S63-52, S63-75]
+    notes: "Seen live on dev 2026-12-03 (0.30.3, ask 0.2.1, an organisation discussion): cited reads absent from sources and reach; an organisation card of what waits taken for 'the focus shown'; raw states, tool names and 'inbox' in answers; confirm_url on /conversations instead of /ask. ADRs 0235, 0236, 0239."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
@@ -7375,6 +7471,609 @@ stories:
     acceptance:
       - "A weekly job per provider updates docs/support/clusters.yaml by pull request and opens a finding issue when red"
       - "A provider without a green run in 30 days reads tested, not supported; a run that fails midway leaves no cluster"
+  - id: S90-00
+    title: "docs(plan): an agent's definition a person can read, and approvals that follow the call, stream S90 and its backlog stories"
+    stream: S90
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "docs/plan/PLAN-2026-11-29-agent-definition-and-approvals.md is in the repository and every S90 story heading of the plan is a backlog story"
+      - "tests/docs/test_plan_s90_in_backlog.py turns red when a story is removed from the backlog or when a dependency does not come before its story"
+    notes: "PLAN-2026-11-29-agent-definition-and-approvals. sprint is the plan's wave."
+  - id: S90-01
+    title: "docs(adr): 0249 the export of an agent's definition, and 0250 approval_when"
+    stream: S90
+    sprint: 0
+    priority: 2
+    size: S
+    depends_on: []
+    acceptance:
+      - "Both ADRs are proposed and indexed (tests/docs/test_adr_index.py)"
+      - "The owner accepts decisions D1 and D2 of the plan by merging"
+  - id: S90-02
+    title: "docs(adr): 0251, what an agent learns of what it proposed, and what an approver may answer"
+    stream: S90
+    sprint: 0
+    priority: 3
+    size: S
+    depends_on: [S90-01]
+    acceptance:
+      - "The ADR records decisions D3 and D4 of the plan, amends ADR 0035 and is indexed"
+      - "ADR 0035 and ADR 0250 link to it"
+  - id: S90-03
+    title: "docs(adr): 0252, every agent has a responsible person, kept when people leave"
+    stream: S90
+    sprint: 0
+    priority: 4
+    size: S
+    depends_on: [S90-01]
+    acceptance:
+      - "The ADR records decision D5 of the plan, amends ADR 0061 and is indexed"
+      - "ADR 0061 and ADR 0249 link to it"
+  - id: S90-04
+    title: "docs(adr): 0253, an operation's effects are the organisation's to classify; a server's annotations only suggest"
+    stream: S90
+    sprint: 0
+    priority: 5
+    size: S
+    depends_on: [S90-01]
+    acceptance:
+      - "The ADR records decision D6 of the plan, amends ADR 0034 and ADR 0096 and is indexed"
+  - id: S90-05
+    title: "docs(adr): 0254, a tool's definition is pinned whole and its drift is looked for on a schedule"
+    stream: S90
+    sprint: 0
+    priority: 6
+    size: S
+    depends_on: [S90-01]
+    acceptance:
+      - "The ADR records decision D7 of the plan, amends ADR 0034 and ADR 0147 section 6 and is indexed"
+  - id: S90-06
+    title: "fix(api): a repeated proposed call says what became of its action"
+    stream: S90
+    sprint: 1
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "A repeated call answers a rejected action with its reason, a succeeded one with its result, a failed one with its error"
+      - "tool_answer renders each status in its own words; the tests are red against main, where a rejected action reads NOT FINISHED YET"
+  - id: S90-07
+    title: "fix(outpost): the server's live listing cannot turn a write into a read"
+    stream: S90
+    sprint: 1
+    priority: 2
+    size: S
+    depends_on: [S90-05]
+    acceptance:
+      - "A server listing a pinned write as readOnlyHint true is still refused by an endpoint set to writes deny"
+      - "The test is red against main"
+  - id: S90-08
+    title: "contract(schemas): approval_when at the plugin, organisation, project and agent levels"
+    stream: S90
+    sprint: 1
+    priority: 3
+    size: M
+    depends_on: [S90-01]
+    acceptance:
+      - "plugin-server.schema.json, openapi.yaml and the generated types carry approval_when, approval.reason and the 403 approval_required problem"
+      - "make contracts-check is green; a plugin server conditioning an undeclared argument is refused"
+  - id: S90-09
+    title: "contract(schemas): agent-export.schema.json and the export route"
+    stream: S90
+    sprint: 1
+    priority: 4
+    size: M
+    depends_on: [S90-01]
+    acceptance:
+      - "The AgentExport schema holds the sections of ADR 0249, their origins and the autonomy block; the route is in openapi.yaml"
+      - "An example export validates and one missing a required section does not"
+  - id: S90-10
+    title: "contract(schemas): an operation's effects, and the access the organisation sets"
+    stream: S90
+    sprint: 1
+    priority: 5
+    size: S
+    depends_on: [S90-04]
+    acceptance:
+      - "plugin-server.schema.json declares effects per operation; OperationPatch carries access and effects; the operation DTO carries the server's suggestion"
+      - "A plugin read operation declared destructive is refused by the schema"
+  - id: S90-11
+    title: "feat(api,orchestrator): the outcome of a proposed call reaches the run and the next stage"
+    stream: S90
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S90-02, S90-06]
+    acceptance:
+      - "A frame tool reads the run's own actions (another run's is a 404); a run may wait a bounded time on a proposed action"
+      - "A settled tool action is recorded on the work item and listed, with an approver's message, in the next stage's context; a replayed history covers the changed workflow"
+  - id: S90-12
+    title: "feat(api): approval_when stored and refused when written"
+    stream: S90
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S90-08]
+    acceptance:
+      - "One test per refusal of ADR 0250 section 6; red with the validation removed"
+      - "A version without the field keeps its digest byte for byte"
+  - id: S90-13
+    title: "feat(api): the responsible person of an agent is kept true"
+    stream: S90
+    sprint: 2
+    priority: 3
+    size: M
+    depends_on: [S90-03]
+    acceptance:
+      - "A member's removal hands their agents over as ADR 0252 says, audited; an orphaned personal agent shows in readiness"
+      - "A transfer to someone who cannot manage the agent is refused; the responsible person is told of a suspension, a failed eval gate and a drift"
+  - id: S90-14
+    title: "feat(api): the organisation classifies an operation's access and effects; the server only suggests"
+    stream: S90
+    sprint: 2
+    priority: 4
+    size: M
+    depends_on: [S90-10]
+    acceptance:
+      - "A tool the administrator set to write stays a write after a rediscovery where the server hints readOnlyHint true; red against main"
+      - "A drift is judged on the server's hint against its stored hint, never against the person's choice"
+  - id: S90-15
+    title: "feat(api): a tool's definition is pinned whole, and a change waits for a person"
+    stream: S90
+    sprint: 2
+    priority: 5
+    size: M
+    depends_on: [S90-05]
+    acceptance:
+      - "A description-only change closes the operation and the agent still reads the former text; reopening shows both texts"
+      - "An upgraded platform closes nothing at its first discovery"
+  - id: S90-16
+    title: "feat(api): an operation's approval is decided per call"
+    stream: S90
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S90-11, S90-12]
+    acceptance:
+      - "An Argo CD sync on a -prod application is proposed and on another is run; a payment of a string, of 1,500 or without an amount is proposed, of 50 is run; a workflow's action paying 5,000 waits for a person"
+      - "A matching call in a session is refused 403 approval_required; the action records approval.reason; red with the per-call function replaced by the operation's policy"
+  - id: S90-17
+    title: "feat(api): an approver may reject with a message and approve with changed arguments"
+    stream: S90
+    sprint: 3
+    priority: 2
+    size: M
+    depends_on: [S90-02, S90-11]
+    acceptance:
+      - "An edited approval under one approver is refused with the rule's message; under two, the second approves the edited call and the effect runs with it"
+      - "An edit outside a constraint is a 400; red with the rule removed"
+  - id: S90-18
+    title: "feat(api): /access says what an agent cannot do, with constraints and conditions"
+    stream: S90
+    sprint: 3
+    priority: 3
+    size: M
+    depends_on: [S90-12, S90-14]
+    acceptance:
+      - "Every operation not offered is listed with its reason, a test per reason; constraints, conditions, access and effects are shown per tool"
+      - "The run's listing and /access stay computed by one function"
+  - id: S90-19
+    title: "feat(api): discovery runs on a schedule, and a drift is told to people"
+    stream: S90
+    sprint: 3
+    priority: 4
+    size: M
+    depends_on: [S90-13, S90-15]
+    acceptance:
+      - "A scripted server that changes a schema closes the operation within one interval with no person running discovery; two replicas discover once"
+      - "A drift notifies the organisation's administrators and the responsible persons of the agents using the operation, and shows in readiness"
+  - id: S90-20
+    title: "feat(api): the export of an agent's definition, its sheet and its autonomy level"
+    stream: S90
+    sprint: 4
+    priority: 1
+    size: L
+    depends_on: [S90-09, S90-13, S90-18]
+    acceptance:
+      - "An export validates against agent-export.schema.json and is built by the function the run's listing uses; a test per autonomy level"
+      - "The Markdown sheet is rendered from the JSON; rights as /access; audited agent.export"
+  - id: S90-21
+    title: "feat(web): the console shows approval conditions, reasons, approver answers, effects and drift"
+    stream: S90
+    sprint: 4
+    priority: 2
+    size: L
+    depends_on: [S90-14, S90-15, S90-16, S90-17]
+    acceptance:
+      - "make web-ci is green; a component test per screen, red with its field removed"
+  - id: S90-22
+    title: "feat(cli,web): export from the console and the CLI; the documentation"
+    stream: S90
+    sprint: 5
+    priority: 1
+    size: M
+    depends_on: [S90-20]
+    acceptance:
+      - "tranibor agent export writes a file that validates; docs/cli.md equals the CLI (make docs-cli)"
+      - "docs/security.md and docs/integrations.md describe per-call approval, the outpost's rule, drift and classifying a discovered tool"
+  - id: S91-00
+    title: "docs(plan): agents at work, stream S91 and its backlog stories"
+    stream: S91
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "every ### S91-NN · heading is a backlog story, the backlog holds no S91 story this page lacks, every dependency comes before its story (wave, then priority); the test is red when one of these breaks."
+    notes: "PLAN-2026-12-02-agents-at-work. sprint is the plan's wave."
+  - id: S91-01
+    title: "docs(adr): 0255, an agent, a step and a conversation carry a reasoning effort"
+    stream: S91
+    sprint: 0
+    priority: 2
+    size: S
+    depends_on: []
+    acceptance:
+      - "indexed proposed; ADR 0060 links to it."
+  - id: S91-02
+    title: "docs(adr): 0256, an agent asks for what it lacks; a grant is for the run, then for the agent"
+    stream: S91
+    sprint: 0
+    priority: 3
+    size: S
+    depends_on: []
+    acceptance:
+      - "indexed proposed; ADR 0127 and ADR 0035 link to it."
+  - id: S91-03
+    title: "docs(adr): 0257, permissions are rules a person can read"
+    stream: S91
+    sprint: 0
+    priority: 4
+    size: S
+    depends_on: []
+    acceptance:
+      - "indexed proposed; ADR 0084, ADR 0128 and ADR 0250 link to it."
+  - id: S91-04
+    title: "docs(adr): 0258, model providers are declared in the console, several of them"
+    stream: S91
+    sprint: 0
+    priority: 5
+    size: S
+    depends_on: []
+    acceptance:
+      - "indexed proposed; ADR 0109 and ADR 0060 link to it."
+  - id: S91-05
+    title: "docs(adr): 0259, the console's navigation is tiles with one accent, and providers show their marks"
+    stream: S91
+    sprint: 0
+    priority: 6
+    size: S
+    depends_on: []
+    acceptance:
+      - "indexed proposed; ADR 0120 links to it."
+  - id: S91-06
+    title: "docs(adr): 0260, an agent is imported from a repository; ADR 0231 accepted"
+    stream: S91
+    sprint: 0
+    priority: 7
+    size: S
+    depends_on: []
+    acceptance:
+      - "both indexed with their status; ADR 0093 and ADR 0231 link to 0260."
+  - id: S91-07
+    title: "contract(policy): the injection check blocks and secret masking is on by default"
+    stream: S91
+    sprint: 1
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "a test reads the defaults; a project without the keys gets block and masking; the replay suite holds; red with the old defaults."
+  - id: S91-08
+    title: "feat(web): the providers' marks, everywhere a model appears"
+    stream: S91
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S91-05]
+    acceptance:
+      - "make web-ci green; a component test per place, red without the mark; no outside URL in the bundle (the content-policy test)."
+  - id: S91-09
+    title: "feat(web): the navigation as tiles with one accent"
+    stream: S91
+    sprint: 1
+    priority: 3
+    size: M
+    depends_on: [S91-05]
+    acceptance:
+      - "make web-ci green; component tests of the active and folded states; screenshots dark and light in the PR."
+  - id: S91-10
+    title: "contract(schemas): effort on an agent version, a workflow step and a conversation"
+    stream: S91
+    sprint: 1
+    priority: 4
+    size: S
+    depends_on: [S91-01]
+    acceptance:
+      - "make contracts-check green; a workflow with effort: high validates, effort: huge is refused with its path."
+  - id: S91-11
+    title: "contract(schemas): several model providers per level"
+    stream: S91
+    sprint: 1
+    priority: 5
+    size: S
+    depends_on: [S91-04]
+    acceptance:
+      - "make contracts-check green; schema tests for each provider kind."
+  - id: S91-12
+    title: "contract(schemas): capability requests and permission rules"
+    stream: S91
+    sprint: 1
+    priority: 6
+    size: M
+    depends_on: [S91-02, S91-03]
+    acceptance:
+      - "make contracts-check green; the validator refuses a malformed rule with its position."
+  - id: S91-13
+    title: "feat(api): ADR 0231 option A — a trusted source's listed plugins install on one administrator's word"
+    stream: S91
+    sprint: 1
+    priority: 7
+    size: M
+    depends_on: [S91-06]
+    acceptance:
+      - "the tests ADR 0231 lists, each red without the change."
+  - id: S91-14
+    title: "feat(gateway,runner): the effort reaches the provider and the run records it"
+    stream: S91
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S91-10]
+    acceptance:
+      - "fake-gateway tests per provider family; a runner backend test per CLI; red without the change."
+  - id: S91-15
+    title: "feat(web): choosing the effort — the builder, the step panel, the conversation"
+    stream: S91
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S91-10]
+    acceptance:
+      - "make web-ci green; component tests, red without the control."
+  - id: S91-16
+    title: "feat(web,api): a workflow step is a card that says who acts and how"
+    stream: S91
+    sprint: 2
+    priority: 3
+    size: L
+    depends_on: [S91-08]
+    acceptance:
+      - "make web-ci green; a component test per kind; an API test of the resolved model; screenshots."
+  - id: S91-17
+    title: "feat(api): providers declared at the platform and organisation levels"
+    stream: S91
+    sprint: 2
+    priority: 4
+    size: L
+    depends_on: [S91-11]
+    acceptance:
+      - "API tests (two providers in one organisation, a platform provider seen by every organisation, the key never returned); red without the change."
+  - id: S91-18
+    title: "feat(api,runner): request_capability — granted for the run, asked of a person, audited"
+    stream: S91
+    sprint: 2
+    priority: 5
+    size: L
+    depends_on: [S91-12]
+    acceptance:
+      - "tests for each kind (tool, operation, host, scope): granted, refused, above the ceiling; the grant ends with the run; red without the change."
+  - id: S91-19
+    title: "feat(api,orchestrator): permission rules compiled and enforced"
+    stream: S91
+    sprint: 2
+    priority: 6
+    size: L
+    depends_on: [S91-12]
+    acceptance:
+      - "table-driven tests (rule × call → allow, ask, deny, with the rule that decided); red without the change."
+  - id: S91-20
+    title: "feat(api): import an agent from a repository URL"
+    stream: S91
+    sprint: 2
+    priority: 7
+    size: L
+    depends_on: [S91-06]
+    acceptance:
+      - "tests over a fixture repository per shape (plugin, agent YAML, A2A card, hosted sources); a moved ref is refused at apply; red without the change."
+  - id: S91-21
+    title: "feat(web): the effort on the workflow cards and in the run view"
+    stream: S91
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S91-15, S91-16]
+    acceptance:
+      - "make web-ci green; component tests."
+  - id: S91-22
+    title: "feat(adapters): an OpenRouter provider"
+    stream: S91
+    sprint: 3
+    priority: 2
+    size: M
+    depends_on: [S91-17]
+    acceptance:
+      - "adapter tests against the fake; a live test behind make test-live; red without the adapter."
+  - id: S91-23
+    title: "feat(web): Models › Providers — add, test, remove a provider"
+    stream: S91
+    sprint: 3
+    priority: 3
+    size: M
+    depends_on: [S91-17, S91-08]
+    acceptance:
+      - "make web-ci green; component tests; the key field never pre-filled."
+  - id: S91-24
+    title: "feat(web,api): what the agent asked for, and \"add it to the agent\""
+    stream: S91
+    sprint: 3
+    priority: 4
+    size: M
+    depends_on: [S91-18]
+    acceptance:
+      - "component and API tests; the History entry names the request it came from."
+  - id: S91-25
+    title: "feat(web): permissions in plain words, and a call to try"
+    stream: S91
+    sprint: 3
+    priority: 5
+    size: L
+    depends_on: [S91-19]
+    acceptance:
+      - "make web-ci green; a test per sentence form; the simulator's answer equals the API's decision function on a table of cases."
+  - id: S91-26
+    title: "feat(gateway,api): content guardrails — personal data, moderation, denied topics, grounding"
+    stream: S91
+    sprint: 3
+    priority: 6
+    size: L
+    depends_on: [S91-19]
+    acceptance:
+      - "fake-model tests per guardrail and mode; red without the change."
+  - id: S91-27
+    title: "feat(web,cli): import from a repository — the console and tranibor agent import"
+    stream: S91
+    sprint: 3
+    priority: 7
+    size: M
+    depends_on: [S91-20]
+    acceptance:
+      - "make web-ci green; the CLI test against the fake API; docs/cli.md equal to the CLI."
+  - id: S91-28
+    title: "feat(web,api): a multi-turn trial of a draft"
+    stream: S91
+    sprint: 4
+    priority: 1
+    size: M
+    depends_on: []
+    acceptance:
+      - "component and API tests; the cap holds across turns."
+  - id: S91-29
+    title: "feat(web): start from a template"
+    stream: S91
+    sprint: 4
+    priority: 2
+    size: M
+    depends_on: []
+    acceptance:
+      - "make web-ci green; a component test per entry kind."
+  - id: S91-30
+    title: "docs: agents at work, end to end"
+    stream: S91
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S91-21, S91-22, S91-23, S91-24, S91-25, S91-26, S91-27]
+    acceptance:
+      - "tests/docs/ green; every route and command named exists."
+  - id: S92-00
+    title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
+    stream: S92
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "every ### S92-NN · heading is a backlog story, the backlog holds no S92 story this page lacks, every dependency comes before its story (wave, then priority); the test is red when one of these breaks."
+    notes: "PLAN-2026-12-05-desk-work. sprint is the plan wave. Reserves ADRs 0268-0272."
+  - id: S92-09
+    title: "feat(contracts,api,orchestrator): identity modes and on-behalf-of exchange (S50-01 to S50-03 taken over)"
+    stream: S92
+    sprint: 0
+    priority: 2
+    size: L
+    depends_on: []
+    acceptance:
+      - "as the S50-01..S50-03 rows; to be confirmed by the product owner before it starts."
+    notes: "No open pull request holds S50-01..S50-03 on 2026-12-05."
+  - id: S92-01
+    title: "feat(contracts,api,web): a person decides a batch (ADR 0268)"
+    stream: S92
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: []
+    acceptance:
+      - "a row excluded leaves its action unexecuted; a failing row does not fail the others; one audit record per row; contract, API and component tests."
+    notes: "contract-change; the ADR is read by the product owner before the code."
+  - id: S92-02
+    title: "feat(api,plugin): an approval reaches the person where they work (ADR 0269)"
+    stream: S92
+    sprint: 1
+    priority: 2
+    size: L
+    depends_on: []
+    acceptance:
+      - "a reply to a notification decides nothing; the link asks to re-authenticate; the digest lists only what the recipient may decide."
+  - id: S92-03
+    title: "feat(contracts,api): act for another person under a recorded delegation (ADR 0270)"
+    stream: S92
+    sprint: 1
+    priority: 3
+    size: L
+    depends_on: [S92-09]
+    acceptance:
+      - "an expired or out-of-scope delegation is refused; the audit names both identities; a delegate cannot widen a delegation."
+    notes: "Extends ADR 0107."
+  - id: S92-06
+    title: "feat(api): approval depending on arguments and approving by editing (S90-16, ADR 0251)"
+    stream: S92
+    sprint: 1
+    priority: 4
+    size: M
+    depends_on: []
+    acceptance:
+      - "as the S90 rows; only if no open pull request holds them."
+  - id: S92-04
+    title: "docs(adr): the work of a period (ADR 0271)"
+    stream: S92
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "indexed proposed, or a documented example if the core already does it."
+  - id: S92-05
+    title: "feat(orchestrator): a working-day calendar (ADR 0272)"
+    stream: S92
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: []
+    acceptance:
+      - "a replayed history; a test per rule."
+    notes: "Low priority."
+  - id: S92-07
+    title: "docs: the path of a person who is not a developer"
+    stream: S92
+    sprint: 2
+    priority: 3
+    size: S
+    depends_on: []
+    acceptance:
+      - "a list of findings, or none; no code."
+  - id: S92-08
+    title: "chore(release): cut the release that carries S92-01 to S92-03"
+    stream: S92
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S92-01, S92-02, S92-03]
+    acceptance:
+      - "the release notes name the three stories."
   - id: S88-00
     title: "docs(plan): a knowledge base is audited, its health by mechanisms, its conflicts by a model and a person"
     stream: S88

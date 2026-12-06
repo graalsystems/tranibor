@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Sentences the server writes into a discussion, as a stable key and parameters (S63-110, finding #2696).
+
+A note the platform wrote (a ticket the discussion follows moved, S63-65) and the notice a finished task
+posts (S63-75) are English text stored in the discussion. The console says them in the person's language
+from its catalogue, so each is also read back as a `Phrase` (`ConversationMessage.phrase`, additive,
+ADR 0168): the key is `ask.phrase.<key>` in the web catalogue and the English `content` stays as the
+fallback for a client or a version that does not know the key. Read from the stored text, never stored
+next to it: the messages of a discussion go to the model as they are, and discussions written before this
+carry the phrase too.
+
+`PHRASES` lists the keys, a contract kept stable; `tests/web/test_ask_phrases_in_catalogue.py` fails when
+one lacks its sentence in a language.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Final
+
+from ..schemas.conversation_actions import Phrase
+
+NOTE_MOVED: Final = "note.moved"
+NOTE_MOVED_OPEN: Final = "note.moved_open"
+TASK_ENDED: Final = "notice.task_ended"
+PHRASES: Final = ("note.moved", "note.moved_open", "notice.task_ended")
+
+#: What `conversation_follow.append_notes` writes after `NOTE_PREFIX`: `REC-12 moved to waiting legal [Open]`.
+OPEN_MARK: Final = " [Open]"
+_NOTE = re.compile(r"^(?P<key>\S+) moved to (?P<state>.+?)(?P<open> \[Open\])?$", re.S)
+#: What `task_delivery` writes as the notice of a finished task, in plain words (S63-94: never the task's code
+#: name). `_NOTICE` also reads the notice journaled before ("The task `research` ended: …"), so an older
+#: discussion still shows its report card and reads in the person's language.
+NOTICE_DONE: Final = "The background work you started from this discussion is done"
+_NOTICE = re.compile(
+    rf"^(?:{re.escape(NOTICE_DONE)}|The task `[^`]+` ended): \[[^\]]+\]\((?P<link>[^)\s]+)\)\.?$"
+)
+
+
+def humanise_state(state: str) -> str:
+    """A workflow state's key as words, for a state that declares no display name: `waiting_legal` is
+    `waiting legal`."""
+    return " ".join(state.replace("_", " ").replace("-", " ").split()) or state
+
+
+def note_phrase(text: str) -> Phrase | None:
+    """The phrase of a note's text (without its prefix), or `None` for a note this server did not word."""
+    found = _NOTE.match(text.strip())
+    if found is None:
+        return None
+    return Phrase(
+        key=NOTE_MOVED_OPEN if found.group("open") else NOTE_MOVED,
+        params={"key": found.group("key"), "state": found.group("state")},
+    )
+
+
+def notice_phrase(text: str) -> Phrase | None:
+    """The phrase of the notice a finished task posted, or `None` for any other assistant message."""
+    found = _NOTICE.match(text.strip())
+    if found is None:
+        return None
+    return Phrase(key=TASK_ENDED, params={"link": found.group("link")})
+
+
+def note_text(key: str, state: str, waiting: bool) -> str:
+    """The English text of a note, as `note_phrase` reads it back."""
+    return f"{key} moved to {state}{OPEN_MARK if waiting else ''}"
+
+
+def task_ended_text(link: str) -> str:
+    """The English text of the notice of a finished task, as `notice_phrase` reads it back."""
+    return f"{NOTICE_DONE}: [read its report]({link})."

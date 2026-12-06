@@ -31,8 +31,10 @@ from tranibor_contracts import (
     StageResult,
     artifact_digest,
 )
+from tranibor_contracts.permissions import CapabilityDecision, CapabilityRequest
 from tranibor_contracts.wire import ACCESS_KEYS, both_headers, former_header, header, read_header
 from tranibor_core import PolicyEngine, matches_any, telemetry, utcnow
+from tranibor_core.permissions import Decision
 from tranibor_core.run_closure import run_is_closed
 from tranibor_core.run_journal import platform_written
 from tranibor_core.workspace import is_read_only_scope
@@ -43,6 +45,7 @@ from ..db.models import (
     AgentSessionRecord,
     ArtifactRecord,
     CostLedger,
+    Event,
     Organization,
     Project,
     Run,
@@ -101,6 +104,7 @@ from ..services.artifacts import (
 )
 from ..services.artifacts import latest as latest_artifact
 from ..services.budget_alerts import check_after_spend
+from ..services.capabilities import judge as judge_capability
 from ..services.context_breakdown import (
     MEASURED_BACKENDS,
     gateway_written,
@@ -115,10 +119,12 @@ from ..services.extension_tools import (
 )
 from ..services.finding_types import refuse_undeclared, workflow_of
 from ..services.network import record_decisions, run_network
+from ..services.permission_rules import capability_of, grants_of, judged, levels_for, tool_call
 from ..services.receipts import PRODUCED, PROMPT_DOCUMENTS, READ, record, record_digests
 from ..services.run_cancel import without_a_result
 from ..services.tickets import outputs_to_store
 from ..services.tool_call_cap import take_tool_call_slot
+from ..services.web_caller import WebCaller
 from ..temporal import get_temporal, interpreter_id
 
 router = APIRouter(tags=["internal"], prefix="/internal")
@@ -433,6 +439,24 @@ async def post_finding(id: str, body: Finding, session: Db, claims: OpenRunAuth)
         },
     )
     return FindingAck(accepted=True, finding_id=row.id, remaining=max(0, cap - len(existing) - 1))
+
+
+@router.post("/runs/{id}/capability", response_model=CapabilityDecision, operation_id="postRunCapability")
+async def post_run_capability(
+    id: str, body: CapabilityRequest, session: Db, claims: OpenRunAuth
+) -> CapabilityDecision:
+    """An agent asks for a capability it lacks (ADR 0256): granted, pending (a person decides) or refused."""
+    run, item, project = await _run_and_item(session, id)
+    if body.kind != "scope":
+        return await judge_capability(session, run, item, project, body)
+    # A path is the scope change's: same judgement, same human request, answered in this vocabulary.
+    scope = await post_scope_change(
+        id, ScopeChangeRequestIn(paths=[body.name], justification=body.reason), session, claims
+    )
+    if scope.decision == "granted":
+        return CapabilityDecision(decision="granted", reason=scope.reason or "granted", expires="run")
+    verdict = "pending" if scope.decision == "pending" else "refused"
+    return CapabilityDecision(decision=verdict, reason=scope.reason or verdict)
 
 
 @router.post("/runs/{id}/scope-change", response_model=ScopeChangeDecision, operation_id="postScopeChange")
@@ -783,6 +807,18 @@ async def search_knowledge(
         if await on_behalf.refusal(base, project.slug) is None
     ]
     result = await search(session, bases, body.query, k=body.k)
+    # What the run was shown, for the grounding guard (ADR 0257 §7): excerpts only, no broadcast.
+    if result.hits:
+        session.add(
+            Event(
+                project_id=project.id,
+                work_item_id=run.work_item_id,
+                type="tranibor.run.knowledge_passages",
+                subject=run.id,
+                payload={"passages": [h.excerpt[:1500] for h in result.hits[:20]]},
+                ts=utcnow(),
+            )
+        )
     return KnowledgeSearchResult.model_validate(
         {"mode": result.mode, "hits": [asdict(h) for h in result.hits]}
     )
@@ -1168,6 +1204,46 @@ def _traced_tool_call(
     return traced
 
 
+def _refuse_a_denied_tool(reach: Any, name: str) -> None:
+    """A tool a `deny` rule took out of the listing is refused with the rule, not answered as unknown."""
+    for closed in reach.refused:
+        if closed.name == name and (closed.reason or "").startswith("denied by"):
+            raise ApiError(
+                status.HTTP_403_FORBIDDEN, "Denied by a permission rule", f"tool `{name}` is {closed.reason}"
+            )
+
+
+async def _permission_of_the_call(
+    session: Any, run: Run, project: Project, name: str, brokered: dict[str, Any], arguments: dict[str, Any]
+) -> Decision:
+    """What the permission rules say of this call (ADR 0257): a `deny` refuses it; an `ask` with no grant of
+    the run goes to a person where the call proposes an action (a connector's operation), and is refused
+    with the way to ask (`request_capability`) for any other tool."""
+    tool = brokered.get(name)
+    connector = (tool.connector.type, tool.operation.name) if tool is not None else None
+    call = tool_call(name, connector, arguments)
+    decision = judged(
+        call,
+        await levels_for(session, project, await spec_of_run(session, run, project)),
+        await grants_of(session, run),
+    )
+    if decision.effect == "deny":
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "Denied by a permission rule",
+            f"tool `{name}` is denied by {decision.sentence()}",
+        )
+    if decision.effect == "ask" and tool is None:
+        kind, asked = capability_of(call)
+        raise ApiError(
+            status.HTTP_403_FORBIDDEN,
+            "A person must approve this tool",
+            f"tool `{name}` asks a person first ({decision.sentence()}): "
+            f"call `request_capability` with kind `{kind}` and name `{asked}`",
+        )
+    return decision
+
+
 @router.post("/runs/{id}/tools/{name}", operation_id="callRunTool")
 @_traced_tool_call
 async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR 0226)
@@ -1202,6 +1278,7 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
         include_writers=True,
     )
     from_catalogue, from_extensions, brokered = reach.catalogue, reach.extensions, reach.brokered
+    _refuse_a_denied_tool(reach, name)
     catalogue_tool = next((o for o in from_catalogue if o.name == name), None)
     is_web = name == web_fetch.TOOL_NAME and reach.fetch
     is_search = name == web_search.TOOL_NAME and reach.search
@@ -1217,6 +1294,7 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
         # deployment's catalogue by trying names.
         raise not_found("Tool", name)
 
+    permission = await _permission_of_the_call(session, run, project, name, brokered, body or {})
     engine = PolicyEngine(await effective_policy(session, project.id))
     cap = engine.max_tool_calls_per_run()
     # Counted under the run's lock, and this call's place taken before it leaves: calls of one run
@@ -1234,6 +1312,7 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
     price_usd = 0.0
     #: What the event says of a search query: its fingerprint and its length, never its text (ADR 0015).
     about_query: dict[str, Any] = {}
+    trace_id: str | None = None
     # Every external call below runs with no connection of this request (#1354): the request's
     # transaction commits before the call leaves (`outside_the_transaction`) — the place above is
     # committed already, and nothing read or written since needs the call's outcome to be kept —, and
@@ -1261,8 +1340,9 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
                 session, run, project, catalogue_tool, body or {}
             )
             provider, price_eur = catalogue_tool.provider, catalogue_tool.price_eur
-        elif name in brokered and brokered[name].needs_approval:
-            # Under approval (ADR 0035): the call PROPOSES the action; nothing goes to the server. The
+        elif name in brokered and (brokered[name].needs_approval or permission.effect == "ask"):
+            # Under approval (ADR 0035), or a rule of ADR 0257 that asks first: the call PROPOSES the
+            # action; nothing goes to the server. The
             # proposal counts against the run's cap, so that a loop does not fill the inbox.
             from ..services.broker import ArgumentsRefused, check_arguments, propose_call
 
@@ -1281,13 +1361,21 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             code, result_body, suspicions, created = await _write_by_the_broker(
                 session, run, project, brokered[name], body or {}
             )
-            provider, price_eur = f"mcp:{brokered[name].connector.name}", 0.0
+            provider, price_eur, trace_id = (
+                f"mcp:{brokered[name].connector.name}",
+                0.0,
+                _trace_id_sent(brokered[name], run),
+            )
             price_usd = (brokered[name].operation.price_usd or 0.0) if created else 0.0
         elif name in brokered:
             code, result_body, suspicions = await _read_by_the_broker(
                 session, run, project, brokered[name], body or {}
             )
-            provider, price_eur = f"mcp:{brokered[name].connector.name}", 0.0
+            provider, price_eur, trace_id = (
+                f"mcp:{brokered[name].connector.name}",
+                0.0,
+                _trace_id_sent(brokered[name], run),
+            )
             price_usd = brokered[name].operation.price_usd or 0.0
         else:
             extension, extension_tool = from_extensions[name]
@@ -1359,6 +1447,10 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             # Which door the call came through (ADR 0122 §4), and the script's digest when one made it.
             origin=origin,
             **({"script_sha256": script_sha256} if script_sha256 is not None else {}),
+            # The W3C trace id the connector received with this call (ADR 0169 §6): what finds the call in
+            # the remote system's logs. Only for a call that left for a connector, and never refused by the
+            # network policy before it did.
+            **({"trace_id": trace_id} if trace_id and not refused_by_network else {}),
             **about_query,
         )
         await session.commit()
@@ -1452,7 +1544,9 @@ async def _web_fetch(
             "Arguments refused",
             f"argument refused by the schema of web_fetch at {where}: {exc.message}",
         ) from exc
-    return await web_fetch.fetch(session, run, project, arguments, fakes=get_settings().fakes)
+    return await web_fetch.fetch(
+        session, WebCaller.for_run(run, project), arguments, fakes=get_settings().fakes
+    )
 
 
 async def _web_search(
@@ -1474,7 +1568,7 @@ async def _web_search(
         ) from exc
     query = str(arguments["query"])
     about = {"query_sha256": web_search.fingerprint(query), "query_length": len(query)}
-    code, result_body, backend = await web_search.search(session, run, project, arguments)
+    code, result_body, backend = await web_search.search(session, WebCaller.for_run(run, project), arguments)
     if backend is None:
         raise not_found("Tool", web_search.TOOL_NAME)
     price = web_search.price_usd(backend) if code == 200 else 0.0
@@ -1502,6 +1596,12 @@ def _arguments_problem(refusal: Exception) -> ApiError:
             extra={"code": refusal.code, "level": refusal.level, "path": refusal.path},
         )
     return ApiError(status.HTTP_400_BAD_REQUEST, "Arguments refused", str(refusal))
+
+
+def _trace_id_sent(tool: Any, run: Run) -> str | None:
+    from ..services.broker import trace_id_sent
+
+    return trace_id_sent(tool, run)
 
 
 async def _read_by_the_broker(

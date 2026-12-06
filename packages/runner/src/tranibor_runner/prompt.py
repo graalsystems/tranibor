@@ -25,6 +25,7 @@ import httpx
 from tranibor_adapters.mcp.client import McpClient
 from tranibor_contracts import StageInput, StageResult
 from tranibor_core.context_breakdown import ContextMeter, Hints
+from tranibor_core.effort import apply_to_body
 from tranibor_core.egress import use_policy
 from tranibor_core.mcp import RESULT_CEILING_BYTES
 from tranibor_core.prompt_loop import LoopOutcome, LoopRequest, LoopTool, run_loop
@@ -33,6 +34,7 @@ from tranibor_tools_mcp.answer import MAX_NOTICES
 from . import run_dir, safe_files
 from .budget import gateway_budget_refusal
 from .egress import step_policy
+from .failure_detail import describe_failure
 from .guardrails import GuardRails
 from .outputs import OUTPUTS_DIR, expected_files
 from .result import load_result
@@ -124,8 +126,18 @@ class PromptRun:
 
     # ─────────────────────────── the model ───────────────────────────
 
+    def effort(self, body: dict[str, Any]) -> str | None:
+        """Writes the run's effort into `body` as the provider's parameter (ADR 0255 §3) and returns what
+        it wrote, `None` for `auto`."""
+        model = self.stage_input.model
+        effort = model.params.get("effort")
+        if not isinstance(effort, str):
+            return None
+        return apply_to_body(body, effort, model.provider_model or model.litellm_model, "chat")
+
     async def complete(self, body: dict[str, Any]) -> dict[str, Any]:
         model = self.stage_input.model
+        self.effort(body)
         headers = (
             {"Authorization": f"Bearer {self.stage_input.gateway_key}"}
             if self.stage_input.gateway_key
@@ -200,7 +212,9 @@ class PromptRun:
             try:
                 listed = await client.list_tools()
             except Exception as exc:  # a server that does not answer leaves the others
-                await self.record("prompt.mcp_unavailable", {"server": server, "error": str(exc)[:300]})
+                await self.record(
+                    "prompt.mcp_unavailable", {"server": server, "error": describe_failure(exc, ref.url)}
+                )
                 continue
             for tool in listed:
                 name = tool_name(server, tool.name)
@@ -362,7 +376,10 @@ async def _run(
     call = stage_input.prompt
     tools = await run.tools()
     step = PromptStep(tools=[tool.name for tool in tools])
-    await record("prompt.started", {"model": stage_input.model.litellm_model, "tools": step.tools})
+    started: dict[str, Any] = {"model": stage_input.model.litellm_model, "tools": step.tools}
+    if sent := run.effort({}):
+        started["effort"] = sent
+    await record("prompt.started", started)
     reminders: list[int] = []
     # The runner does not know the model's window: the API fills `max_input_tokens` from its catalogue.
     meter = ContextMeter(record, model=stage_input.model.litellm_model, source="loop", hints=hints)

@@ -7,7 +7,16 @@ import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { Alert, Button, Card, Code } from "@/components/ui";
 import { api } from "@/lib/api";
 import { relative, shortDate } from "@/lib/format";
-import { enrolCommand, POLICY_FILE, policyLines, refusalOf, type OutpostRefusal } from "@/lib/outposts";
+import { useMessages } from "@/lib/i18n";
+import { richMessage } from "@/components/admin/rich-message";
+import {
+  enrolCommand,
+  POLICY_FILE,
+  policyLines,
+  refusalOf,
+  type OutpostRefusal,
+} from "@/lib/outposts";
+import { dockerEnrol, helmEnrol } from "@/lib/outpost-install";
 import type { OutpostEnrolmentCreated } from "@/lib/types";
 import { RefusalNote } from "./refusal";
 
@@ -20,18 +29,22 @@ import { RefusalNote } from "./refusal";
 export function EnrolInstance({
   org,
   slug,
+  release = null,
   unavailable = null,
   onIssued,
   onDone,
 }: {
   org: string;
   slug: string;
+  /** The release the platform runs (`0.30.4`): the image the Docker command names. */
+  release?: string | null;
   /** Why the deployment would refuse a token (switched off, no signing key), said in place of the button. */
   unavailable?: string | null;
   /** A token is on screen: an instance is about to appear. */
   onIssued?: () => void;
   onDone?: () => void;
 }) {
+  const { t } = useMessages();
   const [issued, setIssued] = useState<OutpostEnrolmentCreated | null>(null);
   const [refusal, setRefusal] = useState<OutpostRefusal | null>(null);
   const [busy, setBusy] = useState(false);
@@ -50,55 +63,80 @@ export function EnrolInstance({
   }
 
   return (
-    <Card title="Enrol an instance" data-testid="outpost-enrol">
+    <Card title={t("admin.enrol.title")} data-testid="outpost-enrol">
       <div className="space-y-3 text-sm">
         <p className="text-ink-muted">
-          An instance is one copy of the program <Code>tranibor-outpost</Code>, with keys it makes on its own machine. It
-          enrols with a token that works once and lives 15 minutes, and is handed nothing until you approve it against its
-          fingerprint.
+          {richMessage(t("admin.enrol.intro"), {
+            program: <Code>tranibor-outpost</Code>,
+          })}
         </p>
         {!issued && unavailable && (
           <div data-testid="outpost-enrol-unavailable">
-            <Alert tone="warn" title="No enrolment token can be issued">
+            <Alert tone="warn" title={t("admin.enrol.unavailable")}>
               {unavailable}
             </Alert>
           </div>
         )}
         {!issued && (
-          <Button tone="primary" onClick={() => void issue()} disabled={busy || unavailable !== null}>
-            {busy ? "Creating the token…" : "Create an enrolment token"}
+          <Button
+            tone="primary"
+            onClick={() => void issue()}
+            disabled={busy || unavailable !== null}
+          >
+            {busy ? t("admin.enrol.creating") : t("admin.enrol.create")}
           </Button>
         )}
         {refusal && <RefusalNote refusal={refusal} />}
         {issued && (
-          <div className="space-y-3 rounded border border-line border-l-2 border-l-accent bg-surface p-3" data-testid="outpost-enrolment">
-            <p className="text-xs text-ink-muted">Copy what follows now: the token will not be shown again.</p>
+          <div
+            className="space-y-3 rounded border border-line border-l-2 border-l-accent bg-surface p-3"
+            data-testid="outpost-enrolment"
+          >
+            <p className="text-xs text-ink-muted">{t("admin.enrol.copyNow")}</p>
             <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
-              <dt className="text-ink-muted">Token</dt>
+              <dt className="text-ink-muted">{t("admin.openTokens.token")}</dt>
               <dd>
-                <code className="block break-all font-mono text-xs" data-testid="outpost-enrolment-token">
+                <code
+                  className="block break-all font-mono text-xs"
+                  data-testid="outpost-enrolment-token"
+                >
                   {issued.token}
                 </code>
               </dd>
-              <dt className="text-ink-muted">Expires</dt>
+              <dt className="text-ink-muted">
+                {t("admin.openTokens.expires")}
+              </dt>
               <dd data-testid="outpost-enrolment-expiry">
-                {shortDate(issued.expires_at)} <span className="text-xs text-ink-muted">({relative(issued.expires_at)}), and it works once</span>
+                {shortDate(issued.expires_at)}{" "}
+                <span className="text-xs text-ink-muted">
+                  {t("admin.enrol.expiresIn", {
+                    relative: relative(issued.expires_at),
+                  })}
+                </span>
               </dd>
-              <dt className="text-ink-muted">Door&apos;s origin</dt>
+              <dt className="text-ink-muted">{t("admin.enrol.origin")}</dt>
               <dd data-testid="outpost-enrolment-origin">
                 {issued.control_plane ? (
-                  <code className="break-all font-mono text-xs">{issued.control_plane}</code>
+                  <code className="break-all font-mono text-xs">
+                    {issued.control_plane}
+                  </code>
                 ) : (
-                  <span className="text-ink-muted">This deployment declares none: ask its operator.</span>
+                  <span className="text-ink-muted">
+                    {t("admin.enrol.noOrigin")}
+                  </span>
                 )}
               </dd>
-              <dt className="text-ink-muted">Keys to pin</dt>
+              <dt className="text-ink-muted">{t("admin.enrol.keys")}</dt>
               <dd>
                 <ul data-testid="outpost-enrolment-keys">
                   {issued.door_keys.map((key, index) => (
                     <li key={key}>
                       <code className="break-all font-mono text-xs">{key}</code>{" "}
-                      <span className="text-xs text-ink-muted">{index === 0 ? "signs now" : "announced for a rotation"}</span>
+                      <span className="text-xs text-ink-muted">
+                        {index === 0
+                          ? t("admin.enrol.signsNow")
+                          : t("admin.enrol.announced")}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -106,18 +144,40 @@ export function EnrolInstance({
             </dl>
             <div className="space-y-1">
               <p>
-                1. In the outpost&apos;s policy file (<Code>{POLICY_FILE}</Code> by default), before the program starts:
+                {richMessage(t("admin.enrol.step1"), {
+                  file: <Code>{POLICY_FILE}</Code>,
+                })}
               </p>
-              <Extrait code={policyLines(issued.control_plane, issued.door_keys)} testId="outpost-policy-lines" />
+              <Extrait
+                code={policyLines(issued.control_plane, issued.door_keys)}
+                testId="outpost-policy-lines"
+              />
             </div>
             <div className="space-y-1">
-              <p>2. On the outpost&apos;s machine, before the token expires:</p>
-              <Extrait code={enrolCommand(issued.token)} testId="outpost-enrol-command" />
+              <p>{t("admin.enrol.step2")}</p>
+              <p className="text-xs text-ink-muted">
+                {t("admin.enrol.withHelm")}
+              </p>
+              <Extrait
+                code={helmEnrol(slug, issued.token)}
+                testId="outpost-enrol-helm"
+              />
+              <p className="text-xs text-ink-muted">
+                {t("admin.enrol.withDocker")}
+              </p>
+              <Extrait
+                code={dockerEnrol(slug, release, issued.token)}
+                testId="outpost-enrol-docker"
+              />
+              <p className="text-xs text-ink-muted">
+                {t("admin.enrol.installed")}
+              </p>
+              <Extrait
+                code={enrolCommand(issued.token)}
+                testId="outpost-enrol-command"
+              />
             </div>
-            <p>
-              3. The command prints the fingerprint of the instance&apos;s signing key. The instance then appears above as
-              pending: approve it only if the fingerprint shown there is the one that was printed.
-            </p>
+            <p>{t("admin.enrol.step3")}</p>
             <div className="flex flex-wrap items-start gap-2">
               <Button
                 size="sm"
@@ -126,12 +186,12 @@ export function EnrolInstance({
                   onDone?.();
                 }}
               >
-                Done, hide the token
+                {t("admin.enrol.done")}
               </Button>
               <ConfirmedGesture
                 tonDuBouton="danger"
-                question="Cancel this token? It enrols nothing from now on. A token that already enrolled an instance is not cancelled: revoke that instance instead."
-                confirmer="Yes, cancel the token"
+                question={t("admin.enrol.cancelQuestion")}
+                confirmer={t("admin.openTokens.cancelConfirm")}
                 action={async () => {
                   try {
                     await api.cancelOutpostEnrolment(org, slug, issued.id);
@@ -142,7 +202,7 @@ export function EnrolInstance({
                   onDone?.();
                 }}
               >
-                Cancel the token
+                {t("admin.enrol.cancel")}
               </ConfirmedGesture>
             </div>
           </div>

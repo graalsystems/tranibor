@@ -226,8 +226,8 @@ async def _refuse_if_stopped(org: str, base_id: str) -> None:
 class DistillationError(RuntimeError):
     """The base cannot be distilled, or the answer holds nothing usable; the message says why.
 
-    `code` is one of `too_large`, `over_budget`, `no_document`, `gateway`, `model_refused`,
-    `nothing_cited`, `cancelled`: what the console turns into a sentence."""
+    `code` is one of `too_large`, `over_budget`, `no_document`, `no_distiller`, `gateway`,
+    `model_refused`, `nothing_cited`, `cancelled`: what the console turns into a sentence."""
 
     def __init__(self, message: str, code: str = "gateway") -> None:
         super().__init__(message)
@@ -407,6 +407,13 @@ def get_distiller(settings: Settings | None = None) -> Distiller:
     return GatewayDistiller(settings.gateway_url, settings.gateway_master_key, distiller_model(settings))
 
 
+#: Why nothing can distil in an organisation whose catalogue lacks the agent: what to do, and who does it.
+NO_DISTILLER = (
+    f"this organisation has no `{AGENT}` agent, which distils a knowledge base: an administrator installs "
+    "the plugin `authoring`, which ships it (Library, Plugins), then distils again"
+)
+
+
 async def instructions_for(session: Any, org_id: str, base: KnowledgeBase) -> str:
     """The organisation's `knowledge-distiller` (latest version) if installed, else the catalogue's;
     rendered with the base as its work item."""
@@ -418,7 +425,7 @@ async def instructions_for(session: Any, org_id: str, base: KnowledgeBase) -> st
     source = await production_spec_of(session, org_id, AGENT, active_only=True)
     found = (source or {}).get("instructions") or await catalogue_instructions(session, org_id, AGENT)
     if not found:
-        raise DistillationError(f"no `{AGENT}` agent: install the plugin `authoring`, which ships it")
+        raise DistillationError(NO_DISTILLER, "no_distiller")
     text = str(found)
     return render_instructions(
         text,
@@ -847,9 +854,19 @@ async def estimate_for(session: Any, base: KnowledgeBase, exclude: list[str] | t
     settings = get_settings()
     model = distiller_model(settings)
     corpus = await _ready_sources(session, base)
-    instructions = await instructions_for(session, base.org_id, base)
+    # No distiller is a refusal the estimate states (the console disables Start and shows what to
+    # do), not a failure of the estimate: the corpus is still measured, without the instructions.
+    missing: DistillationError | None = None
+    try:
+        instructions = await instructions_for(session, base.org_id, base)
+    except DistillationError as error:
+        missing, instructions = error, ""
     price = await price_of(session, base.org_id, model)
-    return build_estimate(corpus, instructions, model, price, exclude, settings)
+    estimate = build_estimate(corpus, instructions, model, price, exclude, settings)
+    if missing is not None:
+        estimate.refusal = (missing.code, str(missing))
+        estimate.values["refused_reason"] = str(missing)
+    return estimate
 
 
 async def _progress(org: str, base_id: str, **values: Any) -> None:

@@ -1,0 +1,567 @@
+// SPDX-License-Identifier: Apache-2.0
+// The French messages of the shared components whose file names start with m to z (ADR 0241). The whole-file marker below covers the ratchet; the added-lines
+// check of a pull request does not read it, so every message line also carries `lang: fr-ok`.
+// lang: fr-ok-file
+import type { partsB as english } from "./partsB.en";
+
+export const partsB: Record<keyof typeof english, string> = {
+  "partsB.members.role.viewer": "Lecteur", // lang: fr-ok
+  "partsB.members.role.contributor": "Contributeur", // lang: fr-ok
+  "partsB.members.role.approver": "Approbateur", // lang: fr-ok
+  "partsB.members.role.projectOwner": "Responsable de projet", // lang: fr-ok
+  "partsB.members.role.orgAdmin": "Administrateur de l'organisation", // lang: fr-ok
+  "partsB.members.additiveRoles":
+    "Un rôle de projet s'ajoute au rôle de la personne dans l'organisation pour ce projet ; il ne peut rien lui retirer. Une personne contributrice de l'organisation reste au moins contributrice sur chaque projet.", // lang: fr-ok
+  "partsB.memberProfile.origin.identityProvider":
+    "Connexion par le fournisseur d'identité", // lang: fr-ok
+  "partsB.memberProfile.origin.provisioned":
+    "Provisionné par le fournisseur d'identité", // lang: fr-ok
+  "partsB.memberProfile.origin.manual": "Ajouté par un administrateur", // lang: fr-ok
+  "partsB.memberProfile.noSuchMember": "Membre introuvable", // lang: fr-ok
+  "partsB.memberProfile.notAMember":
+    "Cette personne n'est pas membre de {org}.", // lang: fr-ok
+  "partsB.memberProfile.forbidden":
+    "Lire le profil d'un membre nécessite d'être membre de {org}.", // lang: fr-ok
+  "partsB.memberProfile.readWhat": "le profil", // lang: fr-ok
+  "partsB.memberProfile.linkedAccounts": "Comptes de forge liés", // lang: fr-ok
+  "partsB.memberProfile.linkFromBefore": "Vous liez vos comptes depuis", // lang: fr-ok
+  "partsB.memberProfile.linkFromLink": "Mon compte", // lang: fr-ok
+  "partsB.memberProfile.active": "Actif", // lang: fr-ok
+  "partsB.memberProfile.gone": "N'est plus dans l'organisation", // lang: fr-ok
+  "partsB.memberProfile.displayName": "Nom affiché", // lang: fr-ok
+  "partsB.memberProfile.account": "Compte", // lang: fr-ok
+  "partsB.memberProfile.lastSignIn": "Dernière connexion", // lang: fr-ok
+  "partsB.memberProfile.neverSignedIn": "Jamais connecté", // lang: fr-ok
+  "partsB.memberProfile.openSessions": "Sessions ouvertes", // lang: fr-ok
+  "partsB.memberProfile.lastActivity": "dernière activité {when}", // lang: fr-ok
+  "partsB.memberProfile.access": "Accès", // lang: fr-ok
+  "partsB.memberProfile.orgRole": "Rôle dans l'organisation", // lang: fr-ok
+  "partsB.memberProfile.none": "Aucun", // lang: fr-ok
+  "partsB.memberProfile.projects": "Projets", // lang: fr-ok
+  "partsB.memberProfile.projectRoles": "Rôles de projet", // lang: fr-ok
+  "partsB.memberProfile.groups": "Groupes", // lang: fr-ok
+  "partsB.memberProfile.waitingOnThem": "En attente de cette personne", // lang: fr-ok
+  "partsB.memberProfile.spendThisMonth": "Dépense d'assistant ce mois-ci", // lang: fr-ok
+  "partsB.memberProfile.nothingWaits": "Rien n'attend cette personne.", // lang: fr-ok
+  "partsB.memberProfile.requestsWaiting":
+    "Demandes en attente de cette personne", // lang: fr-ok
+  "partsB.memberProfile.toThem": "À cette personne", // lang: fr-ok
+  "partsB.memberProfile.via": "Via le groupe", // lang: fr-ok
+  "partsB.memberProfile.recentDecisions": "Décisions récentes", // lang: fr-ok
+  "partsB.memberProfile.noDecision": "Aucune décision pour l'instant.", // lang: fr-ok
+  "partsB.memberProfile.approved": "Approuvé", // lang: fr-ok
+  "partsB.memberProfile.rejected": "Rejeté", // lang: fr-ok
+  "partsB.memberProfile.answered": "Répondu", // lang: fr-ok
+  "partsB.memberProfile.runsStarted": "Exécutions lancées par cette personne", // lang: fr-ok
+  "partsB.memberProfile.noRun":
+    "Aucune exécution de dossier lancée par cette personne.", // lang: fr-ok
+  "partsB.memberProfile.col.run": "Exécution", // lang: fr-ok
+  "partsB.memberProfile.col.workItem": "Dossier", // lang: fr-ok
+  "partsB.memberProfile.col.stage": "Étape", // lang: fr-ok
+  "partsB.memberProfile.col.status": "Statut", // lang: fr-ok
+  "partsB.memberProfile.col.started": "Démarrée", // lang: fr-ok
+  "partsB.memberProfile.col.cost": "Coût", // lang: fr-ok
+  "partsB.memberProfile.administration": "Administration", // lang: fr-ok
+  "partsB.memberProfile.apiTokens": "Jetons d'API", // lang: fr-ok
+  "partsB.memberProfile.noAudit":
+    "Aucun événement d'audit ne mentionne cette personne.", // lang: fr-ok
+  "partsB.memberProfile.recentAudit": "Événements d'audit récents", // lang: fr-ok
+  "partsB.memberProfile.col.action": "Action", // lang: fr-ok
+  "partsB.memberProfile.col.part": "Son rôle", // lang: fr-ok
+  "partsB.memberProfile.col.when": "Quand", // lang: fr-ok
+  "partsB.memberProfile.actor": "Auteur", // lang: fr-ok
+  "partsB.memberProfile.target": "Cible", // lang: fr-ok
+  "partsB.membersTable.refused": "Refusé", // lang: fr-ok
+  "partsB.membersTable.titleProject": "Membres de ce projet", // lang: fr-ok
+  "partsB.membersTable.titleOrg": "Membres de {org}", // lang: fr-ok
+  "partsB.membersTable.inviteForm": "Inviter un membre", // lang: fr-ok
+  "partsB.membersTable.invited": "{email} invité avec le rôle {role}", // lang: fr-ok
+  "partsB.membersTable.invitedOn":
+    "{email} invité avec le rôle {role} sur {project}", // lang: fr-ok
+  "partsB.membersTable.email": "E-mail du membre", // lang: fr-ok
+  "partsB.membersTable.scope": "Périmètre", // lang: fr-ok
+  "partsB.membersTable.wholeOrg": "Toute l'organisation", // lang: fr-ok
+  "partsB.membersTable.role": "Rôle", // lang: fr-ok
+  "partsB.membersTable.invite": "Inviter", // lang: fr-ok
+  "partsB.membersTable.readWhat": "les membres", // lang: fr-ok
+  "partsB.membersTable.empty": "Aucun membre", // lang: fr-ok
+  "partsB.membersTable.col.member": "Membre", // lang: fr-ok
+  "partsB.membersTable.col.projectRole": "Rôle dans le projet", // lang: fr-ok
+  "partsB.membersTable.col.orgRole": "Rôle dans l'organisation", // lang: fr-ok
+  "partsB.membersTable.col.projects": "Projets", // lang: fr-ok
+  "partsB.membersTable.col.actions": "Gestes", // lang: fr-ok
+  "partsB.membersTable.roleOf": "Rôle de {email}", // lang: fr-ok
+  "partsB.membersTable.roleOfOn": "Rôle de {email} sur {project}", // lang: fr-ok
+  "partsB.membersTable.projectRolesOnly": "Rôles de projet uniquement", // lang: fr-ok
+  "partsB.membersTable.lowerSelf":
+    "C'est vous : avec le rôle {role}, vous perdez ce que le rôle {current} vous permet, et ne pourrez pas vous le redonner.", // lang: fr-ok
+  "partsB.membersTable.make": "Donner à {email} le rôle {role} ?", // lang: fr-ok
+  "partsB.membersTable.makeOn":
+    "Donner à {email} le rôle {role} sur {project} ?", // lang: fr-ok
+  "partsB.membersTable.confirmMe": "Prendre le rôle {role}", // lang: fr-ok
+  "partsB.membersTable.confirm": "Donner à {email} le rôle {role}", // lang: fr-ok
+  "partsB.membersTable.isNow": "{email} a maintenant le rôle {role}", // lang: fr-ok
+  "partsB.membersTable.removed": "{email} retiré", // lang: fr-ok
+  "partsB.membersTable.removedFrom": "{email} retiré de {project}", // lang: fr-ok
+  "partsB.membersTable.confirmRemoval": "Confirmer le retrait", // lang: fr-ok
+  "partsB.membersTable.cancel": "Annuler", // lang: fr-ok
+  "partsB.membersTable.remove": "Retirer", // lang: fr-ok
+  "partsB.membersTable.more": "Plus", // lang: fr-ok
+  "partsB.membersList.col.id": "ID", // lang: fr-ok
+  "partsB.membersList.col.familyName": "Nom", // lang: fr-ok
+  "partsB.membersList.col.givenName": "Prénom", // lang: fr-ok
+  "partsB.membersList.col.email": "E-mail", // lang: fr-ok
+  "partsB.membersList.col.role": "Rôle", // lang: fr-ok
+  "partsB.membersList.col.lastLogin": "Dernière connexion", // lang: fr-ok
+  "partsB.membersList.col.active": "Statut", // lang: fr-ok
+  "partsB.membersList.active": "Actif", // lang: fr-ok
+  "partsB.membersList.invited": "Invité", // lang: fr-ok
+  "partsB.membersList.invitedTitle": "Ne s'est jamais connecté : l'invitation n'a pas encore servi", // lang: fr-ok
+  "partsB.membersList.never": "Jamais", // lang: fr-ok
+  "partsB.membersList.projectsOnly": "Projets seulement ({n})", // lang: fr-ok
+  "partsB.membersList.search": "Rechercher par nom, e-mail ou ID", // lang: fr-ok
+  "partsB.membersList.invite": "Inviter un membre", // lang: fr-ok
+  "partsB.memberInvite.title": "Inviter un membre", // lang: fr-ok
+  "partsB.memberInvite.intro": "Donnez à une personne un rôle sur toute l'organisation ou sur l'un de ses projets. Elle rejoint l'organisation en se connectant avec cette adresse e-mail ; jusqu'à sa première connexion, la liste des membres l'affiche comme Invitée.", // lang: fr-ok
+  "partsB.memberInvite.forbidden": "Inviter des membres de {org} est réservé à ses administrateurs.", // lang: fr-ok
+  "partsB.memberInvite.back": "Retour aux membres", // lang: fr-ok
+  "partsB.memberProfile.remove": "Retirer de l'organisation", // lang: fr-ok
+  "partsB.memberProfile.removeQuestion": "Retirer {email} de {org} ? Son rôle dans l'organisation disparaît ; ses rôles de projet restent jusqu'à ce qu'ils soient retirés projet par projet.", // lang: fr-ok
+  "partsB.memberProfile.removeSelfQuestion": "Vous retirer de {org} ? Vous perdez immédiatement votre rôle dans l'organisation.", // lang: fr-ok
+  "partsB.markdownView.source": "Source {n}", // lang: fr-ok
+  "partsB.markdownView.copyCode": "Copier le code", // lang: fr-ok
+  "partsB.markdownView.codeCopied": "Copié", // lang: fr-ok
+  "partsB.modelCatalogue.noHardBudget":
+    "Les budgets ne sont appliqués que par Tranibor : cette passerelle ne peut pas plafonner une clé.", // lang: fr-ok
+  "partsB.modelCatalogue.never": "jamais", // lang: fr-ok
+  "partsB.modelCatalogue.noPrice": "aucun prix", // lang: fr-ok
+  "partsB.modelCatalogue.tokens": "{n} jetons", // lang: fr-ok
+  "partsB.modelCatalogue.refused": "Refusé", // lang: fr-ok
+  "partsB.modelCatalogue.readWhat": "le catalogue des modèles", // lang: fr-ok
+  "partsB.modelCatalogue.modeSetOpen": "Mode ouvert activé", // lang: fr-ok
+  "partsB.modelCatalogue.modeSetCurated": "Mode sélectionné activé", // lang: fr-ok
+  "partsB.modelCatalogue.gateway": "Passerelle", // lang: fr-ok
+  "partsB.modelCatalogue.ownGatewayBefore":
+    "Les modèles sont routés par la passerelle de votre organisation", // lang: fr-ok
+  "partsB.modelCatalogue.ownGatewayAfter":
+    " : ce catalogue et les exécutions de vos agents l'utilisent.", // lang: fr-ok
+  "partsB.modelCatalogue.manageIt": "La gérer dans Connecteurs installés", // lang: fr-ok
+  "partsB.modelCatalogue.sharedGatewayBefore":
+    "Les modèles sont routés par la passerelle", // lang: fr-ok
+  "partsB.modelCatalogue.sharedGatewayAfter":
+    " du déploiement, partagée par les organisations de cette instance.", // lang: fr-ok
+  "partsB.modelCatalogue.address": "Adresse", // lang: fr-ok
+  "partsB.modelCatalogue.addressHidden":
+    "Connue des administrateurs de la plateforme", // lang: fr-ok
+  "partsB.modelCatalogue.setIn": "Définie dans", // lang: fr-ok
+  "partsB.modelCatalogue.setInOrg": "Le connecteur de votre organisation, dans", // lang: fr-ok
+  "partsB.modelCatalogue.installedConnectors": "Connecteurs installés", // lang: fr-ok
+  "partsB.modelCatalogue.setInEnv": "L'environnement du déploiement", // lang: fr-ok
+  "partsB.modelCatalogue.setInEnvAfter":
+    ", par son opérateur : aucun écran ne la modifie", // lang: fr-ok
+  "partsB.modelCatalogue.connectOwn":
+    "Connecter la passerelle de votre organisation", // lang: fr-ok
+  "partsB.modelCatalogue.connectOwnDetail":
+    "— LiteLLM, ou toute passerelle compatible OpenAI (un proxy d'entreprise, vLLM, Azure AI Foundry). Ses modèles remplissent alors ce catalogue et les exécutions de vos agents l'appellent ; son hôte doit être ouvert sur la page", // lang: fr-ok
+  "partsB.modelCatalogue.network": "Réseau", // lang: fr-ok
+  "partsB.modelCatalogue.connectOwnAfter": ".", // lang: fr-ok
+  "partsB.modelCatalogue.noCapability":
+    "Cette passerelle ne déclare aucune capacité.", // lang: fr-ok
+  "partsB.modelCatalogue.factsAsOf":
+    "Informations (modèle amont, fenêtre de contexte, prix) à la dernière synchronisation ({when}). Synchronisez depuis la passerelle pour les actualiser.", // lang: fr-ok
+  "partsB.modelCatalogue.factsNone":
+    "Les informations (modèle amont, fenêtre de contexte, prix) arrivent avec une synchronisation. Synchronisez depuis la passerelle pour les lire.", // lang: fr-ok
+  "partsB.modelCatalogue.mode": "Mode de sélection", // lang: fr-ok
+  "partsB.modelCatalogue.open": "Ouvert", // lang: fr-ok
+  "partsB.modelCatalogue.curated": "Sélectionné", // lang: fr-ok
+  "partsB.modelCatalogue.openDetail":
+    "Tout modèle listé par la passerelle est utilisable, sauf ceux désactivés ci-dessous.", // lang: fr-ok
+  "partsB.modelCatalogue.curatedDetail":
+    "Seuls les modèles activés ci-dessous sont utilisables ; un modèle découvert plus tard arrive désactivé.", // lang: fr-ok
+  "partsB.modelCatalogue.previewTitle":
+    "Montre ce qui serait refusé avant tout changement", // lang: fr-ok
+  "partsB.modelCatalogue.switchToCuratedEllipsis":
+    "Passer en mode sélectionné…", // lang: fr-ok
+  "partsB.modelCatalogue.switchToCurated": "Passer en mode sélectionné", // lang: fr-ok
+  "partsB.modelCatalogue.wouldRefuseOne":
+    "Passer en mode sélectionné refuserait {count} utilisation d'un modèle non activé : {uses}.", // lang: fr-ok
+  "partsB.modelCatalogue.wouldRefuseMany":
+    "Passer en mode sélectionné refuserait {count} utilisations d'un modèle non activé : {uses}.", // lang: fr-ok
+  "partsB.modelCatalogue.refusedAgent": "agent {ref} ({model})", // lang: fr-ok
+  "partsB.modelCatalogue.refusedProfile": "profil de projet {ref} ({model})", // lang: fr-ok
+  "partsB.modelCatalogue.nothingRefused":
+    "Rien de ce qui est utilisé ne serait refusé.", // lang: fr-ok
+  "partsB.modelCatalogue.switchBack": "Revenir au mode ouvert", // lang: fr-ok
+  "partsB.modelCatalogue.tiers": "Niveaux", // lang: fr-ok
+  "partsB.modelCatalogue.tiersDetail":
+    "Le modèle derrière chaque niveau pour cette organisation. La correspondance propre à un projet l'emporte ; vide conserve l'alias de la plateforme.", // lang: fr-ok
+  "partsB.modelCatalogue.tierModel": "Modèle du niveau {tier}", // lang: fr-ok
+  "partsB.modelCatalogue.tierSaved": "Niveau {tier} enregistré", // lang: fr-ok
+  "partsB.modelCatalogue.platformAlias": "L'alias de la plateforme", // lang: fr-ok
+  "partsB.modelCatalogue.aliasRuns": "{alias} exécute", // lang: fr-ok
+  "partsB.modelCatalogue.aliasNotSynced":
+    "{alias} exécute : pas encore synchronisé", // lang: fr-ok
+  "partsB.modelCatalogue.models": "Modèles", // lang: fr-ok
+  "partsB.modelCatalogue.synced":
+    "Synchronisé : {added} ajoutés, {missing} plus listés, {seen} vus", // lang: fr-ok
+  "partsB.modelCatalogue.sync": "Synchroniser depuis la passerelle", // lang: fr-ok
+  "partsB.modelCatalogue.noModels":
+    "Aucun modèle dans le catalogue pour l'instant.", // lang: fr-ok
+  "partsB.modelCatalogue.noModelsAdmin":
+    "Synchronisez depuis la passerelle, ou ajoutez-en un à la main.", // lang: fr-ok
+  "partsB.modelCatalogue.noModelsMember":
+    "Un administrateur le synchronise depuis la passerelle.", // lang: fr-ok
+  "partsB.modelCatalogue.col.enabled": "Activé", // lang: fr-ok
+  "partsB.modelCatalogue.col.model": "Modèle", // lang: fr-ok
+  "partsB.modelCatalogue.col.price": "Prix pour 1k (entrée / sortie)", // lang: fr-ok
+  "partsB.modelCatalogue.col.roles": "Rôles", // lang: fr-ok
+  "partsB.modelCatalogue.col.usages": "Usages autorisés", // lang: fr-ok
+  "partsB.modelCatalogue.col.seen": "Vu", // lang: fr-ok
+  "partsB.modelCatalogue.col.actions": "Gestes", // lang: fr-ok
+  "partsB.modelCatalogue.listed": "Listés par la passerelle", // lang: fr-ok
+  "partsB.modelCatalogue.readListed": "les modèles de la passerelle", // lang: fr-ok
+  "partsB.modelCatalogue.listsNothing":
+    "La passerelle ne liste aucun modèle, ou n'a pas pu être jointe.", // lang: fr-ok
+  "partsB.modelCatalogue.listsNothingAdmin":
+    "« Synchroniser depuis la passerelle » en donne la raison.", // lang: fr-ok
+  "partsB.modelCatalogue.listsNothingMember":
+    "Un administrateur peut la synchroniser pour en voir la raison.", // lang: fr-ok
+  "partsB.modelCatalogue.usableNow":
+    "Utilisables dès maintenant (le catalogue est ouvert), pas encore dans le catalogue.", // lang: fr-ok
+  "partsB.modelCatalogue.usableNowAdmin":
+    "Synchronisez depuis la passerelle pour définir leurs rôles, usages et prix.", // lang: fr-ok
+  "partsB.modelCatalogue.via": "via {provider}", // lang: fr-ok
+  "partsB.modelCatalogue.per1k": "{input} / {output} pour 1k", // lang: fr-ok
+  "partsB.modelCatalogue.enable": "Activer {model}", // lang: fr-ok
+  "partsB.modelCatalogue.enabled": "{model} activé", // lang: fr-ok
+  "partsB.modelCatalogue.disabled": "{model} désactivé", // lang: fr-ok
+  "partsB.modelCatalogue.runs": "exécute", // lang: fr-ok
+  "partsB.modelCatalogue.tools": "Outils", // lang: fr-ok
+  "partsB.modelCatalogue.vision": "Vision", // lang: fr-ok
+  "partsB.modelCatalogue.byHand": "ajouté à la main", // lang: fr-ok
+  "partsB.modelCatalogue.provider": "Fournisseur", // lang: fr-ok
+  "partsB.modelCatalogue.providerOf": "Fournisseur de {model}", // lang: fr-ok
+  "partsB.modelCatalogue.orgGateway": "passerelle de l'organisation", // lang: fr-ok
+  "partsB.modelCatalogue.nowRunsThrough": "{model} passe désormais par {provider}", // lang: fr-ok
+  "partsB.modelCatalogue.backOnGateway": "{model} de retour sur la passerelle de l'organisation", // lang: fr-ok
+  "partsB.modelCatalogue.inputPrice": "Prix d'entrée de {model}", // lang: fr-ok
+  "partsB.modelCatalogue.outputPrice": "Prix de sortie de {model}", // lang: fr-ok
+  "partsB.modelCatalogue.in": "entrée", // lang: fr-ok
+  "partsB.modelCatalogue.out": "sortie", // lang: fr-ok
+  "partsB.modelCatalogue.priceSaved": "Prix enregistré", // lang: fr-ok
+  "partsB.modelCatalogue.override": "Remplacer", // lang: fr-ok
+  "partsB.modelCatalogue.overrideRemoved": "Remplacement retiré", // lang: fr-ok
+  "partsB.modelCatalogue.clear": "Effacer", // lang: fr-ok
+  "partsB.modelCatalogue.allRoles": "tous les rôles", // lang: fr-ok
+  "partsB.modelCatalogue.roleFor": "{role} pour {model}", // lang: fr-ok
+  "partsB.modelCatalogue.rolesSaved": "Rôles enregistrés", // lang: fr-ok
+  "partsB.modelCatalogue.usageOf": "Usage {usage} de {model}", // lang: fr-ok
+  "partsB.modelCatalogue.usagesSaved": "Usages enregistrés", // lang: fr-ok
+  "partsB.modelCatalogue.goneTitle":
+    "La passerelle ne le liste plus ; ses réglages sont conservés", // lang: fr-ok
+  "partsB.modelCatalogue.goneSince": "absent depuis {when}", // lang: fr-ok
+  "partsB.modelCatalogue.removed": "{model} retiré", // lang: fr-ok
+  "partsB.modelCatalogue.remove": "Retirer", // lang: fr-ok
+  "partsB.modelCatalogue.addManually": "Ajouter un modèle à la main", // lang: fr-ok
+  "partsB.modelCatalogue.added": "{model} ajouté", // lang: fr-ok
+  "partsB.modelCatalogue.addLabel":
+    "Un modèle que la passerelle route sans le lister", // lang: fr-ok
+  "partsB.memoryAb.title": "La mémoire aide-t-elle ?", // lang: fr-ok
+  "partsB.memoryAb.period": "Période", // lang: fr-ok
+  "partsB.memoryAb.weeks": "{n} semaines", // lang: fr-ok
+  "partsB.memoryAb.refused": "Refusé", // lang: fr-ok
+  "partsB.memoryAb.reading": "Lecture du rapport…", // lang: fr-ok
+  "partsB.memoryAb.with": "Avec une mémoire", // lang: fr-ok
+  "partsB.memoryAb.without": "Sans mémoire", // lang: fr-ok
+  "partsB.memoryAb.tickets": "Dossiers", // lang: fr-ok
+  "partsB.memoryAb.firstPass": "Acceptés du premier coup", // lang: fr-ok
+  "partsB.memoryAb.costPerTicket": "Coût par dossier", // lang: fr-ok
+  "partsB.memoryAb.projects": "Projets", // lang: fr-ok
+  "partsB.memoryAb.noData": "Aucune donnée", // lang: fr-ok
+  "partsB.memoryExport.refused": "Refusé", // lang: fr-ok
+  "partsB.memoryExport.title":
+    "Les faits actifs de la mémoire en lot Open Knowledge Format : un fichier markdown par fait", // lang: fr-ok
+  "partsB.memoryExport.download": "Télécharger (OKF)", // lang: fr-ok
+  "partsB.memoryReimport.question":
+    "Réimporter la mémoire du projet ? Son ingestion relit les sources du projet maintenant plutôt qu'à son prochain cycle ; ce qu'elle apprend arrive dans la mémoire au fil de l'exécution.", // lang: fr-ok
+  "partsB.memoryReimport.confirm": "Réimporter", // lang: fr-ok
+  "partsB.memoryReimport.gesture": "Réimporter la mémoire du projet", // lang: fr-ok
+  "partsB.memoryReimport.scheduled":
+    "Réimport planifié {when}. Les nouveaux faits apparaissent dans la recherche à mesure que l'ingestion les lit.", // lang: fr-ok
+  "partsB.memoryStore.storedIn": "Stockée dans", // lang: fr-ok
+  "partsB.memoryStore.projectBefore": "le", // lang: fr-ok
+  "partsB.memoryStore.projectLink": "connecteur de mémoire du projet", // lang: fr-ok
+  "partsB.memoryStore.defaultProject":
+    "le stockage de mémoire par défaut du déploiement (aucun connecteur de mémoire dans ce projet)", // lang: fr-ok
+  "partsB.memoryStore.orgConnector":
+    "le connecteur de mémoire de l'organisation", // lang: fr-ok
+  "partsB.memoryStore.defaultOrg":
+    "le stockage de mémoire par défaut du déploiement (aucun connecteur de mémoire d'organisation)", // lang: fr-ok
+  "partsB.officeView.chart":
+    "Graphique ou diagramme : ouvrez le fichier pour le voir", // lang: fr-ok
+  "partsB.officeView.slide": "Diapositive {n} sur {total}", // lang: fr-ok
+  "partsB.officeView.documentTable": "tableau du document", // lang: fr-ok
+  "partsB.officeView.sheets": "feuilles", // lang: fr-ok
+  "partsB.officeView.sheet": "feuille {name}", // lang: fr-ok
+  "partsB.officeView.emptySheet": "Cette feuille est vide.", // lang: fr-ok
+  "partsB.officeView.truncated":
+    "Seules les {n} premières lignes sont affichées : téléchargez le fichier pour la suite.", // lang: fr-ok
+  "partsB.officeView.reading": "Lecture du fichier…", // lang: fr-ok
+  "partsB.officeView.unreadable": "ce fichier ne peut pas être lu", // lang: fr-ok
+  "partsB.officeView.refused":
+    "Ce fichier ne peut pas être affiché dans la page : {reason}.", // lang: fr-ok
+  "partsB.officeView.note":
+    "Un aperçu : polices, graphiques et effets peuvent différer. Téléchargez le fichier pour le résultat exact.", // lang: fr-ok
+  "partsB.orgConnectors.noAccess": "Aucun accès", // lang: fr-ok
+  "partsB.orgConnectors.couldNotRead": "Lecture impossible", // lang: fr-ok
+  "partsB.orgConnectors.title":
+    "Outils de livraison des projets — configurés dans chaque projet", // lang: fr-ok
+  "partsB.orgConnectors.lead":
+    "Le suivi, le dépôt, la CI et le déploiement de chaque projet — définis dans les réglages du projet, jamais ici. Un type qu'un projet ne configure pas revient au réglage par défaut de la plateforme.", // lang: fr-ok
+  "partsB.orgConnectors.readingProjects": "Lecture des projets…", // lang: fr-ok
+  "partsB.orgConnectors.noProject": "Aucun projet pour l'instant.", // lang: fr-ok
+  "partsB.orgConnectors.col.project": "Projet", // lang: fr-ok
+  "partsB.orgConnectors.col.tools": "Outils configurés", // lang: fr-ok
+  "partsB.orgConnectors.col.actions": "Gestes", // lang: fr-ok
+  "partsB.orgConnectors.reading": "Lecture…", // lang: fr-ok
+  "partsB.orgConnectors.defaultsOnly":
+    "Réglages par défaut de la plateforme uniquement", // lang: fr-ok
+  "partsB.orgConnectors.status": "Statut : {status}", // lang: fr-ok
+  "partsB.orgConnectors.settings": "Réglages", // lang: fr-ok
+  "partsB.orgConnectors.more":
+    "Et d'autres projets : voir la page des projets.", // lang: fr-ok
+  "partsB.orgSwitcher.organisation": "Organisation", // lang: fr-ok
+  "partsB.orgSwitcher.current": "Organisation actuelle", // lang: fr-ok
+  "partsB.orgSwitcher.find": "Trouver une organisation", // lang: fr-ok
+  "partsB.orgSwitcher.more": "Plus", // lang: fr-ok
+  "partsB.passages.name.spec": "Spécification", // lang: fr-ok
+  "partsB.passages.name.plan": "Plan d'action", // lang: fr-ok
+  "partsB.passages.name.review": "Revue", // lang: fr-ok
+  "partsB.passages.name.releaseNotes": "Notes de version", // lang: fr-ok
+  "partsB.passages.reading.same": "La révision produite", // lang: fr-ok
+  "partsB.passages.reading.other": "Une autre révision", // lang: fr-ok
+  "partsB.passages.reading.unknown":
+    "Une révision qu'aucune étape n'a produite", // lang: fr-ok
+  "partsB.passages.label": "Passations", // lang: fr-ok
+  "partsB.passages.modified": "Modifiée après sa production", // lang: fr-ok
+  "partsB.passages.removed": "Supprimée après sa production", // lang: fr-ok
+  "partsB.passages.attempt": "tentative {n}", // lang: fr-ok
+  "partsB.passages.producedBy": "Produite par", // lang: fr-ok
+  "partsB.passages.readBy": "Lue par", // lang: fr-ok
+  "partsB.podLogs.loading": "chargement…", // lang: fr-ok
+  "partsB.podLogs.none":
+    "aucun journal de pod capturé pour l'instant — la fin du journal apparaît dès que le pod tourne, et est archivée à la fin de l'exécution", // lang: fr-ok
+  "partsB.podLogs.archived": "archivé", // lang: fr-ok
+  "partsB.podLogs.live": "en direct", // lang: fr-ok
+  "partsB.podLogs.state": "état {state}", // lang: fr-ok
+  "partsB.podLogs.exit": "code de sortie {code}", // lang: fr-ok
+  "partsB.podLogs.archivedAt": "archivé {when}", // lang: fr-ok
+  "partsB.podLogs.capturedAt": "capturé {when}", // lang: fr-ok
+  "partsB.podLogs.nothing": "le pod n'a rien écrit", // lang: fr-ok
+  "partsB.podLogs.lastLines": "{n} dernières lignes", // lang: fr-ok
+  "partsB.podLogs.line": "{n} ligne", // lang: fr-ok
+  "partsB.podLogs.lines": "{n} lignes", // lang: fr-ok
+  "partsB.podLogs.masked": "secrets masqués", // lang: fr-ok
+  "partsB.projectOperations.title":
+    "Opérations des connecteurs de l'organisation", // lang: fr-ok
+  "partsB.projectOperations.col.connector": "Connecteur", // lang: fr-ok
+  "partsB.projectOperations.col.operation": "Opération", // lang: fr-ok
+  "partsB.projectOperations.col.organisation": "Côté organisation", // lang: fr-ok
+  "partsB.projectOperations.col.project": "Ce projet", // lang: fr-ok
+  "partsB.projectOperations.col.effective": "Appliquée", // lang: fr-ok
+  "partsB.projectOperations.more": "Plus", // lang: fr-ok
+  "partsB.projectOperations.refused": "refusé", // lang: fr-ok
+  "partsB.projectOperations.policyFor":
+    "Politique de ce projet pour {operation}", // lang: fr-ok
+  "partsB.projectOperations.asOrg": "Comme l'organisation", // lang: fr-ok
+  "partsB.projectOperations.reset": "Réinitialiser", // lang: fr-ok
+  "partsB.provenance.meaning.declared":
+    "dit par l'agent, non vérifié par la plateforme", // lang: fr-ok
+  "partsB.provenance.meaning.observed":
+    "mesuré ou vu par la plateforme elle-même", // lang: fr-ok
+  "partsB.provenance.meaning.inferred": "calculé à partir d'autres signaux", // lang: fr-ok
+  "partsB.provenance.meaning.unknown": "la source n'est pas connue", // lang: fr-ok
+  "partsB.provenance.word.declared": "Déclaré", // lang: fr-ok
+  "partsB.provenance.word.observed": "Observé", // lang: fr-ok
+  "partsB.provenance.word.inferred": "Déduit", // lang: fr-ok
+  "partsB.provenance.word.unknown": "Inconnu", // lang: fr-ok
+  "partsB.runActivity.status.pending": "En attente", // lang: fr-ok
+  "partsB.runActivity.status.running": "En cours", // lang: fr-ok
+  "partsB.runActivity.status.done": "Terminé", // lang: fr-ok
+  "partsB.runActivity.status.failed": "Échoué", // lang: fr-ok
+  "partsB.runActivity.callsOne": "{n} appel d'outil", // lang: fr-ok
+  "partsB.runActivity.callsMany": "{n} appels d'outils", // lang: fr-ok
+  "partsB.runActivity.finished": "{n} terminés", // lang: fr-ok
+  "partsB.runActivity.refused": "{n} refusés", // lang: fr-ok
+  "partsB.runActivity.subAgentsOne": "{n} sous-agent", // lang: fr-ok
+  "partsB.runActivity.subAgentsMany": "{n} sous-agents", // lang: fr-ok
+  "partsB.runActivity.toolCalls": "Appels d'outils", // lang: fr-ok
+  "partsB.runActivity.col.started": "Début", // lang: fr-ok
+  "partsB.runActivity.col.tool": "Outil", // lang: fr-ok
+  "partsB.runActivity.col.status": "Statut", // lang: fr-ok
+  "partsB.runActivity.col.duration": "Durée", // lang: fr-ok
+  "partsB.runActivity.orphans": "Refus hors d'un appel d'outil", // lang: fr-ok
+  "partsB.runActivity.denied": "Refusé", // lang: fr-ok
+  "partsB.runActivity.subAgentLower": "sous-agent", // lang: fr-ok
+  "partsB.runActivity.subAgent": "Sous-agent", // lang: fr-ok
+  "partsB.runScripts.label.done": "Fait", // lang: fr-ok
+  "partsB.runScripts.label.proposed": "Proposé — non exécuté", // lang: fr-ok
+  "partsB.runScripts.label.cap": "Plafond atteint", // lang: fr-ok
+  "partsB.runScripts.label.withheld": "Retenu", // lang: fr-ok
+  "partsB.runScripts.label.timeout": "Délai dépassé", // lang: fr-ok
+  "partsB.runScripts.label.unreachable": "API injoignable", // lang: fr-ok
+  "partsB.runScripts.label.failed": "Échoué", // lang: fr-ok
+  "partsB.runScripts.label.unknown": "Inconnu", // lang: fr-ok
+  "partsB.runScripts.meaning.done":
+    "la plateforme a répondu avec le résultat de l'outil", // lang: fr-ok
+  "partsB.runScripts.meaning.proposed":
+    "la plateforme a répondu 202 : l'écriture est devenue une action gouvernée, qu'une personne décide ou qui était encore en cours — rien n'était fait quand le script a reçu sa réponse", // lang: fr-ok
+  "partsB.runScripts.meaning.cap":
+    "le plafond d'appels d'outils de l'exécution était atteint : la plateforme a refusé l'appel", // lang: fr-ok
+  "partsB.runScripts.meaning.withheld":
+    "le résultat a été retenu comme injection suspectée", // lang: fr-ok
+  "partsB.runScripts.meaning.timeout":
+    "le pont a cessé d'attendre la plateforme ; l'appel a pu aboutir malgré tout", // lang: fr-ok
+  "partsB.runScripts.meaning.unreachable":
+    "le pont n'a pas pu joindre la plateforme", // lang: fr-ok
+  "partsB.runScripts.meaning.failed":
+    "la plateforme ou l'outil a refusé l'appel", // lang: fr-ok
+  "partsB.runScripts.meaning.unknown": "la ligne du journal n'a pas de statut", // lang: fr-ok
+  "partsB.runScripts.title": "Scripts d'outils", // lang: fr-ok
+  "partsB.runScripts.scriptsOne": "{n} script", // lang: fr-ok
+  "partsB.runScripts.scriptsMany": "{n} scripts", // lang: fr-ok
+  "partsB.runScripts.bridgeCallsOne": "{n} appel par le pont d'outils", // lang: fr-ok
+  "partsB.runScripts.bridgeCallsMany": "{n} appels par le pont d'outils", // lang: fr-ok
+  "partsB.runScripts.proposed": "{n} proposés, non exécutés", // lang: fr-ok
+  "partsB.runScripts.refusedOrFailed": "{n} refusés ou échoués", // lang: fr-ok
+  "partsB.runScripts.notLinkedBefore":
+    "Le journal de l'exécution n'indique pas quelle action la proposition d'un script a créée. Retrouvez-la parmi les", // lang: fr-ok
+  "partsB.runScripts.notLinkedLink": "actions du projet", // lang: fr-ok
+  "partsB.runScripts.notLinkedAfter":
+    ", où une personne l'approuve ou la rejette.", // lang: fr-ok
+  "partsB.runScripts.clientNotWritten": "Client non écrit", // lang: fr-ok
+  "partsB.runScripts.clientNotWrittenDetail":
+    "L'exécution s'est vu proposer des scripts d'outils, mais son client d'outils n'a pas pu être écrit", // lang: fr-ok
+  "partsB.runScripts.clientToolsOne":
+    "L'exécution s'est vu proposer des scripts d'outils : son client liste {n} outil", // lang: fr-ok
+  "partsB.runScripts.clientToolsMany":
+    "L'exécution s'est vu proposer des scripts d'outils : son client liste {n} outils", // lang: fr-ok
+  "partsB.runScripts.inModulesOne": "dans {n} module", // lang: fr-ok
+  "partsB.runScripts.inModulesMany": "dans {n} modules", // lang: fr-ok
+  "partsB.runScripts.noScript": "L'agent n'a exécuté aucun script.", // lang: fr-ok
+  "partsB.runScripts.script": "Script {digest}", // lang: fr-ok
+  "partsB.runScripts.piped": "Scripts transmis sur l'entrée standard", // lang: fr-ok
+  "partsB.runScripts.scriptWord": "Script", // lang: fr-ok
+  "partsB.runScripts.callsOne": "{n} appel", // lang: fr-ok
+  "partsB.runScripts.callsMany": "{n} appels", // lang: fr-ok
+  "partsB.runScripts.textNotRecorded": "Texte non enregistré :", // lang: fr-ok
+  "partsB.runScripts.textNotRecordedDigest":
+    "le texte du script n'a jamais atteint le pont, seule son empreinte l'a fait.", // lang: fr-ok
+  "partsB.runScripts.textNotRecordedPiped":
+    "un script transmis sur l'entrée standard n'a pas de fichier : ses appels ne portent pas d'empreinte et son texte n'est pas envoyé. Les appels de plusieurs de ces scripts ne peuvent pas être distingués.", // lang: fr-ok
+  "partsB.runScripts.scriptText": "Texte du script", // lang: fr-ok
+  "partsB.runScripts.linesOne": "{n} ligne", // lang: fr-ok
+  "partsB.runScripts.linesMany": "{n} lignes", // lang: fr-ok
+  "partsB.runScripts.copied": "Copié", // lang: fr-ok
+  "partsB.runScripts.copyLabel": "Copier le texte du script", // lang: fr-ok
+  "partsB.runScripts.copyLabelDigest": "Copier le texte du script {digest}", // lang: fr-ok
+  "partsB.runScripts.copy": "Copier", // lang: fr-ok
+  "partsB.runScripts.callsOf": "Appels de {label}", // lang: fr-ok
+  "partsB.runScripts.col.started": "Début", // lang: fr-ok
+  "partsB.runScripts.col.tool": "Outil", // lang: fr-ok
+  "partsB.runScripts.col.status": "Statut", // lang: fr-ok
+  "partsB.runScripts.col.duration": "Durée", // lang: fr-ok
+  "partsB.runScripts.col.answer": "Réponse", // lang: fr-ok
+  "partsB.runScripts.openProposal": "Ouvrir la proposition", // lang: fr-ok
+  "partsB.schemaForm.required": "(obligatoire)", // lang: fr-ok
+  "partsB.schemaForm.removeItem": "Retirer l'élément {n}", // lang: fr-ok
+  "partsB.schemaForm.addItem": "Ajouter un élément", // lang: fr-ok
+  "partsB.schemaForm.commaSeparated": "Séparés par des virgules", // lang: fr-ok
+  "partsB.schemaForm.keyValue": "clé = valeur", // lang: fr-ok
+  "partsB.schemaForm.unreadableOne": "Ligne {lines} : clé = valeur attendu", // lang: fr-ok
+  "partsB.schemaForm.unreadableMany": "Lignes {lines} : clé = valeur attendu", // lang: fr-ok
+  "partsB.schemaForm.typeRefused":
+    "Ce type de fichier n'est pas accepté ({types})", // lang: fr-ok
+  "partsB.schemaForm.tooLarge": "Ce fichier dépasse {size}", // lang: fr-ok
+  "partsB.schemaForm.kib": "{n} Kio", // lang: fr-ok
+  "partsB.schemaForm.bytes": "{n} octets", // lang: fr-ok
+  "partsB.schemaForm.uploadRefused": "envoi refusé", // lang: fr-ok
+  "partsB.schemaForm.currentFile": "Fichier actuel", // lang: fr-ok
+  "partsB.schemaForm.remove": "Retirer", // lang: fr-ok
+  "partsB.schemaForm.uploading": "Envoi en cours…", // lang: fr-ok
+  "partsB.secretField.referenceExpected":
+    "Une référence est attendue (env:NAME), pas une valeur", // lang: fr-ok
+  "partsB.secretField.referenceLine": "référence {reference}", // lang: fr-ok
+  "partsB.secretField.missing":
+    "valeur stockée absente : saisissez-la à nouveau", // lang: fr-ok
+  "partsB.secretField.rotated": "défini · renouvelé {when}", // lang: fr-ok
+  "partsB.secretField.rotatedBy": "défini · renouvelé {when} par {who}", // lang: fr-ok
+  "partsB.secretField.valueLabel": "Valeur de {field}", // lang: fr-ok
+  "partsB.secretField.referenceLabel": "Référence de {field}", // lang: fr-ok
+  "partsB.secretField.valuePlaceholder": "saisissez la valeur une fois", // lang: fr-ok
+  "partsB.secretField.valueHint":
+    "Stockée chiffrée ; elle n'est plus jamais affichée.", // lang: fr-ok
+  "partsB.secretField.referenceHint":
+    "La plateforme la lit quand le connecteur est utilisé.", // lang: fr-ok
+  "partsB.secretField.useReference": "Utiliser plutôt une référence", // lang: fr-ok
+  "partsB.secretField.useValue": "Saisir plutôt la valeur", // lang: fr-ok
+  "partsB.secretField.refused": "refusé", // lang: fr-ok
+  "partsB.secretField.notSet": "non défini", // lang: fr-ok
+  "partsB.secretField.replace": "Remplacer", // lang: fr-ok
+  "partsB.secretField.set": "Définir", // lang: fr-ok
+  "partsB.secretField.clear": "Effacer", // lang: fr-ok
+  "partsB.secretField.save": "Enregistrer", // lang: fr-ok
+  "partsB.secretField.cancel": "Annuler", // lang: fr-ok
+  "partsB.secretField.full": "{field} : dix clés, le maximum pour un champ", // lang: fr-ok
+  "partsB.secretField.addKeyTo": "Ajouter une clé à {field}", // lang: fr-ok
+  "partsB.secretField.addKey": "Ajouter une clé", // lang: fr-ok
+  "partsB.themePicker.dark": "Sombre", // lang: fr-ok
+  "partsB.themePicker.light": "Clair", // lang: fr-ok
+  "partsB.themePicker.system": "Système", // lang: fr-ok
+  "partsB.themePicker.legend": "Thème", // lang: fr-ok
+  "partsB.typedViewers.invalidJson":
+    "Cette sortie clé/valeur n'est pas un JSON valide.", // lang: fr-ok
+  "partsB.typedViewers.emptyFile": "Ce fichier est vide.", // lang: fr-ok
+  "partsB.typedViewers.csvRows": "lignes du csv", // lang: fr-ok
+  "partsB.typedViewers.truncated":
+    "Les {n} premières lignes sur {total} : téléchargez le fichier pour la suite.", // lang: fr-ok
+  "partsB.whoWrites.writesAs": "Tranibor écrit en tant que", // lang: fr-ok
+  "partsB.whoWrites.tracker": "Outil de suivi", // lang: fr-ok
+  "partsB.whoWrites.openIn": "Ouvrir dans {tracker}", // lang: fr-ok
+  "partsB.whoWrites.openInTracker": "Ouvrir dans l'outil de suivi", // lang: fr-ok
+  "partsB.whoWrites.filedBy": "Déposé par", // lang: fr-ok
+  "partsB.whoWrites.startedBy": "Démarré par", // lang: fr-ok
+  "partsB.whoWrites.createdBy": "Créé dans l'outil de suivi par", // lang: fr-ok
+  "partsB.whoWrites.writesToBefore":
+    "Tranibor écrit dans {tracker} en tant que", // lang: fr-ok
+  "partsB.whoWrites.writesToMiddle": ", par le", // lang: fr-ok
+  "partsB.whoWrites.trackerConnector": "connecteur de suivi du projet", // lang: fr-ok
+  "partsB.whoWrites.writesToAfter":
+    " : l'état, le commentaire de statut, les champs Coût, Taille, Risque et Exécution, les questions. Les actions propres d'un agent passent par ses outils MCP, sous le compte de chaque outil : voir ses exécutions.", // lang: fr-ok
+  "partsB.whoWrites.internal":
+    "Ce dossier vit dans le suivi interne : Tranibor n'écrit dans aucun outil de suivi externe.", // lang: fr-ok
+  "partsB.whoWrites.identity": "Identité et outils", // lang: fr-ok
+  "partsB.whoWrites.agent": "Agent IA", // lang: fr-ok
+  "partsB.whoWrites.noAgent": "aucun du registre", // lang: fr-ok
+  "partsB.whoWrites.notRecorded": "non enregistré", // lang: fr-ok
+  "partsB.whoWrites.chain": "Chaîne", // lang: fr-ok
+  "partsB.whoWrites.tools": "Outils que cet agent peut appeler", // lang: fr-ok
+  "partsB.whoWrites.noTools":
+    "Aucun : sa version ne nomme aucun connecteur d'organisation que la politique ouvre.", // lang: fr-ok
+  "partsB.whoWrites.as": "en tant que", // lang: fr-ok
+  "partsB.whoWrites.broker":
+    "Le courtier les appelle avec l'identifiant de chaque connecteur ; le pod de l'agent ne le détient jamais.", // lang: fr-ok
+  "partsB.ui.tokensInOut": "{in} jetons en entrée / {out} en sortie", // lang: fr-ok
+  "partsB.ui.actor.agent": "Agent IA", // lang: fr-ok
+  "partsB.ui.actor.human": "Humain", // lang: fr-ok
+  "partsB.ui.actor.system": "Système", // lang: fr-ok
+  "partsB.ui.actor.job": "Traitement", // lang: fr-ok
+  "partsB.ui.actor.train": "Train de livraison", // lang: fr-ok
+  "partsB.ui.actor.decision": "Décision", // lang: fr-ok
+  "partsB.ui.breadcrumb": "Fil d'Ariane", // lang: fr-ok
+  "partsB.ui.couldNotRead": "Impossible de lire {what} : {message}.", // lang: fr-ok
+  "partsB.ui.couldNotRefresh": "Impossible d'actualiser {what} : {message}.", // lang: fr-ok
+  "partsB.ui.retrying": "Nouvelle tentative…", // lang: fr-ok
+  "partsB.ui.retry": "Réessayer", // lang: fr-ok
+  "partsB.ui.reading": "Lecture en cours : {what}…", // lang: fr-ok
+};

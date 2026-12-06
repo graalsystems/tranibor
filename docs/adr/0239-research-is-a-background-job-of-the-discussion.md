@@ -28,6 +28,9 @@ takes no inputs and its start is the assistant's own `run_task` call.
    (captured by the person's own turn, so the run never has to read the platform to know what the
    discussion is about) and **file references** (the discussion's files, handed as attachments). They are
    validated against the task workflow's `metadata.inputs`; an unknown or missing field is refused.
+   *Amendment of 2026-12-04 (S63-94).* The focus card exists only for a discussion about a ticket or a
+   project (ADR 0235 point 3, as amended): a research started from a discussion about everything has no
+   focus input, and the question alone says what it is about.
 3. **Two ways to start, both a gesture of the person.**
    - The **Research switch** calls `POST /me/conversations/{id}/jobs` with `{task: "research", question}`
      and a **person session**: the switch is the gesture.

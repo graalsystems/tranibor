@@ -69,6 +69,7 @@ async def _append_version(  # noqa: PLR0913 - the actors and the three ways a ve
     restored_from: AgentVersion | None = None,
     base_version: int | None = None,
     allow_egress: bool = False,
+    hold: bool = False,
 ) -> AgentVersion:
     """The one way a version is appended (S40-12, ADR 0076): who may publish, the spec's own checks,
     the eval gate — and, when `base_version` is given, the two refusals that make a publication
@@ -146,7 +147,7 @@ async def _append_version(  # noqa: PLR0913 - the actors and the three ways a ve
         **({"message_chars": len(message)} if message else {}),
     )
     # What saving a revision does to the channels is the agent's policy (ADR 0071).
-    await after_publish(session, principal, agent, db_row.version, principal.email)
+    await after_publish(session, principal, agent, db_row.version, principal.email, hold=hold)
     return db_row
 
 

@@ -62,11 +62,13 @@ from .demo_history import (
     DemoWorkItem,
 )
 from .enums import (
+    EFFORTS,
     ActionOrigin,
     ActionStatus,
     ActorType,
     ApiFormat,
     ConnectorKind,
+    Effort,
     EventType,
     ExecutorKind,
     FindingStatus,
@@ -157,6 +159,13 @@ from .outpost import (
     request_signature_claims,
     request_signature_header,
     sealed_sha256,
+)
+from .permissions import (
+    CapabilityDecision,
+    CapabilityRequest,
+    ContentPolicy,
+    RuleSyntaxError,
+    parse_rule,
 )
 from .policy import (
     Approvals,
@@ -309,6 +318,7 @@ SCHEMA_FILES = (
     "outpost-enrolment-request.schema.json",
     "outpost-enrolment-answer.schema.json",
     "demo-history.schema.json",
+    "agent-export.schema.json",
 )
 
 
@@ -367,6 +377,7 @@ __all__ = [
     "CONNECTOR_KINDS",
     "DIFF_ARTIFACT",
     "DOOR_STATUS",
+    "EFFORTS",
     "ENROLMENT_TTL_S",
     "EVENT_TYPES",
     "FACT_TYPES",
@@ -431,9 +442,12 @@ __all__ = [
     "Budget",
     "Budgets",
     "Callbacks",
+    "CapabilityDecision",
+    "CapabilityRequest",
     "ChoiceQuestion",
     "ChoregosEvent",  # former name, read until 0.32.0 (ADR 0226)
     "ConnectorKind",
+    "ContentPolicy",
     "ContextOverride",
     "ContextPack",
     "ContextPolicy",
@@ -458,6 +472,7 @@ __all__ = [
     "DeployResult",
     "Diagnostics",
     "DodConfig",
+    "Effort",
     "EventType",
     "Evidence",
     "ExecutorKind",
@@ -533,6 +548,7 @@ __all__ = [
     "ReviewPolicy",
     "Risk",
     "Role",
+    "RuleSyntaxError",
     "RunStatus",
     "SandboxPolicy",
     "ScheduleConfig",
@@ -598,6 +614,7 @@ __all__ = [
     "next_sequence",
     "openapi_path",
     "outpost_door_path",
+    "parse_rule",
     "request_signature_claims",
     "request_signature_header",
     "resolve_display",

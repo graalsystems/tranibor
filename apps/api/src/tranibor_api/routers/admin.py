@@ -60,7 +60,7 @@ async def rewrap_secrets(session: Db, principal: Me) -> SecretsRewrap:
     The GitHub App registered from a manifest is sealed under the same key and moves with them (ADR 0167),
     and so do the organisations' Temporal data keys (ADR 0225): their wrapping changes, not the keys."""
     from ..secret_store import SealedDbSecretStore, SecretStoreUnavailable, get_secret_store
-    from ..services import github_app_credentials, temporal_keys
+    from ..services import github_app_credentials, model_providers, temporal_keys
 
     await require_platform_admin(session, principal)
     # The store an extension set (a KMS or Vault wrapper, ADR 0103), else the environment keyring: a
@@ -75,6 +75,7 @@ async def rewrap_secrets(session: Db, principal: Me) -> SecretsRewrap:
             rewrapped += await github_app_credentials.rewrap(session, wrapper)
             async with in_platform_scope(session):
                 rewrapped += await temporal_keys.rewrap_data_keys(session, wrapper)
+                rewrapped += await model_providers.rewrap(session, wrapper)
     except SecretStoreUnavailable as refus:
         raise conflict(str(refus)) from refus
     await record(
@@ -246,7 +247,8 @@ async def list_members(
     else gets 403 — before the lookup, so an organisation's existence is not told to a stranger (as
     `/orgs/{org}/agents` does). S30-06: `?project=` narrows to that project and asks the same right
     on it. `q` matches a substring of the e-mail (ADR 0206). The rows come by e-mail, then id, so one
-    person's memberships are neighbours.
+    person's memberships are neighbours. Each row names the person (OR-1204-14); a caller who manages
+    the members also reads their last sign-in and whether they ever signed in.
     """
     from ..rbac import Permission
 
@@ -291,6 +293,8 @@ async def list_members(
             await session.execute(select(Project.id, Project.slug).where(Project.id.in_(project_ids)))
         ).all()
         slugs = {str(row[0]): str(row[1]) for row in slug_rows}
+    # The last sign-in is shown to whoever manages the members, as on a member's profile (ADR 0162).
+    manager = principal.can(Permission.MEMBER_MANAGE, org)
     return MembershipPage(
         items=[
             MembershipDto(
@@ -299,6 +303,11 @@ async def list_members(
                 org=org,
                 project_slug=slugs.get(row.project_id or ""),
                 role=Role(row.role),
+                display_name=row.user.display_name or None,
+                given_name=row.user.given_name,
+                family_name=row.user.family_name,
+                last_login_at=row.user.last_login_at if manager else None,
+                active=(row.user.last_login_at is not None) if manager else None,
             )
             for row in rows
         ],

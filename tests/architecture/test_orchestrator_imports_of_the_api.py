@@ -14,7 +14,8 @@ ORCHESTRATOR_SRC = ROOT / "apps" / "orchestrator" / "src"
 # S86-04: -4 (stage_tools imports the database models once, at the top, not in five functions).
 # ADR 0225: +1 (the worker installs the organisations' Temporal data keys), and the ceiling lowered from
 # 152 to the count, which had fallen below it.
-CEILING = 148
+# S91-26: +2 (the content guard reads the passages a run was served and writes its security events).
+CEILING = 150
 
 HTTP_LAYER = (
     "tranibor_api.routers",

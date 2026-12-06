@@ -6,8 +6,12 @@ import { Button, Card, Input, Select } from "@/components/ui";
 import { useDraft } from "@/components/workflows/draft";
 import type { WorkflowDocument } from "@/components/workflows/document";
 import { FieldsEditor } from "@/components/workflows/fields-editor";
-import { rowsToSchema, schemaToRows } from "@/components/workflows/fields-schema";
+import {
+  rowsToSchema,
+  schemaToRows,
+} from "@/components/workflows/fields-schema";
 import { operations } from "@/components/workflows/operations";
+import { useMessages } from "@/lib/i18n";
 import type { WorkflowOperation } from "@/lib/types";
 
 /** The workflow's own fields (ADR 0112 §3): what it is for, where a request starts, what it carries. */
@@ -15,29 +19,45 @@ export function WorkflowSettingsPanel() {
   const draft = useDraft();
   const document = draft.document;
   if (!document) return null;
-  return <WorkflowSettingsForm key={JSON.stringify([document.metadata, document.initial])} document={document} />;
+  return (
+    <WorkflowSettingsForm
+      key={JSON.stringify([document.metadata, document.initial])}
+      document={document}
+    />
+  );
 }
 
 function WorkflowSettingsForm({ document }: { document: WorkflowDocument }) {
+  const { t } = useMessages();
   const draft = useDraft();
-  const [description, setDescription] = useState(document.metadata.description ?? "");
+  const [description, setDescription] = useState(
+    document.metadata.description ?? "",
+  );
   const [initial, setInitial] = useState(document.initial ?? "");
   const [rows, setRows] = useState(schemaToRows(document.metadata.inputs));
   const states = Object.keys(document.states ?? {});
 
   function save() {
     const ops: WorkflowOperation[] = [];
-    if (description !== (document.metadata.description ?? "") && (description || document.metadata.description))
+    if (
+      description !== (document.metadata.description ?? "") &&
+      (description || document.metadata.description)
+    )
       ops.push(operations.workflowField("description", description));
-    if (initial !== (document.initial ?? "") && (initial || document.initial)) ops.push(operations.workflowField("initial", initial));
+    if (initial !== (document.initial ?? "") && (initial || document.initial))
+      ops.push(operations.workflowField("initial", initial));
     const inputs = rowsToSchema(rows, document.metadata.inputs);
-    if (JSON.stringify(inputs) !== JSON.stringify(document.metadata.inputs ?? null) && (inputs || document.metadata.inputs))
+    if (
+      JSON.stringify(inputs) !==
+        JSON.stringify(document.metadata.inputs ?? null) &&
+      (inputs || document.metadata.inputs)
+    )
       ops.push(operations.workflowField("inputs", inputs));
     if (ops.length > 0) void draft.apply(...ops);
   }
 
   return (
-    <Card title="Workflow">
+    <Card title={t("workflow.settings.title")}>
       <form
         className="space-y-3 text-sm"
         data-testid="workflow-settings"
@@ -47,13 +67,20 @@ function WorkflowSettingsForm({ document }: { document: WorkflowDocument }) {
         }}
       >
         <label className="block space-y-1">
-          <span className="text-xs text-ink-muted">Description</span>
-          <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+          <span className="text-xs text-ink-muted">
+            {t("workflow.settings.description")}
+          </span>
+          <Input
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
         </label>
         <label className="block space-y-1">
-          <span className="text-xs text-ink-muted">A request starts in</span>
+          <span className="text-xs text-ink-muted">
+            {t("workflow.settings.startsIn")}
+          </span>
           <Select value={initial} onChange={(e) => setInitial(e.target.value)}>
-            <option value="">The first state (default)</option>
+            <option value="">{t("workflow.settings.firstState")}</option>
             {states.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -61,9 +88,13 @@ function WorkflowSettingsForm({ document }: { document: WorkflowDocument }) {
             ))}
           </Select>
         </label>
-        <FieldsEditor label="Fields of a request" rows={rows} onChange={setRows} />
+        <FieldsEditor
+          label={t("workflow.settings.fields")}
+          rows={rows}
+          onChange={setRows}
+        />
         <Button size="sm" type="submit" disabled={draft.busy}>
-          Save the workflow&apos;s fields
+          {t("workflow.settings.save")}
         </Button>
       </form>
     </Card>

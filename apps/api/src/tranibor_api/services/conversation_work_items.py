@@ -51,7 +51,9 @@ from ..rbac import Permission, Principal
 from ..schemas.tickets import WorkItemCreate
 from ..tenant_host import org_base_url_of_id
 from .agent_sessions import journal
+from .conversation_follow import start_following
 from .conversation_launches import person_of
+from .conversation_web import carry_mark
 from .definitions import active_workflow_named, workflow_model
 from .routing import refuse_reserved_fields, validate_fields
 from .start_workflows import can_propose_generic, start_workflows_of_org
@@ -194,12 +196,16 @@ def _problems(schema: dict[str, Any] | None, fields: dict[str, Any], workflow: s
     ][:5]
 
 
-async def _restricted_bases(session: AsyncSession, record: AgentSessionRecord) -> list[str]:
-    """The restricted bases this discussion is served (its installation's and the ones bound to it that its
-    person reads): everything it proposes inherits them (ADR 0114)."""
+async def _restricted_served(session: AsyncSession, record: AgentSessionRecord) -> dict[str, str]:
+    """`{slug: name}` of the restricted bases this discussion is served (its installation's and the ones
+    bound to it that its person reads): everything it proposes inherits them (ADR 0114)."""
     from .conversation_knowledge import installation_bases
 
-    return sorted({b.slug for b in await installation_bases(session, record) if b.restricted})
+    return {b.slug: b.name for b in await installation_bases(session, record) if b.restricted}
+
+
+async def _restricted_bases(session: AsyncSession, record: AgentSessionRecord) -> list[str]:
+    return sorted(await _restricted_served(session, record))
 
 
 async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dict[str, Any]) -> str:
@@ -252,6 +258,7 @@ async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dic
             "not proposed: the fields do not match the workflow's inputs: " + "; ".join(problems) + ". "
             "Nothing was proposed; call the tool again with fields that match."
         )
+    served = await _restricted_served(session, record)
     summary = f"Create the work item “{title.strip()}” in {project.slug} ({workflow.metadata.name})"
     action = ConversationAction(
         org_id=record.org_id,
@@ -265,18 +272,22 @@ async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dic
         target={
             "project_id": project.id,
             "project": project.slug,
+            "project_name": project.name,
             "workflow": workflow.metadata.name,
             "form": _form(workflow, dict(given)),
-            "restricted_knowledge": await _restricted_bases(session, record),
+            "restricted_knowledge": sorted(served),
+            #: What the card says the work item may contain, in the bases' own names (S63-63).
+            "restricted_names": [served[slug] for slug in sorted(served)],
         },
     )
+    marked = carry_mark(record, action)
     session.add(action)
     await session.flush()
     await journal(
         session,
         record,
         "action.proposed",
-        {"action_id": action.id, "need": NEED, "operation": OPERATION, "summary": action.summary},
+        {"action_id": action.id, "need": NEED, "operation": OPERATION, "summary": action.summary, **marked},
     )
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. NOTHING "
@@ -355,6 +366,7 @@ async def confirm(
         restricted_knowledge=marks,
     )
     now = utcnow()
+    await start_following(session, record, item)
     action.arguments = {"title": chosen, "fields": values}
     action.confirmed_by, action.confirmed_at = principal.user_id, now
     action.status, action.executed_at = "executed", now

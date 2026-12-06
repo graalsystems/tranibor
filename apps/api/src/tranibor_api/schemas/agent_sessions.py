@@ -7,8 +7,10 @@ from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from tranibor_contracts import Effort
 
 from .base import Dto, PageMeta
+from .conversation_actions import Phrase
 
 SLUG = r"^[a-z0-9][a-z0-9-]{0,62}$"
 
@@ -56,6 +58,23 @@ class AgentResponseUsage(Dto):
     tool_calls: int = 0
 
 
+class AgentTurnUsage(Dto):
+    """What one answer cost (S63-87): the model, the tokens, the tool calls, the money and the time of the
+    turn that gave it, journaled as numbers and labels only (`turn.usage`)."""
+
+    #: The model the conversation calls (its profile or alias, as the gateway knows it).
+    model: str | None = None
+    #: The provider's model the gateway reported for the turn, when it said one.
+    provider_model: str | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
+    tool_calls: int = 0
+    #: The turn's spend as the gateway booked it; null when it could not be read back.
+    cost_usd: float | None = None
+    #: From the turn's start to its settlement, in seconds.
+    duration_s: float | None = None
+
+
 class AgentCitation(BaseModel):
     """A passage or document a knowledge tool returned in the turn (ADR 0139 §3)."""
 
@@ -93,8 +112,17 @@ class AgentStep(Dto):
     id: str
     kind: StepKind
     label: str
+    #: The console's catalogue key that says `label` in the person's language, and what fills its
+    #: `{placeholders}` (S63-97). `label` stays, in English, for a client that does not know the key and for
+    #: journal rows written before the key existed (both fields absent there).
+    label_key: str | None = None
+    params: dict[str, str] | None = None
     url: str | None = None
     state: Literal["started", "done", "failed"] = "done"
+    #: A step that could not read a source because the person has not connected her own account there
+    #: (S63-67): the connector, and the console page that starts the connection. Absent otherwise.
+    connector: str | None = None
+    connect_url: str | None = None
 
 
 class AgentSource(Dto):
@@ -103,9 +131,24 @@ class AgentSource(Dto):
     n: int
     kind: SourceKind
     title: str
+    #: The console's catalogue key that says `title` in the person's language, and what fills its
+    #: `{placeholders}` (S63-94, as `AgentStep.label_key` in S63-97): set on the titles the server words
+    #: itself (a list read: "What waits for you", "Project {project}"); absent on a title that is the thing's
+    #: own name (a ticket's key and title, an artefact, a web page) and on journal rows from before the key.
+    #: `title` stays, in English, for a client that does not know the key.
+    title_key: str | None = None
+    params: dict[str, str] | None = None
     version: str | None = None
     url: str
     read_at: datetime
+
+
+class AgentDecision(Dto):
+    """A request the assistant left a draft for in this turn (S63-64, ADR 0163 amended): the console reads the
+    work item and shows the draft, labelled to review, under the decision bar. Ids only."""
+
+    work_item: str
+    request: str
 
 
 class AgentReach(Dto):
@@ -129,6 +172,8 @@ class AgentResponse(Dto):
     output_text: str = ""
     usage: AgentResponseUsage = Field(default_factory=AgentResponseUsage)
     error: AgentResponseError | None = None
+    #: The model the conversation called for this answer (S63-87); null outside a conversation's turn.
+    model: str | None = None
     #: The memory spaces the turn wrote or proposed in (a conversation with an assistant).
     memory_updated: list[str] = Field(default_factory=list)
     #: What the MCP door's answer carries for the same turn (S67-08, ADR 0154 §4, G1): read from the turn's
@@ -195,6 +240,11 @@ class ConversationSummary(Dto):
     scope_name: str | None = None
     #: Actions this conversation proposed that wait for the person's Confirm or Cancel.
     pending_proposals: int = 0
+    #: What the discussion started and follows (S63-65): work items it filed that wait for a person's decision
+    #: now, and that are not as the discussion last saw them. The person's own rights apply (an unreadable
+    #: item counts for nothing).
+    followed_waiting: int = 0
+    followed_changed: int = 0
     #: The slug of the organisation the conversation belongs to, and of the assistant's installation in it:
     #: with them a screen reaches the assistant's memory and the organisation's routes from any conversation.
     org: str | None = None
@@ -204,16 +254,72 @@ class ConversationSummary(Dto):
     turns: int
     cost_usd: float
     max_usd: float | None = None
+    #: The conversation's reasoning effort (ADR 0255), over the agent version's, for this conversation only;
+    #: null: the version's.
+    effort: Effort | None = None
     created_at: datetime
     last_activity_at: datetime
+    #: Kept at the top of the person's list (S63-55).
+    pinned: bool = False
+    #: An action this conversation proposed waits for the person's Confirm or Cancel (`pending_proposals`).
+    needs_ok: bool = False
+    #: Whole days before the retention loop erases the discussion, counted from its last turn; null before it
+    #: has a date. `retention_days` is the policy it was counted with.
+    retention_days_left: int | None = None
+    retention_days: int | None = None
+
+
+class ConversationUpdate(Dto):
+    """What a person changes of their own discussion (S63-55): its title and whether it is pinned; and its
+    reasoning effort (S91-15, ADR 0255), from the next turn on. An effort sent as `null` goes back to the
+    agent version's; one left out is untouched."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    pinned: bool | None = None
+    effort: Effort | None = None
+
+
+class ConversationReport(Dto):
+    """What a finished research left in the discussion (S63-78): the Summary and the numbered Sources the
+    run's agent wrote, and the link to the full report. The text is untrusted data (it may come from pages the
+    run read): a client shows it as data, with links only to safe addresses. Never the person's own words."""
+
+    summary: str
+    sources: list[AgentSource] = Field(default_factory=list)
+    link: str
 
 
 class ConversationMessage(Dto):
-    role: Literal["user", "assistant"]
+    #: `note`: a line the platform wrote (a work item the discussion started moved, S63-65), shown apart.
+    role: Literal["user", "assistant", "note"]
     content: str
     #: What the assistant did to answer, and the sources it numbered (S63-52): on an answer only.
     steps: list[AgentStep] = Field(default_factory=list)
     sources: list[AgentSource] = Field(default_factory=list)
+    #: The answer's number for `POST …/feedback` (S63-54): its 1-based position among the conversation's
+    #: responses, which a replaced turn (Retry, Edit last) keeps counting. Null when it cannot be told.
+    response: int | None = None
+    #: What that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases` (S63-54):
+    #: from the turn's `turn.reach` row, on an answer only; null when the turn read nothing or is unknown.
+    reach: AgentReach | None = None
+    #: The requests this answer left a draft for (S63-64): the console shows each under the decision bar.
+    decisions: list[AgentDecision] = Field(default_factory=list)
+    #: On the notice a finished task posted (S63-78): its report, read from the quoted message the transcript
+    #: itself leaves out. Null on every other message.
+    report: ConversationReport | None = None
+    #: The discussion's images this message of the person attached (S63-93): ids of `GET …/files`, whose
+    #: `…/files/{id}/content` serves the image.
+    images: list[str] = Field(default_factory=list)
+    #: What the turn that gave this answer cost (S63-87): model, tokens, tool calls, money, time; from its
+    #: `turn.usage` row, on an answer only; null when the turn did not settle or predates it.
+    usage: AgentTurnUsage | None = None
+    #: The server's own sentence on a note (S63-65) or on the notice of a finished task (S63-75) as a stable
+    #: key and parameters (S63-110): the console says it in the person's language, `content` stays English as
+    #: the fallback. Null on every other message.
+    phrase: Phrase | None = None
+    #: When the message was written: a question, when the person sent it; an answer, when it was complete.
+    #: From the journal's rows; null when unknown (a conversation older than its journal).
+    at: datetime | None = None
 
 
 class Conversation(ConversationSummary):
@@ -221,6 +327,9 @@ class Conversation(ConversationSummary):
 
     context: dict[str, Any] | None = None
     messages: list[ConversationMessage] = Field(default_factory=list)
+    #: Set while a turn holds the conversation, to the time its hold runs out (S63-54): a client that cannot
+    #: follow the turn here (another replica runs it) reads this conversation again until it is past.
+    turn_lease_until: datetime | None = None
 
 
 class ConversationPage(Dto):
@@ -238,9 +347,15 @@ class ConversationMessageCreate(Dto):
     #: Extra events a streamed turn sends (S63-52, ADR 0235): `step`, `source` and `proposal`. Without it the
     #: stream is what it always was.
     events: list[StreamedEvent] | None = None
+    #: Retry and Edit last (S63-54): the conversation is cut back to its last message of the person before the
+    #: turn, and `input` replaces it. The journal and the ledger keep the old turn. Refused with 409 while a
+    #: turn runs.
+    replace_last: bool = False
     #: Files of this discussion (`POST …/files`) the person attaches to the message: the turn is told each
     #: one's name, title and outline, never its bytes (S63-69, ADR 0237). Additive and optional.
     files: list[str] | None = Field(default=None, max_length=20)
+    #: Sets the conversation's reasoning effort from this turn on (ADR 0255); absent leaves it as it is.
+    effort: Effort | None = None
 
 
 class ConversationFile(Dto):
@@ -253,10 +368,51 @@ class ConversationFile(Dto):
     state: Literal["ready", "failed"]
     title: str | None = None
     error: str | None = None
+    #: `image` (S63-93): a PNG, JPEG, WebP or GIF, re-encoded, shown to a model that reads images and served
+    #: at `…/files/{id}/content`; `document` otherwise.
+    kind: Literal["document", "image"] = "document"
 
 
 class ConversationFileList(Dto):
     items: list[ConversationFile]
+
+
+class ConversationJobCreate(Dto):
+    """The Research switch (S63-77, ADR 0239): `task` is the house assistant's research task."""
+
+    task: Literal["research"] = "research"
+    question: str = Field(min_length=1, max_length=2000)
+    #: Ask the person to check the plan before anything is gathered (off by default).
+    check_plan: bool = False
+
+
+class ConversationJobCounts(Dto):
+    """Counts taken from the run's journal, no model call."""
+
+    steps: int
+    sources_read: int
+    searches: int
+
+
+class ConversationJob(Dto):
+    """One background job of a discussion: its work item's state and step, counts and elapsed time. Stop is
+    `POST /work-items/{id}/actions` `{stop}`, the person's own."""
+
+    id: str
+    key: str
+    task: str
+    state: str
+    status: Literal["running", "paused", "ended"]
+    step: str
+    counts: ConversationJobCounts
+    started_at: datetime
+    ended_at: datetime | None = None
+    elapsed_seconds: int
+    budget_usd: float | None = None
+
+
+class ConversationJobList(Dto):
+    items: list[ConversationJob]
 
 
 class ConversationFeedbackCreate(Dto):

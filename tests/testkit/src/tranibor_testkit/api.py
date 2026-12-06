@@ -83,6 +83,10 @@ async def app(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[A
     if not SUITE_ON_POSTGRES:
         await copy_schema_to(tmp_path / "test.db")
     yield application
+    # A new organisation's setup runs after its creation's answer (OR-1204-18): it ends before the database.
+    from tranibor_api.services import org_setup
+
+    await org_setup.drain()
     await db_session.dispose_engine()
     set_temporal(None)
     reset_settings_cache()
@@ -319,6 +323,9 @@ async def pg_app(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Any]:
     try:
         yield create_app()
     finally:
+        from tranibor_api.services import org_setup
+
+        await org_setup.drain()
         await db_session.dispose_engine()
         set_temporal(None)
         reset_settings_cache()

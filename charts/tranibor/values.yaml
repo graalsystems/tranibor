@@ -55,7 +55,7 @@ global:
   # switch rolls the pods and recreates nothing. The runners' pods and what holds data keep theirs.
   labelValues: former
   imageRegistry: ghcr.io/graalsystems
-  imageTag: "0.30.2"
+  imageTag: "0.30.11"
   imagePullPolicy: IfNotPresent
   # Images are referenced by digest in staging and prod (Kyverno policy).
   imageDigest: ""
@@ -641,7 +641,11 @@ global:
   plugins:
     # Each source: an index (`oci://…` or `https://…/index.yaml`) and a trust policy, a keyless cosign
     # identity and issuer (regular expressions, matched whole), or `key:` a public key file mounted in
-    # the API (`api.extraVolumes`). Never unsigned. `egress`: hosts its fetches may reach beyond the
+    # the API (`api.extraVolumes`). Never unsigned. `approval.single` (ADR 0231 option A): plugins, by name
+    # or `name@range` (no wildcard), that ONE administrator installs from this source's signed OCI releases
+    # even when they bring a server. This is a security decision of this file's reviewer: the second
+    # administrator is replaced by this list and the publisher's signing identity. A `high` skill, a git
+    # release and any plugin not listed keep the second person. `egress`: hosts its fetches may reach beyond the
     # index's own. `northwind` is where the platform's own agents are published (ADR 0093 §6): signed by
     # the publish workflow of graalsystems/tranibor-agents on main, and nothing else.
     sources:

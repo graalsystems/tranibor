@@ -17,6 +17,8 @@ from ..launcher import Launcher, LauncherError, RemoteProcess
 from .guard import TurnGuard
 from .protocol import (
     ACP_VERSION,
+    AUTH_REQUIRED,
+    AUTHENTICATE,
     FS_READ_TEXT_FILE,
     FS_WRITE_TEXT_FILE,
     INITIALIZE,
@@ -30,6 +32,7 @@ from .protocol import (
     SESSION_UPDATE,
     Notification,
     Request,
+    RequestId,
     Response,
     decode,
     error_response,
@@ -46,6 +49,8 @@ MAX_MESSAGE_BYTES = 64 * 1024 * 1024
 
 #: How long, once the agent's output ended, the client waits for its exit code and its last error lines.
 EXIT_SETTLE_S = 2.0
+#: What the journal keeps of an agent's error output: the end, where the cause is (#2821).
+STDERR_EXCERPT = 2000
 
 PermissionHandler = Callable[[dict[str, Any]], Awaitable[tuple[bool, str]]]
 #: Whether a file of the workspace may be written, and why: the runner's `GuardRails.check_write`,
@@ -182,8 +187,10 @@ class AcpClient:
         self.process: asyncio.subprocess.Process | RemoteProcess | None = None
         self.session_id: str | None = None
         self.capabilities: dict[str, Any] = {}
+        #: The `authMethods` the agent advertised at `initialize`.
+        self.auth_methods: list[dict[str, Any]] = []
         self._next_id = 0
-        self._pending: dict[int, asyncio.Future[Response]] = {}
+        self._pending: dict[RequestId, asyncio.Future[Response]] = {}
         self._reader_task: asyncio.Task[None] | None = None
         self._stderr_task: asyncio.Task[None] | None = None
         self.stderr_tail: list[str] = []
@@ -275,12 +282,44 @@ class AcpClient:
         if response.failed:
             raise AgentUnreachableError(f"initialize refused: {response.error}")
         self.capabilities = (response.result or {}).get("agentCapabilities", {})
+        self.auth_methods = list((response.result or {}).get("authMethods") or [])
         return dict(response.result or {})
 
+    def _auth_method_from_env(self) -> str | None:
+        """The id of the first `env_var` method the agent advertised whose variables are all set in
+        the agent's environment: the run's key is already there (`OPENAI_API_KEY`), the agent only
+        wants to be told to use it (#2673). `None` when none qualifies (a login method needs a human)."""
+        for method in self.auth_methods:
+            names = [v.get("name") for v in method.get("vars") or [] if isinstance(v, dict)]
+            if method.get("type") == "env_var" and names and all(self.env.get(str(n)) for n in names):
+                return str(method.get("id"))
+        return None
+
+    async def authenticate(self) -> bool:
+        """ACP `authenticate` with the method the environment can satisfy; `False` when there is none.
+
+        Called only once `session/new` said `Authentication required`, so an agent that needs nothing
+        (claude-agent-acp, opencode, gemini, goose) never sees it. codex-acp 0.16.0 advertises
+        `chatgpt`, `codex-api-key` (CODEX_API_KEY) and `openai-api-key` (OPENAI_API_KEY) and refuses
+        `session/new` until one is chosen, even with the key in its environment.
+        """
+        method_id = self._auth_method_from_env()
+        if method_id is None:
+            return False
+        response = await self.request(AUTHENTICATE, {"methodId": method_id}, timeout=60.0)
+        if response.failed:
+            raise AgentProtocolError(f"authenticate ({method_id}) refused: {response.error}")
+        return True
+
     async def new_session(self, cwd: str, mcp_servers: list[dict[str, Any]] | None = None) -> str:
-        response = await self.request(
-            SESSION_NEW, {"cwd": cwd, "mcpServers": mcp_servers or []}, timeout=120.0
-        )
+        params = {"cwd": cwd, "mcpServers": mcp_servers or []}
+        response = await self.request(SESSION_NEW, params, timeout=120.0)
+        if (
+            response.failed
+            and (response.error or {}).get("code") == AUTH_REQUIRED
+            and await self.authenticate()
+        ):
+            response = await self.request(SESSION_NEW, params, timeout=120.0)
         if response.failed:
             raise AgentProtocolError(f"session/new refused: {response.error}")
         session_id = (response.result or {}).get("sessionId")
@@ -428,9 +467,10 @@ class AcpClient:
         return AgentExitedError(" — ".join(parts), code=code)
 
     def stderr_lines(self, count: int = 5) -> str:
-        """The agent's last error lines, joined, at most 600 characters."""
+        """The agent's last error lines, joined: the END of them when they are long, at most
+        `STDERR_EXCERPT` characters (the 600 that were kept before cut goose's OAuth line, #2821)."""
         lines = (line.strip() for line in self.stderr_tail[-count:])
-        return " / ".join(line for line in lines if line)[:600]
+        return " / ".join(line for line in lines if line)[-STDERR_EXCERPT:]
 
     def _why_silent(self, method: str, timeout: float) -> str:
         """What we know about an agent that did not answer, instead of a bare `TimeoutError`.

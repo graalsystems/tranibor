@@ -68,6 +68,17 @@ async def test_a_member_lists_the_catalogue_and_nothing_is_installed(client: Asy
     assert _by_id(body)["playwright"]["install"] == "needs_hosting"
 
 
+async def test_a_hosted_entry_says_when_it_last_answered_and_a_stdio_one_does_not(
+    client: AsyncClient, admin: str
+) -> None:
+    entries = _by_id((await client.get(BASE)).json())
+    shipped = mcp_catalogue.load()
+    probed = next(e for e in shipped.entries if e.probed_at)
+    assert entries[probed.id]["probed_at"] == probed.probed_at.isoformat()  # type: ignore[union-attr]
+    assert entries["playwright"]["probed_at"] is None
+    assert entries["github"]["probed_at"] is None, "recorded before the probes were kept: no invented day"
+
+
 async def test_the_filters_narrow_the_list(client: AsyncClient, admin: str) -> None:
     everything = (await client.get(BASE)).json()["entries"]
     only_official = (await client.get(BASE, params={"official": "true"})).json()["entries"]
@@ -353,3 +364,30 @@ async def test_every_entry_names_the_setup_procedure_its_install_shows(
     assert others == {"connector.mcp.mcp"}
     for procedure_id in {e["procedure"] for e in entries.values()}:
         assert (await client.get(f"/api/v1/procedures/{procedure_id}")).status_code == 200
+
+
+async def test_a_member_reads_a_vendor_logo_from_the_image_and_nothing_runs_in_it(
+    client: AsyncClient, admin: str
+) -> None:
+    listed = _by_id((await client.get(BASE)).json())
+    github = listed["github"]
+    assert str(github["icon_url"]).startswith("/orgs/northwind/mcp-catalogue/github/icon?v=")
+    logo = await client.get(f"/api/v1{github['icon_url']}")
+    assert logo.status_code == 200, logo.text
+    shipped = mcp_catalogue.icon_file(mcp_catalogue.load().by_id("github"))  # type: ignore[arg-type]
+    assert shipped is not None and logo.content == shipped.read_bytes()
+    assert logo.headers["content-type"] == mcp_catalogue.ICON_MEDIA_TYPES[shipped.suffix.lstrip(".")]
+    assert logo.headers["x-content-type-options"] == "nosniff"
+    assert "sandbox" in logo.headers["content-security-policy"]
+    assert "default-src 'none'" in logo.headers["content-security-policy"]
+    assert logo.headers["etag"].strip('"') == github["icon_url"].rsplit("=", 1)[1]
+    without = next(e for e in listed.values() if e["icon_url"] is None)
+    assert (await client.get(f"{BASE}/{without['id']}/icon")).status_code == 404
+    assert (await client.get(f"{BASE}/no-such-entry/icon")).status_code == 404
+    assert (await client.get(f"{BASE}/..%2Fcatalogue.yaml/icon")).status_code in {404, 422}
+
+
+async def test_a_stranger_cannot_read_a_logo(client: AsyncClient, admin: str) -> None:
+    await client.get("/api/v1/auth/logout")
+    client.cookies.clear()
+    assert (await client.get(f"{BASE}/github/icon")).status_code in {401, 403}

@@ -214,7 +214,7 @@ describe("the Definition tab", () => {
     expect(href(/Those of the platform/)).toBe("/p/billing-api/settings#tools");
     expect(href(/the project's hosts/)).toBe("/p/billing-api/settings#network");
     expect(href(/Organisation tiers/)).toBe("/admin/models");
-    expect(href(/MCP servers/)).toBe("/library/mcp-servers");
+    expect(href(/MCP servers/)).toBe("/connectors/mcp-servers");
   });
 
   it("says a tool source the version names, and that an empty list closes it, instead of None (S60-03)", async () => {
@@ -238,7 +238,7 @@ describe("the Definition tab", () => {
     const groups = await screen.findByTestId("definition-groups");
     const model = within(groups).getAllByTestId("inherited-agents-models")[0]!;
     expect(model.textContent).toContain("Inherited from the project — set in each project's settings");
-    expect(within(model).getByRole("link", { name: "each project's settings" })).toHaveAttribute("href", "/");
+    expect(within(model).getByRole("link", { name: "each project's settings" })).toHaveAttribute("href", "/projects");
   });
 
   it("folds long instructions behind Show all", async () => {

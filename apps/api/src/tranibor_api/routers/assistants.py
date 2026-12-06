@@ -21,10 +21,12 @@ from ..schemas.assistants import (
     SLUG,
     Assistant,
     AssistantBind,
+    AssistantDefaults,
     AssistantInstall,
     AssistantKnowledgeBind,
     AssistantLaunchBind,
     AssistantList,
+    AssistantMadeOf,
     AssistantReadiness,
     AssistantStopResult,
     AssistantUpdate,
@@ -33,6 +35,8 @@ from ..schemas.tickets import StopRequest
 from ..services import assistants as service
 from ..services.agent_governance import is_member
 from ..services.assistant_access import may_manage_groups
+from ..services.assistant_defaults import defaults_of, set_defaults
+from ..services.assistant_made_of import made_of
 from ..services.assistant_stop import resume_assistant as resume_the_assistant
 from ..services.assistant_stop import stop_assistant as stop_the_assistant
 from ..services.organisations import organisation_by_slug
@@ -54,6 +58,25 @@ async def list_assistants(org: str, session: Db, principal: Me) -> AssistantList
         if may_manage_groups(principal, org, list(r.owner_groups))
     ]
     return AssistantList(items=[await service.to_dto(session, r) for r in rows])
+
+
+@router.get(
+    "/orgs/{org}/assistant-defaults", response_model=AssistantDefaults, operation_id="getAssistantDefaults"
+)
+async def get_assistant_defaults(org: str, session: Db, principal: Me) -> AssistantDefaults:
+    if not is_member(principal, org):
+        raise forbidden(f"the assistants of {org} are visible to its members")
+    return defaults_of(await organisation_by_slug(session, org))
+
+
+@router.put(
+    "/orgs/{org}/assistant-defaults", response_model=AssistantDefaults, operation_id="setAssistantDefaults"
+)
+async def put_assistant_defaults(
+    org: str, body: AssistantDefaults, session: Db, principal: Me
+) -> AssistantDefaults:
+    service.require_admin(principal, org)
+    return await set_defaults(session, principal, await organisation_by_slug(session, org), body)
 
 
 @router.post(
@@ -110,6 +133,19 @@ async def assistant_readiness(org: str, slug: Slug, session: Db, principal: Me) 
     row = await service.installation(session, organisation.id, slug)
     service.require_manager(principal, org, row)
     return await service.readiness(session, row)
+
+
+@router.get(
+    "/orgs/{org}/assistants/{slug}/made-of",
+    response_model=AssistantMadeOf,
+    operation_id="getAssistantMadeOf",
+)
+async def assistant_made_of(org: str, slug: Slug, session: Db, principal: Me) -> AssistantMadeOf:
+    """What the installation is made of and where each part is changed (S63-88), for those who manage it."""
+    organisation = await organisation_by_slug(session, org)
+    row = await service.installation(session, organisation.id, slug)
+    service.require_manager(principal, org, row)
+    return await made_of(session, principal, organisation, row)
 
 
 @router.put(

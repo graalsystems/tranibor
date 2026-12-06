@@ -72,7 +72,14 @@ async def may_answer(
 
 
 async def own_requests(
-    session: AsyncSession, principal: Principal, *, work_item_id: str | None = None, limit: int = 50
+    session: AsyncSession,
+    principal: Principal,
+    *,
+    work_item_id: str | None = None,
+    org_id: str | None = None,
+    org_slug: str | None = None,
+    project_slug: str | None = None,
+    limit: int = 50,
 ) -> list[OwnRequest]:
     """The waiting requests the person may answer themselves, oldest first."""
     orgs = sorted(set(principal.org_roles) | {key.split("/", 1)[0] for key in principal.project_roles})
@@ -88,6 +95,12 @@ async def own_requests(
     )
     if work_item_id is not None:
         query = query.where(WorkItem.id == work_item_id)
+    if org_id is not None:  # before the limit: another organisation's backlog never crowds this one out
+        query = query.where(Project.org_id == org_id)
+    if org_slug is not None:
+        query = query.where(Organization.slug == org_slug)
+    if project_slug is not None:
+        query = query.where(Project.slug == project_slug)
     rows = [
         OwnRequest(row, item, project, org)
         for row, item, project, org in (await session.execute(query)).all()
@@ -109,9 +122,9 @@ async def own_requests(
             if decider_verdict(principal, own.org, assignee, after_sla=sla_passed(own.request)) == "ok"
         ]
         seen: set[str] = set()
-        for org_id in sorted({own.project.org_id for own in answerable}):
-            items = [own.item for own in answerable if own.project.org_id == org_id]
-            seen |= await readable_ids(session, principal, items, org_id)
+        for oid in sorted({own.project.org_id for own in answerable}):
+            items = [own.item for own in answerable if own.project.org_id == oid]
+            seen |= await readable_ids(session, principal, items, oid)
         for own in answerable:
             if own.item.id not in seen:
                 continue  # the request is the run's content (ADR 0114)

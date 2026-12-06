@@ -288,6 +288,17 @@ class Settings(BaseSettings):
     api_egress_hosts: list[str] = Field(default_factory=list)
     #: The operator's own MCP catalogue entries, merged after the shipped catalogue (ADR 0065).
     mcp_catalogue_extra: str | None = None
+    #: The project's signed feed of the MCP catalogue (ADR 0263): the URL of `mcp-catalogue.tar.gz`, its
+    #: signature at the same URL plus `.sig`. Empty (the default): the API never downloads it and serves
+    #: the catalogue of its image. Set: each replica downloads it at start and every
+    #: `mcp_catalogue_feed_refresh_hours`, and serves it when it verifies and is newer.
+    mcp_catalogue_feed_url: str | None = None
+    #: The feed's Ed25519 public key (base64 of 32 bytes) when it is not the project's pinned one: an
+    #: operator who re-signs the bundle in their own mirror.
+    mcp_catalogue_feed_public_key: str | None = None
+    #: Where each replica keeps the last verified bundle, read back at start before any download.
+    mcp_catalogue_feed_cache: str = "/tmp/tranibor-mcp-catalogue"  # noqa: S108 - the replica's own /tmp volume
+    mcp_catalogue_feed_refresh_hours: float = Field(default=24.0, ge=1.0)
     #: The images an operator names for job steps (ADR 0056) and for agents written in code (ADR 0063),
     #: as JSON: name -> reference. The orchestrator reads the same variables; the API validates a
     #: version against the names, and lists them (names only) for the console.
@@ -317,6 +328,14 @@ class Settings(BaseSettings):
     plugins_config: str = ""
     #: The offline plugin directory baked into the image; wins over the file's `offline`.
     plugins_offline: str = ""
+    #: The plugin directory the image ships (`COPY plugins/offline`). The house assistant
+    #: `ask` is looked up here when the operator's offline directory lacks it (S63-86, ADR 0236):
+    #: no other plugin is installable from it. Empty: the image's own directory (`IMAGE_OFFLINE`).
+    plugins_bundled: str = ""
+    #: Install the house assistant `ask` STOPPED instead of started (ADR 0236 point 3, S63-51): a deployment
+    #: that is regulated (`TRANIBOR_ASK_INSTALL_STOPPED=true`) lets an administrator start it. Read when an
+    #: organisation is first reconciled; an organisation already decided is never touched again.
+    ask_install_stopped: bool = False
     #: The user documentation baked into the image (`docs/site/**`, S62-10, ADR 0150), served by the
     #: MCP door's `docs_search` and `docs_read`. An absent directory: this build bundles none.
     docs_dir: str = "/opt/choregos/docs"
@@ -675,6 +694,24 @@ class Settings(BaseSettings):
 
     def legacy_decision_route_set(self) -> frozenset[str]:
         return frozenset(part.strip() for part in self.legacy_decision_routes.split(",") if part.strip())
+
+    @model_validator(mode="after")
+    def _the_catalogue_feed_is_https_with_a_key(self) -> Settings:
+        """The catalogue feed is fetched over https and verified under a well-formed key (ADR 0263): a
+        typo is refused at start-up, not discovered as a silent fallback to the bundled catalogue."""
+        if self.mcp_catalogue_feed_url and not self.mcp_catalogue_feed_url.startswith("https://"):
+            raise ValueError("TRANIBOR_MCP_CATALOGUE_FEED_URL: an https:// URL")
+        if self.mcp_catalogue_feed_public_key:
+            import base64
+            import binascii
+
+            try:
+                raw = base64.b64decode(self.mcp_catalogue_feed_public_key, validate=True)
+            except binascii.Error:
+                raw = b""
+            if len(raw) != 32:
+                raise ValueError("TRANIBOR_MCP_CATALOGUE_FEED_PUBLIC_KEY: 32 bytes of base64 (Ed25519)")
+        return self
 
     @model_validator(mode="after")
     def _plugin_server_mirrors_are_prefixes(self) -> Settings:

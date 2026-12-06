@@ -57,10 +57,12 @@ from .assistants import (
     ConversationSource,
 )
 from .audit import AuditChainHead, AuditCheckpoint, AuditExportCursor, AuditLog, NetworkDecision
+from .capabilities import RunCapabilityGrant
 from .connectors import (
     ConnectorOperation,
     GitHubAppRegistration,
     GitHubInstallation,
+    McpServerRequest,
     OrgConnector,
     OrgConnectorProject,
     OrgEgressRule,
@@ -99,6 +101,7 @@ from .offered_knowledge import KnowledgeSeedTombstone
 from .outposts import Outpost, OutpostCall, OutpostEnrolment, OutpostInstance
 from .plugins import OrgPlugin, OrgPluginApproval, OrgPluginFile
 from .projects import Connector, ModelProfileRow, OrgWorkflow, PolicyDef, Project, Template, WorkflowDef
+from .providers import ModelProviderRow
 from .releases import Deployment, Release
 from .runs import (
     A2aPushConfig,
@@ -268,12 +271,14 @@ __all__ = [
     "LinkedAccount",
     "MachineAccount",
     "Mapped",
+    "McpServerRequest",
     "Membership",
     "MemoryFact",
     "MemoryProfile",
     "MemoryStore",
     "ModelCatalogueRow",
     "ModelProfileRow",
+    "ModelProviderRow",
     "NetworkDecision",
     "OrgConnector",
     "OrgConnectorProject",
@@ -301,6 +306,7 @@ __all__ = [
     "Release",
     "RemoteCredential",
     "Run",
+    "RunCapabilityGrant",
     "RunEvent",
     "SamlConsumedAssertion",
     "Skill",

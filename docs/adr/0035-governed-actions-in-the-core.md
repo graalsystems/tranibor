@@ -1,5 +1,13 @@
 # 0035 — Governed actions move into the core and run in Temporal; each effect is recorded by key
 
+> **See also [ADR 0268](0268-a-person-decides-a-batch-of-proposed-actions-in-one-gesture.md)** (2026-12-05, proposed): a person decides many pending actions in one request, each row its own action, and **[ADR 0269](0269-a-pending-decision-reaches-the-person-where-they-work-and-is-never-decided-there.md)** (proposed): a pending decision is announced to who may decide it and never decided from the message.
+
+> **Amended by [ADR 0256](0256-an-agent-asks-for-what-it-lacks-a-grant-is-for-the-run-then-for-the-agent.md)** (2026-12-02): an agent's request for a connector operation it lacks (`request_capability`) is granted for the run, or asked of a person; a granted write is still a proposed action under this ADR.
+
+> **Amended by [ADR 0251](0251-an-agent-learns-what-became-of-what-it-proposed-and-an-approver-may-answer-it.md)**: the outcome of an action proposed by a tool call returns to its run (a frame tool, a step
+> that waits for it, the next stage's context), and an approver may approve with changed arguments when a
+> second approver confirms the changed call.
+
 - **Status**: accepted, 2026-10-05
 - **Concerns**: a new `actions` table (taking over the ontology's `action_proposals`), a new
   `ActionWorkflow`, the interpreter (an action on a system transition, dates), the human request

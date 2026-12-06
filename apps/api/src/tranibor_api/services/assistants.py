@@ -29,6 +29,7 @@ from ..db.models import (
     AssistantInstallation,
     AssistantToolBinding,
     ConnectorOperation,
+    Organization,
     OrgConnector,
 )
 from ..errors import conflict, forbidden, not_found, unprocessable
@@ -49,10 +50,11 @@ from . import (
     assistant_embed,
     assistant_knowledge_bindings,
     assistant_launches,
+    assistant_reach,
     offered_knowledge,
     plugin_files,
 )
-from .assistant_access import holds
+from .assistant_access import MEMBERS, holds
 from .connector_identity import supports_identity
 
 INCOMPLETE = "incomplete"
@@ -99,7 +101,7 @@ async def installations(session: AsyncSession, org_id: str) -> list[AssistantIns
     return list(found.scalars())
 
 
-async def _bindings(
+async def bindings_of(
     session: AsyncSession, row: AssistantInstallation
 ) -> list[tuple[AssistantToolBinding, OrgConnector]]:
     found = await session.execute(
@@ -201,7 +203,7 @@ async def readiness_items(session: AsyncSession, row: AssistantInstallation) -> 
         )
         for key in _missing_config(document, row.config)
     ]
-    bound = {b.need: (b, c) for b, c in await _bindings(session, row)}
+    bound = {b.need: (b, c) for b, c in await bindings_of(session, row)}
     for tool in _tools(document):
         need = str(tool["need"])
         if need not in bound:
@@ -253,6 +255,11 @@ async def readiness_items(session: AsyncSession, row: AssistantInstallation) -> 
                     groups=[],
                 )
             )
+        # S63-89: a required operation the organisation keeps closed offers no tool (warning when optional).
+        if tool.get("required", True):
+            closed = await assistant_reach.closed_operations(session, connector, tool)
+            if closed:
+                items.append(assistant_reach.closed_item(need, connector, closed, str(tool.get("access"))))
     # ADR 0158: a required launch unbound, or a bound workflow that no longer serves it.
     items.extend(await assistant_launches.readiness_items(session, row, document, owners))
     # A required knowledge need bound to no active base (ADR 0159 point 5).
@@ -298,7 +305,7 @@ async def upgrade_bindings(
     tools = {str(t["need"]): t for t in _tools(document)}
     before = {str(t["need"]): t for t in _tools(previous or {})}
     changes: list[NeedChange] = []
-    bound = await _bindings(session, row)
+    bound = await bindings_of(session, row)
     for binding, connector in bound:
         tool = tools.get(binding.need)
         if tool is None:
@@ -422,9 +429,38 @@ async def refresh(
     return status, items
 
 
+async def readiness_warnings(
+    session: AsyncSession, row: AssistantInstallation
+) -> list[AssistantReadinessItem]:
+    """What does not hold the installation back but leaves some conversations without a need's tools
+    (S63-89): a `selected_projects` connector some audience members' spaces cannot reach, and an optional
+    need's closed operations. Warnings never change the status (`assistant_reach`)."""
+    document = await manifest(session, row)
+    if document is None:
+        return []
+    bound = {b.need: (b, c) for b, c in await bindings_of(session, row) if b.enabled}
+    if not bound:
+        return []
+    people, _ = await assistant_reach.audience_spaces(session, row)
+    warnings: list[AssistantReadinessItem] = []
+    for tool in _tools(document):
+        need = str(tool["need"])
+        if need not in bound:
+            continue
+        _, connector = bound[need]
+        if not tool.get("required", True):
+            closed = await assistant_reach.closed_operations(session, connector, tool)
+            if closed:
+                warnings.append(assistant_reach.closed_item(need, connector, closed, str(tool.get("access"))))
+        unreachable = await assistant_reach.unreachable_item(session, need, connector, people)
+        if unreachable is not None:
+            warnings.append(unreachable)
+    return warnings
+
+
 async def readiness(session: AsyncSession, row: AssistantInstallation) -> AssistantReadiness:
     status, items = await refresh(session, row)
-    return AssistantReadiness(status=status, items=items)
+    return AssistantReadiness(status=status, items=items, warnings=await readiness_warnings(session, row))
 
 
 def stopped_of(row: AssistantInstallation) -> AssistantStop | None:
@@ -446,7 +482,7 @@ async def to_dto(session: AsyncSession, row: AssistantInstallation) -> Assistant
             approval=b.approval,
             enabled=b.enabled,
         )
-        for b, c in await _bindings(session, row)
+        for b, c in await bindings_of(session, row)
     ]
     return Assistant(
         id=row.id,
@@ -488,6 +524,17 @@ def _check_config(document: dict[str, Any], config: dict[str, Any]) -> None:
         raise unprocessable("the configuration does not match the assistant's `config_schema`", errors)
 
 
+def check_groups(*, audience: list[str] | None = None, owners: list[str] | None = None) -> None:
+    """`@members` is the one reserved value (ADR 0236 point 2): accepted in the audience, refused in the owner
+    groups, and any other group that begins with `@` is refused so that no second reserved value appears by
+    accident."""
+    if MEMBERS in (owners or []):
+        raise unprocessable(f"`{MEMBERS}` is an audience, not an owner group: owners are named groups")
+    reserved = sorted({g for g in [*(audience or []), *(owners or [])] if g.startswith("@") and g != MEMBERS})
+    if reserved:
+        raise unprocessable(f"group names that begin with `@` are reserved: {', '.join(reserved)}")
+
+
 async def install(
     session: AsyncSession, org_id: str, org: str, body: AssistantInstall, principal: Principal
 ) -> AssistantInstallation:
@@ -506,6 +553,7 @@ async def install(
     if existing is not None:
         raise conflict(f"an assistant `{slug}` is already installed in {org}")
     _check_config(document, body.config)
+    check_groups(audience=body.audience_groups, owners=body.owner_groups)
     row = AssistantInstallation(
         org_id=org_id,
         slug=slug,
@@ -544,6 +592,7 @@ async def update(
 ) -> AssistantInstallation:
     require_manager(principal, org, row)
     changes = body.model_dump(exclude_unset=True, exclude_none=True)
+    check_groups(audience=changes.get("audience_groups"), owners=changes.get("owner_groups"))
     owners = changes.pop("owner_groups", None)
     if owners is not None and list(dict.fromkeys(owners)) != list(row.owner_groups):
         require_admin(principal, org)
@@ -569,7 +618,7 @@ async def update(
 async def uninstall(
     session: AsyncSession, org_id: str, row: AssistantInstallation, principal: Principal
 ) -> None:
-    for binding, _ in await _bindings(session, row):
+    for binding, _ in await bindings_of(session, row):
         await session.delete(binding)
     await session.flush()
     from ..secret_store import get_secret_store
@@ -578,8 +627,12 @@ async def uninstall(
     await get_secret_store().delete(session, org_id, teams_secret_name(row.slug))  # its sealed Teams URL
     await session.delete(row)
     await session.flush()
+    from .assistant_defaults import clear_default
+
+    organisation = await session.get(Organization, org_id)
+    cleared = await clear_default(session, organisation, row.slug) if organisation is not None else []
     await record(session, principal, "assistant.uninstall", org_id=org_id, target_type="assistant",
-                 target_id=row.slug)  # fmt: skip
+                 target_id=row.slug, defaults_cleared=cleared)  # fmt: skip
 
 
 #: The order of approvals: an owner moves a write up this scale, never down (S63-10).

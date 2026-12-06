@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import pathlib
 from collections import Counter
 from typing import Any
@@ -32,8 +33,8 @@ def test_the_file_validates_and_ids_are_unique() -> None:
     assert catalogue.meta.catalogue_version == OVERRIDES["catalogue_version"]
 
 
-def test_the_catalogue_holds_about_a_hundred_entries() -> None:
-    assert 90 <= len(mcp_catalogue.load().entries) <= 130
+def test_the_catalogue_holds_well_known_servers_not_the_whole_registry() -> None:
+    assert 150 <= len(mcp_catalogue.load().entries) <= 400
 
 
 def test_every_installable_entry_has_an_https_remote_and_its_egress_host() -> None:
@@ -138,3 +139,82 @@ def test_a_catalogue_version_must_be_a_calver(tmp_path: pathlib.Path) -> None:
     path = _write(tmp_path, lambda raw: raw.update(catalogue_version="latest"))
     with pytest.raises(CatalogueError, match="CalVer"):
         read_catalogue(path, mcp_catalogue.SCHEMA_PATH)
+
+
+def test_an_entry_logo_is_its_own_file_and_never_an_operator_s() -> None:
+    shipped = mcp_catalogue.load()
+    github = shipped.by_id("github")
+    assert github is not None and github.icon is not None
+    path = mcp_catalogue.icon_file(github)
+    assert path is not None and path.parent == mcp_catalogue.ICONS_DIR and path.stem == "github"
+    assert mcp_catalogue.icon_file(github.model_copy(update={"icon": "gitlab.png"})) is None
+    assert mcp_catalogue.icon_file(github.model_copy(update={"icon": "../catalogue.yaml"})) is None
+    assert mcp_catalogue.icon_file(github.model_copy(update={"origin": "site"})) is None
+    assert mcp_catalogue.icon_file(github.model_copy(update={"icon": None})) is None
+    assert len(mcp_catalogue.icon_digest(path)) == 16
+
+
+def test_a_site_entry_carries_no_logo(tmp_path: pathlib.Path) -> None:
+    entry = {
+        "id": "our-erp", "title": "Our ERP", "description": "x", "publisher": "us", "official": False,
+        "reference": False, "transport": "remote", "auth": "bearer", "categories": ["data"],
+        "remote": {"url": "https://erp.internal.example/mcp", "protocol": "streamable-http"},
+        "icon": "our-erp.png",
+    }  # fmt: skip
+    site = tmp_path / "site.yaml"
+    site.write_text(yaml.safe_dump({"entries": [entry]}), encoding="utf-8")
+    loaded = mcp_catalogue.load_with_site(str(site))
+    ours = loaded.by_id("our-erp")
+    assert ours is not None and ours.icon is None and mcp_catalogue.icon_file(ours) is None
+
+
+def test_a_served_feed_s_logos_are_the_ones_served(tmp_path: pathlib.Path) -> None:
+    shipped = mcp_catalogue.bundled()
+    github = shipped.by_id("github")
+    assert github is not None and github.icon is not None
+    (tmp_path / github.icon).write_bytes(b"the feed's logo")
+    mcp_catalogue.use_feed(shipped, tmp_path)
+    try:
+        assert mcp_catalogue.icon_file(github) == tmp_path / github.icon
+        gitlab = shipped.by_id("gitlab")
+        assert gitlab is not None and mcp_catalogue.icon_file(gitlab) is None  # not in the feed's icons
+    finally:
+        mcp_catalogue.use_feed(None)
+    assert mcp_catalogue.icon_file(github) == mcp_catalogue.ICONS_DIR / github.icon
+
+
+def test_probed_at_is_a_day_on_a_remote_entry_only(tmp_path: pathlib.Path) -> None:
+    shipped = yaml.safe_load(mcp_catalogue.CATALOGUE_PATH.read_text("utf-8"))["entries"]
+    remote = next(i for i, e in enumerate(shipped) if e["transport"] == "remote")
+    stdio = next(i for i, e in enumerate(shipped) if e["transport"] == "stdio")
+
+    def probed(raw: dict[str, Any]) -> None:
+        raw["entries"][remote]["probed_at"] = "2026-12-02"
+
+    ok = read_catalogue(_write(tmp_path, probed), mcp_catalogue.SCHEMA_PATH)
+    assert ok["entries"][remote]["probed_at"] == "2026-12-02"
+    assert McpEntry.model_validate(ok["entries"][remote]).probed_at is not None
+    assert McpEntry.model_validate(shipped[stdio]).probed_at is None, "optional: an old file has none"
+
+    for bad in ("2026-12", "02/12/2026", "yesterday", None, 20261202):
+        with pytest.raises(CatalogueError, match="probed_at"):
+            read_catalogue(
+                _write(tmp_path, lambda raw, bad=bad: raw["entries"][remote].update(probed_at=bad)),
+                mcp_catalogue.SCHEMA_PATH,
+            )
+    with pytest.raises(CatalogueError, match="probed_at"):
+        read_catalogue(
+            _write(tmp_path, lambda raw: raw["entries"][stdio].update(probed_at="2026-12-02")),
+            mcp_catalogue.SCHEMA_PATH,
+        )
+
+
+def test_the_shipped_probe_days_are_real_days_not_after_the_recording() -> None:
+    meta = json.loads((ROOT / "tests/fixtures/catalogues/mcp/meta.json").read_text("utf-8"))
+    probed = [e for e in mcp_catalogue.load().entries if e.probed_at]
+    assert probed
+    assert all(
+        e.transport == "remote" and e.probed_at.isoformat() <= meta["recorded_at"]
+        for e in probed
+        if e.probed_at
+    )

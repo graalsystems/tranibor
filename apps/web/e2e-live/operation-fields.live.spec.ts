@@ -26,35 +26,42 @@ test("the policy, groups and approver set in the console are the ones the API ke
     const supplier = await answer.json();
     return supplier.operations.find((o: Operation) => o.name === operation);
   };
-  const row = (operation: string) =>
-    page.getByTestId(`operations-${NAME}`).getByRole("row").filter({ hasText: operation });
+  // One line per tool (2026-12-02): its policy is a radio group, the rest folds under "Settings".
+  const row = (operation: string) => page.getByTestId(`operations-${NAME}`).getByTestId(`operation-${operation}`);
+  const open = async (operation: string) => {
+    const toggle = row(operation).getByRole("button", { name: `Settings of ${operation}` });
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  };
   const setIn = (operation: string, label: string) =>
     row(operation)
       .locator("form")
       .filter({ has: page.getByLabel(label) })
       .getByRole("button", { name: "Set" });
+  const policyOf = (operation: string) => row(operation).getByRole("radiogroup", { name: `Policy of ${operation}` });
 
-  await page.goto("/admin/connectors");
+  // Every tool's policy and settings are on the connector's own page (OR-1204-22), not the table.
+  await page.goto(`/connectors/installed/${NAME}`);
 
   // A tool the server adds is born forbidden; loosening it asks first, then the API keeps it.
-  const policy = row("order_laptop").getByLabel("Policy of order_laptop");
-  await expect(policy).toHaveValue("forbidden");
-  await policy.selectOption("approval");
+  await expect(policyOf("order_laptop").getByRole("radio", { name: "Forbidden" })).toBeChecked();
+  await policyOf("order_laptop").getByText("Approval", { exact: true }).click();
   expect((await stored("order_laptop")).policy).toBe("forbidden");
   await row("order_laptop").getByRole("button", { name: "Set approval" }).click();
   await expect.poll(async () => (await stored("order_laptop")).policy).toBe("approval");
   await page.reload();
-  await expect(row("order_laptop").getByLabel("Policy of order_laptop")).toHaveValue("approval");
+  await expect(policyOf("order_laptop").getByRole("radio", { name: "Approval" })).toBeChecked();
   // Tightening applies at once.
-  await row("order_laptop").getByLabel("Policy of order_laptop").selectOption("forbidden");
+  await policyOf("order_laptop").getByText("Forbidden", { exact: true }).click();
   await expect.poll(async () => (await stored("order_laptop")).policy).toBe("forbidden");
 
   // Project groups: the API keeps them sorted and once each.
+  await open("order_status");
   const groups = row("order_status").getByLabel("Project groups of order_status");
   await groups.fill("ops, finance, ops");
   await setIn("order_status", "Project groups of order_status").click();
   await expect.poll(async () => (await stored("order_status")).groups).toEqual(["finance", "ops"]);
   await page.reload();
+  await open("order_status");
   await expect(row("order_status").getByLabel("Project groups of order_status")).toHaveValue("finance, ops");
   await row("order_status").getByLabel("Project groups of order_status").fill("");
   await setIn("order_status", "Project groups of order_status").click();
@@ -62,11 +69,13 @@ test("the policy, groups and approver set in the console are the ones the API ke
 
   // The approver group: a write only; a read says nobody approves it.
   await expect(row("order_status")).toContainText("A read: nobody approves it");
+  await open("order_laptop");
   const approver = row("order_laptop").getByLabel("Approver group of order_laptop");
   await approver.fill("release-managers");
   await setIn("order_laptop", "Approver group of order_laptop").click();
   await expect.poll(async () => (await stored("order_laptop")).approver_group).toBe("release-managers");
   await page.reload();
+  await open("order_laptop");
   await expect(row("order_laptop").getByLabel("Approver group of order_laptop")).toHaveValue("release-managers");
   await row("order_laptop").getByLabel("Approver group of order_laptop").fill("");
   await setIn("order_laptop", "Approver group of order_laptop").click();

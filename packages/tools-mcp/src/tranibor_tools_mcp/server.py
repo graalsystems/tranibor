@@ -213,6 +213,27 @@ class McpServer:
             is_error=True,
         )
 
+    async def _tool_request_capability(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        kind, name = str(arguments["kind"]), str(arguments["name"])
+        decision = await self.client.request_capability(
+            kind, name, str(arguments["reason"]), arguments.get("arguments")
+        )
+        verdict = decision.get("decision")
+        if verdict == "granted":
+            if kind == "scope":
+                self.context.granted_paths = [*self.context.granted_paths, name]
+            return text_result(f"granted for this run: {name}. {decision.get('reason', '')}".strip())
+        if verdict == "pending":
+            return text_result(
+                f"request sent to a person: {decision.get('reason', '')}. Do not use {name} until it is "
+                "granted: finish what you can without it, or conclude `needs_human`."
+            )
+        return text_result(
+            f"refused: {decision.get('reason', 'outside the policy')}. Do not ask for it again; "
+            "use `report_finding` if it is a problem to report.",
+            is_error=True,
+        )
+
     async def _tool_ask_human(self, arguments: dict[str, Any]) -> dict[str, Any]:
         await self.client.ask_human(str(arguments["question"]), list(arguments.get("options", [])))
         self.context.questions_asked += 1

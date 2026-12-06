@@ -80,6 +80,7 @@ def test_the_job_runs_tektons_agent_stage_with_its_egress_gate() -> None:
     assert tekton > install
     run = steps[tekton]["run"]
     assert "tests/cluster/test_tekton_agent_run.py" in run
+    assert "tests/cluster/test_gvisor_tekton_entrypoint.py" in run, "#2361 reduced to one pod, under gVisor"
     assert "TRANIBOR_TEKTON_EGRESS_GATE=1" in run
     assert "TRANIBOR_TEKTON_RUNTIME_CLASS" not in run, "gVisor fails Tekton's steps (#2361)"
     assert 'TRANIBOR_TEKTON_RUNNER_IMAGE="$TRANIBOR_HOSTED_RUNNER_IMAGE"' in run

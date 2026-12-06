@@ -4,7 +4,7 @@
     uv run python -m tools.catalogues.build_mcp_catalogue            # replay the recordings, write the file
     uv run python -m tools.catalogues.build_mcp_catalogue --check    # replay, fail if the file differs (CI)
     uv run python -m tools.catalogues.build_mcp_catalogue --record   # a maintainer, WITH network: refresh
-    uv run python -m tools.catalogues.build_mcp_catalogue --discover # candidates outside the seed (network)
+    uv run python -m tools.catalogues.discover_mcp --report c.md     # candidates outside the seed (network)
 
 Inputs: `mcp/seed.yaml` (the human curation), `mcp/overrides.yaml` (what the registry does not say),
 `mcp/exclusions.yaml` (what never enters), and the recordings of the official MCP Registry and of
@@ -32,7 +32,7 @@ import httpx
 import yaml
 from tranibor_core.mcp_catalogue import INSTALL_ORDER, McpEntry
 
-from tools.catalogues import _github, _recording
+from tools.catalogues import _github, _recording, mcp_icons, mcp_probes
 
 ROOT = Path(__file__).resolve().parents[2]
 SEED_DIR = ROOT / "tools" / "catalogues" / "mcp"
@@ -60,7 +60,7 @@ HEADER = (
 ENTRY_KEYS = (
     "id", "title", "description", "publisher", "official", "reference", "registry_name",
     "registry_version", "repo", "licence", "terms_url", "transport", "remote", "auth",
-    "egress_hosts", "categories", "stars", "stars_as_of", "hosting",
+    "egress_hosts", "categories", "stars", "stars_as_of", "hosting", "icon", "probed_at",
 )  # fmt: skip
 
 
@@ -324,7 +324,15 @@ def resolve(
         "stars": stars,
         "stars_as_of": recorded_at if stars is not None else None,
         "hosting": hosting,
+        "icon": None,
     }
+
+
+def with_icons(document: dict[str, Any], lock: dict[str, dict[str, str]]) -> dict[str, Any]:
+    """Each entry names its logo file when `icons.lock.yaml` holds one (ADR 0065, `mcp_icons`)."""
+    for entry in document["entries"]:
+        entry["icon"] = lock[entry["id"]]["file"] if entry["id"] in lock else None
+    return document
 
 
 def build(
@@ -369,7 +377,10 @@ def build(
 
 def render(document: dict[str, Any]) -> str:
     ordered = dict(document)
-    ordered["entries"] = [{k: e[k] for k in ENTRY_KEYS} for e in document["entries"]]
+    # `probed_at` is optional: an entry nobody saw answer has no such key.
+    ordered["entries"] = [
+        {k: e[k] for k in ENTRY_KEYS if k != "probed_at" or k in e} for e in document["entries"]
+    ]
     body = yaml.safe_dump(ordered, sort_keys=False, allow_unicode=True, width=110, default_flow_style=False)
     return HEADER + body
 
@@ -380,8 +391,11 @@ def render_web_mock(document: dict[str, Any]) -> str:
     entries = []
     for e in document["entries"]:
         entries.append(
-            {k: e[k] for k in ENTRY_KEYS}
+            {k: e[k] for k in ENTRY_KEYS if k not in ("icon", "probed_at")}
             | {
+                "probed_at": e.get("probed_at"),
+                # The demo answers no logo route: the console draws the initials.
+                "icon_url": None,
                 "origin": "catalogue",
                 "install": McpEntry.model_validate(e).install,
                 "state": "available",
@@ -397,30 +411,6 @@ def render_web_mock(document: dict[str, Any]) -> str:
     return json.dumps({"meta": meta, "entries": entries}, indent=1, ensure_ascii=False) + "\n"
 
 
-# ------------------------------------------------------------------------------ discover
-
-
-def discover(seed: list[dict[str, Any]], token: str | None, limit: int) -> None:
-    """Prints candidates outside the seed, ranked by stars. Writes nothing; needs the network."""
-    known = {s["repo"].lower() for s in seed if s.get("repo")}
-    readme = httpx.get(
-        "https://raw.githubusercontent.com/punkpeye/awesome-mcp-servers/main/README.md", timeout=60
-    ).text
-    repos = sorted(
-        {
-            f"{m.group(1)}/{m.group(2)}"
-            for m in re.finditer(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", readme)
-        }
-        - known
-    )
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    with httpx.Client(headers=headers, timeout=60) as client:
-        facts = _github.fetch_repo_facts(client, [r for r in repos if r.lower() not in known])
-    ranked = sorted((f for f in facts.values() if f and not f.archived), key=lambda f: -f.stars)
-    for f in ranked[:limit]:
-        print(f"{f.stars:>7}  {f.full_name}  {f.licence or '-'}")
-
-
 # ------------------------------------------------------------------------------ main
 
 
@@ -431,8 +421,9 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--record", action="store_true", help="refresh the recordings from the network first")
     mode.add_argument("--check", action="store_true", help="replay and fail if the committed file differs")
-    mode.add_argument("--discover", action="store_true", help="print candidates outside the seed (network)")
-    parser.add_argument("--limit", type=int, default=40, help="with --discover: how many to print")
+    mode.add_argument(
+        "--discover", action="store_true", help="moved: `python -m tools.catalogues.discover_mcp`"
+    )
     args = parser.parse_args(argv)
 
     seed = _load_yaml("seed.yaml")
@@ -440,10 +431,9 @@ def main(argv: list[str] | None = None) -> int:
     exclusions = _load_yaml("exclusions.yaml")
 
     if args.discover:
-        import os
+        from tools.catalogues import discover_mcp
 
-        discover(seed, os.environ.get("GITHUB_TOKEN"), args.limit)
-        return 0
+        return discover_mcp.main([])
     if args.record:
         import os
 
@@ -459,6 +449,14 @@ def main(argv: list[str] | None = None) -> int:
     with _recording.make_client(FIXTURES, record=False) as gh_client:
         github = _github.fetch_repo_facts(gh_client, [s["repo"] for s in seed if s.get("repo")])
     document, drops = build(seed, registry, github, overrides, exclusions, meta["recorded_at"])
+    if args.record:
+        mcp_icons.record_icons(document["entries"], registry, overrides.get("vendors", {}))
+        probes = mcp_probes.record_probes(document["entries"], meta["recorded_at"], mcp_probes.read_lock())
+        mcp_probes.write_lock(probes)
+    lock = mcp_icons.read_lock()
+    document = with_icons(document, lock)
+    probe_lock = mcp_probes.read_lock()
+    document = mcp_probes.with_probes(document, probe_lock)
     text = render(document)
     for drop in drops:
         print(f"dropped {drop.entry_id}: {drop.reason}", file=sys.stderr)
@@ -467,6 +465,12 @@ def main(argv: list[str] | None = None) -> int:
     outputs = {OUTPUT: text, WEB_MOCK: render_web_mock(document)}
     if args.check:
         stale = False
+        for problem in mcp_icons.check_files(lock, {e["id"] for e in document["entries"]}):
+            stale = True
+            print(f"icon {problem}: run `make catalogues-record`", file=sys.stderr)
+        for problem in mcp_probes.check_lock(probe_lock, document["entries"]):
+            stale = True
+            print(f"probe {problem}: run `make catalogues-record`", file=sys.stderr)
         for path, wanted in outputs.items():
             current = path.read_text(encoding="utf-8") if path.exists() else ""
             if current != wanted:

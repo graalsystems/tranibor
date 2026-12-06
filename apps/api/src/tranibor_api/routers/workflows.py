@@ -14,10 +14,12 @@ from tranibor_contracts import Role, wire
 from tranibor_core import parse_policy, parse_workflow, to_graph, to_process, utcnow
 from tranibor_core.calibration import DEFAULT_TARGET
 from tranibor_core.dsl import TEMPLATE_NAMES, load_template, template_yaml
+from tranibor_core.permissions import silent_rules
 from tranibor_core.policy import unenforced_governance
-from tranibor_core.policy_ceiling import PolicyCeiling, widenings
+from tranibor_core.policy_ceiling import PolicyCeiling, ceiling_preset, widenings
 
 from ..audit import record
+from ..config import get_settings
 from ..db.models import Organization, PolicyDef, Project, WorkflowDef, WorkItem
 from ..deps import Db, Me, Pagination, ProjectCtx, current_principal
 from ..errors import conflict, forbidden, not_found, unprocessable
@@ -71,6 +73,7 @@ from ..services.memory_policy import (
 from ..services.network import project_effective_network
 from ..services.organisations import organisation_by_slug
 from ..services.routing import WorkItemBirth, route
+from ..services.step_models import resolve_agent_steps
 
 router = APIRouter(tags=["workflows"])
 
@@ -97,6 +100,28 @@ async def list_templates() -> list[WorkflowTemplateDto]:
     return out
 
 
+def _unknown_job_images(workflow: Any) -> list[WorkflowIssue]:
+    """A job step names an image the deployment does not declare (#2397): the step would end the
+    interpreter at its first run (`job_image_unknown`), so the workflow's page says it beforehand. The API
+    reads the same `TRANIBOR_JOB_IMAGES` as the orchestrator (the chart and `compose.yaml` set both)."""
+    from tranibor_contracts.workflow import JobActor
+
+    known = get_settings().job_images
+    return [
+        WorkflowIssue(
+            code="job_image_unknown",
+            message=(
+                f"The job step `{name}` names the image `{actor.image}`, which `TRANIBOR_JOB_IMAGES` "
+                f"does not declare ({', '.join(sorted(known)) or 'none declared'}): its first run would "
+                "stop the work item."
+            ),
+            path=f"actors.{name}.image",
+        )
+        for name, actor in workflow.actors.items()
+        if isinstance(actor, JobActor) and actor.image is not None and actor.image not in known
+    ]
+
+
 @router.post(
     "/workflows/validate",
     response_model=WorkflowValidation,
@@ -119,7 +144,8 @@ async def validate(body: WorkflowValidateRequest) -> WorkflowValidation:
     return WorkflowValidation(
         valid=report.valid,
         errors=[WorkflowIssue(**issue.to_dict()) for issue in report.errors],
-        warnings=[WorkflowIssue(**issue.to_dict()) for issue in report.warnings],
+        warnings=[WorkflowIssue(**issue.to_dict()) for issue in report.warnings]
+        + _unknown_job_images(workflow),
         graph=to_graph(workflow),
         process=to_process(workflow),
         document=workflow.model_dump(mode="json", by_alias=True, exclude_none=True),
@@ -147,6 +173,8 @@ async def validate_for_project(
 
     source = body.yaml or yaml_lib.safe_dump(body.json_doc or {}, sort_keys=False, allow_unicode=True)
     workflow, _ = parse_workflow(source, strict=False)
+    # Each agent step says which model, provider and effort it resolves to (S91-16): the cards draw them.
+    await resolve_agent_steps(session, ctx.project.org_id, ctx.id, validation.process)
     known = await groups_known_in(session, ctx.project.org_id)
     validation.warnings += [
         WorkflowIssue(**issue) for issue in unknown_group_warnings(workflow, known, ctx.project.slug)
@@ -722,6 +750,7 @@ async def put_policy(ctx: ProjectCtx, body: PolicyPut, session: Db) -> PolicyDto
         yaml=row.yaml,
         json_doc=row.json_doc,
         is_active=row.is_active,
+        warnings=silent_rules(policy.permissions),
     )
 
 
@@ -744,6 +773,20 @@ async def _member_organisation(session: AsyncSession, principal: Principal, org:
 async def get_policy_ceiling(org: str, session: Db, principal: Me) -> PolicyCeilingDto:
     """The caps every project policy of the organisation stays under (S27-05)."""
     return _ceiling_dto(await _member_organisation(session, principal, org))
+
+
+@router.get(
+    "/orgs/{org}/policy-ceiling/presets/{name}",
+    response_model=dict[str, Any],
+    operation_id="getPolicyCeilingPreset",
+)
+async def get_policy_ceiling_preset(org: str, name: str, session: Db, principal: Me) -> dict[str, Any]:
+    """A ceiling to start from (`regulated`), to read and edit before it is set with `putPolicyCeiling`."""
+    await _member_organisation(session, principal, org)
+    try:
+        return ceiling_preset(name).model_dump(mode="json", exclude_defaults=True)
+    except ValueError as exc:
+        raise not_found("Ceiling preset", name) from exc
 
 
 @router.put("/orgs/{org}/policy-ceiling", response_model=PolicyCeilingDto, operation_id="putPolicyCeiling")

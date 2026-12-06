@@ -19,7 +19,7 @@ test("the joiners-leavers project shows no trains tab; the software delivery one
 });
 
 test("the project list counts trains only for the projects that have some", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/projects");
   const card = (name: string) => page.getByRole("link").filter({ has: page.getByRole("heading", { name }) });
   await expect(card("People Ops")).toContainText("Active tickets");
   await expect(card("People Ops")).not.toContainText("Trains in flight");

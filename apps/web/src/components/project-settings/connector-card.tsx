@@ -3,20 +3,46 @@
 
 import { useState } from "react";
 import { ConnectorIcon } from "@/components/connector-icon";
-import { githubRepoOf, hasInstallationOn, InstallOnGitHub, ownerOf, useGitHubStatus } from "@/components/github-repo-field";
-import { ConnectorForm, type ConnectorBody } from "@/components/project-settings/connector-form";
+import {
+  githubRepoOf,
+  hasInstallationOn,
+  InstallOnGitHub,
+  ownerOf,
+  useGitHubStatus,
+} from "@/components/github-repo-field";
+import {
+  ConnectorForm,
+  type ConnectorBody,
+} from "@/components/project-settings/connector-form";
 import type { SecretDraft } from "@/components/secret-field";
 import { Badge, Button, Drawer } from "@/components/ui";
 import { WritesAs } from "@/components/who-writes";
 import { connectorState } from "@/lib/connector-state";
 import { kindTitle } from "@/lib/connector-kinds";
-import type { ConnectorDto, ConnectorType, ProjectRequirement } from "@/lib/types";
+import type {
+  ConnectorDto,
+  ConnectorType,
+  ProjectRequirement,
+} from "@/lib/types";
+import { rich } from "@/components/project/rich";
+import { useMessages } from "@/lib/i18n";
 
 /** The config keys that say WHERE a connector points, in the order a person would look for them. */
-const CONFIG_KEYS = ["repo", "owner", "gitops_repo", "project_key", "base_url", "url", "channel", "namespace"];
+const CONFIG_KEYS = [
+  "repo",
+  "owner",
+  "gitops_repo",
+  "project_key",
+  "base_url",
+  "url",
+  "channel",
+  "namespace",
+];
 
 /** A one-line reading of the configuration: `owner/repo`, a GitOps repository, a base URL. */
-export function configurationEnClair(config: Record<string, unknown> | undefined): string {
+export function configurationEnClair(
+  config: Record<string, unknown> | undefined,
+): string {
   for (const key of CONFIG_KEYS) {
     const value = config?.[key];
     if (typeof value === "string" && value) return value;
@@ -29,7 +55,9 @@ export function configurationEnClair(config: Record<string, unknown> | undefined
  * and keeps the full sentences behind a disclosure.
  */
 export function workflowsQuiExigent(reasons: string[]): string[] {
-  const names = reasons.map((reason) => /^([\w.-]+): /.exec(reason)?.[1]).filter((name): name is string => !!name);
+  const names = reasons
+    .map((reason) => /^([\w.-]+): /.exec(reason)?.[1])
+    .filter((name): name is string => !!name);
   return [...new Set(names)];
 }
 
@@ -39,20 +67,28 @@ export function workflowsQuiExigent(reasons: string[]): string[] {
  */
 function GitHubVia({ repo }: { repo: string }) {
   const status = useGitHubStatus();
+  const { t } = useMessages();
   const owner = ownerOf(repo);
   if (!status.data?.configured || !owner) return null;
-  const installation = status.data.installations.find((i) => i.claimed && !i.suspended && i.account_login.toLowerCase() === owner);
+  const installation = status.data.installations.find(
+    (i) => i.claimed && !i.suspended && i.account_login.toLowerCase() === owner,
+  );
   if (installation) {
     return (
       <p className="text-xs text-ink-muted" data-testid="github-via">
-        via the Tranibor App on {installation.account_login}
+        {t("project.connectorCard.via", {
+          account: installation.account_login,
+        })}
       </p>
     );
   }
   if (hasInstallationOn(status.data, owner)) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs text-warn" data-testid="github-via">
-      <span>The Tranibor App is not installed on {owner}.</span>
+    <div
+      className="flex flex-wrap items-center gap-2 text-xs text-warn"
+      data-testid="github-via"
+    >
+      <span>{t("project.connectorCard.notInstalled", { owner })}</span>
       <InstallOnGitHub />
     </div>
   );
@@ -77,10 +113,18 @@ export function ConnectorCard({
   onClearSecret: (field: string) => Promise<void>;
   onTest: () => Promise<void>;
 }) {
+  const { t } = useMessages();
   const [ouvert, setOuvert] = useState(false);
-  const state = connectorState({ connector: actuel, requirement: exigence, required: exigence !== undefined });
+  const state = connectorState({
+    connector: actuel,
+    requirement: exigence,
+    required: exigence !== undefined,
+  });
   const shownType = actuel?.type ?? exigence?.default_type ?? undefined;
-  const typeName = shownType ? (types.find((t) => t.type === shownType)?.display ?? shownType) : undefined;
+  const typeName = shownType
+    ? (types.find((candidate) => candidate.type === shownType)?.display ??
+      shownType)
+    : undefined;
   const reglage = configurationEnClair(actuel?.config);
   const raisons = exigence?.reasons ?? [];
   const workflows = workflowsQuiExigent(raisons);
@@ -100,15 +144,30 @@ export function ConnectorCard({
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-ink">
-            {title} <code className="ml-1 text-xs font-normal text-ink-muted">{kind}</code>
+            {title}{" "}
+            <code className="ml-1 text-xs font-normal text-ink-muted">
+              {kind}
+            </code>
           </h3>
-          {typeName && <p className="text-xs break-words text-ink-muted" data-verbatim>{typeName}</p>}
-          {reglage && <p className="font-mono text-xs break-all text-ink-muted">{reglage}</p>}
+          {typeName && (
+            <p className="text-xs break-words text-ink-muted" data-verbatim>
+              {typeName}
+            </p>
+          )}
+          {reglage && (
+            <p className="font-mono text-xs break-all text-ink-muted">
+              {reglage}
+            </p>
+          )}
           {actuel && githubRepoOf(actuel.type, actuel.config) && (
-            <GitHubVia repo={githubRepoOf(actuel.type, actuel.config) as string} />
+            <GitHubVia
+              repo={githubRepoOf(actuel.type, actuel.config) as string}
+            />
           )}
           {/* Who the bookkeeping's writes act as (ADR 0107 point 4). */}
-          {actuel && kind === "tracker" && <WritesAs type={actuel.type} config={actuel.config} />}
+          {actuel && kind === "tracker" && (
+            <WritesAs type={actuel.type} config={actuel.config} />
+          )}
         </div>
       </div>
       {state && (
@@ -118,24 +177,33 @@ export function ConnectorCard({
           </Badge>
         </div>
       )}
-      {state && (state.standIn || (state.detail && state.action !== "connect")) && (
-        <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-          {state.standIn && (
-            <Badge tone="warn" dot={false}>
-              Demo stand-in
-            </Badge>
-          )}
-          {state.detail && state.action !== "connect" && state.label !== "Provided by the platform" && <span>{state.detail}</span>}
-        </p>
-      )}
+      {state &&
+        (state.standIn || (state.detail && state.action !== "connect")) && (
+          <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+            {state.standIn && (
+              <Badge tone="warn" dot={false}>
+                {t("project.connectorCard.standIn")}
+              </Badge>
+            )}
+            {state.detail &&
+              state.action !== "connect" &&
+              state.label !== "Provided by the platform" && (
+                <span>{state.detail}</span>
+              )}
+          </p>
+        )}
       {workflows.length > 0 && (
         <p className="text-xs text-ink-muted">
-          Needed by: <span className="text-ink">{workflows.join(", ")}</span>
+          {rich(t("project.connectorCard.neededBy"), {
+            workflows: <span className="text-ink">{workflows.join(", ")}</span>,
+          })}
         </p>
       )}
       {raisons.length > 0 && (
         <details className="text-xs text-ink-muted">
-          <summary className="cursor-pointer">Why it is needed</summary>
+          <summary className="cursor-pointer">
+            {t("project.connectorCard.why")}
+          </summary>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             {raisons.map((reason) => (
               <li key={reason}>{reason}</li>
@@ -146,14 +214,20 @@ export function ConnectorCard({
       <div className="mt-auto flex flex-wrap justify-end gap-2">
         {actuel && (
           <Button size="sm" onClick={() => void onTest()}>
-            Test
+            {t("project.connectorCard.test")}
           </Button>
         )}
         <Button size="sm" onClick={() => setOuvert(true)}>
-          {actuel ? "Edit" : "Configure"}
+          {actuel
+            ? t("project.connectorCard.edit")
+            : t("project.connectorCard.configure")}
         </Button>
       </div>
-      <Drawer open={ouvert} onClose={() => setOuvert(false)} title={`${title}${typeName ? ` · ${typeName}` : ""}`}>
+      <Drawer
+        open={ouvert}
+        onClose={() => setOuvert(false)}
+        title={`${title}${typeName ? ` · ${typeName}` : ""}`}
+      >
         {/* Mounted while the drawer is open only: the native dialog keeps its children in the page,
             and the form's setup procedure (S39-23) opens when the form is shown, not at page load. */}
         {ouvert && (

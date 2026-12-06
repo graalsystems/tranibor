@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from httpx import AsyncClient
+from tranibor_core.run_journal import platform_written
 
 from .test_run_transcript import _run_token
 
@@ -37,7 +38,13 @@ async def _run(project: dict[str, Any], backend: str | None) -> str:
 
 async def _journal(client: AsyncClient, run_id: str, fixture: str) -> None:
     events = json.loads((FIXTURES / fixture).read_text(encoding="utf-8"))["events"]
-    batch = [{"seq": e["seq"], "type": e["type"], "payload": e["payload"]} for e in events]
+    # A run posts its own lines only: the platform's (`gate.outcome`) and the gateway's (`context.breakdown`
+    # with `source: gateway`) are written by the platform, so a recorded journal is replayed without them.
+    batch = [
+        {"seq": e["seq"], "type": e["type"], "payload": e["payload"]}
+        for e in events
+        if not platform_written(e["type"]) and e["payload"].get("source") != "gateway"
+    ]
     posted = await client.post(
         f"/api/v1/internal/runs/{run_id}/events", json={"events": batch}, headers=_run_token(run_id)
     )
@@ -60,6 +67,30 @@ async def test_a_claude_code_run_serves_its_sub_agents_under_the_run(
     ]
     assert items[1]["ended_at"] is not None and items[3]["ended_at"] is None
     assert all(n["started_at"] for n in items)
+
+
+async def test_a_claude_code_run_recorded_live_serves_its_sub_agent(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    run_id = await _run(project, "claude-code")
+    await _journal(client, run_id, "claude-code-recorded.json")
+    items = (await client.get(f"/api/v1/runs/{run_id}/agents")).json()["items"]
+    # The fixture is a real claude-code run recorded on a dev instance (S67-12): one delegation.
+    assert [(n["parent_id"], n["kind"], n["tool"], n["tool_calls"]) for n in items] == [
+        (None, "agent", None, 3),
+        (run_id, "subagent", "Agent", 1),
+    ]
+
+
+async def test_a_codex_run_recorded_live_is_its_own_agent_alone(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    run_id = await _run(project, "codex")
+    await _journal(client, run_id, "codex-recorded.json")
+    items = (await client.get(f"/api/v1/runs/{run_id}/agents")).json()["items"]
+    # A real codex run (S67-12) that delegated: its journal names no delegation, so one agent, 2 calls.
+    got = [(n["id"], n["parent_id"], n["kind"], n["tool_calls"]) for n in items]
+    assert got == [(run_id, None, "agent", 2)]
 
 
 async def test_an_opencode_run_is_a_flat_list_with_no_sub_agent(

@@ -48,6 +48,18 @@ Python package and on the fake it declares, with an optional seed
 ([plugins](plugins.md#on-a-laptop-a-server-in-the-apis-process), ADR 0218). It is refused unless the fakes are on
 and `TRANIBOR_ENV` is `dev` or `test`.
 
+A SQLite database named by `TRANIBOR_DATABASE_URL` survives an API restart; under the fakes the object
+store does not, nor does the secret store unless `TRANIBOR_SECRETS_KEKS` is set: both live in the API's
+memory. After a restart the secrets typed into a connector and the files handed to a work item are gone
+(type and hand them again, or delete the database file to start clean); a plugin server's own token is
+minted again at its next configuration or call (#2396).
+
+A workflow with a job step runs it in the image the step names, which must be declared in
+`TRANIBOR_JOB_IMAGES` (ADR 0056); the purchasing consultation's first step names `procurement`, so add
+`TRANIBOR_JOB_IMAGES='{"procurement": "<any reference>"}'` (the fakes pull no image; `compose.yaml` declares it).
+Without it the work item stops at once, "Stopped by an error", with the message "unknown job image
+procurement".
+
 ### A past for the demonstration: importing a history (ADR 0216)
 
 A demonstration is more convincing on a project that looks lived in: work items that went through their
@@ -212,6 +224,30 @@ make dev-down    # destroy everything, volumes included
 
 Tilt hot-reloads the API, the front, the workers, the runner and the sidecar, and exposes
 three buttons: *seed*, *offline demo*, *tests*.
+
+## Where a test run writes (shared machines)
+
+Every test gets a `tmp_path` under pytest's base directory, `/tmp/pytest-of-<user>/` by default, and
+pytest keeps the last runs there. On a workstation whose `/tmp` is a small tmpfs, shared by several
+sessions, a few runs of the suite filled it and every process writing to `/tmp` then failed with
+`ENOSPC` (#2798). The suite now removes what it creates: `pyproject.toml` sets
+`tmp_path_retention_policy = "failed"` and `tmp_path_retention_count = 1` (only the failures of the
+last run are kept), and the root `conftest.py` removes the runner's git directory after each test and
+writes the neutral git configuration once per session.
+
+On a shared machine, still point the run at a disk, and remove the directory when you are done:
+
+```bash
+mkdir -p ~/pytest-tmp
+uv run pytest -q --basetemp=$HOME/pytest-tmp/run1      # pytest's own directories
+TMPDIR=$HOME/pytest-tmp uv run pytest -q               # also what `tempfile` and `git` write
+rm -rf ~/pytest-tmp/run1
+```
+
+`--basetemp` must have an existing parent, and pytest **empties** it at the start of a run: never name
+a directory that holds something else. `TMPDIR` is read by `tempfile` (and so by the code under test
+that calls `tempfile.mkdtemp`), which `--basetemp` does not cover. `du -sh <basetemp>/* | sort -h | tail`
+names the tests that write the large trees (run with `-o tmp_path_retention_policy=all` to keep them).
 
 ## Tests that touch the real world
 
@@ -702,7 +738,7 @@ An extension that serves administration routes gives them **screens without ship
 console** ([ADR 0032](adr/0032-admin-sections-by-manifest.md)): it declares each
 section as data — `form` (a JSON Schema, a read path, a write path), `table` (a list path, columns,
 row actions), `action` (a confirmation, `danger`, `reauth`), `secret_once` (a secret shown once,
-never kept) — and the console renders it under `/admin/x/{section}`:
+never kept), `preview` (a mock of the console drawn in light and dark from tokens the extension serves, so a theme can be seen before it is switched on; announced as `theme_preview`) — and the console renders it under `/admin/x/{section}`:
 
 ```python
 from tranibor_api.extensions import declare_admin_section
@@ -955,6 +991,17 @@ In that mode, a test's bare `session_scope()` — a fixture setting up data — 
 Product code never opens an unscoped session, so this hides nothing; `test_rls_postgres.py` keeps the
 real fail-closed behaviour. Three defects only showed there (webhooks routing nothing, `POST /orgs`
 answering 500, a project role becoming an organisation role).
+
+## A test that hangs
+
+`TRANIBOR_TEST_TIMEOUT_S=<seconds>` arms a limit per test (`tranibor_testkit.hang_watch`, registered by the
+root `conftest.py`): past it, the test's id and the stacks of every thread of its process are printed, and
+the process exits. Under pytest-xdist the run goes on, and the summary says which test the worker crashed
+on. Unset, nothing is armed. The nightly's `core-without-plugins` job sets it to 600 (#2801):
+
+```sh
+TRANIBOR_TEST_TIMEOUT_S=600 uv run pytest -n 4 -q --durations=30
+```
 
 ## Setting a project's namespace quota from an extension
 

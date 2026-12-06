@@ -68,6 +68,12 @@ async def test_with_events_a_step_is_started_then_done_before_the_answer(
     assert [s["state"] for s in steps] == ["started", "done"]
     assert steps[0]["id"] == steps[1]["id"] and steps[0]["kind"] == "knowledge"
     assert steps[0]["label"].startswith("Searching") and steps[1]["label"].startswith("Searched")
+    # S63-97: the key and its parameters, for the person's language; `label` stays the English fallback.
+    assert [s["label_key"] for s in steps] == [
+        "ask.step.knowledge_search.doing",
+        "ask.step.knowledge_search.done",
+    ]
+    assert steps[1]["params"]["what"] and steps[1]["label"].endswith(steps[1]["params"]["what"])
     sources = [e[2] for e in seen if e[1] == "source"]
     assert [(s["n"], s["kind"]) for s in sources] == [(1, "document")]
     assert sources[0]["title"] and sources[0]["url"] and sources[0]["read_at"]
@@ -131,8 +137,10 @@ async def test_the_conversation_returns_the_steps_and_sources_of_each_answer(
     answer = next(m for m in read["messages"] if m["role"] == "assistant")
     assert [s["state"] for s in answer["steps"]] == ["done"]
     assert [s["n"] for s in answer["sources"]] == [1]
+    # S63-54: the reach of the turn comes back on the answer, so a settled answer says what it searched.
+    assert answer["reach"]["bases"] == 1
     asking = next(m for m in read["messages"] if m["role"] == "user")
-    assert asking["steps"] == [] and asking["sources"] == []
+    assert asking["steps"] == [] and asking["sources"] == [] and asking["reach"] is None
 
 
 async def test_a_proposal_is_announced_when_asked_for() -> None:
@@ -168,3 +176,38 @@ def test_labels_say_what_is_happening_then_what_happened() -> None:
     base = label_of("knowledge_search", {"base": "coach"}, None, bases={"coach": "Coach policies"})
     assert base.text == "Searching Coach policies"
     assert label_of("mystery", {}, None, title="Do it").text == "Do it"
+
+
+async def test_the_history_and_the_journal_carry_the_label_key_and_an_old_row_without_one_still_reads(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """S63-97: `GET messages[].steps[]` has `label_key` + `params` for a new turn; a journal row written
+    before the keys (no `label_key`, no `params`) is still read, with its English `label`."""
+    from tranibor_api.db.models import AgentSessionEvent
+    from tranibor_api.db.session import session_scope
+
+    conversation = await _asked(client, admin, upstream)
+    assert (await _turn(client, conversation)).status_code == 200
+    async with session_scope(orgs="*") as session:
+        row = (
+            (
+                await session.execute(
+                    select(AgentSessionEvent).where(
+                        AgentSessionEvent.session_id == conversation, AgentSessionEvent.type == "turn.step"
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
+        assert row is not None and row.payload["label_key"] == "ask.step.knowledge_search.done"
+        row.payload = {k: v for k, v in row.payload.items() if k not in ("label_key", "params")}
+        await session.commit()
+    got = await client.get(f"{ME}/{conversation}")
+    assert got.status_code == 200, got.text
+    steps = [s for m in got.json()["messages"] for s in m.get("steps") or []]
+    assert steps and steps[0]["label"].startswith("Searched")
+    assert steps[0].get("label_key") is None and steps[0].get("params") is None
