@@ -83,6 +83,12 @@ fn verifies(key: &PublicKey, bytes: &[u8], encoded_signature: &str) -> bool {
     key.verify(bytes, &signature, true).is_ok()
 }
 
+/// Semantic versioning leaves build metadata (`+x`) out of the order, as `tranibor local up` does; the `semver`
+/// crate would compare it.
+fn precedence(version: &Version) -> Version {
+    Version { build: semver::BuildMetadata::EMPTY, ..version.clone() }
+}
+
 /// Whether a manifest offers an update to `installed` on `platform` (`linux-x86_64`, `darwin-aarch64`, ...).
 /// `migrated` is the release that last migrated the data directory ([`migrated_by`]).
 pub fn check(
@@ -101,11 +107,11 @@ pub fn check(
     let manifest: Manifest = serde_json::from_slice(manifest).map_err(|_| Refusal::Malformed)?;
     let offered = Version::parse(&manifest.version).map_err(|_| Refusal::Malformed)?;
     let installed = Version::parse(installed).map_err(|_| Refusal::Malformed)?;
-    if offered <= installed {
+    if precedence(&offered) <= precedence(&installed) {
         return Ok(Verdict::UpToDate);
     }
     if let Some(migrated) = migrated.and_then(|text| Version::parse(text).ok()) {
-        if offered < migrated {
+        if precedence(&offered) < precedence(&migrated) {
             return Err(Refusal::Downgrade { migrated: migrated.to_string(), offered: offered.to_string() });
         }
     }
@@ -152,4 +158,96 @@ pub fn migrated_by(data_directory: &Path) -> Option<String> {
     let text = std::fs::read_to_string(data_directory.join(MIGRATED_BY)).ok()?;
     let text = text.trim();
     Version::parse(text).ok().map(|_| text.to_owned())
+}
+
+/// Where the manifest and the installer come from: the network in the app, a fake in the tests.
+pub trait Source {
+    fn get(&self, url: &str) -> Result<Vec<u8>, String>;
+}
+
+/// What the updater plugin does once this module has said yes: it fetches the installer, and installs it.
+pub trait Installer {
+    fn download(&self, offer: &Offer) -> Result<Vec<u8>, String>;
+    fn install(&self, installer: Vec<u8>) -> Result<(), String>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    Refused(Refusal),
+    /// The network or the plugin failed; nothing was installed.
+    Unreachable(String),
+    /// The person did not say yes.
+    NotApproved,
+}
+
+impl From<Refusal> for Failure {
+    fn from(refusal: Refusal) -> Self {
+        Failure::Refused(refusal)
+    }
+}
+
+/// The only way the app looks for an update: the manifest and its signature (`<endpoint>.sig`, which the release
+/// publishes beside it) are fetched here and checked by [`check`], with the release that migrated the data.
+pub fn look(
+    source: &dyn Source,
+    endpoint: &str,
+    public_key_b64: &str,
+    installed: &str,
+    platform: &str,
+    data_directory: &Path,
+) -> Result<Verdict, Failure> {
+    if !endpoint.starts_with("https://") {
+        return Err(Refusal::InsecureAddress.into());
+    }
+    let manifest = source.get(endpoint).map_err(Failure::Unreachable)?;
+    let signature = source.get(&format!("{endpoint}.sig")).map_err(Failure::Unreachable)?;
+    let signature = String::from_utf8(signature).map_err(|_| Refusal::ManifestSignature)?;
+    let migrated = migrated_by(data_directory);
+    Ok(check(&manifest, &signature, public_key_b64, installed, platform, migrated.as_deref())?)
+}
+
+/// The only way the app installs: nothing is fetched without the person's yes, and what was fetched reaches the
+/// installer only when its signature verifies against the updater's key.
+pub fn install(
+    installer: &dyn Installer,
+    offer: &Offer,
+    person_said_yes: bool,
+    public_key_b64: &str,
+) -> Result<(), Failure> {
+    let approved = approve(offer, person_said_yes).ok_or(Failure::NotApproved)?;
+    let bytes = installer.download(approved.offer()).map_err(Failure::Unreachable)?;
+    verify_artifact(&bytes, approved.offer(), public_key_b64)?;
+    installer.install(bytes).map_err(Failure::Unreachable)
+}
+
+/// Where `tranibor local` keeps the data when the app does not name a directory (`default_data_dir` of the CLI,
+/// `paths.py`): the record [`migrated_by`] must be read from the same place, or the downgrade check sees nothing.
+pub fn default_data_directory(
+    environment: &dyn Fn(&str) -> Option<String>,
+    os: &str,
+) -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let set = |name: &str| environment(name).filter(|value| !value.is_empty());
+    if let Some(explicit) = set("TRANIBOR_DATA_DIR") {
+        return Some(PathBuf::from(explicit));
+    }
+    match os {
+        "macos" => {
+            Some(PathBuf::from(set("HOME")?).join("Library").join("Application Support").join("Tranibor"))
+        }
+        "windows" => Some(
+            match set("LOCALAPPDATA") {
+                Some(local) => PathBuf::from(local),
+                None => PathBuf::from(set("USERPROFILE")?).join("AppData").join("Local"),
+            }
+            .join("Tranibor"),
+        ),
+        _ => Some(
+            match set("XDG_DATA_HOME") {
+                Some(share) => PathBuf::from(share),
+                None => PathBuf::from(set("HOME")?).join(".local").join("share"),
+            }
+            .join("tranibor"),
+        ),
+    }
 }

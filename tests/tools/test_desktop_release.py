@@ -12,9 +12,11 @@ import json
 import pathlib
 
 import pytest
+from tranibor_core.publishing import PUBLISHING
 
 from tools import desktop_release as dr
 
+REPOSITORY = PUBLISHING.source_repository
 SYSTEM = {
     "macos": [
         "MACOS_CERTIFICATE_P12_BASE64",
@@ -215,16 +217,13 @@ def test_the_updater_manifest_names_each_platform_with_its_signature_and_https_a
     tmp_path: pathlib.Path,
 ) -> None:
     out = _staged(tmp_path)
-    document = dr.write_manifest(out, VERSION, "https://github.com/graalsystems/tranibor", "Notes.")
+    document = dr.write_manifest(out, VERSION, REPOSITORY, "Notes.")
     assert json.loads((out / "latest.json").read_text()) == document
     assert document["version"] == VERSION and document["notes"] == "Notes."
     assert set(document["platforms"]) == {"darwin-aarch64", "darwin-x86_64", "windows-x86_64", "linux-x86_64"}
     linux = document["platforms"]["linux-x86_64"]
     assert linux["signature"] == "SIG-linux-x86_64"
-    assert linux["url"] == (
-        "https://github.com/graalsystems/tranibor/releases/download/v1.4.0/"
-        "Tranibor-1.4.0-linux-x86_64.AppImage"
-    )
+    assert linux["url"] == (f"{REPOSITORY}/releases/download/v1.4.0/Tranibor-1.4.0-linux-x86_64.AppImage")
     assert all(p["url"].startswith("https://") for p in document["platforms"].values())
 
 
@@ -232,10 +231,10 @@ def test_a_manifest_that_lacks_a_platform_or_a_signature_is_not_written(tmp_path
     out = _staged(tmp_path)
     (out / "Tranibor-1.4.0-macos-x86_64.app.tar.gz.sig").write_text("")
     with pytest.raises(dr.RefusedError, match="macos-x86_64"):
-        dr.write_manifest(out, VERSION, "https://github.com/graalsystems/tranibor", "")
+        dr.write_manifest(out, VERSION, REPOSITORY, "")
     assert not (out / "latest.json").exists()
     (out / "Tranibor-1.4.0-macos-x86_64.app.tar.gz").unlink()
     with pytest.raises(dr.RefusedError, match="macos-x86_64"):
-        dr.write_manifest(out, VERSION, "https://github.com/graalsystems/tranibor", "")
+        dr.write_manifest(out, VERSION, REPOSITORY, "")
     with pytest.raises(dr.RefusedError, match="https"):
-        dr.write_manifest(out, VERSION, "http://github.com/graalsystems/tranibor", "")
+        dr.write_manifest(out, VERSION, REPOSITORY.replace("https://", "http://"), "")

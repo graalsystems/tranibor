@@ -7,6 +7,10 @@
 //!   Navigation goes through `navigation::decide`: its own origin, or the system browser.
 //! - `welcome` and `connect-claude` load pages the app bundles and may call the three commands below.
 //! - No plugin of the shell, file system, HTTP or process is installed. Sidecars are started from here only.
+//! - The updater plugin is registered but no window may call it (no capability names it): the tray's "Check for
+//!   updates" item looks through `updater::look` (a manifest whose signature verifies, nothing older than what
+//!   migrated the data) and its second click, the person's gesture, installs through `updater::install` (the
+//!   installer's own signature is verified before the plugin's `install` sees a byte).
 //! - No log plugin: no address, ticket, token or deep link is ever written down.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -19,6 +23,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_deep_link::DeepLinkExt;
+use tauri_plugin_updater::UpdaterExt;
 use tranibor_desktop::connect_claude::{self, Refusal};
 use tranibor_desktop::deeplink;
 use tranibor_desktop::guard;
@@ -26,6 +31,7 @@ use tranibor_desktop::navigation::{self, Navigation};
 use tranibor_desktop::settings::Settings;
 use tranibor_desktop::sidecar::CommandSidecar;
 use tranibor_desktop::supervisor::{stop_on_quit, tray_lines, Failure, Restart, Supervisor};
+use tranibor_desktop::updater::{self, Installer, Offer, Source, Verdict};
 
 const CONSOLE: &str = "console";
 const WELCOME: &str = "welcome";
@@ -38,6 +44,8 @@ struct Shell {
     settings: Mutex<Settings>,
     settings_path: PathBuf,
     items: Items,
+    /// What the last look found: the next click on the update item installs it.
+    offer: Mutex<Option<Offer>>,
 }
 
 struct Items {
@@ -45,6 +53,7 @@ struct Items {
     runner: MenuItem<tauri::Wry>,
     relay: MenuItem<tauri::Wry>,
     problem: MenuItem<tauri::Wry>,
+    update: MenuItem<tauri::Wry>,
 }
 
 fn windows() -> bool {
@@ -216,6 +225,109 @@ fn close_window(window: WebviewWindow) -> Result<(), String> {
     window.close().map_err(|error| error.to_string())
 }
 
+const CHECK_FOR_UPDATES: &str = "Check for updates...";
+
+/// The manifest and its signature, over https only.
+struct Web;
+
+impl Source for Web {
+    fn get(&self, url: &str) -> Result<Vec<u8>, String> {
+        let client = reqwest::blocking::Client::builder()
+            .https_only(true)
+            .timeout(Duration::from_secs(30))
+            .build()
+            .map_err(|error| error.to_string())?;
+        let answer =
+            client.get(url).send().and_then(|answer| answer.error_for_status()).map_err(|e| e.to_string())?;
+        answer.bytes().map(|bytes| bytes.to_vec()).map_err(|error| error.to_string())
+    }
+}
+
+/// The plugin's download and install, reached only after `updater::install` approved the offer. What the plugin
+/// itself found must be the offer that was verified, or nothing is fetched.
+struct Plugin {
+    app: AppHandle,
+    found: Mutex<Option<tauri_plugin_updater::Update>>,
+}
+
+impl Installer for Plugin {
+    fn download(&self, offer: &Offer) -> Result<Vec<u8>, String> {
+        let updater = self.app.updater().map_err(|error| error.to_string())?;
+        let update = tauri::async_runtime::block_on(updater.check())
+            .map_err(|error| error.to_string())?
+            .ok_or("the update is no longer offered")?;
+        if update.version != offer.version.to_string()
+            || update.signature != offer.signature
+            || update.download_url.as_str() != offer.url
+        {
+            return Err("the plugin was offered something other than the verified manifest".into());
+        }
+        let bytes = tauri::async_runtime::block_on(update.download(|_, _| {}, || {}))
+            .map_err(|error| error.to_string())?;
+        *self.found.lock().expect("update") = Some(update);
+        Ok(bytes)
+    }
+
+    fn install(&self, installer: Vec<u8>) -> Result<(), String> {
+        let update = self.found.lock().expect("update").take().ok_or("nothing was downloaded")?;
+        update.install(installer).map_err(|error| error.to_string())
+    }
+}
+
+fn updater_settings(app: &AppHandle) -> Option<(String, String)> {
+    let config = app.config().plugins.0.get("updater")?;
+    let key = config.get("pubkey")?.as_str()?.to_owned();
+    let endpoint = config.get("endpoints")?.as_array()?.first()?.as_str()?.to_owned();
+    Some((key, endpoint))
+}
+
+fn platform() -> String {
+    let os = if cfg!(target_os = "macos") { "darwin" } else { std::env::consts::OS };
+    format!("{os}-{}", std::env::consts::ARCH)
+}
+
+/// The tray's update item. First click: look. When something verified is on offer, the next click is the yes.
+fn update_clicked(app: AppHandle) {
+    std::thread::spawn(move || {
+        let shell = app.state::<Arc<Shell>>();
+        let say = |text: &str| show_problem(&shell, text);
+        let Some((key, endpoint)) = updater_settings(&app) else {
+            return say("This build has no updater settings.");
+        };
+        let Some(directory) =
+            updater::default_data_directory(&|name| std::env::var(name).ok(), std::env::consts::OS)
+        else {
+            return say("The data directory is unknown: no update is offered.");
+        };
+        let offered = shell.offer.lock().expect("offer").clone();
+        if let Some(offer) = offered {
+            let _ = shell.items.update.set_enabled(false);
+            let plugin = Plugin { app: app.clone(), found: Mutex::new(None) };
+            match updater::install(&plugin, &offer, true, &key) {
+                Ok(()) => app.restart(),
+                Err(failure) => {
+                    *shell.offer.lock().expect("offer") = None;
+                    let _ = shell.items.update.set_text(CHECK_FOR_UPDATES);
+                    let _ = shell.items.update.set_enabled(true);
+                    say(&format!("The update was not installed: {failure:?}"));
+                }
+            }
+            return;
+        }
+        let installed = app.package_info().version.to_string();
+        match updater::look(&Web, &endpoint, &key, &installed, &platform(), &directory) {
+            Ok(Verdict::Available(offer)) => {
+                let _ =
+                    shell.items.update.set_text(format!("Install Tranibor {} and restart", offer.version));
+                *shell.offer.lock().expect("offer") = Some(offer);
+                let _ = shell.items.problem.set_text("");
+            }
+            Ok(Verdict::UpToDate) => say("Tranibor is up to date."),
+            Err(failure) => say(&format!("No update: {failure:?}")),
+        }
+    });
+}
+
 /// On its own thread and without the supervisor's lock: a first launch (or a runner restart) holds that lock for the
 /// whole of `up`, and the tray's menu thread must not wait for it. `down` may then run beside a running `up`; `up`
 /// fails and is shown or the app is already gone.
@@ -238,6 +350,7 @@ fn main() {
         // First, so that a second launch (the link of the system) reaches the running app and its deep-link plugin.
         .plugin(tauri_plugin_single_instance::init(|_app, _arguments, _directory| {}))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![submit_owner_email, submit_claude_token, close_window])
         .setup(move |app| {
             let settings_path = app.path().app_data_dir()?.join("settings.json");
@@ -250,6 +363,7 @@ fn main() {
                 runner: item("Runner: ...")?,
                 relay: item("Relay: ...")?,
                 problem: item("")?,
+                update: MenuItem::with_id(&handle, "update", CHECK_FOR_UPDATES, true, None::<&str>)?,
             };
             let open = MenuItem::with_id(&handle, "open", "Open the console", true, None::<&str>)?;
             let connect = MenuItem::with_id(&handle, "connect", "Connect Claude...", true, None::<&str>)?;
@@ -275,6 +389,7 @@ fn main() {
                     &open,
                     &connect,
                     &retry,
+                    &items.update,
                     &stop,
                     &leave,
                 ],
@@ -291,6 +406,7 @@ fn main() {
                 settings: Mutex::new(settings),
                 settings_path,
                 items,
+                offer: Mutex::new(None),
             }));
 
             let stop_item = stop.clone();
@@ -312,6 +428,7 @@ fn main() {
                     }
                     "connect" => show_connect_claude(app),
                     "retry" => launch(app.clone(), None),
+                    "update" => update_clicked(app.clone()),
                     "stop" => {
                         let shell = app.state::<Arc<Shell>>();
                         let mut settings = shell.settings.lock().expect("settings");

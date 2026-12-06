@@ -11,12 +11,14 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 from local_harness import Fakes, digest_of, install
-from tranibor_cli.local import bundle, envfile, release
+from tranibor_cli.local import bundle, envfile, migrated, release
+from tranibor_cli.local.paths import Layout
 from tranibor_cli.main import app
 from tranibor_core.publishing import PUBLISHING, SIGNING_ISSUER
 from typer.testing import CliRunner
@@ -443,3 +445,56 @@ def test_a_start_that_never_became_healthy_records_no_migration(
     monkeypatch.setenv("FAKE_EXEC_FAILS", "1")  # the pre-upgrade backup fails: nothing of 1.2.3 starts
     assert _start(initialised, monkeypatch, "1.2.3").exit_code == 1
     assert (initialised / "migrated-by").read_text().strip() == "1.2.2"
+
+
+def test_a_start_whose_stack_never_became_healthy_leaves_the_record_where_it_was(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The other way a start fails: compose ran (the migrations may have begun) but the health wait ends
+    unhealthy. The record is written only after the wait: moving it before would fail this test."""
+    assert _start(initialised, monkeypatch, "1.2.2").exit_code == 0
+    fakes.services(api={"Health": "unhealthy"})
+    started = len(fakes.compose_verbs("up"))
+    monkeypatch.setattr("tranibor_cli.local.__version__", "1.2.3")
+    monkeypatch.setattr(release, "shipped_manifest", lambda: manifest("1.2.3"))
+    done = cli("up", "--timeout", "0", data=initialised)
+    assert done.exit_code == 1 and "api (running, unhealthy)" in done.output, done.output
+    assert len(fakes.compose_verbs("up")) > started + 1, "compose was told to start the new release"
+    assert (initialised / "migrated-by").read_text().strip() == "1.2.2"
+
+
+def test_restoring_a_backup_from_before_the_upgrade_lets_the_older_release_start_again(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The way back the refusal names (`tranibor local restore`) must lead somewhere: the restored data is
+    the older release's, so the record follows the backup's version."""
+    assert _start(initialised, monkeypatch, "1.2.2").exit_code == 0
+    assert _start(initialised, monkeypatch, "1.2.3").exit_code == 0
+    (saved,) = _saved(initialised)
+    assert _start(initialised, monkeypatch, "1.2.2").exit_code == 1, "refused before the restore"
+    time.sleep(1.1)  # the restore's own safety backup needs a name of its own
+    done = cli("restore", saved.name, "--yes", data=initialised)
+    assert done.exit_code == 0, done.output
+    assert (initialised / "migrated-by").read_text().strip() == "1.2.2"
+    time.sleep(1.1)  # `up` saves the stack it replaces (release.env still names 1.2.3): another name again
+    done = _start(initialised, monkeypatch, "1.2.2")
+    assert done.exit_code == 0, done.output
+
+
+def test_the_record_follows_a_restore_to_a_known_version_and_is_forgotten_for_an_unknown_one(
+    tmp_path: Path,
+) -> None:
+    layout = Layout(tmp_path)
+    migrated.record(layout, "1.2.3")
+    migrated.restored(layout, "1.2.2")
+    assert migrated.recorded(layout) == "1.2.2"
+    migrated.restored(layout, None)
+    assert migrated.recorded(layout) is None and not layout.migrated_by.exists()
+    migrated.record(layout, "1.2.3")
+    migrated.restored(layout, "not a version")
+    assert not layout.migrated_by.exists(), "a version that cannot be compared protects nothing"
+    migrated.restored(layout, None)  # nothing to forget is not an error
+    # Build metadata is accepted and does not take part in the order (as in the app's updater).
+    assert migrated.is_older("1.2.3", "1.2.4+build.5") and not migrated.is_older("1.2.3+a", "1.2.3+b")
+    migrated.record(layout, "1.2.3+build.5")
+    assert migrated.recorded(layout) == "1.2.3+build.5"

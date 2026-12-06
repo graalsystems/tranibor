@@ -265,7 +265,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     manifest = commands.add_parser("manifest")
     manifest.add_argument("staged", type=pathlib.Path)
     manifest.add_argument("--version", required=True)
-    manifest.add_argument("--repository", default="https://github.com/graalsystems/tranibor")
+    manifest.add_argument(
+        "--repository", required=True, help="the release repository's address; the workflow passes it"
+    )
     manifest.add_argument("--notes", default="")
     args = parser.parse_args(argv)
     try:

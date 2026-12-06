@@ -17,7 +17,9 @@ from .engine import LocalError
 from .paths import Layout
 
 CODE = "local_downgrade_refused"
-_SHAPE = re.compile(r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:-([0-9A-Za-z.-]+))?")
+#: Semantic versioning: build metadata (`+x`) is accepted and takes no part in the order, as in the desktop
+#: app's updater (`updater.rs` compares with the build stripped).
+_SHAPE = re.compile(r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?")
 
 
 def _key(version: str) -> tuple[int, int, int, int, tuple[tuple[int, int | str], ...]]:
@@ -58,3 +60,12 @@ def refuse_downgrade(layout: Layout, cli_version: str) -> None:
 def record(layout: Layout, version: str) -> None:
     """Called when the stack of `version` is healthy: its migrations have run."""
     envfile.write_private(layout.migrated_by, version + "\n", replace=True)
+
+
+def restored(layout: Layout, version: str | None) -> None:
+    """Called when a backup of `version` was put back: the data is that release's again, so the record follows
+    it (the way back `refuse_downgrade` names). An unknown version leaves nothing to compare, so no record."""
+    if version is not None and _SHAPE.fullmatch(version):
+        record(layout, version)
+    else:
+        layout.migrated_by.unlink(missing_ok=True)

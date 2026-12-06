@@ -9,10 +9,13 @@ the rest of the release. `tests/tools/test_desktop_release.py` holds what the re
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import re
+import subprocess
 
 import yaml
+from tranibor_core.publishing import PUBLISHING
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RELEASE = ROOT / ".github" / "workflows" / "release.yml"
@@ -128,7 +131,7 @@ def test_the_app_is_configured_to_make_and_check_updater_artifacts() -> None:
     assert set(bundle["targets"]) == {"dmg", "app", "nsis", "appimage", "deb"}
     updater = config["plugins"]["updater"]
     (endpoint,) = updater["endpoints"]
-    assert endpoint.startswith("https://github.com/graalsystems/tranibor/releases/latest/download/")
+    assert endpoint.startswith(f"{PUBLISHING.source_repository}/releases/latest/download/")
     assert endpoint.endswith("/latest.json")
     assert updater["pubkey"] == "", (
         "the key comes from the release (DESKTOP_UPDATER_PUBKEY), never from the tree"
@@ -136,3 +139,37 @@ def test_the_app_is_configured_to_make_and_check_updater_artifacts() -> None:
     assert bundle["macOS"]["hardenedRuntime"] is True
     assert bundle["windows"]["nsis"]["installMode"] == "currentUser"
     assert bundle["externalBin"] == ["binaries/tranibor", "binaries/tranibor-outpost"]
+
+
+def _config_step() -> dict:  # type: ignore[type-arg]
+    return _steps("desktop-binaries")[_index("desktop-binaries", "desktop_release.py config")]
+
+
+def test_the_windows_signing_command_is_asked_for_only_on_windows_and_only_with_a_certificate() -> None:
+    """Runs the workflow's own line: `--sign-windows` reaches the build config on Windows with a certificate,
+    and in no other case (without it, `signCommand` would fail every build or sign with nothing)."""
+    step = _config_step()
+    assert step["env"]["WINDOWS_CERTIFICATE_PFX_BASE64"] == "${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}"
+    (line,) = [ln.strip() for ln in step["run"].splitlines() if "--sign-windows" in ln]
+    for runner_os, certificate, expected in (
+        ("Windows", "pfx", ["--sign-windows"]),
+        ("Windows", "", []),
+        ("Linux", "pfx", []),
+        ("macOS", "pfx", []),
+    ):
+        script = f'args=()\n{line.replace("${{ runner.os }}", runner_os)}\necho "${{args[@]}}"\n'
+        done = subprocess.run(
+            ["bash", "-c", script],
+            env={"PATH": os.environ["PATH"], "WINDOWS_CERTIFICATE_PFX_BASE64": certificate},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert done.stdout.split() == expected, (runner_os, certificate)
+
+
+def test_the_manifest_is_made_for_the_repository_that_runs_the_release() -> None:
+    """`desktop_release.py manifest` has no default address (the publishing identity is not spelled in the
+    tool): the workflow must pass the repository it runs in."""
+    step = _steps("desktop-release")[_index("desktop-release", "desktop_release.py manifest")]
+    assert '--repository "${{ github.server_url }}/${{ github.repository }}"' in step["run"]

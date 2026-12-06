@@ -158,6 +158,12 @@ def up(
         refuse_values("the variables `tranibor local up` sets", own)
         engine = find()
         values = release.resolve(__version__)
+        if (
+            values[release.VERSION_VARIABLE] != __version__
+        ):  # the guard compares __version__ with what is recorded
+            raise LocalError(
+                f"the release resolved for {__version__} names {values[release.VERSION_VARIABLE]}"
+            )
         # A stack of another release is saved before anything of it changes; a backup that fails stops `up`.
         saved = backups.before_upgrade(layout, settings, engine, values[release.VERSION_VARIABLE])
         if saved is not None:
@@ -174,7 +180,7 @@ def up(
         if done.returncode != 0:
             raise LocalError(f"`docker compose up` failed ({done.returncode})")
         _wait(engine, layout, settings, timeout)
-        migrated.record(layout, values[release.VERSION_VARIABLE])
+        migrated.record(layout, __version__)
     except LocalError as error:
         raise _fail(error) from None
     typer.echo(f"running: {settings.url}")
@@ -342,6 +348,8 @@ def restore_command(
             stopped = mod.restore(backups.stack(layout, settings, engine), chosen.path)
         except mod.BackupError as error:
             raise LocalError(f"restore failed, the services stay stopped: {error}") from None
+        # The data is the backup's release's again: the record follows it, or an older CLI stays refused.
+        migrated.restored(layout, chosen.version)
     except LocalError as error:
         raise _fail(error) from None
     typer.echo(
