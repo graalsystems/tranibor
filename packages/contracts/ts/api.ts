@@ -922,6 +922,22 @@ export type PushKeys = {
   auth: string;
 };
 
+/** A channel a personal notice may go to (ADR 0246 §4). */
+export type NoticeChannel = "web_push" | "slack" | "email";
+
+export type NoticeChannels = {
+  org: string;
+  /** First to try first; empty tells the person nothing outside the console. */
+  channels: Array<NoticeChannel>;
+  /** True while the person has written no order of their own. */
+  is_default: boolean;
+};
+
+export type NoticeChannelsPut = {
+  org: string;
+  channels: Array<NoticeChannel>;
+};
+
 export type PushSubscriptionCreate = {
   endpoint: string;
   keys: PushKeys;
@@ -8559,6 +8575,7 @@ export interface Operations {
   getMyAssistantSubjectMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: MemorySpace };
   getMyConversation: { method: "GET"; path: "/me/conversations/{conversation_id}"; body: never; response: Conversation };
   getMyEventProposal: { method: "GET"; path: "/me/event-proposals/{proposal_id}"; body: never; response: EventProposal };
+  getMyNoticeChannels: { method: "GET"; path: "/me/notice-channels"; body: never; response: NoticeChannels };
   getMyTaskSubscription: { method: "GET"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: TaskSubscription };
   getNamedWorkflow: { method: "GET"; path: "/projects/{id}/workflows/{name}"; body: never; response: WorkflowDef };
   getNetworkActivity: { method: "GET"; path: "/orgs/{org}/network-activity"; body: never; response: NetworkActivity };
@@ -8872,6 +8889,7 @@ export interface Operations {
   putMcpGateway: { method: "PUT"; path: "/orgs/{org}/mcp-gateway"; body: McpGatewayPut; response: McpGatewayState };
   putModelCatalogueSettings: { method: "PUT"; path: "/orgs/{org}/models/settings"; body: ModelCatalogueSettings; response: ModelCatalogueSettings };
   putMyAvatar: { method: "PUT"; path: "/me/avatar"; body: void; response: Avatar };
+  putMyNoticeChannels: { method: "PUT"; path: "/me/notice-channels"; body: NoticeChannelsPut; response: NoticeChannels };
   putMyTaskSubscription: { method: "PUT"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: TaskSubscriptionPut; response: TaskSubscription };
   putNamedWorkflow: { method: "PUT"; path: "/projects/{id}/workflows/{name}"; body: WorkflowPut; response: WorkflowDef };
   putOutboundProxy: { method: "PUT"; path: "/orgs/{org}/outbound-proxy"; body: OutboundProxyPut; response: OutboundProxyState };

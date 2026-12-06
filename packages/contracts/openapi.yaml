@@ -4946,6 +4946,31 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/notice-channels:
+    get:
+      tags: [session]
+      operationId: getMyNoticeChannels
+      description: "The caller's order of notice channels in an organisation (ADR 0246 §4): the channels a personal notice tries, first to last, and whether the order is the platform's default (`web_push`, `slack`, `email`) or the person's own. An empty order tells the person nothing outside the console. The person's own session only (403 for a token, a machine account or a run); 404 for an organisation the caller does not belong to."
+      parameters:
+        - { name: org, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeChannels" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [session]
+      operationId: putMyNoticeChannels
+      description: "Writes the caller's order of notice channels in an organisation: a list of distinct channels, possibly empty. Audited as `notice.channels`. 422 for a repeated channel or one the platform does not offer (`teams` is not offered yet). The person's own session only (403 otherwise)."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NoticeChannelsPut" } } }
+      responses:
+        "200": { description: Written, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeChannels" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/push-subscriptions:
     get:
       tags: [session]
@@ -9576,6 +9601,23 @@ components:
       properties:
         p256dh: { type: string, minLength: 1, maxLength: 128 }
         auth: { type: string, minLength: 1, maxLength: 64 }
+    NoticeChannel:
+      type: string
+      enum: [web_push, slack, email]
+      description: "A channel a personal notice may go to (ADR 0246 §4)."
+    NoticeChannels:
+      type: object
+      required: [org, channels, is_default]
+      properties:
+        org: { type: string }
+        channels: { type: array, items: { $ref: "#/components/schemas/NoticeChannel" }, description: "First to try first; empty tells the person nothing outside the console." }
+        is_default: { type: boolean, description: "True while the person has written no order of their own." }
+    NoticeChannelsPut:
+      type: object
+      required: [org, channels]
+      properties:
+        org: { type: string, minLength: 1, maxLength: 120 }
+        channels: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/NoticeChannel" } }
     PushSubscriptionCreate:
       type: object
       required: [endpoint, keys, device_name]
