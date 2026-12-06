@@ -20,6 +20,8 @@ use crate::connect_claude;
 use crate::sidecar::{Launcher, Process, Program, Sidecar};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::Arc;
 use url::{Host, Url};
 
 /// `run` is started again this many times in a row; `retry` starts the count again.
@@ -251,6 +253,73 @@ pub struct RunnerOnly<S> {
     process: Option<Box<dyn Process>>,
     failed_restarts: u32,
     revoked: bool,
+    /// The number of the `personal enrol` process while one runs (0 when none): read by [`EnrolHandle`].
+    enrolling: Arc<AtomicU32>,
+}
+
+/// Ends the enrolment that is in progress from another thread (the app's Quit), while the thread that runs it
+/// is still waiting for the person: that thread holds the mode, so this handle does not.
+#[derive(Debug, Clone)]
+pub struct EnrolHandle(Arc<AtomicU32>);
+
+impl EnrolHandle {
+    /// Asks the enrolment's process to end; the enrolment then fails with `NotEnrolled`. Nothing if none runs.
+    pub fn stop(&self) {
+        let pid = self.0.load(Ordering::SeqCst);
+        #[cfg(unix)]
+        if pid != 0 {
+            let _ = std::process::Command::new("kill").arg("-TERM").arg(pid.to_string()).status();
+        }
+        #[cfg(not(unix))]
+        let _ = pid;
+    }
+}
+
+/// At most one join at a time, and what the rest of the app asks of it without waiting for it.
+#[derive(Debug, Default)]
+pub struct JoinGate(AtomicBool);
+
+/// Held for the length of a join; the gate opens again when it is dropped.
+#[derive(Debug)]
+pub struct Joining(Arc<JoinGate>);
+
+impl JoinGate {
+    /// `None` when a join is already in progress: a second click is refused at once.
+    pub fn begin(self: &Arc<Self>) -> Option<Joining> {
+        (!self.0.swap(true, Ordering::SeqCst)).then(|| Joining(Arc::clone(self)))
+    }
+
+    pub fn is_joining(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for Joining {
+    fn drop(&mut self) {
+        self.0 .0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Where a Claude token goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route {
+    /// A join is in progress: the runner's state is being made, nothing is written beside it.
+    Wait,
+    /// This computer is a hosted runner: the token goes to that runner's own state.
+    Runner,
+    /// The installation of this computer.
+    Local,
+}
+
+/// A runner enrolled here owns the token, even before the app has started it; a join in progress owns nothing yet.
+pub fn route_claude(joining: bool, enrolled_here: bool) -> Route {
+    if joining {
+        Route::Wait
+    } else if enrolled_here {
+        Route::Runner
+    } else {
+        Route::Local
+    }
 }
 
 /// `outpost-policy.schema.json` for a hosted runner: the door and its keys as the enrolment answered, no endpoint
@@ -296,7 +365,14 @@ impl<S: Sidecar + Launcher> RunnerOnly<S> {
         if windows {
             return Err(Refusal::Windows);
         }
-        Ok(Self { sidecar, directory, process: None, failed_restarts: 0, revoked: false })
+        Ok(Self {
+            sidecar,
+            directory,
+            process: None,
+            failed_restarts: 0,
+            revoked: false,
+            enrolling: Arc::new(AtomicU32::new(0)),
+        })
     }
 
     pub fn policy_path(&self) -> PathBuf {
@@ -340,34 +416,23 @@ impl<S: Sidecar + Launcher> RunnerOnly<S> {
             .sidecar
             .start(Program::Outpost, &args)
             .map_err(|error| Failure::NotStarted(error.kind().to_string()))?;
-        let mut answer = None;
-        while let Some(line) =
-            process.read_line().map_err(|error| Failure::NotStarted(error.kind().to_string()))?
-        {
-            if line.trim().is_empty() {
-                continue;
-            }
-            match serde_json::from_str::<Event>(&line) {
-                Ok(Event::Pending(pending)) => {
-                    if !on_the_platform(&target.url, &pending) {
-                        process.stop();
-                        return Err(Failure::ForeignAddress);
-                    }
-                    on_pending(&pending);
-                }
-                Ok(Event::Enrolled(enrolled)) => answer = Some(enrolled),
-                // Nothing of the line: a line of a sidecar of another release could be anything.
-                Err(error) => {
-                    process.stop();
-                    return Err(Failure::Unreadable(error.classify_name()));
-                }
-            }
-        }
-        let (code, last) = process.wait().map_err(|error| Failure::NotStarted(error.kind().to_string()))?;
-        match (code, answer) {
-            (Some(0), Some(enrolled)) => Ok(enrolled),
-            _ => Err(Failure::NotEnrolled(last)),
-        }
+        self.enrolling.store(process.id().unwrap_or(0), Ordering::SeqCst);
+        let result = read_enrolment(process.as_mut(), target, &mut on_pending);
+        self.enrolling.store(0, Ordering::SeqCst);
+        result
+    }
+
+    pub fn enrol_handle(&self) -> EnrolHandle {
+        EnrolHandle(Arc::clone(&self.enrolling))
+    }
+
+    /// A new enrolment replaces the one in force: the runner of the old policy is ended first (it keeps the control
+    /// plane and keys it loaded, and `start` leaves a running one as it is), then the policy, then `run`.
+    pub fn adopt(&mut self, enrolled: &Enrolled) -> Result<(), Failure> {
+        self.stop();
+        self.failed_restarts = 0;
+        self.write_policy(enrolled)?;
+        self.start()
     }
 
     /// The daemon's policy file, from the answer only; then nothing else decides what `run` obeys.
@@ -450,6 +515,41 @@ impl<S: Sidecar + Launcher> RunnerOnly<S> {
     /// Connect Claude: the token on the runner's standard input and nowhere else, into this runner's state.
     pub fn connect_claude(&self, token: String) -> Result<(), connect_claude::Refusal> {
         connect_claude::connect_with(&self.sidecar, false, &self.global(), token)
+    }
+}
+
+fn read_enrolment(
+    process: &mut dyn Process,
+    target: &Target,
+    on_pending: &mut impl FnMut(&Pending),
+) -> Result<Enrolled, Failure> {
+    let mut answer = None;
+    while let Some(line) =
+        process.read_line().map_err(|error| Failure::NotStarted(error.kind().to_string()))?
+    {
+        if line.trim().is_empty() {
+            continue;
+        }
+        match serde_json::from_str::<Event>(&line) {
+            Ok(Event::Pending(pending)) => {
+                if !on_the_platform(&target.url, &pending) {
+                    process.stop();
+                    return Err(Failure::ForeignAddress);
+                }
+                on_pending(&pending);
+            }
+            Ok(Event::Enrolled(enrolled)) => answer = Some(enrolled),
+            // Nothing of the line: a line of a sidecar of another release could be anything.
+            Err(error) => {
+                process.stop();
+                return Err(Failure::Unreadable(error.classify_name()));
+            }
+        }
+    }
+    let (code, last) = process.wait().map_err(|error| Failure::NotStarted(error.kind().to_string()))?;
+    match (code, answer) {
+        (Some(0), Some(enrolled)) => Ok(enrolled),
+        _ => Err(Failure::NotEnrolled(last)),
     }
 }
 

@@ -101,6 +101,10 @@ pub trait Process: Send {
     fn wait(&mut self) -> io::Result<(Option<i32>, String)>;
     /// Asks it to end (SIGTERM off Windows), waits a few seconds, then kills it.
     fn stop(&mut self);
+    /// The operating system's number of the process, so that another thread can end it (`EnrolHandle`).
+    fn id(&self) -> Option<u32> {
+        None
+    }
 }
 
 pub trait Launcher {
@@ -165,6 +169,10 @@ impl Process for ChildProcess {
         let text = String::from_utf8_lossy(&buffer);
         let last = text.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("").trim().to_owned();
         Ok((status.code(), last))
+    }
+
+    fn id(&self) -> Option<u32> {
+        Some(self.child.id())
     }
 
     fn stop(&mut self) {

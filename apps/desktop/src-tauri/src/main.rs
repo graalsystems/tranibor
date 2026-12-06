@@ -29,7 +29,9 @@ use tranibor_desktop::connect_claude::{self, Refusal};
 use tranibor_desktop::deeplink;
 use tranibor_desktop::guard;
 use tranibor_desktop::navigation::{self, Navigation};
-use tranibor_desktop::runner_only::{self, Claude, RunnerOnly, Target, Tick};
+use tranibor_desktop::runner_only::{
+    self, route_claude, Claude, EnrolHandle, JoinGate, Joining, Route, RunnerOnly, Target, Tick,
+};
 use tranibor_desktop::settings::Settings;
 use tranibor_desktop::sidecar::CommandSidecar;
 use tranibor_desktop::supervisor::{stop_on_quit, tray_lines, Failure, Restart, Supervisor};
@@ -55,6 +57,12 @@ struct Shell {
     hosted_view: Mutex<HostedView>,
     /// Set once a runner is enrolled here: the app then never starts the `tranibor` sidecar.
     hosted_active: AtomicBool,
+    /// The mode exists (it does not on Windows): known without taking the `hosted` lock, which a join holds.
+    hosted_available: bool,
+    /// At most one join at a time; read by the loop, Quit and the Claude token without waiting for the join.
+    gate: Arc<JoinGate>,
+    /// Ends the enrolment in progress from Quit, without the `hosted` lock.
+    enrol_handle: Option<EnrolHandle>,
 }
 
 /// What the native hosted window shows: the codes of the device flow, the fingerprint to compare, and where it is.
@@ -190,6 +198,10 @@ fn watch(app: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(POLL);
         let shell = app.state::<Arc<Shell>>();
+        if shell.gate.is_joining() {
+            // A join is in progress (the mode is locked by it): neither the local stack nor the runner is touched.
+            continue;
+        }
         if shell.hosted_active.load(Ordering::SeqCst) {
             // The runner-only mode: the runner is looked at; `tranibor` is never started.
             let tick = shell.hosted.lock().expect("hosted").as_mut().map(|mode| mode.tick());
@@ -254,7 +266,7 @@ fn refresh_hosted(shell: &Shell) {
 }
 
 /// The device flow, then the policy, then `run`. Runs on its own thread: the person takes minutes to approve.
-fn join(app: AppHandle, target: Target) {
+fn join(app: AppHandle, target: Target, _joining: Joining) {
     let shell = app.state::<Arc<Shell>>();
     let mut guard = shell.hosted.lock().expect("hosted");
     let Some(mode) = guard.as_mut() else { return };
@@ -280,7 +292,8 @@ fn join(app: AppHandle, target: Target) {
         // Checked to be the platform's own origin by `runner_only`; the person signs in afresh there.
         open_in_browser(&pending.verification_uri_complete);
     });
-    let started = enrolled.and_then(|enrolled| mode.write_policy(&enrolled)).and_then(|()| mode.start());
+    // A runner already running is ended first: it keeps the control plane and the keys it loaded.
+    let started = enrolled.and_then(|enrolled| mode.adopt(&enrolled));
     drop(guard);
     match started {
         Ok(()) => {
@@ -305,10 +318,15 @@ fn join_hosted(window: WebviewWindow, url: String, org: String) -> Result<(), St
     own_window(&window, HOSTED)?;
     let target = Target::parse(&url, &org).map_err(|refusal| refusal.explain().to_owned())?;
     let app = window.app_handle().clone();
-    if app.state::<Arc<Shell>>().hosted.lock().expect("hosted").is_none() {
+    let shell = app.state::<Arc<Shell>>();
+    if !shell.hosted_available {
         return Err(runner_only::Refusal::Windows.explain().to_owned());
     }
-    std::thread::spawn(move || join(app, target));
+    let Some(joining) = shell.gate.begin() else {
+        return Err("A join is already in progress: finish it in the hosted window first.".to_owned());
+    };
+    drop(shell);
+    std::thread::spawn(move || join(app, target, joining));
     Ok(())
 }
 
@@ -342,7 +360,18 @@ fn submit_claude_token(window: WebviewWindow, token: String) -> Result<(), Strin
     own_window(&window, CONNECT_CLAUDE)?;
     let shell = window.app_handle().state::<Arc<Shell>>();
     // A hosted runner keeps its sign-in in its own state; the token goes to that runner's standard input.
-    let connected = if shell.hosted_active.load(Ordering::SeqCst) {
+    // A runner enrolled here owns the token even before the app started it: it goes to that runner's own state,
+    // never to the default one. While a join is in progress nothing is written.
+    let enrolled_here = shell.hosted_active.load(Ordering::SeqCst)
+        || match shell.hosted.try_lock() {
+            Ok(guard) => guard.as_ref().is_some_and(|mode| mode.is_enrolled()),
+            Err(_) => false,
+        };
+    let on_runner = matches!(route_claude(shell.gate.is_joining(), enrolled_here), Route::Runner);
+    if matches!(route_claude(shell.gate.is_joining(), enrolled_here), Route::Wait) {
+        return Err("Wait until joining the deployment is finished, then connect Claude.".to_owned());
+    }
+    let connected = if on_runner {
         let guard = shell.hosted.lock().expect("hosted");
         match guard.as_ref() {
             Some(mode) => mode.connect_claude(token),
@@ -351,7 +380,7 @@ fn submit_claude_token(window: WebviewWindow, token: String) -> Result<(), Strin
     } else {
         connect_claude::connect(&shell.sidecar, windows(), token)
     };
-    if connected.is_ok() && shell.hosted_active.load(Ordering::SeqCst) {
+    if connected.is_ok() && on_runner {
         refresh_hosted(&shell);
     }
     connected.map_err(|refusal| match refusal {
@@ -480,6 +509,10 @@ fn quit(app: &AppHandle) {
     let handle = app.clone();
     std::thread::spawn(move || {
         let shell = handle.state::<Arc<Shell>>();
+        if let Some(enrolling) = shell.enrol_handle.as_ref().filter(|_| shell.gate.is_joining()) {
+            // The device flow is waiting for the person: its sidecar ends with the app, not minutes later.
+            enrolling.stop();
+        }
         if shell.hosted_active.load(Ordering::SeqCst) {
             // No stack here: the runner is the only thing the app started, and it ends with the app.
             if let Some(mode) = shell.hosted.lock().expect("hosted").as_mut() {
@@ -564,6 +597,8 @@ fn main() {
                 windows(),
             )
             .ok();
+            let enrol_handle = hosted.as_ref().map(|mode| mode.enrol_handle());
+            let hosted_available = hosted.is_some();
             let enrolled_here = hosted.as_ref().is_some_and(|mode| mode.is_enrolled());
             app.manage(Arc::new(Shell {
                 supervisor: Mutex::new(Supervisor::new(
@@ -580,6 +615,9 @@ fn main() {
                 hosted: Mutex::new(hosted),
                 hosted_view: Mutex::new(HostedView::default()),
                 hosted_active: AtomicBool::new(enrolled_here),
+                hosted_available,
+                gate: Arc::new(JoinGate::default()),
+                enrol_handle,
             }));
 
             let stop_item = stop.clone();
@@ -605,9 +643,12 @@ fn main() {
                     "retry" => {
                         let shell = app.state::<Arc<Shell>>();
                         if shell.hosted_active.load(Ordering::SeqCst) {
-                            if let Some(mode) = shell.hosted.lock().expect("hosted").as_mut() {
-                                mode.retry();
-                                let _ = mode.start();
+                            // Never waits for a join that holds the mode: the tray's thread is the interface's.
+                            if let Ok(mut guard) = shell.hosted.try_lock() {
+                                if let Some(mode) = guard.as_mut() {
+                                    mode.retry();
+                                    let _ = mode.start();
+                                }
                             }
                         } else {
                             launch(app.clone(), None);

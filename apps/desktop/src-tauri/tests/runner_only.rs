@@ -6,8 +6,10 @@
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tranibor_desktop::runner_only::{
-    health_of, policy_document, Claude, Enrolled, Failure, Refusal, RunnerOnly, Target, Tick,
+    health_of, policy_document, route_claude, Claude, Enrolled, Failure, JoinGate, Refusal, Route,
+    RunnerOnly, Target, Tick,
 };
 use tranibor_desktop::sidecar::CommandSidecar;
 
@@ -22,24 +24,44 @@ struct Bench {
 impl Bench {
     /// `pending_uri`: the origin of the sign-in page the fake outpost names.
     fn new(pending_origin: &str) -> Self {
+        Self::with(pending_origin, pending_origin)
+    }
+
+    /// `address_origin` names `verification_uri`, `complete_origin` names `verification_uri_complete`.
+    fn with(address_origin: &str, complete_origin: &str) -> Self {
         let root = tempfile::tempdir().unwrap();
         let script = format!(
             r#"#!/bin/sh
 {{ echo "ARGV $*"; env | sed 's/^/ENV /'; }} >> '{root}/record'
 case " $* " in
 *" personal enrol "*)
-  echo '{{"event":"pending","user_code":"WDJB-MJHT","verification_uri":"{origin}/device","verification_uri_complete":"{origin}/device?user_code=WDJB-MJHT","expires_in":900,"fingerprint":"SHA256:{fp}"}}'
+  echo $$ > '{root}/enrol.pid'
+  if [ -f '{root}/enrol_first' ]; then cat '{root}/enrol_first'; fi
+  echo '{{"event":"pending","user_code":"WDJB-MJHT","verification_uri":"{address}/device","verification_uri_complete":"{complete}/device?user_code=WDJB-MJHT","expires_in":900,"fingerprint":"SHA256:{fp}"}}'
+  if [ -f '{root}/hang' ]; then exec sleep 30; fi
+  if [ -f '{root}/gate' ]; then
+    # The person approves only when the test says so; it says so after it was shown the codes.
+    n=0
+    while [ ! -f '{root}/go' ]; do
+      n=$((n+1)); if [ "$n" -gt 100 ]; then exit 9; fi
+      sleep 0.05
+    done
+  fi
   echo '{{"event":"enrolled","instance_id":"i-1","organisation":"acme","outpost":"acme-ada","fingerprint":"SHA256:{fp}","control_plane":"https://door.tranibor.example.com","door_keys":["{key}"],"new_keys":true}}'
+  if [ -f '{root}/enrol_exit' ]; then exit "$(cat '{root}/enrol_exit')"; fi
   ;;
 *" personal login "*) printf 'STDIN ' >> '{root}/record'; cat >> '{root}/record'; echo >> '{root}/record' ;;
 *" doctor "*) cat '{root}/doctor.json' ;;
 *" run "*)
+  echo $$ >> '{root}/run.pids'
   if [ -f '{root}/run_exit' ]; then exit "$(cat '{root}/run_exit')"; fi
-  sleep 30 ;;
+  while [ ! -f '{root}/run_end' ]; do sleep 0.1; done
+  exit 1 ;;
 esac
 "#,
             root = root.path().display(),
-            origin = pending_origin,
+            address = address_origin,
+            complete = complete_origin,
             fp = "A".repeat(43),
             key = KEY,
         );
@@ -69,8 +91,38 @@ esac
         std::fs::read_to_string(self.root.path().join("record")).unwrap_or_default()
     }
 
+    fn pids(&self, name: &str) -> Vec<u32> {
+        std::fs::read_to_string(self.root.path().join(name))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| line.trim().parse().unwrap())
+            .collect()
+    }
+
     fn set(&self, name: &str, content: &str) {
         std::fs::write(self.root.path().join(name), content).unwrap();
+    }
+}
+
+fn alive(pid: u32) -> bool {
+    std::process::Command::new("kill")
+        .arg("-0")
+        .arg(pid.to_string())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+}
+
+fn enrolled() -> Enrolled {
+    Enrolled {
+        instance_id: "i-1".into(),
+        organisation: "acme".into(),
+        outpost: "acme-ada".into(),
+        fingerprint: format!("SHA256:{}", "A".repeat(43)),
+        control_plane: "https://door.tranibor.example.com".into(),
+        door_keys: vec![KEY.into()],
+        new_keys: true,
     }
 }
 
@@ -222,6 +274,8 @@ fn the_policy_is_the_document_the_daemon_reads() {
     assert!(refused(&|e| e.control_plane = "https://door.example.com/path".into()));
     assert!(refused(&|e| e.control_plane = "https://u:p@door.example.com".into()));
     assert!(refused(&|e| e.door_keys = vec![]));
+    assert!(refused(&|e| e.door_keys = vec![KEY.into(); 5]));
+    assert!(!refused(&|e| e.door_keys = vec![KEY.into(); 4]));
     assert!(refused(&|e| e.door_keys = vec!["short".into()]));
     assert!(refused(&|e| e.door_keys = vec![format!("{}B", "A".repeat(42))]));
     assert!(policy_document(&enrolled, "relative/audit").is_err());
@@ -294,4 +348,151 @@ fn claude_is_connected_when_the_doctor_says_its_check_is_ok() {
     assert_eq!(broken.claude, Claude::Broken);
     assert_eq!(broken.problems, vec!["subscription anthropic: d".to_owned()]);
     assert!(matches!(health_of("not json"), Err(Failure::Unreadable(_))));
+}
+
+#[test]
+fn the_codes_reach_the_person_while_the_approval_is_still_outstanding() {
+    let bench = Bench::new(PLATFORM);
+    bench.set("gate", "");
+    let mode = bench.mode();
+    let go = bench.root.path().join("go");
+    let mut shown = 0;
+    // The fake outpost prints `enrolled` only once `go` exists, and gives up (exit 9) after five seconds without it.
+    // `go` is made by the callback of the first code: a `pending` read after the wait would never get there.
+    let result = mode.enrol(&target(), |_| {
+        shown += 1;
+        assert!(!go.exists());
+        std::fs::write(&go, "").unwrap();
+    });
+    assert_eq!(shown, 1);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+#[test]
+fn an_enrolled_line_of_a_command_that_failed_is_not_an_enrolment() {
+    let bench = Bench::new(PLATFORM);
+    bench.set("enrol_exit", "1");
+    assert!(matches!(bench.mode().enrol(&target(), |_| {}), Err(Failure::NotEnrolled(_))));
+}
+
+#[test]
+fn a_line_outside_the_schema_is_unreadable_and_ends_the_process() {
+    let bench = Bench::new(PLATFORM);
+    bench.set("enrol_first", "{\"event\":\"x\"}\n");
+    bench.set("hang", "");
+    let failure = bench.mode().enrol(&target(), |_| {}).unwrap_err();
+    assert!(matches!(failure, Failure::Unreadable(_)), "{failure:?}");
+    let pid = bench.pids("enrol.pid")[0];
+    assert!(!alive(pid), "the sidecar was left running");
+}
+
+#[test]
+fn a_verification_address_alone_on_another_origin_is_never_opened_and_the_process_ends() {
+    let bench = Bench::with("https://evil.example.net", PLATFORM);
+    bench.set("hang", "");
+    let mut shown = 0;
+    let failure = bench.mode().enrol(&target(), |_| shown += 1).unwrap_err();
+    assert_eq!(failure, Failure::ForeignAddress);
+    assert_eq!(shown, 0);
+    assert!(!alive(bench.pids("enrol.pid")[0]), "the sidecar was left running");
+}
+
+#[test]
+fn quit_during_the_wait_ends_the_enrolment_without_the_mode() {
+    let bench = Bench::new(PLATFORM);
+    bench.set("gate", "");
+    let mode = bench.mode();
+    let handle = mode.enrol_handle();
+    let begun = std::time::Instant::now();
+    let result = mode.enrol(&target(), |_| handle.stop());
+    // The fake gives up after five seconds on its own: ending sooner is the handle's doing.
+    assert!(begun.elapsed() < std::time::Duration::from_secs(3), "{:?}", begun.elapsed());
+    assert!(matches!(result, Err(Failure::NotEnrolled(_))), "{result:?}");
+    assert!(!alive(bench.pids("enrol.pid")[0]));
+    assert!(!bench.root.path().join("go").exists());
+}
+
+#[test]
+fn stopping_ends_the_runner_and_starting_twice_starts_one() {
+    let bench = Bench::new(PLATFORM);
+    let mut mode = bench.mode();
+    mode.start().unwrap();
+    mode.start().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let pids = bench.pids("run.pids");
+    assert_eq!(pids.len(), 1, "{pids:?}");
+    assert!(alive(pids[0]));
+    mode.stop();
+    assert!(!alive(pids[0]), "quit left the runner behind");
+    assert_eq!(mode.tick(), Tick::Idle);
+}
+
+#[test]
+fn a_runner_that_stayed_up_is_given_three_new_restarts() {
+    let bench = Bench::new(PLATFORM);
+    let mut mode = bench.mode();
+    bench.set("run_exit", "1");
+    mode.start().unwrap();
+    let wait = || std::thread::sleep(std::time::Duration::from_millis(300));
+    wait();
+    assert_eq!(mode.tick(), Tick::Restarted);
+    wait();
+    assert_eq!(mode.tick(), Tick::Restarted);
+    wait(); // the third runner has ended by now
+    std::fs::remove_file(bench.root.path().join("run_exit")).unwrap();
+    assert_eq!(mode.tick(), Tick::Restarted); // the third: the new one stays up
+    assert_eq!(mode.tick(), Tick::Running); // a healthy look starts the count again
+    bench.set("run_end", "");
+    wait();
+    let mut seen = Vec::new();
+    for _ in 0..6 {
+        seen.push(mode.tick());
+        if seen.last() == Some(&Tick::GaveUp) {
+            break;
+        }
+        wait();
+    }
+    assert_eq!(seen, vec![Tick::Restarted, Tick::Restarted, Tick::Restarted, Tick::GaveUp]);
+    mode.stop();
+}
+
+#[test]
+fn joining_again_ends_the_old_runner_before_the_new_policy_is_in_force() {
+    let bench = Bench::new(PLATFORM);
+    let mut mode = bench.mode();
+    mode.write_policy(&enrolled()).unwrap();
+    mode.start().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let before = bench.pids("run.pids");
+    assert_eq!(before.len(), 1);
+    let mut other = enrolled();
+    other.control_plane = "https://door.other.example.com".into();
+    mode.adopt(&other).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert!(!alive(before[0]), "the old runner still serves the old deployment");
+    let after = bench.pids("run.pids");
+    assert_eq!(after.len(), 2, "{after:?}");
+    assert!(alive(after[1]));
+    let policy = std::fs::read_to_string(mode.policy_path()).unwrap();
+    assert!(policy.contains("door.other.example.com"));
+    mode.stop();
+}
+
+#[test]
+fn a_second_join_is_refused_at_once_and_the_gate_opens_again() {
+    let gate = Arc::new(JoinGate::default());
+    let first = gate.begin().expect("the first join");
+    assert!(gate.is_joining());
+    assert!(gate.begin().is_none());
+    drop(first);
+    assert!(!gate.is_joining());
+    assert!(gate.begin().is_some());
+}
+
+#[test]
+fn a_claude_token_goes_to_the_runner_enrolled_here_and_waits_for_a_join() {
+    assert_eq!(route_claude(true, true), Route::Wait);
+    assert_eq!(route_claude(true, false), Route::Wait);
+    assert_eq!(route_claude(false, true), Route::Runner);
+    assert_eq!(route_claude(false, false), Route::Local);
 }

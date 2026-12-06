@@ -14,9 +14,11 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
 from tranibor_outpost import identity as identities
+from tranibor_outpost import personal
 from tranibor_outpost.cli import app
 from tranibor_outpost.fakes import FakePlatform
 from typer.testing import CliRunner, Result
@@ -97,3 +99,37 @@ def test_the_schema_is_closed_and_refuses_a_secret_field() -> None:
     assert not validator.is_valid({**enrolled, "token": "x"})
     assert not validator.is_valid({**enrolled, "door_keys": []})
     assert not validator.is_valid({"event": "pending", "device_code": "x"})
+
+
+async def test_the_codes_are_handed_over_before_the_first_wait_for_the_approval(tmp_path: Path) -> None:
+    """The person cannot approve what they were never shown: `pending` is delivered before any poll."""
+    platform = FakePlatform(organisation=ORG)
+    platform.pending_polls = 2
+    transport = platform.transport()
+    events: list[str] = []
+
+    async def sleep(_: float) -> None:
+        events.append("wait")  # each wait comes before a poll of the approval
+
+    def pending(codes: personal.Pending) -> None:
+        assert codes.user_code
+        events.append("pending")
+
+    async with httpx.AsyncClient(transport=transport) as http:
+        await personal.enrol(
+            "https://tranibor.example.com",
+            ORG,
+            identity_dir=tmp_path / "identity",
+            wiring=personal.Wiring(
+                http=http,
+                door_http=lambda _: httpx.AsyncClient(transport=transport),
+                say=lambda _: None,
+                sleep=sleep,
+                pending=pending,
+            ),
+            client_name="tranibor-outpost on ada-laptop",
+            facts={},
+        )
+    assert events[0] == "pending", events
+    assert events.count("pending") == 1
+    assert events.count("wait") >= 3
