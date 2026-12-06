@@ -29,30 +29,38 @@ StillSpeaks = Callable[[AsyncSession], Awaitable[None]]
 
 
 async def reserve_turn_call(session: AsyncSession, record: AgentSessionRecord, project: Project) -> int:
-    """Takes a place in the turn's cap on the tools route, under the row's lock. Returns the calls the turn
-    was served before this one, which the call's own check (`ceiling_reached`) then reads; the place is
-    committed at once, so a parallel request sees it. A call refused by the cap takes none. Every call served
-    takes one, a proposal as a read, as the loop counts its dispatches.
+    """Takes a place in the turn's cap on the tools route. Returns the calls the turn was served before this
+    one, which the call's own check (`ceiling_reached`) then reads. The place is one conditional UPDATE
+    (`turn_calls_served < cap` and the conversation's ceiling), atomic on SQLite and PostgreSQL alike, which
+    do not both honour FOR UPDATE; it is committed at once, so a parallel request sees it. A call refused by
+    the cap takes none (the UPDATE matches no row, and the count read back makes the call's own check refuse
+    it). Every call served takes one, a proposal as a read, as the loop counts its dispatches.
     Without a cap nothing is refused; the count still runs."""
-    from sqlalchemy import select
+    from sqlalchemy import select, update
     from tranibor_core.policy import PolicyEngine
 
     from ..db.session import release_connection
-    from .conversation_booking import ceiling_reached
+    from .conversation_booking import CONVERSATION_CEILING_FACTOR
     from .definitions import effective_policy
 
     cap = PolicyEngine(await effective_policy(session, project.id)).max_tool_calls_per_run()
-    row = (
-        await session.execute(
-            select(AgentSessionRecord)
-            .where(AgentSessionRecord.id == record.id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
+    table = AgentSessionRecord
+    taken = update(table).where(table.id == record.id).values(turn_calls_served=table.turn_calls_served + 1)
+    if cap:
+        taken = taken.where(
+            table.turn_calls_served < cap, table.tool_calls < cap * CONVERSATION_CEILING_FACTOR
         )
-    ).scalar_one()
-    served = row.turn_calls_served or 0
-    if not cap or ceiling_reached(row, cap, served) is None:
-        row.turn_calls_served = served + 1
+    got = (await session.execute(taken.returning(table.turn_calls_served))).scalar_one_or_none()
+    if got is not None:
+        served = got - 1
+    else:  # refused: the count now on the row is what the call's own check reads
+        served = (
+            await session.execute(
+                select(table.turn_calls_served)
+                .where(table.id == record.id)
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
     await release_connection(session)
     return served
 

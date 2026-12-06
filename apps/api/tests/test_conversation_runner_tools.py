@@ -188,8 +188,9 @@ async def test_parallel_calls_at_the_cap_are_served_once(
     upstream: Upstream,
     runner_http: AsyncClient,
 ) -> None:
-    """Two requests of one turn, at cap - 1, arrive together: both read the same row, and the cap held only
-    if the count is taken under the row's lock. One is served, the other is 429, and one call is booked."""
+    """Four requests of one turn, at cap - 1, arrive together: the cap holds only if taking a place is one
+    atomic step (a conditional UPDATE, which SQLite and PostgreSQL both serialise). One is served, three are
+    429, and one call is booked, on either database."""
     import asyncio
 
     conversation, headers = await _capped_turn(client, project, offline, cap=3)
@@ -197,12 +198,30 @@ async def test_parallel_calls_at_the_cap_are_served_once(
     for _ in range(2):  # cap - 1 calls made
         assert (await runner_http.post(url, json={"arguments": {}}, headers=headers)).status_code == 200
 
-    answers = await asyncio.gather(
-        *(runner_http.post(url, json={"arguments": {}}, headers=headers) for _ in range(4))
-    )
-    statuses = sorted(a.json()["status_code"] for a in answers)
-    assert statuses == [200, 429, 429, 429], statuses
-    assert (await _row(conversation)).tool_calls == 3, "only one of the parallel calls is booked"
+    # One burst may not interleave enough to show a lost update on SQLite, so the burst is replayed from the
+    # same state: each round puts the turn back at cap - 1 and fires the parallel calls together.
+    for round_ in range(8):
+        await _set_counts(conversation, served=2, booked=2)
+        answers = await asyncio.gather(
+            *(runner_http.post(url, json={"arguments": {}}, headers=headers) for _ in range(4))
+        )
+        statuses = sorted(a.json()["status_code"] for a in answers)
+        assert statuses == [200, 429, 429, 429], f"round {round_}: {statuses}"
+        row = await _row(conversation)
+        assert row.tool_calls == 3, f"round {round_}: only one of the parallel calls is booked"
+        assert row.turn_calls_served == 3, f"round {round_}: refused calls take no place"
+
+
+async def _set_counts(conversation: str, *, served: int, booked: int) -> None:
+    """Puts the turn's counters back where a burst starts."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        record.turn_calls_served = served
+        record.tool_calls = booked
 
 
 async def test_an_inline_proposal_counts_against_the_turn_cap_on_the_route(

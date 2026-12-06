@@ -121,8 +121,8 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     #: subscription, ADR 0264 §10). Null on a conversation opened before it was recorded, and on a session
     #: that is not a conversation: both read as `platform` (`conversation_placement.placement_of`).
     placement: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    #: The calls the current turn was served over its tools route, counted under the row's lock before the
-    #: call (`conversation_toolset.reserve_turn_call`): every call, a proposal as a read, so parallel
+    #: The calls the current turn was served over its tools route, counted by one conditional UPDATE before
+    #: the call (`conversation_toolset.reserve_turn_call`): every call, a proposal as a read, so parallel
     #: requests cannot overshoot the per-turn cap. Reset by `claim_turn` (S89-36).
     turn_calls_served: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
