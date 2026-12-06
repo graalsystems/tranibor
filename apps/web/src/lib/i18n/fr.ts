@@ -122,6 +122,7 @@ export const fr: Messages = {
   "ask.stepRunning": "en cours", // lang: fr-ok
   "ask.sources": "Sources", // lang: fr-ok
   "ask.sourceN": "Source n° {n}", // lang: fr-ok
+  "ask.placement.runner": "Tourne sur votre runner, avec votre abonnement Claude. Aucun montant en dollars : rien n'est facturé à votre organisation.", // lang: fr-ok
   "ask.failed": "L'assistant n'a pas pu répondre.", // lang: fr-ok
   "ask.turnFailed": "La réponse n'a pas pu aboutir.", // lang: fr-ok
   "ask.error.budget_exceeded": "L'enveloppe mensuelle de cet assistant est épuisée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
@@ -138,6 +139,13 @@ export const fr: Messages = {
   "ask.error.turn_on_another_replica": "Cette réponse est en cours d'écriture sur un autre serveur : elle ne peut pas s'afficher en direct. Elle apparaîtra ici dès qu'elle sera terminée.", // lang: fr-ok
   "ask.error.network_lost": "La connexion a été perdue. Vérifiez votre réseau et renvoyez la question.", // lang: fr-ok
   "ask.error.tool_failed": "Cette recherche a échoué, ou une source n'a pas pu être lue. La réponse peut être incomplète : dites-le si cela compte, ou réessayez.", // lang: fr-ok
+  "ask.error.runner_offline": "Votre runner ne répond pas : aucune de vos machines n'a pris cette question. Démarrez le runner sur votre ordinateur, puis renvoyez la question. Rien n'a été conservé.", // lang: fr-ok
+  "ask.error.runner_lost": "Votre runner a cessé de répondre pendant qu'il écrivait cette réponse, qui a été abandonnée. Vérifiez que votre ordinateur est allumé et que le runner tourne, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.runner_exited": "Le programme de votre runner s'est arrêté avant d'avoir une réponse. Renvoyez la question ; si cela continue, regardez le journal du runner.", // lang: fr-ok
+  "ask.error.runner_not_offered": "Cette question n'a pas pu être confiée à votre runner, qui n'est pas prêt à la prendre. Vérifiez le runner dans vos réglages, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.runner_unsupported": "Votre runner ne peut pas répondre à cette question : il ne gère pas une fonction de cette discussion. Mettez à jour le runner sur votre ordinateur, puis réessayez.", // lang: fr-ok
+  "ask.error.subscription_limited": "Votre forfait Claude a atteint sa limite d'usage : il n'y a pas eu de réponse. Attendez la réinitialisation de la limite, puis renvoyez la question. Elle n'a été envoyée nulle part ailleurs.", // lang: fr-ok
+  "ask.error.subscription_unauthorized": "Votre abonnement Claude est déconnecté sur votre runner. Reconnectez-vous à Claude sur votre ordinateur avec `tranibor-outpost personal login claude`, puis renvoyez la question.", // lang: fr-ok
   "ask.error.unknown": "Un problème est survenu et la réponse n'a pas pu aboutir. Réessayez ; si cela continue, prévenez un administrateur.", // lang: fr-ok
   "ask.prepareMessage": "Prépare ma réponse pour {key}", // lang: fr-ok
   "ask.decisionDraftKept": "Le brouillon n'a pas pu être écarté.", // lang: fr-ok

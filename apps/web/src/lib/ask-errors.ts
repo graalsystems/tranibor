@@ -23,6 +23,14 @@ export const ASK_ERROR_CODES = [
   "turn_running",
   "turn_on_another_replica",
   "runner_turn_not_served",
+  // A turn placed on the person's own runner (S89-41, ADR 0262 §11, ADR 0264 §8):
+  "runner_offline",
+  "runner_lost",
+  "runner_exited",
+  "runner_not_offered",
+  "runner_unsupported",
+  "subscription_limited",
+  "subscription_unauthorized",
   // Only this client can tell these two:
   "network_lost",
   "tool_failed",

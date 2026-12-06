@@ -121,6 +121,7 @@ export const en = {
   "ask.stepRunning": "in progress",
   "ask.sources": "Sources",
   "ask.sourceN": "Source {n}",
+  "ask.placement.runner": "Runs on your runner, on your Claude subscription. No dollar figure: nothing is billed to your organisation.",
   "ask.failed": "The assistant could not answer.",
   "ask.turnFailed": "The answer could not be completed.",
   "ask.error.budget_exceeded":
@@ -151,6 +152,20 @@ export const en = {
     "The connection was lost. Check your network and send the question again.",
   "ask.error.tool_failed":
     "This lookup failed, or a source could not be read. The answer may be incomplete: say so if it matters, or try again.",
+  "ask.error.runner_offline":
+    "Your runner is not answering: no machine of yours took this question. Start the runner on your computer, then send the question again. Nothing was kept.",
+  "ask.error.runner_lost":
+    "Your runner stopped answering while it was writing this answer, so it was dropped. Check that your computer is on and the runner is running, then send the question again.",
+  "ask.error.runner_exited":
+    "The program on your runner stopped before it had an answer. Send the question again; if it keeps happening, look at the runner's log.",
+  "ask.error.runner_not_offered":
+    "This question could not be handed to your runner, which is not ready to take it. Check the runner in your settings, then send the question again.",
+  "ask.error.runner_unsupported":
+    "Your runner cannot answer this question: it lacks a feature this conversation uses. Update the runner on your computer, then try again.",
+  "ask.error.subscription_limited":
+    "Your Claude plan has reached its usage limit, so there was no answer. Wait for the limit to reset, then send the question again. It was not sent anywhere else.",
+  "ask.error.subscription_unauthorized":
+    "Your Claude subscription is signed out on your runner. Sign in to Claude again on your computer with `tranibor-outpost personal login claude`, then send the question again.",
   "ask.error.unknown":
     "Something went wrong and the answer could not be completed. Try again; if it keeps happening, tell an administrator.",
   "ask.prepareMessage": "Prepare my answer for {key}",

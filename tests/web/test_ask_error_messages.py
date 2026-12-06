@@ -49,6 +49,19 @@ ACTION_CODES = {
     "account_not_connected",
 }
 
+#: Why a turn placed on the person's own runner did not go through (S89-41): named by the runner-turn service
+#: and the runner's result, as constants and not as the strings the scan above reads. `runner_unsupported` is
+#: the console's message ahead of the platform saying it (nothing raises it yet).
+RUNNER_CODES = {
+    "runner_offline",
+    "runner_lost",
+    "runner_exited",
+    "runner_not_offered",
+    "runner_unsupported",
+    "subscription_limited",
+    "subscription_unauthorized",
+}
+
 #: Codes only the console can tell (it never receives them from the API).
 CLIENT_ONLY = {"network_lost", "tool_failed"}
 
@@ -103,6 +116,16 @@ def test_every_conversation_error_code_has_a_message_in_english_and_in_french() 
 
 def test_the_consoles_table_lists_exactly_those_codes_and_the_generic_message_exists() -> None:
     listed = set(re.findall(r'^  "(\w+)",$', ASK_ERRORS.read_text(encoding="utf-8"), re.M))
-    assert listed == _api_codes() | CLIENT_ONLY
+    assert listed == _api_codes() | RUNNER_CODES | CLIENT_ONLY
     for catalogue in ("en.ts", "fr.ts"):
         assert _catalogue_codes(catalogue) == listed | {"unknown"}
+
+
+def test_the_runner_codes_are_the_ones_the_platform_says() -> None:
+    said = (API / "services" / "runner_turns.py").read_text(encoding="utf-8") + (
+        API / "schemas" / "agent_sessions.py"
+    ).read_text(encoding="utf-8")
+    named = {code for code in RUNNER_CODES if f'"{code}"' in said}
+    assert named == RUNNER_CODES - {"runner_unsupported"}
+    for catalogue in ("en.ts", "fr.ts"):
+        assert _catalogue_codes(catalogue) >= RUNNER_CODES

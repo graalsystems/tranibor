@@ -47,6 +47,11 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
         </Link>
         <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{conversation.data?.title ?? t("ask.conversation")}</h1>
       </header>
+      {conversation.data?.placement === "personal_runner" && (
+        <p data-testid="conversation-placement" className="mx-auto w-full max-w-3xl text-sm text-ink-muted">
+          {t("ask.placement.runner")}
+        </p>
+      )}
       <ReadState lecture={conversation} quoi={t("ask.thisConversation")} />
       <AskThread
         id={id}

@@ -286,6 +286,12 @@ minute), `runner_lost` (the machine stopped answering: its lease lapsed or it wa
 `subscription_limited`, `max_turns`, `timeout`). The person's message of a failed turn is not kept, and an
 answer the runner posts after the platform gave up is refused (409 `lease_lost`).
 
+The console says it (S89-41): a conversation placed on the runner carries a line, "Runs on your runner, on
+your Claude subscription", shows no dollar figure for its answers (the details of an answer leave out the
+cost row), and gives each reason its own message in English and French: `runner_offline`, `runner_lost`,
+`runner_unsupported`, `subscription_limited` and `subscription_unauthorized`, with `runner_exited` and
+`runner_not_offered`. The platform does not say `runner_unsupported` yet.
+
 The personal space is listed nowhere (ADR 0134): the console has no page for it yet, so the seeded starter is
 not shown to its owner.
 
