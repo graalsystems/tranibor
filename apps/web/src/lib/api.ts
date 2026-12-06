@@ -1470,13 +1470,13 @@ export const api = {
    * credential of an outpost's side, so none is ever here.
    */
   outposts: (org: string) => request<OutpostList>(`/orgs/${org}/outposts`),
-  /** The caller's own runners, one per organisation at most (ADR 0262 §1, S89-54): names and counts, never a credential. */
   /** The caller's order of notice channels in an organisation (S89-71, ADR 0246 §4): the platform's default until they write one. */
   myNoticeChannels: (org: string) =>
     request<NoticeChannels>(`/me/notice-channels?org=${encodeURIComponent(org)}`),
   /** Writes the whole order: distinct channels, first to try first, possibly none. */
   putMyNoticeChannels: (body: NoticeChannelsPut) =>
     request<NoticeChannels>("/me/notice-channels", { method: "PUT", body: JSON.stringify(body) }),
+  /** The caller's own runners, one per organisation at most (ADR 0262 §1, S89-54): names and counts, never a credential. */
   myRunners: () => request<PersonalRunnerList>("/me/runners"),
   /** The caller's event rules in an organisation, in the order they are tried (S89-66, ADR 0267 §9). */
   myEventRules: (org: string) => request<EventRuleList>(`/me/event-rules?org=${encodeURIComponent(org)}`),
