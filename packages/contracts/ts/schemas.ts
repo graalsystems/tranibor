@@ -814,6 +814,34 @@ export type OutpostEnrolmentRequest = {
   };
 };
 
+/** The device flow is waiting for the person: they open `verification_uri_complete` in a browser, sign in afresh, and compare `user_code` and `fingerprint` with what the page shows before approving. */
+export type OutpostPersonalEnrolPending = {
+  event: "pending";
+  user_code: string;
+  verification_uri: string;
+  verification_uri_complete: string;
+  /** Seconds the code stays valid. */
+  expires_in: number;
+  /** This machine's own key, as the person compares it. */
+  fingerprint: string;
+};
+
+/** The instance is active. `control_plane` and `door_keys` are what the daemon's policy file pins, and nothing else is a source for them. */
+export type OutpostPersonalEnrolEnrolled = {
+  event: "enrolled";
+  instance_id: string;
+  organisation: string;
+  outpost: string;
+  fingerprint: string;
+  control_plane: string;
+  door_keys: Array<string>;
+  /** The keys were made by this enrolment (true) or already on this machine. */
+  new_keys: boolean;
+};
+
+/** What `tranibor-outpost personal enrol --json` prints on its standard output, one JSON document per line (ADR 0248 section 10, ADR 0262 section 2, ADR 0243 section 6): first `pending`, once the platform has issued the device codes, so that the desktop app shows them and opens the verification address itself; then `enrolled`, once the person approved and the instance is active, with what the daemon's policy pins (`control_plane` and `door_keys` come from the enrolment's answer only). A failed enrolment prints no `enrolled` line: it ends with a non-zero exit code and its reason on standard error. The shape is closed, and it carries no secret: neither the device code, nor the session's token, nor the enrolment token is ever printed. */
+export type OutpostPersonalEnrol = OutpostPersonalEnrolPending | OutpostPersonalEnrolEnrolled;
+
 /** One MCP server, reached from the outpost with a credential the outpost holds. */
 export type OutpostPolicyEndpoint = {
   /** The server's MCP endpoint, known to the outpost only; no credentials, query or fragment. */
@@ -2650,6 +2678,7 @@ export type ChoregosContract =
   | OutpostCall
   | OutpostEnrolmentAnswer
   | OutpostEnrolmentRequest
+  | OutpostPersonalEnrol
   | OutpostPolicy
   | OutpostRefusal
   | OutpostRun
