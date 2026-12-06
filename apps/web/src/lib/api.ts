@@ -175,6 +175,10 @@ import type {
   LinkedAccountDeclare,
   LinkedAccountStart,
   MyLinkedAccounts,
+  EventProposal,
+  EventRule,
+  EventRuleCreate,
+  EventRuleList,
   Avatar,
   MemberProfile,
   Org,
@@ -1466,6 +1470,22 @@ export const api = {
   outposts: (org: string) => request<OutpostList>(`/orgs/${org}/outposts`),
   /** The caller's own runners, one per organisation at most (ADR 0262 §1, S89-54): names and counts, never a credential. */
   myRunners: () => request<PersonalRunnerList>("/me/runners"),
+  /** The caller's event rules in an organisation, in the order they are tried (S89-66, ADR 0267 §9). */
+  myEventRules: (org: string) => request<EventRuleList>(`/me/event-rules?org=${encodeURIComponent(org)}`),
+  /** Writes a rule. `task` and `start` take `from: "me"` only: the API answers 422 otherwise. */
+  createMyEventRule: (body: EventRuleCreate) =>
+    request<EventRule>("/me/event-rules", { method: "POST", body: JSON.stringify(body) }),
+  deleteMyEventRule: (id: string) => request<void>(`/me/event-rules/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** What a `propose` rule filed (S89-67, ADR 0267 §11): the fields its pointers took, never the event's text. */
+  myEventProposal: (id: string) => request<EventProposal>(`/me/event-proposals/${encodeURIComponent(id)}`),
+  /** Only this session confirms, authenticated within ten minutes: a 401 `step_up_required` goes back through the IdP. */
+  confirmMyEventProposal: (id: string) =>
+    request<EventProposal>(`/me/event-proposals/${encodeURIComponent(id)}/confirm`, { method: "POST" }),
+  refuseMyEventProposal: (id: string, reason: string) =>
+    request<EventProposal>(`/me/event-proposals/${encodeURIComponent(id)}/refuse`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
   createOutpost: (org: string, body: OutpostCreate) =>
     request<Outpost>(`/orgs/${org}/outposts`, { method: "POST", body: JSON.stringify(body) }),
   outpost: (org: string, slug: string) => request<Outpost>(`/orgs/${org}/outposts/${slug}`),

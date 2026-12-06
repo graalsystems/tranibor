@@ -645,4 +645,45 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.run.signInTitle": "Ce run s'est arrêté : Claude n'est pas connecté sur votre runner", // lang: fr-ok
   "shell.run.signIn": "Il n'a pas été rejoué et n'est pas passé sur la passerelle de l'organisation. Connectez Claude sur votre runner, puis rejouez l'étape.", // lang: fr-ok
   "shell.run.signInLink": "Ouvrir Mon runner", // lang: fr-ok
+  "shell.eventRules.title": "Règles d'événements", // lang: fr-ok
+  "shell.eventRules.lead": "Ce que fait un événement qui vous est adressé dans Slack, Teams ou Notion, essayé dans cet ordre : la première règle qui correspond agit, et ne fait qu'une chose. Seuls vos propres gestes peuvent lancer une tâche ou créer un élément ; ce qu'un autre a écrit ne peut que vous prévenir ou proposer.", // lang: fr-ok
+  "shell.eventRules.reading": "vos règles d'événements", // lang: fr-ok
+  "shell.eventRules.empty": "Vous n'avez aucune règle : un événement qui vous est adressé ne fait encore rien.", // lang: fr-ok
+  "shell.eventRules.accounts": "Reliez d'abord votre compte Slack, Teams ou Notion : une règle n'agit que sur les événements dont vous êtes l'auteur.", // lang: fr-ok
+  "shell.eventRules.accountsLink": "Mes comptes", // lang: fr-ok
+  "shell.eventRules.disabled": "désactivée", // lang: fr-ok
+  "shell.eventRules.summary": "{action}, événements de {from}, {limit} par heure au plus", // lang: fr-ok
+  "shell.eventRules.delete": "Supprimer", // lang: fr-ok
+  "shell.eventRules.add": "Ajouter une règle", // lang: fr-ok
+  "shell.eventRules.name": "Nom", // lang: fr-ok
+  "shell.eventRules.action": "Action", // lang: fr-ok
+  "shell.eventRules.from": "Événements de", // lang: fr-ok
+  "shell.eventRules.fromMe": "moi", // lang: fr-ok
+  "shell.eventRules.fromAnyone": "n'importe qui", // lang: fr-ok
+  "shell.eventRules.fromAnyoneHint": "Le message d'un autre ne peut que vous prévenir ou proposer.", // lang: fr-ok
+  "shell.eventRules.fromMeOnly": "Une tâche ou un démarrage ne suit que votre propre geste.", // lang: fr-ok
+  "shell.eventRules.actionNotify": "Me prévenir", // lang: fr-ok
+  "shell.eventRules.actionPropose": "Proposer un élément de travail", // lang: fr-ok
+  "shell.eventRules.actionTask": "Lancer l'une de mes tâches", // lang: fr-ok
+  "shell.eventRules.actionStart": "Démarrer un workflow dans mon espace", // lang: fr-ok
+  "shell.eventRules.contains": "Contient", // lang: fr-ok
+  "shell.eventRules.limit": "Au plus par heure", // lang: fr-ok
+  "shell.eventRules.installation": "Assistant", // lang: fr-ok
+  "shell.eventRules.task": "Tâche", // lang: fr-ok
+  "shell.eventRules.project": "Projet", // lang: fr-ok
+  "shell.eventRules.workflow": "Workflow", // lang: fr-ok
+  "shell.eventRules.submit": "Ajouter la règle", // lang: fr-ok
+  "shell.eventRules.notWritten": "La règle n'a pas été écrite.", // lang: fr-ok
+  "shell.eventRules.proposals": "Propositions qui vous attendent", // lang: fr-ok
+  "shell.eventRules.proposalsReading": "vos propositions", // lang: fr-ok
+  "shell.eventRules.noProposals": "Aucune proposition ne vous attend.", // lang: fr-ok
+  "shell.eventRules.proposalFor": "Élément de travail dans {project}, workflow {workflow}", // lang: fr-ok
+  "shell.eventRules.expires": "Expire {when}", // lang: fr-ok
+  "shell.eventRules.openMessage": "Ouvrir le message", // lang: fr-ok
+  "shell.eventRules.confirm": "Confirmer", // lang: fr-ok
+  "shell.eventRules.refuse": "Refuser", // lang: fr-ok
+  "shell.eventRules.why": "Pourquoi", // lang: fr-ok
+  "shell.eventRules.whyNeeded": "Dites pourquoi vous refusez.", // lang: fr-ok
+  "shell.eventRules.confirmNote": "Confirmer crée l'élément de travail en votre nom, et demande une connexion de moins de dix minutes.", // lang: fr-ok
+  "shell.eventRules.notDecided": "Elle n'a pas été décidée.", // lang: fr-ok
 };
