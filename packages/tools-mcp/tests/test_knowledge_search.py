@@ -127,3 +127,15 @@ async def test_a_section_the_document_lacks_answers_its_outline() -> None:
     )
     text = answer["content"][0]["text"]
     assert text.startswith("no section `Key rotation` in this document") and "1 Encryption standard" in text
+
+
+async def test_a_disputed_hit_names_the_other_side_and_the_agent_is_told_to_cite_both() -> None:
+    """S88-13: a hit whose passage is part of an open conflict says so, with where the other side is."""
+    disputed = {
+        **HIT,
+        "disputed": [{"filename": "long.md", "section": "Ops > Retention", "subject": "Log retention"}],
+    }
+    answer = await McpServer(Client([disputed])).call("knowledge_search", {"query": "TLS"})  # type: ignore[arg-type]
+    text = answer["content"][0]["text"]
+    assert "· **disputed** by `long.md` § Ops > Retention (Log retention)\n" in text
+    assert "say that the sources disagree and cite both" in text

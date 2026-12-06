@@ -63,6 +63,9 @@ class Hit:
     #: hits must know it is citing a draft, or a page its owner said would be out of date by now.
     status: str = "stable"
     stale: bool = False
+    #: the open conflicts whose sentence this passage holds (S88-13): the other side's file, section and
+    #: subject. Served only where the deployment turned it on (`knowledge_disputed_hits`, ADR 0246 §12).
+    disputed: list[dict[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -372,6 +375,7 @@ async def search(
         ).tuples()
     }
     lifecycles = await _lifecycles(session, sorted({document.id for _, document in chunks.values()}))
+    disputes = await _disputes(session, chunks) if get_settings().knowledge_disputed_hits else {}
     hits = []
     for key, score in best:
         row, document = chunks[key]
@@ -387,9 +391,30 @@ async def search(
                 score=round(score, 6),
                 status=status,
                 stale=stale,
+                disputed=disputes.get(key, []),
             )
         )
     return SearchResult(mode=mode, hits=hits)
+
+
+async def _disputes(session: AsyncSession, chunks: dict[str, Any]) -> dict[str, list[dict[str, str]]]:
+    """For each hit chunk, the open conflicts one of whose sentences it holds: what the other side says,
+    where, and of what (S88-13). A dismissed, accepted or resolved conflict is not carried."""
+    from .conflicts import occurs, open_for_documents
+
+    found: dict[str, list[dict[str, str]]] = {}
+    conflicts = await open_for_documents(session, sorted({document.id for _, document in chunks.values()}))
+    for key, (row, document) in chunks.items():
+        for conflict in conflicts:
+            for mine, quote, other, section in (
+                (conflict.document_a_id, conflict.quote_a, conflict.filename_b, conflict.section_b),
+                (conflict.document_b_id, conflict.quote_b, conflict.filename_a, conflict.section_a),
+            ):
+                if mine == document.id and occurs(quote, row.body):
+                    found.setdefault(key, []).append(
+                        {"filename": other, "section": section, "subject": conflict.subject}
+                    )
+    return found
 
 
 #: Words too short to say what a question is about (articles, prepositions, in any language).

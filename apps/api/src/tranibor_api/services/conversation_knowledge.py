@@ -360,6 +360,12 @@ async def serve(
                     # stable, current page: a draft, or one past its `stale_after`.
                     **({"status": hit.status} if hit.status != "stable" else {}),
                     **({"stale": "past its stale_after"} if hit.stale else {}),
+                    # An open conflict this passage is part of (S88-13): cite both and say they disagree.
+                    **(
+                        {"disputed_by": "; ".join(f"{d['filename']} § {d['section']}" for d in hit.disputed)}
+                        if hit.disputed
+                        else {}
+                    ),
                 )
             )
         return (

@@ -375,6 +375,9 @@ class KnowledgeCitation(Dto):
     status: Literal["draft", "stable", "deprecated"] = "stable"
     #: computed when searched: now is past the document's `stale_after`
     stale: bool = False
+    #: the open conflicts this passage is part of, when the deployment serves them (S88-13): the other
+    #: side's `filename`, `section` and the `subject`
+    disputed: list[dict[str, str]] = Field(default_factory=list)
 
 
 class KnowledgeSearchResult(Dto):

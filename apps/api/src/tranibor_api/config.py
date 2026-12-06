@@ -473,6 +473,9 @@ class Settings(BaseSettings):
     knowledge_audit_neighbours: int = 8
     knowledge_audit_budget_usd: float = 5.0
     knowledge_audit_output_tokens: int = 200
+    #: a search hit carries the open conflicts its passage is part of (S88-13). Off: ADR 0246 §12 takes it
+    #: only once the detector's precision is measured at 0.8 or more; turning it on is that decision
+    knowledge_disputed_hits: bool = False
     #: The output a call is assumed to produce, to estimate a cost before spending it.
     knowledge_distill_output_tokens_per_call: int = 6_000
     #: Distil the parts of a base through the gateway's batch API (OpenAI-compatible Files + Batches),
