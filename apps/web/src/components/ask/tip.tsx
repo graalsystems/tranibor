@@ -7,7 +7,8 @@ import { cn } from "@/lib/cn";
 /**
  * A tooltip for a small control (S63-91): shown on hover and on keyboard focus, with no script. The control
  * keeps its own accessible name (`aria-label`); the tip only repeats it for the eye, so it is hidden from
- * assistive technology rather than announced twice.
+ * assistive technology rather than announced twice. It never shrinks in a row: a control it wraps (the Send
+ * button) keeps its size however many chips sit beside it (S63-92).
  */
 export function Tip({
   label,
@@ -21,7 +22,7 @@ export function Tip({
   align?: "start" | "center" | "end";
 }) {
   return (
-    <span className="group/tip relative inline-flex">
+    <span className="group/tip relative inline-flex shrink-0">
       {children}
       <span
         aria-hidden

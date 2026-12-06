@@ -56,6 +56,15 @@ export const fr: Messages = {
   "ask.effort": "Effort de raisonnement", // lang: fr-ok
   "ask.effortAgents": "Par défaut", // lang: fr-ok
   "ask.effortShort": "Effort", // lang: fr-ok
+  "ask.model": "Modèle", // lang: fr-ok
+  "ask.modelChip": "Modèle : {name}", // lang: fr-ok
+  "ask.modelDefault": "Par défaut", // lang: fr-ok
+  "ask.modelDefaultNamed": "Par défaut ({name})", // lang: fr-ok
+  "ask.modelDefaultHint": "Ce que l'assistant utilise si vous ne choisissez pas.", // lang: fr-ok
+  "ask.modelProfile.fast": "Rapide et léger : des réponses vives, le coût le plus bas.", // lang: fr-ok
+  "ask.modelProfile.balanced": "Équilibré : de bonnes réponses à un coût raisonnable.", // lang: fr-ok
+  "ask.modelProfile.most_capable": "Le plus capable : les questions les plus difficiles, plus lent et plus cher.", // lang: fr-ok
+  "ask.modelRefused": "Celui-ci ne peut pas servir dans cette discussion : choisissez-en un autre, ou celui par défaut.", // lang: fr-ok
   "effort.auto": "Auto", // lang: fr-ok
   "effort.low": "Faible", // lang: fr-ok
   "effort.medium": "Moyen", // lang: fr-ok
@@ -145,6 +154,7 @@ export const fr: Messages = {
   "ask.error.turn_limit_reached": "Cette discussion a atteint sa longueur maximale. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
   "ask.error.turn_running": "Une réponse est déjà en cours dans cette discussion. Attendez qu'elle se termine, ou arrêtez-la.", // lang: fr-ok
   "ask.error.turn_on_another_replica": "Cette réponse est en cours d'écriture sur un autre serveur : elle ne peut pas s'afficher en direct. Elle apparaîtra ici dès qu'elle sera terminée.", // lang: fr-ok
+  "ask.error.model_not_choosable": "Celui choisi pour répondre dans cette discussion ne peut plus être utilisé. Choisissez-en un autre, ou celui par défaut, puis renvoyez la question.", // lang: fr-ok
   "ask.error.conversation_closed": "Cette discussion est fermée ou a expiré : elle n'accepte plus de messages. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
   "ask.error.nothing_to_replace": "Il ne reste aucun message de vous à relancer ou à modifier dans cette discussion. Envoyez plutôt un nouveau message.", // lang: fr-ok
   "ask.error.model_without_vision": "L'assistant ne peut pas voir les images dans cette discussion. Envoyez le message sans l'image.", // lang: fr-ok
