@@ -73,11 +73,16 @@ from .launcher import SHARED_UMASK, Launcher, share_with_group
 from .local_tools import start_if_absent
 from .local_tools import stop as stop_tools
 from .loopback import Loopback
-from .loopback.agent import agent_view, proxy_environment, without_unenforceable_servers
+from .loopback.agent import (
+    agent_view,
+    proxy_environment,
+    relayed_servers,
+    without_unenforceable_servers,
+)
 from .loopback.connect import ConnectProxy, upstream_proxy
 from .loopback.mcp import McpProxy
 from .loopback.model import ModelProxy
-from .mcp_probe import UNAUTHORIZED, without_unanswering_servers
+from .mcp_probe import HANDSHAKE, UNAUTHORIZED, without_unanswering_servers
 from .outputs import expected_files, outputs_markdown, store_outputs
 from .prompt import run_prompt
 from .refusal_shims import EVENT as SHIM_REFUSED
@@ -985,10 +990,18 @@ class Runner:
         """An agent that waits for its MCP servers at start does not get one that is down (#2757)."""
         if not backend.waits_for_mcp_at_start:
             return stage_input
-        kept, dead = await without_unanswering_servers(stage_input)
-        # Two reasons, two events: a server that refuses the credential is not a server that is down.
-        for reason, why in (("no_answer", False), ("unauthorized", True)):
-            named = {n: d for n, d in dead.items() if d.startswith(UNAUTHORIZED) is why}
+        # The servers the agent reaches through the runner's relay (a container) get their notifications
+        # answered by it; the others are reached as they are, and probed as they are (#2838).
+        relayed = relayed_servers(stage_input) if self.launcher is not None else frozenset()
+        kept, dead = await without_unanswering_servers(stage_input, relayed=relayed)
+        # Three reasons, three events: a server that refuses the credential or whose handshake goose cannot
+        # take is not a server that is down.
+        for reason, prefix in (("no_answer", ""), ("unauthorized", UNAUTHORIZED), ("handshake", HANDSHAKE)):
+            named = {
+                n: d
+                for n, d in dead.items()
+                if (d.startswith(prefix) if prefix else not d.startswith((UNAUTHORIZED, HANDSHAKE)))
+            }
             if named:
                 await journal.record(
                     "agent.mcp_withheld", {"servers": sorted(named), "reason": reason, "detail": named}

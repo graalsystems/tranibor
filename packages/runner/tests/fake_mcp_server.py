@@ -43,8 +43,10 @@ def answer(msg: dict[str, Any], calls: list[dict[str, Any]]) -> dict[str, Any] |
 
 
 class FakeMcpHttpServer:
-    def __init__(self, *, bearer: str | None = None) -> None:
-        """`bearer`: the server answers 401 (with a `WWW-Authenticate`) to any request that does not
+    def __init__(self, *, bearer: str | None = None, answers_notifications: bool = False) -> None:
+        """`answers_notifications`: a notification (`notifications/initialized`) is answered 200 with a
+        JSON-RPC "method not found" body, as Ecphoria's `/mcp` does (#2838), instead of 202.
+        `bearer`: the server answers 401 (with a `WWW-Authenticate`) to any request that does not
         carry `Authorization: Bearer <bearer>`, as the platform's memory server does."""
         self.calls: list[dict[str, Any]] = []
         self.requests: list[dict[str, Any]] = []
@@ -72,6 +74,11 @@ class FakeMcpHttpServer:
                     {"method": body.get("method"), "auth": self.headers.get("authorization")}
                 )
                 reply = answer(body, outer.calls)
+                if reply is None and answers_notifications:
+                    reply = {
+                        "jsonrpc": "2.0",
+                        "error": {"code": -32601, "message": f"method not found: {body.get('method')}"},
+                    }
                 if reply is None:
                     self.send_response(202)
                     self.send_header("content-length", "0")
@@ -80,6 +87,8 @@ class FakeMcpHttpServer:
                 data = json.dumps(reply).encode()
                 self.send_response(200)
                 self.send_header("content-type", "application/json")
+                if body.get("method") == "initialize":
+                    self.send_header("mcp-session-id", "fake-session")
                 self.send_header("content-length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
