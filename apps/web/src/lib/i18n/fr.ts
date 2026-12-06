@@ -751,6 +751,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "workflow.panels.actorAgent",
   "workflow.panels.transition",
   "workflow.panels.transitionId",
+  "workflow.responsible.heldBy",
   "workflow.settings.description",
   "workflow.settings.title",
   "workflow.stepPanel.kindAgent",
