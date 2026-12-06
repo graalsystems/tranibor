@@ -368,7 +368,6 @@ async def test_only_an_administrator_binds_a_need_to_a_selected_projects_connect
     assert (await _bind(client, "news", "restricted-feed")).status_code == 200, "the administrator binds it"
 
 
-
 async def _lifts(need: str) -> bool:
     from tranibor_api.db.models import AssistantToolBinding
     from tranibor_api.db.session import session_scope
@@ -378,7 +377,6 @@ async def _lifts(need: str) -> bool:
             await session.execute(select(AssistantToolBinding).where(AssistantToolBinding.need == need))
         ).scalar_one()
         return bool(binding.lifts_availability)
-
 
 
 async def test_a_binding_made_before_the_lift_was_recorded_is_given_its_connector_again(
@@ -434,7 +432,9 @@ async def test_an_owner_keeps_editing_a_need_the_administrator_bound_to_a_restri
     await _connector("positions", ("list_positions",), identity_modes=["user_consent"])
     await _connector("other-broker", ("place_order",), access="write")
     for name in ("broker", "positions", "other-broker"):
-        restricted = await client.patch(f"{ORG}/connectors/{name}", json={"availability": "selected_projects"})
+        restricted = await client.patch(
+            f"{ORG}/connectors/{name}", json={"availability": "selected_projects"}
+        )
         assert restricted.status_code == 200, restricted.text
     assert (await _install(client, owner_groups=[owners])).status_code == 201
     await _bind(client, "market_data", "markets")

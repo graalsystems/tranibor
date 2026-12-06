@@ -672,9 +672,10 @@ def _lift_of_binding(
     The binding reaches a restricted connector from every discussion and task of the installation
     (`conversation_needs`): lifting it is the administrator's gesture (SET_AVAILABILITY, ADR 0074), not the
     owner groups'. An administrator's binding to a restricted connector records the lift
-    (`lifts_availability`), so a restriction set after an owner's binding is not lifted by it. An owner group's
-    member who saves the same connector again (an approval raised, an optional need switched off or on) keeps
-    what is stored, lifting or not: only a new lift, a restricted connector they bind enabled, is refused."""
+    (`lifts_availability`), so a restriction set after an owner's binding is not lifted by it. An owner
+    group's member who saves the same connector again (an approval raised, an optional need switched off or
+    on) keeps what is stored, lifting or not: only a new lift, a restricted connector they bind enabled, is
+    refused."""
     if connector.availability != SELECTED_PROJECTS:
         return False
     if decide(principal, org, CatalogueAction.SET_AVAILABILITY).allowed:

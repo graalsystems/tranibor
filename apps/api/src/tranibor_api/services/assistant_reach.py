@@ -14,10 +14,11 @@ connector was `selected_projects` (`lifts_availability`, `conversation_needs`): 
 connector from the installation's discussions and tasks, whatever the personal spaces it is turned on for.
 A binding that does not lift it (made before the connector was restricted, by an owner, or before S63-89
 recorded the lift) follows the connector's availability, and `unlifted_item` is the warning
-(`need_unreachable`, `rebind`) that names the audience members it leaves out. Reach stays a reason for a write governed in the console under the connector's own
-identity, lifted or not: that write becomes an action of the person's space, judged against that space when
-proposed and when run, so a discussion proposes it only where the connector is turned on for the person's
-space (`conversation_actions.governed_proposable`). `unproposable_item` is that warning.
+(`need_unreachable`, `rebind`) that names the audience members it leaves out. Reach stays a reason for a
+write governed in the console under the connector's own identity, lifted or not: that write becomes an
+action of the person's space, judged against that space when proposed and when run, so a discussion proposes
+it only where the connector is turned on for the person's space (`conversation_actions.governed_proposable`).
+`unproposable_item` is that warning.
 
 The audience's personal spaces are read in the platform scope (`in_platform_scope`): RLS shows a personal
 space to its owner alone (ADR 0134), so an administrator's request would see only their own and count everyone
@@ -209,9 +210,9 @@ async def unlifted_item(
             f"`{connector.name}` is restricted to selected projects and the binding of the need "
             f"`{binding.need}` does not lift the restriction: no administrator bound it while the connector "
             "was restricted (it was bound before the restriction, by an owner, or before S63-89 recorded "
-            f"which bindings lift it). So {'; '.join(parts)}, and those discussions and tasks are offered none "
-            "of the need's tools: an administrator gives the connector to the installation by binding the need "
-            "to it again, turns it on for each person's space, or makes it available to all projects"
+            f"which bindings lift it). So {'; '.join(parts)}, and those discussions and tasks are offered "
+            "none of the need's tools: an administrator gives the connector to the installation by binding "
+            "the need to it again, turns it on for each person's space, or makes it available to all projects"
         ),
         fix_by="org_admin",
         groups=[],
