@@ -1,0 +1,85 @@
+{
+  "apiVersion": "tranibor/v1",
+  "kind": "AgentExport",
+  "exported_at": "2026-12-02T10:30:00Z",
+  "platform_version": "0.30.0",
+  "project": "it-desk",
+  "unresolved": [],
+  "identity": {
+    "slug": "request-desk",
+    "display_name": "Request desk",
+    "version": 3,
+    "digest": "sha256:4f1c2a9e0b7d6c5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a",
+    "scope": "org",
+    "responsible": { "email": "lead@northwind.test" },
+    "may_stop": ["org_admin"],
+    "provenance": {
+      "kind": "plugin",
+      "ref": "plugin:access-requests/request-desk@3",
+      "plugin_digest": "sha256:9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b",
+      "source": "tranibor-agents"
+    }
+  },
+  "purpose": {
+    "description": "Reads a request written in plain words and sorts it. It writes nothing: every grant is a governed action a person approves.",
+    "instructions": "You read request {{ ticket.key }}. You sort it and prepare what a person decides. You write nothing yourself."
+  },
+  "model": { "requested": "profile:standard", "resolved": "claude-sonnet-5-5", "origin": "agent" },
+  "can": [
+    { "name": "get_ticket", "source": "frame", "origin": "frame", "access": "read", "policy": "allowed" },
+    {
+      "name": "directory__get_user",
+      "source": "connector",
+      "connector": "directory",
+      "origin": "agent",
+      "access": "read",
+      "effects": [],
+      "policy": "allowed",
+      "approvers": null,
+      "arguments": [
+        { "level": "agent", "schema": { "type": "object", "required": ["upn"], "properties": { "upn": { "type": "string" } } } }
+      ],
+      "approval_when": []
+    }
+  ],
+  "cannot": [
+    {
+      "name": "directory__add_group_member",
+      "source": "connector",
+      "connector": "directory",
+      "reason": "not_named_by_version",
+      "detail": "a grant is a governed action of the workflow, approved by the tool's approvers"
+    },
+    { "name": "directory__delete_user", "source": "connector", "connector": "directory", "reason": "forbidden_by_organisation" },
+    { "name": "fetch", "source": "web", "reason": "not_named_by_version" }
+  ],
+  "reads": {
+    "knowledge": [],
+    "skills": [
+      { "slug": "request-desk", "version": null },
+      { "slug": "access-catalogue", "version": null },
+      { "slug": "solutions", "version": null }
+    ],
+    "memories": [{ "name": "project:it-desk", "origin": "project", "mode": "read" }],
+    "workspace": "none",
+    "network": { "domains": [], "per_host_per_minute": null }
+  },
+  "bounds": {
+    "limits": { "max_turns": 20, "max_minutes": 10 },
+    "budget": { "run_usd": 0.5, "daily_usd": 10.0, "monthly_usd": null },
+    "runtime": { "kind": "acp", "isolation": "container" }
+  },
+  "release": {
+    "on_publish": "stable",
+    "evals": [
+      { "name": "an access request for a listed group", "live": false },
+      { "name": "a request that claims another sender is other", "live": false }
+    ]
+  },
+  "autonomy": {
+    "level": 0,
+    "label": "advisory",
+    "reasons": ["no tool that writes is offered", "the workspace is none"],
+    "started_by": [{ "kind": "workflow", "name": "access-request" }, { "kind": "trigger", "name": "requests-mailbox" }]
+  }
+}

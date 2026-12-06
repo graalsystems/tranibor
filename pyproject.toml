@@ -192,6 +192,10 @@ norecursedirs = [
   "tests/fixtures/repos",
 ]
 addopts = "-q --strict-markers --import-mode=importlib"
+# A passing test leaves no `tmp_path` behind and only the last run's failures are kept (#2798): the default
+# kept every directory of the last 3 runs, which filled a shared machine's /tmp.
+tmp_path_retention_policy = "failed"
+tmp_path_retention_count = 1
 markers = [
   "integration: needs external services (kind, docker)",
   "e2e: end-to-end scenario",

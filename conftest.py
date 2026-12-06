@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import shutil
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
 from pathlib import Path
@@ -123,31 +124,51 @@ def structlog_configuration_kept() -> Callable[[], AbstractContextManager[None]]
 
 
 @pytest.fixture(autouse=True)
-def _runner_git_dirs(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+def _runner_git_dirs(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
     """The runner keeps its git directory outside the tree (S65-04c, ADR 0146 section 5), by default under
     the fixed `/var/tmp/tranibor-git`: owned by whichever account ran it first, so a test that reaches the
     runner (the runner's own, the orchestrator's `test_remote_agent_runner_seam`) failed with `Permission
     denied` on a shared machine (#2011). Every test points the root into its own temporary directory instead;
-    the production default is untouched. `tests/test_runner_git_dir_in_tests.py` guards it."""
+    the production default is untouched. `tests/test_runner_git_dir_in_tests.py` guards it.
+
+    The directory is removed when the test ends (#2798): pytest's retention policy only knows `tmp_path`, so a
+    directory made here stayed for the 3 runs pytest keeps, one per test, with whatever the runner cloned
+    in it.
+    """
     root = tmp_path_factory.mktemp("git-dirs")
     monkeypatch.setenv("TRANIBOR_RUNNER_GIT_DIR_ROOT", str(root))
-    return root
+    try:
+        yield root
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+#: The neutral git configuration (an identity, no signing), constant: written once per session.
+_NEUTRAL_GIT_CONFIG = (
+    "[user]\n\tname = test\n\temail = test@example.org\n"
+    "[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n"
+    "[init]\n\tdefaultBranch = main\n"
+)
+
+
+@pytest.fixture(scope="session")
+def _neutral_git_config(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    config = tmp_path_factory.mktemp("git-config") / "gitconfig"
+    config.write_text(_NEUTRAL_GIT_CONFIG, encoding="utf-8")
+    return config
 
 
 @pytest.fixture(autouse=True)
 def _git_independent_of_the_developers_config(
-    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+    _neutral_git_config: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Every `git` a test runs ignores the machine's git configuration (#1897): a global
     `commit.gpgsign=true` with no usable key failed every `git commit` in a temporary repository
     (exit 128) on a developer machine while CI was green. The global file is replaced by a neutral one
     (an identity, no signing), the system file is skipped; a test that sets its own identity or
-    `-c` options still wins."""
-    config = tmp_path_factory.mktemp("git-config") / "gitconfig"
-    config.write_text(
-        "[user]\n\tname = test\n\temail = test@example.org\n[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n"
-        "[init]\n\tdefaultBranch = main\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    `-c` options still wins. The file's content is constant: one per session (#2798), the test only
+    sets the variables."""
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(_neutral_git_config))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
