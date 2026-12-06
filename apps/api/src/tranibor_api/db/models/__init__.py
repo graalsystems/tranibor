@@ -58,7 +58,7 @@ from .assistants import (
 )
 from .audit import AuditChainHead, AuditCheckpoint, AuditExportCursor, AuditLog, NetworkDecision
 from .capabilities import RunCapabilityGrant
-from .chat import ChatEventRecord
+from .chat import ChatEventRecord, EventRule
 from .connectors import (
     ConnectorOperation,
     GitHubAppRegistration,
@@ -153,6 +153,7 @@ ALL_TABLES = [
     TaskSubscription,
     TaskEvent,
     ChatEventRecord,
+    EventRule,
     Delegation,
     ConnectedAccount,
     Connector,
@@ -273,6 +274,7 @@ __all__ = [
     "Deployment",
     "DeviceAuthorization",
     "Event",
+    "EventRule",
     "Finding",
     "Float",
     "ForeignKey",

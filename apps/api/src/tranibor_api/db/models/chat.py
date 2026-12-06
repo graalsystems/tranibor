@@ -4,11 +4,12 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, String
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ..base import Base, PkMixin
+from ..base import Base, Json, PkMixin
 
 
 class ChatEventRecord(Base, PkMixin):
@@ -37,3 +38,33 @@ class ChatEventRecord(Base, PkMixin):
     outcome: Mapped[str] = mapped_column(String(16))
     reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class EventRule(Base, PkMixin):
+    """One of a person's own rules for what an event addressed to them does (S89-66, ADR 0267 §9 and §10).
+
+    Owner-only: a restrictive policy lets only the owner (and the platform) read or write it. The first
+    enabled rule that matches, in `position` order, acts; `limit_per_hour` bounds how often it may. `sender`
+    is `me` (the person's own gesture) or `anyone`; `task` and `start` are written only with `me` (422), and
+    at intake a third party's event is matched against `notify` and `propose` rules alone, whatever this
+    table holds. `connectors`, `kinds`, `where` (`channels`, `databases`) narrow what matches; an empty
+    list matches all. `target` names what the action reaches (`installation` and `task`; `workflow`;
+    `project` and `workflow`), never the event's text."""
+
+    __tablename__ = "event_rules"
+    __table_args__ = (Index("ix_event_rules_org_user_position", "org_id", "user_id", "position"),)
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    connectors: Mapped[list[str]] = mapped_column(Json, default=list)
+    kinds: Mapped[list[str]] = mapped_column(Json, default=list)
+    sender: Mapped[str] = mapped_column(String(8), default="me")
+    where: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)
+    contains: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    action: Mapped[str] = mapped_column(String(8))
+    limit_per_hour: Mapped[int] = mapped_column(Integer, default=10)
+    target: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

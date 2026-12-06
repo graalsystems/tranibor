@@ -136,6 +136,9 @@ NO_CLIENT_YET: dict[str, str] = {
     "/me/runners/{org}/pause": "My runner (S89-54) pauses it; S89-15 serves it",
     "/me/runners/{org}/resume": "My runner (S89-54) resumes it; S89-15 serves it",
     "/me/runners/{org}/revocation": "My runner (S89-54) revokes it; S89-15 serves it",
+    # S89-66: a person's event rules (ADR 0267 §9), served by S89-66; the console's page is S89-71.
+    "/me/event-rules": "the console's Event rules page (S89-71) lists and writes them; S89-66 serves it",
+    "/me/event-rules/{rule_id}": "the console's Event rules page (S89-71) deletes one; S89-66 serves it",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.

@@ -3,9 +3,9 @@
 
 The door verifies at the installation (the connector's verifier), then this intake, in ONE transaction and
 within `DEADLINE_S`: it claims the vendor's event id (a replay is `duplicate`), addresses the event to the
-members whose PROVEN account is named in it, asks each member's rules what to do (`decide`, S89-66's seam) and
-writes one journal row per addressee. Nothing leaves the transaction: what reaches outside (a workflow, a
-notice, a Notion page) runs after the commit from the rows written here.
+members whose PROVEN account is named in it, asks each member's rules what to do (`event_rules.decide`,
+S89-66) and writes one journal row per addressee. Nothing leaves the transaction: what reaches outside
+(a workflow, a notice, a Notion page) runs after the commit from the rows written here.
 
 Addressing reads verified links only (`LinkedAccount.verified`), of the connector's provider and instance, and
 only for a person who is still a member of the organisation. A declared link, a link of another instance, a
@@ -26,6 +26,7 @@ from tranibor_contracts import ChatEvent
 from tranibor_core import utcnow
 
 from ..db.models import ChatEventRecord, LinkedAccount, WebhookDelivery
+from . import event_rules
 from .linked_accounts import is_member
 
 #: Slack answers within three seconds or retries (ADR 0267 §5). What the transaction holds is local; past this
@@ -43,12 +44,8 @@ class Decision:
 
     outcome: str
     rule_id: str | None = None
-
-
-async def decide(session: AsyncSession, event: ChatEvent, user_id: str) -> Decision:
-    """The addressee's own rules decide (ADR 0267 §9). No rule exists until S89-66 replaces this: every event
-    addressed to a member is `no_rule`, and nothing starts."""
-    return Decision("no_rule")
+    #: A code, set when a matching rule could not do what it says (`refused`).
+    reason: str | None = None
 
 
 def journal(
@@ -164,10 +161,11 @@ async def route(session: AsyncSession, org_id: str, event: ChatEvent) -> str:
                 event_id=event.event_id, kind=event.kind,
             )  # fmt: skip
             continue
-        decision = await decide(session, event, member)
+        decision = await event_rules.decide(session, org_id, event, member, now=utcnow())
         journal(
             session, org_id, event.connector, event.source, decision.outcome,
             event_id=event.event_id, kind=event.kind, user_id=member, rule_id=decision.rule_id,
+            reason=decision.reason,
         )  # fmt: skip
     return "accepted"
 
@@ -181,7 +179,6 @@ async def intake(session: AsyncSession, org_id: str, event: ChatEvent) -> str:
 __all__ = [
     "DEADLINE_S",
     "Decision",
-    "decide",
     "intake",
     "journal",
     "journal_once_a_minute",

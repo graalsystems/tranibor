@@ -1148,3 +1148,38 @@ async def test_chat_events_are_isolated(two_organisations: dict[str, str]) -> No
             session.add(row(ids["b"], "stolen"))
     async with session_scope() as session:
         assert (await session.execute(select(ChatEventRecord))).scalars().all() == [], "no scope, nothing"
+
+
+async def test_event_rules_are_the_owners_own_in_their_organisation(
+    two_organisations: dict[str, str],
+) -> None:
+    """A person's event rules (S89-66, ADR 0267 §9): the organisation's scope is not enough, only the owner
+    (or the platform scope) reads a rule, and org `a` reads none of `b`'s."""
+    from sqlalchemy.exc import DBAPIError
+    from tranibor_api.db.models import EventRule, Organization, User
+    from tranibor_api.db.session import name_the_user, session_scope
+
+    async with session_scope(orgs="*") as session:
+        ids = {o.slug: o.id for o in (await session.execute(select(Organization))).scalars()}
+        users = {n: User(oidc_sub=f"dev|{n}", email=f"{n}@t.test", display_name=n) for n in ("ann", "bob")}
+        session.add_all(users.values())
+        await session.flush()
+        for slug in ("a", "b"):
+            for name, user in users.items():
+                session.add(
+                    EventRule(org_id=ids[slug], user_id=user.id, name=f"{name}-{slug}", action="notify")
+                )
+        ann, bob = users["ann"].id, users["bob"].id
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, ann)
+        assert (await session.execute(select(EventRule.name))).scalars().all() == ["ann-a"]
+    async with session_scope(orgs=["a"]) as session:
+        assert (await session.execute(select(EventRule))).scalars().all() == [], "no person, no rule"
+    with pytest.raises(DBAPIError):  # Bob cannot write a rule in Ann's name
+        async with session_scope(orgs=["a"]) as session:
+            await name_the_user(session, bob)
+            session.add(EventRule(org_id=ids["a"], user_id=ann, name="forged", action="task"))
+    async with session_scope(orgs="*") as session:
+        assert len((await session.execute(select(EventRule))).scalars().all()) == 4
+    async with session_scope() as session:
+        assert (await session.execute(select(EventRule))).scalars().all() == []

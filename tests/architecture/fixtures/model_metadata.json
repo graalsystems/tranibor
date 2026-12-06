@@ -4088,87 +4088,85 @@
   ]
  },
  "chat_events": {
+  "checks": [],
   "columns": [
    {
+    "default": null,
     "name": "org_id",
-    "type": "String(length=36)",
     "nullable": false,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=36)"
    },
    {
+    "default": null,
     "name": "connector",
-    "type": "String(length=64)",
     "nullable": false,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=64)"
    },
    {
+    "default": null,
     "name": "source",
-    "type": "String(length=16)",
     "nullable": false,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=16)"
    },
    {
+    "default": null,
     "name": "event_id",
-    "type": "String(length=255)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=255)"
    },
    {
+    "default": null,
     "name": "kind",
-    "type": "String(length=24)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=24)"
    },
    {
+    "default": null,
     "name": "user_id",
-    "type": "String(length=36)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=36)"
    },
    {
+    "default": null,
     "name": "rule_id",
-    "type": "String(length=36)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=36)"
    },
    {
+    "default": null,
     "name": "outcome",
-    "type": "String(length=16)",
     "nullable": false,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=16)"
    },
    {
+    "default": null,
     "name": "reason",
-    "type": "String(length=32)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=32)"
    },
    {
+    "default": null,
     "name": "received_at",
-    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
    },
    {
-    "name": "id",
-    "type": "String(length=36)",
-    "nullable": false,
     "default": "<function uuid7>",
-    "server_default": null
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
    }
-  ],
-  "primary_key": [
-   "id"
   ],
   "foreign_keys": [
    [
@@ -4194,8 +4192,6 @@
     "fk_chat_events_user_id_users"
    ]
   ],
-  "uniques": [],
-  "checks": [],
   "indexes": [
    [
     "ix_chat_events_org_id",
@@ -4213,7 +4209,11 @@
     ],
     false
    ]
-  ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": []
  },
  "connected_accounts": {
   "checks": [],
@@ -6244,6 +6244,169 @@
     ]
    ]
   ]
+ },
+ "event_rules": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "user_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "name",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=120)"
+   },
+   {
+    "default": "0",
+    "name": "position",
+    "nullable": false,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
+    "default": "True",
+    "name": "enabled",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.True_ object>",
+    "type": "Boolean()"
+   },
+   {
+    "default": "<function list>",
+    "name": "connectors",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": "<function list>",
+    "name": "kinds",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": "'me'",
+    "name": "sender",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=8)"
+   },
+   {
+    "default": "<function dict>",
+    "name": "where",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "contains",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=200)"
+   },
+   {
+    "default": null,
+    "name": "action",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=8)"
+   },
+   {
+    "default": "10",
+    "name": "limit_per_hour",
+    "nullable": false,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
+    "default": "<function dict>",
+    "name": "target",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_event_rules_org_id_organizations"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_event_rules_user_id_users"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_event_rules_org_id",
+    [
+     "event_rules.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_event_rules_org_user_position",
+    [
+     "event_rules.org_id",
+     "event_rules.user_id",
+     "event_rules.position"
+    ],
+    false
+   ],
+   [
+    "ix_event_rules_user_id",
+    [
+     "event_rules.user_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": []
  },
  "events": {
   "checks": [],
@@ -12667,185 +12830,183 @@
   ]
  },
  "outpost_instances": {
+  "checks": [],
   "columns": [
    {
+    "default": null,
     "name": "id",
-    "type": "String(length=64)",
     "nullable": false,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=64)"
    },
    {
+    "default": null,
     "name": "org_id",
-    "type": "String(length=36)",
     "nullable": false,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=36)"
    },
    {
+    "default": null,
     "name": "outpost_id",
-    "type": "String(length=36)",
     "nullable": false,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=36)"
    },
    {
-    "name": "status",
-    "type": "String(length=16)",
-    "nullable": false,
     "default": "'pending'",
-    "server_default": "'pending'"
+    "name": "status",
+    "nullable": false,
+    "server_default": "'pending'",
+    "type": "String(length=16)"
    },
    {
+    "default": null,
     "name": "signing_key",
-    "type": "String(length=43)",
     "nullable": false,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=43)"
    },
    {
+    "default": null,
     "name": "sealing_key",
-    "type": "String(length=43)",
     "nullable": false,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=43)"
    },
    {
+    "default": null,
     "name": "fingerprint",
-    "type": "String(length=50)",
     "nullable": false,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=50)"
    },
    {
-    "name": "facts",
-    "type": "Json()",
-    "nullable": false,
     "default": "<function dict>",
-    "server_default": null
+    "name": "facts",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
    },
    {
+    "default": null,
     "name": "daemon_version",
-    "type": "String(length=64)",
     "nullable": false,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=64)"
    },
    {
-    "name": "protocol",
-    "type": "Integer()",
-    "nullable": false,
     "default": "1",
-    "server_default": "'1'"
+    "name": "protocol",
+    "nullable": false,
+    "server_default": "'1'",
+    "type": "Integer()"
    },
    {
+    "default": "<function list>",
     "name": "capabilities",
-    "type": "Json()",
     "nullable": false,
-    "default": "<function list>",
-    "server_default": null
+    "server_default": null,
+    "type": "Json()"
    },
    {
+    "default": "<function list>",
     "name": "endpoints",
-    "type": "Json()",
     "nullable": false,
-    "default": "<function list>",
-    "server_default": null
+    "server_default": null,
+    "type": "Json()"
    },
    {
+    "default": "<function list>",
     "name": "run_modes",
-    "type": "Json()",
     "nullable": false,
-    "default": "<function list>",
-    "server_default": "'[]'"
+    "server_default": "'[]'",
+    "type": "Json()"
    },
    {
-    "name": "sequence",
-    "type": "BigInteger()",
-    "nullable": false,
     "default": "0",
-    "server_default": "'0'"
+    "name": "sequence",
+    "nullable": false,
+    "server_default": "'0'",
+    "type": "BigInteger()"
    },
    {
+    "default": null,
     "name": "last_seen_at",
-    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
    },
    {
+    "default": null,
     "name": "poll_holder",
-    "type": "String(length=32)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=32)"
    },
    {
+    "default": null,
     "name": "poll_expires_at",
-    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
    },
    {
+    "default": null,
     "name": "poll_conflict_at",
-    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
    },
    {
+    "default": "<function utcnow>",
     "name": "enrolled_at",
-    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "default": "<function utcnow>",
-    "server_default": null
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
    },
    {
+    "default": null,
     "name": "approved_by",
-    "type": "String(length=200)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=200)"
    },
    {
+    "default": null,
     "name": "approved_at",
-    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
    },
    {
+    "default": null,
     "name": "revoked_by",
-    "type": "String(length=200)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "String(length=200)"
    },
    {
+    "default": null,
     "name": "revoked_at",
-    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "default": null,
-    "server_default": null
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
    },
    {
+    "default": "<function utcnow>",
     "name": "created_at",
-    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "default": "<function utcnow>",
-    "server_default": "<sqlalchemy.sql.functions.now; now>"
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
    },
    {
-    "name": "updated_at",
-    "type": "DateTime(timezone=True)",
-    "nullable": false,
     "default": "<function utcnow>",
-    "server_default": "<sqlalchemy.sql.functions.now; now>"
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
    }
-  ],
-  "primary_key": [
-   "id"
   ],
   "foreign_keys": [
    [
@@ -12871,15 +13032,6 @@
     "fk_outpost_instances_outpost_id_outposts"
    ]
   ],
-  "uniques": [
-   [
-    "uq_outpost_instances_signing_key",
-    [
-     "signing_key"
-    ]
-   ]
-  ],
-  "checks": [],
   "indexes": [
    [
     "ix_outpost_instances_org_id",
@@ -12894,6 +13046,17 @@
      "outpost_instances.outpost_id"
     ],
     false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_outpost_instances_signing_key",
+    [
+     "signing_key"
+    ]
    ]
   ]
  },
