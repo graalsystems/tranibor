@@ -45,6 +45,8 @@ export type {
   EventRule,
   EventRuleCreate,
   EventRuleList,
+  NoticeChannels,
+  NoticeChannelsPut,
   Avatar,
   MemberProfile,
   MemberGroup,

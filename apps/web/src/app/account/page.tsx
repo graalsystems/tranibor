@@ -8,6 +8,7 @@ import { MyLinkedAccountsCard } from "@/components/accounts/my-linked-accounts";
 import { AccessTokensCard } from "@/components/account/access-tokens";
 import { AvatarEditor } from "@/components/account/avatar-editor";
 import { LanguagePicker, personName } from "@/components/account/account-menu";
+import { NoticeChannelsCard } from "@/components/account/notice-channels";
 import { NotificationsCard } from "@/components/account/notifications";
 import { SessionsCard } from "@/components/account/sessions";
 import { roleLabel } from "@/components/members";
@@ -25,6 +26,7 @@ const SECTIONS: readonly { id: string; label: MessageKey }[] = [
   { id: "profile", label: "shell.accountPage.profile" },
   { id: "sessions", label: "shell.common.sessions" },
   { id: "notifications", label: "shell.notifications.title" },
+  { id: "notice-channels", label: "shell.noticeChannels.title" },
   { id: "tokens", label: "shell.accountPage.tokens" },
   { id: "linked-accounts", label: "shell.accountPage.linkedAccounts" },
   { id: "roles", label: "shell.accountPage.roles" },
@@ -171,6 +173,7 @@ export default function AccountPage() {
 
           <SessionsCard className="scroll-mt-6" />
           <NotificationsCard className="scroll-mt-6" />
+          <NoticeChannelsCard className="scroll-mt-6" />
 
           {pairsPhones && (
             <p className="text-sm" data-testid="pair-a-phone">

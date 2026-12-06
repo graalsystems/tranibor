@@ -253,6 +253,20 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.notifications.denied": "Le navigateur a refusé l'autorisation. Autorisez les notifications pour ce site dans ses réglages, puis réessayez.", // lang: fr-ok
   "shell.notifications.failed": "Les notifications n'ont pas pu être activées.", // lang: fr-ok
   "shell.notifications.read": "vos appareils", // lang: fr-ok
+  "shell.noticeChannels.title": "Où l'on me prévient", // lang: fr-ok
+  "shell.noticeChannels.intro":
+    "Quand quelque chose vous attend, la plateforme essaie ces canaux dans cet ordre et s'arrête au premier qui le prend. Un avis nomme un type et un lieu, jamais le contenu, et ne décide rien : il ouvre la console. Sans canal, vous n'êtes prévenu que dans la console.", // lang: fr-ok
+  "shell.noticeChannels.default": "C'est l'ordre par défaut de la plateforme. Changez-le et il devient le vôtre.", // lang: fr-ok
+  "shell.noticeChannels.none": "Aucun canal : vous n'êtes prévenu que dans la console.", // lang: fr-ok
+  "shell.noticeChannels.web_push": "Web Push (vos appareils)", // lang: fr-ok
+  "shell.noticeChannels.slack": "Slack (message direct)", // lang: fr-ok
+  "shell.noticeChannels.email": "E-mail (votre adresse)", // lang: fr-ok
+  "shell.noticeChannels.up": "Monter", // lang: fr-ok
+  "shell.noticeChannels.down": "Descendre", // lang: fr-ok
+  "shell.noticeChannels.remove": "Retirer", // lang: fr-ok
+  "shell.noticeChannels.add": "Ajouter {channel}", // lang: fr-ok
+  "shell.noticeChannels.failed": "L'ordre n'a pas pu être enregistré.", // lang: fr-ok
+  "shell.noticeChannels.read": "vos canaux d'avis", // lang: fr-ok
   "shell.sessions.read": "vos sessions", // lang: fr-ok
   "shell.sessions.commandLine": "Ligne de commande", // lang: fr-ok
   "shell.sessions.editor": "Éditeur", // lang: fr-ok
