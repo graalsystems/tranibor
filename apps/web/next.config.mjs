@@ -63,6 +63,9 @@ const nextConfig = {
   // after the ontology itself was removed (ADR 0181, O4-1).
   async redirects() {
     return [
+      // Ask is the home (2026-12-05): `/` opens it. Not permanent, so that a browser never caches the
+      // choice of the start page. The projects list moved to `/projects`.
+      { source: "/", destination: "/ask", permanent: false },
       { source: "/p/:slug/proposals", destination: "/p/:slug/actions", permanent: true },
       { source: "/p/:slug/proposals/:id", destination: "/p/:slug/actions/:id", permanent: true },
       // The decisions box became the inbox (S23-02): tickets AND actions that wait for someone.
@@ -78,7 +81,12 @@ const nextConfig = {
       { source: "/catalogue/:path*", destination: "/library/:path*", permanent: true },
       { source: "/skills/catalogue/:path*", destination: "/skills/library/:path*", permanent: true },
       // The administration's path of the MCP catalogue (ADR 0074), a page that only redirected until S55-15.
-      { source: "/admin/connectors/catalogue", destination: "/library/mcp-servers", permanent: true },
+      { source: "/admin/connectors/catalogue", destination: "/connectors/mcp-servers", permanent: true },
+      // One Connectors space (2026-12-02): what is installed, the MCP servers and the connector types, which
+      // lived in the administration and in the library, are its three tabs; the query (`?type=`, `?q=`) kept.
+      { source: "/admin/connectors", destination: "/connectors/installed", permanent: true },
+      { source: "/library/mcp-servers", destination: "/connectors/mcp-servers", permanent: true },
+      { source: "/library/connectors", destination: "/connectors/types", permanent: true },
       // A workflow opens on its graph (S55-06): the map is the workflow's page, its query (`?view=list`) kept.
       { source: "/p/:slug/workflows/:name/map", destination: "/p/:slug/workflows/:name", permanent: true },
     ];

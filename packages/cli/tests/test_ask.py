@@ -307,7 +307,7 @@ def test_the_writes_proposed_during_this_turn_only_are_printed_with_their_link(p
     result = _run("open the ticket", "--conversation", CID)
     assert result.exit_code == 0, result.output
     assert "waiting for you Create the ticket FIN-12" in " ".join(result.stderr.split())
-    assert f"confirm or refuse: {API}/conversations/{CID}?action=act-new" in result.stderr
+    assert f"confirm or refuse: {API}/ask/{CID}?action=act-new" in result.stderr
     assert "An earlier proposal" not in result.stderr
     assert "FIN-12" not in result.stdout
 
@@ -332,7 +332,7 @@ def test_json_prints_one_object_and_nothing_while_the_turn_runs(platform: Platfo
             {
                 "id": "act-new",
                 "summary": "Create the ticket FIN-12",
-                "confirm_url": f"{API}/conversations/{CID}?action=act-new",
+                "confirm_url": f"{API}/ask/{CID}?action=act-new",
             }
         ],
         "usage": {"input_tokens": 1200, "output_tokens": 80},
@@ -430,6 +430,18 @@ def test_about_a_project_names_its_organisation(platform: Platform, contract: An
     assert result.exit_code == 0, result.output
     assert json.loads(platform.opened.calls.last.request.content) == {
         "scope": {"kind": "project", "ref": "acme:billing"}
+    }
+
+
+def test_about_a_qualified_key_names_a_work_item_of_that_organisation(
+    platform: Platform, contract: Any
+) -> None:
+    """S63-110: `org:KEY` is a work item (a tracker key is upper case), not a project named `REC-12`."""
+    platform.router.get(f"{V1}/me/conversations").mock(return_value=_page(contract))
+    result = _run("why?", "--about", "acme:REC-12")
+    assert result.exit_code == 0, result.output
+    assert json.loads(platform.opened.calls.last.request.content) == {
+        "scope": {"kind": "work_item", "ref": "acme:REC-12"}
     }
 
 

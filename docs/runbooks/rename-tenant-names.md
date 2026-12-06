@@ -45,7 +45,7 @@ The mapping is data: `tools/rename_tenant_names.yaml` (`--mapping` for a copy).
 4. The same with `--apply`; add `--allow-open` when the report says workflows were skipped because of
    open work items (publishing only adds a version, the open items finish where they are).
 5. Afterwards, once no work item of a French version is open: retire the French agents in
-   `/agents/<slug>` → Lifecycle → Retire, and delete the French connectors in `/admin/connectors`.
+   `/agents/<slug>` → Lifecycle → Retire, and delete the French connectors in `/connectors/installed`.
    Trial projects (`essai-*`, `preuve`, `rh-demo`) can be deleted from `/p/<slug>/settings` rather
    than kept with English display names.
 

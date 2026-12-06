@@ -16,6 +16,7 @@ import type {
   AssistantInstall,
   AssistantLaunchBind,
   AssistantList,
+  AssistantMadeOf,
   AssistantReadPage,
   AssistantReadiness,
   AssistantStopResult,
@@ -51,6 +52,9 @@ import type {
   MemoryExport,
   MemorySpace,
   MyAssistantList,
+  MyConversationOpen,
+  SuggestionList,
+  WaitingList,
   PluginAssistantList,
   SubjectErasure,
   StopRequest,
@@ -74,6 +78,8 @@ export type {
   Assistant,
   AssistantBinding,
   AssistantLaunch,
+  AssistantMadeOf,
+  AssistantNeed,
   AssistantKnowledgeBinding,
   AssistantKnowledgeNeed,
   AssistantReadLine,
@@ -85,7 +91,9 @@ export type {
   ConversationAction,
   ConversationCandidate,
   ConversationFile,
+  ConversationJob,
   ConversationMessage,
+  ConversationReport,
   ConversationSummary,
   Delegation,
   InboxItem,
@@ -97,10 +105,14 @@ export type {
   AssistantDefaults,
   PluginAssistant,
   SubjectErasure,
+  Suggestion,
+  SuggestionList,
   TaskEventLine,
   TaskSubscription,
   AssistantReadiness,
   AssistantReadPage,
+  WaitingItem,
+  WaitingList,
 } from "@tranibor/contracts/api";
 
 const enc = encodeURIComponent;
@@ -118,8 +130,16 @@ const post = (body?: unknown): RequestInit => ({
 /** What the streamed turn tells its reader. */
 export interface TurnHandlers {
   onDelta: (text: string) => void;
-  onDone: (answer: { status: string; output_text?: string; missing_accounts?: MissingAccount[]; reach?: AgentReach }) => void;
-  onError: (message: string) => void;
+  onDone: (answer: {
+    status: string;
+    output_text?: string;
+    missing_accounts?: MissingAccount[];
+    reach?: AgentReach;
+    /** Why a failed answer failed: a stable `code` (`budget_exceeded`, `model_error`, `max_turns`...). */
+    error?: { code?: string; message?: string };
+  }) => void;
+  /** `code` is the stable reason the server gave, when it gave one (see `lib/ask-errors.ts`). */
+  onError: (message: string, code?: string) => void;
   /** Asking for these is the opt-in: the server sends `step`, `source` and `proposal` events only then. */
   onStep?: (step: AgentStep) => void;
   onSource?: (source: AgentSource) => void;
@@ -145,7 +165,7 @@ export function dispatchEvent(event: string, payload: Record<string, unknown>, h
       handlers.onDelta(String(payload.delta ?? ""));
       break;
     case "error":
-      handlers.onError(String(payload.detail ?? "the turn failed"));
+      handlers.onError(String(payload.detail ?? "the turn failed"), typeof payload.code === "string" ? payload.code : undefined);
       break;
     case "response.completed":
     case "response.failed":
@@ -234,7 +254,7 @@ async function readEvents(response: Response, handlers: TurnHandlers): Promise<v
   }
   const reader = response.body?.getReader();
   if (!reader) {
-    handlers.onError("the answer could not be read");
+    handlers.onError("the answer could not be read", "network_lost");
     return;
   }
   const decoder = new TextDecoder();
@@ -273,6 +293,13 @@ export const assistantsApi = {
     request<Conversation>(`/me/assistants/${enc(org)}/${enc(slug)}/conversations`, post({ context: context ?? null })),
   eraseMyData: (org: string, slug: string) =>
     request<UserErasure>(`/me/assistants/${enc(org)}/${enc(slug)}`, { method: "DELETE" }),
+  // What Ask proposes and what waits for the person (S63-57): both computed from state, no model call.
+  suggestions: (params: { about?: string; org?: string } = {}) =>
+    request<SuggestionList>(`/me/suggestions${query(params)}`),
+  waiting: (org?: string, limit = 20) =>
+    request<WaitingList>(`/me/waiting${query({ org, limit: String(limit) })}`),
+  // A discussion about something; the platform picks the assistant (ADR 0236).
+  openDiscussion: (body: MyConversationOpen) => request<Conversation>("/me/conversations", post(body)),
   // Conversations.
   /** The person's discussions: `q` searches their words, the filters narrow, `cursor` pages (S63-55). */
   myConversations: (filter: DiscussionFilter = {}) => {
@@ -310,6 +337,11 @@ export const assistantsApi = {
     IS_MOCK
       ? assistantsApi.uploadConversationFiles(id, [file]).then((list) => list.items[0]!)
       : sendFile(`/me/conversations/${enc(id)}/files`, file, onSent),
+  /**
+   * Where an image of the discussion is served (S63-93), for an `<img src>`: same-origin, the owner's alone, as the
+   * API re-encoded it (no metadata). A document has no such address (404).
+   */
+  conversationImageUrl: (id: string, file: string) => `${API_BASE}/me/conversations/${enc(id)}/files/${enc(file)}/content`,
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
   /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */
@@ -404,6 +436,9 @@ export const assistantsApi = {
     request<Assistant>(`/orgs/${enc(org)}/assistants/${enc(slug)}`, { method: "PATCH", body: JSON.stringify(body) }),
   uninstall: (org: string, slug: string) =>
     request<void>(`/orgs/${enc(org)}/assistants/${enc(slug)}`, { method: "DELETE" }),
+  /** What the installation is made of, and where each part is changed (S63-88). */
+  madeOf: (org: string, slug: string) =>
+    request<AssistantMadeOf>(`/orgs/${enc(org)}/assistants/${enc(slug)}/made-of`),
   readiness: (org: string, slug: string) =>
     request<AssistantReadiness>(`/orgs/${enc(org)}/assistants/${enc(slug)}/readiness`),
   /** Stops the assistant and the turns its conversations are taking, with a reason (ADR 0142 §4 bis). */

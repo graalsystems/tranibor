@@ -121,6 +121,10 @@ describe("the shell in French (ADR 0241)", () => {
       "shell.nav.assistants",
       "shell.nav.groupOrganisation",
       "shell.nav.workflows",
+      "shell.search.kindAgent",
+      "shell.search.kindAssistant",
+      "shell.search.kindWorkflow",
+      "shell.search.pages",
       "shell.nav.actions",
       "shell.nav.groupAdministration",
       "shell.topNav.menu",
@@ -213,7 +217,7 @@ describe("the shell in French (ADR 0241)", () => {
         within(navigation).getByRole("link", {
           name: fr("shell.nav.projects"),
         }),
-      ).toHaveAttribute("href", "/");
+      ).toHaveAttribute("href", "/projects");
       expect(
         within(navigation).getByRole("link", { name: fr("shell.nav.inbox") }),
       ).toHaveAttribute("href", "/inbox");

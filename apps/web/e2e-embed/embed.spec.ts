@@ -55,8 +55,8 @@ test.describe("a host application frames the assistant", () => {
       [token, expires_in] as const,
     );
 
-    await expect(frame.getByLabel("Message")).toBeVisible();
-    await frame.getByLabel("Message").fill("Hello");
+    await expect(frame.getByLabel("Message", { exact: true })).toBeVisible();
+    await frame.getByLabel("Message", { exact: true }).fill("Hello");
     await frame.getByRole("button", { name: "Send" }).click();
     await expect(frame.getByText("Bonjour")).toBeVisible();
 
@@ -84,7 +84,7 @@ test.describe("a host application frames the assistant", () => {
   test("on another origin: the browser refuses to frame it and no conversation opens", async ({ page }) => {
     await page.goto(`${OTHER_HOST}/?src=${encodeURIComponent(embedUrl)}`);
     await page.waitForTimeout(2000);
-    await expect(page.frameLocator("#assistant").getByLabel("Message")).toHaveCount(0);
+    await expect(page.frameLocator("#assistant").getByLabel("Message", { exact: true })).toHaveCount(0);
     const events = await page.evaluate(() => (window as unknown as { __events: unknown[] }).__events);
     expect(events).toEqual([]);
   });

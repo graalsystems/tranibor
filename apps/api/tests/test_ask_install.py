@@ -84,6 +84,7 @@ async def test_a_new_organisation_gets_ask_started_for_every_member(
     client: AsyncClient, admin: str, org: str, offline: Path
 ) -> None:
     from tranibor_api import edition
+    from tranibor_api.services import org_setup
 
     edition.declare(edition.ENTERPRISE, features=frozenset({"multi-org"}))
     try:
@@ -91,6 +92,7 @@ async def test_a_new_organisation_gets_ask_started_for_every_member(
         assert created.status_code == 201, created.text
     finally:
         edition.reset()
+    await org_setup.drain()  # installed after the answer (OR-1204-18)
     house = await _ask(client, "fresh")
     assert house is not None, "the organisation was created without its house assistant"
     assert (house["status"], house["audience_groups"], house["owner_groups"]) == ("ready", ["@members"], [])

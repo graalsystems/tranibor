@@ -86,6 +86,15 @@ Every version is rated when it is added:
 | `medium` | references or assets | usable at once |
 | `high` | a script, an executable file, an outbound URL, a credential-like string, or an MCP reference | waits until **another** administrator approves it (**Approve v1**); no agent can use it before |
 
+An XML namespace (`xmlns="http://schemas.openxmlformats.org/…"`) or a namespace URI in an XML file
+is a name, not an outbound URL: a PowerPoint or Word template in a skill does not make it high risk.
+The skill's page shows the findings one line per kind with a count; open a line for the details.
+
+**Read a skill:** its page opens on **Preview**: the name and description from `SKILL.md`, what the
+skill holds (for example *PowerPoint template · 33 files under skeleton/ppt*), every file in a folded
+tree, and the instructions as they read. **Raw** shows each file exactly as stored; a file picked in
+the Preview opens there.
+
 ## 4. Publish the next version
 
 A version never changes. Import the folder again (the zip, or a new commit): Tranibor publishes the

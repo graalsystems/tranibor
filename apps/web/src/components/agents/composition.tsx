@@ -8,15 +8,18 @@ import {
   Cpu,
   Gauge,
   Library,
+  ShieldCheck,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useDocsUrl } from "@/components/docs-link";
-import { ProviderLogo, providerMark } from "@/components/provider-logo";
+import { ModelLabel } from "@/components/model-label";
+import { EffortGauge } from "@/components/effort-gauge";
 import { Badge, Card, IconTile } from "@/components/ui";
-import { currentVersion, versionOf } from "@/lib/agent-versions";
+import { canEdit, currentVersion, versionOf } from "@/lib/agent-versions";
+import { effortOf } from "@/lib/effort";
 import { api } from "@/lib/api";
 import { usd } from "@/lib/format";
 import { harnessOf } from "@/lib/harness";
@@ -40,6 +43,8 @@ import type {
 import { GROUP_HUES } from "@/components/shell/navigation";
 import type { Translate } from "./registry";
 import { inheritsMemory, missingComponents, toolSources } from "./spec-summary";
+import { orgConnectorHref } from "@/lib/connector-link";
+import { CONTENT_NAME, ownGuardrails, writesNone } from "./own-guardrails";
 
 /**
  * The components of the current version in one card on the Overview tab (S60-07, ADR 0127; redone after the
@@ -120,9 +125,6 @@ function ModelRow({
   row: ResolvedModel;
 }) {
   const { t } = useMessages();
-  const mark = providerMark(row.provider);
-  const shown =
-    row.upstream && row.upstream !== row.displayName ? row.upstream : null;
   return (
     <li
       className="flex flex-wrap items-center gap-x-2 gap-y-1"
@@ -133,15 +135,7 @@ function ModelRow({
           {t("agents.composition.size", { sizes: sizes.join(", ") })}
         </span>
       )}
-      <ProviderLogo provider={row.provider} />
-      <span className="font-medium">{row.displayName}</span>
-      {row.profile && (
-        <span className="font-mono text-xs text-ink-muted">{`${row.profile} · ${row.modelName}`}</span>
-      )}
-      {shown && (
-        <span className="font-mono text-xs text-ink-muted">{shown}</span>
-      )}
-      {mark && <span className="text-xs text-ink-muted">{mark.label}</span>}
+      <ModelLabel row={row} />
       {row.reasoning === true && (
         <Badge tone="info">{t("agents.composition.reasoning")}</Badge>
       )}
@@ -160,17 +154,70 @@ function ModelRow({
   );
 }
 
+/**
+ * The version's reasoning effort (ADR 0255), where it is set and who may ask for another (OR-1204-02, owner
+ * review of 2026-12-04: "I still don't see the effort"). Unset is `auto`: the provider decides.
+ */
+export function EffortLine({
+  spec,
+  agent,
+  reasoning,
+}: {
+  spec: AgentSpec;
+  agent: Agent;
+  /** `false` when the catalogue says every model the request resolves to does not reason. */
+  reasoning: boolean | null;
+}) {
+  const { t } = useMessages();
+  const set = effortOf(spec.effort);
+  const effort = set ?? "auto";
+  const may = canEdit(agent);
+  const base = `/agents/${encodeURIComponent(agent.slug)}?tab=definition`;
+  return (
+    <p
+      className="flex flex-wrap items-center gap-x-2 gap-y-1"
+      data-testid="composition-effort"
+    >
+      <span className="text-xs text-ink-muted">
+        {t("agents.builder.effort")}
+      </span>
+      <EffortGauge effort={effort} testId="composition-effort-gauge" />
+      <span className="text-xs text-ink-muted">
+        {set ? t("agents.effort.setInVersion") : t("agents.effort.unset")}
+      </span>
+      <Link
+        href={may ? `${base}&edit=1` : base}
+        className="text-xs underline"
+        data-testid="composition-effort-link"
+      >
+        {may ? t("agents.effort.change") : t("agents.effort.where")}
+      </Link>
+      {set && set !== "auto" && reasoning === false && (
+        <Badge tone="warn" data-testid="composition-effort-ignored">
+          {t("agents.effort.ignored")}
+        </Badge>
+      )}
+    </p>
+  );
+}
+
 function ModelSection({
   spec,
+  agent,
   catalogue,
 }: {
   spec: AgentSpec;
+  agent: Agent;
   catalogue: ModelCatalogue | undefined;
 }) {
   const { t } = useMessages();
   const requested = spec.model?.trim();
   const groups = groupBySize(resolveModel(requested, catalogue));
   const harness = harnessOf(spec);
+  const reasoning =
+    groups.length > 0 && groups.every(({ row }) => row.reasoning === false)
+      ? false
+      : null;
   return (
     <Section
       icon={Cpu}
@@ -211,6 +258,7 @@ function ModelSection({
       ) : (
         <p>{t("agents.inherited")}</p>
       )}
+      <EffortLine spec={spec} agent={agent} reasoning={reasoning} />
       {harness.kind === "coding" && (
         <p className="text-xs text-ink-muted" data-testid="composition-harness">
           {harness.backend
@@ -410,7 +458,7 @@ function ToolsSection({ spec }: { spec: AgentSpec }) {
                   <span className="font-mono">{server.profile}</span>
                 ) : (
                   <ToolLink
-                    href={`/admin/connectors?connector=${encodeURIComponent(server.connector)}`}
+                    href={orgConnectorHref(server.connector)}
                     testid={`composition-mcp-${server.connector}`}
                   >
                     {server.connector}
@@ -536,6 +584,17 @@ function MemorySection({
       icon={Brain}
       title={t("agents.builtin.memory")}
       testid="composition-memory"
+      aside={
+        bindings.length > 0 ? (
+          <a
+            href="#agent-memory"
+            className="text-xs underline"
+            data-testid="composition-memory-search"
+          >
+            {t("agents.memorySearch.link")}
+          </a>
+        ) : undefined
+      }
     >
       {inheritsMemory(spec) ? (
         <p>{t("agents.inherited")}</p>
@@ -622,6 +681,77 @@ function LimitsSection({ spec }: { spec: AgentSpec }) {
   );
 }
 
+/** The version's own guardrails in a line each (owner review of 2026-12-05): they hold in every project, which
+ * only adds to them; the Guardrails tab says them in full, and what a project adds. */
+function GuardrailsSection({ spec, href }: { spec: AgentSpec; href: string }) {
+  const { t } = useMessages();
+  const own = ownGuardrails(spec);
+  const count = (effect: "deny" | "ask" | "allow") =>
+    own.rules.filter((r) => r.effect === effect).length;
+  return (
+    <Section
+      icon={ShieldCheck}
+      title={t("agents.guardrails.title")}
+      testid="composition-guardrails"
+    >
+      {writesNone(own) ? (
+        <Muted testid="composition-guardrails-none">
+          {t("agents.composition.guardrailsNone")}
+        </Muted>
+      ) : (
+        <ul className="space-y-0.5">
+          {own.rules.length > 0 && (
+            <li data-testid="composition-guardrails-rules">
+              {t("agents.composition.guardrailsRules", {
+                deny: count("deny"),
+                ask: count("ask"),
+                allow: count("allow"),
+              })}
+            </li>
+          )}
+          {own.fallback && (
+            <li data-testid="composition-guardrails-default">
+              {t(
+                own.fallback === "deny"
+                  ? "agents.composition.guardrailsDefaultDeny"
+                  : "agents.composition.guardrailsDefaultAsk",
+              )}
+            </li>
+          )}
+          {own.content.length > 0 && (
+            <li data-testid="composition-guardrails-content">
+              {t("agents.composition.guardrailsContent", {
+                checks: own.content
+                  .map(
+                    (c) =>
+                      `${c.name in CONTENT_NAME ? t(CONTENT_NAME[c.name]!) : c.name}: ${c.value}`,
+                  )
+                  .join(" · "),
+              })}
+            </li>
+          )}
+          {own.hosts != null && (
+            <li data-testid="composition-guardrails-network">
+              {own.hosts.length === 0
+                ? t("agents.guardrails.own.noInternet")
+                : t("agents.guardrails.own.onlyHosts", {
+                    hosts: own.hosts.join(", "),
+                  })}
+            </li>
+          )}
+        </ul>
+      )}
+      <Link
+        href={href}
+        className="underline"
+        data-testid="composition-guardrails-link"
+      >
+        {t("agents.composition.guardrailsSee")}
+      </Link>
+    </Section>
+  );
+}
+
 export function AgentComposition({
   org,
   agent,
@@ -682,7 +812,7 @@ export function AgentComposition({
         </p>
         <div className="grid gap-x-8 gap-y-5 lg:grid-cols-2">
           <div className="space-y-5">
-            <ModelSection spec={spec} catalogue={catalogue.data} />
+            <ModelSection spec={spec} agent={agent} catalogue={catalogue.data} />
             <ToolsSection spec={spec} />
           </div>
           <div className="space-y-5">
@@ -690,6 +820,7 @@ export function AgentComposition({
             <SkillsSection spec={spec} skills={skills.data} />
             <MemorySection spec={spec} stores={stores.data} />
             <LimitsSection spec={spec} />
+            <GuardrailsSection spec={spec} href={`${base}?tab=guardrails`} />
           </div>
         </div>
         <p className="flex flex-wrap gap-x-4 text-sm">

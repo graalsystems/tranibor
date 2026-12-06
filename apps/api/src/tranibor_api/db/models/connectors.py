@@ -63,6 +63,13 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     outpost_id: Mapped[str | None] = mapped_column(
         ForeignKey("outposts.id", ondelete="RESTRICT"), nullable=True, index=True
     )
+    #: One sentence of what the connector is for, as the organisation's administrator wrote it, or the
+    #: catalogue entry's when it was installed from the MCP catalogue (OR-1204-22). `NULL`: the console
+    #: shows the plugin's or the server's own description, when there is one.
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: What the MCP server said of itself at its last discovery (`serverInfo`: `name`, `title`, `version`,
+    #: SEP-973's `description`), kept for its version and its description. `NULL` before a discovery.
+    server_info: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
 
 
 class OrgConnectorProject(Base, PkMixin, TimestampMixin):
@@ -239,3 +246,41 @@ class OrgEgressRule(Base, PkMixin, TimestampMixin):
     decided_by: Mapped[str | None] = mapped_column(String(320), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decision_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+class McpServerRequest(Base, PkMixin, TimestampMixin):
+    """A member's request that an administrator install an MCP server (ADR 0267).
+
+    `target` is `entry:<id>` for a server of the library and `url:<address>` for one that is not listed;
+    `status` is `requested`, `approved` or `refused`. At most one `requested` row per target in an
+    organisation: asking again for the same server is the same request."""
+
+    __tablename__ = "mcp_server_requests"
+    __table_args__ = (
+        Index(
+            "uq_mcp_server_requests_open_target",
+            "org_id",
+            "target",
+            unique=True,
+            postgresql_where=text("status = 'requested'"),
+            sqlite_where=text("status = 'requested'"),
+        ),
+    )
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    target: Mapped[str] = mapped_column(String(600))
+    #: the library's id, when the server is one of its entries
+    entry_id: Mapped[str | None] = mapped_column(String(63), nullable=True)
+    #: the address, when it is not (https, without credentials, query or fragment)
+    url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    #: the entry's title, or the address's host: what the inbox says
+    title: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(16), default="requested")
+    reason: Mapped[str] = mapped_column(String(500), default="")
+    requested_by: Mapped[str] = mapped_column(String(320))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    #: the connector the administrator made of it, when they approved and installed
+    connector: Mapped[str | None] = mapped_column(String(63), nullable=True)

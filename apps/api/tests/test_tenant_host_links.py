@@ -240,7 +240,7 @@ async def test_a_conversation_and_a_pending_link_use_the_organisations_base(
     from tranibor_api.services.conversation_actions import confirm_url
     from tranibor_api.services.my_pending import _console
 
-    assert confirm_url("c1", "a1", f"http://{HOST}") == f"http://{HOST}/conversations/c1?action=a1"
-    assert confirm_url("c1", "a1") == f"{INSTANCE}/conversations/c1?action=a1"
+    assert confirm_url("c1", "a1", f"http://{HOST}") == f"http://{HOST}/ask/c1?action=a1"
+    assert confirm_url("c1", "a1") == f"{INSTANCE}/ask/c1?action=a1"
     assert await _console("northwind", "/inbox") == f"http://{HOST}/inbox"
     assert await _console("acme", "/inbox") == f"{INSTANCE}/inbox"

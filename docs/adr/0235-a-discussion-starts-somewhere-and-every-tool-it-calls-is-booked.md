@@ -12,7 +12,8 @@
   cap), [ADR 0139](0139-an-assistant-through-the-mcp-door-and-an-embedded-component.md) and
   [ADR 0154](0154-the-terminal-is-a-surface-of-the-platform.md) (`about` on `ask_assistant`, `tranibor ask
   --about`); **enforces** [ADR 0133](0133-a-plugin-ships-an-assistant-an-organisation-installs-it-for-an-audience.md)
-  point 6 (personal data is governed by code: every read is journaled)
+  point 6 (personal data is governed by code: every read is journaled); **amended** 2026-12-04 by S63-94
+  (point 3: no card for a discussion about everything)
 
 ## Context
 
@@ -46,6 +47,13 @@ showed four gaps that a better screen would not close:
    cache holds and a right lost since the last turn applies at once. It carries what the surface shows: for a
    ticket its state, who it waits for, the last events, artefact names; for a project its counts and waiting
    decisions; for everything what waits for the person.
+
+   *Amendment of 2026-12-04 (S63-94).* **A discussion about everything has no card, at any turn**: the card
+   is built only for a ticket or a project scope (`focus_card` returns `None` otherwise). The card of what
+   waits for the person was read by the model as "the focus shown" and named in answers about anything else
+   (seen live on dev on 2026-12-03). What waits is read on demand, with `platform_whats_waiting`, and cited
+   as a numbered source like any other read (point 6). The ticket and project cards say what the discussion
+   is about and ask the model to name it by its key or its name, never as a card or a focus.
 4. **One booking path for every tool call of a discussion** (`services/conversation_booking.book_call`):
    the injection guard under the personal space's policy, a `CostLedger` line with the session, the
    installation and the user, the `TOOL_CALLED` event, and one `assistant_reads` line with an explicit

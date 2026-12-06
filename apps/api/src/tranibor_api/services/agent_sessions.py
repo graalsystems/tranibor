@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import functools
 import json
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Literal
@@ -70,6 +70,7 @@ from ..schemas.agent_sessions import (
 )
 from ..secret_store import get_secret_store
 from .conversation_steps import Emit, finished, note_proposal, observing, shown
+from .discussion_images import image_writer
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
 from .model_stream import OnDelta, StreamRefused, stream_completion
 from .permission_rules import levels_for
@@ -374,6 +375,11 @@ async def mint_key(
                 unguarded, [{"loc": ["policy", "sandbox", "llm_security_analyzer"], "msg": unguarded}]
             )
         key_metadata[GUARD_METADATA_KEY] = GUARD_REDACT
+    from tranibor_core.content_guard import pii_metadata
+    from tranibor_core.llm_guardrail import PII_METADATA_KEY
+
+    if policy.content is not None and (pii := pii_metadata(policy.content)):
+        key_metadata[PII_METADATA_KEY] = pii  # the gateway masks or blocks personal data (ADR 0257 §7)
     key = await gateway.mint_key(
         key_metadata, budget_usd=budget_usd, ttl_s=ttl_s, models=[record.model], team_id=team_id
     )
@@ -533,7 +539,7 @@ async def _effort_writer(
     return write
 
 
-async def respond(
+async def respond(  # noqa: PLR0913 - the turn's terms, one by one
     session: AsyncSession,
     record: AgentSessionRecord,
     project: Project,
@@ -543,8 +549,10 @@ async def respond(
     on_delta: OnDelta | None = None,
     emit: Emit | None = None,
     wants: frozenset[str] = frozenset(),
+    images: Sequence[str] = (),
 ) -> AgentResponse:
-    """One response of the session: the person's input, the agent's loop, what it said.
+    """One response of the session: the person's input, the agent's loop, what it said. `images`: the ids of
+    the discussion's images the last input attaches (S63-93); a model that reads images is shown them.
 
     No connection of the request is held while the model or a tool answers (#1376): the request's
     transaction commits before each call leaves (`outside_the_transaction`), and what the call
@@ -595,6 +603,8 @@ async def respond(
     for text in inputs:
         messages.append({"role": "user", "content": text})
         await journal(session, record, "input.text", {"text": text[:2000]})
+    # S63-93: a message that names images carries them as image parts, for a model that reads them.
+    sends_images = await image_writer(session, record, messages, images)
     response_id = f"resp_{uuid4().hex}"
     from .gateway import org_gateway_url
 
@@ -613,6 +623,7 @@ async def respond(
         body = focused(
             body, extras.focus, bool(extras.reads)
         )  # S63-45: the focus card is the last message of every call
+        body = sends_images(body)
         # Up to 300 s: the request's transaction does not wait for it on a pooled connection.
         sends_effort(body)
         async with (
@@ -646,7 +657,7 @@ async def respond(
     identities = await identities_of(session, record, spec)
 
     # S63-52: a conversation shows its work (steps, numbered sources, proposals) and journals it as labels.
-    observer = observing(record, session, extras, emit, wants)
+    observer = observing(record, session, extras, emit, wants, connector_tools=tools)
 
     dispatch = _dispatcher(session, record, project, tools, extras, identities)
 

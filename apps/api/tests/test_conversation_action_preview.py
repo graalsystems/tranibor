@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from tranibor_api.db.models import ConversationAction
-from tranibor_api.schemas.conversation_actions import ActionPreview
+from tranibor_api.schemas.conversation_actions import ActionPreview, Phrase
 from tranibor_api.services.action_preview import humanise, preview_of, receipt_of
 
 from .kits.assistant_install import offline  # noqa: F401
@@ -129,6 +129,79 @@ def test_a_bound_launch_reads_as_a_start_with_its_inputs() -> None:
     assert_plain(preview)
 
 
+def test_a_task_launch_reads_as_its_description_its_question_and_where_it_comes_back() -> None:
+    """S63-94: a research proposed from a discussion read "Start a workflow in a project", an empty Title, a
+    raw Focus line holding the captured card, and "A ticket is created in your name": none of it is true."""
+    inputs = {"question": "Is the sector overheated?", "focus": "Card: ACME, 12% up", "files": ["f-1"]}
+
+    def task(**target: Any) -> ConversationAction:
+        return _row(
+            need="research",
+            operation="start",
+            kind="launch",
+            arguments={"inputs": inputs},
+            summary="Research a question in the background: Is the sector overheated?",
+            target={"task": "research", "installation": "ask", **target},
+        )
+
+    def lines(preview: ActionPreview) -> dict[str, str]:
+        return {line.label: line.value for line in preview.lines}
+
+    here = preview_of(task(description="Research a question in the background.", back="conversation"))
+    assert here.title == "Research a question in the background." and here.title_phrase is None
+    assert lines(here) == {
+        "Question": "Is the sector overheated?",
+        "What happens": "It runs in the background; its result comes back in this discussion.",
+    }
+    assert [(line.label_key, line.value_phrase) for line in here.lines] == [
+        ("label.question", None),
+        ("label.what_happens", Phrase(key="value.task_happens_here")),
+    ]
+    shown = " ".join(words(here)).lower()
+    for never in ("focus", "card", "workflow", "project", "ticket", "title", "`", "f-1"):
+        assert never not in shown, f"{never!r} on the card: {shown}"
+    assert_plain(here)
+
+    inbox = preview_of(task(back="inbox"))
+    assert (inbox.title, inbox.title_phrase) == ("Start a background task", Phrase(key="title.start_task"))
+    assert lines(inbox)["What happens"] == "It runs in the background; its result comes back in your inbox."
+    older = preview_of(task())
+    assert lines(older)["What happens"] == "It runs in the background.", "a proposal stored before S63-94"
+    assert "focus" not in " ".join(words(older)).lower()
+
+
+def test_a_task_launch_reads_as_a_task_run_and_is_keyed() -> None:
+    """S63-110: a task of an installation has no workflow and no project; the card must not say it does. Its
+    title and what happens are keyed, and (S63-94) it never names the task or the assistant by code."""
+    action = _row(
+        need="research",
+        operation="start",
+        kind="launch",
+        arguments={"inputs": {"topic": "Suppliers"}},
+        target={"task": "research", "installation": "ask-research"},
+    )
+    preview = preview_of(action)
+    assert preview.title == "Start a background task"
+    assert "workflow" not in preview.title.lower() and "project" not in preview.title.lower()
+    assert "research" not in preview.title and "`" not in preview.title, "no code name"
+    assert preview.title_phrase is not None
+    assert preview.title_phrase.key == "title.start_task" and preview.title_phrase.params == {}
+    happens = next(line for line in preview.lines if line.label == "What happens")
+    assert happens.value_phrase is not None and happens.value_phrase.key == "value.task_happens"
+
+
+def test_a_boolean_input_is_keyed_as_yes_or_no() -> None:
+    action = _row(
+        kind="launch",
+        arguments={"inputs": {"urgent": True, "confidential": False}},
+        target={"project": "legal", "workflow": "contract-review"},
+    )
+    lines = {line.label: line for line in preview_of(action).lines}
+    yes, no = lines["Urgent"].value_phrase, lines["Confidential"].value_phrase
+    assert yes is not None and yes.key == "value.yes"
+    assert no is not None and no.key == "value.no"
+
+
 def test_a_work_item_proposal_carries_a_form_and_its_restricted_warning() -> None:
     action = _row(
         operation="create_work_item",
@@ -223,6 +296,56 @@ def test_the_receipt_says_what_was_done_and_where_to_open_it() -> None:
     assert write is not None and write.text == "Done: Create issue" and write.href is None
 
 
+def test_the_fixed_sentences_carry_a_key_and_their_parameters_next_to_the_english() -> None:
+    """S63-95: the web renders `*_phrase` in the person's language; the English text stays, and stays equal to
+    what the key says in English."""
+    made = _row(
+        operation="create_work_item",
+        kind="launch",
+        status="executed",
+        result={"work_item_id": "w1", "work_item_key": "LEG-88", "project": "legal"},
+    )
+    receipt = receipt_of(made)
+    assert receipt is not None and receipt.text == "Created LEG-88"
+    assert receipt.phrase is not None
+    assert (receipt.phrase.key, receipt.phrase.params) == ("receipt.created", {"key": "LEG-88"})
+    paused = receipt_of(
+        _row(
+            operation="item_action",
+            status="executed",
+            result={"work_item": "REC-12", "action": "pause"},
+            target={"project": "billing", "work_item_id": "w2"},
+        )
+    )
+    assert paused is not None and paused.phrase is not None
+    assert (paused.phrase.key, paused.phrase.params) == ("receipt.did.pause", {"work_item": "REC-12"})
+    governed = preview_of(
+        _row(need="jira", operation="create_issue", status="proposed", arguments={"summary": "x"})
+    )
+    assert governed.title == "Create issue" and governed.title_phrase is None, "the model's own words"
+    assert len(governed.warning_phrases) == len(governed.warnings)
+
+
+def test_a_restricted_proposal_keeps_its_summary_and_says_so_by_a_flag() -> None:
+    """S63-95: the English mark stays at the end of `summary` (the approver and the journal read it); the card
+    strips it from its title and carries the restricted flag, a warning and its phrase."""
+    from tranibor_api.services.conversation_web import MARKED_SUMMARY
+
+    row = _row(
+        operation="create_work_item",
+        kind="launch",
+        status="proposed",
+        arguments={"title": "x"},
+        summary=f"Something{MARKED_SUMMARY}",
+    )
+    row.tainted_restricted = True
+    built = preview_of(row)
+    assert MARKED_SUMMARY not in built.title
+    assert built.restricted
+    assert built.warning_phrases[-1].key == "warning.restricted_mark"
+    assert len(built.warning_phrases) == len(built.warnings)
+
+
 # ---- through the API: what the console receives ----
 
 
@@ -248,6 +371,7 @@ async def test_a_work_item_proposal_is_served_with_its_preview_and_a_receipt_aft
     assert done.json()["receipt"] == {
         "text": f"Created {key}",
         "href": f"/p/{project['slug']}/items/{done.json()['result']['work_item_id']}",
+        "phrase": {"key": "receipt.created", "params": {"key": key}},
     }
 
 
@@ -264,7 +388,12 @@ async def test_an_action_and_a_save_are_served_with_their_preview(
         {"work_item": item["tracker_key"], "action": "pause"},
     )
     assert_plain(ActionPreview.model_validate(pause["preview"]))
-    assert pause["preview"]["lines"][0] == {"label": "Ticket", "value": item["tracker_key"]}
+    assert pause["preview"]["lines"][0] == {
+        "label": "Ticket",
+        "value": item["tracker_key"],
+        "label_key": "label.ticket",
+        "value_phrase": None,
+    }
     saved = await _propose(
         client,
         upstream,

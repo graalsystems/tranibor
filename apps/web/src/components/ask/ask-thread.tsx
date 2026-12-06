@@ -1,24 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { EffortSelect } from "@/components/effort-select";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowDown, Sparkles } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { MarkdownView } from "@/components/markdown-view";
-import { Badge, Card, ErrorNote } from "@/components/ui";
+import { Badge, ErrorNote } from "@/components/ui";
 import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
 import { assistantsApi, type Conversation, type ConversationMessage } from "@/lib/assistants-api";
+import { cn } from "@/lib/cn";
 import { effortOf } from "@/lib/effort";
+import { clockOrDate, fullDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
-import { Composer } from "./composer";
+import { hasReport, isResearchProposal } from "@/lib/research";
+import { sayPhrase } from "./phrase";
+import { carriesFiles, Composer, type ComposerHandle } from "./composer";
+import { EffortChip } from "./effort-chip";
+import { takeFirstQuestion } from "./first-question";
+import { SuggestionChips, useDiscussionSuggestions } from "./suggestions";
 import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
+import { MessageImages } from "./discussion-images";
 import { ConnectCards, withoutLinks } from "./connect-card";
-import { CopyButton, EditButton, Feedback, RetryButton } from "./message-actions";
+import { AnswerDetails } from "./answer-details";
+import { MessageActions } from "./message-actions";
+import { ResearchCards, ReportSummary, SuggestedResearch, jobsKey } from "./research-card";
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
 import { useAutoScroll } from "./use-auto-scroll";
+import { useFirstMessage } from "./use-first-message";
 import { isHeld, useTurn } from "./use-turn";
 
 /** The accounts an answer says it could not use: the steps that failed for it, then any link in its text. */
@@ -27,6 +38,78 @@ function answerLinks(message: ConversationMessage) {
   return [...fromSteps, ...withoutLinks(connectLinksOf(message.content), fromSteps)];
 }
 
+/** A field the person types into: a paste there is theirs, never taken for the discussion. */
+function editable(element: Element): boolean {
+  return element.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])") !== null;
+}
+
+/**
+ * Whether a paste aimed at `target` is meant for the thread `own`: inside it, or outside every thread but inside
+ * the landmark that holds it (`aside`, `main`, a dialog). The body and <html> count as the page's <main>.
+ */
+function aimedAt(own: Element, target: EventTarget | null): boolean {
+  const element = target instanceof Element ? target : null;
+  if (element && own.contains(element)) return true;
+  if (element && editable(element)) return false;
+  if (element?.closest('[data-testid="ask-thread"]')) return false;
+  const region = own.closest("aside, main, [role=dialog]");
+  if (!element || element === document.body || element === document.documentElement) return region?.tagName === "MAIN";
+  return (region ?? document.body).contains(element);
+}
+
+/** The assistant's small mark beside its answers: who speaks, without a label or a box. */
+function Mark({ live = false }: { live?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-pill border border-agent-line bg-agent-soft text-agent-ink",
+        live && "motion-safe:animate-pulse",
+      )}
+    >
+      <Sparkles size={14} />
+    </span>
+  );
+}
+
+/** When a message was written, discreetly: the time today, the date otherwise; the full date-time on hover. Nothing when unknown or live. */
+function Stamp({ at }: { at?: string | null }) {
+  if (!at) return null;
+  return (
+    <time dateTime={at} title={fullDate(at)} className="text-xs text-ink-muted tabular-nums">
+      {clockOrDate(at)}
+    </time>
+  );
+}
+
+/** "Thinking…" with three dots that breathe; the words stay for a screen reader and a reduced-motion reader. */
+function Typing({ label }: { label: string }) {
+  return (
+    <p className="flex h-7 items-center gap-2 text-sm text-ink-muted" data-testid="typing">
+      <span aria-hidden className="inline-flex items-center gap-1">
+        {[0, 150, 300].map((delay) => (
+          <span key={delay} className="size-1.5 rounded-full bg-ink-subtle motion-safe:animate-bounce" style={{ animationDelay: `${delay}ms` }} />
+        ))}
+      </span>
+      <span>{label}</span>
+    </p>
+  );
+}
+
+/**
+ * For each message index, the requests whose decision bar it shows. A request that waits can be named by several
+ * answers; one bar per request, under the latest of them, so two bars never act on the same request.
+ */
+export function latestDecisions(messages: readonly ConversationMessage[]): Map<number, Set<string>> {
+  const latest = new Map<string, number>();
+  messages.forEach((m, index) => (m.decisions ?? []).forEach((d) => latest.set(d.request, index)));
+  const shown = new Map<number, Set<string>>();
+  for (const [request, index] of latest) shown.set(index, (shown.get(index) ?? new Set<string>()).add(request));
+  return shown;
+}
+
+const NO_DECISIONS: ReadonlySet<string> = new Set();
+
 /** One answer: its steps, its text with numbered sources, the sources, its citations and its actions. */
 function Answer({
   message,
@@ -34,67 +117,149 @@ function Answer({
   conversation,
   retry,
   prepare,
+  last,
+  decisions,
 }: {
   message: ConversationMessage;
   index: number;
   conversation: string;
   retry?: () => void;
   prepare?: (key: string) => void;
+  last: boolean;
+  /** The requests this answer shows a decision bar for: the latest answer that holds each (see `latestDecisions`). */
+  decisions: ReadonlySet<string>;
 }) {
   const { t } = useMessages();
   const sources = message.sources ?? [];
+  // The notice of a finished task carries its sentence as a key (S63-110): said in the person's language.
+  const text = sayPhrase(t, message.phrase, message.content);
   const citations = citationsOf(message.content);
   const prefix = `m${index}-`;
+  const who = useId();
   return (
-    <div className="space-y-2">
-      <StepList steps={message.steps ?? []} settled />
-      <MarkdownView text={message.content} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
-      <SourceList sources={sources} idPrefix={prefix} />
-      <ReachLine reach={message.reach} />
-      {(message.decisions ?? []).map((d) => (
-        <DecisionInline key={d.request} itemId={d.work_item} requestId={d.request} onPrepare={prepare} />
-      ))}
-      {citations.length > 0 && (
-        <ul className="flex flex-wrap gap-2" aria-label={t("ask.citations")}>
-          {citations.map((c) => (
-            <li key={`${c.title}@${c.version}`}>
-              <Badge tone="info">
-                {c.title} · v{c.version}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-      )}
-      <ConnectCards links={answerLinks(message)} />
-      <div className="flex flex-wrap items-center gap-1">
-        <CopyButton text={message.content} />
-        {retry && <RetryButton onRetry={retry} />}
+    <article aria-labelledby={who} className="group/msg flex justify-start gap-3 sm:gap-4" data-role="assistant" data-testid="answer">
+      <Mark />
+      <div className="min-w-0 flex-1 space-y-3">
+        <h2 className="sr-only" id={who}>
+          {t("ask.assistant")}
+        </h2>
+        <StepList steps={message.steps ?? []} settled />
+        <MarkdownView prose text={text} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
+        <SourceList sources={sources} idPrefix={prefix} />
+        <ReachLine reach={message.reach} />
+        {(message.decisions ?? []).filter((d) => decisions.has(d.request)).map((d) => (
+          <DecisionInline key={d.request} itemId={d.work_item} requestId={d.request} onPrepare={prepare} />
+        ))}
+        {citations.length > 0 && (
+          <ul className="flex flex-wrap gap-2" aria-label={t("ask.citations")}>
+            {citations.map((c) => (
+              <li key={`${c.title}@${c.version}`}>
+                <Badge tone="info">
+                  {c.title} · v{c.version}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+        <ConnectCards links={answerLinks(message)} />
+        <Stamp at={message.at} />
+        <MessageActions
+          copy={text}
+          onRetry={retry}
+          more={<AnswerDetails usage={message.usage} />}
+          feedback={{ conversation, response: message.response }}
+          always={last}
+        />
       </div>
-      <Feedback conversation={conversation} response={message.response} />
-    </div>
+    </article>
+  );
+}
+
+/** The first line of the note the API adds to a message that attaches files (`ATTACHMENT_NOTE_OPENING`). */
+const ATTACHMENT_NOTE = "\n\n[Files attached to this message.";
+
+/** What the person wrote, without the note the API added for the model about the files it attaches. */
+export function spoken(content: string): string {
+  const at = content.indexOf(ATTACHMENT_NOTE);
+  return at < 0 ? content : content.slice(0, at);
+}
+
+/**
+ * What the person said: a soft bubble on the right, the images it attaches above it (S63-93), with Edit and Try
+ * again under the last one.
+ */
+function Question({
+  content,
+  at,
+  conversation,
+  images = [],
+  onEdit,
+  onRetry,
+}: {
+  content: string;
+  at?: string | null;
+  conversation: string;
+  images?: readonly string[];
+  onEdit?: () => void;
+  onRetry?: () => void;
+}) {
+  const { t } = useMessages();
+  const who = useId();
+  // The bubble is tinted (`accent-soft`, with an `accent-line` rule): the neutral `surface-muted` is 1.2:1 on the
+  // page in dark and 1.1:1 in light, too close to tell the person's words from the assistant's (`tests/ask-who-and-when`).
+  return (
+    <article aria-labelledby={who} className="group/msg flex flex-col items-end gap-1" data-role="user" data-testid="question">
+      <h2 className="sr-only" id={who}>
+        {t("ask.you")}
+      </h2>
+      <MessageImages conversation={conversation} ids={images} />
+      <div className="ml-auto max-w-[85%] rounded-xl border border-accent-line bg-accent-soft px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-ink">
+        {spoken(content)}
+      </div>
+      {at && (
+        <div className="flex justify-end">
+          <Stamp at={at} />
+        </div>
+      )}
+      {(onEdit || onRetry) && <MessageActions onEdit={onEdit} onRetry={onRetry} align="end" />}
+    </article>
   );
 }
 
 /**
- * The discussion: what was said, the answer as it streams with what the assistant is doing, numbered sources,
- * copy, retry, edit the last question, stop, a thumb on every answer, and the box to write in. A turn that
- * another tab or replica runs is followed, or read again every 2 s while the conversation says it is held.
+ * The discussion (S63-91): a reading column of about 48rem, the person's turns as soft bubbles on the right, the
+ * assistant's as plain prose beside a small mark, one row of small actions under each (copy, retry, edit the
+ * last question, a thumb), the answer as it streams with what the assistant is doing, numbered sources, and one
+ * box at the bottom. What waits for the person's decision is one folded bar above the box. A file dropped or
+ * pasted anywhere on the thread goes to the box (a paste outside it only within its own landmark, see `aimedAt`). A turn that another tab or replica runs is followed, or read
+ * again every 2 s while the conversation says it is held. `after` is shown at the end of the thread, above the
+ * box: the changes the assistant proposes, what it proposes to remember.
  */
 export function AskThread({
   id,
   conversation,
   detach = false,
+  after,
 }: {
   id: string;
   conversation: Conversation | undefined;
   /** The turn survives the client (the side panel closes, the person navigates): ADR 0154 §4. */
   detach?: boolean;
+  after?: ReactNode;
 }) {
   const { t } = useMessages();
   const turn = useTurn(id, { detach });
   const client = useQueryClient();
   const ticket = useFocusTicket(conversation);
+  const composer = useRef<ComposerHandle>(null);
   const [editing, setEditing] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [research, setResearch] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  // Shared with ConversationView (same key): the research the model proposes is offered here, so the side
+  // panel shows the one-click card too.
+  const actions = useQuery({ queryKey: ["conversation-actions", id], queryFn: () => assistantsApi.conversationActions(id) });
+  const suggested = (actions.data?.items ?? []).filter((a) => a.status === "proposed" && isResearchProposal(a));
   const [effortError, setEffortError] = useState<string | null>(null);
   // The choice is kept on the conversation (ADR 0255): every turn after reads it, from any tab.
   async function chooseEffort(effort: ReturnType<typeof effortOf>) {
@@ -107,10 +272,15 @@ export function AskThread({
     }
   }
   const messages = conversation?.messages ?? [];
-  const lastUser = messages.map((m) => m.role).lastIndexOf("user");
-  const lastAnswer = messages.map((m) => m.role).lastIndexOf("assistant");
+  // The notice a finished research posted carries its report (the API reads the quoted text onto it): it is
+  // neither a question nor an answer.
+  const kinds = messages.map((m) => (hasReport(m) ? "report" : m.role));
+  const lastUser = kinds.lastIndexOf("user");
+  const lastAnswer = kinds.lastIndexOf("assistant");
+  const reportAfter = kinds.slice(Math.max(lastUser, lastAnswer) + 1).some((k) => k === "report");
   const shown = turn.replacing && lastUser >= 0 ? messages.slice(0, lastUser) : messages;
   const idle = !turn.busy && !turn.following;
+  const decisionsShown = useMemo(() => latestDecisions(shown), [shown]);
 
   // A turn this page did not start: follow it once per hold.
   const followed = useRef<string | null>(null);
@@ -122,13 +292,65 @@ export function AskThread({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lease, idle]);
 
+  // The question asked on the home is this discussion's first message: sent once, by the discussion's own page,
+  // when the discussion is known to be empty. It is handed over in this tab's storage under the id the home just
+  // created, never read from the address (`first-question.ts`): a link cannot send words in the person's name.
+  const first = useRef(false);
+  useEffect(() => {
+    if (detach || first.current || !conversation || (conversation.messages?.length ?? 0) > 0 || !idle) return;
+    first.current = true;
+    const question = takeFirstQuestion(id);
+    if (question) void turn.send(question);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversation, idle]);
+
+  // An empty discussion offers questions about what it is about (its ticket, its project, or everything).
+  const empty = !!conversation && messages.length === 0 && idle && !turn.pending;
+  const suggestions = useDiscussionSuggestions(conversation, empty);
+
   // The end of the thread stays in view while it grows, unless the person scrolled up to read.
+  // On the page, the end is the bottom of this thread (its box last), not the page's footer below it.
   const end = useRef<HTMLDivElement>(null);
-  const { follow: pin } = useAutoScroll(end, `${shown.length}|${turn.pending ?? ""}|${turn.text.length}|${turn.steps.map((s) => s.state).join()}|${turn.sources.length}`);
+  const root = useRef<HTMLDivElement>(null);
+  const { follow: pin, away, toEnd } = useAutoScroll(
+    end,
+    `${shown.length}|${turn.pending ?? ""}|${turn.text.length}|${turn.steps.map((s) => s.state).join()}|${turn.sources.length}`,
+    root,
+  );
+
+  // The first message written on the Ask home (S63-90), handed over in memory: sent once, as if typed here.
+  useFirstMessage(id, idle && !!conversation, (first) => {
+    pin();
+    // A message the API refuses before its turn (a model that does not read the images, S63-93) goes back
+    // to the box, as a typed one does: the home it was written on is gone.
+    const options = first.files.length ? { files: first.files, images: first.images ?? [] } : undefined;
+    void turn.send(first.text, options).then((started) => {
+      if (started === false) composer.current?.giveBack(first.text);
+    });
+  });
 
   function prepare(key: string) {
     pin();
-    void turn.send(`Prepare my answer for ${key}`);
+    void turn.send(t("ask.prepareMessage", { key }));
+  }
+
+  /** Research starts with the person's own gesture: the switch on, then Send. */
+  async function startResearch(question: string): Promise<boolean> {
+    setStartError(null);
+    try {
+      await assistantsApi.startConversationJob(id, { task: "research", question });
+      setResearch(false);
+      await client.invalidateQueries({ queryKey: jobsKey(id) });
+      return true;
+    } catch (cause) {
+      setStartError(cause instanceof Error ? cause.message : t("ask.research.startFailed"));
+      return false;
+    }
+  }
+
+  function save(workItem: string) {
+    pin();
+    void turn.send(`Save the report of research ${workItem} to a ticket: propose it and I will confirm.`);
   }
 
   function retry(text: string) {
@@ -137,96 +359,183 @@ export function AskThread({
     void turn.send(text, { replaceLast: true });
   }
 
+  // Files dropped or pasted anywhere on the thread go to the box; the box handles its own (and says so).
+  function onDragOver(event: DragEvent<HTMLDivElement>) {
+    if (!carriesFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDragging(true);
+  }
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    setDragging(false);
+    if (event.defaultPrevented || !carriesFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    composer.current?.addFiles(Array.from(event.dataTransfer.files));
+  }
+  // A paste goes to the focused element, and a click on an answer's text leaves the focus outside the thread
+  // (on the page's <main>, or the body): a listener on the thread would never hear it. So the thread listens on
+  // the document while it is shown, but takes only a paste aimed at its own region of the page: the thread
+  // itself, or, outside every thread, the landmark that holds it (the side panel's <aside>, the page's <main>,
+  // a dialog). The side panel stays open over every other page, and a file pasted on that page is not the
+  // panel's discussion's. A paste on the body (or <html>) counts as the page's <main>. The box handles its own
+  // paste first (and cancels it); a paste into another field of the page (a search, a dialog) stays there; a
+  // paste that carries text is left to the browser. The first thread that takes a paste cancels it, so a
+  // second thread mounted on the same page never takes it too.
+  useEffect(() => {
+    function onPaste(event: ClipboardEvent) {
+      const data = event.clipboardData;
+      const own = root.current;
+      if (!own || event.defaultPrevented || !data || data.files.length === 0 || data.getData("text/plain")) return;
+      if (!aimedAt(own, event.target)) return;
+      event.preventDefault();
+      composer.current?.addFiles(Array.from(data.files));
+    }
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, []);
+
   return (
-    <div className="space-y-4">
-      <div className="space-y-4" aria-live="polite">
+    // Dropping and pasting files on the thread are shortcuts; the paperclip is the keyboard path.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div
+      className={cn("relative mx-auto flex w-full max-w-3xl flex-1 flex-col", dragging && "rounded-md outline-2 outline-offset-4 outline-accent outline-dashed")}
+      data-testid="ask-thread"
+      onDragOver={onDragOver}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={onDrop}
+      ref={root}
+    >
+      <div className="space-y-6 pb-6" aria-live="polite">
         {shown.map((m, index) => {
+          if (hasReport(m)) {
+            return <ReportSummary key={index} index={index} report={m.report} onSave={idle ? save : undefined} />;
+          }
           const isLastUser = index === lastUser;
           const lastExchangeEnds = isLastUser && lastAnswer < lastUser;
-          return (
-            <Card key={index} padding="sm" eyebrow={m.role === "user" ? t("ask.you") : t("ask.assistant")}>
-              {m.role === "user" ? (
-                editing && isLastUser ? (
-                  <Composer
-                    initial={m.content}
-                    focusOnMount
-                    hint={false}
-                    sendLabel={t("ask.editSend")}
-                    onCancel={() => setEditing(false)}
-                    onSend={retry}
-                  />
-                ) : (
-                  <div className="space-y-2">
-                    <p className="whitespace-pre-wrap text-sm">{m.content}</p>
-                    {isLastUser && idle && (
-                      <div className="flex gap-1">
-                        <EditButton onEdit={() => setEditing(true)} />
-                        {lastExchangeEnds && <RetryButton onRetry={() => retry(m.content)} />}
-                      </div>
-                    )}
-                  </div>
-                )
-              ) : (
-                <Answer
-                  message={m}
-                  index={index}
-                  conversation={id}
-                  prepare={idle ? prepare : undefined}
-                  retry={index === lastAnswer && lastUser === lastAnswer - 1 && idle ? () => retry(messages[lastUser]!.content) : undefined}
+          if (m.role === "note") {
+            return (
+              <p key={index} role="note" aria-label={t("ask.note")} className="rounded-md border border-line bg-surface-muted px-3 py-2 text-xs text-ink-muted">
+                {sayPhrase(t, m.phrase, m.content)}
+              </p>
+            );
+          }
+          if (m.role === "user") {
+            if (editing && isLastUser)
+              return (
+                <Composer
+                  key={index}
+                  initial={m.content}
+                  focusOnMount
+                  hint={false}
+                  sendLabel={t("ask.editSend")}
+                  onCancel={() => setEditing(false)}
+                  onSend={retry}
                 />
-              )}
-            </Card>
+              );
+            return (
+              <Question
+                key={index}
+                content={m.content}
+                at={m.at}
+                conversation={id}
+                images={m.images}
+                onEdit={isLastUser && idle && !reportAfter ? () => setEditing(true) : undefined}
+                onRetry={isLastUser && idle && lastExchangeEnds && !reportAfter ? () => retry(m.content) : undefined}
+              />
+            );
+          }
+          return (
+            <Answer
+              key={index}
+              message={m}
+              index={index}
+              conversation={id}
+              last={index === lastAnswer && idle}
+              prepare={idle ? prepare : undefined}
+              decisions={decisionsShown.get(index) ?? NO_DECISIONS}
+              retry={index === lastAnswer && lastUser === lastAnswer - 1 && idle && !reportAfter ? () => retry(messages[lastUser]!.content) : undefined}
+            />
           );
         })}
-        {turn.pending && (
-          <Card padding="sm" eyebrow={t("ask.you")}>
-            <p className="whitespace-pre-wrap text-sm">{turn.pending}</p>
-          </Card>
-        )}
+        {turn.pending && <Question content={turn.pending} conversation={id} images={turn.pendingImages} />}
         {(turn.busy || turn.following) && (
-          <Card padding="sm" eyebrow={t("ask.assistant")}>
-            <div className="space-y-2">
+          <article className="flex gap-3 sm:gap-4" data-role="assistant" data-testid="answer-live">
+            <Mark live={!turn.text} />
+            <div className="min-w-0 flex-1 space-y-3">
+              <h2 className="sr-only">{t("ask.assistant")}</h2>
               <StepList steps={turn.steps} />
               <ConnectCards links={connectLinksOfSteps(turn.steps)} />
               {turn.text ? (
-                <MarkdownView text={turn.text} sources={turn.sources} idPrefix="live-" sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
+                <MarkdownView prose text={turn.text} sources={turn.sources} idPrefix="live-" sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
               ) : (
-                <p className="text-sm text-ink-muted">{turn.following ? t("ask.following") : t("ask.thinking")}</p>
+                <Typing label={turn.following ? t("ask.following") : t("ask.thinking")} />
               )}
               <SourceList sources={turn.sources} idPrefix="live-" />
               <ReachLine reach={turn.reach} />
             </div>
-          </Card>
+          </article>
         )}
       </div>
+      {after}
       <ConnectCards
         links={withoutLinks(turn.missing, lastAnswer >= 0 && !turn.replacing ? answerLinks(messages[lastAnswer]!) : [])}
       />
+      {suggested.map((a) => (
+        <SuggestedResearch key={a.id} action={a} conversation={id} onDecided={() => void actions.refetch()} />
+      ))}
+      <ResearchCards id={id} />
       {turn.error && <ErrorNote>{turn.error}</ErrorNote>}
+      {startError && <ErrorNote>{startError}</ErrorNote>}
       <div ref={end} />
-      {idle && <PrepareAnswer onPrepare={prepare} />}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-        <span>{t("ask.effort")}</span>
-        <div className="w-44">
-          <EffortSelect
-            label={t("ask.effort")}
-            value={effortOf(conversation?.effort)}
-            inherit={t("ask.effortAgents")}
-            disabled={!idle}
-            onChange={(effort) => void chooseEffort(effort)}
-          />
-        </div>
-        {effortError && <span className="text-danger">{effortError}</span>}
-      </div>
+      {empty && (
+        <SuggestionChips
+          items={suggestions.data?.items ?? []}
+          onChoose={(text) => {
+            pin();
+            void turn.send(text);
+          }}
+        />
+      )}
+      {/* The thread fills the height it is given (the page under the top bar, the side panel): a short discussion
+          leaves this space empty, so the box rests at the bottom as it does once the discussion is long. */}
+      <div aria-hidden className="flex-1" />
       <Composer
         sticky
+        ref={composer}
         files={{ conversation: id, ticket }}
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
+        research={{ on: research, onChange: setResearch }}
         onSend={(text, options) => {
           pin();
-          void turn.send(text, options?.files.length ? options : undefined);
+          if (research) return startResearch(text);
+          return turn.send(text, options?.files.length ? options : undefined);
         }}
+        tools={<EffortChip value={effortOf(conversation?.effort)} disabled={!idle} onChange={(effort) => void chooseEffort(effort)} />}
+        above={
+          <>
+            {away && (
+              <div className="pointer-events-none relative h-0">
+                <button
+                  type="button"
+                  aria-label={t("ask.scrollToEnd")}
+                  title={t("ask.scrollToEnd")}
+                  onClick={toEnd}
+                  className="pointer-events-auto absolute -top-14 left-1/2 inline-flex size-9 -translate-x-1/2 items-center justify-center rounded border border-line-strong bg-raised text-ink shadow-raised hover:bg-surface-muted"
+                >
+                  <ArrowDown size={16} aria-hidden />
+                </button>
+              </div>
+            )}
+            {idle && <PrepareAnswer onPrepare={prepare} />}
+            {effortError && (
+              <p className="px-3 text-xs text-danger" role="alert">
+                {effortError}
+              </p>
+            )}
+          </>
+        }
       />
     </div>
   );

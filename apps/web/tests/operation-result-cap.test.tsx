@@ -1,10 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
 import type { OrgConnector } from "@/lib/types";
+import { showConnector } from "./installed-connector-kit";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/connectors/installed",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 
 const { journaux, miseAJour } = vi.hoisted(() => ({
@@ -27,6 +30,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...reel.api,
       orgConnectors: vi.fn().mockResolvedValue({ items: [journaux], meta: { has_more: false, next_cursor: null } }),
+      orgConnector: vi.fn(async () => journaux),
       projects: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false } }),
       connectors: vi.fn().mockResolvedValue([]),
       connectorTypes: vi.fn().mockResolvedValue([]),
@@ -41,11 +45,7 @@ function submitOf(field: HTMLElement): HTMLButtonElement {
 
 describe("the result cap of an operation (S40-17b)", () => {
   it("shows the stored cap, sends a new one, and clears it back to the platform's default", async () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <OrgConnectorsPage />
-      </QueryClientProvider>,
-    );
+    showConnector("logs", { org: "northwind" });
     const table = await screen.findByTestId("operations-logs");
     for (const name of ["read_logs", "lookup"]) {
       fireEvent.click(within(table).getByRole("button", { name: `Settings of ${name}` }));
@@ -73,11 +73,7 @@ describe("the result cap of an operation (S40-17b)", () => {
 
   it("does not send a cap below 1024 bytes or one that is not a whole number", async () => {
     miseAJour.mockClear();
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <OrgConnectorsPage />
-      </QueryClientProvider>,
-    );
+    showConnector("logs", { org: "northwind" });
     const table = await screen.findByTestId("operations-logs");
     fireEvent.click(within(table).getByRole("button", { name: "Settings of lookup" }));
     const field = within(table).getByLabelText("Result cap of lookup");

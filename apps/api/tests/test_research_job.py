@@ -125,6 +125,9 @@ async def test_the_switch_starts_the_research_run_and_the_list_shows_its_progres
     assert owner == PERSON and item.initiated_by == f"person:{PERSON}"
     assert item.fields["question"] == QUESTION["question"]
     assert "restricted" not in item.fields, "no file, nothing restricted"
+    # S63-94 (ADR 0235 §3 and ADR 0239 §2 as amended): a discussion about everything has no card, so its
+    # research has no focus input; the question alone says what it is about.
+    assert "focus" not in item.fields, "no focus card for a discussion about everything"
     assert item.documents["task"]["conversation_id"] == conversation
 
     (job,) = await _jobs(mine, conversation)
@@ -151,6 +154,30 @@ async def test_the_switch_starts_the_research_run_and_the_list_shows_its_progres
     assert len(await _runs()) == 1
 
 
+async def test_an_old_job_is_found_whatever_else_the_person_has_made_since(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    research_plugin: Path,
+    markets: Any,  # noqa: F811
+) -> None:
+    """S63-95: the list used to read the person's 300 newest personal work items and filter in Python, so
+    the job of a long-lived discussion dropped out once 300 other items were newer."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    mine, conversation = await _setup(client, app)
+    started = await mine.post(f"{CONVERSATIONS}/{conversation}/jobs", json=QUESTION)
+    assert started.status_code == 201, started.text
+    ((item, _owner),) = await _runs()
+    async with session_scope(orgs="*") as session:
+        for n in range(305):
+            session.add(
+                WorkItem(project_id=item.project_id, tracker_key=f"later-{n}", title="Later", state="brief")
+            )
+    assert [job["id"] for job in await _jobs(mine, conversation)] == [item.id]
+
+
 async def _journal(item_id: str, payloads: list[dict[str, Any]]) -> None:
     from sqlalchemy import select
     from tranibor_api.db.models import Run, RunEvent
@@ -165,7 +192,7 @@ async def _journal(item_id: str, payloads: list[dict[str, Any]]) -> None:
             work = await session.get(WorkItem, item_id)
             assert work is not None
             item = Run(
-                id=f"run-{item_id[:8]}", work_item_id=work.id, project_id=work.project_id,
+                id=f"run-{item_id[-12:]}", work_item_id=work.id, project_id=work.project_id,
                 stage_role="brief", status="running",
             )  # fmt: skip
             session.add(item)
@@ -305,3 +332,79 @@ async def test_the_report_reaches_the_discussion_after_the_api_replica_restarts(
         assert job["id"] == item.id
     async with session_scope(orgs="*") as session:
         assert await deliver_pending(session) == 0, "delivered once"
+
+
+async def test_a_chatty_job_does_not_starve_another_jobs_count(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    research_plugin: Path,
+    markets: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S63-110: the counts shared one LIMIT across the jobs, unordered, so a job with a long journal used up
+    the budget and another job counted nothing; the cap is now per job (its newest lines)."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import conversation_jobs
+
+    mine, conversation = await _setup(client, app)
+    assert (await mine.post(f"{CONVERSATIONS}/{conversation}/jobs", json=QUESTION)).status_code == 201
+    ((first, _owner),) = await _runs()
+    async with session_scope(orgs="*") as session:
+        second = WorkItem(
+            project_id=first.project_id,
+            tracker_key="second-job",
+            title="Second",
+            state="brief",
+            documents={"task": {"task": "research", "conversation_id": conversation}},
+        )
+        session.add(second)
+        await session.flush()
+        second_id = second.id
+    await _journal(first.id, [{"tool": "web_search"}] * 12)  # the chatty one
+    await _journal(second_id, [{"tool": "web_fetch"}, {"tool": "web_search"}])
+    monkeypatch.setattr(conversation_jobs, "EVENTS_CAP", 5)
+
+    by_id = {job["id"]: job for job in await _jobs(mine, conversation)}
+    assert by_id[first.id]["counts"] == {"steps": 5, "sources_read": 0, "searches": 5}, "capped at its own 5"
+    assert by_id[second_id]["counts"] == {"steps": 2, "sources_read": 1, "searches": 1}, "not starved"
+
+
+async def test_the_workflows_of_the_jobs_are_read_in_one_batch(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    research_plugin: Path,
+    markets: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S63-110: `jobs_of` read the workflow of each job with its own call; it is one batch now."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import conversation_jobs
+
+    mine, conversation = await _setup(client, app)
+    assert (await mine.post(f"{CONVERSATIONS}/{conversation}/jobs", json=QUESTION)).status_code == 201
+    ((first, _owner),) = await _runs()
+    async with session_scope(orgs="*") as session:
+        second = WorkItem(
+            project_id=first.project_id,
+            tracker_key="second-job",
+            title="Second",
+            state="brief",
+            documents={"task": {"task": "research", "conversation_id": conversation}},
+        )
+        session.add(second)
+        await session.flush()
+
+    batches: list[int] = []
+    real = conversation_jobs.work_item_workflows
+
+    async def spy(session: Any, items: Any) -> Any:
+        batches.append(len(items))
+        return await real(session, items)
+
+    monkeypatch.setattr(conversation_jobs, "work_item_workflows", spy)
+    assert len(await _jobs(mine, conversation)) == 2
+    assert batches == [2], "one batch for both jobs"

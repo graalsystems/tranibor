@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import type { ReactNode } from "react";
+import { Check, Copy } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 
 /**
  * Markdown written by an agent (or shipped with the platform: the setup procedures), rendered by
  * building React elements — never by injecting HTML: the text is not the console's, and the console
  * must not run it (ADR 0049). Headings, paragraphs, bullet and numbered lists (an item may wrap onto
- * indented lines and carry a nested list), fenced code, `code`, **bold** and *emphasis*; anything
- * else stays as text. Headings start at level 3, under the card's own title.
+ * indented lines and carry a nested list or an indented fenced block), fenced code, `code`, **bold**
+ * and *emphasis*; anything else stays as text. Headings start at level 3, under the card's own title.
  *
  * Links are text unless the caller allows them: with `links`, a `[label](url)` whose url is `https:`
  * and in that list becomes a link that opens in a new tab; any other stays as its label, never as a
@@ -17,6 +19,10 @@ import { useMessages } from "@/lib/i18n";
  *
  * Tables (a header row, a `---` row, then rows) are rendered as tables. With `sources`, a `[n]` that names
  * one of them becomes a superscript link to its line in the list below the answer (`#<idPrefix>source-n`).
+ *
+ * `prose` sets the type for reading a long answer (S63-91): a larger body with more leading, headings that
+ * stand out, tables with a header band, zebra rows and their own horizontal scroll, code blocks on a sunken
+ * ground with a Copy button, and `[n]` as a small numbered pill.
  */
 export interface MarkdownSource {
   n: number;
@@ -27,6 +33,7 @@ interface Context {
   sources?: ReadonlySet<number>;
   idPrefix: string;
   sourceLabel: (n: number) => string;
+  prose: boolean;
 }
 
 export function MarkdownView({
@@ -35,12 +42,14 @@ export function MarkdownView({
   sources,
   idPrefix = "",
   sourceLabel,
+  prose = false,
 }: {
   text: string;
   links?: readonly string[] | "safe";
   sources?: readonly MarkdownSource[];
   idPrefix?: string;
   sourceLabel?: (n: number) => string;
+  prose?: boolean;
 }) {
   const { t } = useMessages();
   const context: Context = {
@@ -48,9 +57,13 @@ export function MarkdownView({
     sources: sources ? new Set(sources.map((s) => s.n)) : undefined,
     idPrefix,
     sourceLabel: sourceLabel ?? ((n) => t("partsB.markdownView.source", { n })),
+    prose,
   };
   return (
-    <div className="space-y-2 text-sm" data-testid="markdown-view">
+    <div
+      className={prose ? "space-y-3 text-[15px] leading-7 text-ink break-words" : "space-y-2 text-sm"}
+      data-testid="markdown-view"
+    >
       {blocks(text, context)}
     </div>
   );
@@ -78,7 +91,7 @@ function isAllowed(url: string, links: readonly string[] | "safe"): boolean {
 }
 
 function inline(text: string, context: Context): ReactNode[] {
-  const { links, sources, idPrefix, sourceLabel } = context;
+  const { links, sources, idPrefix, sourceLabel, prose } = context;
   const parts: ReactNode[] = [];
   const pattern = new RegExp(
     [
@@ -96,7 +109,14 @@ function inline(text: string, context: Context): ReactNode[] {
     const token = match[0];
     if (token.startsWith("`"))
       parts.push(
-        <code key={match.index} className="font-mono text-[0.92em]">
+        <code
+          key={match.index}
+          className={
+            prose
+              ? "rounded bg-surface-muted px-1 py-0.5 font-mono text-[0.86em]"
+              : "font-mono text-[0.92em]"
+          }
+        >
           {token.slice(1, -1)}
         </code>,
       );
@@ -107,8 +127,16 @@ function inline(text: string, context: Context): ReactNode[] {
       if (sources?.has(n)) {
         parts.push(
           <sup key={match.index}>
-            <a href={`#${idPrefix}source-${n}`} aria-label={sourceLabel(n)}>
-              {token}
+            <a
+              href={`#${idPrefix}source-${n}`}
+              aria-label={sourceLabel(n)}
+              className={
+                prose
+                  ? "ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-pill bg-surface-muted px-1 font-mono text-[10px] leading-none text-ink-muted no-underline hover:bg-accent-soft hover:text-accent-strong"
+                  : undefined
+              }
+            >
+              {prose ? n : token}
             </a>
           </sup>,
         );
@@ -186,6 +214,27 @@ function list(
       );
       items[items.length - 1]!.children.push(nested.node);
       index = nested.next;
+    } else if (
+      !marker &&
+      indent > base &&
+      items.length > 0 &&
+      line.trimStart().startsWith("```")
+    ) {
+      // A fenced block indented under an item (a step's command) belongs to the item, as code.
+      const code: string[] = [];
+      index += 1;
+      while (index < lines.length && !lines[index]!.trimStart().startsWith("```"))
+        code.push(lines[index++]!.slice(indent));
+      index += 1;
+      const item = items[items.length - 1]!;
+      item.children.push(
+        <pre
+          key={`code-${item.children.length}`}
+          className="my-1 overflow-x-auto border border-line p-2 font-mono text-xs"
+        >
+          {code.join("\n")}
+        </pre>,
+      );
     } else if (!marker && indent > base && items.length > 0) {
       items[items.length - 1]!.text += ` ${line.trim()}`;
       index += 1;
@@ -196,7 +245,10 @@ function list(
     <List
       key={key}
       start={start && start !== 1 ? start : undefined}
-      className={ordered ? "list-decimal pl-5" : "list-disc pl-5"}
+      className={cn(
+        ordered ? "list-decimal pl-5" : "list-disc pl-5",
+        context.prose && "space-y-1 pl-6 marker:text-ink-subtle",
+      )}
     >
       {items.map((item, n) => (
         <li key={n}>
@@ -257,16 +309,29 @@ function tableAt(
   const style = (n: number) => ({
     textAlign: align[n] as "left" | "center" | "right",
   });
+  const prose = context.prose;
   const node = (
-    <div key={key} className="overflow-x-auto">
-      <table className="min-w-full border-collapse text-left">
+    <div
+      key={key}
+      className={prose ? "overflow-x-auto rounded-md border border-line" : "overflow-x-auto"}
+    >
+      <table
+        className={cn(
+          "min-w-full border-collapse text-left",
+          prose && "text-sm leading-6",
+        )}
+      >
         <thead>
           <tr>
             {head.map((cell, n) => (
               <th
                 key={n}
                 style={style(n)}
-                className="border border-line px-2 py-1 font-semibold text-ink"
+                className={
+                  prose
+                    ? "border-b border-line bg-surface-muted px-3 py-2 font-semibold whitespace-nowrap text-ink"
+                    : "border border-line px-2 py-1 font-semibold text-ink"
+                }
               >
                 {inline(cell, context)}
               </th>
@@ -275,12 +340,23 @@ function tableAt(
         </thead>
         <tbody>
           {rows.map((row, r) => (
-            <tr key={r}>
+            <tr
+              key={r}
+              className={prose ? "even:bg-surface-muted/50" : undefined}
+            >
               {head.map((_, n) => (
                 <td
                   key={n}
                   style={style(n)}
-                  className="border border-line px-2 py-1"
+                  className={
+                    prose
+                      ? cn(
+                          "border-t border-line px-3 py-2 align-top",
+                          // a short cell (a key, a date, a status) stays on one line; the table scrolls instead
+                          (row[n] ?? "").length <= 24 && "whitespace-nowrap",
+                        )
+                      : "border border-line px-2 py-1"
+                  }
                 >
                   {inline(row[n] ?? "", context)}
                 </td>
@@ -303,10 +379,17 @@ function blocks(text: string, context: Context): ReactNode[] {
     const key = out.length;
     if (line.startsWith("```")) {
       const code: string[] = [];
+      const language = line.slice(3).trim();
       index += 1;
       while (index < lines.length && !lines[index]!.startsWith("```"))
         code.push(lines[index++]!);
       index += 1;
+      if (context.prose) {
+        out.push(
+          <CodeBlock key={key} code={code.join("\n")} language={language} />,
+        );
+        continue;
+      }
       out.push(
         <pre
           key={key}
@@ -322,7 +405,18 @@ function blocks(text: string, context: Context): ReactNode[] {
       const level = Math.min(6, heading[1]!.length + 2);
       const Tag = `h${level}` as "h3" | "h4" | "h5" | "h6";
       out.push(
-        <Tag key={key} className="font-semibold text-ink">
+        <Tag
+          key={key}
+          className={
+            !context.prose
+              ? "font-semibold text-ink"
+              : level === 3
+                ? "pt-3 text-lg leading-7 font-semibold text-ink first:pt-0"
+                : level === 4
+                  ? "pt-2 text-base font-semibold text-ink first:pt-0"
+                  : "pt-1 text-[15px] font-semibold text-ink first:pt-0"
+          }
+        >
           {inline(heading[2]!, context)}
         </Tag>,
       );
@@ -357,4 +451,43 @@ function blocks(text: string, context: Context): ReactNode[] {
     out.push(<p key={key}>{inline(paragraph.join(" "), context)}</p>);
   }
   return out;
+}
+
+/** A fenced block in prose: its language, a Copy button, and the code on a sunken ground that scrolls sideways. */
+function CodeBlock({ code, language }: { code: string; language: string }) {
+  const { t } = useMessages();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const label = copied
+    ? t("partsB.markdownView.codeCopied")
+    : t("partsB.markdownView.copyCode");
+  return (
+    <div className="overflow-hidden rounded-md border border-line bg-surface-sunken">
+      <div className="flex h-8 items-center justify-between border-b border-line pr-1 pl-3 text-xs text-ink-muted">
+        <span className="font-mono" data-verbatim>
+          {language}
+        </span>
+        <button
+          type="button"
+          aria-label={label}
+          onClick={() => {
+            void navigator.clipboard
+              ?.writeText(code)
+              .then(() => setCopied(true));
+          }}
+          className="inline-flex h-6 items-center gap-1 rounded px-1.5 hover:bg-surface-muted hover:text-ink"
+        >
+          {copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
+          <span aria-hidden>{label}</span>
+        </button>
+      </div>
+      <pre className="overflow-x-auto p-3 font-mono text-[13px] leading-6">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
 }

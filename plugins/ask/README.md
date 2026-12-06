@@ -6,13 +6,13 @@ vocabulary.
 
 | Part | Path | What it is |
 |:--|:--|:--|
-| Manifest | [`plugin.yaml`](plugin.yaml) | `ask` 0.2.1, core `>=0.30.1,<1.0.0` |
+| Manifest | [`plugin.yaml`](plugin.yaml) | `ask` 0.3.2, core `>=0.30.1,<1.0.0` |
 | Agent | [`agents/ask.yaml`](agents/ask.yaml) | a `prompt` agent: reads the platform as the person before it claims anything, cites numbered sources, says what it could not read, never claims a change, answers in the language of the question |
 | Assistant | [`assistants/ask.yaml`](assistants/ask.yaml) | surfaces console, MCP and embed; a per-user monthly budget; conversations kept 90 days; a memory of facts about the person that the agent only proposes (ADR 0136) |
 | Evals | [`evals/ask.yaml`](evals/ask.yaml), [`evals/ask-conversations.yaml`](evals/ask-conversations.yaml) | the instruction checks, and the conversation suite on fixture persons (ADR 0140) |
 
-Not here yet: knowledge across everything the person may read, the web, the `research` task. Each arrives in
-its own story.
+The web: the agent names `tools.web: [search, fetch]`; a discussion is offered them only under the organisation's
+ceiling, and `web_fetch` reads only a link that a search of that discussion returned (ADR 0238).
 
 ## The archive
 

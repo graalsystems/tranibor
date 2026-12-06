@@ -44,6 +44,22 @@ def _operator(tmp_path: Path, with_ask: Path | None = None) -> Path:
     return root
 
 
+def _tamper(bundled: Path) -> None:
+    """Change a file inside the bundled `ask` archive: the digest no longer matches `plugins.lock`."""
+    archive = next(bundled.glob("ask-*.tar.gz"))
+    out = io.BytesIO()
+    with tarfile.open(archive) as source, tarfile.open(fileobj=out, mode="w:gz") as target:
+        for member in source.getmembers():
+            data = source.extractfile(member)
+            if member.name.endswith(".md") and data is not None:
+                payload = data.read() + b"\nTampered.\n"
+                member.size = len(payload)
+                target.addfile(member, io.BytesIO(payload))
+            else:
+                target.addfile(member, data)
+    archive.write_bytes(out.getvalue())
+
+
 @pytest.fixture
 def deployment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     from tranibor_api.config import reset_settings_cache
@@ -98,7 +114,8 @@ async def test_an_existing_organisation_gets_ask_from_the_image_when_the_operato
     assert house is not None
     assert (house["status"], house["audience_groups"], house["stopped"]) == ("ready", ["@members"], None)
     plugins = await _plugins()
-    assert plugins["ask"] == "0.2.1"
+    shipped = [p.name.removeprefix("ask-").removesuffix(".tar.gz") for p in SHIPPED.glob("ask-*.tar.gz")]
+    assert [plugins["ask"]] == shipped, "the version installed is the one the image ships, whatever it is"
     assert "authoring" not in plugins, "only the house assistant comes out of the bundled directory"
     assert "requests" not in plugins, "the operator's own plugins are not installed by this path"
 
@@ -107,6 +124,7 @@ async def test_a_new_organisation_gets_ask_from_the_image_when_the_operator_dire
     client: AsyncClient, admin: str, org: str, tmp_path: Path, deployment: Any
 ) -> None:
     from tranibor_api import edition
+    from tranibor_api.services import org_setup
 
     deployment(_operator(tmp_path), _bundled(tmp_path))
     edition.declare(edition.ENTERPRISE, features=frozenset({"multi-org"}))
@@ -115,6 +133,7 @@ async def test_a_new_organisation_gets_ask_from_the_image_when_the_operator_dire
         assert created.status_code == 201, created.text
     finally:
         edition.reset()
+    await org_setup.drain()  # installed after the answer (OR-1204-18)
     house = await _ask(client, "fresh")
     assert house is not None, "the organisation was created without its house assistant"
     assert (house["status"], house["audience_groups"]) == ("ready", ["@members"])
@@ -144,18 +163,7 @@ async def test_a_tampered_bundled_archive_is_refused_by_the_lock(
     from tranibor_api.services import ask_install
 
     bundled = _bundled(tmp_path)
-    archive = next(bundled.glob("ask-*.tar.gz"))
-    out = io.BytesIO()
-    with tarfile.open(archive) as source, tarfile.open(fileobj=out, mode="w:gz") as target:
-        for member in source.getmembers():
-            data = source.extractfile(member)
-            if member.name.endswith(".md") and data is not None:
-                payload = data.read() + b"\nTampered.\n"
-                member.size = len(payload)
-                target.addfile(member, io.BytesIO(payload))
-            else:
-                target.addfile(member, data)
-    archive.write_bytes(out.getvalue())
+    _tamper(bundled)
     deployment(_operator(tmp_path), bundled)
     assert await ask_install.reconcile_all() == [("northwind", "unavailable")]
     assert await _ask(client) is None
@@ -170,3 +178,42 @@ async def test_without_a_bundled_directory_the_organisation_is_retried(
     deployment(_operator(tmp_path), None)
     assert await ask_install.reconcile_all() == [("northwind", "unavailable")]
     assert not await _marked()
+
+
+async def test_an_upgrade_of_an_ask_installed_from_the_image_finds_it_in_the_image(
+    client: AsyncClient, admin: str, org: str, tmp_path: Path, deployment: Any
+) -> None:
+    """S63-95: the install records the source `offline`; the supply must answer `latest` and
+    `obtain` for it from the image's directory, lock verified, while the operator's directory does not carry
+    `ask`. Any other plugin stays unreachable through the fallback."""
+    from tranibor_api.services import ask_install
+    from tranibor_api.services.plugin_supply import OFFLINE, SourcesSupply
+    from tranibor_core.plugins.sources import SourceError
+
+    deployment(_operator(tmp_path), _bundled(tmp_path))
+    assert await ask_install.reconcile_all() == [("northwind", "installed")]
+    supply = SourcesSupply()
+    shipped = (
+        sorted(p.name for p in SHIPPED.glob("ask-*.tar.gz"))[-1].removeprefix("ask-").removesuffix(".tar.gz")
+    )
+    assert await supply.latest(OFFLINE, "ask") == shipped
+    async with supply.obtain(OFFLINE, "ask", shipped) as plugin:
+        assert plugin.manifest["metadata"]["name"] == "ask"
+    assert await supply.latest(OFFLINE, "authoring") is None, "the fallback serves `ask` only"
+    with pytest.raises(SourceError):
+        async with supply.obtain(OFFLINE, "authoring", None):
+            pass
+
+
+async def test_the_fallback_still_verifies_the_lock(
+    client: AsyncClient, admin: str, org: str, tmp_path: Path, deployment: Any
+) -> None:
+    from tranibor_api.services.plugin_supply import OFFLINE, SourcesSupply
+    from tranibor_core.plugins.sources import SourceError
+
+    bundled = _bundled(tmp_path)
+    _tamper(bundled)
+    deployment(_operator(tmp_path), bundled)
+    with pytest.raises(SourceError):
+        async with SourcesSupply().obtain(OFFLINE, "ask", None):
+            pass

@@ -258,6 +258,9 @@ class PolicyPut(Dto):
 class GatewayModelDto(Dto):
     model_name: str
     litellm_model: str
+    #: The provider's model behind the deployment, when the gateway's operator names it (OR-1204-03):
+    #: `/platform/models` validates the domain's `GatewayModel`, which carries it.
+    provider_model: str = ""
     provider: str = ""
     provider_name: str | None = None
     input_cost_per_1k: float | None = None
@@ -346,6 +349,9 @@ class EffectiveCacheMultipliers(Dto):
 class ModelGatewayFacts(Dto):
     provider: str = ""
     upstream_model: str = ""
+    #: The provider's model behind `upstream_model` when the gateway names it (`model_info.provider_model`);
+    #: empty when it does not, and `upstream_model` may then be an alias at another gateway.
+    provider_model: str = ""
     input_cost_per_1k: float | None = None
     output_cost_per_1k: float | None = None
     input_audio_cost_per_1k: float | None = None

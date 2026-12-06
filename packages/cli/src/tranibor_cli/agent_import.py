@@ -2,8 +2,9 @@
 """`tranibor agent import`: bring an agent in from a repository or a file (ADR 0260, S91-27).
 
 It previews first (nothing is written), prints what the source holds and the gate of each item, then
-applies the one declarative agent the preview listed, naming the pinned commit and the digest: if the
-source moved in between, the API answers 409 and nothing is created.
+applies every item that has a gate to go through (or the ones named with `--item`), naming the pinned
+commit and the digest: if the source moved in between, the API answers 409 and nothing is applied. The
+answer says, item by item, what was created, what waits for whom and what was refused.
 """
 
 from __future__ import annotations
@@ -24,7 +25,8 @@ def _show(preview: dict[str, Any]) -> None:
     where = f"{preview['url']} at {preview['sha'][:12]}" if preview.get("url") else "the uploaded file"
     console.print(f"{where}  {preview['digest'][:19]}", markup=False, highlight=False)
     for item in preview["items"]:
-        mark = "+" if item["applicable"] else ("!" if item.get("problem") else "-")
+        mark = "+" if item["applicable"] else ("?" if item.get("outcome") == "waits" else "-")
+        mark = "!" if item.get("problem") else mark
         label = f"{mark} {item['shape']} {item['path']}"
         console.print(label, markup=False, highlight=False)
         for line in [item.get("problem"), *item.get("notes", [])]:
@@ -37,10 +39,27 @@ def _show(preview: dict[str, Any]) -> None:
                 highlight=False,
                 soft_wrap=True,
             )
-        if not item["applicable"] and not item.get("problem"):
+        if item.get("outcome") == "waits":
+            console.print("    waits for a second person", markup=False, highlight=False)
+        if item.get("outcome", "listed") == "listed" and not item["applicable"] and not item.get("problem"):
             console.print(
                 f"    not created here: {item['why']}", markup=False, highlight=False, soft_wrap=True
             )
+
+
+def _report(result: dict[str, Any]) -> None:
+    for title, key in (("created", "created"), ("waiting", "waiting"), ("refused", "refused")):
+        for row in result.get(key) or []:
+            console.print(
+                f"{title} {row['shape']} {row.get('ref') or row['path']}: {row['detail']}",
+                markup=False,
+                highlight=False,
+                soft_wrap=True,
+            )
+            if row.get("waits_for"):
+                console.print(
+                    f"    waits for: {row['waits_for']}", markup=False, highlight=False, soft_wrap=True
+                )
 
 
 @agent_app.command("import")
@@ -50,13 +69,15 @@ def import_agent(
     ],
     ref: Annotated[str, typer.Option(help="A branch, a tag or a commit (repository only).")] = "HEAD",
     path: Annotated[str, typer.Option(help="A folder of the repository.")] = "",
-    item: Annotated[str | None, typer.Option(help="The item to create, when several can be.")] = None,
-    slug: Annotated[str | None, typer.Option(help="Override the declared slug.")] = None,
+    item: Annotated[
+        list[str] | None, typer.Option(help="An item to apply (repeatable). Default: every item with a gate.")
+    ] = None,
+    slug: Annotated[str | None, typer.Option(help="Override the declared slug (one item).")] = None,
     org: Annotated[str | None, typer.Option(help="The organisation (default: the profile's).")] = None,
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Preview only, create nothing.")] = False,
 ) -> None:
-    """Preview what a repository or a file holds, then create its declarative agent. A plugin,
-    hosted sources or a script skill keeps its own gate and is listed, not created."""
+    """Preview what a repository or a file holds, then apply it item by item. Each item goes through
+    its own gate: created, waiting for a second person, or refused; a script skill is only listed."""
     from .knowledge import _client, _fail, _org
 
     file = Path(source)
@@ -72,25 +93,29 @@ def import_agent(
     try:
         preview = api.post(f"{base}/preview", json={**origin, **({"ref": ref} if "url" in origin else {})})
         _show(preview)
-        creatable = [i["path"] for i in preview["items"] if i["applicable"]]
         if dry_run:
             return
-        if item is None:
-            if len(creatable) != 1:
-                _fail(
-                    "nothing to create here"
-                    if not creatable
-                    else f"several agents: choose one with --item ({', '.join(creatable)})"
-                )
-                return
-            item = creatable[0]
-        body: dict[str, Any] = {**origin, "digest": preview["digest"], "item": item}
+        gated = [
+            i["path"]
+            for i in preview["items"]
+            if i.get("outcome", "creates" if i["applicable"] else "listed") != "listed"
+        ]
+        chosen = list(item) if item else gated
+        if not chosen:
+            _fail("nothing to apply here")
+            return
+        body: dict[str, Any] = {**origin, "digest": preview["digest"]}
         if preview.get("sha"):
             body["sha"] = preview["sha"]
         if slug:
-            body["slug"] = slug
-        created = api.post(f"{base}/apply", json=body)
-        console.print(f"created agent {created['slug']}", markup=False, highlight=False)
+            if len(chosen) != 1:
+                _fail("--slug names one item: choose it with --item")
+                return
+            created = api.post(f"{base}/apply", json={**body, "item": chosen[0], "slug": slug})
+            console.print(f"created agent {created['slug']}", markup=False, highlight=False)
+            return
+        result = api.post(f"{base}/apply-items", json={**body, "items": chosen})
+        _report(result)
     except ApiError as exc:
         _fail(str(exc))
     finally:

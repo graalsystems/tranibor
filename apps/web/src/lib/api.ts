@@ -21,6 +21,10 @@ import type {
   McpCatalogueInstall,
   McpCatalogueUserConsent,
   McpOAuthClientRequest,
+  McpRequest,
+  McpRequestCreate,
+  McpRequestDecision,
+  McpRequestPage,
   McpServerProbe,
   McpServerProbeRequest,
   ProjectOrgConnector,
@@ -48,7 +52,9 @@ import type {
   AgentCatalogueEntry,
   AgentCreate,
   AgentImportApply,
+  AgentImportItems,
   AgentImportPreview,
+  AgentImportResult,
   AgentImportSource,
   AgentDraft,
   AgentDraftRequest,
@@ -184,6 +190,7 @@ import type {
   EgressRequestCreate,
   EgressRule,
   EgressRuleCreate,
+  EgressRuleUpdate,
   EgressVerdict,
   CostReport,
   CrossBackendReport,
@@ -1037,6 +1044,9 @@ export const api = {
     request<AgentImportPreview>(`/orgs/${org}/agent-imports/preview`, { method: "POST", body: JSON.stringify(body) }),
   applyAgentImport: (org: string, body: AgentImportApply) =>
     request<Agent>(`/orgs/${org}/agent-imports/apply`, { method: "POST", body: JSON.stringify(body) }),
+  /** Several items of one preview, each through its own gate: what was created, what waits for whom, what was refused. */
+  applyAgentImportItems: (org: string, body: AgentImportItems) =>
+    request<AgentImportResult>(`/orgs/${org}/agent-imports/apply-items`, { method: "POST", body: JSON.stringify(body) }),
   previewSkillsFromGit: (org: string, body: SkillGitPreviewRequest) =>
     request<SkillGitPreview>(`/orgs/${org}/skills/import-git/preview`, { method: "POST", body: JSON.stringify(body) }),
   importSkillsFromGit: (org: string, body: SkillGitImport) =>
@@ -1329,13 +1339,17 @@ export const api = {
     ),
   /** The organisation's connectors and the policy of each operation (ADR 0034). */
   /** One page, by name (ADR 0206): `q` is a part of the name, `kind` and `type` keep one capability or type. */
+  /** `summary` leaves each connector's operations out; `operation_count` still counts them (OR-1204-22). */
   orgConnectors: (
     org: string,
-    params: { q?: string; kind?: string; type?: string; cursor?: string; limit?: number } = {},
+    params: { q?: string; kind?: string; type?: string; cursor?: string; limit?: number; summary?: boolean } = {},
   ) =>
     request<OrgConnectorPage>(
-      `/orgs/${org}/connectors${query(compact({ q: params.q, kind: params.kind, type: params.type, cursor: params.cursor, limit: params.limit?.toString() }))}`,
+      `/orgs/${org}/connectors${query(compact({ q: params.q, kind: params.kind, type: params.type, cursor: params.cursor, limit: params.limit?.toString(), summary: params.summary ? "true" : undefined }))}`,
     ),
+  /** One connector with its operations: its own page (OR-1204-22). */
+  orgConnector: (org: string, name: string) =>
+    request<OrgConnector>(`/orgs/${org}/connectors/${encodeURIComponent(name)}`),
   createOrgConnector: (org: string, body: OrgConnectorCreate) =>
     request<OrgConnector>(`/orgs/${org}/connectors`, { method: "POST", body: JSON.stringify(body) }),
   deleteOrgConnector: (org: string, name: string) =>
@@ -1360,6 +1374,22 @@ export const api = {
   mcpCatalogue: (org: string) => request<McpCatalogue>(`/orgs/${org}/mcp-catalogue`),
   installMcpCatalogueEntry: (org: string, id: string, body: McpCatalogueInstall) =>
     request<OrgConnector>(`/orgs/${org}/mcp-catalogue/${encodeURIComponent(id)}/install`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** A member asks an administrator for a server of the library, or for an address it does not list (ADR 0267). */
+  requestMcpServer: (org: string, body: McpRequestCreate) =>
+    request<McpRequest>(`/orgs/${org}/mcp-requests`, { method: "POST", body: JSON.stringify(body) }),
+  /** The requests for a server: every one for an administrator, one's own for a member; `can_decide` says which. */
+  mcpRequests: (org: string, status: "requested" | "approved" | "refused" | "all" = "requested") =>
+    request<McpRequestPage>(`/orgs/${org}/mcp-requests${query({ status, limit: "100" })}`),
+  approveMcpRequest: (org: string, id: string, body: McpRequestDecision = {}) =>
+    request<McpRequest>(`/orgs/${org}/mcp-requests/${encodeURIComponent(id)}/approve`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  refuseMcpRequest: (org: string, id: string, body: McpRequestDecision = {}) =>
+    request<McpRequest>(`/orgs/${org}/mcp-requests/${encodeURIComponent(id)}/refuse`, {
       method: "POST",
       body: JSON.stringify(body),
     }),
@@ -1831,6 +1861,9 @@ export const api = {
     request<EgressRule>(`/orgs/${org}/egress/rules`, { method: "POST", body: JSON.stringify(body) }),
   revokeOrgEgressRule: (org: string, id: string) =>
     request<EgressRule>(`/orgs/${org}/egress/rules/${id}`, { method: "DELETE" }),
+  /** An allowed host's ports, families or reason, changed in place (OR-1204-16); the host stays. */
+  updateOrgEgressRule: (org: string, id: string, body: EgressRuleUpdate) =>
+    request<EgressRule>(`/orgs/${org}/egress/rules/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   requestOrgEgress: (org: string, body: EgressRequestCreate) =>
     request<EgressRule>(`/orgs/${org}/egress/requests`, { method: "POST", body: JSON.stringify(body) }),
   approveOrgEgressRequest: (org: string, id: string, body: EgressDecision = {}) =>

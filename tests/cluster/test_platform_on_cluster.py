@@ -12,12 +12,14 @@ services.
 from __future__ import annotations
 
 import json
+import secrets
+import shlex
 import time
 
 import pytest
 import yaml
 
-from .conftest import kubectl
+from .conftest import kubectl, run_probe
 
 pytestmark = [pytest.mark.cluster, pytest.mark.slow]
 
@@ -202,32 +204,31 @@ def api(method: str, path: str, body: dict | None = None, *, tries: int = 6) -> 
 
 
 def _api_once(method: str, path: str, body: dict | None = None) -> dict:
-    command = ["curl", "-s", "-X", method, f"http://api:8000{path}"]
+    """One call, from a pod that runs `curl` to its end, read from its logs.
+
+    `kubectl run --rm -i` read the answer by attaching to the pod, and lost the race with a `curl` that
+    ends at once: kubectl printed the logs it fell back on and the attached stream both
+    (`{"status":"ok"}{"status":"ok"}`, nightly run 47508463076), or neither (only `"curl-…" deleted`, run
+    45801818611), and a healthy API read as `None`. A pod read once it ended has one answer, or none.
+    """
+    command = ["curl", "-sS", "-X", method, f"http://api:8000{path}"]
     if body is not None:
         command += ["-H", "Content-Type: application/json", "-d", json.dumps(body)]
-    name = f"curl-{int(time.time() * 1000) % 100000}"
-    raw = kubectl(
-        "-n",
-        NS,
-        "run",
-        name,
-        "--rm",
-        "-i",
-        "--restart=Never",
-        "--image=curlimages/curl:8.11.1",
-        "--command",
-        "--",
-        *command,
-        timeout_s=180,
-    )
-    payload = raw.replace("pod ", "").strip()
-    start = payload.find("{")
-    if start < 0:
-        return {"raw": payload}
-    try:
-        return json.loads(payload[start : payload.rfind("}") + 1])
-    except json.JSONDecodeError:
-        return {"raw": payload}
+    return answer_of(run_probe(NS, f"curl-{secrets.token_hex(4)}", shlex.join(command)))
+
+
+def answer_of(logs: str) -> dict:
+    """The JSON object `curl` printed; an `AssertionError`, which `api` tries again, when there is none (the
+    `Service` without its endpoints yet: `curl: (7) Failed to connect`)."""
+    start = logs.find("{")
+    if start >= 0:
+        try:
+            answer, _ = json.JSONDecoder().raw_decode(logs, start)
+        except json.JSONDecodeError:
+            answer = None
+        if isinstance(answer, dict):
+            return answer
+    raise AssertionError(f"no JSON answer from the API: {logs[-400:]!r}")
 
 
 def test_the_api_answers_from_the_cluster(platform: None) -> None:

@@ -50,6 +50,8 @@ async def test_the_agent_searches_its_installations_knowledge_and_cites_it(
         "propose_item_action",
         "save_to_ticket",
         "propose_work_item",
+        "propose_project",
+        "propose_workflow_copy",
     }
     assert "cite it as" in first["messages"][0]["content"]
     (result,) = _tool_results(upstream)
@@ -157,3 +159,42 @@ async def test_a_long_document_ends_with_its_outline_and_one_section_is_read_by_
     )
     assert "Refunded at once" in damaged and 'section="1.2.2"' in damaged and "Cut at" not in damaged
     assert unknown.startswith("no section `Shipping` in this document") and "1.2.2 Damaged goods" in unknown
+
+
+async def test_a_gateway_that_never_answers_the_embedding_does_not_hold_the_turn(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S63-112, seen in production (0.30.7): the gateway answered the embeddings with a 429 "no credits",
+    the search waited on it, and the turn showed pings for minutes: no answer, no error. The search now
+    gives up on the query's embedding at a deadline, ranks by words, and says the ranking was degraded."""
+    import asyncio
+
+    from tranibor_api.knowledge import index
+
+    class Never:
+        model = "never"
+
+        async def embed(self, texts: list[str]) -> list[list[float]]:
+            await asyncio.sleep(3600)
+            raise AssertionError("unreachable")
+
+    ids = await _bases()
+    await _agent(client)
+    # After the indexing: only the query's embedding is what hangs.
+    monkeypatch.setattr(index, "get_embedder", lambda *a, **k: Never())
+    monkeypatch.setattr(index, "QUERY_DEADLINE", 0.2)
+    upstream.model.call("knowledge_search", {"query": "refund delay after return"}).say(
+        "Refunds take 14 days [COACH-POLICIES, v7]."
+    )
+    conversation = await _open("northwind", admin, installation_id=ids["installation"])
+    async with asyncio.timeout(5):
+        answer = await _say(client, conversation, "How long is a refund?")
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["output_text"]
+    (result,) = _tool_results(upstream)
+    assert "refunded within 14 days" in result, "the words-only ranking still finds the passage"
+    assert "semantic ranking was unavailable" in result and "tell the person" in result

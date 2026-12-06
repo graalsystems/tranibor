@@ -70,6 +70,11 @@ class McpCatalogueEntryDto(Dto):
     categories: list[str]
     stars: int | None = None
     stars_as_of: date | None = None
+    #: The vendor's logo, a path under the API (`/orgs/{org}/mcp-catalogue/{id}/icon?v=…`), or `None`.
+    icon_url: str | None = None
+    #: The last day the catalogue's recorder saw the hosted server answer an unauthenticated MCP
+    #: `initialize` (a 200 or a 401); absent for a stdio entry and for one never probed.
+    probed_at: date | None = None
     install: Literal["installable", "needs_oauth", "needs_hosting"]
     #: How this organisation can install the entry: `direct` (Tranibor alone) and/or `gateway`.
     install_routes: list[Literal["direct", "gateway"]] = Field(default_factory=list)

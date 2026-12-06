@@ -21,14 +21,25 @@ vi.mock("@/lib/assistants-api", async (importOriginal) => {
 });
 
 /** ADR 0236 §6: the words an end user never reads on an Ask surface. */
-export const BANNED_EN = ["installations?", "agents?", "slugs?", "models?", "turns?", "tokens?", "USD", "needs?", "operations?", "bindings?", "launch(?:es|ed|ing)?", "scopes?", "workflow versions?", "raw JSON", "JSON"];
+export const BANNED_EN = ["installations?", "agents?", "work items?", "slugs?", "models?", "turns?", "tokens?", "USD", "needs?", "operations?", "bindings?", "launch(?:es|ed|ing)?", "scopes?", "workflow versions?", "raw JSON", "JSON"];
 export const BANNED_FR = ["installations?", "agents?", "slugs?", "modèles?", "tours?", "jetons?", "tokens?", "USD", "besoins?", "opérations?", "liaisons?", "lancements?", "périmètres?", "versions? de workflow", "JSON"]; // lang: fr-ok
 
 /**
  * The one sentence S63-55 names in its spec: the badge and the filter "Needs your OK" (the person's
  * own decision waits). "needs" stays banned everywhere else; only this exact text is let through.
  */
-export const ALLOWED_NEEDS: Record<string, string> = { "ask.filter.needs_ok": "Needs your OK", "ask.needsOk": "Needs your OK" };
+export const ALLOWED_NEEDS: Record<string, string> = { "ask.filter.needs_ok": "Needs your OK", "ask.needsOk": "Needs your OK", "ask.home.needsOk": "Needs your OK" };
+
+/**
+ * S63-87, asked for by the first real user of an installed assistant: the details of ONE answer, behind a
+ * button the person opens (never in the answer, never on screen until asked), name the model and count the
+ * tokens. Only these exact labels are let through; "model" and "tokens" stay banned everywhere else.
+ */
+export const ALLOWED_DETAILS: Record<string, string> = {
+  "ask.detailsModel": "Model|Modèle", // lang: fr-ok
+  "ask.detailsTokensIn": "Tokens in|Jetons en entrée", // lang: fr-ok
+  "ask.detailsTokensOut": "Tokens out|Jetons en sortie", // lang: fr-ok
+};
 
 const found = (words: string[], text: string) => words.filter((w) => new RegExp(`(?<![\\p{L}])${w}(?![\\p{L}])`, "iu").test(text));
 
@@ -37,9 +48,19 @@ describe("banned words on the Ask surfaces", () => {
     for (const [catalogue, words] of [[en, BANNED_EN], [fr, BANNED_FR]] as const) {
       for (const [key, value] of Object.entries(catalogue)) {
         if (!key.startsWith("ask.")) continue;
-        const text = ALLOWED_NEEDS[key] === value ? value.replace(/Needs your OK/, "") : value;
+        if (ALLOWED_DETAILS[key]?.split("|").includes(value)) continue;
+        // A `{name}` placeholder is not read: what fills it is checked on the rendered screen below.
+        const read = ALLOWED_NEEDS[key] === value ? value.replace(/Needs your OK/, "") : value;
+        const text = read.replace(/\{\w+\}/g, "");
         expect(found(words, text), `${key}: ${value}`).toEqual([]);
       }
+    }
+  });
+
+  it("counts the tickets an answer reached as tickets, in English and in French (S63-94)", () => {
+    for (const catalogue of [en, fr]) {
+      expect(catalogue["ask.reachWorkItems"]).toBe("{n} tickets");
+      expect(catalogue["ask.reachWorkItemsOne"]).toBe("1 ticket");
     }
   });
 

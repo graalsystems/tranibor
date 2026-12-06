@@ -8,7 +8,7 @@ import { expect, test } from "@playwright/test";
  * (`supplier-agent.order_laptop`, `mcp:write`, `owner/repo`) keeps its case too.
  */
 const PAGES = [
-  "/",
+  "/projects",
   "/p/billing-api",
   "/p/billing-api/board",
   "/p/billing-api/trains",
@@ -51,9 +51,9 @@ const PAGES = [
   "/integrations/claude-code",
   "/account",
   "/admin",
-  "/admin/connectors",
-  "/library/mcp-servers",
-  "/library/connectors",
+  "/connectors/installed",
+  "/connectors/mcp-servers",
+  "/connectors/types",
   "/library/plugins",
   "/admin/members",
   "/admin/outposts",

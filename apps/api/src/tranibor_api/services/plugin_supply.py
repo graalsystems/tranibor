@@ -32,10 +32,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 import yaml
+from tranibor_core.agent_catalogue import IMAGE_OFFLINE
 from tranibor_core.plugins import MANIFEST, Plugin, PluginError, opened
-from tranibor_core.plugins.sources import Index, SourceError
+from tranibor_core.plugins.sources import Index, PluginsConfig, SourceError
 
-from ..config import Settings
+from ..config import Settings, get_settings
 from ..logging import get_logger
 
 if TYPE_CHECKING:
@@ -44,6 +45,9 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 OFFLINE = "offline"
+#: The plugins the image's bundled directory serves when the operator's `offline` source does not carry them
+#: (S63-86, S63-95): the house assistant, nothing else.
+BUNDLED_FALLBACK = frozenset({"ask"})
 _SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$")
 
 
@@ -88,6 +92,15 @@ class PluginSupply(Protocol):
         rather than when its kept copy expires, so that `latest` answers what it offers today. Never
         raises: a source that cannot be read is remembered as such, as `latest` would."""
         ...
+
+
+def bundled_config(settings: Settings | None = None) -> PluginsConfig | None:
+    """The image's plugin directory (`Settings.plugins_bundled`, else `IMAGE_OFFLINE`) as an offline source,
+    or `None` when the image has none. Read like any offline source: `plugins.lock`, digest and core range
+    apply."""
+    settings = settings or get_settings()
+    bundled = Path(settings.plugins_bundled) if settings.plugins_bundled else IMAGE_OFFLINE
+    return PluginsConfig(offline=bundled) if bundled.is_dir() else None
 
 
 def semver_key(version: str) -> tuple[int, int, int, int, str]:
@@ -211,10 +224,12 @@ _shipping_refresh: dict[str, asyncio.Task[tuple[float, dict[str, Shipped]]]] = {
 #: name. An organisation's plugin list asked every installed plugin's source for its newest version, one
 #: pull and signature check per plugin: with a source the deployment cannot reach, 20 s per plugin, and
 #: the list of four plugins answered after 80 s, past the ingress's minute. A read is now kept ten
-#: minutes, an unreadable source included, and the list never waits for one. The offline directory is
-#: read each time: it is local, and fast.
-_index_cache: dict[str, tuple[float, Index | None]] = {}
-_index_refresh: dict[str, asyncio.Task[tuple[float, Index | None]]] = {}
+#: minutes, an unreadable source included (with the reason it could not be read, which the list of sources
+#: shows), and the list never waits for one. The list of sources reads this copy too: it pulled and verified
+#: every index at each visit of the page, seven seconds on a real deployment (OR-1204-13). The offline
+#: directory is not kept here: `plugin_sources.cached_offline_index` reads it again when its files change.
+_index_cache: dict[str, tuple[float, Index | SourceError | None]] = {}
+_index_refresh: dict[str, asyncio.Task[tuple[float, Index | SourceError | None]]] = {}
 
 #: A source whose index was read this recently is not read again by `recheck`: an administrator who
 #: presses "Check for updates" twice, or two administrators at once, pull and verify it once.
@@ -225,12 +240,27 @@ class SourcesSupply:
     """The deployment's sources (`TRANIBOR_PLUGINS_CONFIG`, `TRANIBOR_PLUGINS_OFFLINE`) through
     `fetch_plugin`: a refusal is a `SourceError` naming the check."""
 
+    async def _bundled(self, source: str, name: str) -> PluginsConfig | None:
+        """The image's directory, when `name` is one it serves (`BUNDLED_FALLBACK`) and the operator's
+        `offline` source does not carry it (S63-95): an `ask` installed from the image records the source
+        `offline`, and its upgrades must find it where it was found. The operator's copy wins whenever it
+        exists."""
+        from .plugin_sources import plugins_config, read_index
+
+        if source != OFFLINE or name not in BUNDLED_FALLBACK:
+            return None
+        try:
+            config = plugins_config()
+            if name in (await read_index(config.source(source), config)).releases:
+                return None
+        except SourceError:
+            pass  # no offline source on this deployment, or none that can be read: the image's one serves
+        return bundled_config()
+
     @asynccontextmanager
     async def _obtain(self, source: str, name: str, version: str | None) -> AsyncIterator[Plugin]:
-        from .plugin_sources import fetch_plugin
-
-        async with fetch_plugin(source, name, version or "*") as fetched:
-            yield fetched.plugin
+        async with self._obtain_gated(source, name, version) as (plugin, _gate):
+            yield plugin
 
     def obtain(self, source: str, name: str, version: str | None) -> AbstractAsyncContextManager[Plugin]:
         return self._obtain(source, name, version)
@@ -241,7 +271,9 @@ class SourcesSupply:
     ) -> AsyncIterator[tuple[Plugin, PluginGate]]:
         from .plugin_sources import fetch_plugin
 
-        async with fetch_plugin(source, name, version or "*") as fetched:
+        async with fetch_plugin(
+            source, name, version or "*", config=await self._bundled(source, name)
+        ) as fetched:
             yield fetched.plugin, fetched.gate
 
     def obtain_gated(
@@ -258,7 +290,7 @@ class SourcesSupply:
         from .plugin_sources import plugins_config, read_index
 
         try:
-            config = plugins_config()
+            config = await self._bundled(source, name) or plugins_config()
             declared = config.source(source)
             if declared.offline:
                 index: Index | None = await read_index(declared, config)
@@ -281,7 +313,19 @@ class SourcesSupply:
             cached = await asyncio.shield(refresh)
         elif time.monotonic() - cached[0] > _SHIPPING_TTL_SECONDS:
             self._refresh_index(source)
-        return cached[1]
+        return cached[1] if isinstance(cached[1], Index) else None
+
+    async def source_index(self, source: str) -> Index:
+        """A remote source's index for the list of sources, from the same ten-minute copy: waits only when
+        the source was never read; raises the `SourceError` of a source that could not be read."""
+        cached = _index_cache.get(source)
+        if cached is None:
+            cached = await asyncio.shield(self._refresh_index(source))
+        elif time.monotonic() - cached[0] > _SHIPPING_TTL_SECONDS:
+            self._refresh_index(source)
+        if isinstance(cached[1], Index):
+            return cached[1]
+        raise cached[1] if cached[1] is not None else SourceError("fetch", f"`{source}` could not be read")
 
     async def recheck(self, sources: Iterable[str] | None = None) -> None:
         from .plugin_sources import plugins_config
@@ -302,7 +346,7 @@ class SourcesSupply:
             if isinstance(failed, Exception):
                 log.warning("plugin_index.recheck_failed", detail=str(failed))
 
-    def _refresh_index(self, source: str) -> asyncio.Task[tuple[float, Index | None]]:
+    def _refresh_index(self, source: str) -> asyncio.Task[tuple[float, Index | SourceError | None]]:
         """The one read of `source` in flight, started if there is none."""
         running = _index_refresh.get(source)
         if running is None or running.done():
@@ -311,14 +355,14 @@ class SourcesSupply:
             )
         return running
 
-    async def _read_index(self, source: str) -> tuple[float, Index | None]:
+    async def _read_index(self, source: str) -> tuple[float, Index | SourceError | None]:
         from .plugin_sources import plugins_config, read_index
 
         try:
             config = plugins_config()
-            index: Index | None = await read_index(config.source(source), config)
-        except SourceError:
-            index = None
+            index: Index | SourceError | None = await read_index(config.source(source), config)
+        except SourceError as exc:
+            index = exc
         read = _index_cache[source] = (time.monotonic(), index)
         return read
 
@@ -388,13 +432,26 @@ async def index_refresh_loop(settings: Settings, interval: float = _SHIPPING_TTL
     """Reads every remote source's index when the API starts, then every `interval` seconds: a new
     version shows on the plugin list within that time even when nobody opened it, and the first list after
     a start already knows what the sources offer. Each replica reads for itself. A failed round is logged
-    and the next one runs."""
+    and the next one runs. The offline directory's index is read too (kept until its files change), so the
+    first plugin list after a start does not pay for it (OR-1204-13)."""
     while True:
         try:
             await plugin_supply(settings).recheck()
+            await _warm_offline()
         except Exception as exc:  # a background loop outlives one bad round
             log.warning("plugin_index.refresh_failed", detail=str(exc))
         await asyncio.sleep(interval)
+
+
+async def _warm_offline() -> None:
+    from .plugin_sources import plugins_config, read_index
+
+    try:
+        config = plugins_config()
+        if config.offline is not None:
+            await read_index(config.source(OFFLINE), config)
+    except SourceError as exc:
+        log.warning("plugin_index.offline_unreadable", check=exc.check, detail=exc.message)
 
 
 @asynccontextmanager
@@ -432,6 +489,7 @@ def use_plugin_supply(supply: PluginSupply | None) -> None:
 
 
 __all__ = [
+    "BUNDLED_FALLBACK",
     "OFFLINE",
     "OfflineDirectory",
     "PluginNotFoundError",
@@ -439,6 +497,7 @@ __all__ = [
     "PluginVersionUnsupportedError",
     "SourceError",
     "SourcesSupply",
+    "bundled_config",
     "index_refresh_loop",
     "is_exact",
     "obtain_gated",

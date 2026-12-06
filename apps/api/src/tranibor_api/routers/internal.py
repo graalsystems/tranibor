@@ -22,7 +22,6 @@ from tranibor_contracts import (
     ARTIFACT_TYPES,
     ATTACHMENTS_INPUT,
     CHANGE_REQUEST,
-    ActionStatus,
     Artifact,
     ContextPack,
     EventType,
@@ -45,6 +44,7 @@ from ..db.models import (
     AgentSessionRecord,
     ArtifactRecord,
     CostLedger,
+    Event,
     Organization,
     Project,
     Run,
@@ -806,6 +806,18 @@ async def search_knowledge(
         if await on_behalf.refusal(base, project.slug) is None
     ]
     result = await search(session, bases, body.query, k=body.k)
+    # What the run was shown, for the grounding guard (ADR 0257 §7): excerpts only, no broadcast.
+    if result.hits:
+        session.add(
+            Event(
+                project_id=project.id,
+                work_item_id=run.work_item_id,
+                type="tranibor.run.knowledge_passages",
+                subject=run.id,
+                payload={"passages": [h.excerpt[:1500] for h in result.hits[:20]]},
+                ts=utcnow(),
+            )
+        )
     return KnowledgeSearchResult.model_validate(
         {"mode": result.mode, "hits": [asdict(h) for h in result.hits]}
     )
@@ -1302,6 +1314,7 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
     restricted_export = await _restricted_export(session, run, brokered.get(name))
     #: What the event says of a search query: its fingerprint and its length, never its text (ADR 0015).
     about_query: dict[str, Any] = {}
+    trace_id: str | None = None
     # Every external call below runs with no connection of this request (#1354): the request's
     # transaction commits before the call leaves (`outside_the_transaction`) — the place above is
     # committed already, and nothing read or written since needs the call's outcome to be kept —, and
@@ -1336,28 +1349,9 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             # §1), or a rule of ADR 0257 that asks first: the call PROPOSES the action; nothing goes to
             # the server. The proposal counts against the run's cap, so that a loop does not fill the
             # inbox.
-            from ..services.broker import (
-                EXPORTS_AFTER_RESTRICTED_READ,
-                ArgumentsRefused,
-                check_arguments,
-                propose_call,
+            code, result_body, suspicions = await _propose_by_the_broker(
+                session, run, project, brokered[name], body or {}, restricted_export=restricted_export
             )
-
-            try:
-                check_arguments(brokered[name], body or {})
-            except ArgumentsRefused as refusal:
-                raise _arguments_problem(refusal) from refusal
-            result_body = await propose_call(
-                session,
-                run,
-                project,
-                brokered[name],
-                body or {},
-                reason=EXPORTS_AFTER_RESTRICTED_READ if restricted_export else None,
-            )
-            # The call found the action it already proposed, approved since and ended in doubt: a claim
-            # that got no answer, not a proposal (ADR 0149 §5).
-            code = 504 if result_body.get("status") == ActionStatus.IN_DOUBT.value else 202
             provider, price_eur = f"mcp:{brokered[name].connector.name}", 0.0
         elif name in brokered and brokered[name].is_write:
             # A write, even an allowed one, is a governed action (#241): done once, journaled,
@@ -1365,13 +1359,21 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             code, result_body, suspicions, created = await _write_by_the_broker(
                 session, run, project, brokered[name], body or {}
             )
-            provider, price_eur = f"mcp:{brokered[name].connector.name}", 0.0
+            provider, price_eur, trace_id = (
+                f"mcp:{brokered[name].connector.name}",
+                0.0,
+                _trace_id_sent(brokered[name], run),
+            )
             price_usd = (brokered[name].operation.price_usd or 0.0) if created else 0.0
         elif name in brokered:
             code, result_body, suspicions = await _read_by_the_broker(
                 session, run, project, brokered[name], body or {}
             )
-            provider, price_eur = f"mcp:{brokered[name].connector.name}", 0.0
+            provider, price_eur, trace_id = (
+                f"mcp:{brokered[name].connector.name}",
+                0.0,
+                _trace_id_sent(brokered[name], run),
+            )
             price_usd = brokered[name].operation.price_usd or 0.0
         else:
             extension, extension_tool = from_extensions[name]
@@ -1443,6 +1445,10 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             # Which door the call came through (ADR 0122 §4), and the script's digest when one made it.
             origin=origin,
             **({"script_sha256": script_sha256} if script_sha256 is not None else {}),
+            # The W3C trace id the connector received with this call (ADR 0169 §6): what finds the call in
+            # the remote system's logs. Only for a call that left for a connector, and never refused by the
+            # network policy before it did.
+            **({"trace_id": trace_id} if trace_id and not refused_by_network else {}),
             **about_query,
         )
         await session.commit()
@@ -1590,6 +1596,12 @@ def _arguments_problem(refusal: Exception) -> ApiError:
     return ApiError(status.HTTP_400_BAD_REQUEST, "Arguments refused", str(refusal))
 
 
+def _trace_id_sent(tool: Any, run: Run) -> str | None:
+    from ..services.broker import trace_id_sent
+
+    return trace_id_sent(tool, run)
+
+
 async def _read_by_the_broker(
     session: Any, run: Run, project: Project, tool: Any, arguments: dict[str, Any]
 ) -> tuple[int, Any, list[dict[str, str]]]:
@@ -1613,6 +1625,31 @@ async def _read_by_the_broker(
     code, result_body = await call(session, tool, arguments, run=run, project=project, acting=acting)
     if code == 200 and task_run is not None:
         await journal_run_read(session, task_run, need, tool, result_body)
+    return await _injection_guard(session, run, project, tool, code, result_body)
+
+
+async def _propose_by_the_broker(
+    session: Any, run: Run, project: Project, tool: Any, arguments: dict[str, Any], *, restricted_export: bool
+) -> tuple[int, Any, list[dict[str, str]]]:
+    """A call that needs a person: arguments checked BEFORE (400, nothing proposed), then a governed action
+    proposed, or the one this same call already proposed. It answers what became of it: still waiting
+    (202), done (200, the server's result, which goes through the guard), rejected or failed (422), or in
+    doubt (504, ADR 0149 §5), never a settled action told as pending (ADR 0251 §1, #2535)."""
+    from ..services.broker import (
+        EXPORTS_AFTER_RESTRICTED_READ,
+        ArgumentsRefused,
+        check_arguments,
+        propose_call,
+    )
+
+    try:
+        check_arguments(tool, arguments)
+    except ArgumentsRefused as refusal:
+        raise _arguments_problem(refusal) from refusal
+    reason = EXPORTS_AFTER_RESTRICTED_READ if restricted_export else None
+    code, result_body = await propose_call(session, run, project, tool, arguments, reason=reason)
+    if code != 200:
+        return code, result_body, []
     return await _injection_guard(session, run, project, tool, code, result_body)
 
 

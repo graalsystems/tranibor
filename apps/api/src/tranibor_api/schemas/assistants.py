@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
+from .agents import AgentAccessModel, AgentGuardrails
 from .assistant_catalogue import AssistantMemorySpace, AssistantNeed, AssistantTaskDecl
 from .base import Dto
 
@@ -121,6 +122,39 @@ class Assistant(Dto):
     created_at: datetime
 
 
+class AssistantMadeOfAgent(Dto):
+    """The agent an installation's conversations run (S63-88): the plugin ships it, so it changes only with a
+    new plugin version."""
+
+    slug: str
+    #: The version a conversation of the caller loads now; None when it could not be resolved.
+    version: int | None = None
+    #: The model the agent asks for and the one the gateway resolves, in the caller's own space.
+    model: AgentAccessModel | None = None
+    #: The ceiling of one turn, in dollars (`spec.budget.run_usd`).
+    run_budget_usd: float | None = None
+    #: Why the version could not be resolved, when it could not.
+    refused: str | None = None
+
+
+class AssistantMadeOf(Dto):
+    """What an installed assistant is made of, and where each part is changed (S63-88): the plugin (its
+    agent, its manifest), the installation (bindings, settings, overrides), the organisation (its policy)."""
+
+    plugin: str
+    plugin_version: str
+    agent: AssistantMadeOfAgent | None = None
+    #: The budget caps in force: the manifest's `policy.budget`, then the installation's overrides.
+    caps: dict[str, float] = Field(default_factory=dict)
+    #: The conversation limits in force (`max_turns`, `retention_days`, `idle_close_minutes`).
+    conversation: dict[str, int] = Field(default_factory=dict)
+    #: The project the model and the guardrails were read in: the caller's own space, where their
+    #: conversations run. None while the caller has no space yet (their first conversation creates it).
+    space: str | None = None
+    #: The guardrails a conversation runs under there, each with the level it comes from.
+    guardrails: AgentGuardrails | None = None
+
+
 class AssistantNotStopped(Dto):
     kind: Literal["turn"] = "turn"
     id: str
@@ -148,6 +182,8 @@ class AssistantReadinessItem(Dto):
         "need_unbound",
         "need_not_served",
         "identity_unsupported",
+        "need_closed",
+        "need_unreachable",
         "launch_unbound",
         "launch_workflow_missing",
         "launch_inputs_mismatch",
@@ -165,6 +201,10 @@ class AssistantReadinessItem(Dto):
 class AssistantReadiness(Dto):
     status: Status
     items: list[AssistantReadinessItem]
+    #: What leaves some conversations without a need's tools but does not hold the installation back
+    #: (S63-89): a `selected_projects` connector an audience member's space cannot reach, an optional
+    #: need's closed operations. Never changes `status`.
+    warnings: list[AssistantReadinessItem] = Field(default_factory=list)
 
 
 class MyAssistant(Dto):
@@ -182,6 +222,9 @@ class MyAssistant(Dto):
     #: The scopes this assistant is the organisation's default for (ADR 0230 section 4); a scope with none
     #: falls back to the first assistant of the list.
     default_for: list[Literal["organisation", "project", "work_item"]] = Field(default_factory=list)
+    #: The caller administers the organisation's assistants or is in the installation's owner groups: the
+    #: console links the card to the installation's page (S63-88).
+    can_manage: bool = False
 
 
 class AssistantDefaults(Dto):
@@ -198,10 +241,20 @@ class MyAssistantList(Dto):
 
 class ConversationScope(Dto):
     """The subject of a discussion: `project` names a project by its slug (`org:slug` or `slug`), `work_item`
-    names a work item by its id or its key; `organisation` has no `ref`."""
+    names a work item by its id or its key; `organisation` has no `ref`. A work item's key may be qualified
+    by its organisation, `org:KEY` (`northwind:REC-12`), which names the organisation when the same key exists
+    in two of the person's (S63-95)."""
 
     kind: Literal["organisation", "project", "work_item"]
-    ref: str | None = Field(default=None, max_length=255)
+    ref: str | None = Field(
+        default=None,
+        max_length=255,
+        description=(
+            "A project: its slug, `org:slug` or its id. A work item: its id, its key (`REC-12`) or the "
+            "key qualified by its organisation, `org:KEY` (`northwind:REC-12`), which settles a key that "
+            "exists in two of the person's organisations. Absent for `organisation`."
+        ),
+    )
 
     @model_validator(mode="after")
     def _ref_follows_kind(self) -> ConversationScope:

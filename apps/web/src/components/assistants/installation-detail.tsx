@@ -19,7 +19,9 @@ import {
   TeamsDeliveryCard,
 } from "@/components/assistants/installation-task-events";
 import { InstallationLaunches } from "@/components/assistants/installation-launches";
+import { InstallationMadeOf } from "@/components/assistants/installation-made-of";
 import { InstallationMemory } from "@/components/assistants/installation-memory";
+import { NeedOperations } from "@/components/assistants/need-operations";
 import {
   InstallationSpend,
   InstallationStop,
@@ -81,9 +83,17 @@ function Bindings({
   slug,
   assistant,
   needs,
+  admin,
 }: Ref & {
   assistant: Assistant;
-  needs: { need: string; required: boolean; access: string }[];
+  needs: {
+    need: string;
+    required: boolean;
+    access: string;
+    operations?: { name: string }[];
+  }[];
+  /** An organisation administrator: sets the rules of the connectors' operations (`tools:grant`). */
+  admin: boolean;
 }) {
   const { t } = useMessages();
   const client = useQueryClient();
@@ -101,12 +111,13 @@ function Bindings({
     need: string,
     connector: string,
     approval?: "inline" | "console",
+    enabled = true,
   ) {
     setError(null);
     try {
       await assistantsApi.bind(org, slug, need, {
         connector,
-        enabled: true,
+        enabled,
         approval: approval ?? null,
       });
       await Promise.all([
@@ -122,8 +133,15 @@ function Bindings({
     }
   }
   return (
-    <Card title={t("assistants.detail.bindingsTitle")}>
+    <Card
+      id="sources"
+      aria-label={t("assistants.detail.bindingsTitle")}
+      title={t("assistants.detail.bindingsTitle")}
+    >
       <div className="space-y-4">
+        <p className="text-sm text-ink-muted">
+          {t("assistants.sources.intro")}
+        </p>
         <ReadState
           lecture={readiness}
           quoi={t("assistants.detail.readinessReading")}
@@ -150,75 +168,115 @@ function Bindings({
           ))}
         </ul>
         {error && <ErrorNote>{error}</ErrorNote>}
-        <div className="space-y-2">
+        <div className="space-y-4">
           {needs.map((n) => {
             const bound = assistant.bindings.find((b) => b.need === n.need);
+            const approval =
+              bound?.approval === "inline"
+                ? "inline"
+                : bound?.approval === "console"
+                  ? "console"
+                  : undefined;
+            const operations =
+              bound && bound.operations.length > 0
+                ? bound.operations
+                : (n.operations ?? []).map((o) => o.name);
             return (
-              <div key={n.need} className="flex flex-wrap items-center gap-3">
-                <span className="w-40 text-sm font-medium">
-                  {n.need}{" "}
-                  {!n.required && (
-                    <span className="text-xs text-ink-muted">
-                      {t("assistants.common.optional")}
-                    </span>
-                  )}
-                </span>
-                <Select
-                  aria-label={t("assistants.detail.connectorFor", {
-                    need: n.need,
-                  })}
-                  value={bound?.connector ?? ""}
-                  onChange={(e) =>
-                    e.target.value &&
-                    void bind(
-                      n.need,
-                      e.target.value,
-                      bound?.approval === "inline" ? "inline" : undefined,
-                    )
-                  }
-                >
-                  <option value="">{t("assistants.launches.notBound")}</option>
-                  {/* The bound connector is always offered, even past the first page of the list. */}
-                  {[
-                    ...(bound &&
-                    !(connectors.data ?? []).some(
-                      (c) => c.name === bound.connector,
-                    )
-                      ? [{ name: bound.connector }]
-                      : []),
-                    ...(connectors.data ?? []),
-                  ].map((c) => (
-                    <option key={c.name} value={c.name}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-                {bound && n.access === "write" && (
+              <div key={n.need} className="space-y-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="w-40 text-sm font-medium">
+                    {n.need}{" "}
+                    {!n.required && (
+                      <span className="text-xs text-ink-muted">
+                        {t("assistants.common.optional")}
+                      </span>
+                    )}
+                  </span>
                   <Select
-                    aria-label={t("assistants.detail.approvalFor", {
+                    aria-label={t("assistants.detail.connectorFor", {
                       need: n.need,
                     })}
-                    value={bound.approval === "inline" ? "inline" : "console"}
+                    value={bound?.connector ?? ""}
                     onChange={(e) =>
+                      e.target.value &&
                       void bind(
                         n.need,
-                        bound.connector,
-                        e.target.value as "inline" | "console",
+                        e.target.value,
+                        bound?.approval === "inline" ? "inline" : undefined,
                       )
                     }
                   >
-                    <option value="console">
-                      {t("assistants.detail.approveConsole")}
-                    </option>
-                    <option value="inline">
-                      {t("assistants.detail.approveInline")}
-                    </option>
+                    <option value="">{t("assistants.launches.notBound")}</option>
+                    {/* The bound connector is always offered, even past the first page of the list. */}
+                    {[
+                      ...(bound &&
+                      !(connectors.data ?? []).some(
+                        (c) => c.name === bound.connector,
+                      )
+                        ? [{ name: bound.connector }]
+                        : []),
+                      ...(connectors.data ?? []),
+                    ].map((c) => (
+                      <option key={c.name} value={c.name}>
+                        {c.name}
+                      </option>
+                    ))}
                   </Select>
-                )}
-                {bound && (
-                  <Badge tone="info">
-                    {bound.identity.replaceAll("_", " ")}
-                  </Badge>
+                  {bound && n.access === "write" && (
+                    <Select
+                      aria-label={t("assistants.detail.approvalFor", {
+                        need: n.need,
+                      })}
+                      value={bound.approval === "inline" ? "inline" : "console"}
+                      onChange={(e) =>
+                        void bind(
+                          n.need,
+                          bound.connector,
+                          e.target.value as "inline" | "console",
+                        )
+                      }
+                    >
+                      <option value="console">
+                        {t("assistants.detail.approveConsole")}
+                      </option>
+                      <option value="inline">
+                        {t("assistants.detail.approveInline")}
+                      </option>
+                    </Select>
+                  )}
+                  {bound && (
+                    <Badge tone="info">
+                      {bound.identity.replaceAll("_", " ")}
+                    </Badge>
+                  )}
+                  {bound && !n.required && (
+                    <label className="flex items-center gap-1 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={bound.enabled}
+                        onChange={(e) =>
+                          void bind(
+                            n.need,
+                            bound.connector,
+                            approval,
+                            e.target.checked,
+                          )
+                        }
+                      />
+                      {t("assistants.sources.switchedOn", { need: n.need })}
+                    </label>
+                  )}
+                </div>
+                {bound && bound.enabled && (
+                  <NeedOperations
+                    org={org}
+                    need={n.need}
+                    names={operations}
+                    connector={(connectors.data ?? []).find(
+                      (c) => c.name === bound.connector,
+                    )}
+                    admin={admin}
+                  />
                 )}
               </div>
             );
@@ -1060,6 +1118,12 @@ export function InstallationDetail({ slug }: { slug: string }) {
               </Badge>
             )}
             <Link
+              href={`/assistants/${encodeURIComponent(org)}/${encodeURIComponent(slug)}`}
+              className={buttonClasses("secondary")}
+            >
+              {t("assistants.detail.assistantPage")}
+            </Link>
+            <Link
               href="/assistants/manage"
               className={buttonClasses("secondary")}
             >
@@ -1072,6 +1136,7 @@ export function InstallationDetail({ slug }: { slug: string }) {
       {data && (
         <>
           <InstallationStop org={org} assistant={data} />
+          <InstallationMadeOf org={org} slug={slug} assistant={data} />
           <Settings
             key={data.created_at + JSON.stringify(data.config)}
             org={org}
@@ -1084,6 +1149,7 @@ export function InstallationDetail({ slug }: { slug: string }) {
             slug={slug}
             assistant={data}
             needs={manifest?.needs ?? []}
+            admin={admin}
           />
           <InstallationSpend assistant={data} />
           <InstallationLaunches org={org} slug={slug} assistant={data} />

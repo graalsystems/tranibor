@@ -15,7 +15,11 @@ import {
   Select,
   buttonClasses,
 } from "@/components/ui";
+import { EffortGauge } from "@/components/effort-gauge";
+import { ModelLabel } from "@/components/model-label";
 import { normalizeSpec } from "@/lib/agent-diff";
+import { effortOf } from "@/lib/effort";
+import { groupBySize, resolveModel } from "@/lib/model-resolution";
 import { orgConnectorHref } from "@/lib/connector-link";
 import { toolsLabel } from "@/lib/mcp-tools";
 import { networkMode, networkSummary } from "@/lib/network";
@@ -363,11 +367,39 @@ export function ProjectSetting({
       {children}{" "}
       <span className="text-ink-muted">
         {"\u2014"} {t("agents.definition.setIn")}{" "}
-        <Link href="/" className="underline">
+        <Link href="/projects" className="underline">
           {t("agents.definition.eachProject")}
         </Link>
       </span>
       {also}
+    </span>
+  );
+}
+
+/**
+ * The model a version names, the way the agent's page says a model (OR-1204-03): the provider's mark and
+ * model, the alias it is reached by, and the name the version writes, small, beside it.
+ */
+function DefinedModel({ org, model }: { org: string; model: string }) {
+  const catalogue = useQuery({
+    queryKey: ["model-catalogue", org],
+    queryFn: () => api.modelCatalogue(org),
+    retry: false,
+  });
+  const rows = groupBySize(resolveModel(model, catalogue.data)).filter(
+    ({ row }) => row.known,
+  );
+  return (
+    <span className="space-y-1" data-testid="definition-model">
+      {rows.map(({ row, sizes }) => (
+        <span key={row.modelName} className="flex flex-wrap items-center gap-x-2">
+          {sizes.length > 0 && (
+            <span className="text-xs text-ink-muted">{sizes.join(", ")}</span>
+          )}
+          <ModelLabel row={row} />
+        </span>
+      ))}
+      <span className="block font-mono text-xs text-ink-muted">{model}</span>
     </span>
   );
 }
@@ -387,7 +419,7 @@ export function AgentMcpServers({
         agent={agent}
         section="tools"
         organisation={{
-          href: "/library/mcp-servers",
+          href: "/connectors/mcp-servers",
           label: t("agents.composition.mcpServers"),
         }}
       >
@@ -522,7 +554,9 @@ export function DefinitionView({
         >
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
             <Row label={t("agents.builtin.model")}>
-              {spec.model ?? (
+              {spec.model ? (
+                <DefinedModel org={org} model={spec.model} />
+              ) : (
                 <ProjectSetting
                   agent={agent}
                   section="agents-models"
@@ -534,6 +568,19 @@ export function DefinitionView({
                   {t("agents.inherited")}
                 </ProjectSetting>
               )}
+            </Row>
+            <Row label={t("agents.builder.effort")}>
+              <span data-testid="agent-effort-line">
+                <EffortGauge
+                  effort={effortOf(spec.effort) ?? "auto"}
+                  testId="definition-effort"
+                />
+                <span className="block text-xs text-ink-muted">
+                  {spec.effort
+                    ? t("agents.effort.setInVersion")
+                    : t("agents.effort.unset")}
+                </span>
+              </span>
             </Row>
             {spec.runtime?.kind === "code" ? (
               <Row label={t("agents.definition.runtime")}>

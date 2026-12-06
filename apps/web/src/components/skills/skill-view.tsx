@@ -1,20 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useRecordVisit } from "@/lib/use-recents";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { UpdateCheck, VersionGate } from "@/components/skills/gate";
-import { Breadcrumbs, Card, Empty, ErrorNote, Select } from "@/components/ui";
+import { SkillPreview, SkillRaw } from "@/components/skills/skill-contents";
+import {
+  Breadcrumbs,
+  Card,
+  Empty,
+  ErrorNote,
+  Select,
+  Tabs,
+  tabClasses,
+} from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
 import { relative } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
-import { skillFileLabel } from "@/lib/skill-files";
 import { useSession } from "@/lib/session";
 
 /**
- * A skill: its versions, the files of each, and the agents that carry it. Shown by its page
+ * A skill: its versions, the files of each (a Preview that reads them for a person, a Raw view that
+ * shows them as stored, OR-1204-09), and the agents that carry it. Shown by its page
  * (`/skills/<slug>`), and by the skills list for a skill whose slug a console page took (S55-18).
  */
 export function SkillView({ slug }: { slug: string }) {
@@ -25,6 +35,7 @@ export function SkillView({ slug }: { slug: string }) {
     queryKey: ["skill", org, slug],
     queryFn: () => api.skill(org, slug),
   });
+  useRecordVisit("skill", `/skills/${slug}`, skill.data?.slug);
   const [chosen, setChosen] = useState<number | null>(null);
   const versionNumber = chosen ?? skill.data?.latest_version ?? null;
   const version = useQuery({
@@ -33,13 +44,9 @@ export function SkillView({ slug }: { slug: string }) {
     enabled: versionNumber !== null,
   });
   const [picked, setPicked] = useState<string | null>(null);
+  const [mode, setMode] = useState<"preview" | "raw">("preview");
   if (skill.error) return <ErrorNote>{String(skill.error)}</ErrorNote>;
   if (!skill.data) return <Empty>{t("agents.skill.reading")}</Empty>;
-  const files = Object.keys(version.data?.files ?? {}).sort();
-  const shown =
-    picked && files.includes(picked)
-      ? picked
-      : (files.find((f) => f === "SKILL.md") ?? files[0]);
   return (
     <div className="space-y-6">
       <Breadcrumbs
@@ -77,7 +84,7 @@ export function SkillView({ slug }: { slug: string }) {
         </Card>
       )}
       <Card
-        title={t("agents.skill.files")}
+        title={t("agents.skill.content")}
         action={
           (skill.data.versions ?? []).length > 1 ? (
             <label className="flex items-center gap-2 text-xs">
@@ -107,25 +114,21 @@ export function SkillView({ slug }: { slug: string }) {
             {t("agents.skill.readingFiles")}
           </p>
         ) : (
-          <div
-            className="grid gap-4 md:grid-cols-[14rem_1fr]"
-            data-testid="files"
-          >
-            <ul className="space-y-1 text-xs">
-              {files.map((name) => (
-                <li key={name}>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <Tabs aria-label={t("agents.skill.mode")} className="gap-4">
+                {(["preview", "raw"] as const).map((each) => (
                   <button
+                    key={each}
                     type="button"
-                    aria-current={name === shown ? "true" : undefined}
-                    className={`text-left hover:underline ${name === shown ? "font-semibold" : ""}`}
-                    onClick={() => setPicked(name)}
+                    aria-pressed={mode === each}
+                    className={tabClasses(mode === each)}
+                    onClick={() => setMode(each)}
                   >
-                    {name}
+                    {t(each === "preview" ? "agents.skill.preview" : "agents.skill.raw")}
                   </button>
-                </li>
-              ))}
-            </ul>
-            <div className="space-y-2">
+                ))}
+              </Tabs>
               <p className="text-xs text-ink-muted">
                 {version.data.digest.slice(0, 23)}…
                 {version.data.created_by ? ` · ${version.data.created_by}` : ""}
@@ -133,16 +136,22 @@ export function SkillView({ slug }: { slug: string }) {
                   ? ` · ${relative(version.data.created_at)}`
                   : ""}
               </p>
-              {shown && (
-                <pre
-                  aria-label={shown}
-                  className="whitespace-pre-wrap break-words rounded bg-surface-muted p-3 text-xs"
-                >
-                  {skillFileLabel(shown, version.data.files?.[shown]) ??
-                    version.data.files?.[shown]}
-                </pre>
-              )}
             </div>
+            {mode === "preview" ? (
+              <SkillPreview
+                files={version.data.files ?? {}}
+                onOpen={(path) => {
+                  setPicked(path);
+                  setMode("raw");
+                }}
+              />
+            ) : (
+              <SkillRaw
+                files={version.data.files ?? {}}
+                selected={picked}
+                onSelect={setPicked}
+              />
+            )}
           </div>
         )}
       </Card>

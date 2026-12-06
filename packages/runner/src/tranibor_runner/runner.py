@@ -77,6 +77,7 @@ from .loopback.agent import agent_view, proxy_environment, without_unenforceable
 from .loopback.connect import ConnectProxy, upstream_proxy
 from .loopback.mcp import McpProxy
 from .loopback.model import ModelProxy
+from .mcp_probe import UNAUTHORIZED, without_unanswering_servers
 from .outputs import expected_files, outputs_markdown, store_outputs
 from .prompt import run_prompt
 from .refusal_shims import EVENT as SHIM_REFUSED
@@ -97,6 +98,9 @@ if TYPE_CHECKING:
     from tranibor_tools_mcp.bridge import Bridge
 
 MAX_RESULT_REPAIRS = 2
+#: What `run.failed` keeps of why the agent did not start: it carries the agent's stderr excerpt (#2821).
+_START_DETAIL = 2600
+
 #: What the journal keeps of a job's stdout and stderr: the tail, enough to see why it failed.
 JOB_LOG_TAIL = 4000
 MAX_SCOPE_REMINDERS = 1
@@ -441,7 +445,11 @@ class Runner:
         # 4-5. backend et lancement
         backend = get_backend(stage_input.agent.backend)
         plan, env = self._agent_launch(
-            await self._withhold_unenforceable(stage_input, journal), backend, workspace
+            await self._withhold_unanswering(
+                await self._withhold_unenforceable(stage_input, journal), backend, journal
+            ),
+            backend,
+            workspace,
         )
         await self._record_shell_filter(stage_input, backend, journal)
         written = _materialize(plan, workspace, stage_input)
@@ -654,7 +662,7 @@ class Runner:
             reason = "agent_exited"
         else:
             reason = "agent_unreachable"
-        detail = str(cause)[:500]
+        detail = str(cause)[:_START_DETAIL]
         event: dict[str, Any] = {"phase": phase, "reason": reason, "error": detail}
         if code is not None:
             event["exit_code"] = code
@@ -969,6 +977,22 @@ class Runner:
             await journal.record(
                 "agent.mcp_withheld", {"servers": dropped, "reason": "no_container_isolation"}
             )
+        return kept
+
+    async def _withhold_unanswering(
+        self, stage_input: StageInput, backend: Backend, journal: Any
+    ) -> StageInput:
+        """An agent that waits for its MCP servers at start does not get one that is down (#2757)."""
+        if not backend.waits_for_mcp_at_start:
+            return stage_input
+        kept, dead = await without_unanswering_servers(stage_input)
+        # Two reasons, two events: a server that refuses the credential is not a server that is down.
+        for reason, why in (("no_answer", False), ("unauthorized", True)):
+            named = {n: d for n, d in dead.items() if d.startswith(UNAUTHORIZED) is why}
+            if named:
+                await journal.record(
+                    "agent.mcp_withheld", {"servers": sorted(named), "reason": reason, "detail": named}
+                )
         return kept
 
     def _agent_launch(

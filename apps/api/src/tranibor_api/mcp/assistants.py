@@ -285,7 +285,8 @@ async def _read(ctx: Context, record: AgentSessionRecord) -> dict[str, Any]:
 # -- tools -----------------------------------------------------------------------------------------------
 
 ABOUT_DESCRIPTION = (
-    "What a NEW discussion is about: a work item's key (`REC-12`) or a project as `org:project`. Only what "
+    "What a NEW discussion is about: a work item's key (`REC-12`, or `org:REC-12` when the key exists in two "
+    "of your organisations) or a project as `org:project`. Only what "
     "you may read can be named; a token bound to a project can name that project and its work items only. "
     "Ignored when `conversation_id` continues an existing one."
 )
@@ -443,7 +444,7 @@ async def _discussions(ctx: Context, arguments: dict[str, Any]) -> tuple[str, An
             "title": r.title or "",
             "about": {"kind": r.scope_kind, "name": names.get(r.id)},
             "last_activity_at": (aware(r.last_activity_at or r.created_at) or utcnow()).isoformat(),
-            "url": f"{base}/conversations/{r.id}",
+            "url": f"{base}/ask/{r.id}",  # the discussion's canonical page (S63-94)
         }
         for r in rows
     ]

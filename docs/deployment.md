@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.30.3 --namespace tranibor --create-namespace \
+  --version 0.30.11 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -397,7 +397,11 @@ budgets sit far above one call's worst case.
 
 **Price sheets.** `tranibor-litellm.models[].modelInfo` is rendered as written, with one change: a price
 `toYaml` would write as `1e-08`, which LiteLLM's YAML 1.1 reader takes for a string, is written `1.0e-08`,
-so every price of a sheet, `tiered_pricing` included, is a float.
+so every price of a sheet, `tiered_pricing` included, is a float. A model routed to an alias at
+another gateway names the provider's model behind it in `modelInfo.provider_model`
+(`anthropic/claude-sonnet-5-5`): the catalogue's sync reads it and the console shows that model, with the
+alias beside it. It is the platform's own key, read by nothing else; LiteLLM's `base_model` is not used
+for it because it also changes how LiteLLM prices a call.
 
 
 ### Self-hosted web search ([ADR 0195](adr/0195-the-core-ships-the-generic-deployment-an-operators-repository-keeps-its-values.md))
@@ -1876,7 +1880,7 @@ nothing. Without the egress rule, installing a bundled skill still works and a g
 ### The MCP server catalogue: egress and your own entries
 
 The image ships a catalogue of well-known MCP servers ([ADR 0065](adr/0065-catalogues-of-mcp-servers-and-skills.md));
-an administrator installs an entry from *Library → MCP servers* (it then appears under *Administration → Installed connectors*). Two chart values
+an administrator installs an entry from *Connectors → MCP servers* (it then appears under *Connectors → Installed*). Two chart values
 belong to the deployment:
 
 - `tranibor-api.egressHosts` (a list, `*.` wildcards allowed) declares the hosts the API pod may
@@ -2004,7 +2008,9 @@ bundled plugin becomes installable, and an `offline` directory built from your o
 
 **Default plugins.** Once started, the API installs each `defaultPlugins` entry in every organisation,
 in the background (a slow registry never holds the readiness probe), and in each organisation created
-later, at its creation:
+later, in the background too, right after `POST /orgs` has answered (the new organisation is listed at
+once, its plugins arrive within minutes; a replica stopped meanwhile leaves the rest to the next
+start-up's pass):
 
 - it is idempotent: an organisation that has the plugin, at any version, is left alone; running it
   again changes nothing. Moving to a newer version stays an administrator's gesture (an upgrade);
@@ -2360,7 +2366,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.3 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.30.11 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -2880,7 +2886,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.30.3","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.30.11","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
@@ -3001,6 +3007,7 @@ key, new or existing. A project that wrote a value keeps it, including the `solo
 | A project on a `direct` or `openai-compatible` gateway that wrote nothing | The run goes on **unmasked**; the orchestrator logs `llm_guard_unavailable`. It is not refused. | Move to the LiteLLM gateway to get the masking, or write `llm_security_analyzer: false` to silence the warning. |
 | The same gateways, with `llm_security_analyzer: true` written | Refused, as before. | As above. |
 | The injection classifier unavailable (`TRANIBOR_INJECTION_CLASSIFIER` set) | Under `block` the step fails closed and is retried ([ADR 0219](adr/0219-a-classifier-service-may-read-third-party-text-beside-the-patterns.md)). | Restore the classifier, or write `warn`. |
+| The content judge unavailable (`TRANIBOR_CONTENT_JUDGE` set or a policy asking for moderation or denied topics) | Under `block` the step fails closed with a `content_blocked` event naming `judge_unavailable`; under `warn` it goes on and the event says it was not judged (ADR 0257 section 7). | Provide the judge service, or write `warn`. |
 
 ## Upgrading past 0.30.0: what the chart assumes about the cluster follows it
 

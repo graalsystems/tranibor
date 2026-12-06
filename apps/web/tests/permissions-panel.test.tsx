@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessBody } from "@/components/agents/access-view";
+import { GuardrailsCard } from "@/components/agents/guardrails-view";
 import { RuleBuilder, RuleSentences, TryCall } from "@/components/permissions-panel";
 import { shownRules } from "@/components/project-settings/guardrails-section";
 import { api } from "@/lib/api";
@@ -117,12 +118,36 @@ describe("the agent's guardrails card", () => {
   };
 
   it("lists the rules, the content checks and the limits with where each comes from", () => {
-    render(wrap(<AccessBody access={access} org="acme" />));
+    render(wrap(<GuardrailsCard guardrails={access.guardrails!} access={access} org="acme" />));
     const card = within(screen.getByTestId("access-guardrails"));
+    expect(within(screen.getByTestId("guardrails-content")).getByText("Secrets sent to the model")).toBeTruthy();
     expect(card.getByText("Runs in this organisation may not reach any host under evil.example.")).toBeTruthy();
     expect(card.getByText("A person must approve calls of the tool search_company of any MCP server.")).toBeTruthy();
     expect(within(screen.getByTestId("guardrails-content")).getByTestId("level-ceiling").textContent).toContain("locked");
     expect(within(screen.getByTestId("guardrails-limits")).getByTestId("level-platform").textContent).toBe("platform");
     expect(card.getByRole("button", { name: "Try this call" })).toBeTruthy();
+  });
+});
+
+describe("the Access tab", () => {
+  it("points at the Guardrails tab instead of saying them a second time (OR-1204-01)", () => {
+    const access: AgentAccess = {
+      agent: "dev",
+      version: 2,
+      project: "billing",
+      complete: true,
+      inherits: [],
+      model: { requested: "m", resolved: "m", origin: "agent" },
+      tools: [],
+      knowledge: [],
+      memories: [],
+      guardrails: { rules: [], defaults: [], content: [], limits: [] },
+    };
+    render(wrap(<AccessBody access={access} org="acme" />));
+    expect(screen.queryByTestId("access-guardrails")).toBeNull();
+    expect(within(screen.getByTestId("access-guardrails-link")).getByRole("link")).toHaveAttribute(
+      "href",
+      "/agents/dev?tab=guardrails&project=billing",
+    );
   });
 });

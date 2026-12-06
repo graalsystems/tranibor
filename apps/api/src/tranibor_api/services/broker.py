@@ -31,6 +31,7 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role
+from tranibor_core import telemetry
 from tranibor_core.argument_grants import interpolate, narrowed, violation
 from tranibor_core.mcp import data_once, serializes
 from tranibor_core.temporal_connection import organisation_scope
@@ -156,8 +157,9 @@ def is_job_step(run: Run) -> bool:
     return run.backend == "job" and isinstance((run.stage_input or {}).get("job"), dict)
 
 
-async def _selection_of_run(session: AsyncSession, run: Run) -> dict[str, list[str]]:
-    """{connector: patterns} that the run's agent version names; nothing without a registry agent."""
+async def _selection_of_run(session: AsyncSession, run: Run, org_id: str) -> dict[str, list[str]]:
+    """{connector: patterns} that the run's agent version names; nothing without a registry agent. A slug
+    is unique per organisation only: the lookup is scoped to the run's."""
     if is_job_step(run):
         job = (run.stage_input or {})["job"]
         # A job (ADR 0056) names its operations in the workflow (`tools:`), reviewed with it; the
@@ -171,7 +173,11 @@ async def _selection_of_run(session: AsyncSession, run: Run) -> dict[str, list[s
         await session.execute(
             select(AgentVersion.spec)
             .join(Agent, Agent.id == AgentVersion.agent_id)
-            .where(Agent.slug == run.agent_slug, AgentVersion.version == run.agent_version)
+            .where(
+                Agent.org_id == org_id,
+                Agent.slug == run.agent_slug,
+                AgentVersion.version == run.agent_version,
+            )
         )
     ).scalar_one_or_none()
     # As for the gate (S18-06): a server named without a pattern opens NOTHING; everything is `*`,
@@ -228,12 +234,12 @@ def profile_entries_of_spec(spec: dict[str, Any] | None) -> list[ProfileEntry]:
 async def broker_tools(
     session: AsyncSession, run: Run, project: Project, report: ProfileReport | None = None
 ) -> dict[str, BrokerTool]:
-    selection = await _selection_of_run(session, run)
-    entries = [] if is_job_step(run) else await _profile_entries_of_run(session, run)
+    selection = await _selection_of_run(session, run, project.org_id)
+    entries = [] if is_job_step(run) else await _profile_entries_of_run(session, run, project.org_id)
     return await tools_of_selection(session, selection, project, profiles=entries, report=report)
 
 
-async def _profile_entries_of_run(session: AsyncSession, run: Run) -> list[ProfileEntry]:
+async def _profile_entries_of_run(session: AsyncSession, run: Run, org_id: str) -> list[ProfileEntry]:
     if not run.agent_slug or not run.agent_version:
         return []
     from ..db.models import Agent
@@ -242,7 +248,11 @@ async def _profile_entries_of_run(session: AsyncSession, run: Run) -> list[Profi
         await session.execute(
             select(AgentVersion.spec)
             .join(Agent, Agent.id == AgentVersion.agent_id)
-            .where(Agent.slug == run.agent_slug, AgentVersion.version == run.agent_version)
+            .where(
+                Agent.org_id == org_id,
+                Agent.slug == run.agent_slug,
+                AgentVersion.version == run.agent_version,
+            )
         )
     ).scalar_one_or_none()
     return profile_entries_of_spec(spec)
@@ -386,11 +396,16 @@ async def propose_call(
     arguments: dict[str, Any],
     *,
     reason: str | None = None,
-) -> dict[str, Any]:
+) -> tuple[int, dict[str, Any]]:
     """A tool under approval, called: a governed action, proposed in the name of the run's agent
     (`agent:<slug>`), or of its job step (`job:<actor>`, `proposer_of`). Nothing reaches the server
     before a re-authenticated human approves it — and whoever owns the agent does not approve it
-    (separation of roles)."""
+    (separation of roles).
+
+    The same call is the same action, so a call repeated after a person decided answers what became
+    of it (ADR 0251 §1, #2535): `202` while it waits or runs, `200` with the effect's result once it
+    succeeded, `422` with the person's reason once rejected or with the error once failed, `504` in
+    doubt. It never tells a settled action as still pending."""
     from ..errors import ApiError
 
     # ADR 0105, ADR 0149 §7: the route is judged BEFORE the action exists, so a refused connector (mode
@@ -406,19 +421,78 @@ async def propose_call(
         ) from refused
     # The same call is the same action (#1379, ADR 0035), as for an allowed write: a model retrying or a
     # script run again (ADR 0122) finds its proposal instead of putting a second one before a person.
-    from tranibor_contracts import ActionStatus
-
     from ..db.models import Action
 
     action_id = call_id(run.id, tool.name, arguments)
     action = await session.get(Action, action_id)
     if action is None:
         action = await _propose_tool_action(session, run, project, tool, arguments, action_id, reason=reason)
-    if action.status == ActionStatus.IN_DOUBT.value:
+    return await _outcome_of_proposal(session, project, tool, action)
+
+
+async def _outcome_of_proposal(
+    session: AsyncSession, project: Project, tool: BrokerTool, action: Any
+) -> tuple[int, dict[str, Any]]:
+    """What a call under approval answers, by what became of its action (ADR 0251 §1)."""
+    from tranibor_contracts import ActionStatus
+
+    status = action.status
+    if status == ActionStatus.IN_DOUBT.value:
         # The same call is the same action, whatever became of it: one that ended in doubt is said
         # so, and repeating the call proposes nothing new (ADR 0149 §5).
-        return _in_doubt(project, action)
-    return _pending(project, action)
+        return 504, _in_doubt(project, action)
+    if status == ActionStatus.PENDING_APPROVAL.value:
+        return 202, _pending(project, action)
+    if status == ActionStatus.SUCCEEDED.value:
+        # Approved and done: the agent reads what the write returned, masked and capped like a read's
+        # (#755), as an allowed write's answer has it.
+        result = await _action_result(session, action)
+        return 200, bounded_result(result, tool.operation.result_max_bytes)
+    if status == ActionStatus.REJECTED.value:
+        reason = _rejection_reason(action)
+        return 422, {
+            "error": f"a person rejected the action: {reason}",
+            "code": "action_rejected",
+            "action": action.id,
+            "status": status,
+            "reason": reason,
+            "decision_path": f"/p/{project.slug}/actions/{action.id}",
+        }
+    if status == ActionStatus.FAILED.value:
+        return 422, {
+            "error": action.error or "the action failed after it was approved",
+            "code": "action_failed",
+            "action": action.id,
+            "status": status,
+            "decision_path": f"/p/{project.slug}/actions/{action.id}",
+        }
+    return 202, {
+        "action": action.id,
+        "status": status,
+        "message": "approved by a person: the write runs as a governed action and is not finished yet; "
+        "its result will be in the action's journal",
+        "decision_path": f"/p/{project.slug}/actions/{action.id}",
+    }
+
+
+def _rejection_reason(action: Any) -> str:
+    """The reason the person who rejected the action wrote (a rejection must say why, ADR 0035)."""
+    for entry in reversed(action.decisions or []):
+        if entry.get("decision") == "reject" and str(entry.get("reason") or "").strip():
+            return str(entry["reason"]).strip()
+    return "no reason recorded"
+
+
+def _action_title(tool: Any) -> str:
+    """The title of the action a governed tool call proposes: the tool's description, which an MCP server
+    writes for a model and can run to several paragraphs, cut to what an action's title may hold (300).
+    The connector's name closes it, so a person still reads where the action goes."""
+    suffix = f" ({tool.connector.name})"
+    head = " ".join(str(tool.operation.description or tool.operation.name).split())
+    room = 300 - len(suffix)
+    if len(head) > room:
+        head = head[: room - 1].rstrip() + "\u2026"
+    return head + suffix
 
 
 async def _propose_tool_action(
@@ -507,7 +581,7 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
     )
     body = ActionCreate(
         kind=f"{tool.connector.name}.{tool.operation.name}",
-        title=f"{tool.operation.description or tool.operation.name} ({tool.connector.name})",
+        title=_action_title(tool),
         justification=justification,
         params={"arguments": arguments},
         effects=[ActionEffectSpec.model_validate(effect)],
@@ -785,6 +859,20 @@ async def _client_for(
     )
 
 
+def trace_id_sent(tool: BrokerTool, run: Run | None) -> str | None:
+    """The trace id a call of `tool` for `run` carries to its connector (ADR 0169 §6), or None.
+
+    None when no run makes the call, or when the connector is not reached by a plain MCP request: a
+    connector at an outpost is placed at a rendezvous whose `Call` has no field for it (a contract
+    change, not taken here), and a directory has no MCP at all. `tool.called` records this value."""
+    from .outpost_writes import at_an_outpost
+
+    connector = tool.connector
+    if run is None or connector.kind != "mcp" or at_an_outpost(connector):
+        return None
+    return telemetry.propagated_trace_id(run.id)
+
+
 async def _call(
     session: AsyncSession,
     tool: BrokerTool,
@@ -796,7 +884,7 @@ async def _call(
 ) -> tuple[int, dict[str, Any]]:
     import httpx
     from tranibor_adapters.errors import AdapterError
-    from tranibor_adapters.mcp import McpError
+    from tranibor_adapters.mcp import McpError, calling_with
     from tranibor_core.redaction import redact
     from tranibor_core.secrets import SecretNotFound
 
@@ -831,7 +919,15 @@ async def _call(
         # does not wait for it on a pooled connection (#1354).
         async with outside_the_transaction(session):
             if hasattr(client, "call_tool"):
-                result = await client.call_tool(tool.operation.name, arguments)
+                # The run's W3C trace context travels with the call, so that it can be found in the
+                # remote system's logs (ADR 0169 §6): the trace id, never a secret nor a person.
+                carried = (
+                    telemetry.propagation_headers(run.id)
+                    if run is not None and trace_id_sent(tool, run)
+                    else {}
+                )
+                with calling_with(carried):
+                    result = await client.call_tool(tool.operation.name, arguments)
             else:
                 # A connector that is not MCP (a directory): its declared operation, by its name,
                 # returned in the format of an MCP result — the agent reads the same everywhere.

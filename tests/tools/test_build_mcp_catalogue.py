@@ -11,7 +11,7 @@ import httpx
 import pytest
 from tranibor_core import mcp_catalogue
 
-from tools.catalogues import _github, _recording
+from tools.catalogues import _github, _recording, mcp_icons, mcp_probes
 from tools.catalogues import build_mcp_catalogue as gen
 
 SEED = gen._load_yaml("seed.yaml")
@@ -70,7 +70,22 @@ def test_replaying_the_recordings_reproduces_the_committed_file_byte_for_byte() 
         github = _github.fetch_repo_facts(client, [s["repo"] for s in SEED if s.get("repo")])
     document, drops = gen.build(SEED, registry, github, OVERRIDES, EXCLUSIONS, meta["recorded_at"])
     assert drops == [], drops
+    document = gen.with_icons(document, mcp_icons.read_lock())
+    document = mcp_probes.with_probes(document, mcp_probes.read_lock())
     assert gen.render(document) == gen.OUTPUT.read_text("utf-8")
+
+
+def test_an_entry_names_its_logo_only_when_the_lock_holds_one() -> None:
+    document = {"entries": [{"id": "alpha"}, {"id": "beta"}]}
+    gen.with_icons(document, {"alpha": {"file": "alpha.svg", "sha256": "x", "source": "s"}})
+    assert [e["icon"] for e in document["entries"]] == ["alpha.svg", None]
+
+
+def test_the_check_mode_fails_on_a_logo_that_differs_from_its_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    lock = mcp_icons.read_lock()
+    some = next(iter(lock))
+    monkeypatch.setattr(mcp_icons, "read_lock", lambda: lock | {some: lock[some] | {"sha256": "0" * 64}})
+    assert gen.main(["--check"]) == 1
 
 
 def test_the_check_mode_fails_on_a_stale_file(

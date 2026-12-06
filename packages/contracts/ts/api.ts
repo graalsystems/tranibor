@@ -214,6 +214,16 @@ export type Membership = {
   org: string;
   project_slug?: string | null;
   role: Role;
+  /** the person's display name, on the members' list (OR-1204-14) */
+  display_name?: string | null;
+  /** the identity provider's `given_name` claim at the last sign-in (ADR 0162) */
+  given_name?: string | null;
+  /** the identity provider's `family_name` claim at the last sign-in (ADR 0162) */
+  family_name?: string | null;
+  /** the last sign-in; only for a caller who manages the organisation's members, else null */
+  last_login_at?: string | null;
+  /** the person signed in at least once (`false`: an invitation not used yet); only for a caller who manages the organisation's members, else null */
+  active?: boolean | null;
 };
 
 /** A member's account on a code forge (ADR 0161): one per member and instance (`provider`, `base_url`), one member per account on an instance. Only `external_id` is ever matched; the rest is shown. */
@@ -247,6 +257,8 @@ export type LinkedAccountDeclare = {
   external_id?: string | null;
   /** display only, never matched; without `external_id`, the account the forge is asked for */
   login: string;
+  /** open the forge API's host in the organisation's egress allowlist in the same call (S39-22, OR-1204-17); needs `tools:grant`. Without it a host not open yet is a 409 `egress_required` */
+  allow_egress?: boolean;
 };
 
 /** A forge instance the caller can link an account on. */
@@ -733,7 +745,23 @@ export type OrgConnector = {
   enabled_projects?: Array<string>;
   /** the plugin server this connector runs (ADR 0096): its configuration is the server's `config_schema` and `secret_fields`, not the `mcp` type's; null for any other connector (contract-change S43-08) */
   server?: OrgConnectorServer | null;
+  /** what it is for, in one sentence: the organisation's own (`PATCH`), else its plugin's manifest's, else what its MCP server said of itself at its last discovery (contract-change OR-1204-22) */
+  description?: string | null;
+  /** where `description` comes from; null when there is none */
+  description_source?: "organisation" | "plugin" | "server" | null;
+  /** when it was declared or installed; `created_by` says by whom */
+  created_at?: string | null;
+  /** its operations (an MCP server's tools), counted even when `summary` leaves them out */
+  operation_count?: number;
+  /** the version its server announced (`serverInfo.version`) at its last discovery, else its plugin's version */
+  version?: string | null;
+  /** the address the platform calls it at (an MCP server's endpoint, a plugin server's Service), when it has one */
+  url?: string | null;
+  auth_mode?: ConnectorAuthMode;
 };
+
+/** How the platform signs in to a connector, read from its declaration (OR-1204-22): `none`; a `token` it holds (a Bearer or a named header); `basic`; `oauth_client_credentials`, a short-lived token it fetches as a service; `oauth_per_person`, each person's own sign-in (ADR 0261); `identity_exchange`, each person's identity exchanged at the identity provider (ADR 0135); `gateway`, the organisation's MCP gateway holds the credential (ADR 0105); `outpost`, the outpost does (ADR 0149); `platform`, a plugin's server the platform runs and signs in to itself (ADR 0096). */
+export type ConnectorAuthMode = "none" | "token" | "basic" | "oauth_client_credentials" | "oauth_per_person" | "identity_exchange" | "gateway" | "outpost" | "platform";
 
 /** What the console needs to configure a plugin's server, read from its declaration (ADR 0096). */
 export type OrgConnectorServer = {
@@ -857,6 +885,10 @@ export type McpCatalogueEntry = {
   categories: Array<string>;
   stars?: number | null;
   stars_as_of?: string | null;
+  /** The vendor's logo, a path under the API (`/orgs/{org}/mcp-catalogue/{id}/icon?v=…`); null when the entry has none. */
+  icon_url?: string | null;
+  /** The last day the catalogue's recorder saw the hosted server answer an unauthenticated MCP `initialize` (a 200 or a 401); null for a stdio entry and for one never probed. */
+  probed_at?: string | null;
   /** computed from what this release can do, never stored in the file */
   install: "installable" | "needs_oauth" | "needs_hosting";
   /** for a stdio server, what an operator needs to host it */
@@ -1079,6 +1111,8 @@ export type OrgConnectorCreate = {
     [key: string]: string;
   };
   availability?: ConnectorAvailability;
+  /** what it is for, in one sentence (OR-1204-22) */
+  description?: string | null;
   /** open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required` */
   allow_egress?: boolean;
 };
@@ -1096,6 +1130,8 @@ export type OrgConnectorUpdate = {
   } | null;
   /** the organisation's administrator only; switching to selected_projects turns it on for no project (ADR 0074) */
   availability?: ConnectorAvailability | null;
+  /** what it is for, in one sentence (OR-1204-22); an empty text clears it, and the plugin's or the server's description shows again. Alone, it changes nothing else: the configuration, the secrets and the state stay */
+  description?: string | null;
   /** open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required` */
   allow_egress?: boolean;
 };
@@ -1865,6 +1901,8 @@ export type AgentResponse = {
   output_text?: string;
   usage?: AgentResponseUsage;
   error?: AgentResponseError | null;
+  /** S63-87: the model the conversation called for this answer; null outside a conversation's turn. */
+  model?: string | null;
   /** The memory spaces the turn wrote or proposed in (a conversation with an assistant). */
   memory_updated?: Array<string>;
   /** What the turn's knowledge tools returned (ADR 0154 §4, G1): the same list the MCP door's answer carries for the same turn. Empty outside a conversation with an assistant. */
@@ -1882,7 +1920,14 @@ export type AgentResponse = {
 export type AgentStep = {
   id: string;
   kind: "read" | "search" | "knowledge" | "web" | "file" | "propose" | "research";
+  /** The step in English: the fallback for a client that does not know `label_key`. */
   label: string;
+  /** S63-97: the key of the console's message catalogue that says the step in the person's language; absent on a step journaled before the key existed. */
+  label_key?: string | null;
+  /** S63-97: what fills the `{placeholders}` of `label_key`'s message; a `what_key` entry is itself a catalogue key, filling `what`; `query` follows the label. */
+  params?: {
+    [key: string]: string;
+  } | null;
   url?: string | null;
   state: "started" | "done" | "failed";
   /** S63-67: on a failed step, the connector whose source was not read because the person has not connected her own account there. */
@@ -1895,7 +1940,14 @@ export type AgentStep = {
 export type AgentSource = {
   n: number;
   kind: "work_item" | "run" | "artifact" | "document" | "web" | "file";
+  /** The source's title in English: the fallback for a client that does not know `title_key`. */
   title: string;
+  /** S63-94: the key of the console's message catalogue that says a title the server words itself (a list read, `ask.source.whats_waiting`) in the person's language; absent on a title that is the thing's own name (a ticket, a page) and on a source journaled before the key existed. */
+  title_key?: string | null;
+  /** S63-94: what fills the `{placeholders}` of `title_key`'s message (`project`, `since`). */
+  params?: {
+    [key: string]: string;
+  } | null;
   version?: string | null;
   url: string;
   read_at: string;
@@ -1991,6 +2043,10 @@ export type ConversationSummary = {
   scope_name?: string | null;
   /** actions this conversation proposed that wait for the person's Confirm or Cancel */
   pending_proposals?: number;
+  /** S63-65: work items this discussion started that wait for a person's decision now (only those the caller reads) */
+  followed_waiting?: number;
+  /** S63-65: work items this discussion started that are not as it last saw them; reading the discussion turns each into a note */
+  followed_changed?: number;
   /** the slug of the organisation the conversation belongs to */
   org?: string | null;
   /** the slug of the assistant's installation in that organisation, when it is one */
@@ -2023,7 +2079,8 @@ export type ConversationUpdate = {
 };
 
 export type ConversationMessage = {
-  role: "user" | "assistant";
+  /** `note`: a line the platform wrote, e.g. `LEG-88 moved to Waiting for Legal approval [Open]` when a work item the discussion started moved (S63-65); shown apart, no model call */
+  role: "user" | "assistant" | "note";
   content: string;
   /** S63-52: the labels of what the turn did, for the answer it gave. */
   steps?: Array<AgentStep>;
@@ -2035,6 +2092,39 @@ export type ConversationMessage = {
   reach?: AgentReach | null;
   /** S63-64: the requests this answer left a draft for; the console shows each under the decision bar. */
   decisions?: Array<AgentDecision>;
+  /** S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere. */
+  report?: ConversationReport | null;
+  /** S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each). */
+  images?: Array<string>;
+  /** S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle. */
+  usage?: AgentTurnUsage | null;
+  /** S63-110: on a `note` (keys `note.moved`, `note.moved_open`; params `key`, `state`) and on the notice a finished task posted (key `notice.task_ended`; params `task`, `link`), the sentence as a stable key and parameters, for the console's catalogue; `content` stays the English fallback. Null elsewhere. */
+  phrase?: Phrase | null;
+  /** When the message was written: a question, when the person sent it; an answer, when it was complete. Read from the conversation's journal; null when unknown (a conversation older than its journal, or text the journal no longer holds). */
+  at?: string | null;
+};
+
+/** S63-78: what a finished research left in the discussion. The text is untrusted data written by the run's agent from what it read: a client shows it as data, with links only to safe addresses. */
+export type ConversationReport = {
+  summary: string;
+  sources?: Array<AgentSource>;
+  /** The report artifact's content link. */
+  link: string;
+};
+
+/** What one answer cost (S63-87): numbers and labels only, journaled when the turn settles. */
+export type AgentTurnUsage = {
+  /** The model the conversation calls (its profile or alias, as the gateway knows it). */
+  model?: string | null;
+  /** The provider's model the gateway reported for the turn, when it said one. */
+  provider_model?: string | null;
+  input_tokens?: number;
+  output_tokens?: number;
+  tool_calls?: number;
+  /** The turn's spend as the gateway booked it; null when it could not be read back. */
+  cost_usd?: number | null;
+  /** From the turn's start to its settlement, in seconds. */
+  duration_s?: number | null;
 };
 
 /** A request the assistant left a draft for in a turn (S63-64): ids only. */
@@ -2070,7 +2160,7 @@ export type ConversationMessageCreate = {
   replace_last?: boolean;
   /** ADR 0154 §4, G2. The turn keeps running, and is booked once, when the client that sent it goes away; its progress is read from `GET /me/conversations/{id}/events` and its answer from `GET /me/conversations/{id}`. A client that stays receives the same answer as without it. */
   detach?: boolean;
-  /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. */
+  /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`); with `replace_last` and no `files`, the images of the replaced message are kept. */
   files?: Array<string> | null;
 };
 
@@ -5006,6 +5096,8 @@ export type ModelProviderConflict = {
 export type GatewayModel = {
   model_name: string;
   litellm_model: string;
+  /** the provider's model behind litellm_model when the gateway's operator names it (model_info.provider_model); empty when it does not */
+  provider_model?: string;
   provider?: string;
   input_cost_per_1k?: number | null;
   output_cost_per_1k?: number | null;
@@ -5053,6 +5145,8 @@ export type EffectiveCacheMultipliers = {
 export type ModelGatewayFacts = {
   provider?: string;
   upstream_model?: string;
+  /** the provider's model behind upstream_model when the gateway's operator names it in the deployment's model_info.provider_model (e.g. anthropic/claude-sonnet-5-5); empty when it does not, and upstream_model may then be an alias at another gateway */
+  provider_model?: string;
   input_cost_per_1k?: number | null;
   output_cost_per_1k?: number | null;
   input_audio_cost_per_1k?: number | null;
@@ -5411,6 +5505,8 @@ export type ConversationFile = {
   state: "ready" | "failed";
   title?: string | null;
   error?: string | null;
+  /** S63-93: `image` for a PNG, JPEG, WebP or GIF, re-encoded without metadata, shown to a model that reads images and served at `.../files/{id}/content`. */
+  kind?: "document" | "image";
 };
 
 export type ConversationFileList = {
@@ -5487,6 +5583,16 @@ export type ConversationAction = {
   /** What was done, once the action is executed (S63-63). */
   receipt?: ActionReceipt | null;
   created_at: string;
+  /** Proposed after the discussion read restricted content (ADR 0238, S63-72): show the mark in the person's language. `summary` keeps its English mark. */
+  tainted_restricted?: boolean;
+};
+
+/** A sentence the server wrote, as a stable key and its parameters (S63-95): render it through the web's own catalogue; the English text next to it stays for callers that read only that. The parameters are names and values from the proposal, never translated. */
+export type Phrase = {
+  key: string;
+  params?: {
+    [key: string]: string;
+  };
 };
 
 /** A proposal in plain words (S63-63). */
@@ -5496,6 +5602,10 @@ export type ActionPreview = {
   /** The editable part, when the proposal has one; what the person changes is sent with the confirmation. */
   form?: ActionForm | null;
   warnings: Array<string>;
+  /** `title` as a phrase; null when the title is the proposal's own summary (S63-95). */
+  title_phrase?: Phrase | null;
+  /** `warnings` as phrases; `warning_phrases[i]` is `warnings[i]` (S63-95). */
+  warning_phrases?: Array<Phrase>;
   /** The proposal inherits the mark of a restricted knowledge base the discussion read. */
   restricted?: boolean;
 };
@@ -5503,6 +5613,10 @@ export type ActionPreview = {
 export type ActionLine = {
   label: string;
   value: string;
+  /** The key of a label the server fixed; null for a label made from a field's name (S63-95). */
+  label_key?: string | null;
+  /** The value as a phrase when the server wrote it; null when it is the person's or the model's own words (S63-95). */
+  value_phrase?: Phrase | null;
 };
 
 export type ActionForm = {
@@ -5528,6 +5642,8 @@ export type ActionReceipt = {
   text: string;
   /** A console path where to open it. */
   href?: string | null;
+  /** `text` as a phrase (S63-95). */
+  phrase?: Phrase | null;
 };
 
 /** What the person changed on a proposal's form before confirming it (S63-61). */
@@ -5782,6 +5898,38 @@ export type MyAssistant = {
   needs?: Array<AssistantNeed>;
   /** The scopes this assistant is the organisation's default for (ADR 0230). */
   default_for?: Array<"organisation" | "project" | "work_item">;
+  /** the caller administers the organisation's assistants or is in the installation's owner groups (S63-88) */
+  can_manage?: boolean;
+};
+
+/** The agent an installation's conversations run (S63-88); the plugin ships it, so it changes with a new plugin version. */
+export type AssistantMadeOfAgent = {
+  slug: string;
+  /** the version a conversation of the caller loads now */
+  version?: number | null;
+  model?: AgentAccessModel | null;
+  /** the ceiling of one turn (`spec.budget.run_usd`) */
+  run_budget_usd?: number | null;
+  /** why the version could not be resolved */
+  refused?: string | null;
+};
+
+/** What an installed assistant is made of, and where each part is changed (S63-88). */
+export type AssistantMadeOf = {
+  plugin: string;
+  plugin_version: string;
+  agent?: AssistantMadeOfAgent | null;
+  /** the budget caps in force: the manifest's `policy.budget`, then the installation's overrides */
+  caps?: {
+    [key: string]: number;
+  };
+  /** the conversation limits in force: `max_turns`, `retention_days`, `idle_close_minutes` */
+  conversation?: {
+    [key: string]: number;
+  };
+  /** the caller's own space, where the model and guardrails were read; null while they have none */
+  space?: string | null;
+  guardrails?: AgentGuardrails | null;
 };
 
 export type EmbedToken = {
@@ -5805,6 +5953,60 @@ export type AssistantNeed = {
   identity: "service" | "user_exchange" | "user_consent";
   access: string;
   required: boolean;
+  /** what the need reads or writes, in the manifest's words (S63-88) */
+  description?: string | null;
+  operations?: Array<AssistantNeedOperation>;
+  /** the connector the installation bound the need to; null while unbound or outside an installation */
+  connector?: AssistantNeedConnector | null;
+  /** whether the installation bound it; null outside an installation */
+  bound?: boolean | null;
+};
+
+/** A kind the organisation's search reads (ADR 0266), in the order the console shows them. */
+export type SearchKind = "project" | "work_item" | "agent" | "assistant" | "workflow" | "skill" | "knowledge_base" | "connector" | "member";
+
+/** One item found, enough to name it and open its page. */
+export type SearchHit = {
+  kind: SearchKind;
+  /** what the item's page is addressed by: a slug, a name, an id (a work item, a member's user id) */
+  key: string;
+  title: string;
+  /** a second line: a work item's key and state, a description, a member's e-mail */
+  detail?: string | null;
+  /** the project the item lives in (a work item, a workflow) */
+  project?: string | null;
+};
+
+export type SearchGroup = {
+  kind: SearchKind;
+  items: Array<SearchHit>;
+  /** more items of this kind match than the limit let through */
+  more?: boolean;
+};
+
+/** The kinds the caller may read that match `q`, each cut to the limit (ADR 0266). */
+export type SearchResults = {
+  q: string;
+  groups?: Array<SearchGroup>;
+};
+
+export type AssistantNeedOperation = {
+  name: string;
+  access: string;
+  /** false while the bound connector does not serve it or the organisation keeps it `forbidden`; null outside an installation */
+  available?: boolean | null;
+};
+
+/** The connector an installed need is bound to, as its user may see it (S63-88). */
+export type AssistantNeedConnector = {
+  name: string;
+  type: string;
+  /** the binding is switched on */
+  enabled: boolean;
+  /** the person's conversations can reach it: it serves every project, or it is turned on for the person's own space */
+  reachable: boolean;
+  /** the person may open the connector's page */
+  link: boolean;
 };
 
 export type AssistantKnowledgeNeed = {
@@ -5993,14 +6195,14 @@ export type MyConversationOpen = {
   reuse?: "latest_open" | null;
 };
 
-/** The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id or key), and only for them. */
+/** The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id, its key, or `org:KEY` to name the organisation of a key, e.g. `northwind:REC-12`), and only for them. */
 export type ConversationScope = {
   kind: "organisation" | "project" | "work_item";
   ref?: string | null;
 };
 
 export type AssistantReadinessItem = {
-  kind: "assistant_missing" | "config_missing" | "need_unbound" | "need_not_served" | "identity_unsupported" | "launch_unbound" | "launch_workflow_missing" | "launch_inputs_mismatch" | "knowledge_unbound";
+  kind: "assistant_missing" | "config_missing" | "need_unbound" | "need_not_served" | "identity_unsupported" | "need_closed" | "need_unreachable" | "launch_unbound" | "launch_workflow_missing" | "launch_inputs_mismatch" | "knowledge_unbound";
   /** The tool need, or for `knowledge_unbound` the knowledge need's name. */
   need?: string | null;
   /** The launch, for the `launch_*` kinds (ADR 0158). */
@@ -6044,6 +6246,8 @@ export type KnowledgeUpdateDecision = {
 export type AssistantReadiness = {
   status: "incomplete" | "ready" | "suspended";
   items: Array<AssistantReadinessItem>;
+  /** What leaves some conversations without a need's tools but never changes `status` (S63-89): a `selected_projects` connector an audience member's personal space cannot reach (`need_unreachable`), an optional need's closed operations (`need_closed`). */
+  warnings?: Array<AssistantReadinessItem>;
 };
 
 export type MachineAccountCreate = {
@@ -6911,6 +7115,13 @@ export type EgressRuleCreate = {
   origin?: string;
 };
 
+/** What changes on an allowed rule; an absent field keeps its value. */
+export type EgressRuleUpdate = {
+  ports?: Array<number> | null;
+  used_by?: Array<"api" | "workers" | "runners"> | null;
+  reason?: string | null;
+};
+
 export type EgressRequestCreate = EgressRuleCreate;
 
 export type EgressDecision = {
@@ -6952,6 +7163,44 @@ export type BudgetAlert = {
 export type KnowledgeDocumentPage = {
   items: Array<KnowledgeDocument>;
   meta: PageMeta;
+};
+
+/** One server, named by exactly one of `entry_id` and `url`. */
+export type McpRequestCreate = {
+  /** an entry of the MCP library */
+  entry_id?: string | null;
+  /** an https address the library does not list; kept without credentials, query or fragment */
+  url?: string | null;
+  reason?: string;
+};
+
+export type McpRequestDecision = {
+  note?: string | null;
+  /** the connector the administrator made of the server, when approving after the install */
+  connector?: string | null;
+};
+
+export type McpRequest = {
+  id: string;
+  entry_id?: string | null;
+  url?: string | null;
+  /** the entry's title, or the address's host */
+  title: string;
+  status: "requested" | "approved" | "refused";
+  reason?: string;
+  requested_by: string;
+  requested_at: string;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  decision_note?: string | null;
+  connector?: string | null;
+};
+
+export type McpRequestPage = {
+  items: Array<McpRequest>;
+  meta: PageMeta;
+  /** whether the caller may approve and refuse */
+  can_decide?: boolean;
 };
 
 export type BudgetAlertPage = {
@@ -7027,6 +7276,46 @@ export type PendingItem = {
 
 export type PendingList = {
   items: Array<PendingItem>;
+};
+
+/** One question Ask proposes: a key the client has the sentence of, and the values it needs (S63-57). */
+export type Suggestion = {
+  key: "waiting" | "project_changed" | "summarise_item" | "find_in_documents" | "changed_everywhere" | "stuck" | "changed_week" | "decisions_waiting" | "status_update" | "why_waiting" | "what_next" | "last_step" | "summarise_this" | "find_similar";
+  /** `count`, `project`, `key` */
+  params: {
+    [key: string]: string | number;
+  };
+};
+
+export type SuggestionList = {
+  about: "organisation" | "project" | "work_item";
+  items: Array<Suggestion>;
+};
+
+/** One thing that needs the caller's OK (S63-57). */
+export type WaitingItem = {
+  /** `decision`: a step or a governed action asked of them. `proposal`: a change or a start an assistant proposed in their discussion. */
+  kind: "decision" | "proposal";
+  source: "human_step" | "governed_action" | "conversation_action" | "launch";
+  id: string;
+  what: string;
+  where: {
+    org?: string | null;
+    project_slug?: string | null;
+    work_item_id?: string | null;
+    work_item_key?: string | null;
+    conversation_id?: string | null;
+  };
+  since: string;
+  due_at?: string | null;
+  /** the console's own path where to answer it */
+  open_path: string;
+};
+
+export type WaitingList = {
+  /** in all, even when `items` was cut at `limit` */
+  count: number;
+  items: Array<WaitingItem>;
 };
 
 /** A node of the run's tree (ADR 0154 §5): the run's agent or a sub-agent it delegated to. */
@@ -7715,6 +8004,7 @@ export interface Operations {
 }; response: WebhookAck };
   applyAgentImport: { method: "POST"; path: "/orgs/{org}/agent-imports/apply"; body: AgentImportApply; response: Agent };
   applyAgentImportItems: { method: "POST"; path: "/orgs/{org}/agent-imports/apply-items"; body: AgentImportItems; response: AgentImportResult };
+  approveMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/approve"; body: McpRequestDecision; response: McpRequest };
   approveOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/approve"; body: EgressDecision; response: EgressRule };
   approveOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/approve"; body: OutpostInstanceApprove; response: OutpostInstance };
   approvePluginInstall: { method: "POST"; path: "/orgs/{org}/plugin-approvals/{approval_id}/approve"; body: never; response: PluginApproval };
@@ -7867,6 +8157,7 @@ export interface Operations {
   eraseAssistantSubject: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/erasure"; body: SubjectErasureRequest; response: SubjectErasure };
   eraseMyAssistantData: { method: "DELETE"; path: "/me/assistants/{org}/{slug}"; body: never; response: UserErasure };
   estimateKnowledgeDistillation: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/distill/estimate"; body: never; response: KnowledgeDistillEstimate };
+  exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };
   exportGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/export"; body: never; response: void };
   exportKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/export"; body: never; response: void };
   exportMemory: { method: "GET"; path: "/projects/{id}/memory/export"; body: never; response: void };
@@ -7897,6 +8188,7 @@ export interface Operations {
   getAssistantDefaults: { method: "GET"; path: "/orgs/{org}/assistant-defaults"; body: never; response: AssistantDefaults };
   getAssistantEmbed: { method: "GET"; path: "/public/assistants/{org}/{slug}/embed"; body: never; response: AssistantEmbed };
   getAssistantInstallationMemory: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/memory/{space}"; body: never; response: MemorySpace };
+  getAssistantMadeOf: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/made-of"; body: never; response: AssistantMadeOf };
   getAssistantReadiness: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/readiness"; body: never; response: AssistantReadiness };
   getDeviceRequest: { method: "GET"; path: "/auth/device/requests/{user_code}"; body: never; response: DeviceRequest };
   getGitHubAppStatus: { method: "GET"; path: "/orgs/{org}/github"; body: never; response: GitHubAppStatus };
@@ -7904,6 +8196,7 @@ export interface Operations {
   getIntegrations: { method: "GET"; path: "/integrations"; body: never; response: Integrations };
   getKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}"; body: never; response: KnowledgeBase };
   getKnowledgeDocument: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}"; body: never; response: KnowledgeDocument };
+  getMcpCatalogueIcon: { method: "GET"; path: "/orgs/{org}/mcp-catalogue/{entry_id}/icon"; body: never; response: void };
   getMcpGateway: { method: "GET"; path: "/orgs/{org}/mcp-gateway"; body: never; response: McpGatewayState };
   getMcpGatewayJwks: { method: "GET"; path: "/orgs/{org}/mcp-gateway/jwks.json"; body: never; response: JsonWebKeySet };
   getMe: { method: "GET"; path: "/me"; body: never; response: Me };
@@ -7915,6 +8208,7 @@ export interface Operations {
   getMyAssistantMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: never; response: MemorySpace };
   getMyAssistantSubjectMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: MemorySpace };
   getMyConversation: { method: "GET"; path: "/me/conversations/{conversation_id}"; body: never; response: Conversation };
+  getMyConversationImage: { method: "GET"; path: "/me/conversations/{conversation_id}/files/{file_id}/content"; body: never; response: void };
   getMyTaskSubscription: { method: "GET"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: TaskSubscription };
   getNamedWorkflow: { method: "GET"; path: "/projects/{id}/workflows/{name}"; body: never; response: WorkflowDef };
   getNetworkActivity: { method: "GET"; path: "/orgs/{org}/network-activity"; body: never; response: NetworkActivity };
@@ -8096,6 +8390,7 @@ export interface Operations {
   listKnowledgeGrants: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/grants"; body: never; response: KnowledgeGrants };
   listMachineAccounts: { method: "GET"; path: "/projects/{id}/machine-accounts"; body: never; response: MachineAccountPage };
   listMcpCatalogue: { method: "GET"; path: "/orgs/{org}/mcp-catalogue"; body: never; response: McpCatalogue };
+  listMcpRequests: { method: "GET"; path: "/orgs/{org}/mcp-requests"; body: never; response: McpRequestPage };
   listMemberLinkedAccounts: { method: "GET"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: never; response: LinkedAccountPage };
   listMembers: { method: "GET"; path: "/orgs/{org}/members"; body: never; response: MembershipPage };
   listMemories: { method: "GET"; path: "/orgs/{org}/memories"; body: never; response: MemoryStorePage };
@@ -8110,7 +8405,9 @@ export interface Operations {
   listMyLinkedAccounts: { method: "GET"; path: "/me/linked-accounts"; body: never; response: MyLinkedAccounts };
   listMyPending: { method: "GET"; path: "/me/pending"; body: never; response: PendingList };
   listMySessions: { method: "GET"; path: "/me/sessions"; body: never; response: BrowserSessionPage };
+  listMySuggestions: { method: "GET"; path: "/me/suggestions"; body: never; response: SuggestionList };
   listMyTokens: { method: "GET"; path: "/me/tokens"; body: never; response: ApiTokenPage };
+  listMyWaiting: { method: "GET"; path: "/me/waiting"; body: never; response: WaitingList };
   listOrgActions: { method: "GET"; path: "/orgs/{org}/actions"; body: never; response: ActionPage };
   listOrgActivity: { method: "GET"; path: "/orgs/{org}/activity"; body: never; response: ActivityList };
   listOrgAgentCredentials: { method: "GET"; path: "/orgs/{org}/agent-credentials"; body: never; response: AgentCredentialPage };
@@ -8233,6 +8530,7 @@ export interface Operations {
   readyz: { method: "GET"; path: "/readyz"; body: never; response: void };
   reassignHumanRequest: { method: "POST"; path: "/work-items/{id}/human-requests/{request_id}/assignee"; body: AssigneeChange; response: HumanRequest };
   refreshGitHubInstallations: { method: "POST"; path: "/orgs/{org}/github/refresh"; body: never; response: GitHubAppStatus };
+  refuseMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/refuse"; body: McpRequestDecision; response: McpRequest };
   refuseMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/refuse"; body: ConversationActionRefusal; response: ConversationAction };
   refuseOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/refuse"; body: EgressDecision; response: EgressRule };
   registerMcpOAuthClient: { method: "POST"; path: "/orgs/{org}/mcp-servers/oauth-client"; body: McpOAuthClientRequest; response: McpCatalogueUserConsent };
@@ -8248,6 +8546,7 @@ export interface Operations {
   removeMachineAccount: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}"; body: never; response: void };
   removeMember: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}"; body: never; response: void };
   removeOrgGroupMember: { method: "DELETE"; path: "/orgs/{org}/groups/{slug}/members/{user_id}"; body: never; response: void };
+  requestMcpServer: { method: "POST"; path: "/orgs/{org}/mcp-requests"; body: McpRequestCreate; response: McpRequest };
   requestOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/requests"; body: EgressRequestCreate; response: EgressRule };
   resolveProjectAgents: { method: "GET"; path: "/projects/{id}/agent-resolution"; body: never; response: Array<AgentResolution> };
   restoreAgentVersion: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions/{version}/restore"; body: AgentVersionRestore; response: AgentVersion };
@@ -8276,6 +8575,7 @@ export interface Operations {
   searchGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/search"; body: never; response: Array<Memory> };
   searchKnowledgeBase: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchMemory: { method: "GET"; path: "/projects/{id}/memory/search"; body: never; response: Array<Memory> };
+  searchOrganisation: { method: "GET"; path: "/orgs/{org}/search"; body: never; response: SearchResults };
   searchRunKnowledge: { method: "POST"; path: "/internal/runs/{id}/knowledge/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchRunMemory: { method: "POST"; path: "/internal/runs/{id}/memory/search"; body: RunMemorySearch; response: Array<RunMemoryHit> };
   sendMyConversationMessage: { method: "POST"; path: "/me/conversations/{conversation_id}/messages"; body: ConversationMessageCreate; response: AgentResponse };
@@ -8351,6 +8651,7 @@ export interface Operations {
   updateMyConversation: { method: "PATCH"; path: "/me/conversations/{conversation_id}"; body: ConversationUpdate; response: Conversation };
   updateOrg: { method: "PATCH"; path: "/orgs/{org}"; body: OrgUpdate; response: Org };
   updateOrgConnector: { method: "PATCH"; path: "/orgs/{org}/connectors/{name}"; body: OrgConnectorUpdate; response: OrgConnector };
+  updateOrgEgressRule: { method: "PATCH"; path: "/orgs/{org}/egress/rules/{rule_id}"; body: EgressRuleUpdate; response: EgressRule };
   updateOrgGroup: { method: "PATCH"; path: "/orgs/{org}/groups/{slug}"; body: OrgGroupUpdate; response: OrgGroup };
   updateOrgModelProvider: { method: "PATCH"; path: "/orgs/{org}/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };
   updatePlatformModelProvider: { method: "PATCH"; path: "/platform/providers/{name}"; body: ModelProviderUpdate; response: ModelProvider };

@@ -9,6 +9,8 @@ shows are read here, one query per kind for a page.
 
 from __future__ import annotations
 
+import re
+
 from sqlalchemy import false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -22,11 +24,15 @@ from ..rbac import Permission, Principal
 from ..schemas.assistants import ConversationScope
 
 ORGANISATION = "organisation"
+#: A work item's tracker key (`REC-12`). A project's slug is lower case (`SLUG`), so the two never collide.
+_KEY = re.compile(r"[A-Z][A-Z0-9_]*-\d+")
 
 
 def scope_from_about(about: str) -> ConversationScope:
     """`ConversationScope` of an `about` as a person writes it (the CLI's `--about`, the MCP door's `about`):
-    `org:project` (or `org/project`) names a project, anything else a work item by its key or its id."""
+    `org:project` (or `org/project`) names a project, `org:KEY` (`northwind:REC-12`, S63-110) a work item of
+    that organisation (a tracker key is upper case, a project's slug is not), anything else a work item by its
+    key or its id."""
     text = about.strip()
     if not text:
         raise unprocessable("`about` is empty: a work item's key (REC-12) or `org:project`")
@@ -34,8 +40,24 @@ def scope_from_about(about: str) -> ConversationScope:
     if sep:
         if not org or not project:
             raise unprocessable(f"`about` `{text}`: a project is `org:project`")
+        if _KEY.fullmatch(project):
+            return ConversationScope(kind="work_item", ref=f"{org}:{project}")
         return ConversationScope(kind="project", ref=f"{org}:{project}")
     return ConversationScope(kind="work_item", ref=text)
+
+
+async def split_qualified(session: AsyncSession, principal: Principal, ref: str) -> tuple[str | None, str]:
+    """`(organisation slug, key)` of a work item named `org:KEY`, else `(None, ref)` (S63-95).
+
+    A bare key (REC-12) can exist in two of a person's organisations; `org:KEY` says which one. The prefix
+    counts only when it names (now or formerly, ADR 0090) an organisation the person holds a role in: a key
+    that happens to contain a colon stays whole."""
+    prefix, sep, key = ref.partition(":")
+    if sep and prefix and key:
+        slug = await current_slug(session, prefix)
+        if slug in principal.org_roles:
+            return slug, key
+    return None, ref
 
 
 async def within_project(session: AsyncSession, kind: str, ref: str | None, project_id: str) -> bool:
@@ -70,12 +92,15 @@ async def resolve_scope(
         project = await _project(session, principal, organisation, scope.ref)
         # Ids, not display names: a slug or a key can be renamed, the id does not move.
         return "project", project.id
-    item = await session.get(WorkItem, scope.ref)
+    qualifier, key = await split_qualified(session, principal, scope.ref)
+    if qualifier is not None and qualifier != organisation.slug:
+        raise not_found("Work item", scope.ref)  # `other-org:KEY` in this organisation's door: not here
+    item = await session.get(WorkItem, key)
     if item is None:
         found = await session.execute(
             select(WorkItem)
             .join(Project, Project.id == WorkItem.project_id)
-            .where(WorkItem.tracker_key == scope.ref, Project.org_id == organisation.id)
+            .where(WorkItem.tracker_key == key, Project.org_id == organisation.id)
             .limit(2)
         )
         rows = found.scalars().all()
@@ -107,7 +132,8 @@ async def scope_filter(
 ) -> ColumnElement[bool]:
     """The condition on `scope_ref` for the subject `ref` names (a project's id, qualified or bare slug; a
     work item's id or key), looked up only among the caller's organisations. A key found in two of them is
-    ambiguous and refused as `resolve_scope` refuses it (404); one found in none matches nothing."""
+    ambiguous and refused as `resolve_scope` refuses it (404); one found in none matches nothing. A work
+    item's key may be qualified, `org:KEY`, to name the organisation (S63-95)."""
     if kind not in ("project", "work_item"):
         raise unprocessable("`scope_ref` goes with `scope_kind` project or work_item")
     orgs = select(Organization.id).where(Organization.slug.in_(list(principal.org_roles)))
@@ -121,11 +147,16 @@ async def scope_filter(
         else:
             query = query.where(or_(Project.id == ref, Project.slug == ref))
     else:
+        qualifier, key = await split_qualified(session, principal, ref)
         query = (
             select(WorkItem.id)
             .join(Project, Project.id == WorkItem.project_id)
-            .where(Project.org_id.in_(orgs), or_(WorkItem.id == ref, WorkItem.tracker_key == ref))
+            .where(Project.org_id.in_(orgs), or_(WorkItem.id == key, WorkItem.tracker_key == key))
         )
+        if qualifier is not None:
+            query = query.join(Organization, Organization.id == Project.org_id).where(
+                Organization.slug == qualifier
+            )
     ids = (await session.execute(query.limit(2))).scalars().all()
     if len(ids) > 1:
         raise not_found("Project" if kind == "project" else "Work item", ref)

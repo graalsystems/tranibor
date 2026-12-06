@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
  * blocked, 23 pages out of 36 jumped from `h1` to `h3` without anything turning red.
  */
 const PAGES = [
-  "/",
+  "/projects",
   "/p/billing-api",
   "/p/billing-api/board",
   "/p/billing-api/trains",
@@ -26,9 +26,9 @@ const PAGES = [
   "/login",
   "/account",
   "/admin",
-  "/admin/connectors",
-  "/library/mcp-servers",
-  "/library/connectors",
+  "/connectors/installed",
+  "/connectors/mcp-servers",
+  "/connectors/types",
   "/library/plugins",
   "/admin/members",
   "/admin/outposts",
@@ -37,6 +37,7 @@ const PAGES = [
   "/admin/platform",
   "/admin/edition",
   "/admin/x/scim",
+  "/admin/x/ee-apparence",
   "/integrations",
   "/inbox",
   "/p/billing-api/inbox",
@@ -189,7 +190,7 @@ test("tab bars do not scroll vertically: Windows drew its arrows there", async (
  */
 test("the header fits on one line at 1280 px, without horizontal scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  for (const path of ["/", "/skills", "/costs", "/integrations", "/admin"]) {
+  for (const path of ["/projects", "/skills", "/costs", "/integrations", "/admin"]) {
     await page.goto(path);
     await expect(page.getByRole("complementary", { name: "Sidebar" })).toBeVisible();
     // The session arrives after the page: the header carries its real weight (organisation, the
@@ -220,7 +221,7 @@ test("the header fits on one line at 1280 px, without horizontal scrolling", asy
 /** Every page has its title, and the first tab stop leads to the content (S23-05). */
 test("distinct page titles, and a skip link to the content", async ({ page }) => {
   const titles = new Map<string, string>();
-  for (const path of ["/", "/inbox", "/p/billing-api", "/p/billing-api/board", "/p/billing-api/items/w1", "/admin"]) {
+  for (const path of ["/projects", "/inbox", "/p/billing-api", "/p/billing-api/board", "/p/billing-api/items/w1", "/admin"]) {
     await page.goto(path);
     await expect(page).not.toHaveTitle("");
     titles.set(await page.title(), path);

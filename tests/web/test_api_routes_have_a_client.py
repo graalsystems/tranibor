@@ -89,6 +89,8 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
     "written against S47-14; the console declares and removes linked accounts",
     "/users/{user_id}/avatar": "a person's photo (ADR 0162), read by the browser as an <img> source from the "
     "`avatar_url` the API answers; no client builds its path",
+    "/orgs/{org}/mcp-catalogue/{entry_id}/icon": "a catalogue entry's logo (ADR 0065), read by the browser "
+    "as an <img> source from the `icon_url` the catalogue answers, never through a client function",
     "/saml/{org}/metadata": "the service provider's metadata, read by the identity provider's administrator "
     "(ADR 0170, D5); no client builds its path",
     "/saml/{org}/login": "the sign-in page redirects the browser there (`auth/login` answers its path, "
@@ -125,8 +127,8 @@ NO_CLIENT_YET: dict[str, str] = {
     "is API-only in the core; the enterprise edition's platform route has no console screen either",
     "/orgs/{org}/saml": "the organisation's SAML provider (ADR 0170, D5) is API-only in the core; the "
     "enterprise edition's console section writes it today",
-    "/orgs/{org}/agent-imports/apply-items": "applies several import items, each through its own gate "
-    "(S91-20b, ADR 0260 point 5); the console and the CLI move onto it in S91-20d, which removes this entry",
+    "/orgs/{org}/agents/{slug}/export": "the export of an agent's definition (ADR 0249) is declared by "
+    "S90-09 and served by S90-20; the console's download and `tranibor agent export` come with S90-22",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.

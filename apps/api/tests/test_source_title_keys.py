@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Source titles the person reads in her language (S63-94, as the step labels of S63-97, ADR 0236 §8).
+
+A list read's source is titled by the server ("What waits for you", "Project {project}"); `_list_title` says
+it as a catalogue key plus parameters. The console's two catalogues must hold every key it can emit, and the
+English one must say what `title` says (the fallback and the English screen agree).
+"""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+from tranibor_api.services.conversation_platform_reads import SOURCE_PHRASES, _list_title
+
+from .kits.web_catalogues import catalogue as _catalogue
+
+TOOLS = (
+    "whats_waiting",
+    "get_pending_decision",
+    "search_work_items",
+    "list_projects",
+    "list_workflows",
+    "project_overview",
+    "describe_workflow",
+    "whats_changed",
+)
+
+
+def _emitted() -> list[tuple[str, dict[str, str]]]:
+    out = []
+    for tool in TOOLS:
+        for structured in ({}, {"project_name": "Billing API", "since": "2026-12-01T00:00:00Z"}):
+            for arguments in ({}, {"waiting_for_human": True}):
+                titled = _list_title(tool, structured, arguments, "https://c")
+                if titled is not None:
+                    out.append((titled[0], titled[1]))
+    return out
+
+
+@pytest.mark.parametrize("catalogue", ["en.ts", "fr.ts"])
+def test_every_key_a_source_title_can_carry_exists_in_both_catalogues(catalogue: str) -> None:
+    held = _catalogue(catalogue)
+    missing = sorted(set(SOURCE_PHRASES) - set(held))
+    assert not missing, f"{catalogue} lacks the source title keys {missing}"
+    emitted = _emitted()
+    assert {key for key, _ in emitted} == set(SOURCE_PHRASES), "every phrase is emitted, every key is listed"
+    for key, params in emitted:
+        assert set(re.findall(r"\{(\w+)\}", held[key])) == set(params), (catalogue, key, params)
+
+
+def test_the_english_catalogue_says_what_the_title_says() -> None:
+    held = _catalogue("en.ts")
+    assert {k: held[k] for k in SOURCE_PHRASES} == SOURCE_PHRASES
+
+
+def test_the_french_messages_keep_the_placeholders_of_the_english_ones() -> None:
+    fr = _catalogue("fr.ts")
+    for key, english in SOURCE_PHRASES.items():
+        assert fr[key] != english or not re.sub(r"\{\w+\}", "", english).strip(), key
+        assert set(re.findall(r"\{(\w+)\}", fr[key])) == set(re.findall(r"\{(\w+)\}", english)), key
