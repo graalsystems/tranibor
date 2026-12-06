@@ -122,6 +122,16 @@ export const fr: Messages = {
   "ask.stepRunning": "en cours", // lang: fr-ok
   "ask.sources": "Sources", // lang: fr-ok
   "ask.sourceN": "Source n° {n}", // lang: fr-ok
+  "ask.source.whats_waiting": "Ce qui vous attend", // lang: fr-ok
+  "ask.source.decisions_waiting": "Décisions qui vous attendent", // lang: fr-ok
+  "ask.source.tickets_found": "Tickets trouvés", // lang: fr-ok
+  "ask.source.tickets_waiting": "Tickets qui attendent une personne", // lang: fr-ok
+  "ask.source.projects": "Vos projets", // lang: fr-ok
+  "ask.source.workflows_found": "Workflows trouvés", // lang: fr-ok
+  "ask.source.project": "Projet {project}", // lang: fr-ok
+  "ask.source.workflow_of": "Fonctionnement de {project}", // lang: fr-ok
+  "ask.source.changes_since": "Ce qui a changé depuis le {since}", // lang: fr-ok
+  "ask.source.changes": "Ce qui a changé", // lang: fr-ok
   "ask.failed": "L'assistant n'a pas pu répondre.", // lang: fr-ok
   "ask.turnFailed": "La réponse n'a pas pu aboutir.", // lang: fr-ok
   "ask.error.budget_exceeded": "L'enveloppe mensuelle de cet assistant est épuisée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok

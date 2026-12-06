@@ -125,6 +125,12 @@ async def test_an_organisation_discussion_counts_every_read_it_cites_in_its_sour
     shown = next(m for m in read["messages"] if m["role"] == "assistant")
     assert [s["n"] for s in shown["sources"]] == [1, 2]
     assert shown["reach"]["work_items"] == 1 and shown["reach"]["projects"] == 1
+    # The titles the server words itself are said by the console in the person's language (E): read back,
+    # each carries its catalogue key; `title` stays as the English fallback.
+    assert [(s["title_key"], s["params"]) for s in shown["sources"]] == [
+        ("ask.source.whats_waiting", None),
+        ("ask.source.tickets_waiting", None),
+    ]
 
 
 async def test_the_decisions_waiting_for_the_person_are_a_numbered_source_counted_and_in_plain_words(
@@ -259,6 +265,15 @@ async def test_a_list_read_is_titled_in_plain_words_and_never_journals_the_perso
     read = (await client.get(f"{ME}/{conversation}")).json()
     shown = next(m for m in read["messages"] if m["role"] == "assistant")
     assert [s["title"] for s in shown["sources"]] == titles
+    keyed = [
+        ("ask.source.tickets_found", None),
+        ("ask.source.tickets_found", None),
+        ("ask.source.project", {"project": "Billing API"}),
+        ("ask.source.workflow_of", {"project": "Billing API"}),
+        ("ask.source.workflows_found", None),
+    ]
+    assert [(s["title_key"], s["params"]) for s in shown["sources"]] == keyed, "said in the person's language"
+    assert [(e[2]["title_key"], e[2]["params"]) for e in seen if e[1] == "source"] == keyed
     assert secret not in str(shown["sources"]) and "supplier" not in str(shown["sources"])
 
 
@@ -296,6 +311,9 @@ async def test_the_tickets_a_changes_read_lists_count_in_the_reach(
 
     body = answer.json()
     assert [s["title"][:18] for s in body["sources"]] == ["What changed since"], body["sources"]
+    (changes,) = body["sources"]
+    assert changes["title_key"] == "ask.source.changes_since"
+    assert changes["title"] == f"What changed since {changes['params']['since']}"
     assert body["reach"]["work_items"] == 2 and body["reach"]["projects"] == 1, body["reach"]
 
 

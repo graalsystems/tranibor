@@ -246,34 +246,54 @@ def _numbered_list(
     titled = _list_title(tool, structured, arguments, console)
     if titled is None:
         return None
-    title, url = titled
+    phrase, params, url = titled
     key = f"{tool}:{json.dumps(dict(arguments), sort_keys=True, default=str)}"
-    return turn.number("work_item", key, title, url, counted=False)
+    title = SOURCE_PHRASES[phrase].format(**params)
+    return turn.number("work_item", key, title, url, counted=False, title_key=phrase, params=params)
+
+
+#: Key -> English text of every source title the server words itself (S63-94). The console's two catalogues
+#: must hold each one (`tests/test_source_title_keys.py`); `title` is built from these, so they cannot drift.
+SOURCE_PHRASES: dict[str, str] = {
+    "ask.source.whats_waiting": "What waits for you",
+    "ask.source.decisions_waiting": "Decisions waiting for you",
+    "ask.source.tickets_found": "Tickets found",
+    "ask.source.tickets_waiting": "Tickets waiting for a person",
+    "ask.source.projects": "Your projects",
+    "ask.source.workflows_found": "Workflows found",
+    "ask.source.project": "Project {project}",
+    "ask.source.workflow_of": "How {project} works",
+    "ask.source.changes_since": "What changed since {since}",
+    "ask.source.changes": "What changed",
+}
 
 
 def _list_title(
     tool: str, structured: dict[str, Any], arguments: Mapping[str, Any], console: str
-) -> tuple[str, str] | None:
-    """The source line of a list read, in words a person knows, and the console page that shows the same."""
+) -> tuple[str, dict[str, str], str] | None:
+    """The source line of a list read, in words a person knows, as a catalogue key and what fills it, and the
+    console page that shows the same."""
     if tool == "whats_waiting":
-        return "What waits for you", f"{console}/inbox" if console else ""
+        return "ask.source.whats_waiting", {}, f"{console}/inbox" if console else ""
     if tool == "get_pending_decision":  # the list form: the single one is a ticket's own source
-        return "Decisions waiting for you", f"{console}/inbox" if console else ""
+        return "ask.source.decisions_waiting", {}, f"{console}/inbox" if console else ""
     if tool == "search_work_items":
         # A fixed title: the source is journaled (`turn.source`) and a journal row holds labels, never the
         # words of the person's question (ADR 0235 §5, ADR 0236 §3), which may carry an address or a secret.
-        return ("Tickets waiting for a person" if arguments.get("waiting_for_human") else "Tickets found"), ""
+        waiting = arguments.get("waiting_for_human")
+        return ("ask.source.tickets_waiting" if waiting else "ask.source.tickets_found"), {}, ""
     if tool == "list_projects":
-        return "Your projects", f"{console}/projects" if console else ""
+        return "ask.source.projects", {}, f"{console}/projects" if console else ""
     if tool == "list_workflows":  # S63-103's reader; fixed title, for the same reason as a ticket search
-        return "Workflows found", ""
+        return "ask.source.workflows_found", {}, ""
     project = structured.get("project_name") or structured.get("project")  # the slug only without a name
     if tool == "project_overview" and project:
-        return f"Project {project}", _path(structured)
+        return "ask.source.project", {"project": str(project)}, _path(structured)
     if tool == "describe_workflow" and project:
-        return f"How {project} works", _path(structured)
+        return "ask.source.workflow_of", {"project": str(project)}, _path(structured)
     if tool == "whats_changed":
-        return f"What changed since {str(structured.get('since') or '')[:10]}".strip(), ""
+        since = str(structured.get("since") or "")[:10]
+        return ("ask.source.changes_since", {"since": since}, "") if since else ("ask.source.changes", {}, "")
     return None
 
 

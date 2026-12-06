@@ -340,16 +340,27 @@ class TurnObserver:
         version: str | None = None,
         *,
         counted: bool = True,
+        title_key: str | None = None,
+        params: Mapping[str, str] | None = None,
     ) -> int:
         """The number of a citable result: the same result keeps it for the whole turn, a new one takes the
         next. A number is never reused, so `[n]` in the text and `sources[n - 1]` agree. `counted=False`: the
         source is a read of a list (S63-94), not one thing the reach counts; what it listed is counted by
-        `reached`."""
+        `reached`. `title_key` and `params`: the catalogue key that says `title` in the person's language."""
         known = self._numbers.get((kind, key))
         if known is not None:
             return known
         n = len(self.sources) + 1
-        source = AgentSource(n=n, kind=kind, title=title, version=version, url=url, read_at=utcnow())
+        source = AgentSource(
+            n=n,
+            kind=kind,
+            title=title,
+            title_key=title_key,
+            params=dict(params) if params else None,
+            version=version,
+            url=url,
+            read_at=utcnow(),
+        )
         self.sources.append(source)
         self._numbers[(kind, key)] = n
         if not counted:
