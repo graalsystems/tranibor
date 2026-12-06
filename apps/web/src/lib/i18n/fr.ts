@@ -13,6 +13,8 @@ import { partsA } from "./messages/partsA.fr";
 import { partsB } from "./messages/partsB.fr";
 import { shell } from "./messages/shell.fr";
 import { lib } from "./messages/lib.fr";
+import { home } from "./messages/home.fr";
+import { statusbar } from "./messages/statusbar.fr";
 
 export const fr: Messages = {
   "common.close": "Fermer", // lang: fr-ok
@@ -640,4 +642,6 @@ export const fr: Messages = {
   ...partsB,
   ...shell,
   ...lib,
+  ...home,
+  ...statusbar,
 };

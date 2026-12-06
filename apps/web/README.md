@@ -19,7 +19,7 @@ pnpm e2e:live                              # live journeys: the real API on fake
 
 | Route | What one does there |
 | :-- | :-- |
-| `/` | redirects to `/ask`, the home (Ask is where a person starts) |
+| `/` | the home: the Ask box, what waits for your OK, where you left off (discussions and recently opened resources), your projects and knowledge |
 | `/projects` | the projects: cost of the month, active tickets, trains, first-pass PR rate |
 | `/projects/new` | wizard: template → repository → connectors → summary → provisioning |
 | `/p/{slug}` | overview: throughput, quality, costs of the last 14 days |

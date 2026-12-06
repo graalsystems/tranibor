@@ -5,6 +5,7 @@
 import type { shell as english } from "./shell.en";
 
 export const shell: Record<keyof typeof english, string> = {
+  "shell.nav.home": "Accueil", // lang: fr-ok
   "shell.nav.ask": "Ask", // lang: fr-ok
   "shell.nav.projects": "Projets", // lang: fr-ok
   "shell.nav.agents": "Agents", // lang: fr-ok
