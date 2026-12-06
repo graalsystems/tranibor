@@ -2,7 +2,7 @@
 /**
  * S63-91b: an open popover stays on the screen. The effort chip sits after the Research switch in the composer,
  * about 153 px along a 390 px phone; its 288 px menu opened at the chip's start ran to 441 px, cut its plain-word
- * hints and let the page scroll sideways. jsdom has no layout: the menu's box is given, the shift is read back.
+ * hints and let the page scroll sideways. jsdom has no layout: the boxes are given, the fixed `left` is read back.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,7 +31,8 @@ describe("the effort chip's levels on a phone", () => {
   beforeEach(() => {
     window.innerWidth = 390;
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const box = this.getAttribute("role") === "dialog" ? { left: 153, right: 441 } : { left: 0, right: 0 };
+      // the trigger's span starts 153 px along; the menu is 288 px wide
+      const box = this.getAttribute("role") === "dialog" ? { left: 0, right: 288 } : { left: 153, right: 153 };
       return { ...box, top: 0, bottom: 0, width: box.right - box.left, height: 0, x: box.left, y: 0, toJSON: () => ({}) } as DOMRect;
     });
   });
@@ -44,7 +45,7 @@ describe("the effort chip's levels on a phone", () => {
     render(<EffortChip value={null} onChange={() => undefined} />);
     fireEvent.click(screen.getByTestId("effort-chip"));
     const levels = screen.getByRole("dialog");
-    expect(levels.style.transform).toBe("translateX(-59px)");
+    expect(levels.style.left).toBe("94px");
     expect(levels).toHaveClass("max-w-[calc(100vw-1rem)]");
   });
 
@@ -53,6 +54,6 @@ describe("the effort chip's levels on a phone", () => {
     fireEvent.click(screen.getByTestId("effort-chip"));
     window.innerWidth = 360;
     fireEvent(window, new Event("resize"));
-    expect(screen.getByRole("dialog").style.transform).toBe("translateX(-89px)");
+    expect(screen.getByRole("dialog").style.left).toBe("64px");
   });
 });
