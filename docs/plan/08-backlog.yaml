@@ -5194,7 +5194,7 @@ stories:
     priority: 1
     size: M
     depends_on: [S63-91, S91-15]
-    notes: "ADR 0264, mirrors the effort of ADR 0255: model on the opening, PATCH and a message (null the version's), returned with resolved_model; GET /me/conversations/models lists the choosable ones with a label, a line, a profile and vision/reasoning; anything else is 422 model_not_choosable; the turn's key, call, effort and ledger use it; the composer's model chip (hidden with one model); tranibor ask --model."
+    notes: "ADR 0264, mirrors the effort of ADR 0255: model on the opening, PATCH and a message (null the version's), returned with resolved_model; GET /me/conversations/models lists the choosable ones with a label, a line, a profile and vision/reasoning; anything else is 422 model_not_choosable; the turn's key, call, effort and ledger use it; the composer's model chip (hidden with one model); tranibor ask --model and tranibor chat --model (on the workspace's opening, or the first message where the opening cannot carry it)."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

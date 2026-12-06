@@ -1229,6 +1229,56 @@ async def test_a_new_discussion_asked_for_with_ctrl_n_is_not_the_reused_one(plat
     assert json.loads(platform.resolved.calls.last.request.content) == {"org": "acme"}
 
 
+async def test_model_rides_on_the_opening_of_the_discussion(platform: Platform) -> None:
+    """S63-92, ADR 0264: `tranibor chat --model` sets the model of the discussion it opens or reuses, on
+    `POST /me/conversations`; `--model default` sends `null`, which goes back to the assistant's."""
+    for typed, expected in (("platform/strong", "platform/strong"), ("default", None)):
+        platform.sent_turns.clear()
+        app = make_app(model=typed)
+        async with app.run_test(size=(160, 40)) as pilot:
+            await ready(pilot)
+            await pilot.press(*"hello", "enter")
+            await until(pilot, lambda: bool(platform.sent_turns), "the turn")
+        asked = json.loads(platform.resolved.calls.last.request.content)
+        assert asked == {"org": "acme", "reuse": "latest_open", "model": expected}
+        platform.contract("MyConversationOpen", asked)
+        assert "model" not in platform.sent_turns[0], "the opening carried it: the message does not repeat it"
+
+
+async def test_model_rides_on_the_first_message_of_a_discussion_whose_opening_cannot_carry_it(
+    platform: Platform,
+) -> None:
+    """An assistant named (`--assistant`) opens on a route without `model`, and `--conversation` opens
+    nothing: the first message carries `--model`, the next ones do not."""
+    for kwargs in ({"assistant": "finance"}, {"conversation": CID}):
+        platform.sent_turns.clear()
+        app = make_app(model="platform/strong", **kwargs)
+        async with app.run_test(size=(160, 40)) as pilot:
+            await ready(pilot)
+            await _type_in_composer(pilot, "hello")
+            await until(pilot, lambda: bool(platform.sent_turns), "the turn")
+            await until(pilot, lambda: not pilot.app._turn_running, "the end of the turn")
+            await _type_in_composer(pilot, "and again?")
+            await until(pilot, lambda: len(platform.sent_turns) == 2, "the second turn")
+        first, second = platform.sent_turns
+        assert first["model"] == "platform/strong", kwargs
+        platform.contract("ConversationMessageCreate", first)
+        assert "model" not in second, "the choice is the discussion's: it is sent once"
+    assert "model" not in json.loads(platform.opened.calls.last.request.content)
+
+
+def test_chat_hands_its_model_to_the_workspace(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tranibor_cli import chat, workspace
+    from tranibor_cli.main import app
+
+    handed: list[dict[str, Any]] = []
+    monkeypatch.setattr(chat, "interactive", lambda: True)
+    monkeypatch.setattr(workspace, "run", lambda *args, **kwargs: handed.append(kwargs))
+    result = CliRunner().invoke(app, ["chat", "--model", "platform/strong"])
+    assert result.exit_code == 0, result.output
+    assert handed and handed[0]["model"] == "platform/strong"
+
+
 async def test_steps_are_dim_lines_and_sources_are_numbered(platform: Platform) -> None:
     step = {"id": "step_1", "kind": "read", "label": "Reading FIN-9", "state": "started"}
     platform.turn(

@@ -487,6 +487,9 @@ Options:
   -a, --assistant <str>     the assistant's slug; the only one ready for you
                             otherwise
   -c, --conversation <str>  resume this conversation (its id)
+  --model <str>             the model of the discussions opened here (and of
+                            the one resumed), one the organisation allows
+                            (`default` goes back to the assistant's)
   --org <str>               the organisation; the profile's otherwise
   --help                    Show this message and exit.
 ```

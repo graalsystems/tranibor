@@ -347,6 +347,26 @@ async def test_a_discussion_opens_with_a_chosen_model(
     assert [c["id"] for c in mine] == [opened.json()["id"]], "the refused opening left no discussion"
 
 
+async def test_a_reused_discussion_goes_back_to_the_versions_model_on_null_and_keeps_it_when_absent(
+    client: AsyncClient, admin: str, org: str, ask_offline: Path, upstream: Upstream, app: Any
+) -> None:
+    """`model: null` on an opening that reuses the latest open discussion resets its choice, as `PATCH` and a
+    message do; a `model` left out leaves the choice as it is."""
+    await reconcile()
+    await add_member(client, MEMBER, "contributor")
+    person = await _as(app, MEMBER)
+    opened = await person.post(ME, json={"model": "platform/cheap"})
+    assert opened.status_code == 201, opened.text
+    kept = await person.post(ME, json={"reuse": "latest_open"})
+    assert kept.status_code == 200, kept.text
+    assert (kept.json()["id"], kept.json()["model"]) == (opened.json()["id"], "platform/cheap")
+    back = await person.post(ME, json={"reuse": "latest_open", "model": None})
+    assert back.status_code == 200, back.text
+    assert back.json()["id"] == opened.json()["id"]
+    assert (back.json()["model"], back.json()["resolved_model"]) == (None, "platform/standard")
+    assert (await _record(opened.json()["id"])).model_choice is None
+
+
 @pytest.mark.parametrize(
     ("name", "expected"),
     [

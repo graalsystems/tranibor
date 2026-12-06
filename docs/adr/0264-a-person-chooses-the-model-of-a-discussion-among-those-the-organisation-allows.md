@@ -5,7 +5,7 @@
 - **Concerns**: the conversation (`agent_sessions.model_choice`, `ConversationSummary.model` and
   `resolved_model`, `ConversationUpdate.model`, `ConversationMessageCreate.model`, `MyConversationOpen.model`),
   `GET /me/conversations/models`, `services/conversation_models.py`, the Ask composer's model chip, `tranibor
-  ask --model`; builds on [ADR 0060](0060-a-gateway-agnostic-model-catalogue.md) (the catalogue),
+  ask --model` and `tranibor chat --model`; builds on [ADR 0060](0060-a-gateway-agnostic-model-catalogue.md) (the catalogue),
   [ADR 0257](0257-permissions-are-rules-a-person-can-read.md) (`model(...)` rules) and mirrors
   [ADR 0255](0255-an-agent-a-step-and-a-conversation-carry-a-reasoning-effort.md) §2 (a conversation's effort)
 
@@ -21,7 +21,8 @@ at any level; nothing lets a person pick among what is allowed.
 
 1. **A discussion carries a chosen model, for that discussion only.** `model` on the opening
    (`POST /me/conversations`), on `PATCH /me/conversations/{id}` and on a message sets it from the next turn
-   on; `null` goes back to the assistant version's; a field left out changes nothing. It is never written
+   on; `null` goes back to the assistant version's (on an opening that reuses the latest open discussion
+   too); a field left out changes nothing. It is never written
    back to the agent version. The conversation returns `model` (the choice, null: the version's) and
    `resolved_model` (what the turns call).
 2. **What may be chosen** (`GET /me/conversations/models?org=` or `?conversation=`) is what an agent of the
@@ -51,10 +52,15 @@ at any level; nothing lets a person pick among what is allowed.
 - The profile words are a guess when no tier names a model; a wrong guess is a code change, not a contract one.
 - The console shows the chip only when more than one model may be chosen (or when the discussion's choice has
   left the list, so it can go back to the default), in both composers: the Ask home's, where the choice goes
-  with the effort in the `PATCH` that follows the opening and the default is named without a model (no
-  discussion, hence no assistant version, exists yet), and the thread's. Amends ADR 0236 §6 for that chip only:
-  its name and its accessible label say "Model" (as S63-87 let an answer's details name it); every other Ask
-  message, the chip's own lines included, keeps the word out.
+  with the opening (`POST /me/conversations`) and the effort in the `PATCH` that follows it (the model
+  goes there only when it changed after an opening whose send then failed), and the default is named
+  without a model (no discussion, hence no assistant version, exists yet), and the thread's. Amends ADR 0236
+  §6 for that chip only: its name and its accessible label say "Model" (as S63-87 let an answer's details
+  name it); every other Ask message, the chip's own lines included, keeps the word out.
+- The terminal takes the same choice: `tranibor ask --model` sends it with the turn's message, `tranibor
+  chat --model` with the opening of each discussion the workspace opens (`POST /me/conversations`), and with
+  the first message of one it resumes (`--conversation`) or opens for a named assistant; `--model default`
+  sends `null`.
 
 ## Alternatives rejected
 

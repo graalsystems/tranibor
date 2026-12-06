@@ -6202,7 +6202,7 @@ export type MyConversationOpen = {
   about?: ConversationScope | null;
   /** `latest_open`: return the latest discussion with the same focus and assistant, active in the last 24 hours. */
   reuse?: "latest_open" | null;
-  /** S63-92, ADR 0264: the discussion's model, set on the one opened or reused; absent or null: the assistant version's. */
+  /** S63-92, ADR 0264: the discussion's model, set on the one opened or reused; null goes back to the assistant version's, on a reused one too (as PATCH does); absent leaves a reused one's choice as it is. */
   model?: string | null;
 };
 

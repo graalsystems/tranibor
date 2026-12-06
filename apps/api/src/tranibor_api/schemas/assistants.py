@@ -272,8 +272,9 @@ class MyConversationOpen(Dto):
     org: str | None = Field(default=None, pattern=SLUG)
     about: ConversationScope | None = None
     reuse: Literal["latest_open"] | None = None
-    #: The model of the discussion (S63-92, ADR 0264), set on the one opened or reused; absent or null: the
-    #: assistant version's. Refused `422 model_not_choosable` when the organisation does not allow it.
+    #: The model of the discussion (S63-92, ADR 0264), set on the one opened or reused; `null` goes back to
+    #: the assistant version's, on a reused one too (as `PATCH` does); absent leaves a reused one's choice as
+    #: it is. Refused `422 model_not_choosable` when the organisation does not allow it.
     model: str | None = Field(default=None, min_length=1, max_length=200)
 
 
