@@ -64,6 +64,18 @@ export function shortDate(timestamp: string | null | undefined): string {
   );
 }
 
+/** The time of day (`14:05`) when the moment is today, else the date; for the stamp under a message. */
+export function clockOrDate(timestamp: string): string {
+  const moment = new Date(timestamp);
+  const today = moment.toDateString() === new Date().toDateString();
+  return new Intl.DateTimeFormat(intlLocale(), today ? { timeStyle: "short" } : { dateStyle: "medium" }).format(moment);
+}
+
+/** The full date and time, for a `title`. */
+export function fullDate(timestamp: string): string {
+  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: "full", timeStyle: "short" }).format(new Date(timestamp));
+}
+
 /**
  * A status code read by a person (S23-11): `rolled_back` becomes "rolled back", `FAILED` becomes
  * "failed". The console showed the API's codes as they were when the status had no label.

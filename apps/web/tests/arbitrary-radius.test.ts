@@ -27,9 +27,6 @@ const ON_PURPOSE: Record<string, { count: number; what: string }> = {
     count: 1,
     what: "1 px bars of a 3 px wide gauge: a theme radius (>= 4 px) would round them into pills",
   },
-  // TODO(S63-101): the user's bubble in ask-thread.tsx is `rounded-[1.125rem]`; S63-101 (the change that owns
-  // that file) turns it into `rounded-xl` and removes this entry (the guard fails if it is forgotten).
-  "components/ask/ask-thread.tsx": { count: 1, what: "the user's bubble, to be moved to a theme utility" },
 };
 
 describe("no radius that ignores the theme", () => {
