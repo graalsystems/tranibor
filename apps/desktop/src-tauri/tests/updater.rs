@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use tranibor_desktop::updater::{
-    approve, check, default_data_directory, install, look, migrated_by, verify_artifact, Failure, Installer,
-    Offer, Refusal, Source, Verdict,
+    approve, check, default_data_directory, install, is_the_verified_offer, look, migrated_by,
+    verify_artifact, Failure, Found, Installer, Offer, Refusal, Source, Verdict,
 };
 
 const ARTIFACT: &[u8] = b"the bytes of an installer";
@@ -293,6 +293,21 @@ fn build_metadata_takes_no_part_in_the_order() {
     let migrated =
         check(text.as_bytes(), &signature, &key.public, "1.0.0", "linux-x86_64", Some("1.4.0+other"));
     assert!(matches!(migrated.unwrap(), Verdict::Available(_)), "equal to the record, whatever the build");
+}
+
+#[test]
+fn the_plugins_own_fetch_must_be_the_verified_offer() {
+    let key = key();
+    let Verdict::Available(offer) = offered(&key, "1.3.0", None).unwrap() else { panic!("an offer") };
+    let (version, signature, url) = (offer.version.to_string(), offer.signature.clone(), offer.url.clone());
+    let same = Found { version: &version, signature: &signature, url: &url };
+    assert!(is_the_verified_offer(&offer, &same));
+    let other = |version: &str, signature: &str, url: &str| {
+        is_the_verified_offer(&offer, &Found { version, signature, url })
+    };
+    assert!(!other("1.4.1", &signature, &url), "another version");
+    assert!(!other(&version, "another signature", &url), "another signature");
+    assert!(!other(&version, &signature, "https://example.com/Tranibor.AppImage"), "another address");
 }
 
 /// `main.rs` cannot be built where the WebView libraries are missing, so the wiring is held by its text: the

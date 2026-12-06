@@ -256,10 +256,12 @@ impl Installer for Plugin {
         let update = tauri::async_runtime::block_on(updater.check())
             .map_err(|error| error.to_string())?
             .ok_or("the update is no longer offered")?;
-        if update.version != offer.version.to_string()
-            || update.signature != offer.signature
-            || update.download_url.as_str() != offer.url
-        {
+        let found = updater::Found {
+            version: &update.version,
+            signature: &update.signature,
+            url: update.download_url.as_str(),
+        };
+        if !updater::is_the_verified_offer(offer, &found) {
             return Err("the plugin was offered something other than the verified manifest".into());
         }
         let bytes = tauri::async_runtime::block_on(update.download(|_, _| {}, || {}))

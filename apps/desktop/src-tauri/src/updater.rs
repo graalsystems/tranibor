@@ -152,6 +152,19 @@ pub fn approve(offer: &Offer, person_said_yes: bool) -> Option<Approved> {
     person_said_yes.then(|| Approved(offer.clone()))
 }
 
+/// What the updater plugin found on its own fetch of the manifest, as far as the app can compare it.
+pub struct Found<'a> {
+    pub version: &'a str,
+    pub signature: &'a str,
+    pub url: &'a str,
+}
+
+/// The plugin fetches the manifest itself, after [`look`] verified it: its answer must be the very offer that
+/// was verified (a manifest swapped between the two fetches is refused), or nothing is downloaded.
+pub fn is_the_verified_offer(offer: &Offer, found: &Found) -> bool {
+    found.version == offer.version.to_string() && found.signature == offer.signature && found.url == offer.url
+}
+
 /// The release that last migrated the data directory, as `tranibor local up` recorded it; None when it never
 /// ran or the file is not a version (the CLI's own refusal still holds then).
 pub fn migrated_by(data_directory: &Path) -> Option<String> {

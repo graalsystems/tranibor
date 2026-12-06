@@ -436,6 +436,29 @@ def test_up_refuses_a_data_directory_migrated_by_a_newer_version(
     assert (initialised / "migrated-by").read_text().strip() == "1.10.0", "numeric order, not text order"
 
 
+def test_up_refuses_a_release_that_names_another_version_than_the_cli(
+    initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`migrated-by` records the CLI's `__version__`; if the release resolved names another version, the two
+    sources disagree and the record would lie: `up` exits 1 before any engine call, write or record."""
+    assert _start(initialised, monkeypatch, "1.2.2").exit_code == 0
+    recorded = (initialised / "migrated-by").read_text()
+    release_env = (initialised / "release.env").read_text()
+    calls = len(fakes.calls("docker"))
+    monkeypatch.setattr("tranibor_cli.local.__version__", "1.2.3")
+    other = release.resolve("1.2.2")
+    assert other[release.VERSION_VARIABLE] == "1.2.2"
+    monkeypatch.setattr(release, "resolve", lambda _version: other)
+    done = cli("up", data=initialised)
+    assert done.exit_code == 1, done.output
+    assert "names 1.2.2" in done.output, done.output
+    later = fakes.calls("docker")[calls:]  # the engine probe runs before the release is resolved
+    assert all(c["argv"][:2] == ["compose", "version"] or c["argv"][0] == "version" for c in later), later
+    assert (initialised / "release.env").read_text() == release_env
+    assert (initialised / "migrated-by").read_text() == recorded, "the record is unchanged"
+    assert not _saved(initialised), "no backup either"
+
+
 def test_a_start_that_never_became_healthy_records_no_migration(
     initialised: Path, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -46,11 +46,15 @@ def test_the_lockfile_is_committed_beside_the_manifest() -> None:
     assert (ROOT / "apps/desktop/src-tauri/Cargo.lock").is_file()
 
 
-def test_the_window_shell_is_type_checked_on_windows() -> None:
-    # `cargo test` never builds main.rs (feature `app`); without this step it could rot unseen.
+def test_the_window_shell_is_type_checked_on_every_system() -> None:
+    # `cargo test` never builds main.rs (feature `app`); without this step it could rot unseen. Linux gets the
+    # WebView libraries first.
     steps = _workflow()["jobs"]["desktop"]["steps"]
-    (step,) = [s for s in steps if s.get("run") == "cargo check --locked --features app"]
-    assert step["if"] == "runner.os == 'Windows'"
+    (check,) = [s for s in steps if s.get("run") == "cargo check --locked --features app"]
+    assert "if" not in check, "every system of the matrix compiles main.rs"
+    (libs,) = [s for s in steps if "libwebkit2gtk-4.1-dev" in s.get("run", "")]
+    assert libs["if"] == "runner.os == 'Linux'"
+    assert steps.index(libs) < steps.index(check)
 
 
 def test_the_shell_check_finds_its_sidecar_placeholders_first() -> None:
