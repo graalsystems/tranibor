@@ -21,12 +21,23 @@ ACCEPTED = {**REQUIRED, "native": "accepted"}
 PREFERRED_REFUSING = {"placement": "preferred", "credential": ["gateway", "subscription"]}
 
 
-async def _announce(modes: list[str]) -> None:
-    from tranibor_api.db.models import OutpostInstance
-    from tranibor_api.db.session import session_scope
+async def _on_every_runner(**values: Any) -> None:
+    """`UPDATE outpost_instances SET ...` for every runner. The table's row-level security shows a session the
+    rows of the one outpost it names (ADR 0148 §6): on PostgreSQL an update naming none matches nothing."""
+    from tranibor_api.db.models import Outpost, OutpostInstance
+    from tranibor_api.db.session import in_outpost_scope, session_scope
 
     async with session_scope(orgs="*") as session:
-        await session.execute(update(OutpostInstance).values(run_modes=modes))
+        outposts = list((await session.execute(select(Outpost.id))).scalars())
+        for outpost_id in outposts:
+            async with in_outpost_scope(session, outpost_id):
+                await session.execute(
+                    update(OutpostInstance).where(OutpostInstance.outpost_id == outpost_id).values(**values)
+                )
+
+
+async def _announce(modes: list[str]) -> None:
+    await _on_every_runner(run_modes=modes)
 
 
 async def _placement_line(run_id: str) -> dict[str, Any]:
@@ -128,13 +139,9 @@ async def test_a_policy_withdrawn_between_placement_and_start_refuses_the_native
 async def test_a_revoked_machine_s_announcement_no_longer_steers_placement(setup: Fixture) -> None:
     """Only a machine still approved counts: the one that announced `native` is revoked, so the runner is
     the default, docker, and a native-only acceptance is not needed."""
-    from tranibor_api.db.models import OutpostInstance
-    from tranibor_api.db.session import session_scope
-
     await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
     await _announce(["native"])
-    async with session_scope(orgs="*") as session:
-        await session.execute(update(OutpostInstance).values(status="revoked"))
+    await _on_every_runner(status="revoked")
     # No approved machine is left to run it, but what was announced is not read: not a `native_not_accepted`.
     try:
         run = await _prepared(setup)
@@ -149,7 +156,7 @@ async def test_the_machines_seen_now_say_what_is_offered_not_one_that_went_quiet
     docker runner. When no machine is recent, the last announcement stands (offline runner)."""
     from datetime import timedelta
 
-    from tranibor_api.db.models import OutpostInstance
+    from tranibor_api.db.models import Outpost, OutpostInstance
     from tranibor_api.db.session import in_outpost_scope, session_scope
     from tranibor_api.services.run_placement import runner_of
     from tranibor_core import utcnow
@@ -179,16 +186,17 @@ async def test_the_machines_seen_now_say_what_is_offered_not_one_that_went_quiet
             )
         )
         first.last_seen_at = utcnow() - timedelta(hours=1)
+        await session.flush()  # inside the scope: a later flush would be judged without the outpost named
 
     async def modes() -> tuple[str, ...]:
         async with session_scope(orgs="*") as session:
-            org = (await session.execute(select(OutpostInstance.org_id).limit(1))).scalar_one()
+            org = (await session.execute(select(Outpost.org_id).limit(1))).scalar_one()
             seen = await runner_of(session, str(org), ids["ada"])
         assert seen is not None
         return seen.modes
 
     assert await modes() == ("docker",)
-    async with session_scope(orgs="*") as session:
+    async with session_scope(orgs="*") as session, in_outpost_scope(session, ids["ada_runner"]):
         await session.execute(
             update(OutpostInstance)
             .where(OutpostInstance.id.like("%-second"))

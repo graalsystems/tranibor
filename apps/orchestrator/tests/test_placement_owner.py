@@ -238,6 +238,7 @@ async def test_never_another_members_runner(setup: Fixture) -> None:
         for machine in (await session.execute(select(OutpostInstance))).scalars():
             if machine.outpost_id == ids["ada_runner"]:
                 machine.last_seen_at = utcnow() - timedelta(hours=1)
+        await session.flush()  # inside the scope: a later flush would be judged without the outpost named
     later = await _prepared(setup, attempt=2)
     assert later.executed_at == f"outpost:{ids['ada_runner']}", "never Bob's online runner"
 
