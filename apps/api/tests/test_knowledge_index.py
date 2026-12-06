@@ -191,6 +191,92 @@ async def test_the_gateway_embedder_does_not_retry_a_refusal(monkeypatch: pytest
     assert len(calls) == 1
 
 
+async def test_the_gateway_embedder_does_not_wait_out_a_spent_credit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """S63-112: the gateway reports an empty quota as a 429 ("You have no credits remaining").
+    Waiting does not refill it: one call, not three, and the error reaches the caller at once."""
+    import httpx
+    from tranibor_api.knowledge.embeddings import GatewayEmbedder
+
+    calls: list[int] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        body = (
+            "litellm.RateLimitError: OpenAIException - Error code: 429 - "
+            "You have no credits remaining. Add credits to continue using the API"
+        )
+        return httpx.Response(429, text=body)
+
+    monkeypatch.setattr(GatewayEmbedder, "RETRY_DELAYS", (0.0, 0.0))
+    embedder = GatewayEmbedder("http://gateway", "key", "embed", transport=httpx.MockTransport(answer))
+    with pytest.raises(httpx.HTTPStatusError):
+        await embedder.embed(["one"])
+    assert len(calls) == 1
+
+
+async def test_the_gateway_embedder_retries_an_azure_rate_limit_that_names_the_quota_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An ordinary Azure OpenAI 429 carries the quota-increase URL: it is a rate limit, not a spent credit."""
+    import httpx
+    from tranibor_api.knowledge.embeddings import GatewayEmbedder
+
+    calls: list[int] = []
+    body = (
+        "litellm.RateLimitError: AzureException - Requests to the Embeddings_Create Operation have "
+        "exceeded call rate limit of your current OpenAI S0 pricing tier. Please retry after 1 second. "
+        "To increase your default rate limit, visit: https://aka.ms/oai/quotaincrease"
+    )
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        if len(calls) == 1:
+            return httpx.Response(429, text=body)
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.5, 0.5]}]})
+
+    monkeypatch.setattr(GatewayEmbedder, "RETRY_DELAYS", (0.0, 0.0))
+    embedder = GatewayEmbedder("http://gateway", "key", "embed", transport=httpx.MockTransport(answer))
+    assert await embedder.embed(["one"]) == [[0.5, 0.5]]
+    assert len(calls) == 2
+
+
+async def test_the_gateway_embedder_does_not_retry_a_spent_litellm_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from tranibor_api.knowledge.embeddings import GatewayEmbedder
+
+    calls: list[int] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(429, text="Budget has been exceeded! Current cost: 5.0, Max budget: 5.0")
+
+    monkeypatch.setattr(GatewayEmbedder, "RETRY_DELAYS", (0.0, 0.0))
+    embedder = GatewayEmbedder("http://gateway", "key", "embed", transport=httpx.MockTransport(answer))
+    with pytest.raises(httpx.HTTPStatusError):
+        await embedder.embed(["one"])
+    assert len(calls) == 1
+
+
+async def test_the_gateway_embedder_still_retries_a_real_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+    from tranibor_api.knowledge.embeddings import GatewayEmbedder
+
+    calls: list[int] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        if len(calls) == 1:
+            return httpx.Response(429, text="Rate limit reached, retry in 1s")
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.5, 0.5]}]})
+
+    monkeypatch.setattr(GatewayEmbedder, "RETRY_DELAYS", (0.0, 0.0))
+    embedder = GatewayEmbedder("http://gateway", "key", "embed", transport=httpx.MockTransport(answer))
+    assert await embedder.embed(["one"]) == [[0.5, 0.5]]
+    assert len(calls) == 2
+
+
 # ───────────────────────────── the API ─────────────────────────────
 
 
@@ -229,6 +315,32 @@ async def test_a_search_whose_embedding_the_gateway_refuses_ranks_by_words(
 
     monkeypatch.setattr(index, "get_embedder", lambda *a, **k: Refusing())
     found = await client.post(f"{BASE}/framework/search", json={"query": "Which TLS version in transit?"})
+    assert found.status_code == 200, found.text
+    assert found.json()["hits"][0]["filename"] == "encryption.docx"
+
+
+async def test_a_search_whose_embedding_never_answers_ranks_by_words_at_the_deadline(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S63-112: a gateway that holds the query's embedding (retries on a 429, a slow upstream) must not
+    hold the search: it gives up at `QUERY_DEADLINE` and ranks by words."""
+    import asyncio
+
+    from tranibor_api.knowledge import index
+
+    await _indexed_base(client)
+
+    class Never:
+        dimensions = 64
+
+        async def embed(self, texts: list[str]) -> list[list[float]]:
+            await asyncio.sleep(3600)
+            raise AssertionError("unreachable")
+
+    monkeypatch.setattr(index, "get_embedder", lambda *a, **k: Never())
+    monkeypatch.setattr(index, "QUERY_DEADLINE", 0.2)
+    async with asyncio.timeout(5):
+        found = await client.post(f"{BASE}/framework/search", json={"query": "Which TLS version in transit?"})
     assert found.status_code == 200, found.text
     assert found.json()["hits"][0]["filename"] == "encryption.docx"
 

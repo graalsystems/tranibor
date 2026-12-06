@@ -15,6 +15,7 @@ the caller (`access.py`): the console by the human's scope, the internal API by 
 
 from __future__ import annotations
 
+import asyncio
 import math
 from collections import Counter
 from dataclasses import dataclass, field
@@ -41,6 +42,9 @@ CANDIDATES = 50
 #: Reciprocal rank fusion constant (Cormack et al., 2009).
 RRF_K = 60
 EXCERPT = 600
+#: The longest a search waits for its query's embedding, in seconds, retries included. A search is
+#: part of a person's turn: past this it ranks by words alone (S63-112).
+QUERY_DEADLINE = 8.0
 
 
 @dataclass
@@ -58,6 +62,9 @@ class Hit:
 class SearchResult:
     mode: str
     hits: list[Hit] = field(default_factory=list)
+    #: The gateway could not embed the query, so the hits are ranked by their words alone: a caller
+    #: that tells a person (or a model) what it found must say so (S63-112).
+    lexical_only: bool = False
 
 
 async def has_vector_column(session: AsyncSession) -> bool:
@@ -256,7 +263,8 @@ async def _in_process(
     query: str,
     embedder: Embedder | None,
     documents: list[str] | None = None,
-) -> list[list[str]]:
+) -> tuple[list[list[str]], bool]:
+    """The rankings, and whether the query could not be embedded though it should have been."""
     statement = select(KnowledgeChunk.id, KnowledgeChunk.text, KnowledgeChunk.embedding).where(
         KnowledgeChunk.knowledge_base_id.in_(base_ids)
     )
@@ -265,9 +273,14 @@ async def _in_process(
     rows = list((await session.execute(statement)).tuples())
     vector = await _query_vector(embedder, query) if embedder is not None else None
     if vector is None:
-        return [await offload.run(_lexical, query, [(str(i), t) for i, t, _ in rows])]
-    return list(
-        await offload.run(_rankings, query, vector, [(str(i), t, list(e) if e else None) for i, t, e in rows])
+        return [await offload.run(_lexical, query, [(str(i), t) for i, t, _ in rows])], embedder is not None
+    return (
+        list(
+            await offload.run(
+                _rankings, query, vector, [(str(i), t, list(e) if e else None) for i, t, e in rows]
+            )
+        ),
+        False,
     )
 
 
@@ -275,12 +288,18 @@ async def _query_vector(embedder: Embedder, query: str) -> list[float] | None:
     """The query's embedding, or `None` when the gateway refuses or fails it.
 
     A search then ranks by its words alone: a refused embedding (a 422 from the gateway, seen on real
-    queries) must not turn a run's knowledge search into a 500.
+    queries) must not turn a run's knowledge search into a 500, nor a gateway that answers slowly
+    (or a quota read as a 429 and retried) hold a turn: the wait ends at `QUERY_DEADLINE`.
     """
     try:
-        (vector,) = await embedder.embed([query])
-    except (httpx.HTTPError, KeyError, ValueError) as error:
-        logger.warning("knowledge.search.embedding_failed", error=str(error)[:300], query_chars=len(query))
+        async with asyncio.timeout(QUERY_DEADLINE):
+            (vector,) = await embedder.embed([query])
+    except (httpx.HTTPError, KeyError, ValueError, TimeoutError) as error:
+        logger.warning(
+            "knowledge.search.embedding_failed",
+            error=str(error)[:300] or type(error).__name__,
+            query_chars=len(query),
+        )
         return None
     return vector
 
@@ -319,16 +338,19 @@ async def search(
     if not by_id or not query.strip() or documents == []:
         return SearchResult(mode=mode)
     base_ids = sorted(by_id)
+    lexical_only = False
     if mode == IN_PROCESS:
-        rankings = await _in_process(session, base_ids, query, embedder, documents)
+        rankings, lexical_only = await _in_process(session, base_ids, query, embedder, documents)
     else:
         rankings = [await _full_text(session, base_ids, query, documents)]
         vector = await _query_vector(embedder, query) if mode == HYBRID and embedder is not None else None
         if vector is not None:
             rankings.append(await _nearest(session, base_ids, vector, documents))
+        else:
+            lexical_only = mode == HYBRID
     best = fuse(*rankings)[: max(1, min(k, 20))]
     if not best:
-        return SearchResult(mode=mode)
+        return SearchResult(mode=mode, lexical_only=lexical_only)
     chunks = {
         row.id: (row, document)
         for row, document in (
@@ -353,7 +375,7 @@ async def search(
                 score=round(score, 6),
             )
         )
-    return SearchResult(mode=mode, hits=hits)
+    return SearchResult(mode=mode, hits=hits, lexical_only=lexical_only)
 
 
 def _headings(text: str) -> list[str]:
