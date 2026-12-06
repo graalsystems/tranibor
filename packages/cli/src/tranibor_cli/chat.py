@@ -31,6 +31,14 @@ def chat(
     conversation: Annotated[
         str | None, typer.Option("--conversation", "-c", help="resume this conversation (its id)")
     ] = None,
+    model: Annotated[
+        str | None,
+        typer.Option(
+            "--model",
+            help="the model of the discussions opened here (and of the one resumed), one the organisation "
+            "allows (`default` goes back to the assistant's)",
+        ),
+    ] = None,
     org: Annotated[
         str | None, typer.Option("--org", help="the organisation; the profile's otherwise")
     ] = None,
@@ -44,7 +52,7 @@ def chat(
     what runs and what waits, and a context pane that follows the selection. The keys are in the footer.
     It needs a terminal; `tranibor ask` and `tranibor activity` are the scriptable forms.
     """
-    open_workspace(org=org, assistant=assistant, conversation=conversation, smoke=smoke)
+    open_workspace(org=org, assistant=assistant, conversation=conversation, model=model, smoke=smoke)
 
 
 def open_workspace(
@@ -52,6 +60,7 @@ def open_workspace(
     org: str | None = None,
     assistant: str | None = None,
     conversation: str | None = None,
+    model: str | None = None,
     smoke: bool = False,
 ) -> None:
     from . import main
@@ -71,4 +80,11 @@ def open_workspace(
         return
     from .workspace import run  # Textual is imported here, and nowhere else
 
-    run(profile, organisation, assistant=assistant, conversation=conversation, colour=theme.wants_colour())
+    run(
+        profile,
+        organisation,
+        assistant=assistant,
+        conversation=conversation,
+        model=model,
+        colour=theme.wants_colour(),
+    )
