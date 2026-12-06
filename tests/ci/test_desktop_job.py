@@ -51,3 +51,25 @@ def test_the_window_shell_is_type_checked_on_windows() -> None:
     steps = _workflow()["jobs"]["desktop"]["steps"]
     (step,) = [s for s in steps if s.get("run") == "cargo check --locked --features app"]
     assert step["if"] == "runner.os == 'Windows'"
+
+
+def test_the_shell_check_finds_its_sidecar_placeholders_first() -> None:
+    # `build.rs` panics when a declared `externalBin` file is missing and `binaries/` is not committed (the
+    # release job places the real ones, S89-50): without placeholders the type check is red on every run.
+    steps = _workflow()["jobs"]["desktop"]["steps"]
+    names = [s.get("run") for s in steps]
+    check = names.index("cargo check --locked --features app")
+    placeholders = [
+        (i, s)
+        for i, s in enumerate(steps)
+        if "run" in s and "binaries/" in s["run"] and "rustc -vV" in s["run"]
+    ]
+    assert placeholders, "no step creates the sidecar placeholders"
+    index, step = placeholders[0]
+    assert index < check
+    assert step["shell"] == "bash"  # the Windows runner's default shell is PowerShell
+    for sidecar in ("tranibor", "tranibor-outpost"):
+        assert f"binaries/{sidecar}-" in step["run"]
+    assert ".exe" in step["run"]
+    # it must run wherever the check runs (a stricter `if` would leave the check without them)
+    assert step.get("if") in (None, "runner.os == 'Windows'")

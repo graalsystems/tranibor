@@ -171,7 +171,7 @@ fn a_healthy_look_starts_the_count_of_failed_restarts_again() {
     // failure must not give up.
     // The queued statuses, in order: a failed tick makes two status calls (one before `up`, one after it), a
     // healthy tick makes one. So: tick 1 = stopped, stopped; tick 2 = stopped, stopped; tick 3 (healthy) =
-    // running; tick 4 = stopped (the last one is repeated). If `tick()` changes how many calls it makes, this
+    // running; ticks 4 and 5 = stopped (the last queued status repeats). If `tick()` changes how many calls it makes, this
     // sequence must be re-counted, or the test stops proving the reset.
     let cli = FakeCli::default()
         .on("status", ok("status_runner_stopped"))

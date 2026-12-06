@@ -1330,6 +1330,18 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: empty sidecar placeholders for the build script
+        # `tauri.conf.json` declares `externalBin` and `build.rs` panics when the files are missing; `binaries/` is
+        # not committed (the release job places the real ones, S89-50). Empty files satisfy the existence check.
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          ext=''
+          if [ "$RUNNER_OS" = Windows ]; then ext='.exe'; fi
+          mkdir -p binaries
+          : > "binaries/tranibor-${triple}${ext}"
+          : > "binaries/tranibor-outpost-${triple}${ext}"
       - name: the window shell (main.rs) type-checks
         # Windows needs no WebKitGTK; this compiles `main.rs`, which `cargo test` does not build. It is a
         # type check, not a launch: the real run is S89-49.
