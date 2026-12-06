@@ -318,7 +318,7 @@ async def test_the_mcp_door_lists_the_proposal_with_a_console_link_and_never_exe
     answer = await _call(client, token, "get_conversation", {"conversation_id": conversation})
     (pending,) = answer["pending_actions"]
     assert pending["id"] == action_id and "laptop" in pending["summary"]
-    assert pending["confirm_url"].endswith(f"/conversations/{conversation}?action={action_id}")
+    assert pending["confirm_url"].endswith(f"/ask/{conversation}?action={action_id}")
     assert _writes(source) == [], "no call reached the connector through the door"
     # Still proposed after the door read it.
     assert (await client.get(f"{ME}/{conversation}/actions")).json()["items"][0]["status"] == "proposed"

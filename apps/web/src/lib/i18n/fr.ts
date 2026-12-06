@@ -40,8 +40,8 @@ export const fr: Messages = {
   "ask.searched": "Recherché : {what}", // lang: fr-ok
   "ask.reachProjects": "{n} projets", // lang: fr-ok
   "ask.reachProjectsOne": "1 projet", // lang: fr-ok
-  "ask.reachWorkItems": "{n} tâches", // lang: fr-ok
-  "ask.reachWorkItemsOne": "1 tâche", // lang: fr-ok
+  "ask.reachWorkItems": "{n} tickets", // lang: fr-ok
+  "ask.reachWorkItemsOne": "1 ticket", // lang: fr-ok
   "ask.reachBases": "{n} bases de connaissances", // lang: fr-ok
   "ask.reachBasesOne": "1 base de connaissances", // lang: fr-ok
   "ask.reachWebPages": "{n} pages web", // lang: fr-ok
@@ -122,6 +122,16 @@ export const fr: Messages = {
   "ask.stepRunning": "en cours", // lang: fr-ok
   "ask.sources": "Sources", // lang: fr-ok
   "ask.sourceN": "Source n° {n}", // lang: fr-ok
+  "ask.source.whats_waiting": "Ce qui vous attend", // lang: fr-ok
+  "ask.source.decisions_waiting": "Décisions qui vous attendent", // lang: fr-ok
+  "ask.source.tickets_found": "Tickets trouvés", // lang: fr-ok
+  "ask.source.tickets_waiting": "Tickets qui attendent une personne", // lang: fr-ok
+  "ask.source.projects": "Vos projets", // lang: fr-ok
+  "ask.source.workflows_found": "Workflows trouvés", // lang: fr-ok
+  "ask.source.project": "Projet {project}", // lang: fr-ok
+  "ask.source.workflow_of": "Fonctionnement de {project}", // lang: fr-ok
+  "ask.source.changes_since": "Ce qui a changé depuis le {since}", // lang: fr-ok
+  "ask.source.changes": "Ce qui a changé", // lang: fr-ok
   "ask.failed": "L'assistant n'a pas pu répondre.", // lang: fr-ok
   "ask.turnFailed": "La réponse n'a pas pu aboutir.", // lang: fr-ok
   "ask.error.budget_exceeded": "L'enveloppe mensuelle de cet assistant est épuisée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
@@ -529,9 +539,13 @@ export const fr: Messages = {
   "ask.phrase.label.saved_as": "Enregistré comme", // lang: fr-ok
   "ask.phrase.label.text": "Texte", // lang: fr-ok
   "ask.phrase.label.what_would_change": "Ce qui changerait", // lang: fr-ok
+  "ask.phrase.label.question": "Question", // lang: fr-ok
   "ask.phrase.value.you": "Vous", // lang: fr-ok
   "ask.phrase.value.work_item_happens": "Un ticket est créé dans {where} et sa première étape démarre. Vous en êtes le demandeur.", // lang: fr-ok
   "ask.phrase.value.launch_happens": "Un ticket est créé à votre nom et sa première étape démarre.", // lang: fr-ok
+  "ask.phrase.value.task_happens": "Elle s'exécute en arrière-plan.", // lang: fr-ok
+  "ask.phrase.value.task_happens_here": "Elle s'exécute en arrière-plan ; son résultat revient dans cette discussion.", // lang: fr-ok
+  "ask.phrase.value.task_happens_inbox": "Elle s'exécute en arrière-plan ; son résultat arrive dans votre boîte de réception.", // lang: fr-ok
   "ask.phrase.value.does.pause": "Mettre en pause", // lang: fr-ok
   "ask.phrase.value.does.resume": "Reprendre", // lang: fr-ok
   "ask.phrase.value.does.rerun_stage": "Relancer l'étape", // lang: fr-ok
@@ -540,16 +554,15 @@ export const fr: Messages = {
   "ask.phrase.title.create_request_in": "Créer une demande dans {where}", // lang: fr-ok
   "ask.phrase.title.create_request": "Créer une demande", // lang: fr-ok
   "ask.phrase.title.start_workflow": "Démarrer {workflow} dans {project}", // lang: fr-ok
+  "ask.phrase.title.start_task": "Lancer une tâche en arrière-plan", // lang: fr-ok
   "ask.phrase.warning.restricted_content": "Peut contenir du contenu de {names}. Le nouveau ticket sera marqué restreint.", // lang: fr-ok
   "ask.phrase.warning.restricted_mark": "Rédigé après la lecture de contenu restreint.", // lang: fr-ok
   "ask.phrase.warning.approval_in_console": "Une personne habilitée l'approuve dans la console avant qu'il s'exécute.", // lang: fr-ok
-  "ask.phrase.title.run_task": "Lancer la tâche `{task}` de `{installation}`", // lang: fr-ok
-  "ask.phrase.value.task_happens": "La tâche démarre en votre nom.", // lang: fr-ok
   "ask.phrase.value.yes": "Oui", // lang: fr-ok
   "ask.phrase.value.no": "Non", // lang: fr-ok
   "ask.phrase.note.moved": "{key} est passé à {state}", // lang: fr-ok
   "ask.phrase.note.moved_open": "{key} est passé à {state} [Ouvert]", // lang: fr-ok
-  "ask.phrase.notice.task_ended": "La tâche `{task}` est terminée : [lire son rapport]({link}).", // lang: fr-ok
+  "ask.phrase.notice.task_ended": "Le travail en arrière-plan lancé depuis cette discussion est terminé : [lire son rapport]({link}).", // lang: fr-ok
   "ask.phrase.receipt.created": "{key} créé", // lang: fr-ok
   "ask.phrase.receipt.created_bare": "Créé", // lang: fr-ok
   "ask.phrase.receipt.started": "Démarré", // lang: fr-ok
