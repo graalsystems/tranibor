@@ -5,7 +5,7 @@ import { FileText, Globe, Package, Paperclip, Play, Ticket } from "lucide-react"
 import type { AgentReach, AgentSource } from "@/lib/assistants-api";
 import { safeHref } from "@/components/markdown-view";
 import { cn } from "@/lib/cn";
-import { useMessages } from "@/lib/i18n";
+import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
 
 const KIND_ICON: Record<AgentSource["kind"], typeof FileText> = {
   work_item: Ticket,
@@ -44,8 +44,25 @@ export function SourceList({ sources, idPrefix = "" }: { sources: readonly Agent
   );
 }
 
+type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+const isKey = (key: string): key is MessageKey => Object.prototype.hasOwnProperty.call(CATALOGUES.en, key);
+
+/**
+ * A source's title in the person's language (S63-94): the server's `title_key` and `params`, said by the
+ * catalogue ("What waits for you", "Project {project}"). A title that is the thing's own name (a ticket, a
+ * page) has no key, and a key this console does not know (a newer server) or a journal row written before
+ * the keys falls back to `title`, in English.
+ */
+export function sourceTitle(source: AgentSource, t: Translate): string {
+  const key = source.title_key;
+  if (!key || !isKey(key)) return source.title;
+  return t(key, source.params ?? {});
+}
+
 function SourceChip({ source, id }: { source: AgentSource; id: string }) {
   const { t } = useMessages();
+  const title = sourceTitle(source, t);
   const href = safeHref(source.url);
   const Icon = KIND_ICON[source.kind] ?? FileText;
   const place = placeOf(href);
@@ -65,10 +82,10 @@ function SourceChip({ source, id }: { source: AgentSource; id: string }) {
             {...(href.startsWith("/") ? {} : { target: "_blank", rel: "noopener noreferrer" })}
             className="truncate text-ink no-underline hover:underline focus-visible:underline"
           >
-            {source.title}
+            {title}
           </a>
         ) : (
-          <span className="truncate">{source.title}</span>
+          <span className="truncate">{title}</span>
         )}
         {source.version ? <span className="shrink-0 text-ink-subtle">v{source.version}</span> : null}
       </span>
@@ -77,7 +94,7 @@ function SourceChip({ source, id }: { source: AgentSource; id: string }) {
       <span
         aria-hidden
         data-testid="source-card"
-        data-title={source.title}
+        data-title={title}
         data-place={place ?? ""}
         className={cn(
           "raised pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 hidden w-72 max-w-[80vw] rounded-md border border-line p-3 text-xs break-words shadow-raised",

@@ -319,6 +319,7 @@ class TurnObserver:
     _fresh: list[AgentSource] = field(default_factory=list)
     _proposed: list[tuple[str, str]] = field(default_factory=list)
     _covered: dict[str, set[str]] = field(default_factory=dict)
+    _uncounted: set[tuple[str, str]] = field(default_factory=set)
     _steps: int = 0
     #: What the call being made was about (set by a tool that numbers its result), for its "done" label.
     named: str | None = None
@@ -330,16 +331,40 @@ class TurnObserver:
 
     # ── the registry ──
 
-    def number(self, kind: SourceKind, key: str, title: str, url: str, version: str | None = None) -> int:
+    def number(
+        self,
+        kind: SourceKind,
+        key: str,
+        title: str,
+        url: str,
+        version: str | None = None,
+        *,
+        counted: bool = True,
+        title_key: str | None = None,
+        params: Mapping[str, str] | None = None,
+    ) -> int:
         """The number of a citable result: the same result keeps it for the whole turn, a new one takes the
-        next. A number is never reused, so `[n]` in the text and `sources[n - 1]` agree."""
+        next. A number is never reused, so `[n]` in the text and `sources[n - 1]` agree. `counted=False`: the
+        source is a read of a list (S63-94), not one thing the reach counts; what it listed is counted by
+        `reached`. `title_key` and `params`: the catalogue key that says `title` in the person's language."""
         known = self._numbers.get((kind, key))
         if known is not None:
             return known
         n = len(self.sources) + 1
-        source = AgentSource(n=n, kind=kind, title=title, version=version, url=url, read_at=utcnow())
+        source = AgentSource(
+            n=n,
+            kind=kind,
+            title=title,
+            title_key=title_key,
+            params=dict(params) if params else None,
+            version=version,
+            url=url,
+            read_at=utcnow(),
+        )
         self.sources.append(source)
         self._numbers[(kind, key)] = n
+        if not counted:
+            self._uncounted.add((kind, key))
         self._fresh.append(source)
         return n
 
@@ -350,7 +375,11 @@ class TurnObserver:
     def reach(self) -> AgentReach:
         def count(what: str, kind: SourceKind | None = None) -> int:
             keys = set(self._covered.get(what, set()))
-            keys |= {k for (kd, k) in self._numbers if kd == kind} if kind else set()
+            keys |= (
+                {k for (kd, k) in self._numbers if kd == kind and (kd, k) not in self._uncounted}
+                if kind
+                else set()
+            )
             return len(keys)
 
         return AgentReach(

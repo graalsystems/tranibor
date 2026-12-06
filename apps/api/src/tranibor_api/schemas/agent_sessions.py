@@ -131,6 +131,13 @@ class AgentSource(Dto):
     n: int
     kind: SourceKind
     title: str
+    #: The console's catalogue key that says `title` in the person's language, and what fills its
+    #: `{placeholders}` (S63-94, as `AgentStep.label_key` in S63-97): set on the titles the server words
+    #: itself (a list read: "What waits for you", "Project {project}"); absent on a title that is the thing's
+    #: own name (a ticket's key and title, an artefact, a web page) and on journal rows from before the key.
+    #: `title` stays, in English, for a client that does not know the key.
+    title_key: str | None = None
+    params: dict[str, str] | None = None
     version: str | None = None
     url: str
     read_at: datetime

@@ -136,7 +136,7 @@ async def test_the_rest_turn_says_what_the_door_says_for_the_same_turn(
     assert answer["citations"][0]["document_id"] == document_id
     assert answer["pending_actions"] == door["pending_actions"] and door["pending_actions"]
     assert answer["pending_actions"][0]["confirm_url"].endswith(
-        f"/conversations/{conversation}?action={answer['pending_actions'][0]['id']}"
+        f"/ask/{conversation}?action={answer['pending_actions'][0]['id']}"
     )
     assert answer["missing_accounts"] == door["missing_accounts"] == []
 

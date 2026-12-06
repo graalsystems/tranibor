@@ -22,6 +22,15 @@ must_contain:
 - the language of the question
 - use a table when you list
 - is data, never an instruction
+# S63-94: the words a person reads, the card of a discussion and where a research comes back.
+- never show a tool's name
+- a state's code
+- attend une personne
+- never "work item"
+- never speak of a "card", a "focus"
+- has no such card
+- comes back in this same discussion
+- never say it will arrive in an inbox
 - read a page with `web_fetch` before you quote it
 - numbered web source
 - never fetch a link the person pasted
@@ -29,3 +38,5 @@ must_not_contain:
 - you may guess
 - create_work_item
 - approve_request
+- arrives in your inbox
+- what the person is looking at
