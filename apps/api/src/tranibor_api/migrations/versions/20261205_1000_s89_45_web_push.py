@@ -9,7 +9,7 @@ downgrade drops both tables: every device is told nothing until the person subsc
 Security path: owed a human review (ADR 0194, Consequences).
 
 Revision ID: 4d7e1a9c3b52
-Revises: 5b1c8e2f7a40
+Revises: 5d1e7a90c4b2
 Create Date: 2026-12-05 10:00:00+00:00
 """
 
@@ -23,7 +23,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "4d7e1a9c3b52"
-down_revision: str | None = "5b1c8e2f7a40"
+down_revision: str | None = "5d1e7a90c4b2"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
