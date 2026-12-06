@@ -140,7 +140,6 @@ NO_CLIENT_YET: dict[str, str] = {
     "/me/event-rules": "the console's Event rules page (S89-71) lists and writes them; S89-66 serves it",
     "/me/event-rules/{rule_id}": "the console's Event rules page (S89-71) deletes one; S89-66 serves it",
     # S89-67: an event proposal (ADR 0267 §11), served by S89-67; the console's pending page is S89-71.
-    "/me/event-proposals/{proposal_id}": "the console's pending page (S89-71) reads it; S89-67 serves it",
     "/me/event-proposals/{proposal_id}/confirm": "the pending page (S89-71) confirms it; S89-67 serves it",
     "/me/event-proposals/{proposal_id}/refuse": "the pending page (S89-71) refuses it; S89-67 serves it",
 }
