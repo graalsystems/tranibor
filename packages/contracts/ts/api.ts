@@ -3786,6 +3786,10 @@ export type KnowledgeCitation = {
   status: "draft" | "stable" | "deprecated";
   /** now is past the document's `stale_after` (a date alone lasts its whole day, UTC) */
   stale: boolean;
+  /** the open conflicts this passage is part of, where the deployment serves them (S88-13): the other side's filename, section and subject */
+  disputed?: Array<{
+    [key: string]: string;
+  }>;
 };
 
 export type KnowledgeSearchResult = {

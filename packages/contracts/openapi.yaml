@@ -11074,6 +11074,7 @@ components:
         score: { type: number, description: reciprocal rank fusion score }
         status: { type: string, enum: [draft, stable, deprecated], description: "the lifecycle its document's OKF header declares (ADR 0174); `stable` without one" }
         stale: { type: boolean, description: "now is past the document's `stale_after` (a date alone lasts its whole day, UTC)" }
+        disputed: { type: array, items: { type: object, additionalProperties: { type: string } }, description: "the open conflicts this passage is part of, where the deployment serves them (S88-13): the other side's filename, section and subject" }
     KnowledgeSearchResult:
       type: object
       required: [mode, hits]
