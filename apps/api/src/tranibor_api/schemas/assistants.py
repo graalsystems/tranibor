@@ -244,10 +244,20 @@ class MyAssistantList(Dto):
 
 class ConversationScope(Dto):
     """The subject of a discussion: `project` names a project by its slug (`org:slug` or `slug`), `work_item`
-    names a work item by its id or its key; `organisation` has no `ref`."""
+    names a work item by its id or its key; `organisation` has no `ref`. A work item's key may be qualified
+    by its organisation, `org:KEY` (`northwind:REC-12`), which names the organisation when the same key exists
+    in two of the person's (S63-95)."""
 
     kind: Literal["organisation", "project", "work_item"]
-    ref: str | None = Field(default=None, max_length=255)
+    ref: str | None = Field(
+        default=None,
+        max_length=255,
+        description=(
+            "A project: its slug, `org:slug` or its id. A work item: its id, its key (`REC-12`) or the "
+            "key qualified by its organisation, `org:KEY` (`northwind:REC-12`), which settles a key that "
+            "exists in two of the person's organisations. Absent for `organisation`."
+        ),
+    )
 
     @model_validator(mode="after")
     def _ref_follows_kind(self) -> ConversationScope:

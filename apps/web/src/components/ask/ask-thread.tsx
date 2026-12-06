@@ -13,6 +13,7 @@ import { effortOf } from "@/lib/effort";
 import { clockOrDate, fullDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { hasReport, isResearchProposal } from "@/lib/research";
+import { sayPhrase } from "./phrase";
 import { carriesFiles, Composer, type ComposerHandle } from "./composer";
 import { EffortChip } from "./effort-chip";
 import { takeFirstQuestion } from "./first-question";
@@ -380,7 +381,7 @@ export function AskThread({
           if (m.role === "note") {
             return (
               <p key={index} role="note" aria-label={t("ask.note")} className="rounded-md border border-line bg-surface-muted px-3 py-2 text-xs text-ink-muted">
-                {m.content}
+                {sayPhrase(t, m.phrase, m.content)}
               </p>
             );
           }
