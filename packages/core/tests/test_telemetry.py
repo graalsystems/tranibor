@@ -146,3 +146,27 @@ def test_a_bad_traceparent_falls_back_on_the_run(spans: InMemorySpanExporter) ->
     (span,) = spans.get_finished_spans()
     assert span.parent is not None
     assert span.parent.span_id == telemetry.run_trace_ids("run-1")[1]
+
+
+def test_propagation_headers_carry_the_runs_trace_whether_tracing_is_on_or_off() -> None:
+    """ADR 0169 §6: the trace id sent to a connector is the run's; the sampled flag tells the truth."""
+    telemetry.shutdown_tracing()
+    trace_id, stage_span = telemetry.run_trace_ids("run-p1")
+
+    off = telemetry.propagation_headers("run-p1")
+    assert off == {"traceparent": f"00-{trace_id:032x}-{stage_span:016x}-00"}
+    assert telemetry.propagated_trace_id("run-p1") == f"{trace_id:032x}"
+    assert telemetry.propagation_headers("run-p2")["traceparent"] != off["traceparent"]
+
+    exporter = InMemorySpanExporter()
+    telemetry.configure_tracing("test", exporter)
+    try:
+        assert telemetry.propagation_headers("run-p1")["traceparent"].endswith(f"{stage_span:016x}-01")
+        with telemetry.tool_span("run-p1", "t") as span:
+            inside = telemetry.propagation_headers("run-p1")["traceparent"]
+            assert span.get_span_context().span_id == int(inside.split("-")[2], 16)
+            assert inside.split("-")[1] == f"{trace_id:032x}"
+            # another run's headers are never the current span's
+            assert telemetry.propagation_headers("run-p2")["traceparent"].split("-")[1] != f"{trace_id:032x}"
+    finally:
+        telemetry.shutdown_tracing()
