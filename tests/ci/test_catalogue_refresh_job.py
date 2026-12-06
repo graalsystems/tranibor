@@ -62,6 +62,7 @@ def test_it_commits_the_catalogue_files_only() -> None:
     paths = set(added.group(1).replace("\\", " ").split())
     assert paths == {
         "tools/catalogues/mcp/overrides.yaml",
+        "tools/catalogues/mcp/probes.lock.yaml",
         "packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml",
         "apps/web/src/mocks/mcp-catalogue.json",
         "tests/fixtures/catalogues/mcp",

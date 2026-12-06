@@ -8908,6 +8908,7 @@ components:
         stars: { type: [integer, "null"] }
         stars_as_of: { type: [string, "null"], format: date }
         icon_url: { type: [string, "null"], description: "The vendor's logo, a path under the API (`/orgs/{org}/mcp-catalogue/{id}/icon?v=…`); null when the entry has none." }
+        probed_at: { type: [string, "null"], format: date, description: "The last day the catalogue's recorder saw the hosted server answer an unauthenticated MCP `initialize` (a 200 or a 401); null for a stdio entry and for one never probed." }
         install: { type: string, enum: [installable, needs_oauth, needs_hosting], description: "computed from what this release can do, never stored in the file" }
         hosting: { type: [object, "null"], additionalProperties: true, description: "for a stdio server, what an operator needs to host it" }
         state: { type: string, enum: [available, installed, update] }

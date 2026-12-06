@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import pathlib
 from collections import Counter
 from typing import Any
@@ -180,3 +181,40 @@ def test_a_served_feed_s_logos_are_the_ones_served(tmp_path: pathlib.Path) -> No
     finally:
         mcp_catalogue.use_feed(None)
     assert mcp_catalogue.icon_file(github) == mcp_catalogue.ICONS_DIR / github.icon
+
+
+def test_probed_at_is_a_day_on_a_remote_entry_only(tmp_path: pathlib.Path) -> None:
+    shipped = yaml.safe_load(mcp_catalogue.CATALOGUE_PATH.read_text("utf-8"))["entries"]
+    remote = next(i for i, e in enumerate(shipped) if e["transport"] == "remote")
+    stdio = next(i for i, e in enumerate(shipped) if e["transport"] == "stdio")
+
+    def probed(raw: dict[str, Any]) -> None:
+        raw["entries"][remote]["probed_at"] = "2026-12-02"
+
+    ok = read_catalogue(_write(tmp_path, probed), mcp_catalogue.SCHEMA_PATH)
+    assert ok["entries"][remote]["probed_at"] == "2026-12-02"
+    assert McpEntry.model_validate(ok["entries"][remote]).probed_at is not None
+    assert McpEntry.model_validate(shipped[stdio]).probed_at is None, "optional: an old file has none"
+
+    for bad in ("2026-12", "02/12/2026", "yesterday", None, 20261202):
+        with pytest.raises(CatalogueError, match="probed_at"):
+            read_catalogue(
+                _write(tmp_path, lambda raw, bad=bad: raw["entries"][remote].update(probed_at=bad)),
+                mcp_catalogue.SCHEMA_PATH,
+            )
+    with pytest.raises(CatalogueError, match="probed_at"):
+        read_catalogue(
+            _write(tmp_path, lambda raw: raw["entries"][stdio].update(probed_at="2026-12-02")),
+            mcp_catalogue.SCHEMA_PATH,
+        )
+
+
+def test_the_shipped_probe_days_are_real_days_not_after_the_recording() -> None:
+    meta = json.loads((ROOT / "tests/fixtures/catalogues/mcp/meta.json").read_text("utf-8"))
+    probed = [e for e in mcp_catalogue.load().entries if e.probed_at]
+    assert probed
+    assert all(
+        e.transport == "remote" and e.probed_at.isoformat() <= meta["recorded_at"]
+        for e in probed
+        if e.probed_at
+    )

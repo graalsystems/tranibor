@@ -876,6 +876,8 @@ export type McpCatalogueEntry = {
   stars_as_of?: string | null;
   /** The vendor's logo, a path under the API (`/orgs/{org}/mcp-catalogue/{id}/icon?v=…`); null when the entry has none. */
   icon_url?: string | null;
+  /** The last day the catalogue's recorder saw the hosted server answer an unauthenticated MCP `initialize` (a 200 or a 401); null for a stdio entry and for one never probed. */
+  probed_at?: string | null;
   /** computed from what this release can do, never stored in the file */
   install: "installable" | "needs_oauth" | "needs_hosting";
   /** for a stdio server, what an operator needs to host it */
