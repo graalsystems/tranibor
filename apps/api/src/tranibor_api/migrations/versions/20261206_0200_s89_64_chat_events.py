@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The chat door's journal: `chat_events` (S89-64, ADR 0271 §5, §7 and §8)
+"""The chat door's journal: `chat_events` (S89-64, ADR 0273 §5, §7 and §8)
 
 One row per addressee of a verified delivery, or one per delivery refused, ignored or replayed: the
 outcome, never the payload. Forced RLS of the organisation.

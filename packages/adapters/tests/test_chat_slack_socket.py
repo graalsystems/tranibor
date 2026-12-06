@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Slack's Socket Mode loop (S89-65, ADR 0271 §6): acknowledgement first, the address vetted, a backoff that a
+"""Slack's Socket Mode loop (S89-65, ADR 0273 §6): acknowledgement first, the address vetted, a backoff that a
 `hello` resets, and no token anywhere but in the call that opens the connection."""
 
 from __future__ import annotations

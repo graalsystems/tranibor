@@ -13,7 +13,7 @@ subscriber. Routing never guesses:
   accounts): refused, unmatched or ambiguous. The answer never says whether the person exists.
 
 The run an event starts is the subscription's, not the person's: its initiator is `subscriber:<email>`
-(`assistant_tasks.run_initiator`, ADR 0271 §12), which reads a restricted base on the person's behalf only
+(`assistant_tasks.run_initiator`, ADR 0273 §12), which reads a restricted base on the person's behalf only
 under the task's valid standing delegation.
 
 A refused event is journaled (`task_events`, readable by whoever manages the installation) and answers

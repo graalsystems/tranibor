@@ -5169,7 +5169,7 @@ paths:
     get:
       tags: [session]
       operationId: listMyEventRules
-      description: "The caller's rules in an organisation, in the order they are tried (S89-66, ADR 0271 §9). Owner-only, and read in the person's own session: an API token is a 403 `decision_requires_session`."
+      description: "The caller's rules in an organisation, in the order they are tried (S89-66, ADR 0273 §9). Owner-only, and read in the person's own session: an API token is a 403 `decision_requires_session`."
       parameters:
         - { name: org, in: query, required: true, schema: { type: string } }
       responses:
@@ -5206,7 +5206,7 @@ paths:
     get:
       tags: [session]
       operationId: getMyEventProposal
-      description: "One of the caller's proposals: what a `propose` rule filed from a chat event (S89-67, ADR 0271 §11), with the fields its pointers took and the event's link. Read in the person's own session (403 `decision_requires_session` for a token); another person's is a 404."
+      description: "One of the caller's proposals: what a `propose` rule filed from a chat event (S89-67, ADR 0273 §11), with the fields its pointers took and the event's link. Read in the person's own session (403 `decision_requires_session` for a token); another person's is a 404."
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EventProposal" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -7035,7 +7035,7 @@ paths:
       operationId: receiveChatEvent
       summary: A chat vendor delivers an event for one member's account
       description: >-
-        The chat door (S89-64, ADR 0271 §5). The organisation's `chat` connector verifies the bytes at the
+        The chat door (S89-64, ADR 0273 §5). The organisation's `chat` connector verifies the bytes at the
         installation (Slack: the `v0` signature within 300 seconds, the workspace); a missing, stale or wrong
         signature, a changed body or another workspace is a 401, journaled `refused`. A verified event is
         deduplicated on the connector and the vendor's event id, addressed only through verified links of the
@@ -15700,7 +15700,7 @@ components:
         summary: { type: string, description: "Built from typed fields only: key, label, from → to, PR number, conclusion." }
     Trigger:
       type: object
-      description: A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. A trigger fed by a chat connector (ADR 0271 section 15) names it in `connector` and has no `url`.
+      description: A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. A trigger fed by a chat connector (ADR 0273 section 15) names it in `connector` and has no `url`.
       required: [name, title, has_token]
       properties:
         name: { type: string }
@@ -16565,7 +16565,7 @@ components:
         kind:
           type: string
           enum: [human_step, governed_action, conversation_action, launch, item_offered, event_proposal]
-          description: "`human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). `event_proposal`: the start of a workflow the caller's own rule proposed from a chat event, which only their session confirms (ADR 0271 §11)."
+          description: "`human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). `event_proposal`: the start of a workflow the caller's own rule proposed from a chat event, which only their session confirms (ADR 0273 §11)."
         id: { type: string, description: "the request's, the action's or the proposal's id; for `item_offered`, the responsibility history entry's (ADR 0246)" }
         what: { type: string, description: "one line saying what is asked" }
         where:

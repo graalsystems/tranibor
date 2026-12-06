@@ -101,7 +101,7 @@ describe("who writes, and with which account (S42-06g, ADR 0107)", () => {
   it("an initiator reads in words", () => {
     expect(initiatorInWords("mcp:vincent@acme.example")).toBe("vincent@acme.example, through MCP");
     expect(initiatorInWords("schedule:nightly")).toBe("the schedule nightly");
-    // A run of a person's standing task or rule is not the person at the door (ADR 0271 §12, S89-59).
+    // A run of a person's standing task or rule is not the person at the door (ADR 0273 §12, S89-59).
     expect(initiatorInWords("subscriber:paris@acme.example")).toBe("a standing task or rule of paris@acme.example");
     expect(initiatorInWords("person:paris@acme.example")).toBe("paris@acme.example");
     expect(initiatorInWords(null)).toBeNull();

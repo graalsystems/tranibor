@@ -1,4 +1,4 @@
-"""Slack's Socket Mode feeds the chat door's intake (S89-65, ADR 0271 §6).
+"""Slack's Socket Mode feeds the chat door's intake (S89-65, ADR 0273 §6).
 
 The loop, the sink, the intake, the journal and the connector's sealed secrets are the real ones; only the
 WebSocket and `apps.connections.open` are scripted. What is proved: an envelope is acknowledged BEFORE it is

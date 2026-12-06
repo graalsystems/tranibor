@@ -1,4 +1,4 @@
-"""An event proposal waits in my pending list and only my session confirms it (S89-67, ADR 0271 §11).
+"""An event proposal waits in my pending list and only my session confirms it (S89-67, ADR 0273 §11).
 
 A person's `propose` rule files a proposal when an event addressed to them matches: nothing starts. It is the
 person's own: `/me/pending` lists it, nobody else reads it, a token cannot confirm it, a stale sign-in cannot

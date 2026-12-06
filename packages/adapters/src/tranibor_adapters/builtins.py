@@ -810,7 +810,7 @@ def _register_chat_accounts() -> None:
 
 
 def _register_chat_doors() -> None:
-    """What receives a chat tool's deliveries (ADR 0271 §4): the factory builds the verifier."""
+    """What receives a chat tool's deliveries (ADR 0273 §4): the factory builds the verifier."""
     from .chat.connector import KIND, SOURCES, chat_door, connector_type
 
     for source in SOURCES:

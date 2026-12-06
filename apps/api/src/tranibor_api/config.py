@@ -605,7 +605,7 @@ class Settings(BaseSettings):
     #: operator may set it either way. Read it through `personal_runners_on`. An enrolment token still
     #: needs outposts on (`TRANIBOR_OUTPOSTS`).
     personal_runners: bool | None = None
-    #: `TRANIBOR_CHAT_SOCKET` (ADR 0271 §6): whether this replica opens a Socket Mode connection for each
+    #: `TRANIBOR_CHAT_SOCKET` (ADR 0273 §6): whether this replica opens a Socket Mode connection for each
     #: `slack` chat connector whose mode is `socket`. Unset, it follows the posture: on in a personal
     #: installation (no public address needed), off everywhere else; an operator may set it either way.
     #: Off, no loop starts. Read it through `chat_socket_on`.
@@ -732,7 +732,7 @@ class Settings(BaseSettings):
     @property
     def chat_socket_on(self) -> bool:
         """Whether Socket Mode connections are held: `TRANIBOR_CHAT_SOCKET` when set, else the personal
-        posture's (ADR 0271 §6)."""
+        posture's (ADR 0273 §6)."""
         return is_personal(self.env) if self.chat_socket is None else self.chat_socket
 
     @property

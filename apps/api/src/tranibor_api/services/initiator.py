@@ -11,7 +11,7 @@ account, ADR 0131: no person stands behind it), `schedule:<name>`, `trigger:<nam
 called by another system, S56-01), `work_item:<key>` (a fan-out child), `tracker:<kind>` (a tracker
 event or sync), `finding:<id>`, `eval`, `demo`, `trial:<email>`, `subscriber:<email>` (what a person's
 standing subscription or own rule started while they were not at the door: a task's schedule, poll or
-event, ADR 0271 §12; it names the person only under a valid standing delegation, `knowledge/on_behalf.py`),
+event, ADR 0273 §12; it names the person only under a valid standing delegation, `knowledge/on_behalf.py`),
 and `system` for a system principal on a door that names nothing better.
 """
 

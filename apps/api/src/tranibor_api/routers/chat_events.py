@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The chat door: `POST /webhooks/chat/{org}/{connector}` (S89-64, ADR 0271 §5, §7 and §8).
+"""The chat door: `POST /webhooks/chat/{org}/{connector}` (S89-64, ADR 0273 §5, §7 and §8).
 
 A vendor (Slack today; Teams and Notion plug in by their verifier) posts a delivery. The connector's
 verifier checks the bytes at the installation: a missing, stale or wrong signature, a changed body, or

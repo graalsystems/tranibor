@@ -99,7 +99,7 @@ the app opens its native Connect Claude window from the exact link `tranibor://c
    TLS and never carries the runner's traffic.
 6. **Web Push** (ADR 0194) tells the person a decision waits, straight from the installation to the push service.
 7. **Conversations run on the runner too**: one offer per turn, Claude Code with only the platform's tools.
-8. **Phase B** adds proven chat accounts and a chat door (ADR 0271) and personal notices (ADR 0246); **phase C**
+8. **Phase B** adds proven chat accounts and a chat door (ADR 0273) and personal notices (ADR 0246); **phase C**
    adds the responsible person (ADR 0247) and runs their steps at their runner, under their rights (ADR 0248);
    that runner is enrolled on a hosted deployment with the device flow, from the daemon or from the desktop app
    with no local stack (S89-85, S89-86, S89-88).
@@ -950,7 +950,7 @@ Acceptance:
 
 - Indexed as proposed; amendment notes on ADR 0161, 0102, 0137, 0097 and 0077; a third party's event may only notify or propose
 
-Where: `docs/adr/0271-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md`.
+Where: `docs/adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md`.
 
 The test that fails without it: `tests/docs/test_adr_index.py`.
 

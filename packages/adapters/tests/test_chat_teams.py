@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Teams activities, verified and normalised (S89-63, ADR 0271 §5, §7 and §8).
+"""Teams activities, verified and normalised (S89-63, ADR 0273 §5, §7 and §8).
 
 The Bot Framework signs each activity with an RS256 JWT. What these tests hold is that nothing is decided
 from an activity whose token is missing, expired, signed by another key, for another bot, from another
@@ -328,7 +328,7 @@ def test_what_is_not_a_person_writing_is_ignored() -> None:
         "endOfConversation",
     ):
         assert run(activity(type=kind)).kind == "ignored", kind
-    # A card submission or a message-extension invoke is not a chat event (ADR 0271 §14).
+    # A card submission or a message-extension invoke is not a chat event (ADR 0273 §14).
     assert (
         run(activity(type="invoke", name="adaptiveCard/action", value={"action": {"verb": "approve"}})).kind
         == "ignored"

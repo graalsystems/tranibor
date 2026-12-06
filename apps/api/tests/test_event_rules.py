@@ -1,4 +1,4 @@
-"""A person's own rules decide what an event addressed to them does (S89-66, ADR 0271 §9 and §10).
+"""A person's own rules decide what an event addressed to them does (S89-66, ADR 0273 §9 and §10).
 
 The tests post to the real chat door with a real signature, over the real connector, links and rules, and
 read what the journal and the work items hold. Each guard has its test: a rule is the person's own and is

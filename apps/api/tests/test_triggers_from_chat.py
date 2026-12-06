@@ -1,5 +1,5 @@
 """A project trigger may take a verified chat event and offer the item to the linked member (S89-87,
-ADR 0271 section 15, ADR 0247 section 7).
+ADR 0273 section 15, ADR 0247 section 7).
 
 A trigger bound to an organisation's chat connector has no URL and no token: the chat door's intake offers it
 each event addressed to a member whose PROVEN account the event names, when that member's own rules did

@@ -59,7 +59,7 @@ streams:
   S83: "The contracts speak no trade: neutral names, software delivery and investment research as plugins, ontology removed (ADR 0181)"
   S85: "Procurement as a first-party plugin, and the files a person hands a work item (ADRs 0201-0202)"
   S87: "Every executor isolates the agent, and the managed clouds the platform claims are proved (ADR 0227)"
-  S89: "Tranibor for oneself, on one's own subscription: personal runner, personal installation, relay, phone, events, responsible person (ADRs 0194, 0242-0244, 0246-0248, 0262, 0264, 0271)"
+  S89: "Tranibor for oneself, on one's own subscription: personal runner, personal installation, relay, phone, events, responsible person (ADRs 0194, 0242-0244, 0246-0248, 0262, 0264, 0273)"
 
 stories:
 
@@ -8954,7 +8954,7 @@ stories:
     acceptance:
       - "as the S90 rows; only if no open pull request holds them."
   - id: S92-04
-    title: "docs(adr): the work of a period (ADR 0271)"
+    title: "docs(adr): the work of a period (ADR 0273)"
     stream: S92
     sprint: 2
     priority: 1
