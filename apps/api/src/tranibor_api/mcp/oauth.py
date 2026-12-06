@@ -41,7 +41,7 @@ def metadata(settings: Settings, path: str = "/mcp", base: str | None = None) ->
     return {
         "resource": f"{(base or settings.public_url).rstrip('/')}{path}",
         "authorization_servers": [issuer_of(settings)],
-        "scopes_supported": ["mcp:read", "mcp:write"],
+        "scopes_supported": ["mcp:read", "mcp:write", "mcp:admin"],
         "bearer_methods_supported": ["header"],
         "resource_name": "Tranibor",
     }

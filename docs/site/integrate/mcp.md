@@ -59,6 +59,7 @@ and `2025-03-26`.
 | `docs_read` | one page of it as Markdown, by slug, or one of its sections; a long page comes in parts | `mcp:read` |
 | `create_work_item` | opens a work item in a project | `mcp:write` and the right to control work items |
 | `draft_decision` | deposits a draft of the decision of a request waiting for you; it decides nothing, you take or discard it in the console | `mcp:write` and the right to decide work items |
+| `admin_*` | administration for an organisation's administrator (plugins, instances, connectors' non-secret configuration, policy ceiling, member roles; reads of members and audit): see *Administering from a client* | `mcp:admin` and `org_admin` of the organisation |
 
 A tool you may not use is not announced, and calling it answers like an unknown tool.
 
@@ -85,6 +86,7 @@ a token you mint, with an MCP scope:
 
 - `mcp:read`: reads only;
 - `mcp:write`: reads, and opens work items;
+- `mcp:admin`: adds the administration tools, for an organisation's administrator only;
 - optionally bound to **one project**: the token then sees nothing else.
 
 **In the console:** **Integrations**, choose the client's tab, card *A token for this client*: tick
@@ -239,7 +241,7 @@ wait for you, each with the console link where you decide. Then ask it to open a
 | `401` | the token is missing, unknown, revoked or expired |
 | `401 invalid_token` with OAuth | wrong audience or issuer, or an expired token |
 | `403` with OAuth, *sign in to the console once* | the identity provider knows you, Tranibor does not yet |
-| `403 insufficient_scope` | a full-access (`*`) token: mint an `mcp:read` or `mcp:write` one |
+| `403 insufficient_scope` | a full-access (`*`) token: mint an `mcp:read`, `mcp:write` or `mcp:admin` one |
 | `403` on `/mcp/projects/…` | the token is bound to another project |
 | `403` with an `Origin` | a web page tried to call the door: only your client may |
 | claude.ai never offers to sign in | OAuth is off, or `/.well-known/oauth-protected-resource` is not routed to the API |
@@ -255,3 +257,13 @@ The full list of answers is in [Error codes](../reference/errors.md#the-mcp-door
 - The other direction, an MCP server that Tranibor's agents call: [Give agents tools](../build/tools.md),
   and [Write a generic MCP server](../build/generic-mcp-servers.md) for one that any provider can
   implement.
+
+## Administering from a client
+
+An organisation's administrator can mint an `mcp:admin` token (`tranibor tokens create --scope mcp:admin`) to
+list and change plugins, plugin server instances, a connector's non-secret configuration, the policy ceiling
+and a member's role from their client. Nobody else sees these `admin_*` tools; an agent, a machine account
+or a project-bound token never does. A plugin install that needs a second administrator answers
+`pending_approval` with the console link and changes nothing until they approve it there. A secret, an
+approval, removing the ceiling, granting `org_admin` and inviting someone are done in the console: the
+tool's refusal gives the link. Full reference: the Integrations page of the reference documentation.

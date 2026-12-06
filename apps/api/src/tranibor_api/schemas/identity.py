@@ -58,7 +58,7 @@ class MeDto(Dto):
 #: A token's scopes (ADR 0030). `*` opens the REST API and the CLI; `mcp:read` and `mcp:write`
 #: open only the MCP door, and a token that carries them is refused by the REST API.
 #: `a2a` opens only the A2A door (ADR 0078).
-TokenScope = Literal["*", "mcp:read", "mcp:write", "a2a"]
+TokenScope = Literal["*", "mcp:read", "mcp:write", "mcp:admin", "a2a"]
 
 
 def _whole_api() -> list[TokenScope]:

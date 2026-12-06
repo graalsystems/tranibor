@@ -465,8 +465,8 @@ def tokens_create(
     scope: Annotated[
         list[str] | None,
         typer.Option(
-            help="`*` (REST API and CLI, the default), `mcp:read` / `mcp:write` (MCP gate), "
-            "or `a2a` (A2A door)"
+            help="`*` (REST API and CLI, the default), `mcp:read` / `mcp:write` / `mcp:admin` (MCP gate; "
+            "`mcp:admin` adds the administration tools), or `a2a` (A2A door)"
         ),
     ] = None,
     project: Annotated[

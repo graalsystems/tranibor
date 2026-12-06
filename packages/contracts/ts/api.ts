@@ -5434,8 +5434,8 @@ export type Procedure = ProcedureSummary & {
   origin: string;
 };
 
-/** `*`: the REST API and the CLI. `mcp:read`, `mcp:write`: the MCP door only (ADR 0030) — such a token is refused by the REST API, and the door refuses `*`. `a2a`: the A2A door only (ADR 0078), which also refuses `*`. */
-export type TokenScope = "*" | "mcp:read" | "mcp:write" | "a2a";
+/** `*`: the REST API and the CLI. `mcp:read`, `mcp:write`, `mcp:admin`: the MCP door only (ADR 0030, ADR 0271) — such a token is refused by the REST API, and the door refuses `*`. `mcp:admin` adds the administration tools for an organisation's administrator. `a2a`: the A2A door only (ADR 0078), which also refuses `*`. */
+export type TokenScope = "*" | "mcp:read" | "mcp:write" | "mcp:admin" | "a2a";
 
 export type ApiTokenCreate = {
   name: string;

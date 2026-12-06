@@ -1172,7 +1172,7 @@ async def logout(request: Request, session: PlatformDb, settings: Config, respon
 
 
 #: The scopes that open the MCP door (ADR 0030): a token that carries one is an MCP client.
-_MCP_SCOPES = ("mcp:read", "mcp:write")
+_MCP_SCOPES = ("mcp:read", "mcp:write", "mcp:admin")
 
 
 @router.get("/me/tokens", response_model=ApiTokenPage, operation_id="listMyTokens")
