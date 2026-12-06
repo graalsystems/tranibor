@@ -1,4 +1,4 @@
-# 0271 — A member proves their chat accounts, and an event is addressed to one person, who decides what it does
+# 0273 — A member proves their chat accounts, and an event is addressed to one person, who decides what it does
 
 - **Status**: proposed, 2026-11-29 (the product owner's decisions of 2026-11-26, stream S89, phase B; amends
   [ADR 0161](0161-a-member-links-their-forge-accounts.md) §1, §3, §5 and §6,
@@ -367,7 +367,7 @@ Recorded, and not prevented:
   of phase B delivers it; an event a vendor stops retrying is lost, and the person is not told ("Recorded, and not
   prevented"). The verdict of ADR 0244's rejected store-and-forward, "connectors poll", is read the same way.
 
-- **ADR 0271 §3 and §8 (this record)**: "A proven link ... routes an event ... to the member who proved it, and does
+- **ADR 0273 §3 and §8 (this record)**: "A proven link ... routes an event ... to the member who proved it, and does
   nothing else", and "An author or a mentioned person no link names gets nothing". A project's trigger bound to the
   connector (15) is a second thing an addressed event may do, offering a work item that the member accepts or
   refuses; it never gives an event to a person no link names, and never acts for the member.

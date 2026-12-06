@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import type { EventProposal, EventRule, PendingItem } from "@/lib/types";
 
 /**
- * The console's page of a person's own event rules and proposals (S89-71, ADR 0271 §9-§11): the rules in their
+ * The console's page of a person's own event rules and proposals (S89-71, ADR 0273 §9-§11): the rules in their
  * order, a form that cannot write a `task` or a `start` rule for events from anyone (the API refuses it too: a
  * 422), and the proposals their `propose` rules filed, which only this session confirms or refuses.
  */

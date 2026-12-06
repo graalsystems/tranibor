@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's event rules (S89-66, ADR 0271 §9 and §10): what an event addressed to them does."""
+"""A person's event rules (S89-66, ADR 0273 §9 and §10): what an event addressed to them does."""
 
 from __future__ import annotations
 

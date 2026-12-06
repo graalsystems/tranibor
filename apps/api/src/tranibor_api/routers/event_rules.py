@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's event rules: `/me/event-rules` (S89-66, ADR 0271 §9 and §10).
+"""A person's event rules: `/me/event-rules` (S89-66, ADR 0273 §9 and §10).
 
 Owner-only, and written, read and deleted in the person's own session: an API token is answered 403
 `decision_requires_session`, because a rule spends the person's runner and subscription when an event

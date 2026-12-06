@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Teams' activities, verified and normalised into a ChatEvent (ADR 0271 §5, §7 and §8).
+"""Teams' activities, verified and normalised into a ChatEvent (ADR 0273 §5, §7 and §8).
 
 The Bot Framework signs every activity it posts with a JWT (RS256, its published keys, issuer
 `https://api.botframework.com`, audience the bot's application id). The `serviceurl` claim must equal
@@ -10,7 +10,7 @@ to Apache-2.0); here it takes the published keys as an argument so that the veri
 Nothing is read from the body before the token has been checked, and the result carries neither the
 token nor any header: a `ChatEvent` has no field for them.
 
-Who an id belongs to (ADR 0271 §2 and §8): a person is the Entra object id (`aadObjectId`), the same
+Who an id belongs to (ADR 0273 §2 and §8): a person is the Entra object id (`aadObjectId`), the same
 `external_id` a `microsoft` link holds, within the tenant `https://login.microsoftonline.com/<tid>`.
 The Teams id (`29:...`) is a per-bot handle that no link holds, so it never identifies anybody; a mention
 that does not carry an object id addresses nobody.
@@ -199,7 +199,7 @@ def receive(
         raise TeamsRefusedError("foreign_instance")
     if activity.get("type") != "message":
         # Updates of the conversation, typing, reactions and every `invoke` (a card submission, a message
-        # extension): ADR 0271 §14 keeps decisions out of a chat, so none of them is an event.
+        # extension): ADR 0273 §14 keeps decisions out of a chat, so none of them is an event.
         return TeamsDelivery("ignored")
     event_id = _text(activity.get("id"), 128)
     if event_id is None:

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A proposal an event rule made (S89-67, ADR 0271 §11): to start a project's workflow,
+"""A proposal an event rule made (S89-67, ADR 0273 §11): to start a project's workflow,
 waiting for its person."""
 
 from __future__ import annotations

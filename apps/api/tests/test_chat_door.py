@@ -1,4 +1,4 @@
-"""The chat door: `POST /webhooks/chat/{org}/{connector}` (S89-64, ADR 0271 §5, §7 and §8).
+"""The chat door: `POST /webhooks/chat/{org}/{connector}` (S89-64, ADR 0273 §5, §7 and §8).
 
 A vendor posts a delivery. The door verifies it at the installation (Slack's `v0` signature, the workspace),
 answers within three seconds, deduplicates on the connector and the vendor's event id, addresses the

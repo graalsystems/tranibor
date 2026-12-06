@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The organisation's `chat` connector: what receives a chat tool's deliveries (ADR 0271 §4 and §5).
+"""The organisation's `chat` connector: what receives a chat tool's deliveries (ADR 0273 §4 and §5).
 
 One type today, `slack`; Teams and Notion (S89-63) add theirs beside it. A `chat` connector is bound to ONE
 instance, spelled as a link's is (`https://slack.com/<team_id>`), holds the vendor's signing secret as a

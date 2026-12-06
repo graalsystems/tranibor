@@ -118,7 +118,7 @@ export function initiatorInWords(
     case "trial":
       return tl("lib.whoWrites.initiator.trial", { subject });
     case "subscriber":
-      // A person's standing subscription or own rule, while they were away (ADR 0271 §12): not the person.
+      // A person's standing subscription or own rule, while they were away (ADR 0273 §12): not the person.
       return tl("lib.whoWrites.initiator.subscriber", { subject });
     default:
       return initiatedBy;

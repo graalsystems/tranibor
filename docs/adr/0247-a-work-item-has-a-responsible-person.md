@@ -28,7 +28,7 @@
   ([ADR 0262](0262-a-person-s-own-machine-runs-that-person-s-runs.md)) and the subscription
   ([ADR 0264](0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)), which
   name "the accepted responsible person" as the work owner of phase C; in phase B, proven chat accounts and event
-  proposals ([ADR 0271](0271-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md))
+  proposals ([ADR 0273](0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md))
   and personal notices ([ADR 0246](0246-a-person-is-told-in-person-by-a-link.md)); proposed beside this one for
   phase C, a responsible person's step at their runner
   ([ADR 0248](0248-a-responsible-person-s-step-runs-at-their-runner.md)), which is the only record
@@ -51,7 +51,7 @@ carries a work item:
 - **A tracker's assignees** reach `WorkItemData.assignees` as logins (`tracker/github.py`, `tracker/gitlab.py`),
   and a login is never compared with anything (ADR 0161 §2).
 - **Phase A and B already point here.** ADR 0262 §8 and ADR 0264 §2 give a shared project's run to "the
-  responsible person who accepted the work item", never to the initiator; ADR 0271 §11 makes the person who
+  responsible person who accepted the work item", never to the initiator; ADR 0273 §11 makes the person who
   confirms an event proposal its accepted responsible person; ADR 0246 tells a person when a work item is offered
   to them (`item_offered`).
 
@@ -136,8 +136,8 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
    |:--|:--|
    | The console and REST (`createWorkItem` gains `responsible`: `me`, a member's e-mail, or nothing) | `me`: the creator, `accepted` from a person session, `offered` from a token; an e-mail: that member, `offered`; an address that names nobody who may hold the item: 422, nothing created; nothing: nobody, the default in a shared project |
    | The MCP door | `me` or an e-mail: `offered` (the door's principal is a token) |
-   | A personal space, whatever the door | its owner, `accepted`, when the item is born from the owner's own person session; otherwise (a token, a schedule, a poll, an event or a rule of ADR 0271 started as `subscriber:<email>`) nobody: no offer, so no notice and no pending entry (5, 11), the owner being the space's work owner anyway (ADR 0262 §8); the owner may claim it (4) |
-   | A launch confirmed in a conversation (ADR 0158 §5) or an event proposal confirmed (ADR 0271 §11) | the confirming person, `accepted`; `offered` when the confirmation came from a token that `TRANIBOR_LEGACY_DECISION_ROUTES` still lets through |
+   | A personal space, whatever the door | its owner, `accepted`, when the item is born from the owner's own person session; otherwise (a token, a schedule, a poll, an event or a rule of ADR 0273 started as `subscriber:<email>`) nobody: no offer, so no notice and no pending entry (5, 11), the owner being the space's work owner anyway (ADR 0262 §8); the owner may claim it (4) |
+   | A launch confirmed in a conversation (ADR 0158 §5) or an event proposal confirmed (ADR 0273 §11) | the confirming person, `accepted`; `offered` when the confirmation came from a token that `TRANIBOR_LEGACY_DECISION_ROUTES` still lets through |
    | A tracker item (webhook or sync) | the assignee whose stable id a proven link names, `offered` (8); otherwise nobody |
    | An HTTP trigger whose `TriggerConfig.responsible` points at an e-mail | that member, `offered`; a value that names nobody who may hold the item gives an item nobody holds, and the trigger's answer and its `received_events` row say `responsible_not_offered`; never guessed. A trigger fed by a chat event is not decided here |
    | A fan-out child ([ADR 0199](0199-a-fan-outs-children-are-the-platforms.md)) | its parent's holder, `offered`; from then on the child's holder is its own, accepted, handed over or released for that child alone |
@@ -261,7 +261,7 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
 
 - **[ADR 0077](0077-delegated-identity-between-steps.md) §2**: the initiator is written once, at birth, by the
   door the work item came through. The responsible person is another column with its own history; nothing here
-  writes `initiated_by`, and ADR 0271's new kind `subscriber:<email>` is written at birth like every other.
+  writes `initiated_by`, and ADR 0273's new kind `subscriber:<email>` is written at birth like every other.
 - **ADR 0153 §3, §4 and §8**: the administrator's audited override; reassigning one request stays an organisation
   administrator's gesture, and its override wins over the template; the digest of a workflow that does not use the
   template.
@@ -308,14 +308,14 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
   handed over.
 - An offered person who never answers holds the item until they refuse, a project owner reassigns it or they
   leave the project.
-- Stories S89-75 to S89-80 and S89-83 build it; the chat trigger of S89-87 is decided by ADR 0271 §15. This record proves
+- Stories S89-75 to S89-80 and S89-83 build it; the chat trigger of S89-87 is decided by ADR 0273 §15. This record proves
   nothing; each guarantee above names the test that will hold it.
 
 ## Not decided here
 
 - Writing the responsible person back to the tracker as its assignee, and which side wins when both change.
 - Mapping Jira and Azure Boards assignees, which waits for their linked providers.
-- A trigger fed by a chat event (S89-87) is decided by [ADR 0271](0271-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md)
+- A trigger fed by a chat event (S89-87) is decided by [ADR 0273](0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md)
   §15: the account that counts is the one the chat door addressed, the item is born `offered` and an event someone
   else wrote may open it; a member who may not hold it is offered nothing and nothing opens.
 - What an `accepted` holder changes for a run, and whether a person's subscription may serve a shared project:

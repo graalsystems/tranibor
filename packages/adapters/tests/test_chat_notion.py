@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Notion webhooks, verified and normalised (S89-63, ADR 0271 §5, §7 and §8).
+"""Notion webhooks, verified and normalised (S89-63, ADR 0273 §5, §7 and §8).
 
 Notion signs the body with the subscription's verification token (`X-Notion-Signature: sha256=<hex>`)
 and carries ids, never content. What these tests hold is that nothing is decided from a body that was
@@ -164,7 +164,7 @@ def test_a_comment_is_normalised_with_ids_only() -> None:
     assert event.event_id == "evt-0001"
     assert event.kind == "comment_mention"
     assert event.actor.id == "user-ada" and event.actor.instance == INSTANCE
-    # The delivery does not say who is named: the door reads the page after its commit (ADR 0271 §5).
+    # The delivery does not say who is named: the door reads the page after its commit (ADR 0273 §5).
     assert event.addressed == []
     assert event.where.page == "page-1"
     assert event.text is None

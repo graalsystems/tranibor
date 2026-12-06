@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What the chat door does with a delivery its connector verified (S89-64, ADR 0271 §5, §7 and §8).
+"""What the chat door does with a delivery its connector verified (S89-64, ADR 0273 §5, §7 and §8).
 
 The door verifies at the installation (the connector's verifier), then this intake, in ONE transaction and
 within `DEADLINE_S`: it claims the vendor's event id (a replay is `duplicate`), addresses the event to the
@@ -29,7 +29,7 @@ from ..db.models import ChatEventRecord, LinkedAccount, WebhookDelivery
 from . import event_rules, triggers
 from .linked_accounts import is_member
 
-#: Slack answers within three seconds or retries (ADR 0271 §5). What the transaction holds is local; past this
+#: Slack answers within three seconds or retries (ADR 0273 §5). What the transaction holds is local; past this
 #: the delivery is answered 503 and rolled back, so the vendor's retry finds nothing claimed.
 DEADLINE_S: Final = 2.5
 DELIVERY_SOURCE: Final = "chat"
@@ -164,7 +164,7 @@ async def route(session: AsyncSession, org_id: str, event: ChatEvent) -> str:
         decision = await event_rules.decide(session, org_id, event, member, now=utcnow())
         if decision.outcome == "no_rule":
             # The person's own rules did nothing: a project's trigger bound to this connector may offer them
-            # work (S89-87, ADR 0271 section 15). Their rule, when it acts, has decided.
+            # work (S89-87, ADR 0273 section 15). Their rule, when it acts, has decided.
             outcome, reason = await triggers.from_chat(session, org_id, event, member)
             decision = Decision(outcome, None, reason)
         journal(

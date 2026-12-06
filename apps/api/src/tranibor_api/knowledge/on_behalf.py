@@ -3,7 +3,7 @@
 
 A run acts for the person who started its work item (`initiated_by`, ADR 0077 §2). A fan-out child
 (`work_item:<key>`) acts for its parent's initiator, followed a few levels within the project. A run a
-person's standing subscription or own rule started (`subscriber:<email>`, ADR 0271 §12, S89-59) acts for that
+person's standing subscription or own rule started (`subscriber:<email>`, ADR 0273 §12, S89-59) acts for that
 person only while the standing delegation its work item names (`documents.task.delegation_id`, ADR 0137) is
 that person's, for that task, and `assistant_delegations.check` accepts it at this read; otherwise it acts
 for nobody. Every other kind names no person, and a run with no person behind it is never served a restricted
@@ -46,7 +46,7 @@ from .access import served_to_project, visible_to
 #: The initiator kinds whose subject is a person's e-mail.
 PERSON_KINDS = frozenset({"person", "mcp", "trial"})
 #: The initiator kind of a person's standing subscription or own rule: it names the person only under a
-#: valid standing delegation of the run's task (ADR 0271 §12).
+#: valid standing delegation of the run's task (ADR 0273 §12).
 SUBSCRIBER = "subscriber"
 #: How many fan-out parents are followed before giving up.
 MAX_PARENTS = 5

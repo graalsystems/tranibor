@@ -881,7 +881,7 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
             ),
         )
     },
-    # What receives a chat tool's deliveries (ADR 0271 §4, §5): bound to one instance, no operation for an
+    # What receives a chat tool's deliveries (ADR 0273 §4, §5): bound to one instance, no operation for an
     # agent. The signing secret is sealed; the bot and app-level tokens are the notices' and Socket Mode's.
     **{
         (_CHAT_DOOR_KIND, _chat_door_type(source)): ConnectorTypeSpec(

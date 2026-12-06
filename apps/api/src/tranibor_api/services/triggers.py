@@ -425,7 +425,7 @@ async def _open(
     return Firing("created_work_item", item)
 
 
-# ─────────────────────────── A verified chat event (S89-87, ADR 0271 section 15) ───────────────────────────
+# ─────────────────────────── A verified chat event (S89-87, ADR 0273 section 15) ───────────────────────────
 
 #: The members of a ChatEvent a trigger may map: its content, never its people (the actor's and the addressed
 #: ids are vendor ids of accounts the platform may not be able to name).

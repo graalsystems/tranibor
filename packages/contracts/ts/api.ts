@@ -6911,7 +6911,7 @@ export type ReceivedEvent = {
   summary: string;
 };
 
-/** A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. A trigger fed by a chat connector (ADR 0271 section 15) names it in `connector` and has no `url`. */
+/** A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. A trigger fed by a chat connector (ADR 0273 section 15) names it in `connector` and has no `url`. */
 export type Trigger = {
   name: string;
   url?: string | null;
@@ -7695,7 +7695,7 @@ export type AssistantStop = {
 
 /** One thing that waits for the caller (ADR 0154 §4, G8). */
 export type PendingItem = {
-  /** `human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). `event_proposal`: the start of a workflow the caller's own rule proposed from a chat event, which only their session confirms (ADR 0271 §11). */
+  /** `human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). `event_proposal`: the start of a workflow the caller's own rule proposed from a chat event, which only their session confirms (ADR 0273 §11). */
   kind: "human_step" | "governed_action" | "conversation_action" | "launch" | "item_offered" | "event_proposal";
   /** the request's, the action's or the proposal's id; for `item_offered`, the responsibility history entry's (ADR 0246) */
   id: string;
