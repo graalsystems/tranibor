@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import httpx
 import pytest
 from tranibor_adapters.fakes import FakeModelServer
 from tranibor_adapters.fakes.mcp import FakeMcpServer
@@ -363,3 +364,23 @@ async def test_an_acp_agent_outside_a_container_is_told_whether_its_backend_carr
     journal = _Journal()
     await runner._journal_effort(journal, stage)  # type: ignore[arg-type]
     assert journal.events == [("run.effort", expected)]
+
+
+async def test_an_mcp_server_that_times_out_with_an_empty_message_names_the_exception(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    """#2821: `str(httpx.ReadTimeout(""))` is empty, so the journal said `"error": ""`."""
+
+    def time_out(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("")
+
+    model = FakeModelServer(key=KEY).say("Nothing.")
+    stage = _prompt(stage_input, tools=ToolsRef(mcp={"crm": McpServerRef(url=CRM)}))
+    client = FakeInternalClient(stage)
+    runner = Runner(runner_settings, client)  # type: ignore[arg-type]
+    runner.model_transport = model.transport()
+    runner.mcp_transport = httpx.MockTransport(time_out)
+    await runner.execute(stage, client)  # type: ignore[arg-type]
+
+    error = _events(client, "prompt.mcp_unavailable")[0]["error"]
+    assert error.startswith("ReadTimeout")
