@@ -10,7 +10,7 @@ names, the schemas, the cap, the guard and the booking are one.
 
 What differs is how the turn's own calls are counted for the per-turn cap: the loop counts them in its
 process and says so (`turn_calls`), a route has no process between two requests and reads them off the row
-(`reserve_turn_call`: the calls served, counted on the row under its lock before each call).
+(`reserve_turn_call`: the calls served, taken on the row by one conditional UPDATE before each call).
 """
 
 from __future__ import annotations
