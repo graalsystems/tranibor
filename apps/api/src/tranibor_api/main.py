@@ -140,6 +140,7 @@ from .routers import (
     workitems,
 )
 from .security import check_session_secret
+from .services import chat_socket as chat_socket_service
 from .services.action_relay import relay_loop
 from .services.assistant_retention import retention_loop
 from .services.assistant_tasks import task_loop
@@ -283,6 +284,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     audit_retention = (
         asyncio.create_task(audit_retention_loop(settings, audit_pruner)) if audit_pruner else None
     )
+    # Slack's Socket Mode (ADR 0267 §6): one connection per chat connector in mode `socket`; no task when off.
+    chat_socket = chat_socket_service.start(settings)
     # Calls through an outpost that ran out of time where nobody polls or calls any more (ADR 0149 §5).
     background = [asyncio.create_task(outpost_rendezvous.sweep_loop())] if settings.outposts else []
     yield
@@ -316,6 +319,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         osv_mirror,
         shipping_warmup,
         *background,
+        *([chat_socket] if chat_socket else []),
     ):
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):

@@ -130,14 +130,23 @@ def receive(
         retry_num = int(_header(headers, "X-Slack-Retry-Num") or 0)
     except ValueError:
         retry_num = 0
-    team = team_of(instance)
+    team_of(instance)  # a connector bound to no workspace answers nothing, not even a challenge
     payload = _decode(body)
-    kind = payload.get("type")
-    if kind == "url_verification":
+    if payload.get("type") == "url_verification":
         challenge = payload.get("challenge")
         if not isinstance(challenge, str):
             raise SlackRefusedError("malformed")
         return SlackDelivery("challenge", challenge=challenge, retry_num=retry_num)
+    return normalise(payload, connector=connector, instance=instance, now=now, retry_num=retry_num)
+
+
+def normalise(
+    payload: dict[str, Any], *, connector: str, instance: str, now: float | None = None, retry_num: int = 0
+) -> SlackDelivery:
+    """An already authenticated payload (a signed delivery's, or what Socket Mode's TLS connection to Slack
+    carried) into a delivery. A payload of another workspace is refused like a wrong signature."""
+    team = team_of(instance)
+    kind = payload.get("type")
     if kind == "event_callback":
         event = _event_callback(payload, connector=connector, instance=instance, team=team, now=now)
     elif kind in _SHORTCUTS:
