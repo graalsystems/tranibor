@@ -43,7 +43,9 @@ def answer(msg: dict[str, Any], calls: list[dict[str, Any]]) -> dict[str, Any] |
 
 
 class FakeMcpHttpServer:
-    def __init__(self) -> None:
+    def __init__(self, *, bearer: str | None = None) -> None:
+        """`bearer`: the server answers 401 (with a `WWW-Authenticate`) to any request that does not
+        carry `Authorization: Bearer <bearer>`, as the platform's memory server does."""
         self.calls: list[dict[str, Any]] = []
         self.requests: list[dict[str, Any]] = []
         outer = self
@@ -52,8 +54,20 @@ class FakeMcpHttpServer:
             def log_message(self, *args: Any) -> None:
                 pass
 
+            def _refuse(self) -> bool:
+                if bearer is None or self.headers.get("authorization") == f"Bearer {bearer}":
+                    return False
+                outer.requests.append({"method": "unauthorized", "auth": self.headers.get("authorization")})
+                self.send_response(401)
+                self.send_header("www-authenticate", 'Bearer realm="mcp"')
+                self.send_header("content-length", "0")
+                self.end_headers()
+                return True
+
             def do_POST(self) -> None:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
+                if self._refuse():
+                    return
                 outer.requests.append(
                     {"method": body.get("method"), "auth": self.headers.get("authorization")}
                 )
@@ -71,6 +85,8 @@ class FakeMcpHttpServer:
                 self.wfile.write(data)
 
             def do_GET(self) -> None:
+                if self._refuse():
+                    return
                 self.send_response(405)
                 self.send_header("content-length", "0")
                 self.end_headers()

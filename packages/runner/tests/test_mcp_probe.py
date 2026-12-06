@@ -78,12 +78,13 @@ async def test_a_refused_and_a_silent_server_are_left_out_a_live_one_and_a_stdio
     assert sorted(stage_input.tools.mcp) == ["live", "local", "refused", "silent"], "the input is not mutated"
 
 
-async def test_a_server_that_answers_an_error_is_alive(tmp_path: Path) -> None:
-    # `FakeMcpHttpServer` answers 405 to a GET; a POST of anything is still an answer. A 401 is as well.
+async def test_a_server_that_answers_is_alive(tmp_path: Path) -> None:
+    # A POST of anything that is answered is an answer. A 401 or 403 is not one (#2821, see
+    # `test_goose_mcp_auth.py`): goose would start an OAuth flow and wait for a browser.
     live = FakeMcpHttpServer()
     try:
         stage_input = _minimal_stage_input(tmp_path)
-        stage_input.tools.mcp = {"auth": McpServerRef(url=live.url, env={"Authorization": "Bearer wrong"})}
+        stage_input.tools.mcp = {"auth": McpServerRef(url=live.url, env={"Authorization": "Bearer any"})}
         kept, dead = await without_unanswering_servers(stage_input, timeout=2)
     finally:
         live.stop()
