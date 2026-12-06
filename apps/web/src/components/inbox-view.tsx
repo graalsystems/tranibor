@@ -50,7 +50,7 @@ import {
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { relative } from "@/lib/format";
-import { FAMILY_LABEL } from "@/lib/egress";
+import { familyLabel } from "@/lib/egress";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
@@ -117,6 +117,8 @@ export function InboxView({
     tickets: ticketsRead ? inbox.tickets : [],
     actions: inbox.actions,
     egress: inbox.canDecideEgress ? inbox.egressRequests : [],
+    // Listed only for who may install a server (ADR 0267): `useADecider` reads them for no one else.
+    mcp: inbox.mcpRequests,
     budgets: inbox.budgets,
   });
   const others = inboxEntries({
@@ -210,6 +212,8 @@ export function InboxView({
       });
     if (entry.kind === "egress")
       return queryClient.invalidateQueries({ queryKey: ["egress", org] });
+    if (entry.kind === "mcp")
+      return queryClient.invalidateQueries({ queryKey: ["mcp-requests", org] });
     if (entry.kind === "budget")
       return queryClient.invalidateQueries({
         queryKey: ["budget-alerts", org],
@@ -505,6 +509,7 @@ function kindLabel(entry: InboxEntry): string {
   if (entry.kind === "ticket") return requestLabel(entry.waiting.request.kind);
   if (entry.kind === "action") return "action";
   if (entry.kind === "egress") return "network access";
+  if (entry.kind === "mcp") return "MCP server";
   return "budget";
 }
 
@@ -547,6 +552,11 @@ function EntryRow({
       title = entry.rule.host;
       meta = `asked by ${entry.rule.requested_by ?? "someone"}`;
       when = entry.rule.requested_at ? relative(entry.rule.requested_at) : "";
+      break;
+    case "mcp":
+      title = entry.request.title;
+      meta = `asked by ${entry.request.requested_by}`;
+      when = relative(entry.request.requested_at);
       break;
     case "budget":
       title = `${entry.alert.scope === "agent" ? "Agent" : "Project"} ${entry.alert.subject}: ${entry.alert.threshold} % of its daily budget`;
@@ -802,7 +812,7 @@ function EntryDetail({
         <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
           <Fact label="Called by">
             <Badge tone="neutral">
-              {rule.used_by.map((f) => FAMILY_LABEL[f]).join(", ")}
+              {rule.used_by.map((f) => familyLabel(f)).join(", ")}
             </Badge>
           </Fact>
           <Fact label="Why">{rule.reason ?? "—"}</Fact>
@@ -825,6 +835,57 @@ function EntryDetail({
           ) : (
             <p className="text-sm text-ink-muted">An administrator decides.</p>
           )}
+        </DecisionZone>
+      </article>
+    );
+  }
+
+  if (entry.kind === "mcp") {
+    const { request } = entry;
+    const refuse = async () => {
+      onRefused(null);
+      try {
+        await api.refuseMcpRequest(org, request.id);
+      } catch (erreur) {
+        onRefused(erreur instanceof Error ? erreur.message : String(erreur));
+        return;
+      }
+      onDone();
+    };
+    return (
+      <article className="space-y-5" data-testid={`mcp-request-${request.id}`}>
+        <div className="space-y-2">
+          {tags}
+          <Heading as={heading} size="lg">
+            <span data-verbatim>{request.title}</span>
+          </Heading>
+        </div>
+        <p className="max-w-3xl text-sm text-ink-muted">
+          {t("assistants.mcp.request.inboxIntro")}
+        </p>
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
+          <Fact label="Why">
+            {request.reason ? <span data-verbatim>{request.reason}</span> : "—"}
+          </Fact>
+          <Fact label={t("inbox.fact.asked")}>
+            {t("assistants.mcp.request.askedBy", {
+              who: request.requested_by,
+              when: relative(request.requested_at),
+            })}
+          </Fact>
+        </dl>
+        <DecisionZone>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`/connectors/mcp-servers?request=${encodeURIComponent(request.id)}`}
+              className={buttonClasses("primary", "md", "no-underline")}
+            >
+              {t("assistants.mcp.request.approve")}
+            </Link>
+            <Button onClick={refuse}>
+              {t("assistants.mcp.request.refuse")}
+            </Button>
+          </div>
         </DecisionZone>
       </article>
     );

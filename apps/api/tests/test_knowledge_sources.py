@@ -290,7 +290,8 @@ async def test_a_sharepoint_source_names_an_existing_documents_connector(
 ) -> None:
     await client.post(BASE, json={"slug": "framework", "name": "Framework"})
     # No connector at all: the message says who declares one.
-    assert "none: an org admin declares one in /admin/connectors" in await _source_refused(client, "Globex")
+    refused = await _source_refused(client, "Globex")
+    assert "none: an org admin declares one in /connectors/installed" in refused
     # An `identity` connector of that name is named for what it is.
     await _declare(client, "globex", "identity", "fake")
     assert "`globex` is a identity/fake connector, not a documents one" in await _source_refused(

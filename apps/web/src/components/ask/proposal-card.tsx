@@ -1,72 +1,231 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { ConfirmedGesture } from "@/components/confirmed-gesture";
-import { Button, Card, ErrorNote } from "@/components/ui";
-import { REASON_MAX } from "@/lib/activity";
-import { assistantsApi, type ConversationAction } from "@/lib/assistants-api";
-import { useMessages } from "@/lib/i18n";
-import { ChangeList } from "./change-list";
+import { ChangeList } from "@/components/ask/change-list";
+import { sayLabel, sayPhrase, unmarked } from "@/components/ask/phrase";
+import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, Textarea } from "@/components/ui";
+import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
+import type { ActionFormField } from "@tranibor/contracts/api";
+import type { ConversationAction } from "@/lib/assistants-api";
+
+/** What the person changed on the form, as the confirm route takes it (`ConversationActionConfirmation`). */
+export interface ProposalEdits {
+  title: string;
+  fields: Record<string, unknown>;
+}
 
 /**
- * A change the assistant proposes, in plain words: what it would do, and that nothing happens before the
- * person decides. Confirming or refusing is the person's; the details (the exact request) are one click away.
+ * The quick reasons of a cancellation. The reason KEPT on the action is the English text, whatever the
+ * language of the screen, so that what is stored does not depend on who clicked.
+ */
+const QUICK_REASONS: readonly MessageKey[] = ["proposal.reasonNotNow", "proposal.reasonWrongProject", "proposal.reasonWrongDetails"];
+
+const REASON_MAX = 500;
+
+function isEmpty(value: unknown): boolean {
+  return value === undefined || value === null || value === "";
+}
+
+function FormControl({ field, value, onChange }: { field: ActionFormField; value: unknown; onChange: (next: unknown) => void }) {
+  return (
+    <Field label={`${field.label}${field.required ? " *" : ""}`} hint={field.description ?? undefined}>
+      {(props) => {
+        if (field.options && field.options.length > 0) {
+          return (
+            <Select {...props} value={isEmpty(value) ? "" : String(value)} onChange={(e) => onChange(optionOf(field, e.target.value))}>
+              {!field.required && <option value="" />}
+              {field.options.map((option) => (
+                <option key={String(option)} value={String(option)}>
+                  {String(option)}
+                </option>
+              ))}
+            </Select>
+          );
+        }
+        if (field.type === "boolean") {
+          return <input {...props} type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
+        }
+        if (field.type === "integer" || field.type === "number") {
+          return (
+            <Input
+              {...props}
+              type="number"
+              value={isEmpty(value) ? "" : String(value)}
+              onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+            />
+          );
+        }
+        if (field.format === "date") {
+          return <Input {...props} type="date" value={isEmpty(value) ? "" : String(value)} onChange={(e) => onChange(e.target.value)} />;
+        }
+        return <Textarea {...props} className="min-h-10" rows={2} value={isEmpty(value) ? "" : String(value)} onChange={(e) => onChange(e.target.value)} />;
+      }}
+    </Field>
+  );
+}
+
+function optionOf(field: ActionFormField, text: string): unknown {
+  if (text === "") return undefined;
+  return field.options?.find((option) => String(option) === text) ?? text;
+}
+
+/** The receipt of an executed action: "Created LEG-88 · Open", in the person's language (S63-96). */
+export function ProposalReceipt({ action }: { action: ConversationAction }) {
+  const { t } = useMessages();
+  if (!action.receipt) return null;
+  return (
+    <span data-testid="proposal-receipt">
+      {sayPhrase(t, action.receipt.phrase, action.receipt.text)}
+      {action.receipt.href && (
+        <>
+          {" · "}
+          <Link href={action.receipt.href}>{t("proposal.open")}</Link>
+        </>
+      )}
+    </span>
+  );
+}
+
+/**
+ * A proposal of the assistant, in plain words: the preview the SERVER built (never a tool name nor JSON), the
+ * form when the proposal has one, ONE Confirm and a Cancel that offers quick reasons. Nothing is done until
+ * Confirm; there is no batch control: three proposals are three cards (ADR 0158, amended, S63-63). What the
+ * server wrote is said through the catalogue from its keys, and a proposal drafted after a restricted read
+ * shows the mark in the person's language, never the summary's English one (S63-96).
  */
 export function ProposalCard({
   action,
-  conversation,
-  onDecided,
+  onConfirm,
+  onCancel,
 }: {
   action: ConversationAction;
-  conversation: string;
-  onDecided: () => void;
+  /** Confirms; `edits` is sent when the card has a form (the server validates it again). */
+  onConfirm: (edits?: ProposalEdits) => Promise<unknown>;
+  /** Cancels with a reason (kept on the action). */
+  onCancel: (reason: string) => Promise<unknown>;
 }) {
   const { t } = useMessages();
+  const preview = action.preview;
+  const form = preview?.form ?? null;
+  const [formTitle, setFormTitle] = useState(form?.title ?? "");
+  const [values, setValues] = useState<Record<string, unknown>>(() => Object.fromEntries((form?.fields ?? []).map((f) => [f.name, f.value])));
   const [error, setError] = useState<string | null>(null);
-  async function confirm() {
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [other, setOther] = useState(false);
+  const [text, setText] = useState("");
+
+  const restricted = preview?.restricted === true || action.tainted_restricted === true;
+  const title = preview ? sayPhrase(t, preview.title_phrase, preview.title) : unmarked(action.summary, action.tainted_restricted);
+  const warnings = (preview?.warnings ?? []).map((english, index) => sayPhrase(t, preview?.warning_phrases?.[index], english));
+
+  const complete = !form || (formTitle.trim() !== "" && form.fields.every((f) => !f.required || !isEmpty(values[f.name])));
+
+  async function run(step: () => Promise<unknown>) {
+    setBusy(true);
     setError(null);
     try {
-      await assistantsApi.confirmAction(conversation, action.id);
-      onDecided();
+      await step();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("ask.feedbackFailed"));
+      setError(cause instanceof Error ? cause.message : t("proposal.refused"));
+      setBusy(false);
     }
   }
-  // ADR 0158: starting a piece of work happens in the person's name, once they confirm.
-  const start = action.kind === "launch";
-  const target = (action.target ?? {}) as { project?: string; workflow?: string };
+
+  const confirm = () =>
+    run(() =>
+      onConfirm(
+        form ? { title: formTitle.trim(), fields: Object.fromEntries(Object.entries(values).filter(([, v]) => !isEmpty(v))) } : undefined,
+      ),
+    );
+  const cancel = (reason: string) => run(() => onCancel(reason));
+
   return (
-    <Card
-      padding="sm"
-      title={start ? t("ask.proposalStart") : t("ask.proposalWrite")}
-      eyebrow={start ? `${target.workflow ?? ""} · ${target.project ?? ""}` : undefined}
-    >
-      <p className="text-sm">{action.summary}</p>
-      <p className="mt-1 text-xs text-ink-muted">{t("ask.proposalSafe")}</p>
-      {start && <p className="mt-1 text-xs text-ink-muted">{t("ask.proposalStartNote")}</p>}
-      <details className="mt-2 text-xs">
-        <summary className="cursor-pointer">{t("ask.proposalDetails")}</summary>
-        <ChangeList data={action.arguments} />
-      </details>
-      <ChangeList data={action.diff} label={t("ask.changeWhat")} testId="action-diff" />
+    <Card padding="sm" eyebrow={t("proposal.needsOk")} title={title} data-testid="proposal-card">
+      {!preview && (
+        <>
+          <details className="mt-2 text-xs">
+            <summary className="cursor-pointer">{t("proposal.details")}</summary>
+            <ChangeList data={action.arguments} />
+          </details>
+          <ChangeList data={action.diff} label={t("ask.changeWhat")} testId="action-diff" />
+        </>
+      )}
+      <p className="mt-1 text-xs text-ink-muted">{t("proposal.safe")}</p>
+      {preview && preview.lines.length > 0 && (
+        <dl className="space-y-1 text-sm">
+          {preview.lines.map((line, index) => (
+            <div key={`${line.label}-${index}`} className="flex flex-wrap gap-x-2">
+              <dt className="text-ink-muted">{sayLabel(t, line.label_key, line.label)}</dt>
+              <dd className="whitespace-pre-wrap">{sayPhrase(t, line.value_phrase, line.value)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {form && (
+        <fieldset className="mt-3 space-y-2" disabled={busy}>
+          <legend className="text-xs text-ink-muted">{t("proposal.formLegend")}</legend>
+          <Field label={`${t("proposal.titleField")} *`}>
+            {(props) => <Input {...props} value={formTitle} maxLength={form.title_max} onChange={(e) => setFormTitle(e.target.value)} />}
+          </Field>
+          {form.fields.map((field) => (
+            <FormControl key={field.name} field={field} value={values[field.name]} onChange={(next) => setValues((all) => ({ ...all, [field.name]: next }))} />
+          ))}
+        </fieldset>
+      )}
+      {restricted && (
+        <p className="mt-2">
+          <Badge tone="warn">{t("proposal.restricted")}</Badge>
+        </p>
+      )}
+      {warnings.map((warning, index) => (
+        <Alert key={`${index}-${warning}`} tone="warn" className="mt-2">
+          {warning}
+        </Alert>
+      ))}
       {error && <ErrorNote>{error}</ErrorNote>}
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button size="sm" tone="primary" onClick={() => void confirm()}>
-          {t("ask.proposalConfirm")}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button size="sm" tone="primary" disabled={busy || !complete} onClick={() => void confirm()}>
+          {t("proposal.confirm")}
         </Button>
-        {/* A refusal says why, like every other rejection (ADR 0154 §7): nothing is sent without it. */}
-        <ConfirmedGesture
-          question={t("ask.proposalRefuseQuestion")}
-          confirmer={t("ask.proposalRefuse")}
-          ton="default"
-          reason={{ label: t("ask.proposalReason"), required: true, maxLength: REASON_MAX }}
-          action={(reason) => assistantsApi.refuseAction(conversation, action.id, reason)}
-          onDone={onDecided}
-        >
-          {t("ask.proposalRefuse")}
-        </ConfirmedGesture>
+        {!asking && (
+          <Button size="sm" tone="default" disabled={busy} onClick={() => setAsking(true)}>
+            {t("proposal.cancel")}
+          </Button>
+        )}
       </div>
+      {asking && (
+        <div role="group" aria-label={t("proposal.cancelWhy")} className="mt-2 space-y-2 rounded border border-line p-2" data-testid="cancel-reasons">
+          <p className="text-xs text-ink-muted">{t("proposal.cancelWhy")}</p>
+          <div className="flex flex-wrap gap-2">
+            {QUICK_REASONS.map((key) => (
+              <Button key={key} size="sm" tone="default" disabled={busy} onClick={() => void cancel(CATALOGUES.en[key])}>
+                {t(key)}
+              </Button>
+            ))}
+            {!other && (
+              <Button size="sm" tone="default" disabled={busy} onClick={() => setOther(true)}>
+                {t("proposal.reasonOther")}
+              </Button>
+            )}
+            <Button size="sm" tone="default" disabled={busy} onClick={() => { setAsking(false); setOther(false); }}>
+              {t("proposal.back")}
+            </Button>
+          </div>
+          {other && (
+            <div className="space-y-2">
+              <Field label={t("proposal.otherLabel")}>
+                {(props) => <Textarea {...props} className="min-h-16" maxLength={REASON_MAX} value={text} onChange={(e) => setText(e.target.value)} />}
+              </Field>
+              <Button size="sm" tone="default" disabled={busy || text.trim() === ""} onClick={() => void cancel(text.trim())}>
+                {t("proposal.otherSend")}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
     </Card>
   );
 }

@@ -15,7 +15,8 @@
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { scopeOf } from "@/components/shell/navigation";
 import { api, MY_PENDING_LIMIT } from "./api";
-import type { Action, BudgetAlert, EgressRule, HumanRequest, PendingItem, WorkItemDto } from "./types";
+import { tl, type MessageKey } from "./i18n";
+import type { Action, BudgetAlert, EgressRule, HumanRequest, McpRequest, PendingItem, WorkItemDto } from "./types";
 
 export interface Waiting {
   item: WorkItemDto;
@@ -24,24 +25,25 @@ export interface Waiting {
   overdue: boolean;
 }
 
-const LIBELLES: Record<string, string> = {
-  approval: "approval",
-  question: "question",
-  scope_change: "scope change",
-  task: "task",
+const LIBELLES: Record<string, MessageKey> = {
+  approval: "lib.decider.kind.approval",
+  scope_change: "lib.decider.kind.scopeChange",
+  task: "lib.decider.kind.task",
 };
 
+/** A request's kind in words, in the rendered locale; any other (`question`, the same word in French) is said from its code. */
 export function requestLabel(kind: string): string {
-  return LIBELLES[kind] ?? kind.replace(/_/g, " ");
+  const key = Object.hasOwn(LIBELLES, kind) ? LIBELLES[kind] : undefined;
+  return key ? tl(key) : kind.replace(/_/g, " ");
 }
 
 /** Whom a request is addressed to, in words (ADR 0153): a person, a group, or the person first. */
 export function addressedTo(request: Pick<HumanRequest, "assignee">): string {
   const who = request.assignee;
-  if (who?.user && who.group) return `${who.user}, then the group ${who.group} once its SLA has passed`;
+  if (who?.user && who.group) return tl("lib.decider.userThenGroup", { user: who.user, group: who.group });
   if (who?.user) return who.user;
-  if (who?.group) return `the group ${who.group}`;
-  return "anyone who may decide in the project";
+  if (who?.group) return tl("lib.decider.group", { group: who.group });
+  return tl("lib.decider.anyone");
 }
 
 /** What the request says about itself: its question, its summary, otherwise its kind. */
@@ -150,6 +152,17 @@ export function useADecider(org: string, project?: string) {
     staleTime: 30_000,
     enabled: !project,
   });
+  // Servers members asked an administrator to install (ADR 0267): organisation-level, like network access. Read
+  // apart: a deployment that does not serve them, or a read refused, leaves the rest of the inbox as it was.
+  const mcp = useQuery({
+    queryKey: ["mcp-requests", org],
+    queryFn: () => api.mcpRequests(org, "all"),
+    staleTime: 30_000,
+    enabled: !project,
+    retry: false,
+  });
+  const canDecideMcp = !project && !!mcp.data?.can_decide;
+  const mcpRequests: McpRequest[] = canDecideMcp ? (mcp.data?.items ?? []).filter((r) => r.status === "requested") : [];
   const read = tickets.flatMap((lecture) => lecture.data?.items ?? []);
   const waiting = waitingTickets(read);
   const addressed = splitByAddressee(waiting, mine.data?.items ?? []);
@@ -174,6 +187,9 @@ export function useADecider(org: string, project?: string) {
     /** The requests for network access that wait for an administrator (S39-22). */
     egressRequests,
     canDecideEgress,
+    /** The MCP servers members asked for, for an administrator only (ADR 0267). */
+    mcpRequests,
+    canDecideMcp,
     /** The projects whose tickets could not be read: they are not counted, and we say so. */
     projetsIllisibles: slugs.filter((_, index) => tickets[index]?.error),
     /** More actions wait than the inbox reads: the count is a lower bound (ACTIONS_CAP). */
@@ -190,7 +206,7 @@ export function useADecider(org: string, project?: string) {
     /** The tickets are split only once what is addressed to the caller is read (or could not be). */
     ticketsReady: !!mine.data || !!mine.error,
     // Only those who can decide are told: a request someone else must answer is not their inbox.
-    total: addressed.mine.length + narrowedActions.length + budgetAlerts.length + (canDecideEgress ? egressRequests.length : 0),
+    total: addressed.mine.length + narrowedActions.length + budgetAlerts.length + (canDecideEgress ? egressRequests.length : 0) + mcpRequests.length,
   };
 }
 

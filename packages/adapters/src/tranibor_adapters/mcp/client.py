@@ -42,7 +42,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -67,12 +69,43 @@ CLIENT_VERSIONS: Final = ("2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"
 HeadersProvider = Callable[[bool], Awaitable[Mapping[str, str]]]
 
 
-class McpError(RuntimeError):
-    """The server answered a JSON-RPC error, or nothing readable."""
+#: The only headers a caller may attach to one `tools/call` (`calling_with`): the W3C trace context and
+#: a write's idempotency key. A name outside this list is refused, so that no secret and no identity
+#: can ride on this door: the credentials are the client's own, resolved by the platform.
+CALL_HEADERS: Final = frozenset({"traceparent", "tracestate", "idempotency-key"})
 
-    def __init__(self, message: str, code: int | None = None) -> None:
+_call_headers: ContextVar[Mapping[str, str] | None] = ContextVar("tranibor_mcp_call_headers", default=None)
+
+
+@contextmanager
+def calling_with(headers: Mapping[str, str]) -> Iterator[None]:
+    """Sends `headers` with the `tools/call` request(s) made inside this block, whatever client makes them.
+
+    Scoped to the calling task and restored on exit, so a header never outlives the call it was
+    for. Only `CALL_HEADERS` are accepted (ValueError otherwise). Neither `initialize` nor
+    `tools/list` carries them: they belong to one call, not to a session. A client that is not
+    a plain MCP client (an outpost's) ignores them."""
+    refused = sorted(name for name in headers if name.lower() not in CALL_HEADERS)
+    if refused:
+        raise ValueError(f"headers not allowed on a tool call: {', '.join(refused)}")
+    token = _call_headers.set({name.lower(): value for name, value in headers.items()})
+    try:
+        yield
+    finally:
+        _call_headers.reset(token)
+
+
+class McpError(RuntimeError):
+    """The server answered a JSON-RPC error, or nothing readable.
+
+    On a 401 or 403, `challenge` is the server's `WWW-Authenticate` header, when it sent one: where an
+    unauthenticated probe reads how the server wants to be signed in to (its protected-resource
+    metadata, RFC 9728)."""
+
+    def __init__(self, message: str, code: int | None = None, challenge: str | None = None) -> None:
         super().__init__(message)
         self.code = code
+        self.challenge = challenge
 
 
 @dataclass(frozen=True)
@@ -86,6 +119,13 @@ class McpTool:
     #: `outputSchema`: what the tool promises its `structuredContent` looks like; the broker holds
     #: the server to it (#755). Not part of the schema digest: it does not change what the tool does.
     output_schema: dict[str, Any] | None = None
+    #: `title` (or `annotations.title`): the name a person reads. Not part of the schema digest.
+    title: str | None = None
+
+
+def _title_of(raw: dict[str, Any], annotations: dict[str, Any]) -> str | None:
+    title = raw.get("title") or annotations.get("title")
+    return str(title) if isinstance(title, str) and title.strip() else None
 
 
 def schema_digest(schema: dict[str, Any]) -> str:
@@ -219,11 +259,18 @@ class McpClient:
         self, http: httpx.AsyncClient, body: dict[str, Any], *, initialize: bool, refresh: bool = False
     ) -> httpx.Response:
         headers = await self._request_headers(initialize=initialize, refresh=refresh)
+        if body.get("method") == "tools/call":
+            # Before the credentials in effect: nothing here may override `Authorization`.
+            headers = {**(_call_headers.get() or {}), **headers}
         return await http.post(self.url, json=body, headers=headers)
 
     def _parse(self, response: httpx.Response, method: str, request_id: int) -> Any:
         if response.status_code in {401, 403}:
-            raise McpError(f"{method}: refused by the server ({response.status_code})", response.status_code)
+            raise McpError(
+                f"{method}: refused by the server ({response.status_code})",
+                response.status_code,
+                challenge=response.headers.get("www-authenticate"),
+            )
         if response.status_code >= 400:
             raise McpError(f"{method}: HTTP {response.status_code}", response.status_code)
         session = response.headers.get("mcp-session-id")
@@ -289,6 +336,7 @@ class McpClient:
                             input_schema=dict(raw.get("inputSchema") or {}),
                             read_only=annotations.get("readOnlyHint") is True,
                             output_schema=dict(output) if isinstance(output, dict) else None,
+                            title=_title_of(raw, annotations),
                         )
                     )
                 cursor = (result or {}).get("nextCursor")

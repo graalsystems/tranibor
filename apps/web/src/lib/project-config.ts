@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api";
+import { tl } from "@/lib/i18n";
 import type { ProjectDto } from "@/lib/types";
 
 /** The project's configuration as the API validates it (`ProjectConfig`); `dod` is not in the generated type yet. */
@@ -64,7 +65,7 @@ export function useProjectConfigPatch(slug: string) {
           throw cause;
         }
       }
-      setMessage(options.saved ?? "Saved");
+      setMessage(options.saved ?? tl("lib.projectConfig.saved"));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["project", slug] }),
         queryClient.invalidateQueries({ queryKey: ["readiness", slug] }),
@@ -73,10 +74,10 @@ export function useProjectConfigPatch(slug: string) {
     } catch (cause) {
       setError(
         isStaleBase(cause)
-          ? "Someone else changed these settings: reload the page"
+          ? tl("lib.projectConfig.stale")
           : cause instanceof Error
             ? cause.message
-            : "refused",
+            : tl("lib.projectConfig.refused"),
       );
       return false;
     } finally {

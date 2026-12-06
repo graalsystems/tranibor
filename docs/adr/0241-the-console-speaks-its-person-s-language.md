@@ -26,11 +26,14 @@ French allowed in the French catalogue only. The rest of the console had no cata
    French stays in the French catalogue only, each line marked `lang: fr-ok`; code, identifiers, comments,
    tests and documentation stay English (ADR 0046, ADR 0098), and the ratchet stays at zero outside that
    file.
-2. **The same locale, the same rules.** The person's stored choice (`tranibor.locale`), else the browser's
-   language, else English; the server and the first client render are English, the choice applies right
-   after (no hydration mismatch), as for Ask. Rendering the chosen language on the server (a cookie read by
-   the layout) and an organisation's default language (a setting in the API, through a `contract-change`
-   PR) are later steps.
+2. **The same locale, the same rules.** The person's stored choice (`tranibor.locale`), else the
+   organisation's default language (`Org.language`, set in Administration), else the browser's language, else English. `setLocale` also keeps
+   the choice in a cookie of the same name, which the root layout reads: the server and the hydrating
+   render use that locale (`LocaleProvider`), so a person who chose French gets a French first paint and
+   no hydration mismatch; without the cookie both are English and the detected locale applies right
+   after. `<html lang>` follows. The organisation's default language is a setting of the API
+   (`Org.language`, audited in `org.update`) that its administrator sets in Administration; the session
+   hands it to the console once it has read the organisation (`setOrganisationLocale`).
 3. **The trade's content is not translated by the console.** A state's `display`, a field's `title`, a
    work item's title, a memo or a reason are written by the workflow, the plugin or the person, in their
    language; the console shows them as written.
@@ -38,8 +41,13 @@ French allowed in the French catalogue only. The rest of the console had no cata
    work item's page, its decision gestures, and the inbox's headings and gestures; then the board's
    headings and counters; then the shell and the navigation; then the administration. A screen counts as
    translated only when a test renders it in French.
-5. **Numbers and dates** keep their current format until a screen's turn: switching `lib/format.ts` to the
-   person's locale changes every page at once and is its own step.
+5. **Numbers and dates** follow the locale too: `lib/format.ts` and the `lib/` helpers that build a
+   sentence outside a hook read the locale the render resolved (`renderedLocale`, `tl`). It is English on
+   the server, where one module serves every request, and through hydration, so both passes agree; once
+   hydrated, `LocaleProvider` re-renders every reader in the person's language.
+6. **Gestures that cannot be undone stay behind.** A translated gesture keeps its order and tone: an
+   approval whose Approve abandons the work item (`gives_up` in the request's payload, #2401) is the last
+   gesture, in the danger tone, and confirmed.
 
 ## Consequences
 
@@ -49,5 +57,11 @@ French allowed in the French catalogue only. The rest of the console had no cata
   type error, and a key missing from `fr.ts` fails the catalogue test.
 - Two languages per page remain where the trade's content is written in another language than the
   person's: the console does not translate a workflow.
-- The organisation's default language, the server-side first render in the chosen language, the e-mails
-  and notifications the API sends, and the editor extension are not covered here.
+- English ships with every page; another language is a chunk of its own, fetched when a person reads it
+  (`loadCatalogue`): the server and `LocaleProvider` wait for it, so the first paint and hydration agree.
+  A language's name in the picker is written in that language without its catalogue (`LANGUAGE_NAMES`).
+- The whole console is in the catalogue, one message module per area (`lib/i18n/messages/<area>.{en,fr}.ts`);
+  `tests/i18n-catalogue.test.tsx` fails on a key left in English, except the few words French writes the
+  same (`SAME_IN_FRENCH`), and on a placeholder the French drops.
+- The e-mails and notifications the API sends, the API's own error sentences and the editor extension
+  are not covered here.

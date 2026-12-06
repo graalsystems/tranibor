@@ -34,7 +34,7 @@ right, where you decide it. Each entry says what it expects of you, and a filter
 | Filter | What waits |
 | :-- | :-- |
 | **To fix** | A stage that cannot start or finish because of its configuration. Approving does not unblock it: fix the configuration, then replay the stage from the work item |
-| **To decide** | An approval or a change of scope on a work item, a governed action (a write into another system), a request to open a host for agents |
+| **To decide** | An approval or a change of scope on a work item, a governed action (a write into another system), a request to open a host for agents, an MCP server a member asked to install (administrators only; **Approve** opens the install form) |
 | **To answer** | A question an agent asked |
 | **To do** | A task: its form is in the detail |
 | **To acknowledge** | A budget that reached its alert threshold today |

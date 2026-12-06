@@ -65,7 +65,7 @@ describe("a network access request in the inbox (S39-22)", () => {
     expect(card.textContent).toContain("the API");
     expect(card.textContent).toContain("the vendor connector");
     expect(card.textContent).toContain("asked by lea@acme.dev");
-    expect(within(card).getByRole("link", { name: "connector vendor" })).toHaveAttribute("href", "/admin/connectors?connector=vendor");
+    expect(within(card).getByRole("link", { name: "connector vendor" })).toHaveAttribute("href", "/connectors/installed/vendor");
   });
 
   it("an administrator approves it: the endpoint is called and the list is read again", async () => {

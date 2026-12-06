@@ -6,6 +6,10 @@ recorded answers of the official MCP Registry and GitHub; nothing here reads the
 is an offer: installing it creates an ordinary organisation `mcp` connector, with its tools born
 closed, through the existing governance.
 
+A deployment that opts in (ADR 0255) may serve a newer catalogue than the one in its image: the API
+downloads the project's signed feed, `feed.py` verifies it, and `use_feed` makes `load()` answer it.
+Without a feed, or when the feed is refused, `load()` answers the bundled file.
+
 What an entry *can do* in this release (`install_kind`) is computed from the entry and the code, never
 stored in the file: when a connector learns to carry an OAuth credential, entries flip with no
 change to the catalogue.
@@ -14,10 +18,11 @@ change to the catalogue.
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -28,6 +33,9 @@ from tranibor_core.catalogues import CatalogueError, CatalogueMeta, meta_of, rea
 HERE = Path(__file__).parent
 CATALOGUE_PATH = HERE / "catalogue.yaml"
 SCHEMA_PATH = HERE / "schema.json"
+#: The vendors' logos, normalised by `tools/catalogues/mcp_icons.py` and recorded in its lock.
+ICONS_DIR = HERE / "icons"
+ICON_MEDIA_TYPES = {"svg": "image/svg+xml", "png": "image/png"}
 
 InstallKind = Literal["installable", "needs_oauth", "needs_hosting"]
 
@@ -73,6 +81,8 @@ class McpEntry(BaseModel):
     stars: int | None = None
     stars_as_of: date | None = None
     hosting: McpHosting | None = None
+    #: The entry's logo under `icons/`, named after the entry (`<id>.svg` or `<id>.png`), or `None`.
+    icon: str | None = None
     #: Where the entry comes from: the shipped file, or the operator's own (`site`). Not in the file.
     origin: Literal["catalogue", "site"] = Field(default="catalogue", exclude=True)
 
@@ -108,11 +118,66 @@ def install_kind(entry: McpEntry) -> InstallKind:
     return "installable"
 
 
+def icon_file(entry: McpEntry) -> Path | None:
+    """The shipped logo of an entry, or `None`.
+
+    Only a shipped entry has one, and only the file named after it: an operator's entry (`site`)
+    cannot borrow a vendor's logo, and no name in the file can reach outside `icons/`. The directory is
+    the served catalogue's: the feed's when one is served (ADR 0263), else the image's."""
+    if entry.origin != "catalogue" or not entry.icon:
+        return None
+    stem, _, ext = entry.icon.rpartition(".")
+    if stem != entry.id or ext not in ICON_MEDIA_TYPES:
+        return None
+    path = icons_dir() / entry.icon
+    return path if path.is_file() else None
+
+
+@functools.lru_cache(maxsize=512)
+def icon_digest(path: Path) -> str:
+    """A short digest of a logo file, for the URL that caches it."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+
+
 @functools.lru_cache(maxsize=1)
-def load() -> McpCatalogue:
-    """The shipped catalogue, validated once."""
+def bundled() -> McpCatalogue:
+    """The catalogue in the image, validated once."""
     raw = read_catalogue(CATALOGUE_PATH, SCHEMA_PATH)
-    return McpCatalogue(meta=meta_of(raw), entries=[McpEntry.model_validate(e) for e in raw["entries"]])
+    return catalogue_of(raw)
+
+
+def catalogue_of(raw: dict[str, Any], **meta: Any) -> McpCatalogue:
+    """A validated catalogue dict as the model, `meta` overriding its provenance (`origin`, `fetched_at`)."""
+    return McpCatalogue(
+        meta=meta_of(raw).model_copy(update=meta),
+        entries=[McpEntry.model_validate(e) for e in raw["entries"]],
+    )
+
+
+#: The catalogue a verified feed delivered (ADR 0255), served instead of the bundled one; `None`: none.
+_feed: McpCatalogue | None = None
+_feed_icons: Path | None = None
+
+
+def use_feed(fetched: McpCatalogue | None, icons: Path | None = None) -> None:
+    """Serves `fetched` and its `icons` directory from now on, or the bundled catalogue again (`None`).
+
+    Only `feed.py`'s verification hands a catalogue here: a signed bundle, valid against this code's
+    schema, newer than the bundled file.
+    """
+    global _feed, _feed_icons
+    _feed, _feed_icons = fetched, (icons if fetched is not None else None)
+    load_with_site.cache_clear()
+
+
+def icons_dir() -> Path:
+    """Where the icons of the served catalogue are: the feed's when it is served, else the image's."""
+    return _feed_icons if _feed_icons is not None else ICONS_DIR
+
+
+def load() -> McpCatalogue:
+    """The catalogue this process serves: the feed's when one was taken, else the bundled file."""
+    return _feed if _feed is not None else bundled()
 
 
 def entry(entry_id: str) -> McpEntry | None:
@@ -135,12 +200,12 @@ def _read_site_entries(path: Path) -> list[McpEntry]:
                 f"{'/'.join(str(p) for p in e.absolute_path) or '<entry>'}: {e.message}" for e in problems[:5]
             )
             raise CatalogueError(f"{path.name}: entry {index} ({item.get('id', '?')}): {detail}")
-        entries.append(McpEntry.model_validate(item).model_copy(update={"origin": "site"}))
+        entries.append(McpEntry.model_validate(item).model_copy(update={"origin": "site", "icon": None}))
     return entries
 
 
 @functools.lru_cache(maxsize=4)
-def load_with_site(site_path: str | None) -> McpCatalogue:
+def load_with_site(site_path: str | None) -> McpCatalogue:  # `use_feed` clears this cache
     """The shipped catalogue followed by the operator's own file, when there is one.
 
     An id the shipped catalogue already holds is refused rather than shadowed: an operator entry

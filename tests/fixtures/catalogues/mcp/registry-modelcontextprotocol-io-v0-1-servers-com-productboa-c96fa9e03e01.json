@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.productboard/productboard\",\"description\":\"Analyze customer feedback, develop your product roadmap, and automate product ops.\",\"title\":\"Productboard\",\"version\":\"1.0.0\",\"websiteUrl\":\"https://developer.productboard.com/reference/mcp-server\",\"icons\":[{\"src\":\"https://cdn.productboard.com/apps/main/assets/pwa/icon-512x512.png\",\"mimeType\":\"image/png\",\"sizes\":[\"512x512\"]}],\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.productboard.com\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-11-10T11:30:01.553491Z\",\"publishedAt\":\"2026-11-10T11:30:01.553491Z\",\"updatedAt\":\"2026-11-10T11:30:01.553491Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.productboard%2Fproductboard/versions/latest"
+}

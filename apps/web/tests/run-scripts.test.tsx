@@ -194,3 +194,43 @@ describe("an imported run's page (ADR 0216)", () => {
     expect(await screen.findByTestId("imported-badge")).toHaveAttribute("title", expect.stringContaining("no agent ran it"));
   });
 });
+
+describe("a run's page says the effort its agent is configured with (S91-21)", () => {
+  async function open(run: Record<string, unknown>) {
+    vi.mocked(api.run).mockResolvedValue({ ...runs[0]!, ...run } as never);
+    vi.mocked(api.workItem).mockResolvedValue({ tracker_key: "demo:inv-1" } as never);
+    vi.mocked(api.runAccess).mockResolvedValue(runAccess as never);
+    vi.mocked(api.runDiff).mockResolvedValue(runDiff as never);
+    vi.mocked(api.transcript).mockResolvedValue({ url: null } as never);
+    vi.mocked(api.runEvents).mockResolvedValue([]);
+    await act(async () => {
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <Suspense fallback={null}>
+            <RunPage params={Promise.resolve({ slug: "netops", id: "r1" })} />
+          </Suspense>
+        </QueryClientProvider>,
+      );
+    });
+  }
+
+  it("shows the gauge, labelled configured, not applied", async () => {
+    await open({ configured_effort: "high", effort: null });
+    const gauge = await screen.findByTestId("run-effort");
+    expect(gauge).toHaveTextContent("High configured effort");
+    expect(screen.getByTestId("run-effort-bars").querySelectorAll("[data-on=true]")).toHaveLength(3);
+  });
+
+  it("says effort, not configured, once the run kept the effort it applied", async () => {
+    await open({ configured_effort: "high", effort: "low" });
+    const gauge = await screen.findByTestId("run-effort");
+    expect(gauge).toHaveTextContent(/^Low effort$/);
+    expect(screen.getByTestId("run-effort-bars").querySelectorAll("[data-on=true]")).toHaveLength(1);
+  });
+
+  it("shows nothing when the version sets none", async () => {
+    await open({ configured_effort: null, effort: null });
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByTestId("run-effort")).toBeNull();
+  });
+});

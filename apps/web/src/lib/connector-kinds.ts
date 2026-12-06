@@ -3,6 +3,8 @@
  * The connector kinds, said in plain words. The review of 07/10 read "identity", "mdm" and "mcp"
  * side by side without knowing what tells them apart: a label says what the system IS.
  */
+import { tl, type MessageKey } from "./i18n";
+
 const LIBELLES: Record<string, string> = {
   identity: "directory (identity)",
   mdm: "device fleet (MDM)",
@@ -33,16 +35,49 @@ const TITRES: Record<string, string> = {
   notify: "Notifications",
 };
 
+/** The kinds whose words differ in French (`notify` reads "notifications" in both). */
+const LABEL_KEYS: Record<string, MessageKey> = {
+  identity: "lib.connectorKinds.label.identity",
+  mdm: "lib.connectorKinds.label.mdm",
+  shipping: "lib.connectorKinds.label.shipping",
+  access_control: "lib.connectorKinds.label.access_control",
+  marketdata: "lib.connectorKinds.label.marketdata",
+  web_search: "lib.connectorKinds.label.web_search",
+  mcp: "lib.connectorKinds.label.mcp",
+  tracker: "lib.connectorKinds.label.tracker",
+  scm: "lib.connectorKinds.label.scm",
+  ci: "lib.connectorKinds.label.ci",
+  cd: "lib.connectorKinds.label.cd",
+  runtime: "lib.connectorKinds.label.runtime",
+  gateway: "lib.connectorKinds.label.gateway",
+  memory: "lib.connectorKinds.label.memory",
+};
+const TITLE_KEYS: Record<string, MessageKey> = {
+  tracker: "lib.connectorKinds.title.tracker",
+  scm: "lib.connectorKinds.title.scm",
+  ci: "lib.connectorKinds.title.ci",
+  cd: "lib.connectorKinds.title.cd",
+  runtime: "lib.connectorKinds.title.runtime",
+  gateway: "lib.connectorKinds.title.gateway",
+  memory: "lib.connectorKinds.title.memory",
+};
+
+/** The message a kind has in `keys`, in the rendered locale, or `undefined`. */
+function said(keys: Record<string, MessageKey>, kind: string): string | undefined {
+  const key = Object.hasOwn(keys, kind) ? keys[kind] : undefined;
+  return key ? tl(key) : undefined;
+}
+
 export function kindTitle(kind: string): string {
-  const title = TITRES[kind];
+  const title = said(TITLE_KEYS, kind) ?? TITRES[kind];
   if (title) return title;
-  const label = LIBELLES[kind] ?? kind;
+  const label = kindLabel(kind);
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-/** What a kind designates; a kind that an extension brings keeps its own name. */
+/** What a kind designates, in the rendered locale; a kind that an extension brings keeps its own name. */
 export function kindLabel(kind: string): string {
-  return LIBELLES[kind] ?? kind;
+  return said(LABEL_KEYS, kind) ?? LIBELLES[kind] ?? kind;
 }
 
 /**

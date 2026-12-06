@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { tl, type MessageKey } from "@/lib/i18n";
 import type { OutboundProxy } from "@/lib/types";
 
 /** The contract's pattern for `endpoint` (ADR 0087): `host:port`, no scheme, no credentials. */
@@ -14,9 +15,26 @@ export const PROXY_KINDS: { value: ProxyKind; label: string; note?: string }[] =
   { value: "search_engines", label: "Search engines (search_engines)", note: "only where the deployment runs the relay" },
 ];
 
+const PROXY_KIND_KEYS: Record<ProxyKind, MessageKey> = {
+  web_fetch: "lib.outboundProxy.kind.web_fetch",
+  web_search: "lib.outboundProxy.kind.web_search",
+  knowledge_web: "lib.outboundProxy.kind.knowledge_web",
+  search_engines: "lib.outboundProxy.kind.search_engines",
+};
+
+/** A kind's label (`PROXY_KINDS`), in the rendered locale. */
+export function proxyKindLabel(kind: ProxyKind): string {
+  return tl(PROXY_KIND_KEYS[kind]);
+}
+
+/** A kind's note (`PROXY_KINDS`), in the rendered locale; `undefined` for a kind without one. */
+export function proxyKindNote(kind: ProxyKind): string | undefined {
+  return kind === "search_engines" ? tl("lib.outboundProxy.relayOnly") : undefined;
+}
+
 /** What is wrong with an endpoint, or null: the pattern, and a port that is a port. */
 export function endpointProblem(endpoint: string): string | null {
-  if (!ENDPOINT_PATTERN.test(endpoint)) return "Use host:port, without a scheme or credentials, e.g. gate.example.com:7000.";
+  if (!ENDPOINT_PATTERN.test(endpoint)) return tl("lib.outboundProxy.endpointPattern");
   const port = Number(endpoint.slice(endpoint.lastIndexOf(":") + 1));
-  return port >= 1 && port <= 65535 ? null : "The port is between 1 and 65535.";
+  return port >= 1 && port <= 65535 ? null : tl("lib.outboundProxy.port");
 }

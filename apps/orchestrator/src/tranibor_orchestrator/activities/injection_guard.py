@@ -69,7 +69,13 @@ def classifier_from_environment() -> InjectionClassifier | None:
 
 
 async def guard_against_injection(
-    session: Any, bundle: Any, item: Any, run_id: str, plan: StagePlan, context_pack: ContextPack
+    session: Any,
+    bundle: Any,
+    item: Any,
+    run_id: str,
+    plan: StagePlan,
+    context_pack: ContextPack,
+    agent: Any = None,
 ) -> None:
     """Look at what the agent is about to read BEFORE handing it over, and do what the policy says.
 
@@ -78,8 +84,17 @@ async def guard_against_injection(
     reads it. `ignore`: nothing. It is lexical (`tranibor_core.injection`), and says so: a net for
     the crude cases, not an understanding.
     """
-    if getattr(bundle.policy.sandbox, "prompt_injection", "warn") == "ignore":
-        return
+    sources = run_sources(item, context_pack)
+    if getattr(bundle.policy.sandbox, "prompt_injection", "block") != "ignore":
+        await guard_sources(bundle, item, run_id, plan.role, sources)
+    # The content floors (personal data, moderation, denied topics) read the same texts (ADR 0257 §7).
+    from .content_guard import guard_input
+
+    await guard_input(bundle, item, run_id, plan.role, agent, sources)
+
+
+def run_sources(item: Any, context_pack: ContextPack) -> dict[str, str]:
+    """The named texts an agent is about to read: the ticket, its documents, the memories."""
     documents = item.documents or {}
     sources: dict[str, str] = {
         "ticket.title": item.title or "",
@@ -88,7 +103,7 @@ async def guard_against_injection(
     }
     sources.update({f"document.{name}": text for name, text in documents.items() if isinstance(text, str)})
     sources.update({f"memory.{m.id or i}": m.content for i, m in enumerate(context_pack.memories)})
-    await guard_sources(bundle, item, run_id, plan.role, sources)
+    return sources
 
 
 async def guard_sources(bundle: Any, item: Any, run_id: str, stage: str, sources: dict[str, str]) -> None:
@@ -101,7 +116,7 @@ async def guard_sources(bundle: Any, item: Any, run_id: str, stage: str, sources
     from tranibor_core.injection import analyser
     from tranibor_core.injection_classifier import to_suspicions
 
-    mode = getattr(bundle.policy.sandbox, "prompt_injection", "warn")
+    mode = getattr(bundle.policy.sandbox, "prompt_injection", "block")
     if mode == "ignore":
         return
     suspected = analyser(sources)

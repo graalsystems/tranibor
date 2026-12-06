@@ -70,4 +70,20 @@ regexes = [
   # request again (2026-11-30). These two values only.
   '''eyJhbGciOiJFZERTQSJ9\.eyJzdWIiOiJydW4tZG9ja2VyLTEifQ\.''',
   '''eyJhbGciOiJFUzI1NiJ9\.eyJzdWIiOiJydW4ifQ\.c2lnbmF0dXJl''',
+  # The outpost contracts' public example door key (`packages/contracts/schemas/examples/outpost-policy.example.yaml`,
+  # ADR 0147), reused by the outpost install test (OR-1204-19, #2701) as `const KEY = "…"`, which `generic-api-key`
+  # reads as a key. The CI scans the history, so it turned the `secrets` job red on main and on every open pull
+  # request (2026-12-04). This value only: a public example, not a door's key.
+  '''3k9fZti-P3Z9Du9RmNmJm-pNxgUQSHfGN_bx7DmXwNw''',
+  # Same branch (ccr-1c818e13-bjmncf, commit 02c79696): the native outpost's smoke test
+  # (`tools/cli_binary/smoke.py`) gives its fake door `SMOKE_DOOR_KEY`, the PUBLIC key of RFC 8032's first
+  # Ed25519 test vector (d75a9801…511a, base64url): it signs nothing and the door refuses every request.
+  # The nightly scans every branch, so it turned `secrets-all-branches` red (2026-12-01 to 12-04). This value only.
+  '''11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo''',
+  # Same branch (ccr-1c818e13-bjmncf, commits 93a1a824 and 0b1e751b): the native runner's test gives a made-up run
+  # token whose parts decode to {"alg":"EdDSA"}.{"sub":"run-native-1"} followed by a run of `S` (no key signed it),
+  # and the Slack adapter's test verifies signatures with the signing secret of Slack's own documentation example.
+  # The nightly scans every branch, so they turned `secrets-all-branches` red (run 47603171367). These two only.
+  '''eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJydW4tbmF0aXZlLTEifQ.''',
+  '''8f742231b10e8888abcd99yyyzzz85a5''',
 ]

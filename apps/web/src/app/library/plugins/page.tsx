@@ -2,12 +2,32 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, BookOpen, Bot, RefreshCw, ScrollText, ServerCog, Workflow, type LucideIcon } from "lucide-react";
+import {
+  BadgeCheck,
+  BookOpen,
+  Bot,
+  RefreshCw,
+  ScrollText,
+  ServerCog,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Confirmation } from "@/components/confirmed-gesture";
-import { Alert, Badge, Button, Card, Code, Empty, ErrorNote, Input, ReadState, Select } from "@/components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Code,
+  Empty,
+  ErrorNote,
+  Input,
+  ReadState,
+  Select,
+} from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { ProcedurePanel } from "@/components/procedures/procedure-panel";
 import { api } from "@/lib/api";
@@ -15,20 +35,24 @@ import {
   admissibleVersions,
   configureHref,
   CONTENT_KINDS,
+  contentKindLabel,
   implementedBy,
   installedOf,
   INSTANCE_NAME,
-  INSTANCE_NAME_HINT,
+  instanceNameHint,
   instanceState,
   isOrgAdmin,
   isPending,
-  NOT_ADMIN,
+  notAdmin,
   profileHref,
   profilesOf,
   shortDigest,
   trustLabel,
 } from "@/lib/plugins";
 import { useSession } from "@/lib/session";
+import { useMessages } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
+import { rich } from "@/components/assistants/rich";
 import type {
   InstalledPlugin,
   PluginApproval,
@@ -54,13 +78,25 @@ const KIND_ICONS: Record<keyof PluginContents, LucideIcon> = {
 /** What the last gesture answered, said once at the top of the page. */
 type Outcome =
   | { kind: "installed"; name: string; version: string }
-  | { kind: "pending"; name: string; version?: string; pending: PluginInstallPending }
-  | { kind: "upgraded"; name: string; from: string; to: string; offered: string[] }
+  | {
+      kind: "pending";
+      name: string;
+      version?: string;
+      pending: PluginInstallPending;
+    }
+  | {
+      kind: "upgraded";
+      name: string;
+      from: string;
+      to: string;
+      offered: string[];
+    }
   | { kind: "uninstalled"; result: PluginUninstallResult }
   | { kind: "approved"; approval: PluginApproval }
   | { kind: "checked"; updates: { name: string; latest: string }[] };
 
-const why = (cause: unknown) => (cause instanceof Error ? cause.message : "refused");
+const why = (cause: unknown, t: Translate) =>
+  cause instanceof Error ? cause.message : t("assistants.plugins.refused");
 
 /**
  * Library → Plugins (S43-08, ADR 0093): the sources the deployment declares and what their indexes
@@ -70,20 +106,38 @@ const why = (cause: unknown) => (cause instanceof Error ? cause.message : "refus
  * asked their own approval.
  */
 export default function PluginsPage() {
+  const { t } = useMessages();
   const { org, me } = useSession();
   const client = useQueryClient();
   const admin = isOrgAdmin(me, org);
-  const installed = useQuery({ queryKey: ["plugins", org], queryFn: () => api.plugins(org) });
-  const sources = useQuery({ queryKey: ["plugin-sources", org], queryFn: () => api.pluginSources(org) });
-  const approvals = useQuery({ queryKey: ["plugin-approvals", org], queryFn: () => api.pluginApprovals(org) });
-  const profiles = useQuery({ queryKey: ["plugin-profiles", org], queryFn: () => api.pluginProfiles(org) });
+  const installed = useQuery({
+    queryKey: ["plugins", org],
+    queryFn: () => api.plugins(org),
+  });
+  const sources = useQuery({
+    queryKey: ["plugin-sources", org],
+    queryFn: () => api.pluginSources(org),
+  });
+  const approvals = useQuery({
+    queryKey: ["plugin-approvals", org],
+    queryFn: () => api.pluginApprovals(org),
+  });
+  const profiles = useQuery({
+    queryKey: ["plugin-profiles", org],
+    queryFn: () => api.pluginProfiles(org),
+  });
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
   async function refresh() {
     await Promise.all(
-      ["plugins", "plugin-sources", "plugin-approvals", "plugin-profiles", "plugin-instances", "org-connectors"].map((key) =>
-        client.invalidateQueries({ queryKey: [key, org] }),
-      ),
+      [
+        "plugins",
+        "plugin-sources",
+        "plugin-approvals",
+        "plugin-profiles",
+        "plugin-instances",
+        "org-connectors",
+      ].map((key) => client.invalidateQueries({ queryKey: [key, org] })),
     );
   }
   async function done(next: Outcome) {
@@ -102,29 +156,37 @@ export default function PluginsPage() {
       await client.invalidateQueries({ queryKey: ["plugin-sources", org] });
       setOutcome({
         kind: "checked",
-        updates: fresh.items.flatMap((p) => (p.latest ? [{ name: p.name, latest: p.latest }] : [])),
+        updates: fresh.items.flatMap((p) =>
+          p.latest ? [{ name: p.name, latest: p.latest }] : [],
+        ),
       });
     } catch (cause) {
-      setCheckError(why(cause));
+      setCheckError(why(cause, t));
     } finally {
       setChecking(false);
     }
   }
 
   const items = installed.data?.items ?? [];
-  const waiting = (approvals.data?.items ?? []).filter((a) => a.status === "pending");
-  const decided = (approvals.data?.items ?? []).filter((a) => a.status !== "pending");
+  const waiting = (approvals.data?.items ?? []).filter(
+    (a) => a.status === "pending",
+  );
+  const decided = (approvals.data?.items ?? []).filter(
+    (a) => a.status !== "pending",
+  );
   return (
     <div className="space-y-6">
-      <OrgPageHeader title="Plugins" />
+      <OrgPageHeader title={t("assistants.plugins.title")} />
       <p className="max-w-3xl text-sm text-ink-muted">
-        A plugin packages agents and what they need: skills, templates, evals, setup procedures and MCP servers the
-        platform runs. It comes from a source the deployment declares and trusts by its signature. A plugin that brings
-        a server or a high-risk skill waits for a second administrator before anything is installed.
+        {t("assistants.plugins.intro")}
       </p>
       {!admin && (
-        <p id="plugins-not-admin" className="max-w-3xl text-sm text-ink-muted" data-testid="plugins-rights">
-          {NOT_ADMIN}
+        <p
+          id="plugins-not-admin"
+          className="max-w-3xl text-sm text-ink-muted"
+          data-testid="plugins-rights"
+        >
+          {notAdmin()}
         </p>
       )}
       {outcome && <OutcomeNote outcome={outcome} />}
@@ -132,22 +194,39 @@ export default function PluginsPage() {
       <section className="space-y-3" aria-labelledby="plugins-installed">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="plugins-installed" className="text-lg font-semibold">
-            Installed ({items.length})
+            {t("assistants.plugins.installedTitle", { count: items.length })}
           </h2>
-          <Gesture admin={admin} busy={checking} onClick={() => void checkUpdates()}>
-            <RefreshCw aria-hidden className={`h-4 w-4${checking ? " animate-spin" : ""}`} />
-            {checking ? "Checking…" : "Check for updates"}
+          <Gesture
+            admin={admin}
+            busy={checking}
+            onClick={() => void checkUpdates()}
+          >
+            <RefreshCw
+              aria-hidden
+              className={`h-4 w-4${checking ? " animate-spin" : ""}`}
+            />
+            {checking
+              ? t("assistants.plugins.checking")
+              : t("assistants.plugins.check")}
           </Gesture>
         </div>
         <p className="max-w-3xl text-xs text-ink-muted">
-          The newest version of each plugin is read from its source when the platform starts and every ten minutes.
-          Checking reads the sources now.
+          {t("assistants.plugins.checkNote")}
         </p>
         {checkError && <ErrorNote>{checkError}</ErrorNote>}
-        <ReadState lecture={installed} quoi="the installed plugins" />
+        {installed.data === undefined && !installed.error ? (
+          <PluginsSkeleton label={t("assistants.plugins.installedReading")} />
+        ) : (
+          <ReadState
+            lecture={installed}
+            quoi={t("assistants.plugins.installedReading")}
+          />
+        )}
         {installed.data &&
           (items.length === 0 ? (
-            <Empty title="No plugin installed">Install one from a source below.</Empty>
+            <Empty title={t("assistants.plugins.noneTitle")}>
+              {t("assistants.plugins.none")}
+            </Empty>
           ) : (
             items.map((plugin) => (
               <InstalledCard
@@ -164,30 +243,50 @@ export default function PluginsPage() {
 
       <section className="space-y-3" aria-labelledby="plugins-approvals">
         <h2 id="plugins-approvals" className="text-lg font-semibold">
-          Waiting for a second administrator ({waiting.length})
+          {t("assistants.plugins.waitingTitle", { count: waiting.length })}
         </h2>
         <p className="max-w-3xl text-sm text-ink-muted">
-          Each request was checked in full at the version and content digest shown. Another administrator than the one
-          who asked approves it; the plugin is then fetched again and installed only if its digest is unchanged.
+          {t("assistants.plugins.waitingIntro")}
         </p>
-        <ReadState lecture={approvals} quoi="the plugin approvals" />
+        <ReadState
+          lecture={approvals}
+          quoi={t("assistants.plugins.approvalsReading")}
+        />
         {approvals.data &&
           (waiting.length === 0 ? (
-            <p className="text-sm text-ink-muted">Nothing waits.</p>
+            <p className="text-sm text-ink-muted">
+              {t("assistants.plugins.nothingWaits")}
+            </p>
           ) : (
             <ul className="space-y-2">
               {waiting.map((approval) => (
-                <ApprovalRow key={approval.id} org={org} approval={approval} admin={admin} me={me?.email} onDone={done} />
+                <ApprovalRow
+                  key={approval.id}
+                  org={org}
+                  approval={approval}
+                  admin={admin}
+                  me={me?.email}
+                  onDone={done}
+                />
               ))}
             </ul>
           ))}
         {decided.length > 0 && (
           <details className="text-sm">
-            <summary className="cursor-pointer text-ink-muted">Approved earlier ({decided.length})</summary>
+            <summary className="cursor-pointer text-ink-muted">
+              {t("assistants.plugins.approvedEarlier", {
+                count: decided.length,
+              })}
+            </summary>
             <ul className="mt-2 space-y-1" data-testid="approvals-decided">
               {decided.map((a) => (
                 <li key={a.id}>
-                  <span data-verbatim>{a.name}</span> {a.version} — {a.action}, approved by {a.decided_by ?? "?"}
+                  <span data-verbatim>{a.name}</span>{" "}
+                  {t("assistants.plugins.approvedBy", {
+                    version: a.version,
+                    action: a.action,
+                    by: a.decided_by ?? "?",
+                  })}
                 </li>
               ))}
             </ul>
@@ -197,16 +296,27 @@ export default function PluginsPage() {
 
       <section className="space-y-3" aria-labelledby="plugins-sources">
         <h2 id="plugins-sources" className="text-lg font-semibold">
-          Sources
+          {t("assistants.plugins.sources")}
         </h2>
         <p className="max-w-3xl text-sm text-ink-muted">
-          Declared by the operator of this deployment, not here. Each lists what its index offers; a version outside
-          this core&apos;s range is shown but cannot be installed.
+          {t("assistants.plugins.sourcesIntro")}
         </p>
-        <ReadState lecture={sources} quoi="the plugin sources" />
+        {sources.data === undefined && !sources.error ? (
+          <PluginsSkeleton
+            label={t("assistants.plugins.sourcesReading")}
+            rows={2}
+          />
+        ) : (
+          <ReadState
+            lecture={sources}
+            quoi={t("assistants.plugins.sourcesReading")}
+          />
+        )}
         {sources.data &&
           (sources.data.sources.length === 0 ? (
-            <Empty title="No source declared">The operator declares sources in the chart (`global.plugins.sources`).</Empty>
+            <Empty title={t("assistants.plugins.noSourceTitle")}>
+              {t("assistants.plugins.noSource")}
+            </Empty>
           ) : (
             sources.data.sources.map((source) => (
               <SourceCard
@@ -224,67 +334,121 @@ export default function PluginsPage() {
   );
 }
 
+/**
+ * The shape of a list of plugins while it is read: cards, not a sentence (OR-1204-13). The installed list
+ * answered after seconds on a real deployment, and a single grey line read as an empty page.
+ */
+function PluginsSkeleton({ label, rows = 3 }: { label: string; rows?: number }) {
+  return (
+    <ul
+      className="space-y-3"
+      aria-busy="true"
+      aria-label={label}
+      data-testid="plugins-skeleton"
+    >
+      {Array.from({ length: rows }, (_, n) => (
+        <li
+          key={n}
+          className="raised space-y-3 rounded-md border border-line p-4 motion-safe:animate-pulse"
+        >
+          <div className="h-5 w-1/3 rounded bg-surface-muted" />
+          <div className="h-3 w-full rounded bg-surface-muted" />
+          <div className="h-3 w-2/3 rounded bg-surface-muted" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function OutcomeNote({ outcome }: { outcome: Outcome }) {
+  const { t } = useMessages();
   if (outcome.kind === "pending") {
     return (
-      <Alert tone="warn" title="Waiting for a second administrator">
+      <Alert tone="warn" title={t("assistants.plugins.pendingTitle")}>
         <span data-testid="outcome-pending">
-          Nothing is installed yet: {outcome.name}
-          {outcome.version ? ` ${outcome.version}` : ""} needs another administrator&apos;s approval. Reason:{" "}
-          <span data-verbatim>{outcome.pending.reason}</span>
+          {rich(
+            t("assistants.plugins.pending", {
+              plugin: `${outcome.name}${outcome.version ? ` ${outcome.version}` : ""}`,
+            }),
+            { reason: <span data-verbatim>{outcome.pending.reason}</span> },
+          )}
         </span>
       </Alert>
     );
   }
   if (outcome.kind === "installed") {
     return (
-      <Alert tone="ok" title="Installed">
-        {outcome.name} {outcome.version} is installed.
+      <Alert tone="ok" title={t("assistants.plugins.installedOutcome")}>
+        {t("assistants.plugins.isInstalled", {
+          name: outcome.name,
+          version: outcome.version,
+        })}
       </Alert>
     );
   }
   if (outcome.kind === "approved") {
     return (
-      <Alert tone="ok" title="Approved and installed">
-        {outcome.approval.name} {outcome.approval.version} is installed.
+      <Alert tone="ok" title={t("assistants.plugins.approvedTitle")}>
+        {t("assistants.plugins.isInstalled", {
+          name: outcome.approval.name,
+          version: outcome.approval.version,
+        })}
       </Alert>
     );
   }
   if (outcome.kind === "upgraded") {
     return (
-      <Alert tone="ok" title="Upgraded">
-        {outcome.name} moved from {outcome.from} to {outcome.to}.
-        {outcome.offered.length > 0 && (
-          <> Changed by the organisation, so offered the update and not overwritten: {outcome.offered.join(", ")}.</>
-        )}
+      <Alert tone="ok" title={t("assistants.plugins.upgradedTitle")}>
+        {t("assistants.plugins.moved", {
+          name: outcome.name,
+          from: outcome.from,
+          to: outcome.to,
+        })}
+        {outcome.offered.length > 0 &&
+          t("assistants.plugins.offered", { list: outcome.offered.join(", ") })}
       </Alert>
     );
   }
   if (outcome.kind === "checked") {
     return (
-      <Alert tone={outcome.updates.length ? "warn" : "ok"} title="Sources checked">
+      <Alert
+        tone={outcome.updates.length ? "warn" : "ok"}
+        title={t("assistants.plugins.checkedTitle")}
+      >
         <span data-testid="outcome-checked">
           {outcome.updates.length === 0
-            ? "Every installed plugin is at the newest version its source offers."
-            : `Available: ${outcome.updates.map((u) => `${u.name} ${u.latest}`).join(", ")}.`}
+            ? t("assistants.plugins.upToDate")
+            : t("assistants.plugins.available", {
+                list: outcome.updates
+                  .map((u) => `${u.name} ${u.latest}`)
+                  .join(", "),
+              })}
         </span>
       </Alert>
     );
   }
   const { result } = outcome;
-  const list = (names: string[]) => (names.length ? names.join(", ") : "none");
+  const list = (names: string[]) =>
+    names.length ? names.join(", ") : t("assistants.plugins.noneList");
   return (
-    <Alert tone="ok" title={`Uninstalled ${result.name} ${result.version}`}>
+    <Alert
+      tone="ok"
+      title={t("assistants.plugins.uninstalledTitle", {
+        name: result.name,
+        version: result.version,
+      })}
+    >
       <span data-testid="outcome-uninstalled">
-        Removed — agents: {list(result.removed.agents)}; skills: {list(result.removed.skills)}.{" "}
-        {result.kept.agents.length + result.kept.skills.length > 0 ? (
-          <>
-            Kept as the organisation&apos;s own (changed here, pinned by a project, or carried by a kept agent) — agents:{" "}
-            {list(result.kept.agents)}; skills: {list(result.kept.skills)}.
-          </>
-        ) : (
-          "Nothing was kept."
-        )}
+        {t("assistants.plugins.removed", {
+          agents: list(result.removed.agents),
+          skills: list(result.removed.skills),
+        })}{" "}
+        {result.kept.agents.length + result.kept.skills.length > 0
+          ? t("assistants.plugins.kept", {
+              agents: list(result.kept.agents),
+              skills: list(result.kept.skills),
+            })
+          : t("assistants.plugins.nothingKept")}
       </span>
     </Alert>
   );
@@ -330,6 +494,7 @@ function InstalledCard({
   profiles: PluginProfile[] | undefined;
   onDone: (outcome: Outcome) => Promise<void>;
 }) {
+  const { t } = useMessages();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -338,7 +503,13 @@ function InstalledCard({
     setBusy(true);
     try {
       const answer = await api.upgradePlugin(org, plugin.name, { version });
-      if (isPending(answer)) await onDone({ kind: "pending", name: plugin.name, version, pending: answer });
+      if (isPending(answer))
+        await onDone({
+          kind: "pending",
+          name: plugin.name,
+          version,
+          pending: answer,
+        });
       else
         await onDone({
           kind: "upgraded",
@@ -348,7 +519,7 @@ function InstalledCard({
           offered: answer.offered,
         });
     } catch (cause) {
-      setError(why(cause));
+      setError(why(cause, t));
     } finally {
       setBusy(false);
     }
@@ -362,8 +533,14 @@ function InstalledCard({
       }
       action={
         <span className="flex flex-wrap items-center gap-2">
-          {plugin.default && <Badge tone="accent">Default</Badge>}
-          {plugin.latest && <Badge tone="warn">{plugin.latest} available</Badge>}
+          {plugin.default && (
+            <Badge tone="accent">{t("assistants.plugins.default")}</Badge>
+          )}
+          {plugin.latest && (
+            <Badge tone="warn">
+              {t("assistants.plugins.latest", { version: plugin.latest })}
+            </Badge>
+          )}
         </span>
       }
       data-testid={`installed-${plugin.name}`}
@@ -373,25 +550,37 @@ function InstalledCard({
           {plugin.description}
         </p>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
-          <dt className="text-ink-muted">Source</dt>
+          <dt className="text-ink-muted">{t("assistants.plugins.source")}</dt>
           <dd>{plugin.source}</dd>
-          <dt className="text-ink-muted">Digest</dt>
+          <dt className="text-ink-muted">{t("assistants.plugins.digest")}</dt>
           <dd>
             <Code title={plugin.digest}>{shortDigest(plugin.digest)}</Code>
           </dd>
-          <dt className="text-ink-muted">Publisher</dt>
+          <dt className="text-ink-muted">
+            {t("assistants.plugins.publisher")}
+          </dt>
           <dd>
             {plugin.publisher} · {plugin.license}
           </dd>
-          <dt className="text-ink-muted">Installed</dt>
+          <dt className="text-ink-muted">
+            {t("assistants.plugins.installed")}
+          </dt>
           <dd>
-            {plugin.installed_at.slice(0, 10)} by {plugin.installed_by ?? "the platform (a default plugin)"}
+            {t("assistants.plugins.installedBy", {
+              date: plugin.installed_at.slice(0, 10),
+              by: plugin.installed_by ?? t("assistants.plugins.thePlatform"),
+            })}
           </dd>
         </dl>
         <Contents contents={plugin.contents} />
         <ProfileLinks profiles={profilesOf(profiles, plugin.name)} />
         {plugin.contents.servers.length > 0 && (
-          <ul className="space-y-3" aria-label={`Servers of ${plugin.name}`}>
+          <ul
+            className="space-y-3"
+            aria-label={t("assistants.plugins.serversOf", {
+              plugin: plugin.name,
+            })}
+          >
             {plugin.contents.servers.map((server) => (
               <ServerBlock
                 key={server}
@@ -406,23 +595,36 @@ function InstalledCard({
         )}
         <div className="flex flex-wrap items-center gap-2">
           {plugin.latest && (
-            <Gesture admin={admin} tone="accent" busy={busy} onClick={() => void upgrade(plugin.latest!)}>
-              {busy ? "Upgrading…" : `Upgrade to ${plugin.latest}`}
+            <Gesture
+              admin={admin}
+              tone="accent"
+              busy={busy}
+              onClick={() => void upgrade(plugin.latest!)}
+            >
+              {busy
+                ? t("assistants.plugins.upgrading")
+                : t("assistants.plugins.upgradeTo", { version: plugin.latest })}
             </Gesture>
           )}
-          <Gesture admin={admin} tone="danger" onClick={() => setConfirming(true)}>
-            Uninstall
+          <Gesture
+            admin={admin}
+            tone="danger"
+            onClick={() => setConfirming(true)}
+          >
+            {t("assistants.plugins.uninstall")}
           </Gesture>
         </div>
         {confirming && (
           <Confirmation
             question={
               <>
-                Uninstall {plugin.name} {plugin.version}? What it brought and nobody changed is removed and its servers
-                stop; what the organisation changed or a project pins stays as the organisation&apos;s own.
+                {t("assistants.plugins.uninstallQuestion", {
+                  name: plugin.name,
+                  version: plugin.version,
+                })}
               </>
             }
-            confirmer="Uninstall"
+            confirmer={t("assistants.plugins.uninstall")}
             action={async () => {
               const result = await api.uninstallPlugin(org, plugin.name);
               await onDone({ kind: "uninstalled", result });
@@ -441,15 +643,29 @@ function InstalledCard({
  * connector's form uses (ADR 0215); an id the API does not serve stays plain text.
  */
 function Contents({ contents }: { contents: PluginContents }) {
+  const { t } = useMessages();
   const kinds = CONTENT_KINDS.filter(({ key }) => contents[key].length > 0);
-  if (kinds.length === 0) return <p className="text-xs text-ink-muted">It brought nothing.</p>;
+  if (kinds.length === 0)
+    return (
+      <p className="text-xs text-ink-muted">
+        {t("assistants.plugins.broughtNothing")}
+      </p>
+    );
   return (
-    <ul className="space-y-1" aria-label="What it brought">
-      {kinds.map(({ key, label }) => {
+    <ul className="space-y-1" aria-label={t("assistants.plugins.brought")}>
+      {kinds.map(({ key }) => {
+        const label = contentKindLabel(key);
         const Icon = KIND_ICONS[key];
         return (
-          <li key={key} className="flex items-start gap-2" data-testid={`contents-${key}`}>
-            <Icon aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" />
+          <li
+            key={key}
+            className="flex items-start gap-2"
+            data-testid={`contents-${key}`}
+          >
+            <Icon
+              aria-hidden
+              className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted"
+            />
             {key === "procedures" ? (
               <span className="flex flex-wrap items-center gap-2">
                 <span className="text-ink-muted">{label}:</span>
@@ -465,7 +681,8 @@ function Contents({ contents }: { contents: PluginContents }) {
               </span>
             ) : (
               <span>
-                <span className="text-ink-muted">{label}:</span> <span data-verbatim>{contents[key].join(", ")}</span>
+                <span className="text-ink-muted">{label}:</span>{" "}
+                <span data-verbatim>{contents[key].join(", ")}</span>
               </span>
             )}
           </li>
@@ -475,24 +692,60 @@ function Contents({ contents }: { contents: PluginContents }) {
   );
 }
 
+/** How many instances implement a profile, as a person reads it. */
+function instanceCount(profile: PluginProfile, t: Translate): string {
+  const count = profile.implementations.reduce(
+    (n, i) => n + i.instances.length,
+    0,
+  );
+  return t(
+    count === 1
+      ? "assistants.plugins.instancesOne"
+      : "assistants.plugins.instancesMany",
+    { count },
+  );
+}
+
 /** The profiles a plugin declares (ADR 0224), each opening its own page with what implements it. */
 function ProfileLinks({ profiles }: { profiles: PluginProfile[] }) {
+  const { t } = useMessages();
   if (profiles.length === 0) return null;
   return (
-    <ul className="space-y-1" aria-label="Profiles it declares" data-testid="profiles-declared">
+    <ul
+      className="space-y-1"
+      aria-label={t("assistants.plugins.profilesDeclared")}
+      data-testid="profiles-declared"
+    >
       {profiles.map((profile) => (
-        <li key={profile.profile} className="flex flex-wrap items-center gap-2" data-testid={`profile-${profile.profile}`}>
+        <li
+          key={profile.profile}
+          className="flex flex-wrap items-center gap-2"
+          data-testid={`profile-${profile.profile}`}
+        >
           <ScrollText aria-hidden className="h-4 w-4 text-ink-muted" />
           <span>
-            Profile{" "}
-            <Link href={profileHref(profile.profile)} className="font-semibold underline" data-verbatim>
-              {profile.profile}
-            </Link>
+            {rich(t("assistants.plugins.profile"), {
+              profile: (
+                <Link
+                  href={profileHref(profile.profile)}
+                  className="font-semibold underline"
+                  data-verbatim
+                >
+                  {profile.profile}
+                </Link>
+              ),
+            })}
           </span>
           <span className="text-xs text-ink-muted">
-            {profile.tools.length} tool{profile.tools.length === 1 ? "" : "s"},{" "}
-            {profile.implementations.reduce((n, i) => n + i.instances.length, 0)} instance
-            {profile.implementations.reduce((n, i) => n + i.instances.length, 0) === 1 ? "" : "s"}
+            {t(
+              profile.tools.length === 1
+                ? "assistants.plugins.toolsOne"
+                : "assistants.plugins.toolsMany",
+              {
+                count: profile.tools.length,
+              },
+            )}
+            , {instanceCount(profile, t)}
           </span>
         </li>
       ))}
@@ -519,6 +772,7 @@ function ServerBlock({
   admin: boolean;
   implemented: string[];
 }) {
+  const { t } = useMessages();
   const client = useQueryClient();
   const instances = useQuery({
     queryKey: ["plugin-instances", org, plugin, server],
@@ -527,7 +781,9 @@ function ServerBlock({
   const [removing, setRemoving] = useState<string | null>(null);
   async function refresh() {
     await Promise.all(
-      ["plugin-instances", "plugin-profiles", "org-connectors"].map((key) => client.invalidateQueries({ queryKey: [key, org] })),
+      ["plugin-instances", "plugin-profiles", "org-connectors"].map((key) =>
+        client.invalidateQueries({ queryKey: [key, org] }),
+      ),
     );
   }
   return (
@@ -535,24 +791,40 @@ function ServerBlock({
       <div className="flex flex-wrap items-center gap-2">
         <ServerCog aria-hidden className="h-4 w-4 text-ink-muted" />
         <span>
-          Server <strong data-verbatim>{server}</strong>
+          {rich(t("assistants.plugins.server"), {
+            server: <strong data-verbatim>{server}</strong>,
+          })}
         </span>
         {implemented.length > 0 && (
-          <span className="text-xs text-ink-muted" data-testid={`implements-${server}`}>
-            implements{" "}
-            {implemented.map((profile, at) => (
-              <span key={profile}>
-                {at > 0 && ", "}
-                <Link href={profileHref(profile)} className="underline" data-verbatim>
-                  {profile}
-                </Link>
-              </span>
-            ))}
+          <span
+            className="text-xs text-ink-muted"
+            data-testid={`implements-${server}`}
+          >
+            {rich(t("assistants.plugins.implements"), {
+              profiles: implemented.map((profile, at) => (
+                <span key={profile}>
+                  {at > 0 && ", "}
+                  <Link
+                    href={profileHref(profile)}
+                    className="underline"
+                    data-verbatim
+                  >
+                    {profile}
+                  </Link>
+                </span>
+              )),
+            })}
           </span>
         )}
       </div>
-      <ReadState lecture={instances} quoi={`the instances of ${server}`} />
-      <ul className="space-y-1 pl-6" aria-label={`Instances of ${server}`}>
+      <ReadState
+        lecture={instances}
+        quoi={t("assistants.plugins.instancesReading", { server })}
+      />
+      <ul
+        className="space-y-1 pl-6"
+        aria-label={t("assistants.plugins.instancesOf", { server })}
+      >
         {(instances.data?.items ?? []).map((instance) => (
           <InstanceLine
             key={instance.name}
@@ -566,11 +838,12 @@ function ServerBlock({
         <Confirmation
           question={
             <>
-              Delete the instance <strong data-verbatim>{removing}</strong>? Its connector, settings, secrets and
-              Deployment are removed; agents that name it directly lose its tools.
+              {rich(t("assistants.plugins.deleteInstance"), {
+                name: <strong data-verbatim>{removing}</strong>,
+              })}
             </>
           }
-          confirmer="Delete"
+          confirmer={t("assistants.plugins.delete")}
           action={async () => {
             await api.deletePluginServerInstance(org, plugin, server, removing);
             setRemoving(null);
@@ -579,7 +852,14 @@ function ServerBlock({
           onAnnuler={() => setRemoving(null)}
         />
       )}
-      <AddInstance org={org} plugin={plugin} server={server} admin={admin} taken={(instances.data?.items ?? []).map((i) => i.name)} onAdded={refresh} />
+      <AddInstance
+        org={org}
+        plugin={plugin}
+        server={server}
+        admin={admin}
+        taken={(instances.data?.items ?? []).map((i) => i.name)}
+        onAdded={refresh}
+      />
     </li>
   );
 }
@@ -593,15 +873,27 @@ function InstanceLine({
   admin: boolean;
   onRemove: () => void;
 }) {
+  const { t } = useMessages();
   const state = instanceState(instance);
   return (
-    <li className="flex flex-wrap items-center gap-2" data-testid={`instance-${instance.name}`}>
+    <li
+      className="flex flex-wrap items-center gap-2"
+      data-testid={`instance-${instance.name}`}
+    >
       <span>
-        Instance <Code>{instance.name}</Code>
+        {rich(t("assistants.plugins.instance"), {
+          name: <Code>{instance.name}</Code>,
+        })}
       </span>
-      {instance.default && <Badge tone="accent">Default</Badge>}
+      {instance.default && (
+        <Badge tone="accent">{t("assistants.plugins.default")}</Badge>
+      )}
       <Badge tone={state.tone}>{state.label}</Badge>
-      {state.label === "unconfigured" && <span className="text-xs text-ink-muted">no replica until its settings are complete</span>}
+      {state.label === "unconfigured" && (
+        <span className="text-xs text-ink-muted">
+          {t("assistants.plugins.noReplica")}
+        </span>
+      )}
       {instance.state === "failing" && instance.last_error && (
         <span className="text-xs text-danger" data-verbatim>
           {instance.last_error}
@@ -612,11 +904,13 @@ function InstanceLine({
         className="text-xs underline"
         aria-describedby={admin ? undefined : "plugins-not-admin"}
       >
-        {admin ? "Configure" : "View its connector"}
+        {admin
+          ? t("assistants.plugins.configure")
+          : t("assistants.plugins.viewConnector")}
       </Link>
       {!instance.default && (
         <Gesture admin={admin} tone="danger" onClick={onRemove}>
-          Delete
+          {t("assistants.plugins.delete")}
         </Gesture>
       )}
     </li>
@@ -639,6 +933,7 @@ function AddInstance({
   taken: string[];
   onAdded: () => Promise<void>;
 }) {
+  const { t } = useMessages();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -650,11 +945,16 @@ function AddInstance({
     setError(null);
     setBusy(true);
     try {
-      const created = await api.createPluginServerInstance(org, plugin, server, { name });
+      const created = await api.createPluginServerInstance(
+        org,
+        plugin,
+        server,
+        { name },
+      );
       await onAdded();
       router.push(configureHref(created.name));
     } catch (cause) {
-      setError(why(cause));
+      setError(why(cause, t));
       setBusy(false);
     }
   }
@@ -662,7 +962,7 @@ function AddInstance({
     return (
       <div className="pl-6">
         <Gesture admin={admin} onClick={() => setOpen(true)}>
-          Add instance
+          {t("assistants.plugins.addInstance")}
         </Gesture>
       </div>
     );
@@ -677,20 +977,46 @@ function AddInstance({
       }}
     >
       <label className="block space-y-1">
-        <span className="text-xs text-ink-muted">Name of the new instance of {server}</span>
-        <Input value={name} onChange={(event) => setName(event.target.value)} aria-describedby={`add-instance-${server}-hint`} />
+        <span className="text-xs text-ink-muted">
+          {t("assistants.plugins.newName", { server })}
+        </span>
+        <Input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          aria-describedby={`add-instance-${server}-hint`}
+        />
       </label>
       <p id={`add-instance-${server}-hint`} className="text-xs text-ink-muted">
-        {INSTANCE_NAME_HINT} It becomes the connector&apos;s name, and its tools are named <Code>{name || "name"}__tool</Code>.
-        {name !== "" && !valid && " This name is not valid."}
-        {duplicate && " This instance already exists."}
+        {instanceNameHint()}{" "}
+        {rich(t("assistants.plugins.nameHint"), {
+          tool: (
+            <Code>{name || t("assistants.plugins.namePlaceholder")}__tool</Code>
+          ),
+        })}
+        {name !== "" && !valid && t("assistants.plugins.invalid")}
+        {duplicate && t("assistants.plugins.exists")}
       </p>
       <div className="flex items-center gap-2">
-        <Button size="sm" tone="primary" type="submit" disabled={!admin || !valid || duplicate || busy}>
-          {busy ? "Adding…" : "Add and configure"}
+        <Button
+          size="sm"
+          tone="primary"
+          type="submit"
+          disabled={!admin || !valid || duplicate || busy}
+        >
+          {busy
+            ? t("assistants.plugins.adding")
+            : t("assistants.plugins.addConfigure")}
         </Button>
-        <Button size="sm" type="button" onClick={() => { setOpen(false); setName(""); setError(null); }}>
-          Cancel
+        <Button
+          size="sm"
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            setName("");
+            setError(null);
+          }}
+        >
+          {t("assistants.plugins.cancel")}
         </Button>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
@@ -711,6 +1037,7 @@ function ApprovalRow({
   me: string | undefined;
   onDone: (outcome: Outcome) => Promise<void>;
 }) {
+  const { t } = useMessages();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mine = !!me && approval.requested_by === me;
@@ -718,32 +1045,59 @@ function ApprovalRow({
     setError(null);
     setBusy(true);
     try {
-      await onDone({ kind: "approved", approval: await api.approvePlugin(org, approval.id) });
+      await onDone({
+        kind: "approved",
+        approval: await api.approvePlugin(org, approval.id),
+      });
     } catch (cause) {
-      setError(why(cause));
+      setError(why(cause, t));
     } finally {
       setBusy(false);
     }
   }
   return (
-    <li className="space-y-2 rounded border border-line p-3 text-sm" data-testid={`approval-${approval.id}`}>
+    <li
+      className="space-y-2 rounded border border-line p-3 text-sm"
+      data-testid={`approval-${approval.id}`}
+    >
       <p>
-        <strong data-verbatim>{approval.name}</strong> {approval.version} — {approval.action} from {approval.source}{" "}
+        <strong data-verbatim>{approval.name}</strong>{" "}
+        {t("assistants.plugins.approvalLine", {
+          version: approval.version,
+          action: approval.action,
+          source: approval.source,
+        })}{" "}
         <Code title={approval.digest}>{shortDigest(approval.digest)}</Code>
         {approval.default && (
           <>
             {" "}
-            <Badge tone="accent">Default</Badge>
+            <Badge tone="accent">{t("assistants.plugins.default")}</Badge>
           </>
         )}
       </p>
       <p className="text-ink-muted">
-        Asked by {approval.requested_by ?? "the platform (a default plugin)"} on {approval.created_at.slice(0, 10)}.
-        Reason: <span data-verbatim>{approval.reason}</span>
+        {rich(
+          t("assistants.plugins.askedBy", {
+            by: approval.requested_by ?? t("assistants.plugins.thePlatform"),
+            date: approval.created_at.slice(0, 10),
+          }),
+          { reason: <span data-verbatim>{approval.reason}</span> },
+        )}
       </p>
-      {mine && <p className="text-xs text-ink-muted">You asked for it: another administrator approves it.</p>}
-      <Gesture admin={admin} tone="primary" busy={busy} onClick={() => void approve()}>
-        {busy ? "Approving…" : "Approve and install"}
+      {mine && (
+        <p className="text-xs text-ink-muted">
+          {t("assistants.plugins.youAsked")}
+        </p>
+      )}
+      <Gesture
+        admin={admin}
+        tone="primary"
+        busy={busy}
+        onClick={() => void approve()}
+      >
+        {busy
+          ? t("assistants.plugins.approving")
+          : t("assistants.plugins.approve")}
       </Gesture>
       {error && <ErrorNote>{error}</ErrorNote>}
     </li>
@@ -763,25 +1117,34 @@ function SourceCard({
   installed: InstalledPlugin[];
   onDone: (outcome: Outcome) => Promise<void>;
 }) {
+  const { t } = useMessages();
   return (
-    <Card title={<h3 className="text-sm font-semibold" data-verbatim>{source.name}</h3>} data-testid={`source-${source.name}`}>
+    <Card
+      title={
+        <h3 className="text-sm font-semibold" data-verbatim>
+          {source.name}
+        </h3>
+      }
+      data-testid={`source-${source.name}`}
+    >
       <div className="space-y-3 text-sm">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
-          <dt className="text-ink-muted">Index</dt>
+          <dt className="text-ink-muted">{t("assistants.plugins.index")}</dt>
           <dd className="break-all">
             <Code>{source.index}</Code>
           </dd>
-          <dt className="text-ink-muted">Trust</dt>
+          <dt className="text-ink-muted">{t("assistants.plugins.trust")}</dt>
           <dd data-testid={`trust-${source.name}`}>
-            <Badge tone="neutral">{source.trust.mode}</Badge> {trustLabel(source.trust)}
+            <Badge tone="neutral">{source.trust.mode}</Badge>{" "}
+            {trustLabel(source.trust)}
           </dd>
         </dl>
         {source.error ? (
-          <Alert tone="danger" title="The index could not be read">
+          <Alert tone="danger" title={t("assistants.plugins.indexError")}>
             {source.error}
           </Alert>
         ) : source.plugins.length === 0 ? (
-          <p className="text-ink-muted">Its index offers no plugin.</p>
+          <p className="text-ink-muted">{t("assistants.plugins.noPlugin")}</p>
         ) : (
           <ul className="space-y-2">
             {source.plugins.map((entry) => (
@@ -817,25 +1180,47 @@ function SourceEntry({
   installed: InstalledPlugin | undefined;
   onDone: (outcome: Outcome) => Promise<void>;
 }) {
+  const { t } = useMessages();
   const choices = admissibleVersions(entry);
   const [version, setVersion] = useState(choices[0] ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const id = `entry-${source}-${entry.name}`;
   const reason = installed
-    ? `Installed (${installed.version}${installed.source !== source ? ` from ${installed.source}` : ""}): upgrade or uninstall it above.`
+    ? t("assistants.plugins.installedFrom", {
+        version: installed.version,
+        from:
+          installed.source !== source
+            ? t("assistants.plugins.fromSource", { source: installed.source })
+            : "",
+      })
     : choices.length === 0
-      ? "No version admits this core."
+      ? t("assistants.plugins.noVersion")
       : null;
   async function install() {
     setError(null);
     setBusy(true);
     try {
-      const answer = await api.installPlugin(org, { source, name: entry.name, version });
-      if (isPending(answer)) await onDone({ kind: "pending", name: entry.name, version, pending: answer });
-      else await onDone({ kind: "installed", name: answer.name, version: answer.version });
+      const answer = await api.installPlugin(org, {
+        source,
+        name: entry.name,
+        version,
+      });
+      if (isPending(answer))
+        await onDone({
+          kind: "pending",
+          name: entry.name,
+          version,
+          pending: answer,
+        });
+      else
+        await onDone({
+          kind: "installed",
+          name: answer.name,
+          version: answer.version,
+        });
     } catch (cause) {
-      setError(why(cause));
+      setError(why(cause, t));
     } finally {
       setBusy(false);
     }
@@ -847,7 +1232,11 @@ function SourceEntry({
         {installed && (
           <>
             {" "}
-            <Badge tone="ok">Installed {installed.version}</Badge>
+            <Badge tone="ok">
+              {t("assistants.plugins.installedVersion", {
+                version: installed.version,
+              })}
+            </Badge>
           </>
         )}
       </p>
@@ -857,22 +1246,32 @@ function SourceEntry({
         </p>
       )}
       <p className="text-xs text-ink-muted">
-        Versions:{" "}
+        {t("assistants.plugins.versions")}{" "}
         {entry.versions.map((v, index) => (
           <span key={v.version}>
             {index > 0 && ", "}
-            <span className={v.admissible ? undefined : "line-through"} title={`core ${v.core}`}>
+            <span
+              className={v.admissible ? undefined : "line-through"}
+              title={t("assistants.plugins.core", { core: v.core })}
+            >
               {v.version}
             </span>
-            {!v.admissible && ` (needs core ${v.core})`}
+            {!v.admissible &&
+              t("assistants.plugins.needsCore", { core: v.core })}
           </span>
         ))}
       </p>
       {!installed && choices.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-xs">
-            <span className="text-ink-muted">Version</span>
-            <Select value={version} onChange={(event) => setVersion(event.target.value)} disabled={!admin}>
+            <span className="text-ink-muted">
+              {t("assistants.plugins.version")}
+            </span>
+            <Select
+              value={version}
+              onChange={(event) => setVersion(event.target.value)}
+              disabled={!admin}
+            >
               {choices.map((v) => (
                 <option key={v} value={v}>
                   {v}
@@ -880,8 +1279,15 @@ function SourceEntry({
               ))}
             </Select>
           </label>
-          <Gesture admin={admin} tone="accent" busy={busy || !version} onClick={() => void install()}>
-            {busy ? "Installing…" : "Install"}
+          <Gesture
+            admin={admin}
+            tone="accent"
+            busy={busy || !version}
+            onClick={() => void install()}
+          >
+            {busy
+              ? t("assistants.plugins.installing")
+              : t("assistants.plugins.install")}
           </Gesture>
         </div>
       )}

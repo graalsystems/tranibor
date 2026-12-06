@@ -23,9 +23,12 @@ function files(dir: string): string[] {
 }
 
 describe("the organisation's library routes", () => {
-  it.each(["library/mcp-servers", "library/connectors", "library/plugins", "skills/library"])("%s is a page", (page) => {
-    expect(existsSync(join(APP, page, "page.tsx"))).toBe(true);
-  });
+  it.each(["connectors/installed", "connectors/mcp-servers", "connectors/types", "library/plugins", "skills/library"])(
+    "%s is a page",
+    (page) => {
+      expect(existsSync(join(APP, page, "page.tsx"))).toBe(true);
+    },
+  );
 
   it("leaves no page under a catalogue segment", () => {
     const left = files(APP)
@@ -40,7 +43,11 @@ describe("the organisation's library routes", () => {
       expect.arrayContaining([
         { source: "/catalogue/:path*", destination: "/library/:path*", permanent: true },
         { source: "/skills/catalogue/:path*", destination: "/skills/library/:path*", permanent: true },
-        { source: "/admin/connectors/catalogue", destination: "/library/mcp-servers", permanent: true },
+        { source: "/admin/connectors/catalogue", destination: "/connectors/mcp-servers", permanent: true },
+        // One Connectors space (2026-12-02): the administration's page and the library's two catalogues.
+        { source: "/admin/connectors", destination: "/connectors/installed", permanent: true },
+        { source: "/library/mcp-servers", destination: "/connectors/mcp-servers", permanent: true },
+        { source: "/library/connectors", destination: "/connectors/types", permanent: true },
       ]),
     );
   });
@@ -48,10 +55,11 @@ describe("the organisation's library routes", () => {
   it("links nowhere through an old path: the sidebar, the pages and the components", () => {
     for (const href of GROUPS.flatMap((group) => group.entrees)) {
       expect(NAV.some((entry) => entry.href === href)).toBe(true);
-      const page = href === "/" ? "page.tsx" : join(href.slice(1), "page.tsx");
+      const page = join(href.slice(1), "page.tsx");
       expect(existsSync(join(APP, page)), href).toBe(true);
     }
-    const old = /["'`](\/catalogue\/|\/skills\/catalogue\b|\/admin\/connectors\/catalogue\b|\/p\/[^"'`]*\/workflows\/catalogue\b)/;
+    const old =
+      /["'`](\/catalogue\/|\/skills\/catalogue\b|\/admin\/connectors\b|\/library\/(mcp-servers|connectors)\b|\/p\/[^"'`]*\/workflows\/catalogue\b)/;
     const offenders = files(SRC).filter((path) => old.test(readFileSync(path, "utf8")));
     expect(offenders.map((path) => relative(SRC, path))).toEqual([]);
   });

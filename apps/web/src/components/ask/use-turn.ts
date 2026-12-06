@@ -15,6 +15,7 @@ import {
   type Conversation,
   type TurnHandlers,
 } from "@/lib/assistants-api";
+import { askErrorCodeOf, askErrorKey } from "@/lib/ask-errors";
 import { useMessages } from "@/lib/i18n";
 import { withSource } from "./source-list";
 import { withStep } from "./step-list";
@@ -45,6 +46,8 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 export interface TurnView {
   /** What the person just said, shown before the server has it. */
   pending: string | null;
+  /** The images that message attaches (S63-93), shown with it before the server has it. */
+  pendingImages: string[];
   /** True when this turn replaces the last exchange. */
   replacing: boolean;
   text: string;
@@ -61,6 +64,7 @@ export interface TurnView {
 
 const IDLE: TurnView = {
   pending: null,
+  pendingImages: [],
   replacing: false,
   text: "",
   steps: [],
@@ -83,7 +87,8 @@ export function useTurn(
   id: string,
   settings: { detach?: boolean } = {},
 ): TurnView & {
-  send: (text: string, options?: { replaceLast?: boolean; files?: string[] }) => Promise<void>;
+  /** Resolves to false when the turn was refused before it started (nothing was said to the model). */
+  send: (text: string, options?: { replaceLast?: boolean; files?: string[]; images?: string[] }) => Promise<boolean>;
   stop: () => Promise<void>;
   follow: () => Promise<void>;
 } {
@@ -100,6 +105,8 @@ export function useTurn(
       client.invalidateQueries({ queryKey: ["conversation", id] }),
       client.invalidateQueries({ queryKey: ["conversation-actions", id] }),
       client.invalidateQueries({ queryKey: ["assistant-memory"] }),
+      // "Your discussions about this" lists this discussion (its title, its last activity) once a turn has run.
+      client.invalidateQueries({ queryKey: ["discussions-about"] }),
     ]);
   }, [client, id]);
 
@@ -112,12 +119,12 @@ export function useTurn(
       onDone: (answer) => {
         setView((v) => ({
           ...v,
-          error: answer.status === "failed" ? t("ask.failed") : v.error,
+          error: answer.status === "failed" ? (answer.error?.code ? t(askErrorKey(answer.error.code)) : t("ask.failed")) : v.error,
           reach: answer.reach ?? null,
           missing: connectLinksOf(acc.text || answer.output_text || "", answer.missing_accounts ?? []),
         }));
       },
-      onError: (message) => setView((v) => ({ ...v, error: message })),
+      onError: (_message, code) => setView((v) => ({ ...v, error: t(askErrorKey(code)) })),
       onStep: (step) => setView((v) => ({ ...v, steps: withStep(v.steps, step) })),
       onSource: (source) => setView((v) => ({ ...v, sources: withSource(v.sources, source) })),
       onProposal: () => void client.invalidateQueries({ queryKey: ["conversation-actions", id] }),
@@ -126,18 +133,21 @@ export function useTurn(
   );
 
   const send = useCallback(
-    async (text: string, options: { replaceLast?: boolean; files?: string[] } = {}) => {
-      if (running.current) return;
+    async (text: string, { images = [], ...options }: { replaceLast?: boolean; files?: string[]; images?: string[] } = {}) => {
+      if (running.current) return false;
       running.current = true;
       const controller = new AbortController();
       abort.current = controller;
-      setView({ ...IDLE, pending: text, replacing: !!options.replaceLast, busy: true });
+      setView({ ...IDLE, pending: text, pendingImages: images, replacing: !!options.replaceLast, busy: true });
       try {
         await streamTurn(id, text, handlers({ text: "" }), controller.signal, settings.detach ? { ...options, detach: true } : options);
+        return true;
       } catch (cause) {
         if (!(cause instanceof DOMException && cause.name === "AbortError")) {
-          setView((v) => ({ ...v, error: cause instanceof Error ? cause.message : t("ask.turnFailed") }));
+          setView((v) => ({ ...v, error: t(askErrorKey(askErrorCodeOf(cause))) }));
         }
+        // An answer the API refused (4xx) never started: the message may be given back to the box.
+        return !(cause instanceof ApiError && cause.status >= 400 && cause.status < 500);
       } finally {
         running.current = false;
         setView((v) => ({ ...IDLE, error: v.error, missing: v.missing }));
@@ -175,7 +185,7 @@ export function useTurn(
       }
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === "AbortError")) {
-        setView((v) => ({ ...v, error: cause instanceof Error ? cause.message : t("ask.turnFailed") }));
+        setView((v) => ({ ...v, error: t(askErrorKey(askErrorCodeOf(cause))) }));
       }
     } finally {
       running.current = false;

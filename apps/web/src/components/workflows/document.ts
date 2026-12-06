@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Workflow, WorkflowActor, WorkflowDecisionActor, WorkflowDecisionQuestion } from "@tranibor/contracts/schemas";
+import { translate } from "@/lib/i18n";
+import type { Translate } from "@/lib/next-step";
+import type {
+  Workflow,
+  WorkflowActor,
+  WorkflowDecisionActor,
+  WorkflowDecisionQuestion,
+} from "@tranibor/contracts/schemas";
 
 /** The workflow as the engine read it (`document` of a validation, ADR 0112). */
 export type WorkflowDocument = Workflow;
@@ -13,14 +20,22 @@ export const DEFAULT_DECISION_TIMEOUT_SECONDS = 15;
 export const CONFIDENCE_SUFFIX = "_confidence";
 
 /** The decision actor a step names, when it is one: its questions are read from the workflow itself. */
-export function decisionActorOf(document: WorkflowDocument | undefined, name: string | undefined): WorkflowDecisionActor | undefined {
+export function decisionActorOf(
+  document: WorkflowDocument | undefined,
+  name: string | undefined,
+): WorkflowDecisionActor | undefined {
   const actor = name ? document?.actors[name] : undefined;
   return actor && actor.type === "decision" ? actor : undefined;
 }
 
 /** What a decision step writes, in order: each answer, then its probability — what a `when` compares. */
-export function decisionOutputs(actor: Pick<WorkflowDecisionActor, "questions">): string[] {
-  return Object.keys(actor.questions ?? {}).flatMap((name) => [name, `${name}${CONFIDENCE_SUFFIX}`]);
+export function decisionOutputs(
+  actor: Pick<WorkflowDecisionActor, "questions">,
+): string[] {
+  return Object.keys(actor.questions ?? {}).flatMap((name) => [
+    name,
+    `${name}${CONFIDENCE_SUFFIX}`,
+  ]);
 }
 
 /** What the map's forms read of a transition; the contract types it as a union the generator cannot name. */
@@ -40,34 +55,88 @@ export type ReadTransition = {
   on_reject?: string | null;
   does?: string | null;
   timeout_hours?: number | null;
-  task?: { title?: string; instructions?: string; form?: Record<string, unknown>; attest?: string } | null;
-  action?: { kind?: string; title?: string; justification?: string; params?: Record<string, unknown>; effects?: unknown[] } | null;
+  task?: {
+    title?: string;
+    instructions?: string;
+    form?: Record<string, unknown>;
+    attest?: string;
+  } | null;
+  action?: {
+    kind?: string;
+    title?: string;
+    justification?: string;
+    params?: Record<string, unknown>;
+    effects?: unknown[];
+  } | null;
   spawn?: Record<string, unknown> | null;
 };
 
-export function transitions(document: WorkflowDocument | undefined): ReadTransition[] {
-  return ((document?.transitions ?? []) as ReadTransition[]).filter((t) => t && typeof t === "object");
+export function transitions(
+  document: WorkflowDocument | undefined,
+): ReadTransition[] {
+  return ((document?.transitions ?? []) as ReadTransition[]).filter(
+    (t) => t && typeof t === "object",
+  );
 }
 
-export function transition(document: WorkflowDocument | undefined, id: string | undefined): ReadTransition | undefined {
+export function transition(
+  document: WorkflowDocument | undefined,
+  id: string | undefined,
+): ReadTransition | undefined {
   return id ? transitions(document).find((t) => t.id === id) : undefined;
 }
 
-/** `agent`, `human`, `system`, `job`, `decision`, with what a reader needs to tell them apart. */
-export function describeActor(actor: WorkflowActor): string {
+const english: Translate = (key, values) => translate("en", key, values);
+
+/** `agent`, `human`, `system`, `job`, `decision`, with what a reader needs to tell them apart; `t` is the page's translator (ADR 0241). */
+export function describeActor(
+  actor: WorkflowActor,
+  t: Translate = english,
+): string {
   const a = actor as Record<string, unknown>;
   switch (a.type) {
     case "decision": {
-      const count = Object.keys((a.questions as Record<string, unknown> | undefined) ?? {}).length;
-      return `decision \`${String(a.role)}\` by ${String(a.model ?? DEFAULT_DECISION_MODEL)}, ${count} question${count === 1 ? "" : "s"}`;
+      const count = Object.keys(
+        (a.questions as Record<string, unknown> | undefined) ?? {},
+      ).length;
+      return t(
+        count === 1
+          ? "workflow.actor.decisionOne"
+          : "workflow.actor.decisionMany",
+        {
+          role: String(a.role),
+          model: String(a.model ?? DEFAULT_DECISION_MODEL),
+          count,
+        },
+      );
     }
     case "agent":
-      return `agent ${a.agent ? `\`${String(a.agent)}\`` : "(playbook)"}, role ${String(a.role)}`;
+      return (
+        (a.agent
+          ? t("workflow.actor.agent", {
+              agent: String(a.agent),
+              role: String(a.role),
+            })
+          : t("workflow.actor.agentPlaybook", { role: String(a.role) })) +
+        (a.effort
+          ? t("workflow.actor.effort", { effort: String(a.effort) })
+          : "")
+      );
     case "human":
-      return `people of @${String(a.group)}${a.sla_hours ? `, within ${String(a.sla_hours)} h` : ""}`;
+      return a.sla_hours
+        ? t("workflow.actor.humanWithin", {
+            group: String(a.group),
+            hours: String(a.sla_hours),
+          })
+        : t("workflow.actor.human", { group: String(a.group) });
     case "job":
-      return `job ${String(a.role)}${a.image ? ` on ${String(a.image)}` : ""}`;
+      return a.image
+        ? t("workflow.actor.jobOn", {
+            role: String(a.role),
+            image: String(a.image),
+          })
+        : t("workflow.actor.job", { role: String(a.role) });
     default:
-      return "the platform";
+      return t("workflow.actor.system");
   }
 }

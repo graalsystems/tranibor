@@ -55,7 +55,11 @@ async def test_a_turn_streams_one_delta_per_chunk_the_model_sent(
     (_, body) = upstream.model.requests[-1]
     assert body["stream"] is True, "the gateway was asked to stream"
     read = (await client.get(f"{ME}/{conversation}")).json()
-    assert read["messages"][-1] == {
+    said = read["messages"][-1]
+    usage = said.pop("usage")  # S63-87: what the turn cost, read from its `turn.usage` row
+    at = said.pop("at")  # S63-101: when the answer was complete, from the journal
+    assert isinstance(at, str) and at, at
+    assert said == {
         "role": "assistant",
         "content": "Order 42 shipped.",
         "steps": [],
@@ -63,7 +67,11 @@ async def test_a_turn_streams_one_delta_per_chunk_the_model_sent(
         "response": 1,
         "reach": None,
         "decisions": [],
+        "images": [],
+        "report": None,
+        "phrase": None,  # S63-110
     }
+    assert usage is not None and usage["tool_calls"] == 0 and usage["cost_usd"] > 0, usage
     assert len(upstream.gateway.revoked) == 1 and upstream.gateway.keys == {}, "the turn's key ended"
     assert all(r.spend_usd > 0 for r in await _key_rows()), "the streamed usage was booked"
 
@@ -101,6 +109,8 @@ async def test_a_streamed_turn_the_cap_refuses_is_409_before_the_stream(
     assert (await _say(client, conversation, "One")).status_code == 200
     refused = await client.post(f"{ME}/{conversation}/messages", json={"input": "Two", "stream": True})
     assert refused.status_code == 409 and "turn" in refused.text.lower()
+    # S63-47: the refusal names itself, so the console can say what to do in the person's language.
+    assert refused.json()["code"] == "turn_limit_reached"
 
 
 # ───────────────────────── max_turns, retention ─────────────────────────
@@ -120,6 +130,7 @@ async def test_the_turn_past_max_turns_is_refused_before_the_model(
     calls, keys = len(upstream.model.requests), len(await _key_rows())
     refused = await _say(client, conversation, "c")
     assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "turn_limit_reached"
     assert len(upstream.model.requests) == calls and len(await _key_rows()) == keys, "no key, no call"
     assert (await _record(conversation)).turns == 2
 

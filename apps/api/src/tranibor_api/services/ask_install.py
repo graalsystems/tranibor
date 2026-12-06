@@ -6,8 +6,15 @@ reconcile installs it, the way the deployment's default plugins are (`plugin_def
 organisation that exists, and when an organisation is created. It is idempotent and safe on every replica
 (one PostgreSQL advisory lock per organisation):
 
-- the plugin comes from the plugin directory baked in the image (`OFFLINE`), under the same gate as any
-  install; an organisation that already has it (from the chart's default plugins) keeps its copy;
+- the plugin comes from the operator's offline directory (`TRANIBOR_PLUGINS_OFFLINE`) when it carries `ask`,
+  else from the plugin directory baked in the image (`bundled_config`: `IMAGE_OFFLINE`,
+  `Settings.plugins_bundled`), where
+  the core ships it (S63-86: a deployment whose offline directory is its own, built from its own plugin list,
+  still gets the house assistant). Either way under the same gate as any install, `plugins.lock` included;
+  no other bundled plugin is reachable through this path. The same fallback serves the supply's `latest` and
+  `obtain` for `ask` (`plugin_supply.SourcesSupply`, S63-95), so an upgrade of an `ask` that was installed
+  from the image (its source is `offline`) finds it there too. An organisation that already has it (from the
+  chart's default plugins) keeps its copy;
 - the assistant is installed with the audience `["@members"]` (every person holding a role in the
   organisation, administrators included) and no owner group, and STARTED; when the deployment is regulated
   (`TRANIBOR_ASK_INSTALL_STOPPED=true`, `Settings.ask_install_stopped`) it is installed STOPPED:
@@ -22,13 +29,15 @@ organisation that exists, and when an organisation is created. It is idempotent 
 from __future__ import annotations
 
 import hashlib
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 from tranibor_core import utcnow
-from tranibor_core.plugins import PluginError
+from tranibor_core.plugins import Plugin, PluginError
 from tranibor_core.plugins.sources import SourceError
 
 from ..audit import record
@@ -41,8 +50,14 @@ from ..schemas.assistants import AssistantInstall
 from . import assistants
 from . import plugin_installer as installer
 from .assistant_access import MEMBERS
-from .plugin_sources import assess_plugin
-from .plugin_supply import OFFLINE, PluginNotFoundError, PluginVersionUnsupportedError, plugin_supply
+from .plugin_sources import assess_plugin, fetch_plugin
+from .plugin_supply import (
+    OFFLINE,
+    PluginNotFoundError,
+    PluginVersionUnsupportedError,
+    bundled_config,
+    plugin_supply,
+)
 
 log = get_logger(__name__)
 
@@ -60,17 +75,35 @@ def _lock_number(org_id: str) -> int:
     return int.from_bytes(hashlib.sha256(f"ask-install:{org_id}".encode()).digest()[:8], "big", signed=True)
 
 
+@asynccontextmanager
+async def _obtain(settings: Settings) -> AsyncIterator[Plugin | None]:
+    """The plugin `ask`: the operator's copy when the deployment's supply carries it (it wins), else the
+    image's bundled one, checked like any offline plugin (`plugins.lock`, content digest, core range).
+    `None` when neither has it. Only `ask` is looked up in the bundled directory."""
+    supply = plugin_supply(settings)
+    version = await supply.latest(OFFLINE, PLUGIN)
+    if version is not None:
+        async with supply.obtain(OFFLINE, PLUGIN, version) as plugin:
+            yield plugin
+        return
+    bundled = bundled_config(settings)
+    if bundled is None:
+        yield None
+        return
+    async with fetch_plugin(OFFLINE, PLUGIN, "*", config=bundled) as fetched:
+        yield fetched.plugin
+
+
 async def _ensure_plugin(session: AsyncSession, org_id: str, settings: Settings) -> bool:
-    """The plugin is in the organisation: already, or taken from the offline directory under the gate. A
-    plugin that needs a second approval is not installed here (an administrator decides it)."""
+    """The plugin is in the organisation: already, or taken from the offline directory, else from the image's
+    bundled one, under the gate. A plugin that needs a second approval is not installed here (an
+    administrator decides it)."""
     if await installer.installed_row(session, org_id, PLUGIN) is not None:
         return True
-    supply = plugin_supply(settings)
     try:
-        version = await supply.latest(OFFLINE, PLUGIN)
-        if version is None:
-            return False
-        async with supply.obtain(OFFLINE, PLUGIN, version) as plugin:
+        async with _obtain(settings) as plugin:
+            if plugin is None:
+                return False
             if assess_plugin(plugin).needs_second_approval:
                 log.warning("ask.install.needs_approval", org=org_id)
                 return False

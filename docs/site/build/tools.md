@@ -38,7 +38,7 @@ prompt-injection guard before the agent reads it.
 **From the catalogue:** sidebar **MCP servers** lists the servers the platform knows; **Install**
 asks for the credential and whether the server is available to every project or to selected ones.
 
-**Your own server:** **Admin › Installed connectors**, then declare a connector of type `mcp`. The
+**Your own server:** **Connectors › Installed**, then declare a connector of type `mcp`. The
 same by API, for a documentation search server your team runs:
 
 ```shell
@@ -67,7 +67,7 @@ curl -s "$TRANIBOR_API_URL/api/v1/orgs/acme/connectors" -H "Authorization: Beare
 
 ## 2. Discover its tools, then open them
 
-Choose **Discover** on the server (**Admin › Installed connectors**). Tranibor lists the tools the
+Choose **Discover** on the server (**Connectors › Installed**). Tranibor lists the tools the
 server offers. **A new tool is born closed** (`forbidden`): a server never adds a capability behind
 your back. A tool whose input schema changes later is closed again.
 

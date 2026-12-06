@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from tranibor_contracts import ApiFormat, ModelRef, StageInput
+from tranibor_core.effort import LEVELS
 from tranibor_core.models import BACKEND_MODEL_CONSTRAINT_REASONS
 
 
@@ -55,6 +56,14 @@ class LaunchPlan:
         return written
 
 
+def openai_v1_base_url(base_url: str) -> str:
+    """The gateway's OpenAI base URL, ending in `/v1`. The platform names its gateway by its root
+    (`http://litellm:4000`); a client that appends `/responses` to what it is given needs the `/v1`
+    (the loopback listener does the same, `loopback/model.py`)."""
+    base = base_url.rstrip("/")
+    return base if base.endswith("/v1") else f"{base}/v1"
+
+
 class Backend:
     """Contract of an ACP backend."""
 
@@ -71,6 +80,19 @@ class Backend:
     #: it serves the OpenAI, Anthropic and Gemini shapes, so a backend that speaks another keeps the
     #: run's key in its container, and the run says so.
     loopback_model: ClassVar[bool] = True
+    #: Whether the agent waits without end at start for an MCP server that does not answer (goose 1.9.0,
+    #: #2757): the runner then probes the servers and leaves out the one that is down.
+    waits_for_mcp_at_start: ClassVar[bool] = False
+    #: Whether the backend's own configuration carries the run's reasoning effort (ADR 0255 §4). Inside a
+    #: container the loopback listener writes it into the model call whatever the backend; a backend that
+    #: is neither carries nothing, and the run says `backend_without_effort`.
+    native_effort: ClassVar[bool] = False
+
+    @staticmethod
+    def effort_of(model: ModelRef) -> str | None:
+        """The run's applied effort (`low` to `max`), or `None` for `auto` (ADR 0255)."""
+        value = model.params.get("effort")
+        return value if value in LEVELS else None
 
     def launch_plan(self, stage_input: StageInput, workspace: Path) -> LaunchPlan:
         raise NotImplementedError

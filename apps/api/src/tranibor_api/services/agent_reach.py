@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import OutpostStatus
 from tranibor_core import ModelResolutionError, ModelResolver
 from tranibor_core.models import BY_SIZE
+from tranibor_core.permissions import Decision, decide
 
 from ..catalogue import catalogue, expand_names, project_tools
 from ..config import get_settings
@@ -57,7 +58,9 @@ from .broker import (
     tools_of_selection,
 )
 from .extension_tools import extension_access, extension_tools
+from .guardrails import guardrails_of
 from .mcp_gateway import OUTPOST_TYPE
+from .permission_rules import levels_for, tool_call
 from .web_caller import WebCaller
 
 ExtensionTools = Callable[
@@ -120,6 +123,21 @@ def _why_not_catalogue(name: str, config: dict[str, Any]) -> str:
     return "the project's `tools` does not open it"
 
 
+async def _task_need_tools(
+    session: AsyncSession, run: Run, spec: dict[str, Any], project: Project
+) -> tuple[dict[str, Any], dict[str, BrokerTool]]:
+    """A step of an assistant's task names NEEDS in its `mcp_servers`, as the installation's conversations do
+    (ADR 0133 point 2): each bound need's read tools, `<need>__<operation>`, through the connector it is
+    bound to. Any other run, and every entry that names no bound need, go the plain way."""
+    from .conversation_needs import task_need_tools
+    from .task_reads import task_run_of
+
+    found = await task_run_of(session, run) if run.work_item_id else None
+    if found is None:
+        return spec, {}
+    return await task_need_tools(session, found.installation.id, spec, project)
+
+
 async def tool_reach(
     session: AsyncSession,
     run: Run,
@@ -171,9 +189,11 @@ async def tool_reach(
 
     note = ProfileReport()
     if spec is not None:
+        plain, from_needs = await _task_need_tools(session, run, spec, project)
         reach.brokered = await tools_of_selection(
-            session, selection_of_spec(spec), project, profiles=profile_entries_of_spec(spec), report=note
+            session, selection_of_spec(plain), project, profiles=profile_entries_of_spec(plain), report=note
         )
+        reach.brokered.update(from_needs)
     else:
         reach.brokered = await broker_tools(session, run, project, note)
     reach.refused += [
@@ -206,7 +226,34 @@ async def tool_reach(
                 else "no search backend serves the project"
             )
             reach.refused.append(_refusal(module.TOOL_NAME, "web", why))
+    await _without_the_denied(session, project, spec, reach)
     return reach
+
+
+async def _without_the_denied(
+    session: AsyncSession, project: Project, spec: dict[str, Any] | None, reach: ToolReach
+) -> None:
+    """A tool a `deny` rule forbids is not listed (ADR 0257 §5). Only the rule's form and name are read: a
+    rule with a condition on the arguments is settled by the call, which reads the same rules again."""
+    levels = await levels_for(session, project, spec)
+
+    def denied(name: str, connector: tuple[str, str] | None = None) -> Decision | None:
+        decision = decide(tool_call(name, connector, None), levels)
+        return decision if decision.effect == "deny" else None
+
+    for source, names in (
+        ("catalogue", [o.name for o in reach.catalogue]),
+        ("extension", list(reach.extensions)),
+    ):
+        for name in names:
+            if (found := denied(name)) is not None:
+                reach.refused.append(_refusal(name, source, f"denied by {found.sentence()}"))
+    reach.catalogue = [o for o in reach.catalogue if denied(o.name) is None]
+    reach.extensions = {n: v for n, v in reach.extensions.items() if denied(n) is None}
+    for name, tool in list(reach.brokered.items()):
+        if (found := denied(name, (tool.connector.type, tool.operation.name))) is not None:
+            reach.refused.append(_refusal(name, "connector", f"denied by {found.sentence()}"))
+            del reach.brokered[name]
 
 
 # ───────────────────────────── the access endpoint ─────────────────────────────
@@ -254,7 +301,7 @@ def _inherits_and_complete(spec: AgentSpec) -> tuple[list[AgentComponent], bool]
     return inherits, not inherits
 
 
-async def _model_of(session: AsyncSession, spec: AgentSpec, project: Project) -> AgentAccessModel:
+async def model_of(session: AsyncSession, spec: AgentSpec, project: Project) -> AgentAccessModel:
     from .definitions import project_config
     from .model_catalogue import load_policy
 
@@ -364,9 +411,10 @@ async def access_of(
         project=project.slug,
         complete=complete,
         inherits=inherits,
-        model=await _model_of(session, spec, project),
+        model=await model_of(session, spec, project),
         tools=tools,
         knowledge=[] if remote else await _knowledge_of(session, spec, project),
+        guardrails=await guardrails_of(session, project, stored),
         memories=[]
         if remote or voice
         else [

@@ -49,6 +49,7 @@ from .routers import (
     actions,
     activity,
     admin,
+    agent_imports,
     agent_realtime,
     agent_releases,
     agent_session_pods,
@@ -88,10 +89,13 @@ from .routers import (
     machine_accounts,
     mcp_catalogue,
     mcp_gateway,
+    mcp_requests,
+    me_ask,
     member_profiles,
     memories,
     memory,
     model_catalogue,
+    model_providers,
     models,
     my_sessions,
     org_connectors,
@@ -100,6 +104,7 @@ from .routers import (
     outbound_proxy,
     outposts,
     pending,
+    permissions,
     platform_identity,
     plugin_sources,
     plugins,
@@ -110,6 +115,7 @@ from .routers import (
     remote_credentials,
     runs,
     saml,
+    search,
     skill_catalogue,
     skills,
     templates,
@@ -127,6 +133,7 @@ from .services.assistant_retention import retention_loop
 from .services.assistant_tasks import task_loop
 from .services.conversation_gate import set_conversation_source
 from .services.installed_suites import installed_suite_source
+from .services.mcp_catalogue_feed import feed_loop as mcp_catalogue_feed_loop
 from .services.plugin_defaults import check_configuration, reconcile_in_background
 from .services.plugin_supply import index_refresh_loop, warm_shipping
 from .services.private_egress import refuse_unbound_ranges
@@ -234,6 +241,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Each remote plugin source's index, read now and every ten minutes: a new version shows on an
     # organisation's plugin list without anybody waiting for a source or opening the page first.
     plugin_index_refresh = asyncio.create_task(index_refresh_loop(settings))
+    # The MCP catalogue's signed feed (ADR 0263): off unless the deployment names it; each replica
+    # serves what it kept, then downloads at start and about daily.
+    mcp_catalogue_feed = asyncio.create_task(mcp_catalogue_feed_loop(settings))
     # The daily purge of assistants' conversations and memories past their retention (S63-16).
     assistant_retention = asyncio.create_task(retention_loop(settings.assistant_retention_interval_s))
     # The SIEM export of the audit chains (S80-05b, ADR 0207). Off by default; on, a setting that cannot
@@ -270,6 +280,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         osv_mirror,
         shipping_warmup,
         plugin_index_refresh,
+        mcp_catalogue_feed,
         assistant_retention,
         assistant_task_loop,
         *([audit_export] if audit_export else []),
@@ -539,6 +550,7 @@ def create_app() -> FastAPI:
         org_security.router,
         saml.router,
         ui.router,
+        search.router,
         theme.router,
         integrations.router,
         procedures.router,
@@ -546,6 +558,7 @@ def create_app() -> FastAPI:
         projects.router,
         readiness.router,
         connectors.router,
+        model_providers.router,
         org_connectors.router,
         mcp_catalogue.router,
         connector_catalogue.router,
@@ -566,8 +579,10 @@ def create_app() -> FastAPI:
         budget_alerts.router,
         demo_history.router,
         egress.router,
+        permissions.router,
         outbound_proxy.router,
         mcp_gateway.router,
+        mcp_requests.router,
         outposts.router,
         templates.router,
         admin.router,
@@ -584,6 +599,7 @@ def create_app() -> FastAPI:
         conversation_actions.router,
         conversation_files.router,
         conversation_jobs.router,
+        me_ask.router,
         pending.router,
         assistant_conversations.router,
         embed_token.router,
@@ -591,6 +607,7 @@ def create_app() -> FastAPI:
         assistant_catalogue.router,
         assistant_tasks.router,
         delegations.router,
+        agent_imports.router,
         agent_realtime.router,
         agent_session_pods.router,
         skills.router,

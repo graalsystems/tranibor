@@ -62,10 +62,28 @@ async def _start_distillation(
 ) -> KnowledgeBaseDto:
     """Starts a run on `base`: the estimate against the cap, the new record (the previous one joins
     its `history`), the audit line, and the workflow after the commit."""
-    from ...knowledge.distill import estimate_for, estimated_total, is_running, new_run
+    from ...knowledge.distill import (
+        DistillationError,
+        estimate_for,
+        estimated_total,
+        instructions_for,
+        is_running,
+        new_run,
+    )
 
     if is_running(base.distillation):
         raise conflict(f"knowledge base `{slug}` is already being distilled")
+    # A run that cannot start is refused here, with what to do, rather than failing in the background
+    # or, as before OR-1204-12, answering 500 to the estimate.
+    try:
+        await instructions_for(session, base.org_id, base)
+    except DistillationError as error:
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "Conflict",
+            str(error),
+            extra={"code": f"distill_{error.code}"},
+        ) from error
     if max_usd is not None:
         total = estimated_total(await estimate_for(session, base, exclude))
         if total is not None and total > max_usd:

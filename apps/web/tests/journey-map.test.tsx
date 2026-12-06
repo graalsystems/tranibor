@@ -15,6 +15,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: { ...reel.api, runEvents: vi.fn(), runAccess: vi.fn(), runDiff: vi.fn(), decide: vi.fn() },
   };
 });
+vi.mock("@/lib/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/session")>()),
+  useSession: () => ({ org: "acme" }),
+}));
 // The SSE stream of a running run: nothing live here, the stored log is enough.
 vi.mock("@/lib/sse", () => ({ useEventStream: () => ({ events: [], connected: false, error: null }) }));
 
@@ -64,7 +68,7 @@ describe("the journey's animated map (S22-02)", () => {
     expect(status("t-address-review")).toBe("done");
     const testeur = screen.getByTestId("step-t-test");
     expect(testeur).toHaveAccessibleName(/^Tester\s*runs the checks\s*Passed in round 3\s*✓ 420 tests pass$/);
-    expect(testeur).toHaveAccessibleDescription("agent — done — 3 attempts");
+    expect(testeur).toHaveAccessibleDescription("agent — model anthropic/claude-haiku-4-5 — done — 3 attempts");
     expect(screen.getByTestId("tour-t-review")).toHaveTextContent("Approved in round 2");
     expect(screen.getByTestId("step-t-approve-spec")).toHaveAccessibleName(/^Product owners/);
     expect(screen.getByTestId("step-t-approve-spec")).toHaveAccessibleDescription(/^person —/);
@@ -207,5 +211,61 @@ describe("the replay player is folded until asked for (S55-14)", () => {
     fireEvent.click(within(phases).getByRole("button", { name: /In progress/ }));
     expect(fold()).toHaveAttribute("open");
     expect(status("t-implement")).toBe("running");
+  });
+});
+
+describe("a step is a card that says who acts and how (S91-16)", () => {
+  function withFacts() {
+    const journey = structuredClone(journeyInProgress(NOW));
+    const by = (id: string) => (journey.process as Record<string, unknown>[]).find((p) => p.id === id)!;
+    Object.assign(by("t-implement"), { resolved_model: "anthropic/claude-sonnet-4-6", provider: "anthropic", resolved_effort: "high" });
+    Object.assign(by("t-approve-spec"), { user: null, group: "product-owners", sla_hours: 24 });
+    return journey as WorkItemJourney;
+  }
+
+  it("an agent step: the provider's mark, the short model name, its effort", () => {
+    renderMap(withFacts());
+    const facts = screen.getByTestId("facts-t-implement");
+    expect(facts).toHaveAttribute("data-kind", "agent");
+    expect(within(facts).getByTestId("model-t-implement")).toHaveTextContent("claude-sonnet-4-6");
+    expect(screen.getByTestId("effort-t-implement")).toHaveTextContent("High effort");
+    expect(screen.getByTestId("effort-t-implement")).toHaveAttribute("data-effort", "high");
+    expect(screen.getByTestId("effort-t-implement-bars").querySelectorAll("[data-on=true]")).toHaveLength(3);
+    expect(screen.getByTestId("step-t-implement")).toHaveAccessibleDescription(/model anthropic\/claude-sonnet-4-6 — high effort/);
+  });
+
+  it("an agent step with no known model shows no model and no effort, nothing guessed", () => {
+    renderMap(withFacts());
+    const facts = screen.getByTestId("facts-t-document");
+    expect(within(facts).queryByTestId("model-t-document")).toBeNull();
+    expect(screen.queryByTestId("effort-t-document")).toBeNull();
+  });
+
+  it("a person step: the group and the delay", () => {
+    renderMap(withFacts());
+    const facts = screen.getByTestId("facts-t-approve-spec");
+    expect(facts).toHaveAttribute("data-kind", "human");
+    expect(facts).toHaveTextContent("Person");
+    expect(facts).toHaveTextContent(/product-owners, within 24 h/);
+  });
+
+  it("a platform step: its kind, no model", () => {
+    renderMap(withFacts());
+    const facts = screen.getByTestId("facts-t-open-pr");
+    expect(facts).toHaveTextContent("Platform");
+    expect(within(facts).queryByTestId("model-t-open-pr")).toBeNull();
+  });
+
+  it("a decision step: what it answers and its model", () => {
+    const journey = withFacts();
+    const step = (journey.process as Record<string, unknown>[]).find((p) => p.id === "t-triage")!;
+    const edge = (journey.graph!.edges as Record<string, unknown>[]).find((e) => e.id === "t-triage")!;
+    edge.actor_type = "decision";
+    Object.assign(step, { actor_type: "decision", resolved_model: "openai/gpt-5-mini", outputs: ["route", "route_confidence"] });
+    renderMap(journey);
+    const facts = screen.getByTestId("facts-t-triage");
+    expect(facts).toHaveAttribute("data-kind", "decision");
+    expect(facts).toHaveTextContent("decides route");
+    expect(within(facts).getByTestId("model-t-triage")).toHaveTextContent("gpt-5-mini");
   });
 });

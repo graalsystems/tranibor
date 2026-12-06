@@ -18,9 +18,11 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 import respx
 from httpx import Response
+from rich.text import Text
 from textual.binding import Binding
 from typer.testing import CliRunner
 
@@ -1283,6 +1285,28 @@ async def test_a_resumed_discussion_shows_its_steps_and_sources(platform: Platfo
     async with app.run_test(size=(160, 40)) as pilot:
         await until(pilot, lambda: "Two tasks are left" in screen_text(app), "the messages")
         assert "· Read FIN-9" in screen_text(app) and "[1] FIN-9 · work item" in screen_text(app)
+
+
+async def test_a_platform_note_is_a_dim_line_nobody_said(platform: Platform) -> None:
+    """S63-65: a note (a work item the discussion started moved) is the platform's, not the assistant's: no
+    speaker beside it, dim, and its text as written (not read as Markdown)."""
+    note = "FIN-9 moved to **Waiting for Legal** [Open]"
+    platform.messages = [
+        {"role": "user", "content": "Where are we?"},
+        {"role": "assistant", "content": "Two tasks are left."},
+        {"role": "note", "content": note},
+    ]
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await until(pilot, lambda: "FIN-9 moved to" in screen_text(app), "the note")
+        lines = screen_text(app).splitlines()
+        (shown,) = [line for line in lines if "FIN-9 moved to" in line]
+        assert note in shown, "the text as written, the asterisks kept"
+        assert "finance" not in shown and shown[: shown.index("FIN-9")].strip() == "", "no speaker"
+        assert any("finance" in line and "Two tasks are left" in line for line in lines)
+    grid = app._message("note", note)
+    (cell,) = list(grid.columns[1].cells)
+    assert isinstance(cell, Text) and "dim" in str(cell.style)
 
 
 async def test_q_closes_the_discussion_list(platform: Platform) -> None:
@@ -2842,6 +2866,63 @@ async def test_attach_goes_to_the_discussion_by_default_and_its_id_rides_the_nex
         "files": ["file-new"],
     }
     assert "files" not in platform.sent_turns[1], "a file rides one message only"
+
+
+async def test_a_file_that_fails_after_another_went_up_still_queues_the_first_and_says_it_went_up(
+    platform: Platform, tmp_path: Path
+) -> None:
+    listing, sent = _discussion_files(platform)
+    first = platform.contract(
+        "ConversationFileList",
+        {
+            "items": [
+                {
+                    "id": "file-1",
+                    "filename": "one.md",
+                    "size": 4,
+                    "created_at": "2026-12-02T09:00:00Z",
+                    "state": "ready",
+                    "title": "one.md",
+                }
+            ]
+        },
+    )
+    sent.mock(side_effect=[Response(201, json=first), Response(503, json={"detail": "converter down"})])
+    platform.turn(_sse(_delta("Done."), ("response.completed", COMPLETED)))
+    paths = []
+    for name in ("one.md", "two.md", "three.md"):
+        path = tmp_path / name
+        path.write_bytes(b"x")
+        paths.append(str(path))
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, "/attach " + " ".join(paths))
+        await until(pilot, lambda: "went up before it" in app.outcome, "the outcome")
+        assert "one.md" in app.outcome and "go with your next message" in app.outcome
+        assert app.discussion_files == ["file-1"], "the file that went up is queued"
+        assert "two.md: " in app.outcome, "the file that failed is named"
+        assert "not sent: three.md" in app.outcome, "the file never tried is named"
+        await _type_in_composer(pilot, "what is in it?")
+        await until(pilot, lambda: bool(platform.sent_turns), "the turn")
+    assert listing.called and sent.call_count == 2, "the third file is not tried after the second failed"
+    assert platform.sent_turns[0]["files"] == ["file-1"]
+
+
+async def test_a_lost_connection_during_an_upload_is_said_plainly_and_names_the_file(
+    platform: Platform, tmp_path: Path
+) -> None:
+    _, sent = _discussion_files(platform)
+    sent.mock(side_effect=httpx.ConnectError("[Errno 111] Connection refused"))
+    path = tmp_path / "one.md"
+    path.write_bytes(b"x")
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {path}")
+        await until(pilot, lambda: "connection" in app.outcome, "the outcome")
+        assert app.outcome.startswith("one.md: the connection to the platform was lost")
+        assert "Errno" not in app.outcome, "the socket's own message is not shown"
 
 
 async def test_attach_refuses_at_the_drop_a_type_a_size_and_a_twenty_first_file(

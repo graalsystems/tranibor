@@ -1,0 +1,9 @@
+{
+ "body": "{\"server\":{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"com.clerk/mcp\",\"description\":\"Manage Clerk applications, users, and production domains, and get Clerk SDK code snippets.\",\"title\":\"Clerk\",\"version\":\"1.0.0\",\"websiteUrl\":\"https://clerk.com/docs/guides/ai/mcp/clerk-mcp-server\",\"icons\":[{\"src\":\"https://img.clerk.com/static/clerk.svg\",\"mimeType\":\"image/svg+xml\",\"sizes\":[\"any\"]}],\"remotes\":[{\"type\":\"streamable-http\",\"url\":\"https://mcp.clerk.com/mcp\"}]},\"_meta\":{\"io.modelcontextprotocol.registry/official\":{\"status\":\"active\",\"statusChangedAt\":\"2026-11-23T21:01:36.203439Z\",\"publishedAt\":\"2026-11-23T21:01:36.203439Z\",\"updatedAt\":\"2026-11-23T21:01:36.203439Z\",\"isLatest\":true}}}\n",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "method": "GET",
+ "status": 200,
+ "url": "https://registry.modelcontextprotocol.io/v0.1/servers/com.clerk%2Fmcp/versions/latest"
+}

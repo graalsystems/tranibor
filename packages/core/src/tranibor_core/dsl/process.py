@@ -237,6 +237,7 @@ def to_process(wf: Workflow) -> list[dict[str, Any]]:
                 "agent": actor.agent if isinstance(actor, AgentActor) else None,
                 "role": str(actor.role) if isinstance(actor, AgentActor | JobActor | DecisionActor) else None,
                 "model": actor.model if isinstance(actor, AgentActor | DecisionActor) else None,
+                "effort": actor.effort if isinstance(actor, AgentActor) else None,
                 "group": actor.group if isinstance(actor, HumanActor) else None,
                 "user": actor.user if isinstance(actor, HumanActor) else None,
                 "sla_hours": actor.sla_hours if isinstance(actor, HumanActor) else None,

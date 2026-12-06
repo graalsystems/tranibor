@@ -22,8 +22,9 @@ and `2025-03-26`.
 
 | Tool | What it does | Needs |
 | :-- | :-- | :-- |
-| `list_projects` | The projects you can read, with their console links | `mcp:read` |
-| `describe_workflow` | A project's states and transitions, and who performs each one | `mcp:read` |
+| `list_projects` | The projects you can read, with their repositories and console links; `query` matches a slug, name or repository | `mcp:read` |
+| `describe_workflow` | A project's workflow (its default, or `name`): states, transitions, and who performs each one | `mcp:read` |
+| `list_workflows` | A project's named workflows and the platform's templates; `query` searches workflow names across the projects you can read | `mcp:read` |
 | `search_work_items` | Work items by text, by state, or only those waiting for a person | `mcp:read` |
 | `get_work_item` | A work item's state, recent timeline and pending decision, its runs (workflow, state, stage, waiting since), its artefacts and handed files (name, kind, size), with its link | `mcp:read` |
 | `whats_waiting` | What waits for **you** in this organisation: the steps you may answer, the actions you may approve, the proposals of your conversations; longest wait first, each with what, since when and its link | `mcp:read` |
@@ -726,7 +727,7 @@ servers. Any gateway product can be that gateway; none is required or recommende
    (sealed, write-only), then **Test the gateway**. Give the gateway the issuer and the JWKS URL the
    page shows. The issuer is stored with the first key, so renaming the organisation does not change it
    (ADR 0090; the former JWKS URL keeps resolving through `org_alias_middleware.py`).
-3. **Library → MCP servers** (*Through your MCP gateway*) or **Connectors** (type
+3. **Connectors → MCP servers** (*Through your MCP gateway*) or **Connectors** (type
    `mcp-gateway`, with the server's name at the gateway).
 4. Operators: the chart values and egress rules are in
    [Deployment](deployment.md#an-mcp-gateway-adr-0105); a local try-out with a fake gateway is in

@@ -10,8 +10,9 @@ from pydantic import AfterValidator, Field, field_validator, model_validator
 from . import recorded as _recorded
 from .artifact import ARTIFACT_TYPES, ArtifactDisplay
 from .delivery import ResultDelivery, StageDelivery
-from .enums import ApiFormat, FindingType, Severity, StageStatus
+from .enums import EFFORTS, ApiFormat, FindingType, Severity, StageStatus
 from .open_lists import FINDING_TYPE_PATTERN
+from .permissions import Permissions as PermissionRules
 from .workflow import Strict
 
 #: The `schema` each stage document is written with (ADR 0226, R9a). The former `choregos/<Name>/v1` is
@@ -124,7 +125,15 @@ class ModelRef(Strict):
     litellm_model: str
     base_url: str
     api_format: ApiFormat = ApiFormat.OPENAI
+    #: Call parameters. `effort` (ADR 0255) carries the run's resolved reasoning effort, a value of the
+    #: platform's scale (`auto`, `low`, `medium`, `high`, `max`), never a provider's parameter: the
+    #: gateway call translates it. Absent means `auto`.
     params: dict[str, Any] = Field(default_factory=dict)
+    provider_name: str | None = None
+    """The declared model provider the run's key comes from (ADR 0258), for the run's record and its marks.
+
+    The agent calls `base_url`; this names the provider that URL belongs to. `None` for a run that
+    reaches the deployment's gateway or a project's own."""
     provider_model: str | None = None
     """The real model behind the platform alias, when the gateway knows it.
 
@@ -133,6 +142,13 @@ class ModelRef(Strict):
     the **real** model: without this field, `platform/standard` is refused although the
     resolver validated it, and the combination of alias + constrained backend becomes impossible.
     """
+
+    @field_validator("params")
+    @classmethod
+    def _effort_is_on_the_scale(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if "effort" in value and value["effort"] not in EFFORTS:
+            raise ValueError(f"`params.effort` is one of {', '.join(EFFORTS)}")
+        return value
 
 
 class Budget(Strict):
@@ -184,7 +200,18 @@ class ToolsRef(Strict):
     scripts: ToolScripts | None = None
 
 
+class RuleLevel(Strict):
+    """One level of the permission rules (ADR 0257), as the runner reads it: the same lists the API judges
+    a tool with, so a shell command, a read or a write is decided by the same function."""
+
+    name: Literal["ceiling", "project", "agent"]
+    rules: PermissionRules
+
+
 class Permissions(Strict):
+    #: The rules of the levels that wrote some, strictest answer wins (`tranibor_core.permissions.decide`).
+    #: Empty before the field existed: the lists below then enforce alone, as they did.
+    rule_levels: list[RuleLevel] = Field(default_factory=list)
     write_paths: list[str] = Field(default_factory=list)
     #: Paths the run must never write: the project policy's `scope.deny_paths`. A deny wins over
     #: `write_paths`, and no scope change grants one (C2).

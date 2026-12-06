@@ -138,11 +138,17 @@ async def declare_member_linked_account(
     org: str, user_id: str, body: LinkedAccountDeclare, session: Db, principal: Me
 ) -> LinkedAccountDto:
     """Declares the member's account on an instance, replacing their link there: NOT verified. Without
-    `external_id`, the forge's public profile of `login` gives it (and the login's spelling)."""
+    `external_id`, the forge's public profile of `login` gives it (and the login's spelling): its API host
+    must be open in the organisation's egress allowlist, else 409 `egress_required` (or `allow_egress`)."""
     organisation = await _organisation_member(session, principal, org, user_id)
     base_url = service.base_url_for(body.provider, body.base_url)
     external_id, login = body.external_id, body.login.strip()
     if external_id is None:
+        # The forge's API host must be open first (OR-1204-17): the console's egress modal, or opened here
+        # for an administrator who said so, as every governed "add" does (S39-22).
+        await service.ensure_lookup_open(
+            session, principal, organisation, body.provider, base_url, login, allow_egress=body.allow_egress
+        )
         external_id, login = await service.resolve_login(
             session, organisation, body.provider, base_url, login
         )

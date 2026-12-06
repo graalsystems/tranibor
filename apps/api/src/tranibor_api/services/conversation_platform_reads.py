@@ -51,6 +51,7 @@ READERS = (
     "summarize_run",
     "get_pending_decision",
     "describe_workflow",
+    "list_workflows",
 )
 #: What one call hands the model back, at most (characters).
 RESULT_MAX = 12_000
@@ -330,7 +331,13 @@ async def _everything(ctx: Context) -> list[str]:
     data = await _read(ctx, "whats_waiting", {"limit": TOP})
     if data is None:
         return []
-    lines = [f"{data['total']} thing(s) wait for you" + (", the longest first:" if data["waiting"] else "")]
+    total = f"at least {data['total']}" if data.get("total_is_lower_bound") else str(data["total"])
+    lines = [f"{total} thing(s) wait for you" + (", the longest first:" if data["waiting"] else "")]
+    lines += [  # a long list reads as a summary: the groups, then a few items of each
+        f"- {g['count']} {g['kind']} in {g.get('project_name') or g.get('project') or 'your discussions'}"
+        f" (oldest since {g['oldest_since']})"
+        for g in data.get("groups", [])
+    ]
     lines += [f"- {w['kind']} since {w['since']}: {w['what']}" for w in data["waiting"]]
     return lines
 

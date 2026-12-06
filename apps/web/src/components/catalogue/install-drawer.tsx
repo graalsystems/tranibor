@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { useMessages } from "@/lib/i18n";
 
 /**
  * The side panel an install happens in (ADR 0065): the same shell for an MCP server (a name and a
@@ -12,7 +13,8 @@ export function InstallDrawer({
   title,
   onClose,
   children,
-  verb = "Install",
+  verb,
+  wide = false,
 }: {
   /** Names what is being installed; data keeps its case. */
   title: string;
@@ -20,7 +22,10 @@ export function InstallDrawer({
   children: ReactNode;
   /** What the panel does to `title`: install by default, "Projects for" when it enables per project. */
   verb?: string;
+  /** A panel that holds a table of tools: wider than the form's. */
+  wide?: boolean;
 }) {
+  const { t } = useMessages();
   const panel = useRef<HTMLDivElement>(null);
   // The latest `onClose`, read at the key press: the effect runs once, so typing in a field of the
   // panel never moves the focus back to the panel.
@@ -41,10 +46,13 @@ export function InstallDrawer({
     };
   }, []);
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" data-testid="install-drawer">
+    <div
+      className="fixed inset-0 z-50 flex justify-end"
+      data-testid="install-drawer"
+    >
       <button
         type="button"
-        aria-label="Close the panel"
+        aria-label={t("assistants.catalogue.closePanel")}
         className="absolute inset-0 bg-ink/30"
         tabIndex={-1}
         onClick={onClose}
@@ -55,18 +63,22 @@ export function InstallDrawer({
         aria-modal="true"
         aria-labelledby="install-drawer-title"
         tabIndex={-1}
-        className="raised relative flex h-full w-full max-w-md flex-col gap-4 overflow-y-auto border-l border-line p-6 shadow-lg focus:outline-none"
+        className={`raised relative flex h-full w-full ${wide ? "max-w-2xl" : "max-w-md"} flex-col gap-4 overflow-y-auto border-l border-line p-6 shadow-lg focus:outline-none`}
       >
         <header className="flex items-start justify-between gap-4">
-          <h2 id="install-drawer-title" className="text-base font-semibold text-ink">
-            {verb} <span data-verbatim>{title}</span>
+          <h2
+            id="install-drawer-title"
+            className="text-base font-semibold text-ink"
+          >
+            {verb ?? t("assistants.catalogue.install")}{" "}
+            <span data-verbatim>{title}</span>
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="rounded px-2 py-1 text-sm text-ink-muted hover:text-ink pointer-coarse:min-h-11"
           >
-            Close
+            {t("assistants.catalogue.close")}
           </button>
         </header>
         {children}

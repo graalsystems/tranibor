@@ -34,6 +34,7 @@ async def apply_installation(session: AsyncSession, record: AgentSessionRecord) 
             409,
             "Assistant unavailable",
             f"`{row.slug}` is {status}: the conversation stays, and goes on once the assistant is ready",
+            extra={"code": "assistant_unavailable"},
         )
     policy = conversation_policy(await assistants.manifest(session, row), row)
     record.max_turns = policy.get("max_turns", record.max_turns)

@@ -6,23 +6,35 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { InboxView } from "@/components/inbox-view";
 import { Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 /** The organisation's inbox (S23-02), narrowable to one project with `?project=` (S39-04). */
 export default function InboxPage() {
   const { org } = useSession();
+  const { t } = useMessages();
   const router = useRouter();
   const project = useSearchParams().get("project") ?? undefined;
-  const projects = useQuery({ queryKey: ["projects", org], queryFn: () => api.projects(org), staleTime: 30_000 });
+  const projects = useQuery({
+    queryKey: ["projects", org],
+    queryFn: () => api.projects(org),
+    staleTime: 30_000,
+  });
   const picker = (
     <label className="flex items-center gap-2 text-sm">
-      <span className="text-ink-muted">Project</span>
+      <span className="text-ink-muted">{t("shell.inboxPage.project")}</span>
       <Select
-        aria-label="Project"
+        aria-label={t("shell.inboxPage.project")}
         value={project ?? ""}
-        onChange={(event) => router.replace(event.target.value ? `/inbox?project=${encodeURIComponent(event.target.value)}` : "/inbox")}
+        onChange={(event) =>
+          router.replace(
+            event.target.value
+              ? `/inbox?project=${encodeURIComponent(event.target.value)}`
+              : "/inbox",
+          )
+        }
       >
-        <option value="">All projects</option>
+        <option value="">{t("shell.inboxPage.allProjects")}</option>
         {(projects.data?.items ?? []).map((p) => (
           <option key={p.slug} value={p.slug}>
             {p.name}
@@ -31,5 +43,11 @@ export default function InboxPage() {
       </Select>
     </label>
   );
-  return <InboxView key={project ?? "all"} project={project} projectControl={picker} />;
+  return (
+    <InboxView
+      key={project ?? "all"}
+      project={project}
+      projectControl={picker}
+    />
+  );
 }

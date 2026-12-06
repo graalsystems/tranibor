@@ -57,7 +57,7 @@ test("changing the period changes the total", async ({ page }) => {
 
 test("the Spend entry is in the navigation", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
+  await page.goto("/projects");
   await page.getByRole("complementary", { name: "Sidebar" }).getByRole("link", { name: "Spend" }).click();
   await expect(page).toHaveURL(/\/costs$/);
 });

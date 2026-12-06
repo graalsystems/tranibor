@@ -1,22 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { Button, Card, Empty, ErrorNote, Input, Select, buttonClasses } from "@/components/ui";
+import { Confirmation } from "@/components/confirmed-gesture";
+import {
+  DataTable,
+  type BulkAction,
+  type DataColumn,
+} from "@/components/data-table";
+import { Badge, Card, ErrorNote, buttonClasses } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
+import { relative, shortDate } from "@/lib/format";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { statusSummary, usedByLabel } from "@/lib/knowledge";
-import type { KnowledgeBaseCreate } from "@/lib/types";
+import type { KnowledgeBase } from "@/lib/types";
 
 const FILTERS = [
-  { id: "all", label: "All" },
-  { id: "org", label: "Organisation-wide" },
-  { id: "projects", label: "Project" },
-  { id: "groups", label: "Group" },
-] as const;
+  { id: "all", label: "shell.knowledge.filterAll" },
+  { id: "org", label: "shell.knowledge.filterOrg" },
+  { id: "projects", label: "shell.knowledge.filterProject" },
+  { id: "groups", label: "shell.knowledge.filterGroup" },
+] as const satisfies readonly { id: string; label: MessageKey }[];
 type Filter = (typeof FILTERS)[number]["id"];
 
 /** The `?scope=` of the address, when it names a filter. */
@@ -26,30 +34,56 @@ function filterFromUrl(): Filter {
   return FILTERS.some((f) => f.id === wanted) ? (wanted as Filter) : "all";
 }
 
+/** What the server says the caller may do; a row without the answer is left to the server to refuse. */
+function may(base: KnowledgeBase, action: "edit" | "archive"): boolean {
+  return base.can ? Boolean(base.can[action]) : true;
+}
+
+/** The outcome of a gesture on several bases: how many it did, and each refusal with its reason. */
+interface Outcome {
+  done: number;
+  refused: { slug: string; reason: string }[];
+}
+
+async function onEach(
+  bases: KnowledgeBase[],
+  gesture: (base: KnowledgeBase) => Promise<unknown>,
+): Promise<Outcome> {
+  const settled = await Promise.allSettled(bases.map(gesture));
+  const refused = settled.flatMap((result, index) =>
+    result.status === "rejected"
+      ? [
+          {
+            slug: bases[index]?.slug ?? "",
+            reason:
+              result.reason instanceof Error
+                ? result.reason.message
+                : String(result.reason),
+          },
+        ]
+      : [],
+  );
+  return { done: bases.length - refused.length, refused };
+}
+
 /**
  * Knowledge bases (ADR 0051): a corpus a human curates — an architecture framework, a security
  * policy — converted to markdown and served to agents read-only. Not the memory, which holds what
- * agents learned from work.
+ * agents learned from work. The list is the console's table (rule A, ADR 0265): search, pages, sort,
+ * ticks with Sync now, Archive and Restore at the top, and Create opening `/knowledge/new`.
  */
 export default function KnowledgePage() {
   const { org } = useSession();
+  const { t } = useMessages();
   const client = useQueryClient();
   const [filter, setFilter] = useState<Filter>(filterFromUrl);
-  // The scope goes to the server, which pages by slug (ADR 0206): "More" asks for the next page.
-  const bases = useInfiniteQuery({
-    queryKey: ["knowledge", org, "pages", filter],
-    queryFn: ({ pageParam }) =>
-      api.knowledgeBasesPage(org, {
-        scope: filter === "all" ? undefined : filter,
-        cursor: pageParam,
-        limit: 50,
-      }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) =>
-      last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined,
-    placeholderData: keepPreviousData,
+  const [archiving, setArchiving] = useState<KnowledgeBase[] | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // The whole list: the table searches, sorts and pages what it was given (ADR 0265 §6).
+  const bases = useQuery({
+    queryKey: ["knowledge", org, "all"],
+    queryFn: () => api.knowledgeBases(org),
   });
-  const shown = bases.data?.pages.flatMap((page) => page.items) ?? [];
   const projects = useQuery({
     queryKey: ["projects", org],
     queryFn: () => api.projects(org),
@@ -57,6 +91,10 @@ export default function KnowledgePage() {
   const projectNames = Object.fromEntries(
     (projects.data?.items ?? []).map((p) => [p.slug, p.name]),
   );
+  const all = bases.data ?? [];
+  const shown =
+    filter === "all" ? all : all.filter((base) => base.scope === filter);
+
   function pick(next: Filter) {
     setFilter(next);
     const url = new URL(window.location.href);
@@ -64,273 +102,252 @@ export default function KnowledgePage() {
     else url.searchParams.set("scope", next);
     window.history.replaceState(null, "", url);
   }
-  const [form, setForm] = useState<{
-    slug: string;
-    name: string;
-    scope: "org" | "projects" | "groups";
-    members: string;
-    chosen: string[];
-    serving_mode: "files" | "index";
-  }>({
-    slug: "",
-    name: "",
-    scope: "org",
-    members: "",
-    chosen: [],
-    serving_mode: "files",
-  });
-  const [error, setError] = useState<string | null>(null);
-  async function create() {
-    setError(null);
-    const members = form.members
-      .split(",")
-      .map((m) => m.trim())
-      .filter(Boolean);
-    const body: KnowledgeBaseCreate = {
-      slug: form.slug,
-      name: form.name || form.slug,
-      scope: form.scope,
-      serving_mode: form.serving_mode,
-      projects: form.scope === "projects" ? form.chosen : [],
-      groups: form.scope === "groups" ? members : [],
-    };
-    try {
-      await api.createKnowledgeBase(org, body);
-      setForm({
-        slug: "",
-        name: "",
-        scope: "org",
-        members: "",
-        chosen: [],
-        serving_mode: "files",
-      });
-      await client.invalidateQueries({ queryKey: ["knowledge", org] });
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Creation refused");
-    }
+
+  async function settle(result: Outcome) {
+    setOutcome(result);
+    await client.invalidateQueries({ queryKey: ["knowledge", org] });
   }
+
+  const archive = (rows: KnowledgeBase[]) =>
+    onEach(rows, (base) =>
+      api.updateKnowledgeBase(org, base.slug, { status: "archived" }),
+    );
+
+  const bulkActions: BulkAction<KnowledgeBase>[] = [
+    {
+      key: "sync",
+      label: t("shell.knowledge.syncNow"),
+      run: async (rows) =>
+        settle(
+          await onEach(rows, (base) => api.syncKnowledgeBase(org, base.slug)),
+        ),
+      disabled: (rows) => rows.some((base) => !may(base, "edit")),
+    },
+    {
+      key: "restore",
+      label: t("shell.knowledge.restore"),
+      run: async (rows) =>
+        settle(
+          await onEach(rows, (base) =>
+            api.updateKnowledgeBase(org, base.slug, { status: "active" }),
+          ),
+        ),
+      disabled: (rows) =>
+        rows.some((base) => base.status !== "archived" || !may(base, "archive")),
+    },
+    {
+      key: "archive",
+      label: t("shell.knowledge.archive"),
+      tone: "danger",
+      // Archiving takes a base away from every agent and conversation: it is confirmed first.
+      run: (rows) => {
+        setOutcome(null);
+        setArchiving(rows);
+      },
+      disabled: (rows) =>
+        rows.some((base) => base.status === "archived" || !may(base, "archive")),
+    },
+  ];
+
+  const columns: DataColumn<KnowledgeBase>[] = [
+    {
+      key: "name",
+      header: t("shell.knowledge.base"),
+      cell: (base) => (
+        <span className="flex flex-col">
+          <span>{base.name}</span>
+          <span className="font-mono text-xs font-normal text-ink-muted">
+            {base.slug}
+          </span>
+        </span>
+      ),
+      sortValue: (base) => base.name,
+    },
+    {
+      key: "usedBy",
+      header: t("shell.knowledge.usedBy"),
+      cell: (base) =>
+        base.scope === "projects" ? (
+          <UsedByProjects
+            base={base.slug}
+            projects={base.projects ?? []}
+            names={projectNames}
+          />
+        ) : (
+          usedByLabel(base)
+        ),
+      sortValue: (base) => base.scope,
+      className: "text-xs",
+    },
+    {
+      key: "servedAs",
+      header: t("shell.knowledge.servedAs"),
+      cell: (base) => base.serving_mode,
+      sortValue: (base) => base.serving_mode,
+      className: "text-xs",
+    },
+    {
+      key: "documents",
+      header: t("shell.knowledge.documents"),
+      cell: (base) => statusSummary(base.documents_by_status),
+      sortValue: (base) => base.document_count ?? 0,
+      className: "text-xs",
+    },
+    {
+      key: "state",
+      header: t("shell.knowledge.state"),
+      cell: (base) => (
+        <Badge tone={base.status === "active" ? "ok" : "neutral"}>
+          {base.status === "active"
+            ? t("shell.knowledge.stateActive")
+            : base.status === "archived"
+              ? t("shell.knowledge.stateArchived")
+              : base.status}
+        </Badge>
+      ),
+      sortValue: (base) => base.status,
+    },
+    {
+      key: "created",
+      header: t("shell.knowledge.created"),
+      cell: (base) => (
+        <span className="flex flex-col text-xs">
+          <span>{shortDate(base.created_at)}</span>
+          {base.created_by && (
+            <span className="text-ink-muted">{base.created_by}</span>
+          )}
+        </span>
+      ),
+      sortValue: (base) => base.created_at,
+    },
+    {
+      key: "updated",
+      header: t("shell.knowledge.updated"),
+      cell: (base) => (
+        <span className="text-xs" title={shortDate(base.updated_at)}>
+          {relative(base.updated_at)}
+        </span>
+      ),
+      sortValue: (base) => base.updated_at,
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <OrgPageHeader title="Knowledge"
-          eyebrow="What agents read"
+        <OrgPageHeader
+          title={t("shell.knowledge.title")}
+          eyebrow={t("shell.knowledge.eyebrow")}
           description={
             <>
-              Documents you choose, converted to markdown. Agents read them, never write them: mounted as{" "}
-              <em>files</em>, or searched in an <em>index</em> with citations.
+              {t("shell.knowledge.descBefore")}{" "}
+              <em>{t("shell.knowledge.descFiles")}</em>
+              {t("shell.knowledge.descMiddle")}{" "}
+              <em>{t("shell.knowledge.descIndex")}</em>{" "}
+              {t("shell.knowledge.descAfter")}
             </>
           }
         />
       </div>
-      <Card title="Knowledge bases">
+      <Card title={t("shell.knowledge.bases")}>
         {bases.error ? (
           <ErrorNote>{String(bases.error)}</ErrorNote>
         ) : !bases.data ? (
-          <p className="text-sm text-ink-muted">reading the knowledge bases…</p>
-        ) : shown.length === 0 && filter === "all" ? (
-          <Empty title="No knowledge base yet">
-            Create one below, then upload its documents.
-          </Empty>
+          <p className="text-sm text-ink-muted">
+            {t("shell.knowledge.reading")}
+          </p>
         ) : (
-          <div className="space-y-3">
-            <div
-              role="group"
-              aria-label="Filter by scope"
-              className="flex flex-wrap gap-2"
-            >
-              {FILTERS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  aria-pressed={filter === f.id}
-                  onClick={() => pick(f.id)}
-                  className={buttonClasses(
-                    filter === f.id ? "primary" : "ghost",
-                    "sm",
-                  )}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            {shown.length === 0 && (
-              <p className="text-sm text-ink-muted">
-                No knowledge base with this scope.
-              </p>
+          <div className="space-y-3" data-testid="knowledge-bases">
+            {archiving && (
+              <Confirmation
+                question={t("shell.knowledge.archiveQuestion", {
+                  n: archiving.length,
+                  names: archiving.map((base) => base.slug).join(", "),
+                })}
+                confirmer={t("shell.knowledge.archive")}
+                action={async () => {
+                  const result = await archive(archiving);
+                  setArchiving(null);
+                  await settle(result);
+                }}
+                onAnnuler={() => setArchiving(null)}
+              />
             )}
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm" data-testid="knowledge-bases">
-                <thead className="text-left text-xs text-ink-muted">
-                  <tr>
-                    <th className="py-1 font-normal">Base</th>
-                    <th className="py-1 font-normal">Used by</th>
-                    <th className="py-1 font-normal">Served as</th>
-                    <th className="py-1 font-normal">Documents</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((base) => (
-                    <tr key={base.slug} className="border-t border-line">
-                      <td className="py-2">
-                        <Link
-                          href={`/knowledge/${base.slug}`}
-                          className="font-medium hover:underline"
-                        >
-                          {base.name}
-                        </Link>
-                        <p className="font-mono text-xs text-ink-muted">
-                          {base.slug}
-                          {base.status !== "active" && ` · ${base.status}`}
-                        </p>
-                      </td>
-                      <td className="text-xs">
-                        {base.scope === "projects" ? (
-                          <UsedByProjects
-                            base={base.slug}
-                            projects={base.projects ?? []}
-                            names={projectNames}
-                          />
-                        ) : (
-                          usedByLabel(base)
-                        )}
-                      </td>
-                      <td className="text-xs">{base.serving_mode}</td>
-                      <td className="text-xs">
-                        {statusSummary(base.documents_by_status)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {bases.hasNextPage && (
-              <Button
-                size="sm"
-                onClick={() => void bases.fetchNextPage()}
-                disabled={bases.isFetchingNextPage}
+            {outcome && (
+              <div
+                role="status"
+                className="space-y-1 text-sm"
+                data-testid="knowledge-bulk-outcome"
               >
-                More
-              </Button>
+                <p>{t("shell.knowledge.bulkDone", { n: outcome.done })}</p>
+                {outcome.refused.map((one) => (
+                  <ErrorNote key={one.slug}>
+                    {t("shell.knowledge.bulkRefused", {
+                      slug: one.slug,
+                      reason: one.reason,
+                    })}
+                  </ErrorNote>
+                ))}
+              </div>
             )}
+            <DataTable
+              rows={shown}
+              columns={columns}
+              rowKey={(base) => base.slug}
+              searchText={(base) =>
+                [
+                  base.slug,
+                  base.name,
+                  base.description ?? "",
+                  base.scope,
+                  ...(base.projects ?? []),
+                  ...(base.groups ?? []),
+                  base.created_by ?? "",
+                  base.status,
+                ].join(" ")
+              }
+              searchPlaceholder={t("shell.knowledge.search")}
+              rowHref={(base) => `/knowledge/${encodeURIComponent(base.slug)}`}
+              bulkActions={bulkActions}
+              createHref="/knowledge/new"
+              createLabel={t("shell.knowledge.createButton")}
+              caption={t("shell.knowledge.bases")}
+              initialSort={{ key: "name", direction: "asc" }}
+              empty={
+                filter === "all" ? (
+                  <>
+                    <strong>{t("shell.knowledge.none")}</strong>{" "}
+                    {t("shell.knowledge.noneBody")}
+                  </>
+                ) : (
+                  t("shell.knowledge.noneInScope")
+                )
+              }
+              toolbar={
+                <div
+                  role="group"
+                  aria-label={t("shell.knowledge.filterLabel")}
+                  className="flex flex-wrap gap-2"
+                >
+                  {FILTERS.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      aria-pressed={filter === f.id}
+                      onClick={() => pick(f.id)}
+                      className={buttonClasses(
+                        filter === f.id ? "primary" : "ghost",
+                        "sm",
+                      )}
+                    >
+                      {t(f.label)}
+                    </button>
+                  ))}
+                </div>
+              }
+            />
           </div>
         )}
-      </Card>
-      <Card title="Create a knowledge base">
-        <form
-          className="grid gap-3 text-sm sm:grid-cols-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void create();
-          }}
-        >
-          <label className="space-y-1">
-            <span className="text-xs text-ink-muted">Slug</span>
-            <Input
-              required
-              pattern="^[a-z][a-z0-9-]{1,62}$"
-              value={form.slug}
-              onChange={(e) => setForm({ ...form, slug: e.target.value })}
-              placeholder="architecture-framework"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-xs text-ink-muted">Name</span>
-            <Input
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Architecture framework"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-xs text-ink-muted">Scope</span>
-            <Select
-              value={form.scope}
-              onChange={(e) =>
-                setForm({ ...form, scope: e.target.value as typeof form.scope })
-              }
-            >
-              <option value="org">Whole organisation</option>
-              <option value="projects">Some projects</option>
-              <option value="groups">
-                Some groups (people only, never a run)
-              </option>
-            </Select>
-          </label>
-          {form.scope === "projects" && (
-            <fieldset className="space-y-1">
-              <legend className="text-xs text-ink-muted">
-                Projects served
-              </legend>
-              {(projects.data?.items ?? []).map((p) => (
-                <label key={p.slug} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={form.chosen.includes(p.slug)}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        chosen: e.target.checked
-                          ? [...form.chosen, p.slug]
-                          : form.chosen.filter((c) => c !== p.slug),
-                      })
-                    }
-                  />
-                  <span>
-                    {p.name}{" "}
-                    <span className="font-mono text-xs text-ink-muted">
-                      {p.slug}
-                    </span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          )}
-          {form.scope === "groups" && (
-            <label className="space-y-1">
-              <span className="text-xs text-ink-muted">
-                IdP groups, comma-separated
-              </span>
-              <Input
-                required
-                value={form.members}
-                onChange={(e) => setForm({ ...form, members: e.target.value })}
-              />
-            </label>
-          )}
-          <label className="space-y-1">
-            <span className="text-xs text-ink-muted">Served as</span>
-            <Select
-              value={form.serving_mode}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  serving_mode: e.target.value as typeof form.serving_mode,
-                })
-              }
-            >
-              <option value="files">Files — mounted in the workspace</option>
-              <option value="index">Index — searched, with citations</option>
-            </Select>
-          </label>
-          <p className="text-xs text-ink-muted sm:col-span-2">
-            To give one project its own knowledge, create it from the
-            project&apos;s Knowledge page.
-          </p>
-          <div className="flex items-end">
-            <button
-              type="submit"
-              disabled={form.scope === "projects" && form.chosen.length === 0}
-              className={buttonClasses("primary")}
-            >
-              Create
-            </button>
-          </div>
-          {error && (
-            <div className="sm:col-span-2">
-              <ErrorNote>{error}</ErrorNote>
-            </div>
-          )}
-        </form>
       </Card>
     </div>
   );
@@ -340,19 +357,32 @@ export default function KnowledgePage() {
  * The projects a base serves, as links, three at most: past that the first two and how many more,
  * linking to the base's page where they are all named. A row never grows with the organisation.
  */
-function UsedByProjects({ base, projects, names }: { base: string; projects: string[]; names: Record<string, string> }) {
+function UsedByProjects({
+  base,
+  projects,
+  names,
+}: {
+  base: string;
+  projects: string[];
+  names: Record<string, string>;
+}) {
   const shown = projects.length <= 3 ? projects : projects.slice(0, 2);
   const more = projects.length - shown.length;
+  const { t } = useMessages();
   return (
     <span className="flex flex-wrap gap-x-2" data-testid={`used-by-${base}`}>
       {shown.map((p) => (
-        <Link key={p} href={`/p/${encodeURIComponent(p)}/knowledge`} className="underline">
+        <Link
+          key={p}
+          href={`/p/${encodeURIComponent(p)}/knowledge`}
+          className="underline"
+        >
           {names[p] ?? p}
         </Link>
       ))}
       {more > 0 && (
         <Link href={`/knowledge/${base}`} className="text-ink-muted underline">
-          and {more} more
+          {t("shell.knowledge.andMore", { count: more })}
         </Link>
       )}
     </span>

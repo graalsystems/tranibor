@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { OrgLanguageCard } from "@/components/admin/org-language";
 import { OrganisationCard } from "@/components/admin/organisation-card";
 import { PolicyCeilingCard } from "@/components/admin/policy-ceiling";
 import { OrgStartWorkflowsCard } from "@/components/admin/start-workflows";
@@ -15,13 +16,16 @@ import { useSession } from "@/lib/session";
  */
 export default function AdminPage() {
   const { me, org } = useSession();
-  const orgAdmin = (me?.memberships ?? []).some((m) => m.org === org && !m.project_slug && m.role === "org_admin");
+  const orgAdmin = (me?.memberships ?? []).some(
+    (m) => m.org === org && !m.project_slug && m.role === "org_admin",
+  );
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <OrganisationCard org={org} canEdit={orgAdmin} />
       <PolicyCeilingCard org={org} canEdit={orgAdmin} />
       <OrgToolScriptsCard org={org} canEdit={orgAdmin} />
       <OrgStartWorkflowsCard org={org} canEdit={orgAdmin} />
+      <OrgLanguageCard org={org} canEdit={orgAdmin} />
     </div>
   );
 }

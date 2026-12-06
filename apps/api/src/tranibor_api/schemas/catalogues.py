@@ -17,6 +17,10 @@ class CatalogueMetaDto(Dto):
     catalogue_version: str
     generated_at: datetime
     sources: dict[str, str] = Field(default_factory=dict)
+    #: The image's file (`bundled`), or the project's signed feed (`feed`, ADR 0263).
+    origin: Literal["bundled", "feed"] = "bundled"
+    #: When the feed's bundle was downloaded; absent for the bundled file.
+    fetched_at: datetime | None = None
 
 
 class McpCatalogueRemoteDto(Dto):
@@ -66,6 +70,8 @@ class McpCatalogueEntryDto(Dto):
     categories: list[str]
     stars: int | None = None
     stars_as_of: date | None = None
+    #: The vendor's logo, a path under the API (`/orgs/{org}/mcp-catalogue/{id}/icon?v=…`), or `None`.
+    icon_url: str | None = None
     install: Literal["installable", "needs_oauth", "needs_hosting"]
     #: How this organisation can install the entry: `direct` (Tranibor alone) and/or `gateway`.
     install_routes: list[Literal["direct", "gateway"]] = Field(default_factory=list)
@@ -96,6 +102,93 @@ class McpCatalogueUserConsent(Dto):
     client_secret: str | None = Field(default=None, repr=False)
     scopes: list[str] = Field(default_factory=list)
     revocation_endpoint: str | None = Field(default=None, max_length=500)
+    #: The resource the person's token is for (RFC 8707), sent with the authorization and token requests:
+    #: the MCP server's URL as its protected-resource metadata names it (ADR 0261).
+    resource: str | None = Field(default=None, max_length=500)
+
+
+class McpServerProbeRequest(Dto):
+    """A remote MCP server to ask what it is, before it is declared (ADR 0261)."""
+
+    url: str = Field(min_length=1, max_length=500)
+    #: Open the hosts the probe reaches (the server, its authorization server) in the organisation's egress
+    #: allowlist in the same call (S39-22); without it a missing host is a 409 `egress_required`.
+    allow_egress: bool = False
+
+
+class McpServerIconDto(Dto):
+    src: str
+    mime_type: str | None = None
+    sizes: list[str] = Field(default_factory=list)
+
+
+class McpServerInfoDto(Dto):
+    """What `initialize` said of the server (`serverInfo`, with SEP-973's title, description, icons)."""
+
+    name: str
+    title: str | None = None
+    version: str | None = None
+    description: str | None = None
+    website_url: str | None = None
+    #: `https` addresses or small `data:image/…` values only; anything else the server sent is left out.
+    icons: list[McpServerIconDto] = Field(default_factory=list)
+
+
+class McpServerToolDto(Dto):
+    name: str
+    title: str | None = None
+    description: str = ""
+    #: The tool declares itself read-only (`readOnlyHint`); without it, a write (ADR 0034).
+    read_only: bool = False
+
+
+class McpOAuthDiscoveryDto(Dto):
+    """How a person signs in to the server, discovered from its 401 (MCP authorization, ADR 0261)."""
+
+    resource: str
+    authorization_server: str
+    authorization_endpoint: str
+    token_endpoint: str
+    registration_endpoint: str | None = None
+    revocation_endpoint: str | None = None
+    resource_metadata_url: str | None = None
+    scopes: list[str] = Field(default_factory=list)
+    #: PKCE `S256` is advertised; without it the platform does not sign anyone in.
+    pkce: bool
+    #: The platform can register itself (RFC 7591); without it a client is registered by hand.
+    dynamic_registration: bool
+    #: The callback a client registered by hand must allow.
+    redirect_uri: str
+    #: Why a person cannot sign in through this platform; `None` when they can.
+    problem: str | None = None
+
+
+class McpServerProbeDto(Dto):
+    url: str
+    host: str
+    #: A connector name to propose, from the server's name or its host.
+    suggested_name: str
+    #: `none`: it answered unauthenticated; `oauth`: each person signs in (`oauth` below); `bearer`: a key.
+    auth: Literal["none", "bearer", "oauth"]
+    server: McpServerInfoDto | None = None
+    protocol_version: str | None = None
+    instructions: str | None = None
+    #: The tools, when the server lists them without a credential (at most 200); `None` otherwise.
+    tools: list[McpServerToolDto] | None = None
+    tool_count: int | None = None
+    oauth: McpOAuthDiscoveryDto | None = None
+    #: Whether the deployment declares the server's host reachable from the API (ADR 0065 §8).
+    egress: Literal["open", "undeclared", "unknown"]
+    #: Whether this deployment can carry a person's own sign-in (an address a provider redirects back to).
+    per_person_sign_in: bool
+    per_person_sign_in_reason: str | None = None
+
+
+class McpOAuthClientRequest(Dto):
+    """The server whose authorization server the platform registers itself at (RFC 7591, ADR 0261)."""
+
+    url: str = Field(min_length=1, max_length=500)
+    allow_egress: bool = False
 
 
 class McpCatalogueInstall(Dto):

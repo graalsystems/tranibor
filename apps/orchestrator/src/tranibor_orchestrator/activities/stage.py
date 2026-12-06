@@ -46,6 +46,7 @@ from tranibor_core import (
     telemetry,
     utcnow,
 )
+from tranibor_core.effort import BUDGET_FACTORS
 from tranibor_core.memory_bindings import merge_context_packs
 from tranibor_core.redaction import REDACTED
 from tranibor_core.workspace import write_paths_for
@@ -85,7 +86,7 @@ from .plan import StagePlan
 from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget, remote_call
 from .repositories import fix, target_of, target_or_none
 from .run_key import reserve_key
-from .run_network import admit_network, network_permissions, run_network
+from .run_network import admit_network, network_permissions, rule_levels_of, run_network
 from .stage_backend import (
     CODE_BACKEND,
     HOSTED_BACKEND,
@@ -102,6 +103,7 @@ from .stage_backend import (
     _require_backend_enabled,
     _reviewer_backend,
 )
+from .stage_playbook import _body_with_its_reporter, _render_playbook_text  # noqa: F401 - re-exported
 from .stage_refusals import (
     _admettre,
     _daily_budget,
@@ -121,7 +123,7 @@ from .stage_tools import (
     _mcp_servers,
     _memory_bindings,
     _skill_exists,
-    production_indicator_sources,
+    production_indicator_sources,  # noqa: F401 - the tests import it from here
 )
 
 __all__ = [
@@ -278,8 +280,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         # other run needs the floor, and its budget becomes what is left.
         if remote_runtime is not None and reservation.usd < reserved_usd:
             return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
-        if remote_runtime is None:
-            if reservation.below(settings.min_run_reservation_usd):
+        if remote_runtime is None and resolved is not None:
+            if reservation.below(_reservation_floor(settings.min_run_reservation_usd, resolved)):
                 return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
             budget = Budget(usd=reservation.usd, max_turns=budget.max_turns, max_minutes=budget.max_minutes)
 
@@ -299,7 +301,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             session, bundle, item, plan, agent, remote=remote_runtime is not None
         )
         memory_scope = resolved_memories.legacy_scope or "none"
-        await guard_against_injection(session, bundle, item, run_id, plan, context_pack)
+        await guard_against_injection(session, bundle, item, run_id, plan, context_pack, agent)
         # A task run of an assistant's installation (ADR 0137) renders its `config` and its subscriber's
         # `preferences`, never the publication samples (#1784).
         playbook_prompt = _render_playbook(
@@ -421,6 +423,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                     repo_url=repo.url if repo is not None else None,
                 ),
                 write_paths=allowed_paths,
+                rule_levels=rule_levels_of(bundle, agent),
                 deny_paths=engine.deny_paths(),
                 deny_commands=engine.deny_commands(),
                 dod_iterations=engine.dod_iterations(),
@@ -447,7 +450,11 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         run.attempt = plan.attempt
         run.actor = plan.actor
         run.backend = backend
-        run.model = resolved.litellm_model if resolved is not None else f"a2a:{agent.agent.slug}"
+        run.model, run.effort = (
+            (resolved.litellm_model, resolved.effort.applied)
+            if resolved is not None
+            else (f"a2a:{agent.agent.slug}", None)
+        )
         run.status = "queued"
         run.stage_input = payload
         run.context_pack = context_pack.model_dump(mode="json", by_alias=True)
@@ -537,6 +544,12 @@ def _workspace_and_target(bundle: Any, item: Any, agent: Any) -> tuple[str, Any]
     return workspace, target_of(bundle, item) if workspace != "none" else target_or_none(bundle, item)
 
 
+def _reservation_floor(floor_usd: float, resolved: Any) -> float:
+    """ADR 0255 §5: a stage asked to think harder needs a larger floor, and is refused before it starts
+    rather than run at a lower effort without saying so."""
+    return floor_usd * BUDGET_FACTORS.get(resolved.effort.applied, 1.0)
+
+
 def _stage_budget(engine: Any, plan: StagePlan, item: Any, resolved: Any) -> Budget:
     """The stage's budget: the role's, tightened by what the actor says of turns and minutes."""
     budget: Budget = engine.budget_for(plan.role, item.size, turns_factor=resolved.turns_factor)
@@ -556,7 +569,12 @@ def _resolve_model(resolver: ModelResolver, plan: StagePlan, bundle: Any, item: 
     _require_llm_guard(bundle)
     try:
         return resolver.resolve(
-            plan.model_request, project=bundle.config, size=item.size, backend=backend, role=plan.role
+            plan.model_request,
+            project=bundle.config,
+            size=item.size,
+            backend=backend,
+            role=plan.role,
+            effort=plan.effort,
         )
     except ModelResolutionError as refusal:
         raise ApplicationError(str(refusal), type="ModelResolutionError", non_retryable=True) from refusal
@@ -684,68 +702,6 @@ def _render_playbook(
     return with_the_answer(item.documents or {}, text)
 
 
-def _render_playbook_text(
-    plan: StagePlan, bundle: Any, item: Any, context: ContextPack, agent: Any = None, assistant: Any = None
-) -> str:
-    from tranibor_playbooks import frame, invariants_in, render_playbook
-
-    documents = item.documents or {}
-    variables = {
-        # `fields`: what the work item was born with (ADR 0031) — a child opened by a fan-out holds
-        # there what its parent measured for it (ADR 0057, S38-15).
-        "ticket": {
-            "key": item.tracker_key,
-            "title": item.title,
-            # The body opens with who filed it (#1179): every agent reads it where it reads the
-            # request, an installed one included, without a new version of its instructions (whose
-            # checksum holds the context block they were installed with).
-            "body": _body_with_its_reporter(item),
-            "fields": dict(item.fields or {}),
-            "reporter": getattr(item, "reporter", None) or "",
-        },
-        "spec": documents.get("spec_markdown", ""),
-        "plan_markdown": documents.get("plan_markdown", ""),
-        # The inputs the transition declares (`inputs: [profils]`), read under their name: this is
-        # how a trade step receives what the previous one produced.
-        "inputs": {name: documents.get(name, "") for name in (plan.inputs or [])},
-        "allowed_paths": list(item.allowed_paths or []),
-        "context": context,
-        "project": bundle.config,
-        "production_indicators": production_indicator_sources(bundle.config, agent),
-    }
-    # The language a person reads the output in is the agent's author's to choose (ADR 0126); a
-    # built-in role, which no author wrote, writes in English.
-    language = getattr(agent.spec, "language", None) if agent is not None else None
-    if agent is not None and agent.spec.instructions.strip():
-        from jinja2 import TemplateError
-        from temporalio.exceptions import ApplicationError
-        from tranibor_core.instructions import render_instructions, render_task_instructions
-
-        # Rendered in the sandbox, then framed: the output contract is not the author's. A
-        # template that does not render (a sandbox-refused escape included) is not retried: it
-        # will not render any better the fifth time.
-        try:
-            if assistant is not None:
-                rendered = render_task_instructions(
-                    agent.spec.instructions,
-                    config=assistant["config"],
-                    preferences=assistant["preferences"],
-                    **variables,
-                )
-            else:
-                rendered = render_instructions(agent.spec.instructions, **variables)
-            return frame(rendered, language)
-        except TemplateError as error:
-            who = f"{agent.agent.slug}@{agent.version}"
-            raise ApplicationError(
-                f"the instructions of the agent `{who}` do not render: {error}",
-                type="InvalidInstructions",
-                non_retryable=True,
-            ) from error
-    # A registry agent without instructions runs its role's playbook, in its own language.
-    return render_playbook(plan.playbook or plan.role, **variables, invariants=invariants_in(language))
-
-
 def _trial_agent(plan: StagePlan) -> Any:
     """The draft version a trial runs (S32-03): it stands in for a registry agent — its
     instructions, model, backend, limits and skills — without being published."""
@@ -758,16 +714,6 @@ def _trial_agent(plan: StagePlan) -> Any:
     return SimpleNamespace(
         agent=SimpleNamespace(slug="trial"), version=0, spec=AgentSpec.model_validate(plan.trial_spec)
     )
-
-
-def _body_with_its_reporter(item: Any) -> str:
-    """The work item's body as an agent reads it: `Filed by: <reporter>` first when it is known."""
-    body = item.body_snapshot or ""
-    # A stand-in work item (an eval's, a dry run's) may not carry the column.
-    reporter = getattr(item, "reporter", None)
-    if not reporter:
-        return body
-    return f"Filed by: {reporter}\n\n{body}" if body else f"Filed by: {reporter}"
 
 
 async def _plan_agent(session: Any, bundle: Any, plan: StagePlan) -> Any:

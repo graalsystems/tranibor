@@ -258,7 +258,7 @@
   categories: [databases, cloud]
   auth: oauth
   registry: io.github.planetscale/mcp-server
-  repo: planetscale/mcp-server
+  # planetscale/mcp-server was archived in 2026; the hosted server lives on, so no repository.
 - id: firebase
   title: "Firebase"
   publisher: "Google"
@@ -374,14 +374,6 @@
   auth: bearer
   registry: io.github.ClickHouse/mcp-clickhouse
   repo: ClickHouse/mcp-clickhouse
-- id: snowflake
-  title: "Snowflake"
-  publisher: "Snowflake"
-  description: "Cortex Search, Cortex Analyst and SQL over a Snowflake account."
-  categories: [data, databases]
-  auth: bearer
-  registry: io.github.Snowflake-Labs/mcp
-  repo: Snowflake-Labs/mcp
 - id: elasticsearch
   title: "Elasticsearch"
   publisher: "Elastic"
@@ -510,7 +502,7 @@
   description: "Product analytics, feature flags, experiments and errors in PostHog, through the hosted server. A personal API key works as bearer."
   categories: [observability, data]
   auth: bearer
-  registry: io.github.PostHog/mcp
+  registry: com.posthog/mcp
 
 # ----- work and knowledge
 - id: notion
@@ -610,11 +602,10 @@
 - id: make
   title: "Make"
   publisher: "Make"
-  description: "Run Make scenarios as tools, and manage them."
+  description: "Build, run and debug Make automation scenarios, through Make's hosted server."
   categories: [productivity]
-  auth: bearer
-  repo: integromat/make-mcp-server
-  package: npm:@makehq/mcp-server
+  auth: oauth
+  registry: com.make/mcp-server
 - id: intercom
   title: "Intercom"
   publisher: "Intercom"
@@ -627,14 +618,6 @@
   description: "CRM contacts, companies, deals and tickets in HubSpot, through HubSpot's hosted server."
   categories: [crm]
   auth: oauth
-- id: salesforce
-  title: "Salesforce"
-  publisher: "Salesforce"
-  description: "Orgs, metadata, SOQL and Apex tooling from the Salesforce CLI team."
-  categories: [crm, developer-tools]
-  auth: oauth
-  repo: salesforcecli/mcp
-  package: npm:@salesforce/mcp
 - id: xero
   title: "Xero"
   publisher: "Xero"
@@ -673,7 +656,7 @@
   categories: [commerce, design]
   auth: oauth
   registry: com.webflow/mcp
-  repo: webflow/mcp-server
+  # webflow/mcp-server was archived in 2026; the hosted server lives on, so no repository.
 - id: contentful
   title: "Contentful"
   publisher: "Contentful"
@@ -915,3 +898,579 @@
   repo: modelcontextprotocol/servers
   package: pypi:mcp-server-time
   stars: false
+
+# ----- vendors' hosted servers added on 2026-12-02 from the discovery sources (the official MCP
+# Registry, awesome-remote-mcp-servers); each URL answered an `initialize` with a 200 or a 401 that
+# day, and `auth` is what that answer said (a `resource_metadata` in WWW-Authenticate is `oauth`).
+- id: attio
+  title: "Attio"
+  publisher: "Attio"
+  description: "Records, lists, notes and tasks of an Attio CRM workspace, through Attio's hosted server."
+  categories: [crm]
+  auth: oauth
+- id: close
+  title: "Close"
+  publisher: "Close"
+  description: "Leads, contacts, opportunities and activities in Close CRM, through Close's hosted server."
+  categories: [crm]
+  auth: oauth
+  registry: com.close/close-mcp
+- id: productboard
+  title: "Productboard"
+  publisher: "Productboard"
+  description: "Product feedback, features and roadmaps in Productboard, through its hosted server."
+  categories: [project-management, productivity]
+  auth: oauth
+  registry: com.productboard/productboard
+- id: basecamp
+  title: "Basecamp"
+  publisher: "37signals"
+  description: "Basecamp projects, to-dos, card tables, messages, docs, schedules and Campfire chats."
+  categories: [project-management, communication]
+  auth: oauth
+  registry: com.basecamp/mcp
+- id: teamwork
+  title: "Teamwork.com"
+  publisher: "Teamwork.com"
+  description: "Client projects, tasks, time and people in Teamwork.com, through its hosted server."
+  categories: [project-management]
+  auth: bearer
+  registry: com.teamwork/mcp
+- id: buildkite
+  title: "Buildkite"
+  publisher: "Buildkite"
+  description: "Pipelines, builds, jobs, logs and test results on Buildkite, through its hosted server."
+  categories: [developer-tools]
+  auth: oauth
+- id: railway
+  title: "Railway"
+  publisher: "Railway"
+  description: "Projects, services, deployments, logs and variables on Railway."
+  categories: [cloud, developer-tools]
+  auth: oauth
+  registry: com.railway/mcp
+- id: render
+  title: "Render"
+  publisher: "Render"
+  description: "Services, deploys, logs, metrics and Postgres databases on Render, through its hosted server."
+  categories: [cloud, developer-tools]
+  auth: oauth
+- id: digitalocean
+  title: "DigitalOcean"
+  publisher: "DigitalOcean"
+  description: "Apps, Droplets, databases, networking and other DigitalOcean resources."
+  categories: [cloud]
+  auth: oauth
+  registry: com.digitalocean/mcp
+- id: prisma-postgres
+  title: "Prisma Postgres"
+  publisher: "Prisma"
+  description: "Create and manage Prisma Postgres databases, backups and connection strings."
+  categories: [databases, cloud]
+  auth: oauth
+  registry: io.prisma/mcp
+- id: stack-overflow
+  title: "Stack Overflow"
+  publisher: "Stack Overflow"
+  description: "Search and read Stack Overflow questions and answers."
+  categories: [developer-tools, knowledge]
+  auth: oauth
+  registry: com.stackoverflow.mcp/mcp
+- id: jam
+  title: "Jam"
+  publisher: "Jam"
+  description: "Jam bug recordings (video, console, network requests, repro steps) as context for a coding agent."
+  categories: [developer-tools]
+  auth: oauth
+  registry: dev.jam/jam
+- id: clerk
+  title: "Clerk"
+  publisher: "Clerk"
+  description: "Clerk SDK snippets and implementation guides, through Clerk's hosted server. No authentication."
+  categories: [security, developer-tools]
+  auth: none
+  registry: com.clerk/mcp
+- id: workos
+  title: "WorkOS"
+  publisher: "WorkOS"
+  description: "Organizations, users, SSO, Directory Sync and AuthKit in a WorkOS workspace."
+  categories: [security, developer-tools]
+  auth: oauth
+  registry: com.workos/mcp
+- id: stytch
+  title: "Stytch"
+  publisher: "Stytch"
+  description: "Stytch projects, authentication settings, redirect URLs and secrets."
+  categories: [security, developer-tools]
+  auth: oauth
+- id: port
+  title: "Port"
+  publisher: "Port"
+  description: "The Port internal developer portal: catalog entities, scorecards and self-service actions."
+  categories: [developer-tools]
+  auth: oauth
+  registry: io.port/Port
+- id: cortex
+  title: "Cortex"
+  publisher: "Cortex"
+  description: "The Cortex internal developer portal: services, ownership, scorecards and initiatives."
+  categories: [developer-tools]
+  auth: oauth
+- id: honeycomb
+  title: "Honeycomb"
+  publisher: "Honeycomb"
+  description: "Query Honeycomb traces, events, metrics, SLOs, triggers and boards."
+  categories: [observability]
+  auth: oauth
+  registry: io.honeycomb/mcp
+- id: axiom
+  title: "Axiom"
+  publisher: "Axiom"
+  description: "Axiom datasets and schemas, APL queries, and prompts for anomalies and monitoring."
+  categories: [observability, data]
+  auth: oauth
+  registry: co.axiom/mcp
+- id: new-relic
+  title: "New Relic"
+  publisher: "New Relic"
+  description: "New Relic metrics, logs, traces, entities and alerts, queried with NRQL."
+  categories: [observability]
+  auth: oauth
+  registry: com.newrelic/mcp-server
+- id: pagerduty
+  title: "PagerDuty"
+  publisher: "PagerDuty"
+  description: "PagerDuty incidents, services, schedules, on-calls and escalation policies."
+  categories: [observability]
+  auth: oauth
+- id: uptimerobot
+  title: "UptimeRobot"
+  publisher: "UptimeRobot"
+  description: "UptimeRobot monitors, incidents and uptime statistics."
+  categories: [observability]
+  auth: oauth
+  registry: com.uptimerobot/uptimerobot
+- id: instatus
+  title: "Instatus"
+  publisher: "Instatus"
+  description: "Status pages, incidents, monitors and maintenance windows on Instatus."
+  categories: [observability, communication]
+  auth: oauth
+  registry: com.instatus/mcp
+- id: thousandeyes
+  title: "ThousandEyes"
+  publisher: "Cisco ThousandEyes"
+  description: "ThousandEyes network intelligence: outages, anomalies, alerts, events and tests."
+  categories: [observability]
+  auth: oauth
+  registry: com.thousandeyes/mcp
+- id: sentinel
+  title: "Microsoft Sentinel"
+  publisher: "Microsoft"
+  description: "Explore the security data of a Microsoft Sentinel data lake."
+  categories: [security]
+  auth: oauth
+  registry: com.microsoft/sentinel-data-exploration
+- id: sonatype
+  title: "Sonatype Guide"
+  publisher: "Sonatype"
+  description: "Component versions, vulnerabilities and Trust Score recommendations from Sonatype."
+  categories: [security, developer-tools]
+  auth: bearer
+  registry: com.sonatype/dependency-management-mcp-server
+- id: statsig
+  title: "Statsig"
+  publisher: "Statsig"
+  description: "Statsig feature gates, experiments and analytics."
+  categories: [developer-tools, data]
+  auth: oauth
+  registry: com.statsig/statsig-mcp-server
+- id: devcycle
+  title: "DevCycle"
+  publisher: "DevCycle"
+  description: "Feature flags, variations and targeting in DevCycle."
+  categories: [developer-tools]
+  auth: oauth
+  registry: com.devcycle/mcp
+- id: kong-konnect
+  title: "Kong Konnect"
+  publisher: "Kong"
+  description: "Kong Konnect API gateways, routes, plugins and analytics."
+  categories: [cloud, developer-tools]
+  auth: oauth
+  registry: com.konghq/konnect
+- id: smartbear-swagger
+  title: "Swagger"
+  publisher: "SmartBear"
+  description: "API definitions, portals and governance in SwaggerHub."
+  categories: [developer-tools]
+  auth: oauth
+  registry: com.smartbear/swagger-mcp
+- id: astro-docs
+  title: "Astro Docs"
+  publisher: "Astro"
+  description: "Search the Astro web framework's documentation. No authentication."
+  categories: [documentation, developer-tools]
+  auth: none
+- id: claude-docs
+  title: "Claude Platform Docs"
+  publisher: "Anthropic"
+  description: "Search and read the Claude Platform documentation and API reference. No authentication."
+  categories: [documentation, ai-ml]
+  auth: none
+  registry: com.claude.platform/docs
+- id: mariadb-docs
+  title: "MariaDB Docs"
+  publisher: "MariaDB"
+  description: "Search and read the MariaDB documentation and release notes. No authentication."
+  categories: [documentation, databases]
+  auth: none
+  registry: com.mariadb/mariadb-docs
+- id: qt-docs
+  title: "Qt Documentation"
+  publisher: "The Qt Company"
+  description: "Qt 5 and Qt 6 framework and tools documentation."
+  categories: [documentation, developer-tools]
+  auth: none
+  registry: io.qt.qt-docs-mcp/qt-documentation
+- id: autodesk-help
+  title: "Autodesk Product Help"
+  publisher: "Autodesk"
+  description: "Official Autodesk documentation for more than 110 products. No key required."
+  categories: [documentation, design]
+  auth: none
+  registry: com.autodesk.aps.api/product-help-mcp
+- id: nvidia-cuda-docs
+  title: "NVIDIA CUDA Docs"
+  publisher: "NVIDIA"
+  description: "Search NVIDIA CUDA documentation and code samples."
+  categories: [documentation, ai-ml]
+  auth: oauth
+  registry: com.nvidia.ngc.nsight.copilot.api/cuda-docs
+- id: openzeppelin-solidity
+  title: "OpenZeppelin Solidity Contracts"
+  publisher: "OpenZeppelin"
+  description: "Generate secure Solidity contracts from OpenZeppelin's audited library."
+  categories: [developer-tools, security]
+  auth: none
+- id: visa-developer
+  title: "Visa Developer"
+  publisher: "Visa"
+  description: "Search Visa Developer documentation and fetch the OpenAPI specifications of Visa product APIs."
+  categories: [documentation, finance]
+  auth: oauth
+  registry: com.visa.developer/vdp
+- id: amplitude
+  title: "Amplitude"
+  publisher: "Amplitude"
+  description: "Search and query Amplitude charts, dashboards, cohorts and events."
+  categories: [data]
+  auth: oauth
+  registry: com.amplitude/mcp-server
+- id: appsflyer
+  title: "AppsFlyer"
+  publisher: "AppsFlyer"
+  description: "Mobile attribution and campaign performance data from AppsFlyer."
+  categories: [data]
+  auth: oauth
+  registry: com.appsflyer/mcp
+- id: userpilot
+  title: "Userpilot"
+  publisher: "Userpilot"
+  description: "Product analytics, user and company insights, surveys and NPS in Userpilot."
+  categories: [data]
+  auth: oauth
+  registry: io.userpilot/mcp
+- id: parsely
+  title: "Parse.ly"
+  publisher: "WordPress VIP"
+  description: "Parse.ly content analytics: top content, referrers, campaigns and real-time data."
+  categories: [data]
+  auth: oauth
+  registry: com.parsely.dash/mcp
+- id: ahrefs
+  title: "Ahrefs"
+  publisher: "Ahrefs"
+  description: "SEO data from Ahrefs: backlinks, keywords, rankings and competitors."
+  categories: [data, search]
+  auth: oauth
+  registry: com.ahrefs/mcp
+- id: thoughtspot
+  title: "ThoughtSpot"
+  publisher: "ThoughtSpot"
+  description: "Ask ThoughtSpot questions in natural language and retrieve answers and liveboards."
+  categories: [data]
+  auth: oauth
+  registry: app.thoughtspot/mcp-server
+- id: morningstar
+  title: "Morningstar"
+  publisher: "Morningstar"
+  description: "Morningstar investment research data on funds, stocks and ETFs."
+  categories: [finance, data]
+  auth: oauth
+- id: openalex
+  title: "OpenAlex"
+  publisher: "OurResearch"
+  description: "Search more than 250 million research works, citations, authors and institutions."
+  categories: [search, knowledge]
+  auth: oauth
+  registry: org.openalex/openalex
+- id: scite
+  title: "Scite"
+  publisher: "Scite"
+  description: "Scientific literature with citation statements: search, evaluate trust and read full text."
+  categories: [search, knowledge]
+  auth: oauth
+  registry: ai.scite/mcp
+- id: altmetric
+  title: "Altmetric"
+  publisher: "Digital Science"
+  description: "Attention to research outputs across news, policy documents and social media."
+  categories: [data, knowledge]
+  auth: oauth
+  registry: com.altmetric.mcp/altmetric-mcp
+- id: wolfram
+  title: "Wolfram"
+  publisher: "Wolfram Research"
+  description: "Wolfram Language and Wolfram|Alpha computation over curated data."
+  categories: [data, knowledge]
+  auth: none
+  registry: com.wolfram/mcp
+- id: parallel-search
+  title: "Parallel Search"
+  publisher: "Parallel Web Systems"
+  description: "Web search built for agents, by Parallel."
+  categories: [search]
+  auth: bearer
+  registry: ai.parallel/search-mcp
+- id: parallel-task
+  title: "Parallel Task"
+  publisher: "Parallel Web Systems"
+  description: "Deep web research and enrichment tasks run by Parallel."
+  categories: [search, data]
+  auth: oauth
+  registry: ai.parallel/task-mcp
+- id: searchapi
+  title: "SearchAPI"
+  publisher: "SearchAPI"
+  description: "Search engine results (Google, Bing, YouTube and more) through SearchAPI."
+  categories: [search]
+  auth: oauth
+- id: google-bigquery
+  title: "BigQuery"
+  publisher: "Google"
+  description: "Datasets, tables, schemas and SQL queries in Google BigQuery, through Google's hosted endpoint."
+  categories: [databases, data, cloud]
+  auth: oauth
+- id: google-maps
+  title: "Google Maps"
+  publisher: "Google"
+  description: "Places, routes and geocoding from Google Maps Platform, through Google's hosted endpoint."
+  categories: [data]
+  auth: oauth
+  registry: com.googleapis.mapstools/mcp
+- id: google-compute
+  title: "Compute Engine"
+  publisher: "Google"
+  description: "Instances, disks and networks on Google Compute Engine, through Google's hosted endpoint."
+  categories: [cloud]
+  auth: oauth
+  registry: com.googleapis.compute/mcp
+- id: google-gke
+  title: "Google Kubernetes Engine"
+  publisher: "Google"
+  description: "Clusters and workloads on Google Kubernetes Engine, through Google's hosted endpoint."
+  categories: [cloud]
+  auth: oauth
+  registry: com.googleapis.container/mcp
+- id: egnyte
+  title: "Egnyte"
+  publisher: "Egnyte"
+  description: "Search, read, upload and manage files in an Egnyte account."
+  categories: [knowledge, productivity]
+  auth: oauth
+  registry: com.egnyte/mcp-server
+- id: dropbox
+  title: "Dropbox"
+  publisher: "Dropbox"
+  description: "Search and read files and folders in Dropbox."
+  categories: [knowledge, productivity]
+  auth: oauth
+- id: gamma
+  title: "Gamma"
+  publisher: "Gamma"
+  description: "Generate presentations, documents and web pages with Gamma."
+  categories: [design, productivity]
+  auth: oauth
+- id: frameio
+  title: "Frame.io"
+  publisher: "Adobe"
+  description: "Search and share assets for creative review in Frame.io."
+  categories: [design]
+  auth: oauth
+  registry: io.frame.mcp/frameio
+- id: cloudinary
+  title: "Cloudinary"
+  publisher: "Cloudinary"
+  description: "Upload, transform, organise and search media assets in Cloudinary."
+  categories: [design, developer-tools]
+  auth: oauth
+  registry: com.cloudinary/asset-management-mcp
+- id: jotform
+  title: "Jotform"
+  publisher: "Jotform"
+  description: "Jotform forms and their submissions."
+  categories: [productivity]
+  auth: oauth
+  registry: com.jotform/mcp
+- id: typeform
+  title: "Typeform"
+  publisher: "Typeform"
+  description: "Build and edit Typeform forms and analyse their responses."
+  categories: [productivity, data]
+  auth: oauth
+  registry: com.typeform/typeform
+- id: pandadoc
+  title: "PandaDoc"
+  publisher: "PandaDoc"
+  description: "Create, send, sign and track PandaDoc documents."
+  categories: [productivity, crm]
+  auth: oauth
+  registry: com.pandadoc.mcp/mcp
+- id: calendly
+  title: "Calendly"
+  publisher: "Calendly"
+  description: "Calendly event types, scheduled events and invitees."
+  categories: [productivity]
+  auth: oauth
+- id: zoom
+  title: "Zoom"
+  publisher: "Zoom"
+  description: "Zoom meetings, recordings and their transcripts."
+  categories: [communication]
+  auth: oauth
+- id: fathom
+  title: "Fathom"
+  publisher: "Fathom"
+  description: "Fathom meeting recordings, transcripts and summaries."
+  categories: [communication, knowledge]
+  auth: oauth
+  registry: ai.fathom.api/mcp
+- id: granola
+  title: "Granola"
+  publisher: "Granola"
+  description: "Granola meeting notes and transcripts."
+  categories: [communication, knowledge]
+  auth: oauth
+- id: fireflies
+  title: "Fireflies.ai"
+  publisher: "Fireflies.ai"
+  description: "Search and analyse Fireflies meeting transcripts, summaries and soundbites."
+  categories: [communication, knowledge]
+  auth: oauth
+  registry: ai.fireflies/fireflies
+- id: otter
+  title: "Otter.ai"
+  publisher: "Otter.ai"
+  description: "Otter.ai meeting transcripts and summaries."
+  categories: [communication, knowledge]
+  auth: oauth
+- id: read-ai
+  title: "Read AI"
+  publisher: "Read AI"
+  description: "Read AI meeting reports, transcripts and action items."
+  categories: [communication, knowledge]
+  auth: oauth
+- id: tldv
+  title: "tl;dv"
+  publisher: "tl;dv"
+  description: "tl;dv meeting recordings, transcripts and notes."
+  categories: [communication, knowledge]
+  auth: oauth
+- id: infobip
+  title: "Infobip"
+  publisher: "Infobip"
+  description: "Send SMS through Infobip's omnichannel platform."
+  categories: [communication]
+  auth: oauth
+  registry: com.infobip/mcp
+- id: telnyx
+  title: "Telnyx"
+  publisher: "Telnyx"
+  description: "Telnyx messaging, voice, numbers and AI assistants."
+  categories: [communication]
+  auth: bearer
+- id: buffer
+  title: "Buffer"
+  publisher: "Buffer"
+  description: "Plan, schedule and analyse social media posts in Buffer."
+  categories: [communication]
+  auth: oauth
+  registry: com.buffer/mcp
+- id: beehiiv
+  title: "beehiiv"
+  publisher: "beehiiv"
+  description: "beehiiv newsletters, posts, subscribers and analytics."
+  categories: [communication]
+  auth: oauth
+  registry: com.beehiiv/beehiiv
+- id: bitly
+  title: "Bitly"
+  publisher: "Bitly"
+  description: "Shorten links, create QR codes and track their performance in Bitly."
+  categories: [productivity]
+  auth: oauth
+  registry: com.bitly/mcp
+- id: ramp
+  title: "Ramp"
+  publisher: "Ramp"
+  description: "Ramp spend, transactions, reimbursements, bills and vendors."
+  categories: [finance]
+  auth: oauth
+- id: paddle
+  title: "Paddle"
+  publisher: "Paddle"
+  description: "Paddle Billing products, prices, subscriptions, payments and revenue reports."
+  categories: [finance, commerce]
+  auth: oauth
+  registry: com.paddle/mcp
+- id: gocardless
+  title: "GoCardless"
+  publisher: "GoCardless"
+  description: "GoCardless payments, mandates, subscriptions, refunds and payouts."
+  categories: [finance]
+  auth: oauth
+  registry: com.gocardless/gc-mcp
+- id: mercado-pago
+  title: "Mercado Pago"
+  publisher: "Mercado Pago"
+  description: "Mercado Pago payment integration documentation and tools."
+  categories: [finance, commerce]
+  auth: oauth
+- id: wix
+  title: "Wix"
+  publisher: "Wix"
+  description: "Build and manage Wix sites, stores and bookings."
+  categories: [commerce, design]
+  auth: oauth
+  registry: com.wix/mcp
+- id: klaviyo
+  title: "Klaviyo"
+  publisher: "Klaviyo"
+  description: "Klaviyo profiles, lists, campaigns, flows and metrics."
+  categories: [commerce, communication]
+  auth: oauth
+- id: elevenlabs
+  title: "ElevenLabs"
+  publisher: "ElevenLabs"
+  description: "ElevenLabs voice agents, speech, music and sound effects."
+  categories: [ai-ml]
+  auth: oauth
+  registry: io.elevenlabs/mcp
+- id: runway
+  title: "Runway"
+  publisher: "Runway"
+  description: "Generate and edit video, images and audio with Runway."
+  categories: [ai-ml, design]
+  auth: oauth
+  registry: com.runwayml/mcp

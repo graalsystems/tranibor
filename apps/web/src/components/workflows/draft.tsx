@@ -2,11 +2,24 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useWorkflow } from "@/components/workflows/use-workflow";
 import { ApiError, api } from "@/lib/api";
+import { useMessages } from "@/lib/i18n";
 import { storedName } from "@/lib/stored-names";
-import type { WorkflowEditResult, WorkflowOperation, WorkflowValidation } from "@/lib/types";
+import type {
+  WorkflowEditResult,
+  WorkflowOperation,
+  WorkflowValidation,
+} from "@/lib/types";
 import type { WorkflowDocument } from "@/components/workflows/document";
 
 /** A gesture to undo: a typed operation (its inverse, replayed by the API) or a typing session (the text before). */
@@ -25,7 +38,10 @@ type DraftState = {
   typing: boolean;
 };
 
-export type ValidationState = { state: "current" } | { state: "running" } | { state: "unreachable"; message: string };
+export type ValidationState =
+  | { state: "current" }
+  | { state: "running" }
+  | { state: "unreachable"; message: string };
 
 /** The delay between the last keystroke and the validation: enough not to validate every letter. */
 export const VALIDATION_DELAY_MS = 400;
@@ -48,7 +64,9 @@ function readDraft(key: string): DraftState | null {
     const raw = window.sessionStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as DraftState;
-    return typeof parsed?.yaml === "string" && typeof parsed.baseVersion === "number" && Array.isArray(parsed.gestures)
+    return typeof parsed?.yaml === "string" &&
+      typeof parsed.baseVersion === "number" &&
+      Array.isArray(parsed.gestures)
       ? { ...parsed, typing: false }
       : null;
   } catch {
@@ -77,15 +95,20 @@ function keepDraft(key: string, state: DraftState | null) {
  * version: if another was published meanwhile, the API refuses (409) and the text stays.
  */
 function useDraftInternal(slug: string, name: string) {
+  const { t } = useMessages();
   const { definition, validation } = useWorkflow(slug, name);
   const client = useQueryClient();
   const [state, setState] = useState<DraftState | null>(null);
-  const [textValidation, setTextValidation] = useState<ValidationState>({ state: "current" });
+  const [textValidation, setTextValidation] = useState<ValidationState>({
+    state: "current",
+  });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [conflict409, setConflict409] = useState(false);
   // `undefined` until the kept draft is read: before that, writing "nothing" would erase it.
-  const [resumed, setResumed] = useState<DraftState | null | undefined>(undefined);
+  const [resumed, setResumed] = useState<DraftState | null | undefined>(
+    undefined,
+  );
   const key = draftKey(slug, name);
   const base = definition.data?.yaml ?? "";
   const yaml = state?.yaml ?? base;
@@ -120,17 +143,25 @@ function useDraftInternal(slug: string, name: string) {
           .validateWorkflow(text, controller.signal)
           .then((result) => {
             if (serial !== sequence.current) return;
-            setState((current) => (current && current.yaml === text ? { ...current, result } : current));
+            setState((current) =>
+              current && current.yaml === text
+                ? { ...current, result }
+                : current,
+            );
             setTextValidation({ state: "current" });
           })
           .catch((cause: unknown) => {
-            if (serial !== sequence.current || controller.signal.aborted) return;
-            const message = cause instanceof Error ? cause.message : "the server did not answer";
+            if (serial !== sequence.current || controller.signal.aborted)
+              return;
+            const message =
+              cause instanceof Error
+                ? cause.message
+                : t("workflow.draft.noAnswer");
             setTextValidation({ state: "unreachable", message });
           });
       }, VALIDATION_DELAY_MS);
     },
-    [stopValidation],
+    [stopValidation, t],
   );
 
   useEffect(() => stopValidation, [stopValidation]);
@@ -173,7 +204,9 @@ function useDraftInternal(slug: string, name: string) {
           typing: true,
         };
       }
-      const gestures = current.typing ? current.gestures : [...current.gestures, { textBefore: current.yaml }];
+      const gestures = current.typing
+        ? current.gestures
+        : [...current.gestures, { textBefore: current.yaml }];
       return { ...current, yaml: text, gestures, typing: true, diff: "" };
     });
     validate(text);
@@ -203,7 +236,11 @@ function useDraftInternal(slug: string, name: string) {
       }));
       return true;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "edit refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("workflow.draft.editRefused"),
+      );
       return false;
     } finally {
       setBusy(false);
@@ -222,7 +259,13 @@ function useDraftInternal(slug: string, name: string) {
         setState(null);
         return;
       }
-      setState({ ...state, yaml: last.textBefore, gestures: remaining, typing: false, diff: "" });
+      setState({
+        ...state,
+        yaml: last.textBefore,
+        gestures: remaining,
+        typing: false,
+        diff: "",
+      });
       validate(last.textBefore);
       return;
     }
@@ -235,10 +278,21 @@ function useDraftInternal(slug: string, name: string) {
       setState(
         remaining.length === 0
           ? null
-          : { ...state, yaml: result.yaml, result, diff: result.diff, gestures: remaining, typing: false },
+          : {
+              ...state,
+              yaml: result.yaml,
+              result,
+              diff: result.diff,
+              gestures: remaining,
+              typing: false,
+            },
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "undo refused");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("workflow.draft.undoRefused"),
+      );
     } finally {
       setBusy(false);
     }
@@ -249,20 +303,34 @@ function useDraftInternal(slug: string, name: string) {
     setBusy(true);
     setError(null);
     try {
-      const published = await api.putWorkflowNamed(slug, name, state.yaml, announcedVersion);
+      const published = await api.putWorkflowNamed(
+        slug,
+        name,
+        state.yaml,
+        announcedVersion,
+      );
       stopValidation();
       setState(null);
       setConflict409(false);
       await client.invalidateQueries({ queryKey: ["workflow", slug, name] });
       await client.invalidateQueries({ queryKey: ["workflows", slug] });
-      await client.invalidateQueries({ queryKey: ["workflow-versions", slug, name] });
-      return `${published.name} v${published.version} published — running items finish on their version`;
+      await client.invalidateQueries({
+        queryKey: ["workflow-versions", slug, name],
+      });
+      return t("workflow.draft.published", {
+        name: published.name,
+        version: published.version,
+      });
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) {
         setConflict409(true);
         await client.invalidateQueries({ queryKey: ["workflow", slug, name] });
       } else {
-        setError(cause instanceof Error ? cause.message : "publication refused");
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : t("workflow.draft.publishRefused"),
+        );
       }
       return null;
     } finally {
@@ -298,16 +366,21 @@ function useDraftInternal(slug: string, name: string) {
   const publishedValidation = validation.data;
   const current = state ? result : (publishedValidation ?? null);
   const [lastValid, setLastValid] = useState<WorkflowValidation | null>(null);
-  if (current?.valid && current.graph && current !== lastValid) setLastValid(current);
+  if (current?.valid && current.graph && current !== lastValid)
+    setLastValid(current);
   const readable = Boolean(current?.graph && current.process);
   const shown = readable ? current : lastValid;
 
   const publishedVersion = definition.data?.version;
   const conflict =
-    state && publishedVersion !== undefined && (conflict409 || publishedVersion !== state.baseVersion)
+    state &&
+    publishedVersion !== undefined &&
+    (conflict409 || publishedVersion !== state.baseVersion)
       ? { readVersion: state.baseVersion, publishedVersion }
       : null;
-  const valid = state ? Boolean(result?.valid) : (publishedValidation?.valid ?? true);
+  const valid = state
+    ? Boolean(result?.valid)
+    : (publishedValidation?.valid ?? true);
 
   return {
     definition,
@@ -318,16 +391,26 @@ function useDraftInternal(slug: string, name: string) {
     graph: shown?.graph ?? undefined,
     process: shown?.process ?? undefined,
     /** The draft as the engine read it (ADR 0112): its actors and transitions, before publishing. */
-    document: (shown?.document ?? definition.data?.json ?? undefined) as WorkflowDocument | undefined,
+    document: (shown?.document ?? definition.data?.json ?? undefined) as
+      | WorkflowDocument
+      | undefined,
     /** True when the map shows the last valid text, not the current text. */
     graphStale: Boolean(state) && !readable && Boolean(lastValid),
     valid,
     errors: current?.errors ?? [],
     warnings: current?.warnings ?? [],
     lastDiff: state?.diff ?? "",
-    notices: result && "notices" in result ? ((result as WorkflowEditResult).notices ?? []) : [],
+    notices:
+      result && "notices" in result
+        ? ((result as WorkflowEditResult).notices ?? [])
+        : [],
     validation: textValidation,
-    publishable: Boolean(state) && textValidation.state === "current" && valid && !busy && Boolean(result),
+    publishable:
+      Boolean(state) &&
+      textValidation.state === "current" &&
+      valid &&
+      !busy &&
+      Boolean(result),
     conflict,
     error,
     busy,
@@ -344,9 +427,19 @@ function useDraftInternal(slug: string, name: string) {
 
 const DraftContext = createContext<Draft | null>(null);
 
-export function DraftProvider({ slug, name, children }: { slug: string; name: string; children: ReactNode }) {
+export function DraftProvider({
+  slug,
+  name,
+  children,
+}: {
+  slug: string;
+  name: string;
+  children: ReactNode;
+}) {
   const draft = useDraftInternal(slug, name);
-  return <DraftContext.Provider value={draft}>{children}</DraftContext.Provider>;
+  return (
+    <DraftContext.Provider value={draft}>{children}</DraftContext.Provider>
+  );
 }
 
 export function useDraft(): Draft {

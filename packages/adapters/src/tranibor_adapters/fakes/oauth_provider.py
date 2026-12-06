@@ -10,7 +10,11 @@ It serves what ADR 0135 point 1 needs of a source's own authorization server, in
 - `POST /token` takes the `authorization_code` grant (the PKCE verifier must match the challenge, the
   client secret must match when the provider has one) and the `refresh_token` grant (a new refresh token
   when `rotate`, the old one then dead);
-- `POST /revoke` (RFC 7009) kills a refresh token when `revocation` is on.
+- `POST /revoke` (RFC 7009) kills a refresh token when `revocation` is on;
+- its metadata (RFC 8414, or OpenID Connect discovery when `metadata_at` says so) at the well-known
+  address of its issuer, path-aware (`issuer_path`), and `POST /register` (RFC 7591) when `registration`
+  is on: what an MCP client discovers from a server's 401 before a person signs in (MCP authorization).
+  A registered client IS the provider's `client_id`, so a consent after a registration goes through.
 
 And what a machine client needs (RFC 6749 §4.4): `POST /token` takes the `client_credentials` grant, the
 client authenticated with HTTP Basic or in the form, and answers a token of `client_token_ttl_s`. A server
@@ -37,6 +41,7 @@ BASE = "http://fake-oauth.test"
 AUTHORIZE = f"{BASE}/authorize"
 TOKEN = f"{BASE}/token"
 REVOKE = f"{BASE}/revoke"
+REGISTER = f"{BASE}/register"
 
 
 def _jwt(claims: dict[str, Any]) -> str:
@@ -69,6 +74,62 @@ class FakeOAuthProvider:
     client_token_ttl_s: int = 300
     #: `client_credentials` token -> its expiry on the monotonic clock
     client_tokens: dict[str, float] = field(default_factory=dict)
+    #: the issuer's path (`/tenant`): its metadata is then at `/.well-known/…/tenant` (RFC 8414 §3.1)
+    issuer_path: str = ""
+    #: where the metadata is served: `oauth` (RFC 8414), `openid` (OIDC discovery) or `none` (nowhere)
+    metadata_at: str = "oauth"
+    #: the PKCE methods the metadata advertises; empty: `code_challenge_methods_supported` is left out
+    pkce_methods: tuple[str, ...] = ("S256",)
+    #: the scopes the metadata advertises
+    scopes_supported: tuple[str, ...] = ("read", "offline_access")
+    #: whether `POST /register` (Dynamic Client Registration) exists
+    registration: bool = True
+    #: the client metadata of every registration received, as sent
+    registered: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def issuer(self) -> str:
+        return f"{BASE}{self.issuer_path}"
+
+    def metadata(self) -> dict[str, Any]:
+        """The authorization server's metadata (RFC 8414), as this provider is scripted."""
+        document: dict[str, Any] = {
+            "issuer": self.issuer,
+            "authorization_endpoint": AUTHORIZE,
+            "token_endpoint": TOKEN,
+            "response_types_supported": ["code"],
+            "grant_types_supported": ["authorization_code", "refresh_token"],
+            "scopes_supported": list(self.scopes_supported),
+        }
+        if self.pkce_methods:
+            document["code_challenge_methods_supported"] = list(self.pkce_methods)
+        if self.revocation:
+            document["revocation_endpoint"] = REVOKE
+        if self.registration:
+            document["registration_endpoint"] = REGISTER
+        return document
+
+    def _well_known(self, path: str) -> httpx.Response:
+        names = {"oauth": "oauth-authorization-server", "openid": "openid-configuration"}
+        name = names.get(self.metadata_at)
+        if name is not None and path == f"/.well-known/{name}{self.issuer_path}":
+            return httpx.Response(200, json=self.metadata())
+        return httpx.Response(404)
+
+    def _register(self, request: httpx.Request) -> httpx.Response:
+        if not self.registration:
+            return httpx.Response(404)
+        try:
+            asked = json.loads(request.content or b"{}")
+        except ValueError:
+            return httpx.Response(400, json={"error": "invalid_client_metadata"})
+        if not isinstance(asked, dict) or not asked.get("redirect_uris"):
+            return httpx.Response(400, json={"error": "invalid_redirect_uri"})
+        self.registered.append(asked)
+        answer: dict[str, Any] = {**asked, "client_id": self.client_id}
+        if self.client_secret:
+            answer["client_secret"] = self.client_secret
+        return httpx.Response(201, json=answer)
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.respond)
@@ -106,8 +167,12 @@ class FakeOAuthProvider:
         return {**form, "client_id": client_id, "client_secret": secret}
 
     def respond(self, request: httpx.Request) -> httpx.Response:
-        sent = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
         path = request.url.path
+        if request.method == "GET":
+            return self._well_known(path)
+        if path == "/register":
+            return self._register(request)
+        sent = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
         self.requests.append((path, sent))
         form = self._basic_client(request, sent)
         if form.get("client_id") != self.client_id or not self._client_ok(form):

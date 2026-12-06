@@ -7,7 +7,7 @@ import {
   needOf,
   selectedEntry,
 } from "@/lib/inbox-entries";
-import type { Action, BudgetAlert, EgressRule, WorkItemDto } from "@/lib/types";
+import type { Action, BudgetAlert, EgressRule, McpRequest, WorkItemDto } from "@/lib/types";
 
 const waiting = (
   id: string,
@@ -33,6 +33,7 @@ const waiting = (
 
 const action = { id: "a1", origin: "tool", kind: "create_account", title: "Open a billing account", project_slug: "billing-api", status: "pending_approval", proposed_by: { kind: "agent", id: "agent:coordinator" } } as Action;
 const rule = { id: "eg-1", host: "mcp.example.test", ports: [443], used_by: ["api"], status: "requested", requested_by: "lea@acme.dev" } as EgressRule;
+const server = { id: "mr-1", title: "Notion", status: "requested", reason: "for the wiki", requested_by: "ana@acme.dev", requested_at: "2026-12-05T09:40:00Z" } as McpRequest;
 const alert = { id: "b1", scope: "project", subject: "billing-api", period: "day", period_key: "2026-12-02", threshold: 80, spent_usd: 8, budget_usd: 10, status: "open" } as BudgetAlert;
 
 describe("what a waiting ticket expects of the person (the inbox redesign of 2026-12-02)", () => {
@@ -59,22 +60,25 @@ describe("the inbox as one list", () => {
     tickets: [waiting("w1", "task", {}, "Export invoices as PDF"), waiting("w2", "approval", { reason: "configuration" })],
     actions: [action],
     egress: [rule],
+    mcp: [server],
     budgets: [alert],
   });
 
-  it("puts the tickets first, in their order, then the actions, the hosts and the budgets", () => {
+  it("puts the tickets first, in their order, then the actions, the hosts, the MCP servers and the budgets", () => {
     expect(entries.map((entry) => entry.key)).toEqual([
       "ticket:w1:r-w1",
       "ticket:w2:r-w2",
       "action:a1",
       "egress:eg-1",
+      "mcp:mr-1",
       "budget:b1",
     ]);
-    expect(countByNeed(entries)).toEqual({ fix: 1, decide: 2, answer: 0, do: 1, acknowledge: 1 });
+    expect(countByNeed(entries)).toEqual({ fix: 1, decide: 3, answer: 0, do: 1, acknowledge: 1 });
   });
 
   it("keeps one need, and finds an entry by every word of a search, in any case", () => {
-    expect(filterEntries(entries, "decide", "").map((entry) => entry.key)).toEqual(["action:a1", "egress:eg-1"]);
+    expect(filterEntries(entries, "decide", "").map((entry) => entry.key)).toEqual(["action:a1", "egress:eg-1", "mcp:mr-1"]);
+    expect(filterEntries(entries, "all", "wiki ana").map((entry) => entry.key)).toEqual(["mcp:mr-1"]);
     expect(filterEntries(entries, "all", "INVOICES pdf").map((entry) => entry.key)).toEqual(["ticket:w1:r-w1"]);
     expect(filterEntries(entries, "all", "billing-api#w2").map((entry) => entry.key)).toEqual(["ticket:w2:r-w2"]);
     expect(filterEntries(entries, "all", "coordinator").map((entry) => entry.key)).toEqual(["action:a1"]);
@@ -89,7 +93,7 @@ describe("the inbox as one list", () => {
     const afterDecision = entries.filter((entry) => entry.key !== "action:a1");
     expect(selectedEntry(afterDecision, { key: "action:a1", index: 2 })?.key).toBe("egress:eg-1");
     const lastDecided = entries.filter((entry) => entry.key !== "budget:b1");
-    expect(selectedEntry(lastDecided, { key: "budget:b1", index: 4 })?.key).toBe("egress:eg-1");
+    expect(selectedEntry(lastDecided, { key: "budget:b1", index: 5 })?.key).toBe("mcp:mr-1");
     expect(selectedEntry([], { key: "budget:b1", index: 4 })).toBeUndefined();
   });
 });

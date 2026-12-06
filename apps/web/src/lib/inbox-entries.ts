@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The inbox as one list (the redesign of 2026-12-02): every thing that waits for a person — a ticket stopped on a human
- * request, a governed action, a host to open, a budget crossed — becomes one entry, classed by what is
+ * request, a governed action, a host to open, an MCP server to install, a budget crossed — becomes one entry, classed by what is
  * expected of the person rather than by where it comes from. The page lists the entries on the left and
  * shows the selected one on the right; these functions are pure, so the classing and the filters are
  * tested without React.
  */
 import type { Waiting } from "./a-decider";
-import type { Action, BudgetAlert, EgressRule } from "./types";
+import type { Action, BudgetAlert, EgressRule, McpRequest } from "./types";
 
 /** What is expected of the person, in the order the filters show them. */
 export const NEEDS = ["fix", "decide", "answer", "do", "acknowledge"] as const;
@@ -54,6 +54,13 @@ export type InboxEntry =
     }
   | {
       key: string;
+      need: "decide";
+      kind: "mcp";
+      request: McpRequest;
+      overdue: false;
+    }
+  | {
+      key: string;
       need: "acknowledge";
       kind: "budget";
       alert: BudgetAlert;
@@ -62,13 +69,14 @@ export type InboxEntry =
 
 /**
  * The entries in the order to handle them: the tickets first, already sorted by `waitingTickets` (what is
- * overdue, then the nearest due date, then what has waited longest), then the actions, the hosts and the
- * budgets, which carry no due date, each in the order the API gave.
+ * overdue, then the nearest due date, then what has waited longest), then the actions, the hosts, the MCP
+ * servers asked for (ADR 0267) and the budgets, which carry no due date, each in the order the API gave.
  */
 export function inboxEntries(parts: {
   tickets: Waiting[];
   actions?: Action[];
   egress?: EgressRule[];
+  mcp?: McpRequest[];
   budgets?: BudgetAlert[];
 }): InboxEntry[] {
   return [
@@ -99,6 +107,15 @@ export function inboxEntries(parts: {
         overdue: false,
       }),
     ),
+    ...(parts.mcp ?? []).map(
+      (request): InboxEntry => ({
+        key: `mcp:${request.id}`,
+        need: "decide",
+        kind: "mcp",
+        request,
+        overdue: false,
+      }),
+    ),
     ...(parts.budgets ?? []).map(
       (alert): InboxEntry => ({
         key: `budget:${alert.id}`,
@@ -111,7 +128,7 @@ export function inboxEntries(parts: {
   ];
 }
 
-/** The words an entry is found by: its title, its project, its ticket key, its host, who proposed it. */
+/** The words an entry is found by: its title, its project, its ticket key, its host, who proposed or asked for it. */
 export function entryText(entry: InboxEntry): string {
   switch (entry.kind) {
     case "ticket": {
@@ -129,6 +146,12 @@ export function entryText(entry: InboxEntry): string {
         entry.rule.host,
         entry.rule.reason ?? "",
         entry.rule.requested_by ?? "",
+      ].join(" ");
+    case "mcp":
+      return [
+        entry.request.title,
+        entry.request.reason ?? "",
+        entry.request.requested_by,
       ].join(" ");
     case "budget":
       return [entry.alert.scope, entry.alert.subject].join(" ");

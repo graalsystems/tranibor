@@ -714,7 +714,7 @@ An extension that serves administration routes gives them **screens without ship
 console** ([ADR 0032](adr/0032-admin-sections-by-manifest.md)): it declares each
 section as data — `form` (a JSON Schema, a read path, a write path), `table` (a list path, columns,
 row actions), `action` (a confirmation, `danger`, `reauth`), `secret_once` (a secret shown once,
-never kept) — and the console renders it under `/admin/x/{section}`:
+never kept), `preview` (a mock of the console drawn in light and dark from tokens the extension serves, so a theme can be seen before it is switched on; announced as `theme_preview`) — and the console renders it under `/admin/x/{section}`:
 
 ```python
 from tranibor_api.extensions import declare_admin_section
@@ -967,6 +967,17 @@ In that mode, a test's bare `session_scope()` — a fixture setting up data — 
 Product code never opens an unscoped session, so this hides nothing; `test_rls_postgres.py` keeps the
 real fail-closed behaviour. Three defects only showed there (webhooks routing nothing, `POST /orgs`
 answering 500, a project role becoming an organisation role).
+
+## A test that hangs
+
+`TRANIBOR_TEST_TIMEOUT_S=<seconds>` arms a limit per test (`tranibor_testkit.hang_watch`, registered by the
+root `conftest.py`): past it, the test's id and the stacks of every thread of its process are printed, and
+the process exits. Under pytest-xdist the run goes on, and the summary says which test the worker crashed
+on. Unset, nothing is armed. The nightly's `core-without-plugins` job sets it to 600 (#2801):
+
+```sh
+TRANIBOR_TEST_TIMEOUT_S=600 uv run pytest -n 4 -q --durations=30
+```
 
 ## Setting a project's namespace quota from an extension
 

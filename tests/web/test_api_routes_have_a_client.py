@@ -89,6 +89,8 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
     "written against S47-14; the console declares and removes linked accounts",
     "/users/{user_id}/avatar": "a person's photo (ADR 0162), read by the browser as an <img> source from the "
     "`avatar_url` the API answers; no client builds its path",
+    "/orgs/{org}/mcp-catalogue/{entry_id}/icon": "a catalogue entry's logo (ADR 0065), read by the browser "
+    "as an <img> source from the `icon_url` the catalogue answers, never through a client function",
     "/saml/{org}/metadata": "the service provider's metadata, read by the identity provider's administrator "
     "(ADR 0170, D5); no client builds its path",
     "/saml/{org}/login": "the sign-in page redirects the browser there (`auth/login` answers its path, "
@@ -111,6 +113,8 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
     "revisions (/work-items/{id}/artifacts) and downloads one through .../{ref}/content",
     "/releases/{id}": "one release by id, for API callers; the console reads a project's releases "
     "(/projects/{id}/releases) and acts on one through /releases/{id}/approve and /abort",
+    "/orgs/{org}/policy-ceiling/presets/{name}": "a ceiling to start from (`regulated`), for API callers "
+    "that edit it before `putPolicyCeiling`; the console's ceiling card has no preset picker yet (S91-19)",
     "/orgs/{org}/skills/{slug}/versions": "publishes a version from its files as JSON, for API callers; the "
     "console publishes through the zip import (/skills/import) and the git import (/skills/import-git)",
 }

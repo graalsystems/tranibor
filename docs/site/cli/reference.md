@@ -247,6 +247,35 @@ Options:
   --help           Show this message and exit.
 ```
 
+## `tranibor agent`
+
+Agents: import one from a repository or a file (ADR 0260)
+
+### `tranibor agent import`
+
+```text
+Usage: tranibor agent import [OPTIONS] {source}
+
+  Preview what a repository or a file holds, then apply it item by item. Each
+  item goes through its own gate: created, waiting for a second person, or
+  refused; a script skill is only listed.
+
+Arguments:
+  source <str>  A github.com or gitlab.com repository URL, or a YAML/JSON
+                file.  [required]
+
+Options:
+  --ref <str>         A branch, a tag or a commit (repository only).
+                      [default: HEAD]
+  --path <str>        A folder of the repository.
+  --item <list[str]>  An item to apply (repeatable). Default: every item with
+                      a gate.
+  --slug <str>        Override the declared slug (one item).
+  --org <str>         The organisation (default: the profile's).
+  --dry-run           Preview only, create nothing.
+  --help              Show this message and exit.
+```
+
 ## `tranibor artifacts`
 
 A work item's artefacts, your inbox and a run's diff: list, download, open, compare.
@@ -366,8 +395,9 @@ Options:
   -c, --conversation <str>  continue this conversation (its id)
   --continue                continue the assistant's most recent conversation
   --about <str>             what the discussion is about: a work item's key
-                            (REC-12) or a project (`org:project`); reuses the
-                            most recent open discussion about it, or opens one
+                            (REC-12 or `org:REC-12`) or a project
+                            (`org:project`); reuses the most recent open
+                            discussion about it, or opens one
   --json                    print one JSON object once the turn ended, nothing
                             while it runs
   --org <str>               the organisation; the profile's otherwise

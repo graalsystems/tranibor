@@ -16,6 +16,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import EventType
+from tranibor_contracts.permissions import RuleSyntaxError, read_rule
 from tranibor_core import aware, utcnow
 from tranibor_core.network import EffectiveNetwork, effective_network, repo_host, unsatisfied
 from tranibor_core.policy_ceiling import PolicyCeiling
@@ -101,26 +102,27 @@ async def project_effective_network(
 
 
 async def agent_version_network(
-    session: AsyncSession, slug: str | None, version: int | str | None
+    session: AsyncSession, org_id: str, slug: str | None, version: int | str | None
 ) -> AgentNetwork | None:
     """The network an agent version declares (`None`: no such version in the registry). The one reader
-    of it, for a run and for a discussion's turn (S63-73)."""
+    of it, for a run and for a discussion's turn (S63-73). A slug is unique per organisation only, so the
+    lookup is scoped to the caller's: two organisations each holding an `architect` made it raise."""
     if not (slug and version):
         return None
     spec = (
         await session.execute(
             select(AgentVersion.spec)
             .join(Agent, Agent.id == AgentVersion.agent_id)
-            .where(Agent.slug == slug, AgentVersion.version == version)
+            .where(Agent.org_id == org_id, Agent.slug == slug, AgentVersion.version == version)
         )
     ).scalar_one_or_none()
     return AgentNetwork.model_validate(spec.get("network") or {}) if spec is not None else None
 
 
-async def _agent_network_of(session: AsyncSession, run: Run) -> AgentNetwork | None:
+async def _agent_network_of(session: AsyncSession, run: Run, org_id: str) -> AgentNetwork | None:
     """The network the run's agent version declares. A trial (a draft that is no registry version)
     and a job step have no version: the orchestrator wrote what applies into the run's permissions."""
-    declared = await agent_version_network(session, run.agent_slug, run.agent_version)
+    declared = await agent_version_network(session, org_id, run.agent_slug, run.agent_version)
     if declared is not None:
         return declared
     permissions = (run.stage_input or {}).get("permissions") or {}
@@ -139,6 +141,32 @@ def run_clones_the_repository(run: Run) -> bool:
     return not stage_input or (stage_input.get("delivery") or {}).get("repo") is not None
 
 
+async def _rules_of_the_run(session: AsyncSession, run: Run, project: Project) -> tuple[list[str], list[str]]:
+    """The hosts the run's grants open (ADR 0256) and the hosts an `egress(...)` rule closes (ADR 0257): the
+    proxy reads both, `deny` still winning."""
+    from sqlalchemy import select as _select
+
+    from ..db.models import RunCapabilityGrant
+    from .agent_reach import spec_of_run
+    from .permission_rules import levels_for
+
+    rows = await session.execute(
+        _select(RunCapabilityGrant.name).where(
+            RunCapabilityGrant.run_id == run.id, RunCapabilityGrant.kind == "host"
+        )
+    )
+    closed: list[str] = []
+    for level in await levels_for(session, project, await spec_of_run(session, run, project)):
+        for rule in level.permissions.deny if level.permissions else []:
+            try:
+                parsed = read_rule(rule)
+            except RuleSyntaxError:
+                continue
+            if parsed.kind == "egress" and not parsed.conditions:
+                closed.append(parsed.target)
+    return [name for (name,) in rows.all()], closed
+
+
 async def run_network(session: AsyncSession, run: Run) -> RunNetwork:
     project = await session.get(Project, run.project_id)
     assert project is not None
@@ -149,14 +177,15 @@ async def run_network(session: AsyncSession, run: Run) -> RunNetwork:
     effective, _ = await project_effective_network(
         session,
         project,
-        await _agent_network_of(session, run),
+        await _agent_network_of(session, run, project.org_id),
         with_repo=run_clones_the_repository(run),
         repo_url=cloned if isinstance(cloned, str) else None,
     )
+    granted, forbidden = await _rules_of_the_run(session, run, project)
     return RunNetwork(
         run_id=run.id,
-        allow=effective.allow,
-        deny=effective.deny,
+        allow=list(dict.fromkeys([*effective.allow, *granted])),
+        deny=list(dict.fromkeys([*effective.deny, *forbidden])),
         implied=effective.implied,
         per_host_per_minute=effective.per_host_per_minute,
         per_run_per_minute=effective.per_run_per_minute,

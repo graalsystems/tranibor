@@ -19,6 +19,14 @@ import type {
   McpCatalogue,
   ConnectorCatalogue,
   McpCatalogueInstall,
+  McpCatalogueUserConsent,
+  McpOAuthClientRequest,
+  McpRequest,
+  McpRequestCreate,
+  McpRequestDecision,
+  McpRequestPage,
+  McpServerProbe,
+  McpServerProbeRequest,
   ProjectOrgConnector,
   SkillCatalogue,
   OrgConnector,
@@ -43,6 +51,11 @@ import type {
   AgentCatalogueConnection,
   AgentCatalogueEntry,
   AgentCreate,
+  AgentImportApply,
+  AgentImportItems,
+  AgentImportPreview,
+  AgentImportResult,
+  AgentImportSource,
   AgentDraft,
   AgentDraftRequest,
   AgentFork,
@@ -70,6 +83,7 @@ import type {
   AgentReleaseReadiness,
   ProjectAgentChannel,
   AgentTrial,
+  AgentTrialConversation,
   AgentTrialCreate,
   AgentResolution,
   BuiltinAgent,
@@ -176,6 +190,7 @@ import type {
   EgressRequestCreate,
   EgressRule,
   EgressRuleCreate,
+  EgressRuleUpdate,
   EgressVerdict,
   CostReport,
   CrossBackendReport,
@@ -223,6 +238,10 @@ import type {
   ModelMatrix,
   PolicyDef,
   PolicyCeilingState,
+  TryAnswer,
+  CapabilitiesAsked,
+  CapabilityProposal,
+  TryRequest,
   McpGatewayAssertion,
   McpGatewayPut,
   McpGatewayState,
@@ -230,6 +249,11 @@ import type {
   McpGatewayTestRequest,
   OutboundProxyPut,
   OutboundProxyState,
+  ModelProvider,
+  ModelProviderCreate,
+  ModelProviderPage,
+  ModelProviderTest,
+  ModelProviderUpdate,
   OutboundProxyTest,
   OrgGroup,
   OrgGroupCreate,
@@ -788,6 +812,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  /** What the runs of the agent asked for, once per capability (S91-24, ADR 0256 §7). */
+  agentCapabilityRequests: (org: string, slug: string) =>
+    request<CapabilitiesAsked>(`/orgs/${org}/agents/${slug}/capability-requests`),
+  /** Add it to the agent: the latest version plus a granted capability, saved and not released (ADR 0256 §5). */
+  proposeAgentCapability: (org: string, slug: string, body: CapabilityProposal) =>
+    request<AgentVersion>(`/orgs/${org}/agents/${slug}/capability-requests/propose`, { method: "POST", body: JSON.stringify(body) }),
   /** Copy version N as the next version; nothing is rewritten (S40-12). */
   restoreAgentVersion: (org: string, slug: string, version: number, body: AgentVersionRestore) =>
     request<AgentVersion>(`/orgs/${org}/agents/${slug}/versions/${version}/restore`, { method: "POST", body: JSON.stringify(body) }),
@@ -904,6 +934,9 @@ export const api = {
   /** Try a draft version once, under a capped budget (S32-03). */
   startAgentTrial: (org: string, body: AgentTrialCreate) =>
     request<AgentTrial>(`/orgs/${org}/agent-trials`, { method: "POST", body: JSON.stringify(body) }),
+  /** A trial conversation's turns and what is left of its cap (S91-28). */
+  agentTrialConversation: (org: string, conversation: string) =>
+    request<AgentTrialConversation>(`/orgs/${org}/agent-trials/${encodeURIComponent(conversation)}`),
   /** An agent's latest runs (S30-05). */
   agentRuns: (org: string, slug: string, page: PageParams = {}) =>
     request<AgentRunPage>(`/orgs/${org}/agents/${slug}/runs${pageQuery(page)}`),
@@ -1006,6 +1039,14 @@ export const api = {
   convertKnowledgeDocument: (org: string, slug: string, id: string) =>
     request<KnowledgeDocument>(`/orgs/${org}/knowledge/${slug}/documents/${id}/convert`, { method: "POST" }),
   /** From a repository at a pinned commit (ADR 0050): the preview resolves the branch, the import pins the SHA. */
+  /** An agent from a repository or a file (ADR 0260): the preview pins a commit and writes nothing; the apply names it and the digest. */
+  previewAgentImport: (org: string, body: AgentImportSource) =>
+    request<AgentImportPreview>(`/orgs/${org}/agent-imports/preview`, { method: "POST", body: JSON.stringify(body) }),
+  applyAgentImport: (org: string, body: AgentImportApply) =>
+    request<Agent>(`/orgs/${org}/agent-imports/apply`, { method: "POST", body: JSON.stringify(body) }),
+  /** Several items of one preview, each through its own gate: what was created, what waits for whom, what was refused. */
+  applyAgentImportItems: (org: string, body: AgentImportItems) =>
+    request<AgentImportResult>(`/orgs/${org}/agent-imports/apply-items`, { method: "POST", body: JSON.stringify(body) }),
   previewSkillsFromGit: (org: string, body: SkillGitPreviewRequest) =>
     request<SkillGitPreview>(`/orgs/${org}/skills/import-git/preview`, { method: "POST", body: JSON.stringify(body) }),
   importSkillsFromGit: (org: string, body: SkillGitImport) =>
@@ -1130,6 +1171,9 @@ export const api = {
   models: (id: string) => request<ProjectModels>(`/projects/${qualify(id)}/models`),
   putModels: (id: string, body: ProjectModels) =>
     request<ProjectModels>(`/projects/${qualify(id)}/models`, { method: "PUT", body: JSON.stringify(body) }),
+  /** What the permission rules say of one call (ADR 0257 §9): the API's decision function, nothing executed. */
+  tryPermissionCall: (org: string, body: TryRequest) =>
+    request<TryAnswer>(`/orgs/${org}/permissions/try`, { method: "POST", body: JSON.stringify(body) }),
   putPolicy: (id: string, yaml: string) =>
     request<PolicyDef>(`/projects/${qualify(id)}/policy`, { method: "PUT", body: JSON.stringify({ yaml }) }),
   createWorkItem: (id: string, body: WorkItemCreate) =>
@@ -1295,13 +1339,17 @@ export const api = {
     ),
   /** The organisation's connectors and the policy of each operation (ADR 0034). */
   /** One page, by name (ADR 0206): `q` is a part of the name, `kind` and `type` keep one capability or type. */
+  /** `summary` leaves each connector's operations out; `operation_count` still counts them (OR-1204-22). */
   orgConnectors: (
     org: string,
-    params: { q?: string; kind?: string; type?: string; cursor?: string; limit?: number } = {},
+    params: { q?: string; kind?: string; type?: string; cursor?: string; limit?: number; summary?: boolean } = {},
   ) =>
     request<OrgConnectorPage>(
-      `/orgs/${org}/connectors${query(compact({ q: params.q, kind: params.kind, type: params.type, cursor: params.cursor, limit: params.limit?.toString() }))}`,
+      `/orgs/${org}/connectors${query(compact({ q: params.q, kind: params.kind, type: params.type, cursor: params.cursor, limit: params.limit?.toString(), summary: params.summary ? "true" : undefined }))}`,
     ),
+  /** One connector with its operations: its own page (OR-1204-22). */
+  orgConnector: (org: string, name: string) =>
+    request<OrgConnector>(`/orgs/${org}/connectors/${encodeURIComponent(name)}`),
   createOrgConnector: (org: string, body: OrgConnectorCreate) =>
     request<OrgConnector>(`/orgs/${org}/connectors`, { method: "POST", body: JSON.stringify(body) }),
   deleteOrgConnector: (org: string, name: string) =>
@@ -1326,6 +1374,31 @@ export const api = {
   mcpCatalogue: (org: string) => request<McpCatalogue>(`/orgs/${org}/mcp-catalogue`),
   installMcpCatalogueEntry: (org: string, id: string, body: McpCatalogueInstall) =>
     request<OrgConnector>(`/orgs/${org}/mcp-catalogue/${encodeURIComponent(id)}/install`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** A member asks an administrator for a server of the library, or for an address it does not list (ADR 0267). */
+  requestMcpServer: (org: string, body: McpRequestCreate) =>
+    request<McpRequest>(`/orgs/${org}/mcp-requests`, { method: "POST", body: JSON.stringify(body) }),
+  /** The requests for a server: every one for an administrator, one's own for a member; `can_decide` says which. */
+  mcpRequests: (org: string, status: "requested" | "approved" | "refused" | "all" = "requested") =>
+    request<McpRequestPage>(`/orgs/${org}/mcp-requests${query({ status, limit: "100" })}`),
+  approveMcpRequest: (org: string, id: string, body: McpRequestDecision = {}) =>
+    request<McpRequest>(`/orgs/${org}/mcp-requests/${encodeURIComponent(id)}/approve`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  refuseMcpRequest: (org: string, id: string, body: McpRequestDecision = {}) =>
+    request<McpRequest>(`/orgs/${org}/mcp-requests/${encodeURIComponent(id)}/refuse`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** What a remote MCP server is and how a person signs in to it, asked before anything is declared (ADR 0261). */
+  probeMcpServer: (org: string, body: McpServerProbeRequest) =>
+    request<McpServerProbe>(`/orgs/${org}/mcp-servers/probe`, { method: "POST", body: JSON.stringify(body) }),
+  /** Registers the platform at the server's authorization server: the `user_consent` an install takes (ADR 0261). */
+  registerMcpOAuthClient: (org: string, body: McpOAuthClientRequest) =>
+    request<McpCatalogueUserConsent>(`/orgs/${org}/mcp-servers/oauth-client`, {
       method: "POST",
       body: JSON.stringify(body),
     }),
@@ -1514,6 +1587,32 @@ export const api = {
   deleteOutboundProxy: (org: string) => request<void>(`/orgs/${org}/outbound-proxy`, { method: "DELETE" }),
   /** Fetches the fixed echo endpoint through the stored proxy; a failing proxy is a 200 with `ok: false`. */
   testOutboundProxy: (org: string) => request<OutboundProxyTest>(`/orgs/${org}/outbound-proxy/test`, { method: "POST" }),
+
+  /** The model providers an organisation sees: its own and the platform's (ADR 0258). */
+  orgProviders: (org: string) => request<ModelProviderPage>(`/orgs/${org}/providers`),
+  /** A 409 `egress_required` says the provider's host is not open yet: it is opened in Network first. */
+  createOrgProvider: (org: string, body: ModelProviderCreate) =>
+    request<ModelProvider>(`/orgs/${org}/providers`, { method: "POST", body: JSON.stringify(body) }),
+  updateOrgProvider: (org: string, name: string, body: ModelProviderUpdate) =>
+    request<ModelProvider>(`/orgs/${org}/providers/${name}`, { method: "PATCH", body: JSON.stringify(body) }),
+  /** A 409 `provider_in_use` names the catalogue entries that still use it. */
+  deleteOrgProvider: (org: string, name: string) => request<void>(`/orgs/${org}/providers/${name}`, { method: "DELETE" }),
+  /** The key is write-only (ADR 0058): typed once, never returned. */
+  setOrgProviderKey: (org: string, name: string, value: string) =>
+    request<ModelProvider>(`/orgs/${org}/providers/${name}/key`, { method: "PUT", body: JSON.stringify({ value }) }),
+  clearOrgProviderKey: (org: string, name: string) => request<ModelProvider>(`/orgs/${org}/providers/${name}/key`, { method: "DELETE" }),
+  testOrgProvider: (org: string, name: string) => request<ModelProviderTest>(`/orgs/${org}/providers/${name}/test`, { method: "POST" }),
+  /** The platform's providers, for a platform administrator (403 for the others). */
+  platformProviders: () => request<ModelProviderPage>("/platform/providers"),
+  createPlatformProvider: (body: ModelProviderCreate) =>
+    request<ModelProvider>("/platform/providers", { method: "POST", body: JSON.stringify(body) }),
+  updatePlatformProvider: (name: string, body: ModelProviderUpdate) =>
+    request<ModelProvider>(`/platform/providers/${name}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deletePlatformProvider: (name: string) => request<void>(`/platform/providers/${name}`, { method: "DELETE" }),
+  setPlatformProviderKey: (name: string, value: string) =>
+    request<ModelProvider>(`/platform/providers/${name}/key`, { method: "PUT", body: JSON.stringify({ value }) }),
+  clearPlatformProviderKey: (name: string) => request<ModelProvider>(`/platform/providers/${name}/key`, { method: "DELETE" }),
+  testPlatformProvider: (name: string) => request<ModelProviderTest>(`/platform/providers/${name}/test`, { method: "POST" }),
 
   /** The organisation's MCP gateway (ADR 0105): the secret is write-only, only `secret_set` comes back; a PUT can answer 409 `egress_required`. */
   mcpGateway: (org: string) => request<McpGatewayState>(`/orgs/${org}/mcp-gateway`),
@@ -1762,6 +1861,9 @@ export const api = {
     request<EgressRule>(`/orgs/${org}/egress/rules`, { method: "POST", body: JSON.stringify(body) }),
   revokeOrgEgressRule: (org: string, id: string) =>
     request<EgressRule>(`/orgs/${org}/egress/rules/${id}`, { method: "DELETE" }),
+  /** An allowed host's ports, families or reason, changed in place (OR-1204-16); the host stays. */
+  updateOrgEgressRule: (org: string, id: string, body: EgressRuleUpdate) =>
+    request<EgressRule>(`/orgs/${org}/egress/rules/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   requestOrgEgress: (org: string, body: EgressRequestCreate) =>
     request<EgressRule>(`/orgs/${org}/egress/requests`, { method: "POST", body: JSON.stringify(body) }),
   approveOrgEgressRequest: (org: string, id: string, body: EgressDecision = {}) =>

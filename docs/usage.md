@@ -22,6 +22,21 @@ documentation. *Copy for support* puts the product, versions, edition and revisi
 as plain text, ready for a support request. The revision reads *not recorded* on an image built
 without one.
 
+### Finding anything, and asking (the search box)
+
+The field at the top of every page (**Search or ask…**), **Ctrl+K** (**Cmd+K** on a Mac) or **/** outside a
+text field open the search: a large box over the page, which does not move under it. Typing finds, grouped
+by kind, the console's pages (and the administration's, for an organisation administrator) and what the
+organisation holds that you may open: projects, work items, agents, assistants, workflows, skills, knowledge
+bases, connectors and MCP servers, and members for those who read the members list. Each kind follows the
+rule of its own list: the search never shows what the list would not (ADR 0266). The match is on names,
+keys and titles; a document's content is what **Ask** and the knowledge search answer.
+
+**↑** and **↓** move, **Enter** opens the result, **Esc** closes. The first line, *Ask the assistant: "…"*,
+opens a new discussion about the page you are on with your words as its first question (**Ctrl+Enter**
+from anywhere in the list, **Enter** when nothing is found); the question travels in the request, never in
+the address. Through the API: `GET /api/v1/orgs/{org}/search?q=invoice&limit=5`.
+
 ## 2. Create a project
 
 Three ways, same result: the web wizard (`/projects/new`), the CLI, or the API.
@@ -102,7 +117,13 @@ needs a change, the modal shows it (a snippet to copy, and a prefilled issue whe
 configures one): Tranibor cannot apply it. `/admin/egress` (**Administration → Network**) is the
 organisation's network in one page (S44-04): what its agents may reach (the ceiling's `network`
 section), the hosts Tranibor calls (rules, requests, the deployment's ceiling, what the platform must
-still open) and, for an `org_admin`, the outbound proxy and the network activity. The API: `allow_egress` on the add endpoints, `409 egress_required`, `/orgs/{org}/egress`.
+still open) and, for an `org_admin`, the outbound proxy and the network activity. The hosts are a searchable, paged list
+(OR-1204-16): **Add a host** opens `/admin/egress/new`, where an administrator opens one host or several at once
+(anyone else sends a request); a row opens the rule's page, where an allowed host's ports, families and reason
+change in place and the host is revoked; ticked hosts are revoked together after a confirmation. A link may fill
+the creation page in: `/admin/egress/new?host=api.github.com,uploads.github.com&reason=…&used_by=api&ports=443`
+(only `host` is usual; `used_by` defaults to the API, `ports` to 443). The API: `allow_egress` on the add endpoints,
+`409 egress_required`, `/orgs/{org}/egress`, `PATCH /orgs/{org}/egress/rules/{id}` (`egress.rule.update`).
 The list is one half of the organisation's network policy; the other half is its **bounds**, the
 `network` section of its policy ceiling (see *The ceiling's `network` section* below, [ADR 0070](adr/0070-network-access-is-bounded-and-enforced-per-run.md)):
 a host the ceiling denies, or that lies outside its allowed set, is refused before any opening is
@@ -233,7 +254,7 @@ the usual failures mean, with this platform's webhook and callback addresses fil
 ([ADR 0067](adr/0067-a-procedure-per-connector-and-agent-type.md)); `GET /procedures` serves it.
 
 **Installed connectors (the organisation's).** A directory, a device manager, an MCP server is declared once
-by the organisation's administrator (*Administration → Installed connectors*, `POST /orgs/{org}/connectors`),
+by the organisation's administrator (*Connectors → Installed*, `POST /orgs/{org}/connectors`),
 named, and shared by its projects. It is born with the operations its type declares — a read
 `allowed`, a write `approval` (a governed action, [ADR 0035](adr/0035-governed-actions-in-the-core.md)) —
 and each operation carries its **policy** (`allowed`, `approval`, `forbidden`), the **project
@@ -291,7 +312,7 @@ no operation of an organisation connector is refused (`422`) when it is written.
 extension and web tools, and an application addressed by another argument than the one constrained.
 
 **The catalogues, and who may do what** ([ADR 0074](adr/0074-catalogue-rights.md)). Two read-only
-catalogues list what the platform offers (*Library → MCP servers* and *Library → Connector types* in the console; installing from either lands in *Administration → Installed connectors*): `GET /orgs/{org}/mcp-catalogue` and `GET /orgs/{org}/connector-catalogue`
+catalogues list what the platform offers (*Connectors → MCP servers* and *Connectors → Connector types* in the console; installing from either lands in *Connectors → Installed*): `GET /orgs/{org}/mcp-catalogue` and `GET /orgs/{org}/connector-catalogue`
 (the registry's connector types by family, organisation or project scope, where each is installed or
 configured; platform plumbing and fakes are left out). **Every member of the organisation reads them**,
 whether the role is an organisation role or only a project role. Each entry carries `can`
@@ -315,14 +336,14 @@ connector is available to every project), `GET /projects/{id}/org-connectors` to
 reaches the connector only if it is enabled for its project, the effective policy is not forbidden, the
 groups match and the agent version selects it; the same holds for governed actions.
 
-In the console, **Library → MCP servers** (`/library/mcp-servers`; `/catalogue/mcp-servers` and the former administration path redirect) shows each entry's Install button disabled, with the server's reason, for anyone who may not install. The install panel asks whether the server is available to *selected projects* (the default) or *every project*; an installed server says where it is on ("on in billing-api", "on in no project yet"; past three projects "on in a, b and 6 more") and **Projects…** opens a panel that turns it on or off per project — sorted, with how many are on, and a filter from six projects on; an entry installed twice names each installation on its button ("Projects of github-eu…"). Every organisation page that names projects follows the same rule (ADR 0240): three names at most on a card, a row or a badge, the full list in a panel, on the entry's page or in its title. **Catalogue → Connectors** (`/library/connectors`) lists every connector type of the registry by family (source code, work trackers, CI, deployment, documents, directory, network operations, notifications), each with its icon, whether it is an organisation or a project connector, where it is installed or configured, and what the caller may do as the server decided: *Declare* (administrator, lands on the declare form with the type chosen), *Configure…* (the project's owner: a panel lists the projects where the type is configured and those where the caller may configure it, each linking to the project's *Settings › Connections*; a single project is linked directly as *Configure in <project>*, and `?project=<slug>` — the link from a project's Connections — puts that project first with *Other projects…* for the rest), *Projects…* (turn an installed connector on per project), or the server's reason. A card never grows with the number of projects: it names three at most ("on in a, b and 6 more"). *List* (`?view=list`) shows the same entries and actions as a table. *Administration → Connectors* sets each connector's availability, after a confirmation that every project loses it until it is enabled.
+In the console, **Connectors → MCP servers** (`/connectors/mcp-servers`; `/library/mcp-servers`, `/catalogue/mcp-servers` and the former administration path redirect) shows each entry's Install button disabled, with the server's reason, for anyone who may not install. The install panel asks whether the server is available to *selected projects* (the default) or *every project*; an installed server says where it is on ("on in billing-api", "on in no project yet"; past three projects "on in a, b and 6 more") and **Projects…** opens a panel that turns it on or off per project — sorted, with how many are on, and a filter from six projects on; an entry installed twice names each installation on its button ("Projects of github-eu…"). Every organisation page that names projects follows the same rule (ADR 0240): three names at most on a card, a row or a badge, the full list in a panel, on the entry's page or in its title. **Connectors → Connector types** (`/connectors/types`) lists every connector type of the registry by family (source code, work trackers, CI, deployment, documents, directory, network operations, notifications), each with its icon, whether it is an organisation or a project connector, where it is installed or configured, and what the caller may do as the server decided: *Declare* (administrator, lands on the declare form with the type chosen), *Configure…* (the project's owner: a panel lists the projects where the type is configured and those where the caller may configure it, each linking to the project's *Settings › Connections*; a single project is linked directly as *Configure in <project>*, and `?project=<slug>` — the link from a project's Connections — puts that project first with *Other projects…* for the rest), *Projects…* (turn an installed connector on per project), or the server's reason. A card never grows with the number of projects: it names three at most ("on in a, b and 6 more"). *List* (`?view=list`) shows the same entries and actions as a table. *Administration → Connectors* sets each connector's availability, after a confirmation that every project loses it until it is enabled.
 
 **Library → Plugins** (`/library/plugins`, S43-08) shows the deployment's plugin sources (index, trust: keyless identity and issuer, key fingerprint, or the offline directory; a source whose index cannot be read with the reason), what each offers with its versions (one outside this core's range is struck through and not offered), the plugins installed in the organisation (version, source, short content digest, *Default*, what each brought by kind, the newer version → *Upgrade*, *Uninstall* after a confirmation, then what was removed and what was kept as the organisation's own), and the installs and upgrades waiting for a second administrator with their reasons. An install or upgrade answered 202 says *Waiting for a second administrator* and why; the administrator who asked sees the API's refusal if they approve it themselves. Each server of a plugin shows its connector's state (`unconfigured` until its settings satisfy the server's schema, then `deployed`) and *Configure* opens *Administration → Connectors* on it (`?connector=<server>`) with the server's own settings and secret fields. Members read everything; the gestures are disabled for them with the reason ([plugins](plugins.md)).
 
 **The MCP catalogue** ([ADR 0065](adr/0065-catalogues-of-mcp-servers-and-skills.md)) is a list
 of well-known MCP servers shipped in the image, so an administrator does not need to know a
-vendor's URL by heart: `tranibor_core/mcp_catalogue/catalogue.yaml`, about a hundred entries,
-validated by a JSON Schema. **An entry is an offer, not a connector**: nothing is installed, no
+vendor's URL by heart: `tranibor_core/mcp_catalogue/catalogue.yaml`, about two hundred entries
+refreshed every week through a reviewed pull request, validated by a JSON Schema. **An entry is an offer, not a connector**: nothing is installed, no
 tool is open, no network call is made by listing it. Each entry says who publishes it, whether it is
 *official* (the registry namespace, the repository owner or the host belongs to the vendor, decided
 from a reviewed vendor map and never set by hand), its licence, its stars with their date, how it
@@ -334,7 +355,7 @@ that runs as a local process: running a third party's code is the operator's dec
 listed with what to run and nothing more).
 
 **Installing an entry** is `POST /orgs/{org}/mcp-catalogue/{entry_id}/install` (the organisation's
-administrator only; *Library → MCP servers* in the console: search, category, *official only*, *installable only*; an install opens a panel for the name and the secret reference, then discovers the tools and lands on the connector). It declares an
+administrator only; *Connectors → MCP servers* in the console: search, category, *official only*, *installable only*; an install opens a panel for the name and the secret reference, then discovers the tools and lands on the connector). It declares an
 ordinary `mcp` connector through the same door as `POST /orgs/{org}/connectors`: `{"name": "notion",
 "secret_refs": {"token": "env:CONNECTOR_NOTION"}}` (the name defaults to the entry id; the
 credential is a reference, never a value, and an entry that needs none refuses one). The connector
@@ -407,7 +428,9 @@ connector's configuration and secrets), hence the flat `<type>_api_key` secret f
 business days only): the extension registers it as the family's `fake` type, as the core does for its
 own, and tests script it as `tranibor_investment_research.marketdata.fake.FAKE`. Every tool call also records `request_sha256` and `response_sha256` (SHA-256 of
 the canonical JSON) in its `tool.called` event, so a result can later be matched to what the run was
-served, and `response_bytes`, the size in UTF-8 bytes of that same canonical JSON of the result: what
+served, and, for a call that left for an MCP connector, `trace_id`: the W3C trace id of the run, sent to the
+connector in the `traceparent` header of the call (agent and job steps alike; a write an action plays also sends
+its `Idempotency-Key`), so the call can be found in the connector's own logs; and `response_bytes`, the size in UTF-8 bytes of that same canonical JSON of the result: what
 the call put back into the model's context (S57-01). It also records `origin`, the door the call came through —
 `model` (the agent's MCP client), `script` (a script, through the runner's tool bridge) or `job` (a job
 step) — from the call's `X-Tranibor-Tool-Origin` header (absent: `model`; any other value is a `400`
@@ -754,10 +777,15 @@ at the next stage instead: the ticket escalates with a configuration refusal tha
 project holds; set the field, then replay the stage. A change across several repositories is one child per
 repository ([One child work item per element](#one-child-work-item-per-element-then-a-join)).
 
-Not covered: a run sees its target only (no read-only mount of the others); a GitHub pull request or check
-event of a repository whose name is not the project's slug is not routed to the project (the guarantees read
-its pull request from the SCM when they poll); the readiness, a template's knowledge bases and the eval cells
-use the primary.
+A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
+primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
+To make one ticket work on another repository, pick it in the ticket's *Repository* selector, give
+`fields.repository` when filing it, or label the tracker issue `repository:<name>`. A webhook from any of the
+project's repositories reaches the project (the issue of a secondary repository is born with that
+repository as its target); a repository declared by two projects routes to neither.
+
+Not covered: a run sees its target only (no read-only mount of the others); the readiness, a template's
+knowledge bases and the eval cells use the primary.
 
 ### Several workflows in one project
 
@@ -1427,7 +1455,7 @@ curl -X PATCH "$API/api/v1/orgs/northwind/connectors/fournisseur/operations/read
 `null` returns it to the default; less than 1024 bytes is refused. Every cap, the default and an
 operation's, is bounded by `TRANIBOR_BROKER_RESULT_CEILING_BYTES` (1 MiB by default): a cap above
 it is refused with a `422` naming the ceiling, and a ceiling lowered later clips the caps already
-set, without rewriting them. The console edits it too: *Administration → Installed connectors*, the
+set, without rewriting them. The console edits it too: *Connectors → Installed*, the
 operation's *Result cap* column (empty returns it to the default).
 
 A YAML catalogue tool and a plugin's tool answer through the same cap and the same masking (#759):
@@ -1607,10 +1635,23 @@ update to architect@3`, `Forked from developer@2`). `GET …/agents/{slug}` list
 message, `restored_from` and `pinned_by`, the projects you may see that pin it. The console's Definition
 and History tabs use these.
 
-In the console, an agent's page has the tabs **Overview, Definition, History, Runs, Access**:
+In the console, an agent's page has the tabs **Overview, Definition, History, Forks, Lifecycle, Runs,
+Access, Guardrails**:
+
+- **Overview** says what the current version is made of; the model section carries the version's
+  **reasoning effort** (a gauge, *Auto* when the version sets none, and *Change it* opening the editor),
+  and says when the catalogue reports that the model does not reason. Below it, **Search its memory**
+  asks a memory the version binds (its own or the shared memory of a project you pick, a named one, or
+  an organisation memory) with the same search a run recalls from, and opens that memory's page.
+- **Guardrails** (`?tab=guardrails&project=…`) says, for one project, the permission rules in words, the
+  content checks and the limits this version runs under, each with the level that wrote it
+  (organisation, project, agent) and a lock where the organisation forbids a change, with **Try a call**;
+  then where each level changes: the organisation's policy ceiling, the project's guardrails and
+  network, the version's definition, the organisation's egress allowlist. The Access tab links to it.
 
 - **Definition** shows **one version, read-only**, in folded groups that each say their value in a
-  line: *About* (name, description, tags, with **Edit details**), *Instructions*, *Model and runtime*,
+  line: *About* (name, description, tags, with **Edit details**), *Instructions*, *Model and runtime*
+  (with the reasoning effort),
   *Capabilities* (skills, tools, knowledge, memory), *Limits and budget*, *Eval suite*; a field the
   console does not know is shown as JSON, never dropped. A bar on top says which version it is
   (**Current**: what a run loads unless a project pins another), its message, author and date, and
@@ -1643,9 +1684,12 @@ curl "$API/orgs/acme/agents?tag=madr&tag=design"   # only the agents carrying bo
 ```
 
 In the console, the registry shows each agent's tags and a row of tag chips (several can be selected; the
-selection is in the address: `/agents?tag=madr`). On an agent's page the tags sit under the title, and
-**Edit details** (Overview tab) changes the name, the description and the tags; the builder asks for tags
-when you create an agent.
+selection is in the address: `/agents?tag=madr`). On an agent's page the description and the tags sit
+once, in the top block under the title, and **Edit details** there changes the name, the description and
+the tags; the builder asks for tags when you create an agent. The same block names each fact of the agent
+(*Kind*, *Scope*, *Status*, *Lifecycle*, *Release*, *Testing*), whose tooltip says where it comes from and
+which opens the place where it changes (the Scope card, the Lifecycle tab), and carries the gestures at
+its top right: *Fork*, *Suspend* or *Reactivate*, *Revoke…*, *Stop the agent…*, *Delete…*.
 
 *Why not a clone of Microsoft's Agent Builder or Copilot Studio?* We took what fits and left the rest.
 Kept: a short first step in which the author says what the agent is for, one form for the details with
@@ -1702,7 +1746,20 @@ executable file, an outbound URL, a credential-like string, an MCP reference) �
 (prompt-injection phrases, hidden or bidirectional Unicode, encoded blobs, `curl … | sh`) whose
 findings name their file and line, and a licence check (a missing or non-open licence is flagged,
 not refused). A **high-risk version waits for a second person**: until an administrator who did not
-import it approves it, no agent may pin it and no run receives it.
+import it approves it, no agent may pin it and no run receives it. An outbound URL is a URL something
+may fetch: an XML namespace (`xmlns="http://…"`, outside prose) and, in an XML file (`.xml`, `.rels`,
+`.svg`…), a URI of a namespace authority (`schemas.openxmlformats.org`, `schemas.microsoft.com`,
+`purl.org`, `www.w3.org`…) that no `href`, `src`, `Target` or `schemaLocation` carries are names,
+not reported: an Office template is not dozens of outbound calls. Findings are recorded when a
+version is published; a version published before this rule keeps the findings it was reviewed with.
+
+A skill's page shows its version in two views. **Preview**, the default, reads it for a person: the
+`SKILL.md` frontmatter as a header (name, description, other keys), what the skill holds grouped by
+kind (`PowerPoint template · 33 files under skeleton/ppt`, with its slide layouts, masters, themes and
+media counted; scripts, references, data, images, fonts), a folded tree of every file with each
+folder's count, and the instructions rendered as markdown. **Raw** shows the tree and each file as
+stored. The gate's findings read one line per kind with its count, a repeated kind folded with each
+distinct detail (an outbound URL's host) and where it was found.
 
 In the API image, a **second scanner** reads every version a person publishes
 ([ADR 0095](adr/0095-skillspector-behind-the-skill-gate-offline.md)): NVIDIA SkillSpector, offline
@@ -2040,7 +2097,7 @@ How people sign in to the instance is on **Administration → Identity** (below)
   this project allows"), checked before the platform switch; an empty list restricts nothing. The
   deployment's list (`TRANIBOR_ALLOWED_AGENT_BACKENDS`, chart `global.agents.defaultBackend` and
   `allowedBackends`) only seeds new projects and the readiness check: it does not restrict existing ones. A runtime that fixes its own backend (`code`,
-  `prompt`, `hosted`, remote `a2a`) is not concerned. The runner image installs `claude-code`, `gemini-cli` and `opencode`.
+  `prompt`, `hosted`, remote `a2a`) is not concerned. The runner image installs `claude-code`, `codex`, `gemini-cli`, `goose` and `opencode` (not `copilot-cli`).
   Two of them are held to a model family, a hard constraint no `allow_unvalidated` lifts: `claude-code`
   takes Claude models only, `gemini-cli` Gemini models only. A stage that pairs one with another family is
   refused when its model is resolved ("the backend `gemini-cli` only accepts gemini models (got …)", with the
@@ -2092,7 +2149,13 @@ a spend back leaves the line `unmeasured`).
   the Tools / Vision badges, and the Tiers card says what `platform/<tier>` resolves to. That is the
   upstream model **as the gateway is configured** (LiteLLM `/model/info`) at the last sync, dated on the
   Gateway card; it carries a dated version only if the gateway declares dated names. It is not proof of
-  the version the provider actually served for a run.
+  the version the provider actually served for a run. When the upstream model is itself an alias at
+  another gateway (`anthropic/tranibor-claude-sonnet` behind `platform/standard`), the operator names the
+  provider's model in the deployment's `model_info.provider_model` (`anthropic/claude-sonnet-5-5`); the
+  sync keeps it as `provider_model` and the agent's page says the model as
+  "*[mark] Claude Sonnet 5.5 (alias standard)*", the whole route in its tooltip. Without it, the page
+  names the family the alias spells ("Claude Sonnet") and says the version is not stated. Facts change
+  only at a **Sync**: after a gateway change, sync the catalogue.
 - **Modes**: `open` (the default; everything the gateway lists is usable, the catalogue only
   restricts what it has an entry for) and `curated` (only enabled entries are usable; a model
   discovered later arrives disabled). Switching to `curated` shows first the agents and project
@@ -2430,9 +2493,13 @@ a group's base is never served to a run, so it is not listed), and **New knowled
 served to this project's runs only (there is no scope to choose), owned by the project: its owners
 (and organisation administrators) curate it; the base opens inside the project,
 where you upload documents or add a source. **From the organisation**: **Knowledge** (`/knowledge`) is
-the registry of every base, filterable by scope (organisation-wide, project, group), with who uses
-each one; its creation form is where a base is shared with several projects (picked from a list) or
-with groups. A base's page opens on a **status banner** that says whether the base can be used now:
+the registry of every base, a table (ADR 0265): searchable by name, slug, project, group or author,
+filterable by scope (organisation-wide, project, group), sortable, 25 rows a page, with who uses each
+one, how it is served, its documents, its state, when and by whom it was created and when it last
+changed; a click on a row opens the base. Tick bases to **Sync now** (every source of each), **Archive**
+(confirmed first) or **Restore** them; a base you may not edit or archive leaves the gesture disabled,
+and a refusal of the server is named per base. **Create** opens `/knowledge/new`, the page where a
+base is shared with several projects (picked from a list) or with groups; creating opens the new base. A base's page opens on a **status banner** that says whether the base can be used now:
 *Ready* (green), *Converting: N of M documents ready* or *Syncing …* (blue, with a progress bar; the
 page follows the work), *Needs attention* (red: a document failed to convert or a source failed to
 sync — what is ready is still served), *Empty* (what to do next) or *Archived*. Under it, **Who uses it**
@@ -2523,7 +2590,7 @@ for the whole base with `POST …/knowledge/{slug}/sync`, **Sync all now** on th
   (`username`, `secret_refs.password`; the same app, holding the delegated `Sites.Read.All`, ADR 0132):
   it then reads only what that account may read.
   The console form **picks** the connector from a list of the organisation's `documents/sharepoint`
-  connectors (it is never typed); with none, it links to `/admin/connectors?type=documents/sharepoint`
+  connectors (it is never typed); with none, it links to `/connectors/installed?type=documents/sharepoint`
   to declare one. The API refuses a wrong name and says why: names are lowercase (the message
   suggests the right one), the connector is of another kind (`identity/entra`) or another type, or
   no `documents` connector exists yet (then an organisation administrator declares one).
@@ -2696,7 +2763,10 @@ document and section it comes from. The platform keeps only principles whose cit
 the base (the others are listed as dropped), writes `SKILL.md` with each principle's sources and
 `references/sources.md` with every document's sha256, and publishes the skill
 `<base>-principles` as a new version **`pending_review`**, whatever its risk tier: no agent carries
-it until an administrator approves it on the skill's page.
+it until an administrator approves it on the skill's page. The agent ships in the plugin `authoring`
+(installed by default by the chart's `plugins.defaultPlugins`): an organisation without it gets no
+error page, the estimate says so (Start disabled) and `POST …/distill` answers 409
+`distill_no_distiller`, both asking an administrator to install `authoring` (Library, Plugins).
 
 A base is read **in passes**. **Distil** first shows an estimate, with no model call: characters and
 tokens, documents, parts, model calls, the model and its price (`GET …/distill/estimate`; "not priced"
@@ -2791,7 +2861,7 @@ scope:
   deny_paths: [".tranibor/**", ".choregos/**", ".github/workflows/**", "charts/**"]   # never written, whatever the scope
 sandbox:
   unknown_requests: reject      # refuse what the runner cannot classify (default: allow + journal)
-  prompt_injection: block       # warn (default) journals; block stops the stage before any run
+  prompt_injection: block       # block (the default) stops the stage before any run; warn journals
   llm_security_analyzer: true   # the gateway masks secrets in what goes to the model (ADR 0084)
   suspend_max_hours: 24         # agent_sandbox only: how long a sandbox waits for an answer; 0 = never
 delivery:                       # the software-delivery plugin's section (ADR 0181 C2)
@@ -3455,7 +3525,8 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   by what it expects of you — **To fix** (an approval the orchestrator raised because a stage cannot
   start or finish on its configuration, `payload.reason` `configuration` or `no_branch`: approving it
   does not unblock it, fixing the configuration and replaying the stage does), **To decide** (an
-  approval, a scope change, a governed action, a host), **To answer** (a question), **To do** (a task,
+  approval, a scope change, a governed action, a host, an MCP server a member asked an administrator
+  to install), **To answer** (a question), **To do** (a task,
   whose whole form is shown in the detail) and **To acknowledge** (a budget) — with a filter for each
   need, a search over titles, ticket keys and projects, and the chosen entry shown whole on the right,
   where it is decided; once decided, the next one takes its place. J and K, or the arrows, move through
@@ -3637,7 +3708,7 @@ tranibor runs tail <run-id>        # live ACP log over SSE
 
 ### Linked accounts
 
-A member links their own accounts on code forges (ADR 0161): **My account**, **Linked accounts**, **Link**
+A member links their own accounts on code forges (ADR 0161): **My account**, **Linked forge accounts**, **Link**
 next to a forge their organisation configured. The browser signs in at the forge (OAuth 2.0, authorization
 code with PKCE, a scope that only reads the user: `read:user` on GitHub and Forgejo, `read_user` on GitLab)
 and comes back with the account recorded as **Verified**: the forge's numeric user id, its login and its
@@ -3652,11 +3723,19 @@ meta}`, ordered by forge then instance, and the member's page shows **More** whe
 `GET /orgs/{org}/members/{user_id}/tracker-identities` stays an array, one row at most (a member has one GitHub
 link).
 
-An administrator still declares a member's account on **Administration**, **Members**
-(`POST /orgs/{org}/members/{user_id}/linked-accounts`) by its **login** alone (ADR 0245): the account is looked
-up on github.com, or on the forge and instance named under **Another instance** (GitLab, Forgejo, GitHub
+An administrator still declares a member's account on the member's page (**Administration**, **Members**, the
+member's row; `POST /orgs/{org}/members/{user_id}/linked-accounts`) by its **login** alone (ADR 0245): the account
+is looked up on github.com, or on the forge and instance named under **Another instance** (GitLab, Forgejo, GitHub
 Enterprise), and the platform records the numeric id the forge's public profile answers, read without a token
-under the organisation's egress allowlist (the forge's API host must be open there; an unknown login is refused).
+under the organisation's egress allowlist (an unknown login is refused). The forge's API host (`api.github.com`
+for github.com, the instance itself otherwise) must be open there: when it is not, the API answers the governed
+"add"'s 409 `egress_required` and the console opens the network panel, where an administrator opens the host and
+the declaration goes on (`allow_egress`), and anyone else sees who decides and files a request (OR-1204-17).
+What a link does today, said on the card: a `/tranibor pause|resume|stop` comment from a linked **github.com**
+account runs with the member's rights; links on GitHub Enterprise Server, GitLab and Forgejo are recorded and shown,
+and nothing acts on them yet. A forge that hides its profiles from anonymous readers (GitHub Enterprise Server in
+private mode, a GitLab that requires signing in) cannot be declared by login; the member links it from **My
+account** through the forge's own sign-in.
 The API still accepts `external_id` for an instance that hides its users from anonymous readers. It is shown as
 **Declared**, not verified, until the member links it themself. One forge account belongs to one member of an organisation, whichever way it was
 linked. Today a declared github.com link is honoured for the signed comments above like a verified one (it
@@ -3668,7 +3747,17 @@ member's github.com link.
 
 `GET /orgs/{org}/members` answers `{items, meta}` (ADR 0206): one row per membership, ordered by e-mail so one
 person's rows are neighbours, `?project=<slug>` for that project's, `?q=` for a part of the e-mail, `?limit=` (1 to 200, 50
-by default) and `?cursor=`. What a project reader may see is filtered in the query, so a page is full. **Members** reads 50
+by default) and `?cursor=`. What a project reader may see is filtered in the query, so a page is full. Each row also
+names the person (`display_name`, `given_name`, `family_name`, the identity provider's claims at the last sign-in) and,
+for a caller who manages the members only, `last_login_at` and `active` (signed in at least once; `null` for anyone
+else, as on a profile, ADR 0162).
+
+**Administration**, **Members** (OR-1204-14) is a read-only table (ADR 0265): ID, last name, first name, e-mail,
+organisation role, last sign-in and status (**Active**, or **Invited** for a person who never signed in), with search,
+sortable columns and pages. It reads every page of the API before drawing the table, so a person whose memberships
+straddle two pages is one row. A row opens the member's page, which holds what the list no longer does: the
+organisation role (changed once confirmed), the removal from the organisation, the projects, the groups, the status and
+the linked forge accounts. **Invite a member** opens `/admin/members/new`. A project's **Members** page still reads 50
 at a time and shows **More**; the person pickers (group, knowledge access, reassigning a request) search on the server and
 show its first 200 matches.
 
@@ -4200,17 +4289,40 @@ answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assi
 - *Connected accounts*: connect through the source's own consent page, or revoke;
 - *Tasks*: subscribe to a task on a cron and a time zone, run it now, pause or unsubscribe;
 - *Inbox*: what your tasks delivered;
-- *Sources*: which needs the assistant has, which are optional, and under whose identity they run.
+- *Sources*: which needs the assistant has, which are optional, and under whose identity they run; for each,
+  what it reads, the connector it is bound to (a link to the connector's page), whether your conversations
+  can reach it, and its operations, each marked when the organisation keeps it closed. A need not bound yet
+  says so.
 
-**Owners and administrators.** *Manage installations* (`/assistants/manage`) lists what you own. An
-administrator installs an assistant from an installed plugin: the configuration form is drawn from the
-assistant's `config_schema`, then the audience groups, owner groups and channel. An installation's page
-sets the budgets, binds each need to a connector (the readiness list says what still blocks it and who may
-fix it), binds each knowledge need to knowledge bases of the organisation the owner may read (card *Knowledge
+The list of assistants is a table (search, pages, sort; ADR 0265): a row opens that page, an owner or an
+administrator also gets a *Manage* link to the installation's page, and an administrator a *Create an
+assistant* button. On the assistant's page, those who manage it get *Manage this assistant* in the header and,
+on the *Sources* tab, *Change the sources and operations*, which opens the installation's page at its
+*Sources and operations* card; the others read who changes them.
+
+**Owners and administrators.** *Manage installations* (`/assistants/manage`) lists what you own, as a table
+whose rows open the installation. An administrator creates an assistant on its own page (*Create an
+assistant*, `/assistants/manage/new`), from an installed plugin: the configuration form is drawn from the
+assistant's `config_schema`, then the audience groups, owner groups and channel; an assistant no installed
+plugin ships needs its plugin installed first (the page links to the plugin library), and the console then
+opens the new installation's page to bind its sources. An installation's page sets the budgets, binds each
+need to a connector and switches an optional one off (card *Sources and operations*; the readiness list says
+what still blocks it and who may fix it). Under each bound need, the card lists the operations the need uses
+on that connector with the organisation's rule for each (allowed, on approval, forbidden), and an operation the
+connector does not serve; an administrator changes the rule there, with the connector's own control
+(`updateConnectorOperation`, loosening confirmed), and the card says the rule is the connector's, so it applies
+to every agent and assistant that uses it. An owner who is not an administrator reads the rules. It binds each
+knowledge need to knowledge bases of the organisation the owner may read (card *Knowledge
 from the organisation*; nothing is copied, and a person is answered from a base only when they may read it,
 ADR 0159), decides the knowledge updates the plugin proposes (accept, merge with edits, refuse, with the
 diff), reads the reads journal, exports or erases what the assistant holds about a subject, and lists the
-feedback candidates a thumb down proposed to the agent's owners.
+feedback candidates a thumb down proposed to the agent's owners. Its *Made of* card
+(`GET /orgs/{org}/assistants/{slug}/made-of`) says what the assistant is made of and where each part is
+changed: the agent (a link, its version, the model requested and the one resolved in your personal space, the
+budget of one answer) and the plugin, which change only with a new plugin version; the bound connectors, the
+budgets and the conversation limits, changed on this page; the guardrails, changed in the organisation's
+policy. The model and the guardrails are read where your own conversations run, so they show once you have a
+personal space.
 
 ## Known limits, stated rather than discovered
 
