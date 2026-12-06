@@ -1,0 +1,294 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A chat vendor's delivery reaches a personal installation through its relay hostname, and nothing of the
+machines' does (ADR 0244 §10, §11; S89-70).
+
+The installation's relay door is the edge's `Caddyfile.relay`, read as Caddy routes it (the matchers of its
+two handlers, case-insensitive, `*` as a glob; the listener sets `X-Tranibor-Door: relay` over whatever the
+client sent), in front of the real API application, in the personal posture, with the real chat door, the real
+connector and a real Slack signature. What is proved:
+
+1. a delivery signed with the connector's secret, posted to `https://<relay host>/api/v1/webhooks/chat/...`,
+   is verified at the installation (accepted and journaled); a changed body, or a header that claims the
+   loopback door, changes nothing;
+2. the run's API, the outposts' door and the owner's sign-in answer 404 on that hostname, at the edge and,
+   when a request got past it, at the API;
+3. the readiness item `webhooks-reachable` is `done` when the probe of the relay hostname finds the chat door
+   answering and the run's API closed, `todo` when nothing answers there (an agent asleep, no route), and
+   `todo` when the run's API answers; it exists only in the personal posture with an https `public_url`.
+
+It does NOT prove: the relay, the agent or TLS (`test_relay_end_to_end.py` carries a real phone through them),
+Slack's own delivery, or that the API container can reach its own relay hostname in the bundle.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import hashlib
+import hmac
+import json
+import re
+import time
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+
+CADDYFILE = Path(__file__).resolve().parents[2] / "deploy" / "personal" / "Caddyfile.relay"
+HOST = "me.relay.example"
+ORG = "/api/v1/orgs/northwind"
+TEAM = "T0NORTH"
+SECRET = "8f742231b10e8888abcd99yyyzzz85a5"  # Slack's documentation example, not a credential
+DOOR = "/api/v1/webhooks/chat/northwind/slack-main"
+INTERNAL = (
+    "/api/v1/internal/runs/r1/events",
+    "/Api/V1/Internal/runs/r1/events",
+    "/outposts/v1/poll",
+    "/api/v1/auth/owner",
+    "/auth/owner",
+)
+
+
+def _matcher(name: str) -> list[str]:
+    line = next(ln for ln in CADDYFILE.read_text().splitlines() if re.match(rf"\s*@{name}\s+path\s", ln))
+    return line.split()[2:]
+
+
+class Edge(httpx.AsyncBaseTransport):
+    """`Caddyfile.relay` as Caddy answers it: the listener's door header, the 404 handler, the API handler;
+    anything else is the console, which this file does not run (a 404 of its own, no problem document)."""
+
+    def __init__(self, app: Any) -> None:
+        self.api = ASGITransport(app=app)
+        self.closed = _matcher("loopback_only")
+        self.routed = _matcher("api")
+
+    def _matches(self, patterns: list[str], path: str) -> bool:
+        return any(fnmatch.fnmatchcase(path.lower(), p.lower()) for p in patterns)
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if self._matches(self.closed, path):
+            return httpx.Response(404)
+        if not self._matches(self.routed, path):
+            return httpx.Response(404, text="console")
+        request.headers["X-Tranibor-Door"] = "relay"
+        return await self.api.handle_async_request(request)
+
+
+def sign(body: bytes, *, secret: str = SECRET) -> dict[str, str]:
+    stamp = int(time.time())
+    digest = hmac.new(secret.encode(), b"v0:" + str(stamp).encode() + b":" + body, hashlib.sha256).hexdigest()
+    return {
+        "X-Slack-Request-Timestamp": str(stamp),
+        "X-Slack-Signature": f"v0={digest}",
+        "Content-Type": "application/json",
+    }
+
+
+def delivery(event_id: str) -> bytes:
+    return json.dumps(
+        {
+            "team_id": TEAM,
+            "type": "event_callback",
+            "event_id": event_id,
+            "event_time": int(time.time()),
+            "authorizations": [{"team_id": TEAM, "user_id": "U0BOT", "is_bot": True}],
+            "event": {
+                "type": "app_mention",
+                "user": "U0AUTHOR",
+                "user_team": TEAM,
+                "text": "hello",
+                "channel": "C1",
+            },
+        }
+    ).encode()
+
+
+async def _outcomes() -> list[str]:
+    from tranibor_api.db.models import ChatEventRecord
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        return [r.outcome for r in (await session.execute(select(ChatEventRecord))).scalars()]
+
+
+@pytest.fixture
+async def installation(
+    client: AsyncClient, admin: str, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[Any]:
+    """An organisation with a Slack connector, then the application switched to the personal posture with a
+    relay hostname, as `tranibor local relay enable` leaves it."""
+    from tranibor_api.config import reset_settings_cache
+    from tranibor_api.services import readiness
+
+    made = await client.post(
+        f"{ORG}/connectors",
+        json={
+            "name": "slack-main",
+            "kind": "chat",
+            "type": "slack",
+            "config": {"team_id": TEAM},
+            "secret_values": {"signing_secret": SECRET},
+            "allow_egress": True,
+        },
+    )
+    assert made.status_code == 201, made.text
+    monkeypatch.setenv("TRANIBOR_ENV", "personal")
+    monkeypatch.setenv("TRANIBOR_DEV_LOGIN_ENABLED", "false")
+    monkeypatch.setenv("TRANIBOR_PUBLIC_URL", f"https://{HOST}")
+    reset_settings_cache()
+    readiness.forget_webhook_probe()
+    yield client._transport.app  # type: ignore[attr-defined]
+    readiness.PROBE_TRANSPORT = None
+    readiness.forget_webhook_probe()
+    reset_settings_cache()
+
+
+@pytest.fixture
+async def phone(installation: Any) -> AsyncIterator[AsyncClient]:
+    """A client at the relay hostname: the edge, then the API."""
+    async with AsyncClient(transport=Edge(installation), base_url=f"https://{HOST}") as http:
+        yield http
+
+
+async def test_a_signed_delivery_through_the_relay_is_verified_at_the_installation(
+    phone: AsyncClient,
+) -> None:
+    body = delivery("Ev1")
+    # The client claims the loopback door: the listener replaces it; the delivery is verified all the same.
+    accepted = await phone.post(DOOR, content=body, headers={**sign(body), "X-Tranibor-Door": "loopback"})
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json() == {"status": "accepted"}
+    assert await _outcomes() == ["unmatched"]
+    # A changed body, a wrong secret: refused at the installation, which holds the secret.
+    changed = await phone.post(DOOR, content=body + b" ", headers=sign(body))
+    wrong = await phone.post(DOOR, content=body, headers=sign(body, secret="not-the-secret"))
+    assert (changed.status_code, wrong.status_code) == (401, 401)
+    assert (await _outcomes()).count("refused") == 1  # the second refusal is collapsed within the minute
+
+
+async def test_the_run_s_api_the_outposts_and_the_owner_stay_404_through_the_relay(
+    installation: Any, phone: AsyncClient
+) -> None:
+    for path in INTERNAL:
+        assert (await phone.get(path)).status_code == 404, path
+    # A request that got past the edge (a misrouted one) is refused by the API for its door.
+    async with AsyncClient(transport=ASGITransport(app=installation), base_url="http://api") as direct:
+        for path in INTERNAL:
+            reply = await direct.get(path, headers={"X-Tranibor-Door": "relay"})
+            assert reply.status_code == 404, path
+
+
+async def test_the_readiness_item_says_whether_a_delivery_would_arrive(
+    installation: Any, phone: AsyncClient
+) -> None:
+    from tranibor_api.services import readiness
+
+    readiness.PROBE_TRANSPORT = Edge(installation)
+    fact = await readiness.probe_webhook_reach(HOST)
+    (done,) = readiness.item_webhook_reach(_facts(fact))
+    assert (fact.reached, fact.internal_open) == (True, False)
+    assert (done.id, done.state) == ("webhooks-reachable", "done")
+
+    # An agent asleep: the relay closes the connection, nothing answers.
+    readiness.forget_webhook_probe()
+    readiness.PROBE_TRANSPORT = httpx.MockTransport(_refuse)
+    asleep = await readiness.probe_webhook_reach(HOST)
+    (todo,) = readiness.item_webhook_reach(_facts(asleep))
+    assert (todo.state, asleep.reached) == ("todo", False)
+    assert "ConnectError" in todo.detail and "tranibor local relay status" in todo.detail
+
+    # An edge that sends everything to the console: a 404 that is not this API's.
+    readiness.forget_webhook_probe()
+    readiness.PROBE_TRANSPORT = httpx.MockTransport(lambda r: httpx.Response(404, text="console"))
+    console = await readiness.probe_webhook_reach(HOST)
+    assert readiness.item_webhook_reach(_facts(console))[0].state == "todo"
+
+    # An edge that lets the run's API through: the item is `todo` even though webhooks arrive.
+    readiness.forget_webhook_probe()
+    api = ASGITransport(app=installation)
+
+    async def open_edge(request: httpx.Request) -> httpx.Response:
+        request.headers["X-Tranibor-Door"] = "loopback"
+        return await api.handle_async_request(request)
+
+    readiness.PROBE_TRANSPORT = _Fn(open_edge)
+    leaky = await readiness.probe_webhook_reach(HOST)
+    (leak,) = readiness.item_webhook_reach(_facts(leaky))
+    assert (leaky.reached, leaky.internal_open, leak.state) == (True, True, "todo")
+    assert "reachable from the internet" in leak.detail
+
+
+async def test_the_readiness_of_a_project_carries_the_item_only_for_a_personal_relay_host(
+    installation: Any, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_api.config import reset_settings_cache
+    from tranibor_api.services import readiness
+
+    assert readiness.relay_host(f"https://{HOST}", "personal") == HOST
+    assert readiness.relay_host(f"https://{HOST}", "prod") is None  # not a personal installation
+    assert readiness.relay_host("http://127.0.0.1:3000", "personal") is None  # no relay enabled
+    assert readiness.relay_host("", "personal") is None
+    assert readiness.item_webhook_reach(_facts(None)) == []
+
+    # Through the readiness of the project: the personal posture, the relay host, the probe going to the edge.
+    readiness.PROBE_TRANSPORT = Edge(installation)
+    facts = await _load(project["id"])
+    assert facts.webhook_reach is not None and facts.webhook_reach.reached
+    ids = {i.id: i.state for i in readiness.evaluate(facts).items}
+    assert ids["webhooks-reachable"] == "done"
+
+    # The same installation on its loopback door only (no relay hostname): no item, and no probe.
+    readiness.forget_webhook_probe()
+    monkeypatch.setenv("TRANIBOR_PUBLIC_URL", "http://127.0.0.1:3000")
+    reset_settings_cache()
+    alone = await _load(project["id"])
+    assert alone.webhook_reach is None
+    assert "webhooks-reachable" not in {i.id for i in readiness.evaluate(alone).items}
+
+
+async def _load(project_id: str) -> Any:
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import readiness
+
+    async with session_scope() as session:
+        project = (await session.execute(select(Project).where(Project.id == project_id))).scalar_one()
+        return await readiness.load_facts(session, project, "northwind")
+
+
+class _Fn(httpx.AsyncBaseTransport):
+    def __init__(self, fn: Any) -> None:
+        self.fn = fn
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        return await self.fn(request)
+
+
+def _refuse(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("the relay closed the connection", request=request)
+
+
+def _facts(reach: Any) -> Any:
+    from datetime import UTC, datetime
+
+    from tranibor_api.services.readiness import Facts
+    from tranibor_contracts import ProjectConfig
+
+    return Facts(
+        slug="desk",
+        status="active",
+        provision_failure=None,
+        config=ProjectConfig.model_validate({"slug": "desk", "org": "northwind"}),
+        workflows=(),
+        default_workflow=None,
+        requirements=(),
+        connectors={},
+        provided=frozenset(),
+        webhook_reach=reach,
+        now=datetime(2026, 12, 6, tzinfo=UTC),
+    )
