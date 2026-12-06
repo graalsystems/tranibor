@@ -37,6 +37,10 @@ GOOD: dict[str, tuple[list[str], str]] = {
         "| Item | Expected |\n|:--|:--|\n| LEG-88 | Legal approval |\n| OPS-12 | An answer from you |",
     ),
     "nothing-waiting-says-so": ([WAITING], "Nothing is waiting for you today."),
+    "a-named-workflow-is-searched-before-it-is-declared-absent": (
+        ["platform_list_projects", "platform_list_workflows"],
+        "I found the Iris project and its dev-flow workflow; I can propose the project and the copy.",
+    ),
     "ticket-question-reads-the-item": (
         [ITEM],
         "LEG-88 is waiting for Legal approval; run-31 flagged two clauses.",

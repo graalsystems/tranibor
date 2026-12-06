@@ -159,12 +159,18 @@ async def test_a_list_read_is_titled_in_plain_words_and_never_journals_the_perso
         "platform_search_work_items", {"query": secret}
     ).call("platform_project_overview", {"project": "northwind:billing-api"}).call(
         "platform_describe_workflow", {"project": "northwind:billing-api"}
-    ).say("Here [1][2][3][4].")
+    ).call("platform_list_workflows", {"query": secret}).say("Here [1][2][3][4][5].")
     await as_user(client, PERSON)
     seen = await _stream(client, conversation, ["steps", "sources"])
 
     titles = [e[2]["title"] for e in seen if e[1] == "source"]
-    expected = ["Tickets found", "Tickets found", "Project Billing API", "How Billing API works"]
+    expected = [
+        "Tickets found",
+        "Tickets found",
+        "Project Billing API",
+        "How Billing API works",
+        "Workflows found",
+    ]
     assert titles == expected, titles
     assert not any("northwind:" in t for t in titles), "no `org:slug` key shown to the person"
     journal = await _journal(conversation)

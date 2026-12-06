@@ -40,6 +40,7 @@ from ..db.models import (
     Organization,
     Project,
     Run,
+    WorkflowDef,
     WorkItem,
 )
 from ..deps import resolve_project
@@ -62,11 +63,12 @@ from ..services import (
 )
 from ..services.artifacts import ArtifactCorruptedError, filename_of, handed, read_content
 from ..services.decision_drafts import KINDS, DraftRefused, OwnRequest, deposit, draft_of, own_requests
-from ..services.definitions import active_policy, policy_model, work_item_workflows
+from ..services.definitions import active_policy, active_workflow_named, policy_model, work_item_workflows
 from ..services.human_assignee import assignee_of_the_request
 from ..services.organisations import organisation_by_slug
 from ..services.personal_spaces import listed
 from ..services.project_notes import notes_block
+from ..services.project_sources import sources_of
 from . import docs
 from .caller import Caller
 
@@ -296,50 +298,101 @@ _CHANGE_EVENTS = tuple(
 # ───────────────────────── tools ─────────────────────────
 
 
+def _needle(arguments: dict[str, Any]) -> str | None:
+    value = arguments.get("query")
+    return value.strip().lower() if isinstance(value, str) and value.strip() else None
+
+
 async def _list_projects(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
+    needle = _needle(arguments)
     projects = []
     for project, org in await _visible_projects(ctx):
+        sources = sources_of(project)
+        if needle is not None:
+            haystack = [project.slug, project.name]
+            haystack += [f"{r['name']} {r['url']}" for r in sources]
+            if not any(needle in text.lower() for text in haystack):
+                continue
         projects.append(
             {
                 "project": _name(org, project),
                 "name": project.name,
                 "status": project.status,
+                "sources": sources,
                 "internal_tracker": await tracker_is_internal(ctx.session, project),
                 "console_url": _url(ctx, project),
             }
         )
-    text = _lines(
-        f"{len(projects)} project(s) you can read:",
-        [f"{p['project']} — {p['name']} ({p['status']})" for p in projects],
-    )
-    return text, {"projects": projects}
+
+    def shown(p: dict[str, Any]) -> str:
+        joined = ", ".join(r["url"] for r in p["sources"])
+        return f"{p['project']} — {p['name']} ({p['status']})" + (
+            f" — repositories: {joined}" if joined else ""
+        )
+
+    if needle is not None:
+        title = f"{len(projects)} project(s) you can read matching `{needle}` (slug, name, repository):"
+    else:
+        title = f"{len(projects)} project(s) you can read:"
+    return _lines(title, [shown(p) for p in projects]), {"projects": projects}
+
+
+async def _named_workflow(ctx: Context, project: Project, arguments: dict[str, Any]) -> Any:
+    """The project's workflow `name` (active), else its default; an unknown name lists the ones it has."""
+    name = arguments.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return await active_workflow(ctx.session, project.id)
+    row = await active_workflow_named(ctx.session, project.id, name.strip())
+    if row is None:
+        names = (
+            await ctx.session.execute(
+                select(WorkflowDef.name)
+                .where(WorkflowDef.project_id == project.id, WorkflowDef.is_active.is_(True))
+                .order_by(WorkflowDef.name)
+            )
+        ).scalars()
+        raise ToolRefused(
+            f"workflow `{name}` not found in this project; it has: {', '.join(names) or 'none'}"
+        )
+    return row
 
 
 async def _describe_workflow(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     project, org = await _project(ctx, arguments)
-    row = await active_workflow(ctx.session, project.id)
+    row = await _named_workflow(ctx, project, arguments)
     workflow = workflow_model(row)
     actors = {name: actor.type.value for name, actor in workflow.actors.items()}
     states = [
         {"state": name, "display": state.display, "kind": state.kind.value, "terminal": state.terminal}
         for name, state in workflow.states.items()
     ]
-    transitions = [
+    transitions: list[dict[str, Any]] = [
         {
             "from": t.from_,
             "to": t.to,
             "by": t.by,
             "actor_type": actors.get(t.by or "", "system"),
             "gates": [g.name for g in t.gates],
+            "inputs": list(t.inputs),
+            "outputs": list(t.outputs),
+            "does": t.does,
+            "on_fail": t.on_fail is not None,
+            "on_reject": t.on_reject,
         }
         for t in workflow.transitions
     ]
+    fields: list[str] = list((workflow.metadata.inputs or {}).get("properties") or {})
     text = _lines(
         f"workflow {workflow.metadata.name} v{workflow.metadata.version} of {_name(org, project)}, "
-        f"starting at `{workflow.initial}`:",
+        f"starting at `{workflow.initial}`"
+        + (f" ({workflow.metadata.description.strip()[:200]})" if workflow.metadata.description else "")
+        + (f"; fields: {', '.join(fields)}" if fields else "")
+        + ":",
         [
             f"{t['from']} → {t['to']} by {t['by'] or 'system'} ({t['actor_type']})"
             + (f", gates: {', '.join(t['gates'])}" if t["gates"] else "")
+            + (f", produces: {', '.join(t['outputs'])}" if t["outputs"] else "")
+            + (f", does: {t['does']}" if t["does"] else "")
             for t in transitions
         ],
     )
@@ -349,11 +402,90 @@ async def _describe_workflow(ctx: Context, arguments: dict[str, Any]) -> tuple[s
         "project_name": project.name,
         "workflow": workflow.metadata.name,
         "version": workflow.metadata.version,
+        "description": workflow.metadata.description,
         "initial": workflow.initial,
+        "actors": actors,
+        "fields": fields,
         "states": states,
         "transitions": transitions,
         "console_url": _url(ctx, project, "/workflow"),
     }
+
+
+#: The workflows `list_workflows` lists at most (the rest is counted).
+WORKFLOWS_LISTED = 40
+
+
+async def _list_workflows(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
+    """A project's named workflows, or, with `query` whatever the project, those of every readable project
+    whose name, description or project matches; and the platform's workflow templates."""
+    from tranibor_core.dsl import TEMPLATE_NAMES, load_template
+
+    needle = _needle(arguments)
+    requested = arguments.get("project")
+    if needle is not None:
+        # A search reads every readable project, whatever `project` a discussion's focus supplied.
+        scope = await _visible_projects(ctx)
+    elif ctx.project is not None or (isinstance(requested, str) and requested):
+        project, org = await _project(ctx, arguments)
+        scope = [(project, org)]
+    else:
+        raise ToolRefused("give a `project` (org:slug) or a `query` to search workflow names")
+    by_id = {p.id: (p, org) for p, org in scope}
+    rows: Any = (
+        (
+            await ctx.session.execute(
+                select(WorkflowDef)
+                .where(WorkflowDef.project_id.in_(by_id), WorkflowDef.is_active.is_(True))
+                .order_by(WorkflowDef.project_id, WorkflowDef.name)
+            )
+        ).scalars()
+        if by_id
+        else []
+    )
+    workflows: list[dict[str, Any]] = []
+    for row in rows:
+        project, org = by_id[row.project_id]
+        description = ((row.json_doc or {}).get("metadata") or {}).get("description")
+        if needle is not None and not any(
+            needle in text.lower() for text in (row.name, description or "", project.slug, project.name)
+        ):
+            continue
+        workflows.append(
+            {
+                "project": _name(org, project),
+                "name": row.name,
+                "version": row.version,
+                "description": description,
+                "default": row.name == project.default_workflow,
+            }
+        )
+    templates = []
+    for name in TEMPLATE_NAMES:
+        template = load_template(name)
+        description = template.metadata.description
+        if needle is None or needle in name.lower() or needle in (description or "").lower():
+            templates.append({"name": name, "description": description})
+    total = len(workflows)
+    workflows = workflows[:WORKFLOWS_LISTED]
+    lines = [
+        f"{w['project']} › {w['name']} v{w['version']}"
+        + (" (default)" if w["default"] else "")
+        + (f" — {w['description'].strip()[:120]}" if w["description"] else "")
+        for w in workflows
+    ]
+    if total > len(workflows):
+        lines.append(f"and {total - len(workflows)} more: narrow the `query`")
+    head = f"{total} workflow(s)" + (f" matching `{needle}`" if needle else "") + ":"
+    text = _lines(head, lines)
+    text += "\n" + _lines(
+        "workflow templates of the platform:",
+        [
+            f"{t['name']}" + (f" — {t['description'].strip()[:120]}" if t["description"] else "")
+            for t in templates
+        ],
+    )
+    return text, {"workflows": workflows, "templates": templates}
 
 
 async def _create_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
@@ -1605,24 +1737,62 @@ def core_tools(ctx: Context) -> list[Tool]:
         Tool(
             "list_projects",
             "List projects",
-            "List the Tranibor projects you can read, with their console links.",
-            {"type": "object", "properties": {}, "additionalProperties": False},
+            "List the Tranibor projects you can read, with their repositories and console links. `query` "
+            "keeps the projects whose slug, name or repository (name or URL) contains it, case-insensitive.",
+            {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "A word of a project's slug, name or repository URL.",
+                    }
+                },
+                "additionalProperties": False,
+            },
             False,
             _list_projects,
         ),
         Tool(
             "describe_workflow",
             "Describe a workflow",
-            "Describe the workflow of a project: its states, who moves a work item from one to the next "
-            "(an agent, a person, the system) and the gates that must pass.",
+            "Describe a workflow of a project (its default one, or `name`): its fields, states, who moves a "
+            "work item from one to the next (an agent, a person, the system), the gates that must pass and "
+            "what each step produces. See list_workflows for the names.",
             {
                 "type": "object",
-                "properties": project,
+                "properties": {
+                    **project,
+                    "name": {"type": "string", "maxLength": 64, "description": "The workflow's name."},
+                },
                 "required": required_project,
                 "additionalProperties": False,
             },
             False,
             _describe_workflow,
+        ),
+        Tool(
+            "list_workflows",
+            "List workflows",
+            "List the named workflows of a project (name, version, description, default), and the "
+            "platform's workflow templates. With `query` and no project, search the workflows of every "
+            "project you can read by workflow name, description or project: use it to find a workflow "
+            'someone calls by name ("iris") before saying it does not exist.',
+            {
+                "type": "object",
+                "properties": {
+                    **project,
+                    "query": {
+                        "type": "string",
+                        "maxLength": 200,
+                        "description": "A word of a workflow's name or description, or of its project.",
+                    },
+                },
+                "required": [],
+                "additionalProperties": False,
+            },
+            False,
+            _list_workflows,
         ),
         Tool(
             "create_work_item",

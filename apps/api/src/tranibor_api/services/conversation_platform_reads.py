@@ -53,6 +53,7 @@ READERS = (
     "summarize_run",
     "get_pending_decision",
     "describe_workflow",
+    "list_workflows",
 )
 #: What one call hands the model back, at most (characters).
 RESULT_MAX = 12_000
@@ -254,6 +255,8 @@ def _list_title(
         return ("Tickets waiting for a person" if arguments.get("waiting_for_human") else "Tickets found"), ""
     if tool == "list_projects":
         return "Your projects", f"{console}/projects" if console else ""
+    if tool == "list_workflows":  # S63-103's reader; fixed title, for the same reason as a ticket search
+        return "Workflows found", ""
     project = structured.get("project_name") or structured.get("project")  # the slug only without a name
     if tool == "project_overview" and project:
         return f"Project {project}", _path(structured)

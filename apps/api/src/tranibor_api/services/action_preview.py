@@ -14,12 +14,13 @@ the receipt's `phrase`), additively: the web renders them through its catalogue 
 falls back on the English text for a key it does not know. A phrase is never made of the person's words: those
 are parameters or lines of their own. The keys are a contract, kept stable (`PHRASES`).
 
-Pure functions of the stored row: no query, no write. The kinds are the six the console proposes:
+Pure functions of the stored row: no query, no write. The kinds are the eight the console proposes:
 
 - `launch` of a bound start (`need` is the launch's name, `operation` `start`);
 - `launch` of an assistant's task (`target.task`, S63-94): its description, its question, where it comes back;
 - `launch` of `propose_work_item` (reserved need `tranibor`, operation `create_work_item`, with a form);
 - `write` of `propose_item_action` (operation `item_action`) and of `save_to_ticket` (`save_to_ticket`);
+- `write` of `propose_project` (operation `create_project`) and of `propose_workflow_copy` (`copy_workflow`);
 - `write` of a connector's operation, with the source's own preview when it serves one (`diff`).
 """
 
@@ -42,6 +43,8 @@ PLATFORM_NEED: Final = "tranibor"
 WORK_ITEM: Final = "create_work_item"
 ITEM_ACTION: Final = "item_action"
 SAVE: Final = "save_to_ticket"
+CREATE_PROJECT: Final = "create_project"
+COPY_WORKFLOW: Final = "copy_workflow"
 VALUE_MAX = 500
 LINES_MAX = 20
 TEXT_SHOWN = 300
@@ -59,7 +62,15 @@ PHRASES: Final = (
     "label.text",
     "label.what_would_change",
     "label.question",
+    "label.name",
+    "label.project_key",
+    "label.repositories",
+    "label.source",
+    "label.copy_into",
+    "label.to_adjust",
     "value.you",
+    "value.project_happens",
+    "value.copy_happens",
     "value.work_item_happens",
     "value.launch_happens",
     "value.task_happens",
@@ -74,9 +85,12 @@ PHRASES: Final = (
     "title.create_request",
     "title.start_workflow",
     "title.start_task",
+    "title.create_project",
+    "title.copy_workflow",
     "warning.restricted_content",
     "warning.restricted_mark",
     "warning.approval_in_console",
+    "warning.project_not_yet",
     "receipt.created",
     "receipt.created_bare",
     "receipt.started",
@@ -85,6 +99,8 @@ PHRASES: Final = (
     "receipt.did.rerun_stage",
     "receipt.did_other",
     "receipt.saved_to",
+    "receipt.project_created",
+    "receipt.workflow_copied",
     "receipt.done",
 )
 
@@ -249,6 +265,54 @@ def _save(action: ConversationAction) -> ActionPreview:
     )
 
 
+def _create_project(action: ConversationAction) -> ActionPreview:
+    target, arguments = _target(action), dict(action.arguments or {})
+    name, slug = str(arguments.get("name") or ""), str(arguments.get("slug") or target.get("project") or "")
+    repositories = [r for r in target.get("repositories") or [] if isinstance(r, dict)]
+    shown = [f"{r.get('url')}{' (main)' if r.get('primary') else ''}" for r in repositories]
+    return ActionPreview(
+        title=f"Create the project {name}" if name else "Create a project",
+        title_phrase=ph("title.create_project", name=name),
+        lines=[
+            _line("name", "Name", name),
+            _line("project_key", "Project key", slug),
+            *([_line("repositories", "Repositories", "\n".join(shown))] if shown else []),
+            _line(
+                "what_happens",
+                "What happens",
+                "The project is created as a draft and you become its owner.",
+                ph("value.project_happens"),
+            ),
+        ],
+        warnings=[],
+    )
+
+
+def _copy_workflow(action: ConversationAction) -> ActionPreview:
+    target, arguments = _target(action), dict(action.arguments or {})
+    workflow, into = str(arguments.get("source_workflow") or ""), str(arguments.get("target_project") or "")
+    source = f"{arguments.get('source_project') or ''} › {workflow}"
+    changes = say(arguments.get("changes_summary"))
+    pending = bool(target.get("target_pending"))
+    return ActionPreview(
+        title=f"Copy the workflow {workflow} into {into}" if workflow and into else "Copy a workflow",
+        title_phrase=ph("title.copy_workflow", workflow=workflow, project=into),
+        lines=[
+            _line("source", "Source", source),
+            _line("copy_into", "Copy into", f"{into} › {arguments.get('target_name') or workflow}"),
+            *([_line("to_adjust", "To adjust afterwards", changes)] if changes else []),
+            _line(
+                "what_happens",
+                "What happens",
+                "A new workflow is created in the project; nothing existing is changed.",
+                ph("value.copy_happens"),
+            ),
+        ],
+        warnings=["Confirm the card that creates this project first."] if pending else [],
+        warning_phrases=[ph("warning.project_not_yet")] if pending else [],
+    )
+
+
 def _bound_launch(action: ConversationAction) -> ActionPreview:
     target, arguments = _target(action), dict(action.arguments or {})
     where = _where(target)
@@ -335,6 +399,10 @@ def _preview(action: ConversationAction) -> ActionPreview:
         return _item_action(action)
     if action.need == PLATFORM_NEED and action.operation == SAVE:
         return _save(action)
+    if action.need == PLATFORM_NEED and action.operation == CREATE_PROJECT:
+        return _create_project(action)
+    if action.need == PLATFORM_NEED and action.operation == COPY_WORKFLOW:
+        return _copy_workflow(action)
     if action.kind == "launch" and _target(action).get("task"):
         return _task_launch(action)
     if action.kind == "launch":
@@ -390,6 +458,20 @@ def receipt_of(action: ConversationAction) -> ActionReceipt | None:
             text=f"Saved to {item or 'the ticket'}",
             href=_item_path(target, {}),
             phrase=ph("receipt.saved_to", work_item=item),
+        )
+    if action.need == PLATFORM_NEED and action.operation == CREATE_PROJECT:
+        project = str(result.get("project") or "")
+        return ActionReceipt(
+            text=f"Created the project {project}",
+            href=f"/p/{project}" if project else None,
+            phrase=ph("receipt.project_created", project=project),
+        )
+    if action.need == PLATFORM_NEED and action.operation == COPY_WORKFLOW:
+        project, workflow = str(result.get("project") or ""), str(result.get("workflow") or "")
+        return ActionReceipt(
+            text=f"Copied {workflow} into {project}",
+            href=f"/p/{project}/workflow" if project else None,
+            phrase=ph("receipt.workflow_copied", workflow=workflow, project=project),
         )
     if action.kind == "launch":
         key = result.get("work_item_key")
