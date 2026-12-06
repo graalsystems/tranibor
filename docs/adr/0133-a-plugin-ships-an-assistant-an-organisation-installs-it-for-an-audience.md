@@ -201,7 +201,11 @@ other project and run (a run or an agent that names the connector itself, not th
   `false`, whenever their connector was restricted: after the release that adds it, an administrator gives
   each restricted connector to the installations that need it again. Neither the connector's page nor the
   binding's view lists which bindings lift a restriction; the installation's readiness names those that do
-  not.
+  not. Since a lift reaches the installation's audience, who that audience is decides who reaches the
+  connector: while an enabled lifting binding to a still `selected_projects` connector stands, a change of
+  the installation's `audience_groups` is the administrator's too (SET_AVAILABILITY), and an owner group's
+  member who changes it is refused 403; the owners keep every other setting, and saving the audience
+  unchanged is not a change.
 - **Reach is no longer a reason for a lifting binding's reads and inline writes**. It stays one for a write approved in the
   console under the connector's own identity (`approval: console`, `identity: service`): the discussion
   proposes it as a governed action of the person's space (ADR 0035), judged against that space when proposed

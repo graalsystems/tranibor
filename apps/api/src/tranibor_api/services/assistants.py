@@ -608,7 +608,10 @@ async def update(
             _check_config(document, changes["config"])
         row.config = dict(changes["config"])
     if "audience_groups" in changes:
-        row.audience_groups = list(dict.fromkeys(changes["audience_groups"]))
+        audience = list(dict.fromkeys(changes["audience_groups"]))
+        if audience != list(row.audience_groups):
+            await _check_audience_of_lifts(session, org, row, principal)
+        row.audience_groups = audience
     if "channel" in changes:
         row.channel = changes["channel"]
     if "policy_overrides" in changes:
@@ -656,6 +659,42 @@ def _approval_of_binding(tool: dict[str, Any], asked: str | None, need: str) -> 
             f"`{need}` needs at least the `{floor}` approval its plugin declares: `{asked}` is below it"
         )
     return asked
+
+
+async def _check_audience_of_lifts(
+    session: AsyncSession, org: str, row: AssistantInstallation, principal: Principal
+) -> None:
+    """Changing the audience of an installation that lifts a restriction is the administrator's (S63-89).
+
+    An administrator's binding to a `selected_projects` connector lifts the restriction for the
+    installation's audience (`lifts_availability`): who that audience is decides who reaches the connector.
+    An owner group's member may set the audience (ADR 0133) but not widen a lift (SET_AVAILABILITY, ADR 0074),
+    so while such a binding stands, a change of audience is refused to them."""
+    if decide(principal, org, CatalogueAction.SET_AVAILABILITY).allowed:
+        return
+    lifted = (
+        (
+            await session.execute(
+                select(OrgConnector.name)
+                .join(AssistantToolBinding, AssistantToolBinding.connector_id == OrgConnector.id)
+                .where(
+                    AssistantToolBinding.installation_id == row.id,
+                    AssistantToolBinding.enabled.is_(True),
+                    AssistantToolBinding.lifts_availability.is_(True),
+                    OrgConnector.availability == SELECTED_PROJECTS,
+                )
+                .order_by(OrgConnector.name)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if lifted:
+        names = ", ".join(f"`{name}`" for name in lifted)
+        raise forbidden(
+            f"{names} is restricted to selected projects and `{row.slug}` reaches it for its audience: "
+            f"only the administrator of {org} changes who that audience is"
+        )
 
 
 def _lift_of_binding(

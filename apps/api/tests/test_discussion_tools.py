@@ -542,6 +542,39 @@ async def test_a_restriction_set_after_an_owner_s_binding_is_not_lifted_by_it(
     assert "market_data__get_quote" in _offered(upstream, 1), _offered(upstream, 1)
 
 
+async def test_an_owner_cannot_widen_the_audience_an_administrator_s_lift_reaches(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, sources: Any
+) -> None:
+    """An administrator's binding to a restricted connector lifts it for the installation's audience: an owner
+    who could set the audience would hand the connector to anybody. While such a lift stands, a change of
+    audience is the administrator's (SET_AVAILABILITY); the owner keeps every other setting."""
+    owners = "investment-owners"
+    outsider = "outsider@northwind.dev"
+    await _member(client, MEMBER, [owners])
+    await _member(client, outsider, ["somebody-else"])
+    await _investment(client, selected=True)
+    patched = await client.patch(f"{ORG}/assistants/investment-assistant", json={"owner_groups": [owners]})
+    assert patched.status_code == 200, patched.text
+
+    owner = await _as(app, MEMBER)
+    url = f"{ORG}/assistants/investment-assistant"
+    widened = await owner.patch(url, json={"audience_groups": [AUDIENCE, "somebody-else"]})
+    assert widened.status_code == 403, widened.text
+    assert "only the administrator" in widened.json()["detail"], widened.text
+    same = await owner.patch(url, json={"audience_groups": [AUDIENCE]})
+    assert same.status_code == 200, "the audience saved unchanged is not a change"
+
+    stranger = await _as(app, outsider)
+    assert (await stranger.post(OPEN_INVESTMENT, json={})).status_code in (403, 404), (
+        "the outsider stays outside the audience"
+    )
+
+    # The administrator may widen it: the lift is theirs to give.
+    assert (await client.patch(url, json={"audience_groups": [AUDIENCE, "somebody-else"]})).status_code == 200
+    opened = await stranger.post(OPEN_INVESTMENT, json={})
+    assert opened.status_code == 201, opened.text
+
+
 # ───────────────────────────── the house assistant: knowledge and web ─────────────────────────────
 
 
