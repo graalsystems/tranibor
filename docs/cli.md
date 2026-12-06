@@ -957,6 +957,28 @@ Options:
 
 Run Tranibor on this computer: one person's own installation, started with Docker or Podman.
 
+### `tranibor local backup`
+
+```text
+Usage: tranibor local backup [OPTIONS]
+
+  Save the database and the object store (never a secret): a manifest first, a
+  completion marker last.
+
+Options:
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --to <path>        Where to write it (default: `backup_dir`, else
+                     <data>/backups).
+  --nightly          For a timer: do nothing when a complete backup is under
+                     20 hours old.
+  --prove            Then restore its database into a scratch one and find a
+                     finished work item.
+  --schedule         Print what runs this every night; nothing is made or
+                     installed.
+  --help             Show this message and exit.
+```
+
 ### `tranibor local doctor`
 
 ```text
@@ -964,6 +986,9 @@ Usage: tranibor local doctor [OPTIONS]
 
   Check the engine, the data directory, the secrets and the release source;
   exits 1 on a failed check.
+
+  An old backup, or one on the data's own disk, is shown as a failed
+  `backup.*` check and is a warning: it does not change the exit code.
 
 Options:
   --json             Print the document `local-status.schema.json` describes.
@@ -1082,6 +1107,26 @@ Usage: tranibor local relay status [OPTIONS]
 Options:
   --data-dir <path>  The data directory.
   --json             Print the `relay` object of the status document.
+  --help             Show this message and exit.
+```
+
+### `tranibor local restore`
+
+```text
+Usage: tranibor local restore [OPTIONS] [stamp]
+
+  Put a backup back, replacing the database and the object store. Needs the
+  same secrets.env.
+
+Arguments:
+  stamp <str>  A backup's name (default: the newest complete one).
+
+Options:
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --to <path>        The backups' directory.
+  --list             List the backups and exit.
+  --yes              Replace this installation's data with the backup's.
   --help             Show this message and exit.
 ```
 
