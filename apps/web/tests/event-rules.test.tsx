@@ -142,6 +142,60 @@ describe("my event rules (S89-71)", () => {
     fireEvent.click(within(screen.getByTestId("event-rule-r1")).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(api.deleteMyEventRule).toHaveBeenCalledWith("r1"));
   });
+
+  it("reads the list again after a rule is written, and after one is deleted", async () => {
+    vi.mocked(api.myEventRules)
+      .mockResolvedValueOnce({ items: [rule()] })
+      .mockResolvedValueOnce({ items: [rule(), rule({ id: "r2", name: "Second", position: 1 })] })
+      .mockResolvedValueOnce({ items: [rule({ id: "r2", name: "Second", position: 1 })] });
+    show();
+    expect(await screen.findByTestId("event-rule-r1")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Second" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add the rule" }));
+    expect(await screen.findByTestId("event-rule-r2")).toBeTruthy();
+    expect(api.myEventRules).toHaveBeenCalledTimes(2);
+    fireEvent.click(within(screen.getByTestId("event-rule-r1")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByTestId("event-rule-r1")).toBeNull());
+    expect(screen.getByTestId("event-rule-r2")).toBeTruthy();
+    expect(api.myEventRules).toHaveBeenCalledTimes(3);
+  });
+
+  it("links to the My accounts card, where a Slack, Teams or Notion account is linked", async () => {
+    show();
+    expect((await screen.findByRole("link", { name: "My accounts" })).getAttribute("href")).toBe(
+      "/account#linked-accounts",
+    );
+  });
+
+  it("writes the fields a proposal takes from the event, and refuses a line that is not name=/pointer", async () => {
+    show();
+    fireEvent.change(await screen.findByLabelText("Action"), { target: { value: "propose" } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Triage" } });
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "web" } });
+    fireEvent.change(screen.getByLabelText("Workflow"), { target: { value: "triage" } });
+    fireEvent.change(screen.getByLabelText("Fields taken from the event"), {
+      target: { value: "text=/text\nlink = /permalink\nbroken" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add the rule" }));
+    expect(await screen.findByText(/^Each line must read/)).toBeTruthy();
+    expect(api.createMyEventRule).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Fields taken from the event"), {
+      target: { value: "text=/text\nlink = /permalink" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add the rule" }));
+    await waitFor(() => expect(api.createMyEventRule).toHaveBeenCalledTimes(1));
+    expect(api.createMyEventRule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: { project: "web", workflow: "triage", fields: { text: "/text", link: "/permalink" } },
+      }),
+    );
+  });
+
+  it("offers no fields for the other actions", async () => {
+    show();
+    await screen.findByLabelText("Action");
+    expect(screen.queryByLabelText("Fields taken from the event")).toBeNull();
+  });
 });
 
 describe("my event proposals (S89-71)", () => {
@@ -181,12 +235,39 @@ describe("my event proposals (S89-71)", () => {
     await waitFor(() => expect(api.refuseMyEventProposal).toHaveBeenCalledWith("p1", "not mine"));
   });
 
-  it("says why a confirmation did not happen, and keeps the proposal", async () => {
-    vi.mocked(api.confirmMyEventProposal).mockRejectedValue(new Error("the workflow is no longer published"));
+  it("says why a confirmation did not happen, and keeps the proposal until one is confirmed", async () => {
+    // The server's list is the truth: it holds the proposal until a confirmation succeeds, then drops it.
+    let confirmed = false;
+    vi.mocked(api.myPending).mockImplementation(async () => ({ items: confirmed ? [] : [pending("p1")] }));
+    vi.mocked(api.confirmMyEventProposal)
+      .mockRejectedValueOnce(new Error("the workflow is no longer published"))
+      .mockImplementationOnce(async () => {
+        confirmed = true;
+        return proposal({ status: "confirmed" });
+      });
     show();
     const card = await screen.findByTestId("event-proposal-p1");
     fireEvent.click(within(card).getByRole("button", { name: "Confirm" }));
     expect(await within(card).findByText("the workflow is no longer published")).toBeTruthy();
+    // A failed confirmation does not even ask the list again.
+    expect(api.myPending).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("event-proposal-p1")).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(screen.queryByTestId("event-proposal-p1")).toBeNull());
+    expect(api.myPending).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops a refused proposal from the list", async () => {
+    let refused = false;
+    vi.mocked(api.myPending).mockImplementation(async () => ({ items: refused ? [] : [pending("p1")] }));
+    vi.mocked(api.refuseMyEventProposal).mockImplementation(async () => {
+      refused = true;
+      return proposal({ status: "refused", reason: "not mine" });
+    });
+    show();
+    const card = await screen.findByTestId("event-proposal-p1");
+    fireEvent.change(within(card).getByLabelText("Why"), { target: { value: "not mine" } });
+    fireEvent.click(within(card).getByRole("button", { name: "Refuse" }));
+    await waitFor(() => expect(screen.queryByTestId("event-proposal-p1")).toBeNull());
   });
 });

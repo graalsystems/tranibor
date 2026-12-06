@@ -39,6 +39,19 @@ const TARGET_FIELDS: Record<Action, { key: string; label: MessageKey }[]> = {
   start: [{ key: "workflow", label: "shell.eventRules.workflow" }],
 };
 
+/** `name=/pointer` per line, into the `fields` a `propose` rule takes from the event; null when a line is not one. */
+export function parseFields(text: string): Record<string, string> | null {
+  const fields: Record<string, string> = {};
+  for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
+    const at = line.indexOf("=");
+    const name = line.slice(0, at).trim();
+    const pointer = line.slice(at + 1).trim();
+    if (at < 1 || !name || !pointer.startsWith("/")) return null;
+    fields[name] = pointer;
+  }
+  return fields;
+}
+
 const messageOf = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
 /**
@@ -125,11 +138,13 @@ function RuleForm({ org }: { org: string }) {
   const [contains, setContains] = useState("");
   const [limit, setLimit] = useState("10");
   const [target, setTarget] = useState<Record<string, string>>({});
+  const [fieldsText, setFieldsText] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   function chooseAction(next: Action) {
     setAction(next);
     setTarget({});
+    setFieldsText("");
     // What someone else wrote cannot start work in my name: the choice goes back to my own events.
     if (!mayAnswerAnyone(next)) setFrom("me");
   }
@@ -144,6 +159,12 @@ function RuleForm({ org }: { org: string }) {
     const given = Object.fromEntries(
       TARGET_FIELDS[action].flatMap(({ key }) => (target[key]?.trim() ? [[key, target[key]!.trim()]] : [])),
     );
+    const fields = action === "propose" ? parseFields(fieldsText) : {};
+    if (fields === null) {
+      setError(t("shell.eventRules.fieldsInvalid"));
+      return;
+    }
+    const written = { ...given, ...(Object.keys(fields).length ? { fields } : {}) };
     const body: EventRuleCreate = {
       org,
       name: name.trim(),
@@ -151,13 +172,14 @@ function RuleForm({ org }: { org: string }) {
       from,
       limit_per_hour: Number(limit) || 10,
       ...(contains.trim() ? { contains: contains.trim() } : {}),
-      ...(Object.keys(given).length ? { target: given } : {}),
+      ...(Object.keys(written).length ? { target: written } : {}),
     };
     try {
       await api.createMyEventRule(body);
       setName("");
       setContains("");
       setTarget({});
+      setFieldsText("");
       await queryClient.invalidateQueries({ queryKey: ["my-event-rules"] });
     } catch (cause) {
       setError(messageOf(cause, t("shell.eventRules.notWritten")));
@@ -217,6 +239,13 @@ function RuleForm({ org }: { org: string }) {
             )}
           </Field>
         ))}
+        {action === "propose" && (
+          <Field label={t("shell.eventRules.fields")} hint={t("shell.eventRules.fieldsHint")}>
+            {(props) => (
+              <Textarea {...props} rows={2} value={fieldsText} onChange={(e) => setFieldsText(e.target.value)} />
+            )}
+          </Field>
+        )}
         <div className="sm:col-span-2 space-y-2">
           {error && <Alert tone="danger">{error}</Alert>}
           <Button type="submit" tone="primary" disabled={!name.trim()}>

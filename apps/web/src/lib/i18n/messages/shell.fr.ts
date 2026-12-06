@@ -685,5 +685,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.eventRules.why": "Pourquoi", // lang: fr-ok
   "shell.eventRules.whyNeeded": "Dites pourquoi vous refusez.", // lang: fr-ok
   "shell.eventRules.confirmNote": "Confirmer crée l'élément de travail en votre nom, et demande une connexion de moins de dix minutes.", // lang: fr-ok
+  "shell.eventRules.fields": "Champs pris dans l'événement", // lang: fr-ok
+  "shell.eventRules.fieldsHint": "Un par ligne, nom=/pointeur, par exemple text=/text. Seul le contenu de l'événement peut être visé, jamais ses personnes.", // lang: fr-ok
+  "shell.eventRules.fieldsInvalid": "Chaque ligne doit s'écrire nom=/pointeur, par exemple text=/text.", // lang: fr-ok
   "shell.eventRules.notDecided": "Elle n'a pas été décidée.", // lang: fr-ok
 };

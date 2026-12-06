@@ -73,6 +73,28 @@ describe("a decision that asks for a recent authentication", () => {
     vi.unstubAllGlobals();
   });
 
+  it("confirming an event proposal is such a decision: its 401 step_up_required takes the shared path (S89-71)", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("window", {
+      location: { pathname: "/me/event-rules", search: "", origin: "http://c", assign },
+    });
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ title: "Sign in again", errors: [{ error: "step_up_required", reauth: "GET …" }] }), {
+          status: 401,
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { api } = await import("@/lib/api");
+    await expect(api.confirmMyEventProposal("p1")).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/me/event-proposals/p1/confirm",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(assign).toHaveBeenCalledWith("http://c/api/v1/auth/login?redirect_to=%2Fme%2Fevent-rules&reauth=1");
+    vi.unstubAllGlobals();
+  });
+
   it("an ordinary 401 still leads to the sign-in page", async () => {
     const assign = vi.fn();
     vi.stubGlobal("window", { location: { pathname: "/p/infra", search: "", origin: "http://c", assign } });

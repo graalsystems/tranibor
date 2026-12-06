@@ -67,6 +67,11 @@ describe("the assistants of my audience", () => {
     expect(screen.getByRole("link", { name: "Memory, accounts and tasks" })).toHaveAttribute("href", "/assistants/northwind/invest");
   });
 
+  it("leads to my event rules from the page header (S89-71)", async () => {
+    wrap(<AssistantsList />);
+    expect(await screen.findByRole("link", { name: "Event rules" })).toHaveAttribute("href", "/me/event-rules");
+  });
+
   it("does not offer to converse with an assistant that is not ready, and says when there is none", async () => {
     mocks.myAssistants.mockResolvedValue({ items: [assistant("incomplete")] });
     const first = wrap(<AssistantsList />);

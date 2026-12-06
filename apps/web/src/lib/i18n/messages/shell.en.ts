@@ -667,5 +667,8 @@ export const shell = {
   "shell.eventRules.why": "Why",
   "shell.eventRules.whyNeeded": "Say why you refuse.",
   "shell.eventRules.confirmNote": "Confirming files the work item as you, and asks for a sign-in less than ten minutes old.",
+  "shell.eventRules.fields": "Fields taken from the event",
+  "shell.eventRules.fieldsHint": "One per line, name=/pointer, for example text=/text. Only the event's own content can be pointed at, never its people.",
+  "shell.eventRules.fieldsInvalid": "Each line must read name=/pointer, for example text=/text.",
   "shell.eventRules.notDecided": "It was not decided.",
 } as const;
