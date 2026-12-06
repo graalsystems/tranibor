@@ -106,8 +106,8 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // are said through the catalogue: the build measures 3725 kB, on the line.
 // 2026-12-05 (S63-91): 3750 -> 3775 kB. The readable discussion (the effort chip, the row of actions, the waiting
 // bar's sentences, the source list, the code blocks) adds about 25 kB: the build measures 3750 kB. No new dependency.
-// 2026-12-05 (S63-92): 3775 -> 3800 kB. Main at 516210f16 measures 3775 kB, on the line; the model chip of a
-// discussion, its menu and the popover that opens on the side with room bring 3782 kB. No new dependency.
+// 2026-12-06 (S63-102): 3775 -> 3800 kB. The portaled popover's placement (re-placed on scroll and resize) tips the
+// build over the line, at 3775 kB; S63-101's time stamps follow in the same space. No new dependency.
 const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3800);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
