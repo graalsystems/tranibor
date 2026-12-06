@@ -268,8 +268,11 @@ def _error_detail(result: dict[str, Any]) -> str:
     The text is the server's own and is cut short; a text that is not a JSON object is quoted as is."""
     import json
 
-    blocks = result.get("content") if isinstance(result.get("content"), list) else []
-    text = next((b.get("text") for b in blocks if isinstance(b, dict) and isinstance(b.get("text"), str)), "")
+    content = result.get("content")
+    blocks: list[Any] = content if isinstance(content, list) else []
+    text: str = next(
+        (b["text"] for b in blocks if isinstance(b, dict) and isinstance(b.get("text"), str)), ""
+    )
     if not text.strip():
         return ""
     try:
