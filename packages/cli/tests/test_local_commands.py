@@ -399,7 +399,11 @@ def test_logs_pass_the_service_and_refuse_an_unknown_one(initialised: Path, fake
 def test_the_bundle_is_byte_identical_to_deploy_personal() -> None:
     """ADR 0243 §2: the CLI's copy is `deploy/personal/`: four files, `Caddyfile.relay` included."""
     deploy = ROOT / "deploy" / "personal"
-    on_disk = sorted(p.relative_to(deploy).as_posix() for p in deploy.rglob("*") if p.is_file())
+    on_disk = sorted(
+        p.relative_to(deploy).as_posix()
+        for p in deploy.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts  # what importing backup.py leaves behind
+    )
     assert on_disk == sorted(bundle.FILES), "the bundle the CLI ships lists exactly deploy/personal's files"
     assert "Caddyfile.relay" in bundle.FILES
     for name in bundle.FILES:
