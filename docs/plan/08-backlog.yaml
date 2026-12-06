@@ -5123,6 +5123,30 @@ stories:
     size: M
     depends_on: [S63-55, S63-70]
     notes: "Ask was far from the chats people compare it to (claude.ai, Onyx): no way to start a discussion from the Ask screen, every row a bordered card with three buttons. New discussion at the top of the list and Ctrl/Cmd+Shift+O; the Ask home is a start screen (greeting, one box, ideas) that opens a new discussion, uploads the files given there and hands the first message over in memory; rows are a title and an age with their actions in a menu."
+  - id: S63-91
+    title: "feat(web): a readable discussion: messages without boxes, one row of actions, one composer"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-54, S63-64, S63-70]
+    notes: "Ask redesign after the first user review (2026-12-03: heavy and hard to read next to Onyx or orca). Reading column of 48rem, the person's turns as bubbles, answers as prose with a mark, one row of ghost icon actions, the waiting requests in one folded bar in plain words (no raw gateway error), one rounded composer with paperclip, file chips, the effort chip and a round Send, drop and paste on the whole thread, typing indicator and jump to the end. S63-90 does the sidebar and home and may reuse the composer; S63-92 adds the model chip to its tools slot."
+  - id: S63-90b
+    title: "fix(web): Ask's row menus above the other rows and whole at the list's end"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-90]
+    notes: "Follow-up of S63-90 found by a review after #2692: an open row menu sat under the rows below it (each row's menu wrapper is its own stacking context), the last rows' menus were cut off by the list's scroller, and cancelling the delete confirmation inside the phone drawer closed the drawer. The menu panel is drawn in a portal at the trigger's corner, upwards when the room below is short; the drawer reacts to its own events only."
+  - id: S63-91b
+    title: "fix(web): the effort levels whole on a phone, and the discussion's headings in order"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-91]
+    notes: "Follow-up of S63-91 found by a review after #2684 merged: with the Research switch before it, the effort chip's 288 px levels opened at its start ran past a 390 px screen (hints cut, the page scrolled sideways, as it already did by 6 px through the centred Edit tooltip of the person's bubble), and each message's screen-reader heading was an h3 under the discussion's h1 (axe heading-order). An open popover is kept on the screen, the tooltips of an end-aligned row end with their buttons, the message headings are h2; the discussion gets an axe check in e2e-assistants."
   - id: S63-96
     title: "fix(web,cli): the Ask follow-ups found in review, screens and terminal"
     stream: S63
@@ -7939,3 +7963,98 @@ stories:
     depends_on: [S91-21, S91-22, S91-23, S91-24, S91-25, S91-26, S91-27]
     acceptance:
       - "tests/docs/ green; every route and command named exists."
+  - id: S92-00
+    title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
+    stream: S92
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "every ### S92-NN · heading is a backlog story, the backlog holds no S92 story this page lacks, every dependency comes before its story (wave, then priority); the test is red when one of these breaks."
+    notes: "PLAN-2026-12-05-desk-work. sprint is the plan wave. Reserves ADRs 0268-0272."
+  - id: S92-09
+    title: "feat(contracts,api,orchestrator): identity modes and on-behalf-of exchange (S50-01 to S50-03 taken over)"
+    stream: S92
+    sprint: 0
+    priority: 2
+    size: L
+    depends_on: []
+    acceptance:
+      - "as the S50-01..S50-03 rows; to be confirmed by the product owner before it starts."
+    notes: "No open pull request holds S50-01..S50-03 on 2026-12-05."
+  - id: S92-01
+    title: "feat(contracts,api,web): a person decides a batch (ADR 0268)"
+    stream: S92
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: []
+    acceptance:
+      - "a row excluded leaves its action unexecuted; a failing row does not fail the others; one audit record per row; contract, API and component tests."
+    notes: "contract-change; the ADR is read by the product owner before the code."
+  - id: S92-02
+    title: "feat(api,plugin): an approval reaches the person where they work (ADR 0269)"
+    stream: S92
+    sprint: 1
+    priority: 2
+    size: L
+    depends_on: []
+    acceptance:
+      - "a reply to a notification decides nothing; the link asks to re-authenticate; the digest lists only what the recipient may decide."
+  - id: S92-03
+    title: "feat(contracts,api): act for another person under a recorded delegation (ADR 0270)"
+    stream: S92
+    sprint: 1
+    priority: 3
+    size: L
+    depends_on: [S92-09]
+    acceptance:
+      - "an expired or out-of-scope delegation is refused; the audit names both identities; a delegate cannot widen a delegation."
+    notes: "Extends ADR 0107."
+  - id: S92-06
+    title: "feat(api): approval depending on arguments and approving by editing (S90-16, ADR 0251)"
+    stream: S92
+    sprint: 1
+    priority: 4
+    size: M
+    depends_on: []
+    acceptance:
+      - "as the S90 rows; only if no open pull request holds them."
+  - id: S92-04
+    title: "docs(adr): the work of a period (ADR 0271)"
+    stream: S92
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "indexed proposed, or a documented example if the core already does it."
+  - id: S92-05
+    title: "feat(orchestrator): a working-day calendar (ADR 0272)"
+    stream: S92
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: []
+    acceptance:
+      - "a replayed history; a test per rule."
+    notes: "Low priority."
+  - id: S92-07
+    title: "docs: the path of a person who is not a developer"
+    stream: S92
+    sprint: 2
+    priority: 3
+    size: S
+    depends_on: []
+    acceptance:
+      - "a list of findings, or none; no code."
+  - id: S92-08
+    title: "chore(release): cut the release that carries S92-01 to S92-03"
+    stream: S92
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S92-01, S92-02, S92-03]
+    acceptance:
+      - "the release notes name the three stories."

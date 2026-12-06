@@ -135,6 +135,8 @@ export const fr: Messages = {
   "ask.error.turn_limit_reached": "Cette discussion a atteint sa longueur maximale. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
   "ask.error.turn_running": "Une réponse est déjà en cours dans cette discussion. Attendez qu'elle se termine, ou arrêtez-la.", // lang: fr-ok
   "ask.error.turn_on_another_replica": "Cette réponse est en cours d'écriture sur un autre serveur : elle ne peut pas s'afficher en direct. Elle apparaîtra ici dès qu'elle sera terminée.", // lang: fr-ok
+  "ask.error.conversation_closed": "Cette discussion est fermée ou a expiré : elle n'accepte plus de messages. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
+  "ask.error.nothing_to_replace": "Il ne reste aucun message de vous à relancer ou à modifier dans cette discussion. Envoyez plutôt un nouveau message.", // lang: fr-ok
   "ask.error.network_lost": "La connexion a été perdue. Vérifiez votre réseau et renvoyez la question.", // lang: fr-ok
   "ask.error.tool_failed": "Cette recherche a échoué, ou une source n'a pas pu être lue. La réponse peut être incomplète : dites-le si cela compte, ou réessayez.", // lang: fr-ok
   "ask.error.no_access": "Vous n'avez pas accès à cette discussion ni à l'une de ses sources. Demandez à son propriétaire ou à un administrateur.", // lang: fr-ok
@@ -342,6 +344,29 @@ export const fr: Messages = {
   "ask.followed.changed": "Du nouveau sur ce qu'elle a lancé", // lang: fr-ok
   "ask.note": "Mise à jour", // lang: fr-ok
   "ask.decision.settled": "{key} n'attend plus votre décision.", // lang: fr-ok
+  "ask.decision.waitingCount": "{n} en attente de votre décision", // lang: fr-ok
+  "ask.decision.details": "Détails", // lang: fr-ok
+  "ask.decision.hideDetails": "Masquer les détails", // lang: fr-ok
+  "ask.waiting.budget": "Le budget de ce ticket est épuisé.", // lang: fr-ok
+  "ask.waiting.stageCap": "Ce ticket a utilisé toutes les étapes auxquelles il a droit.", // lang: fr-ok
+  "ask.waiting.unreachable": "L'assistant qui y travaille n'a pas pu être joint.", // lang: fr-ok
+  "ask.waiting.cloneFailed": "Le dépôt n'a pas pu être lu.", // lang: fr-ok
+  "ask.waiting.invalidResult": "Une étape a donné une réponse inutilisable.", // lang: fr-ok
+  "ask.waiting.technical": "Une étape s'est arrêtée sur une erreur technique.", // lang: fr-ok
+  "ask.scrollToEnd": "Aller au dernier message", // lang: fr-ok
+  "ask.writing": "Rédaction…", // lang: fr-ok
+  "ask.effortChip": "Effort de raisonnement : {level}", // lang: fr-ok
+  "ask.effortDefaultHint": "Ce que l'assistant utilise si vous ne choisissez pas.", // lang: fr-ok
+  "ask.effortLevel.auto": "Auto", // lang: fr-ok
+  "ask.effortLevel.low": "Faible", // lang: fr-ok
+  "ask.effortLevel.medium": "Moyen", // lang: fr-ok
+  "ask.effortLevel.high": "Élevé", // lang: fr-ok
+  "ask.effortLevel.max": "Max", // lang: fr-ok
+  "ask.effortHint.auto": "Décide seul du temps de réflexion.", // lang: fr-ok
+  "ask.effortHint.low": "Réponses rapides, le moins de réflexion.", // lang: fr-ok
+  "ask.effortHint.medium": "Un équilibre entre rapidité et soin.", // lang: fr-ok
+  "ask.effortHint.high": "Plus de réflexion : plus lent et plus cher.", // lang: fr-ok
+  "ask.effortHint.max": "Le maximum : le plus lent et le plus cher.", // lang: fr-ok
   "ask.research.switch": "Recherche", // lang: fr-ok
   "ask.research.switchHint": "Envoyer cette question comme une recherche : elle prend quelques minutes et finit par un rapport.", // lang: fr-ok
   "ask.research.send": "Lancer la recherche", // lang: fr-ok
@@ -513,6 +538,13 @@ export const fr: Messages = {
   "ask.phrase.warning.restricted_content": "Peut contenir du contenu de {names}. Le nouveau ticket sera marqué restreint.", // lang: fr-ok
   "ask.phrase.warning.restricted_mark": "Rédigé après la lecture de contenu restreint.", // lang: fr-ok
   "ask.phrase.warning.approval_in_console": "Une personne habilitée l'approuve dans la console avant qu'il s'exécute.", // lang: fr-ok
+  "ask.phrase.title.run_task": "Lancer la tâche `{task}` de `{installation}`", // lang: fr-ok
+  "ask.phrase.value.task_happens": "La tâche démarre en votre nom.", // lang: fr-ok
+  "ask.phrase.value.yes": "Oui", // lang: fr-ok
+  "ask.phrase.value.no": "Non", // lang: fr-ok
+  "ask.phrase.note.moved": "{key} est passé à {state}", // lang: fr-ok
+  "ask.phrase.note.moved_open": "{key} est passé à {state} [Ouvert]", // lang: fr-ok
+  "ask.phrase.notice.task_ended": "La tâche `{task}` est terminée : [lire son rapport]({link}).", // lang: fr-ok
   "ask.phrase.receipt.created": "{key} créé", // lang: fr-ok
   "ask.phrase.receipt.created_bare": "Créé", // lang: fr-ok
   "ask.phrase.receipt.started": "Démarré", // lang: fr-ok
@@ -522,6 +554,19 @@ export const fr: Messages = {
   "ask.phrase.receipt.did_other": "Fait sur {work_item}", // lang: fr-ok
   "ask.phrase.receipt.saved_to": "Enregistré dans {work_item}", // lang: fr-ok
   "ask.phrase.receipt.done": "Fait : {operation}", // lang: fr-ok
+  "ask.phrase.label.name": "Nom", // lang: fr-ok
+  "ask.phrase.label.project_key": "Clé du projet", // lang: fr-ok
+  "ask.phrase.label.repositories": "Dépôts", // lang: fr-ok
+  "ask.phrase.label.source": "Source", // lang: fr-ok
+  "ask.phrase.label.copy_into": "Copier dans", // lang: fr-ok
+  "ask.phrase.label.to_adjust": "À ajuster ensuite", // lang: fr-ok
+  "ask.phrase.value.project_happens": "Le projet est créé en brouillon et vous en devenez le propriétaire.", // lang: fr-ok
+  "ask.phrase.value.copy_happens": "Un nouveau workflow est créé dans le projet ; rien d'existant n'est modifié.", // lang: fr-ok
+  "ask.phrase.title.create_project": "Créer le projet {name}", // lang: fr-ok
+  "ask.phrase.title.copy_workflow": "Copier le workflow {workflow} dans {project}", // lang: fr-ok
+  "ask.phrase.warning.project_not_yet": "Confirmez d'abord la carte qui crée ce projet.", // lang: fr-ok
+  "ask.phrase.receipt.project_created": "Projet {project} créé", // lang: fr-ok
+  "ask.phrase.receipt.workflow_copied": "{workflow} copié dans {project}", // lang: fr-ok
   "ask.phrase.empty.where": "le projet", // lang: fr-ok
   "ask.phrase.empty.work_item": "le ticket", // lang: fr-ok
   "ask.phrase.empty.workflow": "un workflow", // lang: fr-ok
@@ -627,6 +672,8 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "assistants.madeOf.agent",
   "assistants.madeOf.plugin",
   "assistants.mcp.licence",
+  "assistants.mcp.detail.licence",
+  "assistants.mcp.detail.transport",
   "assistants.panel.agents",
   "assistants.panel.client",
   "assistants.panel.clients",

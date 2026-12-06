@@ -301,6 +301,33 @@ describe("the report in the thread", () => {
   });
 });
 
+describe("the notice of a finished task, without a report to show (S63-111)", () => {
+  const phrase = { key: "notice.task_ended", params: { task: "research", link: LINK } };
+  const bare = { role: "assistant", content: `The task \`research\` ended: [read its report](${LINK}).`, phrase };
+
+  it("is said from the catalogue in French, with its link, and in the server's English when the key is unknown", () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      wrap(<AskThread id="c1" conversation={{ ...done, messages: [done.messages[0], bare] } as never} />);
+      expect(screen.getByRole("link", { name: "lire son rapport" })).toHaveAttribute("href", LINK); // lang: fr-ok
+      expect(screen.getByText(/est terminée/)).toBeInTheDocument(); // lang: fr-ok
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+    }
+  });
+
+  it("keeps the server's English for a key the catalogue does not know", () => {
+    const unknown = { ...bare, phrase: { key: "notice.something_new", params: {} } };
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      wrap(<AskThread id="c1" conversation={{ ...done, messages: [done.messages[0], unknown] } as never} />);
+      expect(screen.getByText(/ended/)).toBeInTheDocument();
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+    }
+  });
+});
+
 describe("reading a report message", () => {
   it("recognises the notice that carries a report, and nothing a person could type", () => {
     expect(hasReport(NOTICE as never)).toBe(true);

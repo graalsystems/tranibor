@@ -35,3 +35,59 @@ export function repositoryNames(config: Config | undefined): string[] {
   if (primary === null) return [];
   return [primary, ...(config?.delivery?.repositories ?? []).map((r) => r.name)];
 }
+
+/** What the creation form takes for a repository: an `owner/repo` shorthand or a URL. */
+export const looksLikeRepository = (input: string): boolean =>
+  input.startsWith("http") || /^[\w.-]+\/[\w.-]+$/.test(input);
+
+/** The clone URL of what the creation form was given: the shorthand is a GitHub repository. */
+export const repositoryUrl = (input: string): string =>
+  input.startsWith("http") ? input : `https://github.com/${input}.git`;
+
+/** A URL as two declarations of the same repository compare (`_same_url` of the contract). */
+const sameUrl = (url: string): string =>
+  url.trim().replace(/\/$/, "").replace(/\.git$/, "").toLowerCase();
+
+/** Another repository as the creation form holds it: the name may be left blank (named after its URL). */
+export type RepositoryRow = { name: string; url: string };
+
+export type RepositoriesProblem =
+  | { kind: "invalidUrl" }
+  | { kind: "needName" }
+  | { kind: "twice"; name: string }
+  | { kind: "twiceUrl"; url: string };
+
+/**
+ * Why the other repositories of a new project cannot be sent as they are, or `null`: the rules of
+ * `ProjectDelivery` (a name designates one repository, a URL has one name), checked before the API refuses.
+ */
+export function otherRepositoriesProblem(
+  primary: { name?: string; url: string },
+  rows: RepositoryRow[],
+): RepositoriesProblem | null {
+  if (rows.some((r) => !looksLikeRepository(r.url.trim())))
+    return { kind: "invalidUrl" };
+  const named = rows.map((r) => ({
+    name: r.name.trim() || nameOfUrl(repositoryUrl(r.url.trim())),
+    url: repositoryUrl(r.url.trim()),
+  }));
+  if (named.some((r) => !/^[a-z0-9][a-z0-9-]{0,62}$/.test(r.name)))
+    return { kind: "needName" };
+  const all = [
+    { name: primary.name || nameOfUrl(primary.url), url: primary.url },
+    ...named,
+  ];
+  const names = all.map((r) => r.name);
+  const twice = names.find((n, i) => names.indexOf(n) !== i);
+  if (twice) return { kind: "twice", name: twice };
+  const urls = all.map((r) => sameUrl(r.url));
+  const twiceUrl = urls.find((u, i) => urls.indexOf(u) !== i);
+  return twiceUrl ? { kind: "twiceUrl", url: twiceUrl } : null;
+}
+
+/** The `delivery.repositories` to send: each row with its name, defaulted from its URL. */
+export const namedRepositories = (rows: RepositoryRow[]) =>
+  rows.map((r) => {
+    const url = repositoryUrl(r.url.trim());
+    return { name: r.name.trim() || nameOfUrl(url), url };
+  });

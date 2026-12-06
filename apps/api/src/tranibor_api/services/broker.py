@@ -31,6 +31,7 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role
+from tranibor_core import telemetry
 from tranibor_core.argument_grants import interpolate, narrowed, violation
 from tranibor_core.mcp import data_once, serializes
 from tranibor_core.temporal_connection import organisation_scope
@@ -156,8 +157,9 @@ def is_job_step(run: Run) -> bool:
     return run.backend == "job" and isinstance((run.stage_input or {}).get("job"), dict)
 
 
-async def _selection_of_run(session: AsyncSession, run: Run) -> dict[str, list[str]]:
-    """{connector: patterns} that the run's agent version names; nothing without a registry agent."""
+async def _selection_of_run(session: AsyncSession, run: Run, org_id: str) -> dict[str, list[str]]:
+    """{connector: patterns} that the run's agent version names; nothing without a registry agent. A slug
+    is unique per organisation only: the lookup is scoped to the run's."""
     if is_job_step(run):
         job = (run.stage_input or {})["job"]
         # A job (ADR 0056) names its operations in the workflow (`tools:`), reviewed with it; the
@@ -171,7 +173,11 @@ async def _selection_of_run(session: AsyncSession, run: Run) -> dict[str, list[s
         await session.execute(
             select(AgentVersion.spec)
             .join(Agent, Agent.id == AgentVersion.agent_id)
-            .where(Agent.slug == run.agent_slug, AgentVersion.version == run.agent_version)
+            .where(
+                Agent.org_id == org_id,
+                Agent.slug == run.agent_slug,
+                AgentVersion.version == run.agent_version,
+            )
         )
     ).scalar_one_or_none()
     # As for the gate (S18-06): a server named without a pattern opens NOTHING; everything is `*`,
@@ -228,12 +234,12 @@ def profile_entries_of_spec(spec: dict[str, Any] | None) -> list[ProfileEntry]:
 async def broker_tools(
     session: AsyncSession, run: Run, project: Project, report: ProfileReport | None = None
 ) -> dict[str, BrokerTool]:
-    selection = await _selection_of_run(session, run)
-    entries = [] if is_job_step(run) else await _profile_entries_of_run(session, run)
+    selection = await _selection_of_run(session, run, project.org_id)
+    entries = [] if is_job_step(run) else await _profile_entries_of_run(session, run, project.org_id)
     return await tools_of_selection(session, selection, project, profiles=entries, report=report)
 
 
-async def _profile_entries_of_run(session: AsyncSession, run: Run) -> list[ProfileEntry]:
+async def _profile_entries_of_run(session: AsyncSession, run: Run, org_id: str) -> list[ProfileEntry]:
     if not run.agent_slug or not run.agent_version:
         return []
     from ..db.models import Agent
@@ -242,7 +248,11 @@ async def _profile_entries_of_run(session: AsyncSession, run: Run) -> list[Profi
         await session.execute(
             select(AgentVersion.spec)
             .join(Agent, Agent.id == AgentVersion.agent_id)
-            .where(Agent.slug == run.agent_slug, AgentVersion.version == run.agent_version)
+            .where(
+                Agent.org_id == org_id,
+                Agent.slug == run.agent_slug,
+                AgentVersion.version == run.agent_version,
+            )
         )
     ).scalar_one_or_none()
     return profile_entries_of_spec(spec)
@@ -415,6 +425,18 @@ async def propose_call(
     return _pending(project, action)
 
 
+def _action_title(tool: Any) -> str:
+    """The title of the action a governed tool call proposes: the tool's description, which an MCP server
+    writes for a model and can run to several paragraphs, cut to what an action's title may hold (300).
+    The connector's name closes it, so a person still reads where the action goes."""
+    suffix = f" ({tool.connector.name})"
+    head = " ".join(str(tool.operation.description or tool.operation.name).split())
+    room = 300 - len(suffix)
+    if len(head) > room:
+        head = head[: room - 1].rstrip() + "\u2026"
+    return head + suffix
+
+
 async def _propose_tool_action(
     session: AsyncSession,
     run: Run,
@@ -496,7 +518,7 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
     )
     body = ActionCreate(
         kind=f"{tool.connector.name}.{tool.operation.name}",
-        title=f"{tool.operation.description or tool.operation.name} ({tool.connector.name})",
+        title=_action_title(tool),
         justification=justification,
         params={"arguments": arguments},
         effects=[ActionEffectSpec.model_validate(effect)],
@@ -774,6 +796,20 @@ async def _client_for(
     )
 
 
+def trace_id_sent(tool: BrokerTool, run: Run | None) -> str | None:
+    """The trace id a call of `tool` for `run` carries to its connector (ADR 0169 §6), or None.
+
+    None when no run makes the call, or when the connector is not reached by a plain MCP request: a
+    connector at an outpost is placed at a rendezvous whose `Call` has no field for it (a contract
+    change, not taken here), and a directory has no MCP at all. `tool.called` records this value."""
+    from .outpost_writes import at_an_outpost
+
+    connector = tool.connector
+    if run is None or connector.kind != "mcp" or at_an_outpost(connector):
+        return None
+    return telemetry.propagated_trace_id(run.id)
+
+
 async def _call(
     session: AsyncSession,
     tool: BrokerTool,
@@ -785,7 +821,7 @@ async def _call(
 ) -> tuple[int, dict[str, Any]]:
     import httpx
     from tranibor_adapters.errors import AdapterError
-    from tranibor_adapters.mcp import McpError
+    from tranibor_adapters.mcp import McpError, calling_with
     from tranibor_core.redaction import redact
     from tranibor_core.secrets import SecretNotFound
 
@@ -820,7 +856,15 @@ async def _call(
         # does not wait for it on a pooled connection (#1354).
         async with outside_the_transaction(session):
             if hasattr(client, "call_tool"):
-                result = await client.call_tool(tool.operation.name, arguments)
+                # The run's W3C trace context travels with the call, so that it can be found in the
+                # remote system's logs (ADR 0169 §6): the trace id, never a secret nor a person.
+                carried = (
+                    telemetry.propagation_headers(run.id)
+                    if run is not None and trace_id_sent(tool, run)
+                    else {}
+                )
+                with calling_with(carried):
+                    result = await client.call_tool(tool.operation.name, arguments)
             else:
                 # A connector that is not MCP (a directory): its declared operation, by its name,
                 # returned in the format of an MCP result — the agent reads the same everywhere.

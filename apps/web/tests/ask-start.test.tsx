@@ -327,4 +327,28 @@ describe("the Ask layout (S63-90)", () => {
     fireEvent.click(await within(drawer).findByRole("link", { name: "Rates" }));
     expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
+  it("keeps the drawer open when the delete confirmation inside it is cancelled or closed", async () => {
+    mocks.myConversations.mockResolvedValue({ items: [{ ...fresh, id: "c9", title: "Rates", pinned: false }], meta: { has_more: false } });
+    wrap(
+      <AskLayout>
+        <p>home</p>
+      </AskLayout>,
+    );
+    const toggle = screen.getByRole("button", { name: "Your discussions" });
+    fireEvent.click(toggle);
+    const drawer = screen.getByRole("dialog", { name: "Your discussions" });
+    fireEvent.click(await within(drawer).findByRole("button", { name: "More actions for Rates" }));
+    fireEvent.click(within(drawer).getByRole("menuitem", { name: "Delete" }));
+    const confirmation = within(drawer).getByRole("dialog", { name: "Delete this discussion?" });
+    // What a browser does on Escape in the nested dialog: `cancel`, then `close`, on that dialog only (jsdom has
+    // no `showModal`, so the test fires them as the browser would).
+    fireEvent(confirmation, new Event("cancel", { cancelable: true }));
+    fireEvent(confirmation, new Event("close"));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(within(drawer).getByRole("link", { name: "Rates" })).toBeInTheDocument();
+
+    // The drawer's own Escape still closes it.
+    fireEvent(drawer, new Event("cancel", { cancelable: true }));
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
 });

@@ -1,35 +1,92 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { FileText, Globe, Package, Paperclip, Play, Ticket } from "lucide-react";
 import type { AgentReach, AgentSource } from "@/lib/assistants-api";
 import { safeHref } from "@/components/markdown-view";
+import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 
-/** What the answer read, numbered as the `[n]` in its text. A link is shown only when its address is safe. */
+const KIND_ICON: Record<AgentSource["kind"], typeof FileText> = {
+  work_item: Ticket,
+  run: Play,
+  artifact: Package,
+  document: FileText,
+  web: Globe,
+  file: Paperclip,
+};
+
+/** Where a source lives, in a few characters: a web page's host, else the console's path. */
+function placeOf(href: string | null): string | null {
+  if (!href) return null;
+  if (href.startsWith("/")) return href;
+  try {
+    return new URL(href).host;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What the answer read, numbered as the `[n]` in its text, as a row of compact chips (S63-91): the number, the
+ * title cut to fit, and a card with the whole title and where it lives on hover or focus. A link is made only
+ * when its address is safe.
+ */
 export function SourceList({ sources, idPrefix = "" }: { sources: readonly AgentSource[]; idPrefix?: string }) {
   const { t } = useMessages();
   if (sources.length === 0) return null;
   return (
-    <ol className="space-y-0.5 text-xs" aria-label={t("ask.sources")}>
-      {sources.map((source) => {
-        const href = safeHref(source.url);
-        return (
-          <li key={source.n} id={`${idPrefix}source-${source.n}`} className="flex gap-1.5">
-            <span className="text-ink-muted" aria-label={t("ask.sourceN", { n: source.n })}>
-              [{source.n}]
-            </span>
-            {href ? (
-              <a href={href} {...(href.startsWith("/") ? {} : { target: "_blank", rel: "noopener noreferrer" })} className="underline">
-                {source.title}
-              </a>
-            ) : (
-              <span>{source.title}</span>
-            )}
-            {source.version ? <span className="text-ink-muted">v{source.version}</span> : null}
-          </li>
-        );
-      })}
+    <ol className="flex flex-wrap gap-1.5 text-xs" aria-label={t("ask.sources")}>
+      {sources.map((source) => (
+        <SourceChip key={source.n} source={source} id={`${idPrefix}source-${source.n}`} />
+      ))}
     </ol>
+  );
+}
+
+function SourceChip({ source, id }: { source: AgentSource; id: string }) {
+  const { t } = useMessages();
+  const href = safeHref(source.url);
+  const Icon = KIND_ICON[source.kind] ?? FileText;
+  const place = placeOf(href);
+  return (
+    <li id={id} className="group/src relative scroll-mt-24">
+      <span className="inline-flex h-7 max-w-[18rem] items-center gap-1.5 rounded-pill border border-line bg-surface pr-2.5 pl-1 text-ink transition-colors hover:border-line-strong hover:bg-surface-muted group-target/src:border-accent group-target/src:bg-accent-soft">
+        <span
+          className="inline-flex size-5 shrink-0 items-center justify-center rounded-pill bg-surface-muted font-mono text-[10px] tabular-nums text-ink-muted"
+          aria-label={t("ask.sourceN", { n: source.n })}
+        >
+          {source.n}
+        </span>
+        <Icon size={12} aria-hidden className="shrink-0 text-ink-subtle" />
+        {href ? (
+          <a
+            href={href}
+            {...(href.startsWith("/") ? {} : { target: "_blank", rel: "noopener noreferrer" })}
+            className="truncate text-ink no-underline hover:underline focus-visible:underline"
+          >
+            {source.title}
+          </a>
+        ) : (
+          <span className="truncate">{source.title}</span>
+        )}
+        {source.version ? <span className="shrink-0 text-ink-subtle">v{source.version}</span> : null}
+      </span>
+      {/* The card repeats the whole title and says where the source lives, from attributes: CSS draws it on hover
+          and focus, so no script runs and the title is not read twice. */}
+      <span
+        aria-hidden
+        data-testid="source-card"
+        data-title={source.title}
+        data-place={place ?? ""}
+        className={cn(
+          "raised pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 hidden w-72 max-w-[80vw] rounded-md border border-line p-3 text-xs break-words shadow-raised",
+          "group-hover/src:block group-has-[:focus-visible]/src:block",
+          "before:block before:font-medium before:text-ink before:content-[attr(data-title)]",
+          "after:mt-0.5 after:block after:truncate after:text-ink-muted after:content-[attr(data-place)]",
+        )}
+      />
+    </li>
   );
 }
 

@@ -42,7 +42,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -65,6 +67,32 @@ CLIENT_VERSIONS: Final = ("2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"
 #: Headers computed per request (an OAuth token from a cache, a per-call signed assertion). The
 #: argument is `refresh`: True after a 401, when a cached credential must be renewed.
 HeadersProvider = Callable[[bool], Awaitable[Mapping[str, str]]]
+
+
+#: The only headers a caller may attach to one `tools/call` (`calling_with`): the W3C trace context and
+#: a write's idempotency key. A name outside this list is refused, so that no secret and no identity
+#: can ride on this door: the credentials are the client's own, resolved by the platform.
+CALL_HEADERS: Final = frozenset({"traceparent", "tracestate", "idempotency-key"})
+
+_call_headers: ContextVar[Mapping[str, str] | None] = ContextVar("tranibor_mcp_call_headers", default=None)
+
+
+@contextmanager
+def calling_with(headers: Mapping[str, str]) -> Iterator[None]:
+    """Sends `headers` with the `tools/call` request(s) made inside this block, whatever client makes them.
+
+    Scoped to the calling task and restored on exit, so a header never outlives the call it was
+    for. Only `CALL_HEADERS` are accepted (ValueError otherwise). Neither `initialize` nor
+    `tools/list` carries them: they belong to one call, not to a session. A client that is not
+    a plain MCP client (an outpost's) ignores them."""
+    refused = sorted(name for name in headers if name.lower() not in CALL_HEADERS)
+    if refused:
+        raise ValueError(f"headers not allowed on a tool call: {', '.join(refused)}")
+    token = _call_headers.set({name.lower(): value for name, value in headers.items()})
+    try:
+        yield
+    finally:
+        _call_headers.reset(token)
 
 
 class McpError(RuntimeError):
@@ -231,6 +259,9 @@ class McpClient:
         self, http: httpx.AsyncClient, body: dict[str, Any], *, initialize: bool, refresh: bool = False
     ) -> httpx.Response:
         headers = await self._request_headers(initialize=initialize, refresh=refresh)
+        if body.get("method") == "tools/call":
+            # Before the credentials in effect: nothing here may override `Authorization`.
+            headers = {**(_call_headers.get() or {}), **headers}
         return await http.post(self.url, json=body, headers=headers)
 
     def _parse(self, response: httpx.Response, method: str, request_id: int) -> Any:

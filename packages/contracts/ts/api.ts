@@ -874,6 +874,8 @@ export type McpCatalogueEntry = {
   categories: Array<string>;
   stars?: number | null;
   stars_as_of?: string | null;
+  /** The vendor's logo, a path under the API (`/orgs/{org}/mcp-catalogue/{id}/icon?v=…`); null when the entry has none. */
+  icon_url?: string | null;
   /** computed from what this release can do, never stored in the file */
   install: "installable" | "needs_oauth" | "needs_hosting";
   /** for a stdio server, what an operator needs to host it */
@@ -2070,6 +2072,10 @@ export type ConversationMessage = {
   report?: ConversationReport | null;
   /** S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle. */
   usage?: AgentTurnUsage | null;
+  /** S63-110: on a `note` (keys `note.moved`, `note.moved_open`; params `key`, `state`) and on the notice a finished task posted (key `notice.task_ended`; params `task`, `link`), the sentence as a stable key and parameters, for the console's catalogue; `content` stays the English fallback. Null elsewhere. */
+  phrase?: Phrase | null;
+  /** When the message was written: a question, when the person sent it; an answer, when it was complete. Read from the conversation's journal; null when unknown (a conversation older than its journal, or text the journal no longer holds). */
+  at?: string | null;
 };
 
 /** S63-78: what a finished research left in the discussion. The text is untrusted data written by the run's agent from what it read: a client shows it as data, with links only to safe addresses. */
@@ -6161,7 +6167,7 @@ export type MyConversationOpen = {
   reuse?: "latest_open" | null;
 };
 
-/** The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id or key), and only for them. */
+/** The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id, its key, or `org:KEY` to name the organisation of a key, e.g. `northwind:REC-12`), and only for them. */
 export type ConversationScope = {
   kind: "organisation" | "project" | "work_item";
   ref?: string | null;
@@ -7131,6 +7137,44 @@ export type KnowledgeDocumentPage = {
   meta: PageMeta;
 };
 
+/** One server, named by exactly one of `entry_id` and `url`. */
+export type McpRequestCreate = {
+  /** an entry of the MCP library */
+  entry_id?: string | null;
+  /** an https address the library does not list; kept without credentials, query or fragment */
+  url?: string | null;
+  reason?: string;
+};
+
+export type McpRequestDecision = {
+  note?: string | null;
+  /** the connector the administrator made of the server, when approving after the install */
+  connector?: string | null;
+};
+
+export type McpRequest = {
+  id: string;
+  entry_id?: string | null;
+  url?: string | null;
+  /** the entry's title, or the address's host */
+  title: string;
+  status: "requested" | "approved" | "refused";
+  reason?: string;
+  requested_by: string;
+  requested_at: string;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  decision_note?: string | null;
+  connector?: string | null;
+};
+
+export type McpRequestPage = {
+  items: Array<McpRequest>;
+  meta: PageMeta;
+  /** whether the caller may approve and refuse */
+  can_decide?: boolean;
+};
+
 export type BudgetAlertPage = {
   items: Array<BudgetAlert>;
   meta: PageMeta;
@@ -7932,6 +7976,7 @@ export interface Operations {
 }; response: WebhookAck };
   applyAgentImport: { method: "POST"; path: "/orgs/{org}/agent-imports/apply"; body: AgentImportApply; response: Agent };
   applyAgentImportItems: { method: "POST"; path: "/orgs/{org}/agent-imports/apply-items"; body: AgentImportItems; response: AgentImportResult };
+  approveMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/approve"; body: McpRequestDecision; response: McpRequest };
   approveOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/approve"; body: EgressDecision; response: EgressRule };
   approveOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/approve"; body: OutpostInstanceApprove; response: OutpostInstance };
   approvePluginInstall: { method: "POST"; path: "/orgs/{org}/plugin-approvals/{approval_id}/approve"; body: never; response: PluginApproval };
@@ -8122,6 +8167,7 @@ export interface Operations {
   getIntegrations: { method: "GET"; path: "/integrations"; body: never; response: Integrations };
   getKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}"; body: never; response: KnowledgeBase };
   getKnowledgeDocument: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}"; body: never; response: KnowledgeDocument };
+  getMcpCatalogueIcon: { method: "GET"; path: "/orgs/{org}/mcp-catalogue/{entry_id}/icon"; body: never; response: void };
   getMcpGateway: { method: "GET"; path: "/orgs/{org}/mcp-gateway"; body: never; response: McpGatewayState };
   getMcpGatewayJwks: { method: "GET"; path: "/orgs/{org}/mcp-gateway/jwks.json"; body: never; response: JsonWebKeySet };
   getMe: { method: "GET"; path: "/me"; body: never; response: Me };
@@ -8314,6 +8360,7 @@ export interface Operations {
   listKnowledgeGrants: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/grants"; body: never; response: KnowledgeGrants };
   listMachineAccounts: { method: "GET"; path: "/projects/{id}/machine-accounts"; body: never; response: MachineAccountPage };
   listMcpCatalogue: { method: "GET"; path: "/orgs/{org}/mcp-catalogue"; body: never; response: McpCatalogue };
+  listMcpRequests: { method: "GET"; path: "/orgs/{org}/mcp-requests"; body: never; response: McpRequestPage };
   listMemberLinkedAccounts: { method: "GET"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: never; response: LinkedAccountPage };
   listMembers: { method: "GET"; path: "/orgs/{org}/members"; body: never; response: MembershipPage };
   listMemories: { method: "GET"; path: "/orgs/{org}/memories"; body: never; response: MemoryStorePage };
@@ -8453,6 +8500,7 @@ export interface Operations {
   readyz: { method: "GET"; path: "/readyz"; body: never; response: void };
   reassignHumanRequest: { method: "POST"; path: "/work-items/{id}/human-requests/{request_id}/assignee"; body: AssigneeChange; response: HumanRequest };
   refreshGitHubInstallations: { method: "POST"; path: "/orgs/{org}/github/refresh"; body: never; response: GitHubAppStatus };
+  refuseMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/refuse"; body: McpRequestDecision; response: McpRequest };
   refuseMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/refuse"; body: ConversationActionRefusal; response: ConversationAction };
   refuseOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/refuse"; body: EgressDecision; response: EgressRule };
   registerMcpOAuthClient: { method: "POST"; path: "/orgs/{org}/mcp-servers/oauth-client"; body: McpOAuthClientRequest; response: McpCatalogueUserConsent };
@@ -8468,6 +8516,7 @@ export interface Operations {
   removeMachineAccount: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}"; body: never; response: void };
   removeMember: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}"; body: never; response: void };
   removeOrgGroupMember: { method: "DELETE"; path: "/orgs/{org}/groups/{slug}/members/{user_id}"; body: never; response: void };
+  requestMcpServer: { method: "POST"; path: "/orgs/{org}/mcp-requests"; body: McpRequestCreate; response: McpRequest };
   requestOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/requests"; body: EgressRequestCreate; response: EgressRule };
   resolveProjectAgents: { method: "GET"; path: "/projects/{id}/agent-resolution"; body: never; response: Array<AgentResolution> };
   restoreAgentVersion: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions/{version}/restore"; body: AgentVersionRestore; response: AgentVersion };

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskThread } from "@/components/ask/ask-thread";
-import { Composer } from "@/components/ask/composer";
+import { Composer, composerMaxPx } from "@/components/ask/composer";
 import { ConversationView } from "@/components/assistants/conversation-view";
 import { api, ApiError } from "@/lib/api";
 
@@ -338,7 +338,9 @@ describe("the Composer grows and sticks", () => {
     expect(box.style.overflowY).toBe("hidden");
     sized(900);
     fireEvent.change(box, { target: { value: "x".repeat(2000) } });
-    expect(box.style.height).toBe("240px");
+    // S63-91: about 40 % of the window (jsdom's is 768 px high), no longer a fixed 240 px.
+    expect(composerMaxPx()).toBe(307);
+    expect(box.style.height).toBe("307px");
     expect(box.style.overflowY).toBe("auto");
   });
 
@@ -396,6 +398,38 @@ describe("the end of the thread", () => {
     await stream.push(" again");
     expect(view.top()).toBe(1000);
     await stream.finish();
+  });
+
+  it("on the page, scrolls to the bottom of the thread, its box, and not to the footer under it (S63-91)", async () => {
+    // The page scrolls (no scrolling box around the thread): the document is 2000 px tall, a footer under the
+    // thread, whose bottom is at 1200 px in a 900 px window. The end shows the thread's bottom at the window's
+    // bottom (1200 - 900 = 300), so the box sits on the window's edge; 2000 would lift it above the footer.
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    const height = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(2000);
+    const inner = window.innerHeight;
+    window.innerHeight = 900;
+    let scrolled = 0;
+    Object.defineProperty(window, "scrollY", { configurable: true, get: () => scrolled });
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      return this.getAttribute("data-testid") === "ask-thread" ? ({ bottom: 1200 - scrolled } as DOMRect) : rect.call(this);
+    };
+    try {
+      wrap(<AskThread id="c1" conversation={said as never} />);
+      await waitFor(() => expect(scrollTo).toHaveBeenCalled());
+      expect(scrollTo).toHaveBeenLastCalledWith({ top: 300 });
+      expect(scrollTo).not.toHaveBeenCalledWith({ top: 2000 });
+      // Scrolled there, the person is at the end: no "go to the latest" button.
+      scrolled = 300;
+      fireEvent.scroll(window);
+      expect(screen.queryByRole("button", { name: "Go to the latest message" })).toBeNull();
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+      window.innerHeight = inner;
+      delete (window as unknown as Record<string, unknown>).scrollY;
+      height.mockRestore();
+      scrollTo.mockRestore();
+    }
   });
 });
 
@@ -554,7 +588,9 @@ describe("a draft left in the discussion (S63-64)", () => {
     } as never);
     mocks.streamTurn.mockResolvedValue(undefined);
     wrap(<AskThread id="c1" conversation={said as never} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Prepare my answer" }));
+    // S63-91: the requests wait in one folded bar above the box; opening it lists them, each with its button.
+    fireEvent.click(await screen.findByRole("button", { name: "1 waiting for your decision" }));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare my answer" }));
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
     expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "Prepare my answer for REC-12", expect.anything(), expect.anything(), expect.anything());
     pending.mockRestore();
@@ -577,7 +613,9 @@ describe("a draft left in the discussion (S63-64)", () => {
     mocks.streamTurn.mockResolvedValue(undefined);
     try {
       wrap(<AskThread id="c1" conversation={said as never} />);
-      fireEvent.click(await screen.findByRole("button", { name: /Prépare/ })); // lang: fr-ok
+      // S63-91: the folded bar opens first.
+      fireEvent.click(await screen.findByRole("button", { name: "1 en attente de votre décision" })); // lang: fr-ok
+      fireEvent.click(screen.getByRole("button", { name: /Prépare/ })); // lang: fr-ok
       await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
       expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "Prépare ma réponse pour REC-12", expect.anything(), expect.anything(), expect.anything()); // lang: fr-ok
     } finally {
@@ -603,5 +641,26 @@ describe("what the discussion follows (S63-65)", () => {
     expect(note).toHaveTextContent("LEG-88 moved to Waiting for Legal approval [Open]");
     expect(screen.getAllByText("Assistant")).toHaveLength(1);
     expect(within(note).queryByRole("button")).toBeNull();
+  });
+
+  it("says a note from the catalogue in French, and keeps the English when the server sent no phrase (S63-110)", () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      const phrase = { key: "note.moved_open", params: { key: "LEG-88", state: "waiting legal" } };
+      const conversation = {
+        ...said,
+        messages: [
+          ...said.messages,
+          { role: "note", content: "LEG-88 moved to waiting legal [Open]", phrase },
+          { role: "note", content: "A note an older server wrote" },
+        ],
+      };
+      wrap(<AskThread id="c1" conversation={conversation as never} />);
+      const [first, second] = screen.getAllByRole("note");
+      expect(first).toHaveTextContent("LEG-88 est passé à waiting legal [Ouvert]"); // lang: fr-ok
+      expect(second).toHaveTextContent("A note an older server wrote");
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+    }
   });
 });

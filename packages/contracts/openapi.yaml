@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.8
+  version: 0.30.10
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -927,6 +927,22 @@ paths:
           content: { application/problem+json: { schema: { $ref: "#/components/schemas/EgressRequired" } } }
         "422": { $ref: "#/components/responses/ValidationError" }
         "502": { description: The server or its registration endpoint failed, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/mcp-catalogue/{entry_id}/icon:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: entry_id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [connectors]
+      operationId: getMcpCatalogueIcon
+      description: The vendor's logo of a shipped catalogue entry (ADR 0065), served from the image so the browser never fetches a vendor's site. A PNG of 64×64 or an SVG rebuilt from an allowlist, sent with a sandboxing Content-Security-Policy and `nosniff`. An operator's own entry has none. Any member of the organisation can read it.
+      responses:
+        "200":
+          description: The logo
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/svg+xml: { schema: { type: string, format: binary } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/connector-catalogue:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -2961,6 +2977,72 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/EgressDecision" } } }
       responses:
         "200": { description: Refused, content: { application/json: { schema: { $ref: "#/components/schemas/EgressRule" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/mcp-requests:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [connectors]
+      operationId: requestMcpServer
+      description: >-
+        A member asks an administrator to install an MCP server: an entry of the library (`entry_id`) or an https
+        address the library does not list (`url`), never both. It waits in the inbox of those who can install; asking
+        again for the same server answers with the request already waiting. 409 when the server is already installed,
+        or when the caller installs servers themselves. At most 20 open requests per person. Audited (`mcp.request.create`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestCreate" } } }
+      responses:
+        "201": { description: Requested, content: { application/json: { schema: { $ref: "#/components/schemas/McpRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: Too many requests waiting }
+    get:
+      tags: [connectors]
+      operationId: listMcpRequests
+      description: >-
+        The requests for an MCP server, newest first, one page at a time (ADR 0206). An administrator reads every
+        request of the organisation, a member their own; `can_decide` says whether the caller may approve and refuse.
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [requested, approved, refused, all], default: requested } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestPage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/mcp-requests/{request_id}/approve:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: request_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [connectors]
+      operationId: approveMcpRequest
+      description: >-
+        Mark a request approved, once the administrator installed the server (`connector` names the connector they made
+        of it). It installs nothing itself. `tools:grant`, from the person's own session. Audited (`mcp.request.approve`).
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestDecision" } } }
+      responses:
+        "200": { description: Approved, content: { application/json: { schema: { $ref: "#/components/schemas/McpRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/mcp-requests/{request_id}/refuse:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: request_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [connectors]
+      operationId: refuseMcpRequest
+      description: Refuse a request, with a note the requester reads. `tools:grant`, from the person's own session. Audited (`mcp.request.refuse`).
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestDecision" } } }
+      responses:
+        "200": { description: Refused, content: { application/json: { schema: { $ref: "#/components/schemas/McpRequest" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -8806,6 +8888,7 @@ components:
         categories: { type: array, items: { type: string } }
         stars: { type: [integer, "null"] }
         stars_as_of: { type: [string, "null"], format: date }
+        icon_url: { type: [string, "null"], description: "The vendor's logo, a path under the API (`/orgs/{org}/mcp-catalogue/{id}/icon?v=…`); null when the entry has none." }
         install: { type: string, enum: [installable, needs_oauth, needs_hosting], description: "computed from what this release can do, never stored in the file" }
         hosting: { type: [object, "null"], additionalProperties: true, description: "for a stdio server, what an operator needs to host it" }
         state: { type: string, enum: [available, installed, update] }
@@ -9942,6 +10025,8 @@ components:
         decisions: { type: array, items: { $ref: "#/components/schemas/AgentDecision" }, description: "S63-64: the requests this answer left a draft for; the console shows each under the decision bar." }
         report: { oneOf: [{ $ref: "#/components/schemas/ConversationReport" }, { type: "null" }], description: "S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere." }
         usage: { oneOf: [{ $ref: "#/components/schemas/AgentTurnUsage" }, { type: "null" }], description: "S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle." }
+        phrase: { oneOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "S63-110: on a `note` (keys `note.moved`, `note.moved_open`; params `key`, `state`) and on the notice a finished task posted (key `notice.task_ended`; params `task`, `link`), the sentence as a stable key and parameters, for the console's catalogue; `content` stays the English fallback. Null elsewhere." }
+        at: { type: [string, "null"], format: date-time, description: "When the message was written: a question, when the person sent it; an answer, when it was complete. Read from the conversation's journal; null when unknown (a conversation older than its journal, or text the journal no longer holds)." }
     ConversationReport:
       type: object
       required: [summary, link]
@@ -14024,7 +14109,7 @@ components:
     ConversationScope:
       type: object
       required: [kind]
-      description: "The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id or key), and only for them."
+      description: "The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id, its key, or `org:KEY` to name the organisation of a key, e.g. `northwind:REC-12`), and only for them."
       properties:
         kind: { type: string, enum: [organisation, project, work_item] }
         ref: { type: [string, "null"], maxLength: 255 }
@@ -15076,6 +15161,43 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/KnowledgeDocument" } }
         meta: { $ref: "#/components/schemas/PageMeta" }
+    McpRequestCreate:
+      type: object
+      additionalProperties: false
+      description: One server, named by exactly one of `entry_id` and `url`.
+      properties:
+        entry_id: { type: [string, "null"], pattern: "^[a-z][a-z0-9-]{1,62}$", description: "an entry of the MCP library" }
+        url: { type: [string, "null"], maxLength: 500, description: "an https address the library does not list; kept without credentials, query or fragment" }
+        reason: { type: string, maxLength: 500, default: "" }
+    McpRequestDecision:
+      type: object
+      additionalProperties: false
+      properties:
+        note: { type: [string, "null"], maxLength: 500 }
+        connector: { type: [string, "null"], pattern: "^[a-z][a-z0-9-]{1,62}$", description: "the connector the administrator made of the server, when approving after the install" }
+    McpRequest:
+      type: object
+      required: [id, title, status, requested_by, requested_at]
+      properties:
+        id: { type: string }
+        entry_id: { type: [string, "null"] }
+        url: { type: [string, "null"] }
+        title: { type: string, description: "the entry's title, or the address's host" }
+        status: { type: string, enum: [requested, approved, refused] }
+        reason: { type: string, default: "" }
+        requested_by: { type: string }
+        requested_at: { type: string, format: date-time }
+        decided_by: { type: [string, "null"] }
+        decided_at: { type: [string, "null"], format: date-time }
+        decision_note: { type: [string, "null"] }
+        connector: { type: [string, "null"] }
+    McpRequestPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/McpRequest" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+        can_decide: { type: boolean, default: false, description: "whether the caller may approve and refuse" }
     BudgetAlertPage:
       type: object
       required: [items, meta]

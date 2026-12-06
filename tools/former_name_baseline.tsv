@@ -721,7 +721,7 @@
 3	packages/cli/tests/test_outposts.py
 2	packages/cli/tests/test_profile_path.py
 7	packages/cli/tests/test_repository_dir.py
-1	packages/cli/tests/test_run_steps.py
+2	packages/cli/tests/test_run_steps.py
 21	packages/cli/tests/test_self_update.py
 1	packages/cli/tests/test_unreachable_api.py
 1	packages/cli/tests/test_validate_offline.py
@@ -811,8 +811,10 @@
 1	packages/core/src/tranibor_core/tool_scripts_switch.py
 67	packages/core/tests/fixtures/agent_tree/claude-code-recorded.json
 1	packages/core/tests/fixtures/agent_tree/claude-code-subagent.json
+9	packages/core/tests/fixtures/agent_tree/codex-recorded.json
 58	packages/core/tests/fixtures/agent_tree/opencode-task.json
 1	packages/core/tests/test_access.py
+1	packages/core/tests/test_agent_tree.py
 2	packages/core/tests/test_catalogue_from_plugins.py
 1	packages/core/tests/test_edition.py
 3	packages/core/tests/test_gateway_context_breakdown.py

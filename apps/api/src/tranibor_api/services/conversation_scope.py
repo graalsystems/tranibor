@@ -9,6 +9,8 @@ shows are read here, one query per kind for a page.
 
 from __future__ import annotations
 
+import re
+
 from sqlalchemy import false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
@@ -22,11 +24,15 @@ from ..rbac import Permission, Principal
 from ..schemas.assistants import ConversationScope
 
 ORGANISATION = "organisation"
+#: A work item's tracker key (`REC-12`). A project's slug is lower case (`SLUG`), so the two never collide.
+_KEY = re.compile(r"[A-Z][A-Z0-9_]*-\d+")
 
 
 def scope_from_about(about: str) -> ConversationScope:
     """`ConversationScope` of an `about` as a person writes it (the CLI's `--about`, the MCP door's `about`):
-    `org:project` (or `org/project`) names a project, anything else a work item by its key or its id."""
+    `org:project` (or `org/project`) names a project, `org:KEY` (`northwind:REC-12`, S63-110) a work item of
+    that organisation (a tracker key is upper case, a project's slug is not), anything else a work item by its
+    key or its id."""
     text = about.strip()
     if not text:
         raise unprocessable("`about` is empty: a work item's key (REC-12) or `org:project`")
@@ -34,6 +40,8 @@ def scope_from_about(about: str) -> ConversationScope:
     if sep:
         if not org or not project:
             raise unprocessable(f"`about` `{text}`: a project is `org:project`")
+        if _KEY.fullmatch(project):
+            return ConversationScope(kind="work_item", ref=f"{org}:{project}")
         return ConversationScope(kind="project", ref=f"{org}:{project}")
     return ConversationScope(kind="work_item", ref=text)
 

@@ -5,11 +5,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { CatalogueGrid } from "@/components/catalogue/catalogue-grid";
+import { McpCard } from "@/components/catalogue/mcp-card";
+import { McpDetailDrawer } from "@/components/catalogue/mcp-detail-drawer";
+import { DocsLink } from "@/components/docs-link";
 import {
-  CatalogueCard,
-  CatalogueGrid,
-} from "@/components/catalogue/catalogue-grid";
-import { CataloguePurpose } from "@/components/catalogue/catalogue-purpose";
+  openOf,
+  RequestForm,
+  RequestsList,
+} from "@/components/catalogue/mcp-requests";
+import { allOrgConnectors } from "@/lib/installed-connectors";
 import { CatalogueFacets } from "@/components/catalogue/facets";
 import { EnablementDrawer } from "@/components/catalogue/enablement-drawer";
 import { InstallDrawer } from "@/components/catalogue/install-drawer";
@@ -21,6 +26,7 @@ import {
   problemOfConsent,
   type ConsentDraft,
 } from "@/components/catalogue/oauth-consent-fields";
+import { VendorLogo } from "@/components/catalogue/vendor-logo";
 import { discoverySummary } from "@/lib/discovery";
 import {
   egressFlag,
@@ -36,47 +42,53 @@ import {
 } from "@/components/secret-field";
 import {
   Alert,
-  Badge,
   Button,
+  buttonClasses,
   ReadState,
   ErrorNote,
   Input,
+  tabClasses,
 } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
 import {
   categoriesOf,
   NO_FILTERS,
-  projectsLabel,
-  stars,
   type CatalogueFilters,
 } from "@/lib/catalogue";
-import { someOf } from "@/lib/format";
 import {
-  authLabel,
+  authBrief,
+  featuredOf,
   filterMcpEntries,
   hostOf,
+  inScope,
+  OPERATOR_TOGGLE,
   routesOf,
+  showsFeatured,
   signsInPerPerson,
-  whyNotInstallable,
+  whyNot,
 } from "@/lib/mcp-catalogue";
 import { SERVER_PATTERN } from "@/lib/mcp-gateway";
 import { useSession } from "@/lib/session";
-import type { ConnectorEnablement, McpCatalogueEntry } from "@/lib/types";
+import type {
+  ConnectorEnablement,
+  McpCatalogueEntry,
+  McpRequest,
+} from "@/lib/types";
 import { useMessages, type MessageKey } from "@/lib/i18n";
-import type { Translate } from "@/lib/next-step";
 import { rich } from "@/components/assistants/rich";
 
 const TOGGLES: { key: string; label: MessageKey }[] = [
   { key: "official", label: "assistants.mcp.toggleOfficial" },
   { key: "installable", label: "assistants.mcp.toggleInstallable" },
+  { key: OPERATOR_TOGGLE, label: "assistants.mcp.toggleOperator" },
 ];
 
 /**
- * The catalogue of well-known MCP servers (ADR 0065). An entry is an offer: installing one declares
- * an ordinary MCP connector — the secret by reference, its tools born closed — and only the
- * organisation's administrator can. A server that needs OAuth or runs as a local process is listed,
- * with the reason it cannot be installed from here.
+ * The library of well-known MCP servers (ADR 0065). An entry is an offer: installing one declares an ordinary
+ * MCP connector — the secret by reference, its tools born closed — and only the organisation's administrator can.
+ * The page opens on the hosted servers (a local process needs an operator to host it, a checkbox brings them
+ * back), a short reviewed row of featured ones, then every card, compact: a click opens the detail drawer.
  */
 export default function McpCataloguePage() {
   const { t } = useMessages();
@@ -85,31 +97,120 @@ export default function McpCataloguePage() {
     queryKey: ["mcp-catalogue", org],
     queryFn: () => api.mcpCatalogue(org),
   });
+  const client = useQueryClient();
+  const requests = useQuery({
+    queryKey: ["mcp-requests", org],
+    queryFn: () => api.mcpRequests(org, "all"),
+    retry: false,
+  });
   const [filters, setFilters] = useState<CatalogueFilters>(NO_FILTERS);
+  const [view, setView] = useState<"library" | "requests">("library");
   const [installing, setInstalling] = useState<McpCatalogueEntry | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [addingCustom, setAddingCustom] = useState(false);
+  // A member's request (ADR 0267): the form to ask for a server, one of the library's or not.
+  const [requesting, setRequesting] = useState<{
+    entry?: McpCatalogueEntry;
+  } | null>(null);
+  // The request an administrator is answering by installing: it closes once the server is installed.
+  const [approving, setApproving] = useState<McpRequest | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
   const [enabling, setEnabling] = useState<{
     enablement: ConnectorEnablement;
     projects: string[];
   } | null>(null);
   const entries = catalogue.data?.entries ?? [];
+  const asked = requests.data?.items ?? [];
+  const waiting = openOf(asked);
+  // The API says who may decide; until it answers, whoever can install an entry is the administrator.
+  const isAdmin =
+    requests.data?.can_decide ?? entries.some((entry) => entry.can.install);
+  const requested = new Set(waiting.flatMap((r) => (r.entry_id ? [r.entry_id] : [])));
+  const anyInstalled = entries.some((e) => (e.installed_as ?? []).length > 0);
+  // The tool count of a card: what the installed connectors report. A person who cannot read them sees no count.
+  const connectors = useQuery({
+    queryKey: ["org-connectors", org, "all"],
+    queryFn: () => allOrgConnectors(org),
+    enabled: anyInstalled,
+    retry: false,
+  });
+  const counts = new Map(
+    (connectors.data ?? []).map((c) => [c.name, c.operation_count ?? 0]),
+  );
+  const pool = inScope(entries, filters);
   const shown = filterMcpEntries(entries, filters);
+  const featured = showsFeatured(filters) ? featuredOf(entries) : [];
+  const featuredIds = new Set(featured.map((e) => e.id));
+  const rest = shown.filter((e) => !featuredIds.has(e.id));
+  const detail = entries.find((e) => e.id === detailId) ?? null;
+  const card = (entry: McpCatalogueEntry) => (
+    <Entry
+      org={org}
+      entry={entry}
+      tools={toolsOf(entry, counts)}
+      canRequest={!isAdmin && requests.isSuccess}
+      requested={requested.has(entry.id)}
+      onOpen={() => setDetailId(entry.id)}
+      onInstall={() => setInstalling(entry)}
+      onRequest={() => setRequesting({ entry })}
+    />
+  );
+  // Approve: the install form opens ready to fill, on the server asked for.
+  function approve(request: McpRequest) {
+    setRequestError(null);
+    if (!request.entry_id) {
+      setApproving(request);
+      setAddingCustom(true);
+      return;
+    }
+    const entry = entries.find((e) => e.id === request.entry_id);
+    if (!entry) {
+      setRequestError(t("assistants.mcp.request.gone"));
+      return;
+    }
+    setApproving(request);
+    setInstalling(entry);
+  }
+  // The inbox's Approve lands here with the request in the address: read once, answered once what it
+  // needs has been read (adjusting state while rendering, not in an effect).
+  const [arrival, setArrival] = useState<string | null>(() =>
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("request"),
+  );
+  if (arrival && isAdmin && requests.data && catalogue.data) {
+    setArrival(null);
+    const request = waiting.find((r) => r.id === arrival);
+    if (request) {
+      setView("requests");
+      approve(request);
+    }
+  }
+  async function closeRequest(connector: string) {
+    if (!approving) return;
+    await api.approveMcpRequest(org, approving.id, { connector });
+    await client.invalidateQueries({ queryKey: ["mcp-requests", org] });
+  }
   return (
     <div className="space-y-5">
       <OrgPageHeader
         title={t("assistants.mcp.title")}
         actions={
           // The administrator installs; a member sees the library only (the API decides, ADR 0074).
-          entries.some((entry) => entry.can.install) ? (
+          isAdmin ? (
             <Button tone="accent" onClick={() => setAddingCustom(true)}>
               {t("assistants.mcp.custom.add")}
+            </Button>
+          ) : requests.isSuccess ? (
+            <Button tone="accent" onClick={() => setRequesting({})}>
+              {t("assistants.mcp.request.serverButton")}
             </Button>
           ) : null
         }
       />
       <p className="max-w-3xl text-sm text-ink-muted">
         {t("assistants.mcp.intro")}
-        {entries.some((entry) => entry.can.install) && (
+        {isAdmin && (
           <>
             {" "}
             {rich(t("assistants.mcp.governed"), {
@@ -122,7 +223,11 @@ export default function McpCataloguePage() {
           </>
         )}
       </p>
-      <CataloguePurpose kind="mcp-servers" />
+      <p>
+        <DocsLink slug="build/tools" testId="governed-docs" className="text-sm">
+          {t("assistants.mcp.governedDocs")}
+        </DocsLink>
+      </p>
       {catalogue.data && (
         <p className="text-xs text-ink-muted" data-testid="catalogue-version">
           {catalogue.data.meta.origin === "feed" &&
@@ -139,39 +244,110 @@ export default function McpCataloguePage() {
         </p>
       )}
       <ReadState lecture={catalogue} quoi={t("assistants.library.reading")} />
-      {catalogue.data && (
+      {requests.isSuccess && (
+        <div
+          role="tablist"
+          aria-label={t("assistants.mcp.request.tabs")}
+          className="flex gap-6 border-b border-line"
+        >
+          {(
+            [
+              ["library", t("assistants.mcp.request.tabLibrary")],
+              [
+                "requests",
+                t("assistants.mcp.request.tabRequests", { count: waiting.length }),
+              ],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={view === id}
+              className={tabClasses(view === id)}
+              onClick={() => setView(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {requestError && <ErrorNote>{requestError}</ErrorNote>}
+      {view === "requests" && requests.isSuccess && (
+        <RequestsList
+          org={org}
+          requests={asked}
+          canDecide={isAdmin}
+          onApprove={approve}
+        />
+      )}
+      {catalogue.data && (view === "library" || !requests.isSuccess) && (
         <>
           <CatalogueFacets
             filters={filters}
             onChange={setFilters}
-            categories={categoriesOf(entries)}
+            categories={categoriesOf(pool)}
             toggles={TOGGLES.map((toggle) => ({
               key: toggle.key,
               label: t(toggle.label),
             }))}
             shown={shown.length}
-            total={entries.length}
+            total={pool.length}
             noun={t("assistants.mcp.noun")}
           />
-          <CatalogueGrid
-            items={shown}
-            keyOf={(entry) => entry.id}
-            empty={t("assistants.library.loosen")}
-            render={(entry) => (
-              <Entry
-                org={org}
-                entry={entry}
-                onInstall={() => setInstalling(entry)}
-                onProjects={(enablement) =>
-                  setEnabling({
-                    enablement,
-                    projects: entry.can.enable_projects,
-                  })
-                }
-              />
-            )}
-          />
+          {featured.length > 0 && (
+            <section aria-labelledby="featured-title" className="space-y-2">
+              <h2
+                id="featured-title"
+                className="text-sm font-semibold text-ink"
+              >
+                {t("assistants.mcp.featured")}
+              </h2>
+              <ul
+                className="grid gap-3 md:grid-cols-2 xl:grid-cols-3"
+                data-testid="featured-row"
+              >
+                {featured.map((entry) => (
+                  <li key={entry.id} className="flex">
+                    {card(entry)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <section aria-labelledby="all-title" className="space-y-2">
+            <h2 id="all-title" className="text-sm font-semibold text-ink">
+              {t("assistants.mcp.allServers")}
+            </h2>
+            <CatalogueGrid
+              items={rest}
+              keyOf={(entry) => entry.id}
+              empty={t("assistants.library.loosen")}
+              render={card}
+            />
+          </section>
         </>
+      )}
+      {detail && (
+        <McpDetailDrawer
+          org={org}
+          entry={detail}
+          onClose={() => setDetailId(null)}
+          canRequest={!isAdmin && requests.isSuccess}
+          requested={requested.has(detail.id)}
+          onRequest={() => {
+            setDetailId(null);
+            setRequesting({ entry: detail });
+          }}
+          onInstall={() => {
+            setDetailId(null);
+            setInstalling(detail);
+          }}
+          onProjects={(enablement) => {
+            setDetailId(null);
+            setEnabling({ enablement, projects: detail.can.enable_projects });
+          }}
+        />
       )}
       {enabling && (
         <EnablementDrawer
@@ -181,24 +357,59 @@ export default function McpCataloguePage() {
           onClose={() => setEnabling(null)}
         />
       )}
+      {requesting && (
+        <InstallDrawer
+          title={requesting.entry?.title ?? ""}
+          verb={
+            requesting.entry
+              ? t("assistants.mcp.request.verb")
+              : t("assistants.mcp.request.serverButton")
+          }
+          onClose={() => setRequesting(null)}
+        >
+          <RequestForm
+            org={org}
+            entry={requesting.entry}
+            onDone={() => setRequesting(null)}
+          />
+        </InstallDrawer>
+      )}
       {addingCustom && (
         <InstallDrawer
           title={t("assistants.mcp.custom.title")}
           verb=""
-          onClose={() => setAddingCustom(false)}
+          onClose={() => {
+            setAddingCustom(false);
+            setApproving(null);
+          }}
         >
-          <CustomServerForm org={org} onDone={() => setAddingCustom(false)} />
+          <CustomServerForm
+            org={org}
+            initialUrl={approving?.url ?? ""}
+            onInstalled={approving ? closeRequest : undefined}
+            onDone={() => {
+              setAddingCustom(false);
+              setApproving(null);
+            }}
+          />
         </InstallDrawer>
       )}
       {installing && (
         <InstallDrawer
           title={installing.title}
-          onClose={() => setInstalling(null)}
+          onClose={() => {
+            setInstalling(null);
+            setApproving(null);
+          }}
         >
           <InstallForm
             org={org}
             entry={installing}
-            onDone={() => setInstalling(null)}
+            onInstalled={approving ? closeRequest : undefined}
+            onDone={() => {
+              setInstalling(null);
+              setApproving(null);
+            }}
           />
         </InstallDrawer>
       )}
@@ -206,161 +417,98 @@ export default function McpCataloguePage() {
   );
 }
 
+/** The tools of an entry's installed connectors, when every one of them has been discovered; else unknown. */
+function toolsOf(
+  entry: McpCatalogueEntry,
+  counts: Map<string, number>,
+): number | null {
+  const names = entry.installed_as ?? [];
+  if (names.length === 0) return null;
+  const known = names.map((name) => counts.get(name) ?? 0);
+  return known.every((n) => n > 0) ? known.reduce((a, b) => a + b, 0) : null;
+}
+
+/** One card: what it is, what signing in takes, and the one thing to do next. */
 function Entry({
   org,
   entry,
+  tools,
+  canRequest,
+  requested,
+  onOpen,
   onInstall,
-  onProjects,
+  onRequest,
 }: {
   org: string;
   entry: McpCatalogueEntry;
+  tools: number | null;
+  /** The caller cannot install: they ask an administrator to (ADR 0267). */
+  canRequest: boolean;
+  /** A request for this server already waits. */
+  requested: boolean;
+  onOpen: () => void;
   onInstall: () => void;
-  onProjects: (enablement: ConnectorEnablement) => void;
+  onRequest: () => void;
 }) {
   const { t } = useMessages();
-  // The server decides what the caller may do and says why not (ADR 0074); the entry's own limits
-  // (OAuth, local process) come second.
-  const why = entry.can.install
-    ? whyNotInstallable(entry)
-    : (entry.cannot_reason ?? whyNotInstallable(entry));
-  const selected = (entry.enablement ?? []).filter(
-    (item) => item.availability === "selected_projects",
-  );
-  const host = hostOf(entry);
-  const routes = routesOf(entry);
+  const why = whyNot(entry);
+  const installed = entry.state === "installed" || entry.state === "update";
+  const names = entry.installed_as ?? [];
+  const connect =
+    installed &&
+    signsInPerPerson(entry) &&
+    routesOf(entry).includes("direct") &&
+    names.length === 1;
   return (
-    <CatalogueCard
+    <McpCard
       id={entry.id}
       title={entry.title}
-      publisher={entry.publisher}
       description={entry.description}
-      badges={
-        <>
-          {entry.official && (
-            <Badge tone="ok">{t("assistants.mcp.official")}</Badge>
-          )}
-          {entry.origin === "site" && (
-            <Badge tone="accent">{t("assistants.mcp.yourOrg")}</Badge>
-          )}
-          {entry.reference && (
-            <Badge tone="neutral">{t("assistants.mcp.reference")}</Badge>
-          )}
-          <Badge tone="neutral">
-            {entry.transport === "remote"
-              ? t("assistants.mcp.hosted")
-              : t("assistants.mcp.local")}
-          </Badge>
-          <Badge tone="neutral">
-            {signsInPerPerson(entry)
-              ? t("assistants.mcp.perPerson")
-              : authLabel(entry.auth)}
-          </Badge>
-          {routes.length === 1 && routes[0] === "gateway" && (
-            <Badge tone="accent">{t("assistants.mcp.gateway")}</Badge>
-          )}
-          {entry.state === "installed" && (
-            <Badge tone="ok">{t("assistants.library.installed")}</Badge>
-          )}
-          {entry.state === "update" && (
-            <Badge tone="warn">{t("assistants.mcp.update")}</Badge>
-          )}
-        </>
-      }
-      facts={
-        <>
-          {entry.stars != null && (
-            <p>
-              <span aria-hidden>★</span>{" "}
-              {t("assistants.mcp.stars", {
-                stars: stars(entry.stars),
-                date: entry.stars_as_of ?? "",
-              })}
-            </p>
-          )}
-          {entry.licence && (
-            <p>{t("assistants.mcp.licence", { licence: entry.licence })}</p>
-          )}
-          {entry.reference && <p>{t("assistants.mcp.unnecessary")}</p>}
-          {host && entry.egress === "open" && (
-            <p>{t("assistants.mcp.hostOpen", { host })}</p>
-          )}
-          {host && entry.egress === "undeclared" && (
-            <p className="text-waiting-ink">
-              {t("assistants.mcp.hostUndeclared", { host })}
-            </p>
-          )}
-          {(entry.enablement ?? []).map((item) => (
-            <p
-              key={item.connector}
-              data-testid={`enablement-${item.connector}`}
-            >
-              {rich(
-                t("assistants.library.installedAs", { where: where(item, t) }),
-                {
-                  connector: <strong data-verbatim>{item.connector}</strong>,
-                },
-              )}
-            </p>
-          ))}
-        </>
-      }
-      footer={
-        <>
+      logo={<VendorLogo name={entry.title} src={entry.icon_url} />}
+      facts={[
+        authBrief(entry),
+        ...(tools !== null ? [t("assistants.mcp.toolCount", { count: tools })] : []),
+        ...(entry.state === "update" ? [t("assistants.mcp.update")] : []),
+      ]}
+      onOpen={onOpen}
+      action={
+        connect ? (
+          <Link
+            href={`/me/connected-accounts/${encodeURIComponent(names[0]!)}/connect?org=${encodeURIComponent(org)}`}
+            className={buttonClasses("primary", "sm")}
+            data-testid={`connect-${names[0]}`}
+          >
+            {t("assistants.mcp.connectShort")}
+          </Link>
+        ) : installed ? (
+          <Button size="sm" onClick={onOpen}>
+            {t("assistants.library.installed")}
+          </Button>
+        ) : canRequest ? (
+          <Button
+            tone="accent"
+            size="sm"
+            disabled={requested}
+            onClick={onRequest}
+          >
+            {requested
+              ? t("assistants.mcp.request.requested")
+              : t("assistants.mcp.request.action")}
+          </Button>
+        ) : (
           <Button
             tone="accent"
             size="sm"
             disabled={!entry.can.install || why !== null}
-            aria-describedby={why ? `why-${entry.id}` : undefined}
+            title={why ?? undefined}
             onClick={onInstall}
           >
-            {entry.state === "installed"
-              ? t("assistants.mcp.installAgain")
-              : t("assistants.library.install")}
+            {t("assistants.library.install")}
           </Button>
-          {/* Each person connects their own account to a server installed for per-person sign-in (ADR 0261). */}
-          {signsInPerPerson(entry) &&
-            routes.includes("direct") &&
-            (entry.installed_as ?? []).map((name, _, all) => (
-              <Link
-                key={`connect-${name}`}
-                href={`/me/connected-accounts/${encodeURIComponent(name)}/connect?org=${encodeURIComponent(org)}`}
-                className="text-sm underline"
-                data-testid={`connect-${name}`}
-              >
-                {all.length > 1
-                  ? t("assistants.mcp.connectNamed", { name })
-                  : t("assistants.mcp.connect")}
-              </Link>
-            ))}
-          {entry.can.enable_projects.length > 0 &&
-            selected.map((item) => (
-              <Button
-                key={item.connector}
-                size="sm"
-                onClick={() => onProjects(item)}
-              >
-                {projectsLabel(item.connector, selected.length)}
-              </Button>
-            ))}
-          {why && (
-            <p id={`why-${entry.id}`} className="text-xs text-ink-muted">
-              {why}
-            </p>
-          )}
-        </>
+        )
       }
     />
   );
-}
-
-/** Where an installed server is on, as the caller sees it. */
-function where(item: ConnectorEnablement, t: Translate): string {
-  if (item.availability === "all_projects")
-    return t("assistants.library.onEvery");
-  if (item.enabled_projects.length === 0) return t("assistants.library.onNone");
-  return t("assistants.library.onIn", {
-    projects: someOf(item.enabled_projects),
-  });
 }
 
 /** The install body's secret: a typed value to seal, or a reference; never both, never an empty field. */
@@ -381,10 +529,13 @@ function InstallForm({
   org,
   entry,
   onDone,
+  onInstalled,
 }: {
   org: string;
   entry: McpCatalogueEntry;
   onDone: () => void;
+  /** Told the connector's name once it is installed (it closes the member's request, ADR 0267). */
+  onInstalled?: (connector: string) => Promise<void>;
 }) {
   const { t } = useMessages();
   const router = useRouter();
@@ -462,6 +613,7 @@ function InstallForm({
     }
     await client.invalidateQueries({ queryKey: ["org-connectors", org] });
     await client.invalidateQueries({ queryKey: ["mcp-catalogue", org] });
+    await onInstalled?.(created).catch(() => undefined);
     // The tools are asked for right away; a server that does not answer yet leaves the connector in
     // place, its page says why and offers the discovery again.
     let summary = "";

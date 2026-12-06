@@ -26,7 +26,7 @@ function renderAt(pathname: string, props: Partial<Parameters<typeof OrgPageHead
 
 describe("the header of an organisation's page (S55-11)", () => {
   it.each([
-    ["/", "Projects", GROUP_HUES.work],
+    ["/projects", "Projects", GROUP_HUES.work],
     ["/agents", "Agents", GROUP_HUES.define],
     ["/skills/library", "Skills", GROUP_HUES.define],
     ["/knowledge", "Knowledge", GROUP_HUES.define],

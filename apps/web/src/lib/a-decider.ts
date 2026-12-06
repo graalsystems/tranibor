@@ -16,7 +16,7 @@ import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { scopeOf } from "@/components/shell/navigation";
 import { api, MY_PENDING_LIMIT } from "./api";
 import { tl, type MessageKey } from "./i18n";
-import type { Action, BudgetAlert, EgressRule, HumanRequest, PendingItem, WorkItemDto } from "./types";
+import type { Action, BudgetAlert, EgressRule, HumanRequest, McpRequest, PendingItem, WorkItemDto } from "./types";
 
 export interface Waiting {
   item: WorkItemDto;
@@ -152,6 +152,17 @@ export function useADecider(org: string, project?: string) {
     staleTime: 30_000,
     enabled: !project,
   });
+  // Servers members asked an administrator to install (ADR 0267): organisation-level, like network access. Read
+  // apart: a deployment that does not serve them, or a read refused, leaves the rest of the inbox as it was.
+  const mcp = useQuery({
+    queryKey: ["mcp-requests", org],
+    queryFn: () => api.mcpRequests(org, "all"),
+    staleTime: 30_000,
+    enabled: !project,
+    retry: false,
+  });
+  const canDecideMcp = !project && !!mcp.data?.can_decide;
+  const mcpRequests: McpRequest[] = canDecideMcp ? (mcp.data?.items ?? []).filter((r) => r.status === "requested") : [];
   const read = tickets.flatMap((lecture) => lecture.data?.items ?? []);
   const waiting = waitingTickets(read);
   const addressed = splitByAddressee(waiting, mine.data?.items ?? []);
@@ -176,6 +187,9 @@ export function useADecider(org: string, project?: string) {
     /** The requests for network access that wait for an administrator (S39-22). */
     egressRequests,
     canDecideEgress,
+    /** The MCP servers members asked for, for an administrator only (ADR 0267). */
+    mcpRequests,
+    canDecideMcp,
     /** The projects whose tickets could not be read: they are not counted, and we say so. */
     projetsIllisibles: slugs.filter((_, index) => tickets[index]?.error),
     /** More actions wait than the inbox reads: the count is a lower bound (ACTIONS_CAP). */
@@ -192,7 +206,7 @@ export function useADecider(org: string, project?: string) {
     /** The tickets are split only once what is addressed to the caller is read (or could not be). */
     ticketsReady: !!mine.data || !!mine.error,
     // Only those who can decide are told: a request someone else must answer is not their inbox.
-    total: addressed.mine.length + narrowedActions.length + budgetAlerts.length + (canDecideEgress ? egressRequests.length : 0),
+    total: addressed.mine.length + narrowedActions.length + budgetAlerts.length + (canDecideEgress ? egressRequests.length : 0) + mcpRequests.length,
   };
 }
 

@@ -57,6 +57,8 @@ async def test_a_turn_streams_one_delta_per_chunk_the_model_sent(
     read = (await client.get(f"{ME}/{conversation}")).json()
     said = read["messages"][-1]
     usage = said.pop("usage")  # S63-87: what the turn cost, read from its `turn.usage` row
+    at = said.pop("at")  # S63-101: when the answer was complete, from the journal
+    assert isinstance(at, str) and at, at
     assert said == {
         "role": "assistant",
         "content": "Order 42 shipped.",
@@ -66,6 +68,7 @@ async def test_a_turn_streams_one_delta_per_chunk_the_model_sent(
         "reach": None,
         "decisions": [],
         "report": None,
+        "phrase": None,  # S63-110
     }
     assert usage is not None and usage["tool_calls"] == 0 and usage["cost_usd"] > 0, usage
     assert len(upstream.gateway.revoked) == 1 and upstream.gateway.keys == {}, "the turn's key ended"

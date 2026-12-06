@@ -22,6 +22,8 @@ export const ASK_ERROR_CODES = [
   "turn_limit_reached",
   "turn_running",
   "turn_on_another_replica",
+  "conversation_closed",
+  "nothing_to_replace",
   // Only this client can tell these (the last two from the HTTP status, the others from what it saw):
   "network_lost",
   "tool_failed",

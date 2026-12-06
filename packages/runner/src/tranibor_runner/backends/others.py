@@ -148,27 +148,72 @@ def goose_gateway_env(base_url: str) -> dict[str, str]:
 class GooseBackend(Backend):
     name: ClassVar[str] = "goose"
     skills_dir: ClassVar[str | None] = ".goose/skills"
+    waits_for_mcp_at_start: ClassVar[bool] = True
     capabilities: ClassVar[frozenset[str]] = frozenset({"acp", "mcp"})
 
     def launch_plan(self, stage_input: StageInput, workspace: Path) -> LaunchPlan:
         command = list(stage_input.agent.launch.command) or ["goose", "acp"]
-        config = "\n".join(
-            [
-                "GOOSE_PROVIDER: openai",
-                f"GOOSE_MODEL: {stage_input.model.litellm_model}",
-                "GOOSE_MODE: auto",
-            ]
-        )
         return LaunchPlan(
             command=command,
             env=dict(stage_input.agent.launch.env),
             files={
-                ".config/goose/config.yaml": config,
                 ".mcp.json": self.mcp_config_json(stage_input),
                 **stage_input.agent.launch.files,
             },
+            # goose reads `$HOME/.config/goose/config.yaml`; the run's `$HOME` is outside the workspace,
+            # so a file written in the workspace is never read (as for codex, #2673).
+            home_files={".config/goose/config.yaml": self.config_yaml(stage_input)},
             mcp_servers=self.mcp_servers(stage_input),
         )
+
+    @staticmethod
+    def config_yaml(stage_input: StageInput) -> str:
+        """goose's user configuration: the model, and the tools (#2753).
+
+        goose 1.9.0 over ACP enables the extensions of its configuration at start and IGNORES the
+        `mcpServers` of `session/new` (measured with the real binary: the session is created, the
+        server is never started, the model is offered neither its tools). With no `extensions:`
+        block it offers no `developer` tool either (files, shell): the agent could not write
+        `result.json`. So both go here: the `developer` builtin, and each platform MCP server as a
+        `stdio` or `streamable_http` extension. Values are JSON scalars, which are valid YAML.
+        """
+        q = json.dumps
+        lines = [
+            "GOOSE_PROVIDER: openai",
+            f"GOOSE_MODEL: {q(stage_input.model.litellm_model)}",
+            "GOOSE_MODE: auto",
+            "extensions:",
+            "  developer:",
+            "    enabled: true",
+            "    type: builtin",
+            "    name: developer",
+            "    timeout: 300",
+        ]
+        for name, server in stage_input.tools.mcp.items():
+            if server.url:
+                lines += [
+                    f"  {q(name)}:",
+                    "    enabled: true",
+                    "    type: streamable_http",
+                    f"    name: {q(name)}",
+                    f"    uri: {q(server.url)}",
+                    # What the platform declares in `env` stands in for the HTTP server's headers, as
+                    # in `mcp_servers`.
+                    f"    headers: {q(dict(server.env))}",
+                    "    timeout: 300",
+                ]
+            elif server.command:
+                lines += [
+                    f"  {q(name)}:",
+                    "    enabled: true",
+                    "    type: stdio",
+                    f"    name: {q(name)}",
+                    f"    cmd: {q(server.command[0])}",
+                    f"    args: {q(list(server.command[1:]))}",
+                    f"    envs: {q(dict(server.env))}",
+                    "    timeout: 300",
+                ]
+        return "\n".join(lines) + "\n"
 
     def model_env(self, model: ModelRef, key: str | None) -> dict[str, str]:
         return {
