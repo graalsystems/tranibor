@@ -51,6 +51,7 @@ READERS = (
     "summarize_run",
     "get_pending_decision",
     "describe_workflow",
+    "list_workflows",
 )
 #: What one call hands the model back, at most (characters).
 RESULT_MAX = 12_000
