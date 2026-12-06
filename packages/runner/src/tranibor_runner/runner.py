@@ -98,6 +98,9 @@ if TYPE_CHECKING:
     from tranibor_tools_mcp.bridge import Bridge
 
 MAX_RESULT_REPAIRS = 2
+#: What `run.failed` keeps of why the agent did not start: it carries the agent's stderr excerpt (#2821).
+_START_DETAIL = 2600
+
 #: What the journal keeps of a job's stdout and stderr: the tail, enough to see why it failed.
 JOB_LOG_TAIL = 4000
 MAX_SCOPE_REMINDERS = 1
@@ -659,7 +662,7 @@ class Runner:
             reason = "agent_exited"
         else:
             reason = "agent_unreachable"
-        detail = str(cause)[:500]
+        detail = str(cause)[:_START_DETAIL]
         event: dict[str, Any] = {"phase": phase, "reason": reason, "error": detail}
         if code is not None:
             event["exit_code"] = code
