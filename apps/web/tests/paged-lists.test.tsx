@@ -1,14 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
+import OrgConnectorsPage from "@/app/connectors/installed/page";
 import { ProjectOperations } from "@/components/project-operations";
 import { api } from "@/lib/api";
 import type { OrgConnector, ProjectOperation } from "@/lib/types";
 import { pageOf } from "./page";
 
 const { params } = vi.hoisted(() => ({ params: new URLSearchParams() }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => params }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/connectors/installed",
+  useSearchParams: () => params,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -60,27 +64,23 @@ describe("the project's operations are read one page at a time (ADR 0206)", () =
   });
 });
 
-describe("the organisation's connectors are searched on the server (ADR 0206)", () => {
+describe("the organisation's connectors are read page after page, without their tools (OR-1204-22)", () => {
   beforeEach(() => vi.mocked(api.orgConnectors).mockReset());
 
-  it("reads the next page on More, and sends the search text instead of filtering the first page", async () => {
+  it("reads every page with `summary`, then the table searches what it read", async () => {
     vi.mocked(api.orgConnectors).mockImplementation(async (_org, query) =>
-      query?.q === "zeta"
-        ? pageOf([connector("zeta-server")])
-        : query?.cursor
-          ? pageOf([connector("beta-server")])
-          : pageOf([connector("alpha-server")], "next"),
+      query?.cursor ? pageOf([connector("beta-server")]) : pageOf([connector("alpha-server")], "next"),
     );
     show(<OrgConnectorsPage />);
-    expect((await screen.findAllByText(/alpha-server/)).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
-    expect((await screen.findAllByText(/beta-server/)).length).toBeGreaterThan(0);
-
-    const search = screen.getByRole("search");
-    fireEvent.change(search.querySelector("input")!, { target: { value: "zeta" } });
-    fireEvent.submit(search);
-    expect((await screen.findAllByText(/zeta-server/)).length).toBeGreaterThan(0);
-    await waitFor(() => expect(screen.queryAllByText(/alpha-server/)).toHaveLength(0));
-    expect(vi.mocked(api.orgConnectors).mock.calls.some(([, query]) => query?.q === "zeta")).toBe(true);
+    expect(await screen.findByText("alpha-server")).toBeInTheDocument();
+    expect(screen.getByText("beta-server")).toBeInTheDocument();
+    const calls = vi.mocked(api.orgConnectors).mock.calls.map(([, query]) => query);
+    expect(calls).toEqual([
+      { summary: true, cursor: undefined, limit: 200 },
+      { summary: true, cursor: "next", limit: 200 },
+    ]);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "beta" } });
+    await waitFor(() => expect(screen.queryByText("alpha-server")).toBeNull());
+    expect(screen.getByText("beta-server")).toBeInTheDocument();
   });
 });

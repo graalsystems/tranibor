@@ -23,7 +23,6 @@ import {
   FolderKanban,
   Inbox,
   Cable,
-  ServerCog,
   Library,
   LayoutDashboard,
   Globe,
@@ -60,6 +59,7 @@ import type { BreadcrumbStep } from "@/components/ui";
 import { useSession } from "@/lib/session";
 import type { AdminSection } from "@/lib/types";
 import { translate, useMessages, type MessageKey } from "@/lib/i18n";
+import { RecentResources } from "./recent-resources";
 
 /** A translator, `useMessages().t` in a component (ADR 0241); English when none is given. */
 export type Translate = (
@@ -88,7 +88,7 @@ export const NAV: {
     icone: MessageSquareText,
   },
   {
-    href: "/",
+    href: "/projects",
     label: "Projects",
     key: "shell.nav.projects",
     icone: FolderKanban,
@@ -112,16 +112,11 @@ export const NAV: {
     key: "shell.nav.memories",
     icone: Brain,
   },
+  // What agents reach (2026-12-02): installed connectors, MCP servers and connector types, one space.
   {
-    href: "/library/mcp-servers",
-    label: "MCP servers",
-    key: "shell.nav.mcpServers",
-    icone: ServerCog,
-  },
-  {
-    href: "/library/connectors",
-    label: "Connector types",
-    key: "shell.nav.connectorTypes",
+    href: "/connectors",
+    label: "Connectors",
+    key: "shell.nav.connectors",
     icone: Cable,
   },
   {
@@ -155,9 +150,10 @@ export const NAV: {
 ];
 
 export function isActiveEntry(href: string, pathname: string): boolean {
-  return href === "/"
-    ? pathname === "/" || pathname.startsWith("/p/")
-    : pathname.startsWith(href);
+  // Projects own the list (`/projects`; `/projects/new` has its own header) and everything inside a project (`/p/*`).
+  if (href === "/projects")
+    return pathname === href || pathname.startsWith("/p/");
+  return pathname.startsWith(href);
 }
 
 /**
@@ -182,7 +178,7 @@ export const GROUPS: {
     titre: "Work",
     key: "shell.nav.groupWork",
     hue: GROUP_HUES.work,
-    entrees: ["/ask", "/", "/assistants", "/inbox", "/activity"],
+    entrees: ["/ask", "/projects", "/assistants", "/inbox", "/activity"],
   },
   {
     titre: "Library",
@@ -193,8 +189,7 @@ export const GROUPS: {
       "/skills",
       "/knowledge",
       "/memories",
-      "/library/mcp-servers",
-      "/library/connectors",
+      "/connectors",
       "/library/plugins",
     ],
   },
@@ -448,7 +443,6 @@ export function adminGroups(
         pages("/admin/members", t("shell.nav.members"), Users),
         pages("/admin/groups", t("shell.nav.groups"), UsersRound),
         page("/admin/ask", t("shell.nav.askReach"), MessageSquareText),
-        page("/admin/connectors", t("shell.nav.installedConnectors"), Plug),
         page("/admin/models", t("shell.nav.models"), Cpu),
         page("/admin/models/providers", t("shell.nav.providers"), PlugZap),
         page("/admin/remote-agents", t("shell.nav.remoteAgents"), Bot),
@@ -499,7 +493,22 @@ export function adminTrail(
   if (section.href === "/admin/members")
     return [
       { href: section.href, label: section.label },
-      { label: t("shell.nav.profile") },
+      // The invitation page is the list's creation page (OR-1204-14).
+      {
+        label:
+          below[0] === "new" ? t("partsB.memberInvite.title") : t("shell.nav.profile"),
+      },
+    ];
+  // A host's rule is named by an opaque id too, and its creation page is not a host (OR-1204-16).
+  if (section.href === "/admin/egress")
+    return [
+      { href: section.href, label: section.label },
+      {
+        label:
+          below[0] === "new"
+            ? t("admin.egress.newTitle")
+            : t("admin.egress.ruleTitle"),
+      },
     ];
   return [
     { href: section.href, label: section.label },
@@ -665,7 +674,7 @@ function ScopeHeader({
   if (scope.kind === "org") return null;
   const back = (
     <Link
-      href="/"
+      href="/projects"
       title={rail ? t("shell.nav.allOfTitle", { org }) : undefined}
       className={cn(
         "flex items-center gap-2 rounded px-2 text-xs text-ink-muted no-underline hover:bg-surface-muted hover:text-ink",
@@ -790,7 +799,7 @@ export function NavigationList({
                       title={barre && rail ? entry.label : undefined}
                       data-nav-row
                       className={cn(
-                        "relative flex items-center rounded-[9px] no-underline",
+                        "relative flex items-center rounded-nav-item no-underline",
                         barre
                           ? "h-9 gap-2.5 px-1.5 text-[13.5px] pointer-coarse:min-h-11 rail:justify-center rail:px-0"
                           : "min-h-11 gap-3 px-2 text-sm",
@@ -803,7 +812,7 @@ export function NavigationList({
                       <span
                         data-nav-tile
                         className={cn(
-                          "grid size-[26px] shrink-0 place-items-center rounded-[7px] border",
+                          "grid size-[26px] shrink-0 place-items-center rounded-tile border",
                           active
                             ? "border-accent bg-accent text-accent-ink"
                             : "border-line bg-surface-muted text-ink-muted",
@@ -829,6 +838,10 @@ export function NavigationList({
                         />
                       )}
                     </Link>
+                    {/* What the person opened lately, under Ask (organisation level only). */}
+                    {entry.href === "/ask" && scope.kind === "org" && (
+                      <RecentResources pathname={pathname} compact={barre} />
+                    )}
                   </li>
                 );
               })}

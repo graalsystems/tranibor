@@ -3,12 +3,12 @@ import Link from "next/link";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 
 /**
- * "What this catalogue is for", on the two catalogues that look alike and are not (owner review of
- * 2026-10-28: "is the ticket moved by API or by MCP, and with whose account?"). Connector types are the
- * platform's own integrations, called through each system's API; MCP servers are tools an agent calls
- * during its step. Each block says who calls, with which account, and points to the other catalogue.
+ * "What this catalogue is for" (owner review of 2026-10-28: "is the ticket moved by API or by MCP, and with
+ * whose account?"). Connector types are the platform's own integrations, called through each system's API.
+ * The block says who calls, with which account, and points to the MCP servers. The MCP servers page no longer
+ * carries one: a single link to the documentation says how they are governed (owner review of 2026-12-02).
  */
-export type CatalogueKind = "connectors" | "mcp-servers";
+export type CatalogueKind = "connectors";
 
 const PURPOSE: Record<
   CatalogueKind,
@@ -26,18 +26,8 @@ const PURPOSE: Record<
     account: "assistants.catalogue.connectorsAccount",
     not: "assistants.catalogue.connectorsNot",
     other: {
-      href: "/library/mcp-servers",
+      href: "/connectors/mcp-servers",
       label: "assistants.catalogue.connectorsOther",
-    },
-  },
-  "mcp-servers": {
-    title: "assistants.catalogue.mcpTitle",
-    who: "assistants.catalogue.mcpWho",
-    account: "assistants.catalogue.mcpAccount",
-    not: "assistants.catalogue.mcpNot",
-    other: {
-      href: "/library/connectors",
-      label: "assistants.catalogue.mcpOther",
     },
   },
 };

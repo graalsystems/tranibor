@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import ConnectorCataloguePage from "@/app/library/connectors/page";
+import ConnectorCataloguePage from "@/app/connectors/types/page";
 import { NO_FILTERS, withToggle } from "@/lib/catalogue";
 import { filterConnectorEntries, projectRows } from "@/lib/connector-catalogue";
 import { someOf } from "@/lib/format";
@@ -27,7 +27,7 @@ const { state, nav } = vi.hoisted(() => {
 vi.mock("next/navigation", async () => {
   const { useSyncExternalStore } = await import("react");
   return {
-    usePathname: () => "/library/connectors",
+    usePathname: () => "/connectors/types",
     useSearchParams: () => new URLSearchParams(useSyncExternalStore(nav.subscribe, () => nav.search)),
     useRouter: () => ({ replace: (url: string) => nav.set(url.split("?")[1] ?? "") }),
   };
@@ -91,7 +91,7 @@ describe("the connector catalogue page (ADR 0074)", () => {
     const purpose = await screen.findByRole("complementary", { name: /the platform's own integrations/ });
     expect(purpose).toHaveTextContent("Tranibor calls these systems through their APIs");
     expect(purpose).toHaveTextContent("never under the person who started the workflow");
-    expect(within(purpose).getByRole("link", { name: /MCP servers/ })).toHaveAttribute("href", "/library/mcp-servers");
+    expect(within(purpose).getByRole("link", { name: /MCP servers/ })).toHaveAttribute("href", "/connectors/mcp-servers");
   });
 
   it("groups the cards by family, in the server's order, each with its icon and a scope badge", async () => {
@@ -115,7 +115,7 @@ describe("the connector catalogue page (ADR 0074)", () => {
   it("an administrator declares an organisation connector from a link that preselects its type", async () => {
     page(ADMIN);
     const entra = await screen.findByTestId("entry-identity-entra");
-    expect(within(entra).getByRole("link", { name: "Declare" })).toHaveAttribute("href", "/admin/connectors?type=identity/entra");
+    expect(within(entra).getByRole("link", { name: "Declare" })).toHaveAttribute("href", "/connectors/installed/new?type=identity/entra");
     expect(within(entra).getByRole("button", { name: "Projects…" })).toBeInTheDocument();
   });
 

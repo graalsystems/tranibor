@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { useRecordVisit } from "@/lib/use-recents";
 import { ImportedBadge } from "@/components/imported-badge";
 import {
   useInfiniteQuery,
@@ -11,18 +12,15 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { use, useState } from "react";
-import { ChannelBadges } from "@/components/agents/channels";
-import {
-  DeleteAgent,
-  LifecycleBadges,
-  LifecyclePanel,
-} from "@/components/agents/lifecycle";
-import { LifecycleTab, ManageReleases } from "@/components/agents/releases";
+import { AgentFacts } from "@/components/agents/facts";
+import { AgentGuardrailsTab } from "@/components/agents/guardrails-view";
+import { AgentMemorySearch } from "@/components/agents/memory-search";
+import { DeleteAgent, LifecyclePanel } from "@/components/agents/lifecycle";
+import { LifecycleTab } from "@/components/agents/releases";
 import {
   CatalogueWarning,
   ForkDialog,
   ReasonNote,
-  ScopeBadge,
   ScopePanel,
   UpstreamBanner,
 } from "@/components/agents/governance";
@@ -38,7 +36,6 @@ import {
   buildInProgress,
   latestRuntime,
 } from "@/components/agents/runtime-row";
-import { TagList } from "@/components/agents/tags";
 import { useTokens } from "@/lib/use-tokens";
 import { TokensAndCostPanel } from "@/components/spend/tokens-panel";
 import {
@@ -110,7 +107,8 @@ const AGENT_TABS: ReadonlyArray<{
     | "forks"
     | "lifecycle"
     | "runs"
-    | "access";
+    | "access"
+    | "guardrails";
   label: MessageKey;
 }> = [
   { id: "overview", label: "agents.agentPage.tab.overview" },
@@ -120,6 +118,7 @@ const AGENT_TABS: ReadonlyArray<{
   { id: "lifecycle", label: "agents.agentPage.tab.lifecycle" },
   { id: "runs", label: "agents.agentPage.tab.runs" },
   { id: "access", label: "agents.agentPage.tab.access" },
+  { id: "guardrails", label: "agents.guardrails.title" },
 ];
 type AgentTab = (typeof AGENT_TABS)[number]["id"];
 
@@ -151,6 +150,7 @@ export default function AgentPage({
     refetchInterval: (query) =>
       buildInProgress(latestRuntime(query.state.data)) ? BUILD_POLL_MS : false,
   });
+  useRecordVisit("agent", `/agents/${slug}`, agent.data?.display_name);
   const [forking, setForking] = useState(false);
   if (agent.error) return <ErrorNote>{String(agent.error)}</ErrorNote>;
   if (!agent.data) return <Empty>{t("agents.agentPage.reading")}</Empty>;
@@ -163,49 +163,48 @@ export default function AgentPage({
           { label: <span data-verbatim>{a.display_name}</span> },
         ]}
       />
-      <OrgPageHeader
-        title={<span data-verbatim>{a.display_name}</span>}
-        eyebrow={<span className="font-mono">{a.slug}</span>}
-      />
-      <div className="flex flex-wrap items-baseline gap-3">
-        <Badge tone={a.kind === "internal" ? "neutral" : "accent"}>
-          {a.kind === "external"
-            ? t("agents.page.external")
-            : a.kind === "remote"
-              ? t("agents.page.remote")
-              : t("agents.agentPage.internal")}
-        </Badge>
-        <ScopeBadge agent={a} />
-        <Badge tone={a.status === "active" ? "ok" : "danger"}>
-          {a.status in STATUS ? t(STATUS[a.status]!) : a.status}
-        </Badge>
-        <LifecycleBadges agent={a} />
-        <ChannelBadges agent={a} />
-        {a.owner && (
-          <span className="text-xs text-ink-muted">
-            {t("agents.agentPage.ownedBy", { owner: a.owner })}
-          </span>
-        )}
-        {a.expires_at && (
-          <span className="text-xs text-ink-muted">
-            {t("agents.agentPage.expires", { when: shortDate(a.expires_at) })}
-          </span>
-        )}
-      </div>
-      <TagList tags={a.tags} link />
+      {/* The top block (OR-1204-05..07): name, the gestures at the top right, what it is and where each
+          fact comes from, its description and tags (edited here, said once), and who follows it. */}
+      <section
+        className="space-y-3 border-b border-line pb-4"
+        aria-label={a.display_name}
+        data-testid="agent-top"
+      >
+        <OrgPageHeader
+          title={<span data-verbatim>{a.display_name}</span>}
+          eyebrow={<span className="font-mono">{a.slug}</span>}
+          actions={
+            <AgentActions
+              org={org}
+              agent={a}
+              onFork={() => setForking(true)}
+              onDeleted={() => router.push("/agents")}
+            />
+          }
+        />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          <AgentFacts agent={a} pathname={pathname} />
+          {a.owner && (
+            <span className="text-xs text-ink-muted">
+              {t("agents.agentPage.ownedBy", { owner: a.owner })}
+            </span>
+          )}
+          {a.expires_at && (
+            <span className="text-xs text-ink-muted">
+              {t("agents.agentPage.expires", { when: shortDate(a.expires_at) })}
+            </span>
+          )}
+        </div>
+        <AgentDetailsCard
+          key={`${a.slug}-${a.display_name}-${a.description}-${(a.tags ?? []).join(",")}`}
+          header
+          org={org}
+          agent={a}
+        />
+        <SocialBar org={org} agent={a} forksHref={`${pathname}?tab=forks`} />
+      </section>
       <ReasonNote agent={a} />
       <UpstreamBanner agent={a} />
-      <SocialBar org={org} agent={a} forksHref={`${pathname}?tab=forks`} />
-      {(a.can?.fork_scopes ?? []).length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={() => setForking(true)}>
-            {t("agents.governance.fork")}
-          </Button>
-          <span className="text-xs text-ink-muted">
-            {t("agents.agentPage.forkHint")}
-          </span>
-        </div>
-      )}
       <ForkDialog
         key={`${a.slug}-${a.latest_version}`}
         org={org}
@@ -229,31 +228,15 @@ export default function AgentPage({
       </Tabs>
       {onglet === "overview" && (
         <>
-          <AgentDetailsCard
-            key={`${a.slug}-${a.display_name}-${a.description}-${(a.tags ?? []).join(",")}`}
-            org={org}
-            agent={a}
-          />
           {a.kind !== "external" && <AgentComposition org={org} agent={a} />}
+          {a.kind === "internal" && <AgentMemorySearch org={org} agent={a} />}
           {a.kind === "remote" && <RemoteDrift org={org} slug={slug} />}
-          <AgentStatus org={org} agent={a} />
-          <AgentStop org={org} agent={a} />
-          <DeleteAgent
-            org={org}
-            agent={a}
-            onDeleted={() => router.push("/agents")}
-          />
-          <p
-            className="flex flex-wrap items-center gap-3 text-sm"
-            data-testid="overview-channels"
-          >
-            <ChannelBadges agent={a} />
-            <ManageReleases slug={a.slug} />
-          </p>
           {a.can?.manage === true && a.scope !== "platform" && (
-            <Card title={t("agents.governance.scope")}>
-              <ScopePanel org={org} agent={a} />
-            </Card>
+            <div id="agent-scope" className="scroll-mt-4">
+              <Card title={t("agents.governance.scope")}>
+                <ScopePanel org={org} agent={a} />
+              </Card>
+            </div>
           )}
           <AgentMetrics org={org} slug={slug} />
           {/* The organisation's report narrowed to this agent, in every project (S64-07). */}
@@ -291,6 +274,16 @@ export default function AgentPage({
         </LifecycleTab>
       )}
       {onglet === "runs" && <Runs org={org} slug={slug} />}
+      {onglet === "guardrails" && (
+        <AgentGuardrailsTab
+          org={org}
+          agent={a}
+          project={search.get("project")}
+          version={
+            search.get("version") ? Number(search.get("version")) : undefined
+          }
+        />
+      )}
       {onglet === "access" && (
         <>
           <AgentAccessCard
@@ -309,12 +302,44 @@ export default function AgentPage({
   );
 }
 
-/** The words for an agent's operational status; another status shows as the API sends it. */
-const STATUS: Record<string, MessageKey> = {
-  active: "agents.lifecycle.active",
-  suspended: "agents.page.suspended",
-  revoked: "agents.page.revoked",
-};
+/**
+ * The gestures on the agent, at the top right of its page (OR-1204-05, owner review of 2026-12-04): fork,
+ * suspend or reactivate, revoke, stop, delete. Each says itself what it does and asks before it acts.
+ */
+function AgentActions({
+  org,
+  agent,
+  onFork,
+  onDeleted,
+}: {
+  org: string;
+  agent: Agent;
+  onFork: () => void;
+  onDeleted: () => void;
+}) {
+  const { t } = useMessages();
+  return (
+    <div
+      role="group"
+      aria-label={t("agents.agentPage.actions")}
+      className="flex max-w-xl flex-wrap items-start justify-end gap-2"
+      data-testid="agent-actions"
+    >
+      {(agent.can?.fork_scopes ?? []).length > 0 && (
+        <Button
+          size="sm"
+          onClick={onFork}
+          title={t("agents.agentPage.forkHint")}
+        >
+          {t("agents.governance.fork")}
+        </Button>
+      )}
+      <AgentStatus org={org} agent={agent} />
+      <AgentStop org={org} agent={agent} />
+      <DeleteAgent org={org} agent={agent} onDeleted={onDeleted} />
+    </div>
+  );
+}
 
 /** Suspend, reactivate, revoke: the revocation is re-read on every call (S18-06). */
 function AgentStatus({ org, agent }: { org: string; agent: Agent }) {

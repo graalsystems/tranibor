@@ -6,7 +6,8 @@ A discussion's turn is offered `web_search` when its agent version names `tools.
 governed search serves the person's personal space: `web_search.offered` reads the organisation's
 `PolicyCeiling.web_search` (born closed), the space's policy and the backend's declared data handling, so a
 ceiling that is closed, or a `regulated` bar the backend does not meet, offers nothing.
-`web_fetch` (S63-73) is offered under the same conditions, and when the network of the person's personal space
+`web_fetch` (S63-73) is offered under the same conditions, when the version names `fetch` as well
+(S63-81), and when the network of the person's personal space
 (narrowed by the agent's) allows at least one host. It reads ONLY a link that a search of this very discussion
 returned (`context.web_results`): any other URL is refused with a plain message, nothing sent, nothing booked.
 Both tools take a `WebCaller` (`web_caller`), so a discussion and a run read the web by the same code; the
@@ -22,7 +23,9 @@ extra tool of a conversation goes through):
   tool's price and the guard run in `block` mode (a web page is not trusted whatever the policy says) —,
   with the query's fingerprint and length in the event and the reads journal, never its text;
 - the person sees each search as a step of the turn (S63-52 wraps every extra tool call: "Searching the web",
-  then "Searched the web"; the label holds no query, which may be the secret that was refused).
+  then "Searched the web"). The live label carries the query, truncated (never one that redaction would
+  change, `conversation_steps._with_query`), the journal's row keeps the plain label (its event holds the
+  fingerprint and length only: the query may be the secret that was refused).
 
 **Per-call taint.** The first read of restricted content marks the conversation
 (`context.tainted_restricted`): a passage of a restricted base (ADR 0114), a work item marked by one, or
@@ -85,6 +88,7 @@ def carry_mark(record: AgentSessionRecord, action: Any) -> dict[str, bool]:
     if not is_tainted(record):
         return {}
     action.summary = f"{action.summary}{MARKED_SUMMARY}"
+    action.tainted_restricted = True
     return {"tainted_restricted": True}
 
 
@@ -116,12 +120,19 @@ def names_web_search(spec: AgentSpec) -> bool:
     return bool(spec.tools is not None and spec.tools.web is not None and "search" in spec.tools.web)
 
 
+def names_web_fetch(spec: AgentSpec) -> bool:
+    """Whether the agent version ALSO names the page reader (`tools.web: [search, fetch]`, ADR 0127): a
+    version that names the search alone is not offered `web_fetch` (S63-81)."""
+    return bool(spec.tools is not None and spec.tools.web is not None and "fetch" in spec.tools.web)
+
+
 async def offered(
     session: AsyncSession, record: AgentSessionRecord, spec: AgentSpec, project: Project
 ) -> dict[str, LoopTool]:
     """`web_search` for this turn: a conversation, a version that names it, a search the personal space's
     policy and the organisation's ceiling let through, and a discussion not tainted yet. `web_fetch` comes
-    with it when the network the discussion reads the web through allows a host."""
+    with it when the version names `fetch` too and the network the discussion reads the web through allows a
+    host."""
     if record.kind != "conversation" or is_tainted(record) or not names_web_search(spec):
         return {}
     if not await web_search.offered(session, project):
@@ -135,7 +146,7 @@ async def offered(
     tools = {
         web_search.TOOL_NAME: LoopTool(web_search.TOOL_NAME, description, dict(announced["inputSchema"]))
     }
-    if await web_fetch.offered(session, WebCaller.for_turn(record, project)):
+    if names_web_fetch(spec) and await web_fetch.offered(session, WebCaller.for_turn(record, project)):
         reader = (
             "Read one web page (text) through the platform: ONLY a link that a web_search of this discussion "
             "returned with `fetchable: true`; any other link is refused. Cite the page by its number."

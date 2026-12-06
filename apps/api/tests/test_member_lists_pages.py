@@ -283,3 +283,67 @@ async def test_the_tracker_identities_stay_a_single_row_whatever_the_member_link
 async def test_the_limit_is_honoured(client: AsyncClient, admin: str, path: str) -> None:
     body = (await client.get(f"{ORG}/{path}", params={"limit": 1})).json()
     assert len(body["items"]) <= 1 and set(body) == {"items", "meta"}
+
+
+async def test_a_member_row_names_the_person_and_says_when_they_last_signed_in(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OR-1204-14: the members' list shows last name, first name, last sign-in and whether the person is
+    active (signed in at least once). The sign-in is an administrator's to read, as on a profile (ADR 0162):
+    a reader of one project gets the names and nothing of the sign-ins."""
+    from sqlalchemy import select
+    from tranibor_api.config import reset_settings_cache
+    from tranibor_api.db.models import Membership, Organization, Project, User
+    from tranibor_api.db.session import session_scope
+
+    from .conftest import login
+
+    signed_in = utcnow() - timedelta(days=2)
+    async with session_scope() as session:
+        org_id = (
+            await session.execute(select(Organization.id).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        project_id = (
+            await session.execute(select(Project.id).where(Project.slug == "billing-api"))
+        ).scalar_one()
+        lea = User(
+            email="lea@northwind.dev",
+            display_name="Léa M.",  # lang: fr-ok
+            given_name="Léa",  # lang: fr-ok
+            family_name="Martin",
+            last_login_at=signed_in,
+        )
+        invited = User(email="invited@northwind.dev")
+        reader = User(email="reader@northwind.dev")
+        session.add_all([lea, invited, reader])
+        await session.flush()
+        session.add_all(
+            [
+                Membership(user_id=lea.id, org_id=org_id, project_id=project_id, role="contributor"),
+                Membership(user_id=invited.id, org_id=org_id, project_id=project_id, role="viewer"),
+                Membership(user_id=reader.id, org_id=org_id, project_id=project_id, role="contributor"),
+            ]
+        )
+
+    listed = (await client.get(f"{ORG}/members", params={"limit": 200})).json()["items"]
+    rows = {m["email"]: m for m in listed}
+    assert (rows["lea@northwind.dev"]["given_name"], rows["lea@northwind.dev"]["family_name"]) == (
+        "Léa",  # lang: fr-ok
+        "Martin",
+    )
+    assert rows["lea@northwind.dev"]["display_name"] == "Léa M."  # lang: fr-ok
+    assert rows["lea@northwind.dev"]["last_login_at"] is not None
+    assert rows["lea@northwind.dev"]["active"] is True
+    assert rows["invited@northwind.dev"]["last_login_at"] is None
+    assert rows["invited@northwind.dev"]["active"] is False, "never signed in: an invitation not used yet"
+
+    monkeypatch.setenv("TRANIBOR_OIDC_DEFAULT_ORG", "acme")
+    reset_settings_cache()
+    client.cookies.clear()
+    await login(client, "reader@northwind.dev")
+    read = (await client.get(f"{ORG}/members", params={"limit": 200})).json()["items"]
+    seen = {m["email"]: m for m in read}
+    assert seen["lea@northwind.dev"]["family_name"] == "Martin"
+    assert {(m["last_login_at"], m["active"]) for m in seen.values()} == {(None, None)}, (
+        "a project reader is not told who signed in when"
+    )

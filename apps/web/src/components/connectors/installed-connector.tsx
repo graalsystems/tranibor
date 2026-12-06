@@ -1,0 +1,841 @@
+// SPDX-License-Identifier: Apache-2.0
+"use client";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { richMessage } from "@/components/admin/rich-message";
+import {
+  Confirmation,
+  ConfirmedGesture,
+} from "@/components/confirmed-gesture";
+import {
+  OperationsPanel,
+  operationsSummary,
+} from "@/components/connectors/operations-panel";
+import { webSearchType } from "@/components/connectors/declare-connector";
+import {
+  egressFlag,
+  useEgressGuard,
+} from "@/components/egress/egress-provider";
+import { OrgPageHeader } from "@/components/org-page-header";
+import { OutpostConnectorFields } from "@/components/outposts/connector-fields";
+import { RefusalNote } from "@/components/outposts/refusal";
+import { ProcedurePanel } from "@/components/procedures/procedure-panel";
+import {
+  SchemaForm,
+  missingFields,
+  type JsonSchema,
+} from "@/components/schema-form";
+import {
+  AddKey,
+  SecretField,
+  inSlotOrder,
+  type SecretDraft,
+} from "@/components/secret-field";
+import {
+  Badge,
+  Breadcrumbs,
+  Button,
+  Card,
+  ErrorNote,
+  Select,
+  Textarea,
+} from "@/components/ui";
+import { api, ApiError } from "@/lib/api";
+import { kindLabel } from "@/lib/connector-kinds";
+import { dataHandlingProblems } from "@/lib/data-handling";
+import { discoverySummary } from "@/lib/discovery";
+import { shortDate, someOf } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
+import { authModeLabel, operationCount } from "@/lib/installed-connectors";
+import {
+  OUTPOST_CONNECTOR_TYPE,
+  isOutpostWrite,
+  outpostConfigProblems,
+  refusalOf,
+  routeRefusal,
+  type OutpostRefusal,
+} from "@/lib/outposts";
+import { connectorTargets, presetOfMcpUrl } from "@/lib/procedures";
+import type { ConnectorSecretState, OrgConnector } from "@/lib/types";
+
+/** The longest description the API keeps (`OrgConnectorUpdate.description`). */
+const DESCRIPTION_MAX = 500;
+
+/**
+ * One installed connector's page (OR-1204-22): what it is for, its version, its address, how the
+ * platform signs in to it, which projects reach it, when and by whom it was installed; its settings
+ * and secrets; and every one of its tools with their policies. The installed list is a table whose
+ * rows open this page.
+ */
+export function InstalledConnectorView({
+  org,
+  name,
+  discovery,
+  openSettings = false,
+}: {
+  org: string;
+  name: string;
+  /** What the first discovery found, when the catalogue just installed it. */
+  discovery?: string | null;
+  /** A link that asks for its settings (a plugin's server to configure). */
+  openSettings?: boolean;
+}) {
+  const { t } = useMessages();
+  const connector = useQuery({
+    queryKey: ["org-connectors", org, "one", name],
+    queryFn: () => api.orgConnector(org, name),
+    retry: (count, error) =>
+      !(error instanceof ApiError && error.status === 404) && count < 2,
+  });
+  const trail = (
+    <Breadcrumbs
+      steps={[
+        { label: t("admin.connectors.title"), href: "/connectors/installed" },
+        { label: name },
+      ]}
+    />
+  );
+  if (connector.error) {
+    const missing =
+      connector.error instanceof ApiError && connector.error.status === 404;
+    return (
+      <div className="space-y-4">
+        {trail}
+        <ErrorNote>
+          {missing
+            ? t("admin.connectors.detail.notFound", { name })
+            : String(connector.error)}
+        </ErrorNote>
+      </div>
+    );
+  }
+  if (!connector.data)
+    return (
+      <div className="space-y-4">
+        {trail}
+        <p className="text-sm text-ink-muted">{t("admin.common.reading")}</p>
+      </div>
+    );
+  const instance = connector.data;
+  return (
+    <div className="space-y-5" data-testid={`connector-${instance.name}`}>
+      {trail}
+      <OrgPageHeader
+        title={<span data-verbatim>{instance.name}</span>}
+        actions={<Uninstall org={org} instance={instance} />}
+      />
+      {discovery !== undefined && discovery !== null && (
+        <p
+          className="max-w-3xl text-sm"
+          role="status"
+          data-testid="installed-from-catalogue"
+        >
+          {richMessage(t("admin.connectors.installed"), {
+            name: <strong data-verbatim>{instance.name}</strong>,
+          })}
+          {discovery ? ` ${t("admin.connectors.tools", { list: discovery })}` : ""}{" "}
+          {t("admin.connectors.openTools")}
+        </p>
+      )}
+      <About org={org} instance={instance} />
+      <Settings org={org} instance={instance} open={openSettings} />
+      <Tools org={org} instance={instance} />
+    </div>
+  );
+}
+
+/** What the connector is: its description (an administrator edits it), version, address, sign-in, reach. */
+function About({ org, instance }: { org: string; instance: OrgConnector }) {
+  const { t } = useMessages();
+  const plugin = instance.server;
+  return (
+    <Card title={t("admin.connectors.detail.about")}>
+      <div className="space-y-4 text-sm">
+        <Description org={org} instance={instance} />
+        <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
+          <Fact label={t("admin.connectors.detail.kind")}>
+            <span className="inline-flex flex-wrap items-center gap-2">
+              <Badge tone="neutral">{kindLabel(instance.kind)}</Badge>
+              <code className="text-xs">{instance.type}</code>
+              <Route instance={instance} />
+            </span>
+          </Fact>
+          <Fact label={t("admin.connectors.table.version")}>
+            {instance.version ? (
+              <span data-testid="connector-version">{instance.version}</span>
+            ) : (
+              <span className="text-ink-muted">
+                {t("admin.connectors.detail.noVersion")}
+              </span>
+            )}
+          </Fact>
+          <Fact label={t("admin.connectors.detail.url")}>
+            {instance.url ? (
+              <code className="break-all text-xs" data-testid="connector-url">
+                {instance.url}
+              </code>
+            ) : (
+              <span className="text-ink-muted">
+                {t("admin.connectors.detail.noUrl")}
+              </span>
+            )}
+          </Fact>
+          <Fact label={t("admin.connectors.detail.auth")}>
+            <span data-testid="connector-auth">
+              {authModeLabel(instance, t)}
+            </span>
+          </Fact>
+          <Fact label={t("admin.connectors.availableTo")}>
+            <Availability org={org} instance={instance} />
+          </Fact>
+          <Fact label={t("admin.connectors.detail.installed")}>
+            <span data-testid="connector-installed">
+              {instance.created_at
+                ? instance.created_by
+                  ? t("admin.connectors.detail.installedOnBy", {
+                      date: shortDate(instance.created_at),
+                      who: instance.created_by,
+                    })
+                  : shortDate(instance.created_at)
+                : (instance.created_by ?? "—")}
+            </span>
+          </Fact>
+          {instance.catalogue_entry && !plugin && (
+            <Fact label={t("admin.connectors.detail.fromCatalogue")}>
+              <code className="text-xs">{instance.catalogue_entry}</code>
+            </Fact>
+          )}
+          <Fact label={t("admin.connectors.detail.state")}>
+            <span className="inline-flex flex-wrap items-center gap-2">
+              <Badge
+                tone={
+                  instance.status === "error"
+                    ? "danger"
+                    : instance.status === "ok" || instance.status === "deployed"
+                      ? "ok"
+                      : "neutral"
+                }
+              >
+                {instance.status}
+              </Badge>
+              {instance.last_check_at && (
+                <span className="text-xs text-ink-muted">
+                  {t("admin.connectors.detail.lastCheck", {
+                    date: shortDate(instance.last_check_at),
+                  })}
+                </span>
+              )}
+            </span>
+          </Fact>
+        </dl>
+        {instance.last_error && <ErrorNote>{instance.last_error}</ErrorNote>}
+        {plugin && (
+          <p
+            className="text-sm text-ink-muted"
+            data-testid={`plugin-server-${instance.name}`}
+          >
+            {richMessage(
+              t("admin.connectors.pluginServer", { version: plugin.version }),
+              { plugin: <strong data-verbatim>{plugin.plugin}</strong> },
+            )}{" "}
+            <Link href="/library/plugins" className="underline">
+              {t("admin.connectors.plugins")}
+            </Link>
+          </p>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-ink-muted">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </>
+  );
+}
+
+/** The route a connector takes when it is not a direct call: the organisation's gateway, an outpost. */
+function Route({ instance }: { instance: OrgConnector }) {
+  const { t } = useMessages();
+  if (instance.type === "mcp-gateway")
+    return (
+      <Badge tone="accent" data-testid={`route-${instance.name}`}>
+        {typeof instance.config?.server === "string"
+          ? t("admin.connectors.viaGatewayServer", {
+              server: instance.config.server,
+            })
+          : t("admin.connectors.viaGateway")}
+      </Badge>
+    );
+  if (instance.type === OUTPOST_CONNECTOR_TYPE)
+    return (
+      <Badge tone="accent" data-testid={`route-${instance.name}`}>
+        {t("admin.connectors.atOutpost", {
+          outpost: String(instance.config?.outpost ?? "?"),
+          endpoint: String(instance.config?.endpoint ?? "?"),
+        })}
+      </Badge>
+    );
+  return null;
+}
+
+/**
+ * What the connector is for, in one sentence. The organisation's own wins; without one, its plugin's or
+ * what its server said of itself shows, marked as such. Only an administrator changes it: the API says no
+ * to anyone else, and the refusal shows here.
+ */
+function Description({ org, instance }: { org: string; instance: OrgConnector }) {
+  const { t } = useMessages();
+  const client = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const own = instance.description_source === "organisation";
+  const [draft, setDraft] = useState(own ? (instance.description ?? "") : "");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function save(text: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.updateOrgConnector(org, instance.name, { description: text });
+      await client.invalidateQueries({ queryKey: ["org-connectors", org] });
+      setEditing(false);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : t("admin.policyCeiling.refused"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (editing)
+    return (
+      <form
+        className="space-y-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save(draft.trim());
+        }}
+      >
+        <label className="block space-y-1">
+          <span className="text-xs text-ink-muted">
+            {t("admin.connectors.detail.description")}
+          </span>
+          <Textarea
+            className="w-full"
+            rows={2}
+            value={draft}
+            maxLength={DESCRIPTION_MAX}
+            placeholder={
+              instance.description ??
+              t("admin.connectors.detail.descriptionPlaceholder")
+            }
+            onChange={(event) => setDraft(event.target.value)}
+          />
+        </label>
+        <span className="flex flex-wrap gap-2">
+          <Button size="sm" tone="primary" type="submit" disabled={busy}>
+            {t("admin.connectors.detail.saveDescription")}
+          </Button>
+          {own && (
+            <Button size="sm" disabled={busy} onClick={() => void save("")}>
+              {t("admin.connectors.detail.clearDescription")}
+            </Button>
+          )}
+          <Button size="sm" disabled={busy} onClick={() => setEditing(false)}>
+            {t("partsA.common.cancel")}
+          </Button>
+        </span>
+        {error && <ErrorNote>{error}</ErrorNote>}
+      </form>
+    );
+  return (
+    <div className="flex items-start gap-3" data-testid="connector-description">
+      <div className="min-w-0 flex-1 space-y-1">
+        {instance.description ? (
+          <p className="max-w-3xl" data-verbatim>
+            {instance.description}
+          </p>
+        ) : (
+          <p className="text-ink-muted">
+            {t("admin.connectors.detail.noDescription")}
+          </p>
+        )}
+        {instance.description_source === "plugin" && (
+          <p className="text-xs text-ink-muted">
+            {t("admin.connectors.detail.fromPlugin")}
+          </p>
+        )}
+        {instance.description_source === "server" && (
+          <p className="text-xs text-ink-muted">
+            {t("admin.connectors.detail.fromServer")}
+          </p>
+        )}
+      </div>
+      <Button
+        size="sm"
+        onClick={() => {
+          setDraft(own ? (instance.description ?? "") : "");
+          setEditing(true);
+        }}
+      >
+        {t("admin.connectors.detail.editDescription")}
+      </Button>
+    </div>
+  );
+}
+
+/** Removes the connector, with its tools and their policies, after a confirmation. */
+function Uninstall({ org, instance }: { org: string; instance: OrgConnector }) {
+  const { t } = useMessages();
+  const router = useRouter();
+  const client = useQueryClient();
+  // A plugin's server goes with its plugin: the API refuses it here (409), so the page says where instead.
+  if (instance.server)
+    return (
+      <Link href="/library/plugins" className="text-sm underline">
+        {t("admin.connectors.detail.uninstallWithPlugin")}
+      </Link>
+    );
+  return (
+    <ConfirmedGesture
+      tonDuBouton="danger"
+      question={richMessage(t("admin.connectors.table.uninstallOne"), {
+        name: <strong data-verbatim>{instance.name}</strong>,
+      })}
+      confirmer={t("admin.connectors.table.uninstall")}
+      action={async () => {
+        await api.deleteOrgConnector(org, instance.name);
+        await client.invalidateQueries({ queryKey: ["org-connectors", org] });
+        await client.invalidateQueries({ queryKey: ["mcp-catalogue", org] });
+        router.push("/connectors/installed");
+      }}
+    >
+      {t("admin.connectors.table.uninstall")}
+    </ConfirmedGesture>
+  );
+}
+
+/** Every tool of the connector with its policy (the panel of #2650), and the discovery that refreshes them. */
+function Tools({ org, instance }: { org: string; instance: OrgConnector }) {
+  const client = useQueryClient();
+  const { t } = useMessages();
+  const [diff, setDiff] = useState<string | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  // A connector at an outpost: discovery's refusal is the route's (ADR 0149 §7), shown with what it names.
+  const [refused, setRefused] = useState<OutpostRefusal | null>(null);
+  const atOutpost = instance.type === OUTPOST_CONNECTOR_TYPE;
+  const operations = instance.operations ?? [];
+  const mcp = instance.kind === "mcp";
+  async function discover() {
+    setErreur(null);
+    setRefused(null);
+    setDiff(null);
+    try {
+      setDiff(
+        discoverySummary(
+          await api.discoverConnectorOperations(org, instance.name),
+        ),
+      );
+      await client.invalidateQueries({ queryKey: ["org-connectors", org] });
+    } catch (cause) {
+      const refusal = refusalOf(cause);
+      if (atOutpost && routeRefusal(refusal)) setRefused(refusal);
+      else
+        setErreur(
+          cause instanceof Error
+            ? cause.message
+            : t("admin.connectors.discoveryFailed"),
+        );
+    }
+  }
+  return (
+    <Card
+      title={
+        mcp
+          ? t("admin.connectors.detail.tools", { count: operationCount(instance) })
+          : t("admin.connectors.detail.operations", {
+              count: operationCount(instance),
+            })
+      }
+      action={
+        <span className="inline-flex flex-wrap items-center justify-end gap-2">
+          {operations.length > 0 && (
+            <span
+              className="text-xs text-ink-muted"
+              data-testid={`summary-${instance.name}`}
+            >
+              {operationsSummary(operations, t, mcp ? "tools" : "operations")}
+            </span>
+          )}
+          {mcp && (
+            <Button size="sm" onClick={() => void discover()}>
+              {t("admin.connectors.discover")}
+            </Button>
+          )}
+        </span>
+      }
+    >
+      <div className="space-y-3">
+        <p className="max-w-3xl text-sm text-ink-muted">
+          {t("admin.connectors.operationsIntro")}
+        </p>
+        {diff && (
+          <p className="text-sm" role="status">
+            {diff}
+          </p>
+        )}
+        {erreur && <ErrorNote>{erreur}</ErrorNote>}
+        {refused && <RefusalNote refusal={refused} />}
+        {operations.length === 0 ? (
+          <p className="text-sm text-ink-muted">
+            {mcp
+              ? t("admin.connectors.noTool")
+              : t("admin.connectors.noOperation")}
+          </p>
+        ) : (
+          <OperationsPanel
+            org={org}
+            connector={instance.name}
+            operations={operations}
+            atOutpost={(operation) => isOutpostWrite(instance, operation)}
+          />
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/** Its settings and secrets, with the schema of its type (or its plugin's server's own, ADR 0096). */
+function Settings({
+  org,
+  instance,
+  open,
+}: {
+  org: string;
+  instance: OrgConnector;
+  open: boolean;
+}) {
+  const types = useQuery({
+    queryKey: ["connector-types"],
+    queryFn: () => api.connectorTypes(),
+  });
+  const type = (types.data ?? []).find(
+    (ct) => ct.kind === instance.kind && ct.type === instance.type,
+  );
+  const anchor = `connector-settings-${instance.name}`;
+  // The settings a link asks for are brought into view (a plugin's server to configure).
+  useEffect(() => {
+    if (open)
+      document.getElementById(anchor)?.scrollIntoView?.({ block: "start" });
+  }, [open, anchor]);
+  return (
+    <div id={anchor}>
+      {/* A plugin's server is configured by its own schema and secret fields, not the `mcp` type's (ADR 0096). */}
+      <Secrets
+        org={org}
+        instance={instance}
+        fields={instance.server?.secret_fields ?? type?.secret_fields ?? []}
+        pooled={type?.pooled_fields ?? []}
+        schema={instance.server?.config_schema ?? type?.config_schema}
+        open={open}
+      />
+    </div>
+  );
+}
+
+/**
+ * The secrets of a declared connector, and its settings (ADR 0058). A secret is typed once: the
+ * console only knows that it is set, when and by whom, and offers to replace or clear it. The
+ * settings (its configuration) are edited in place.
+ */
+function Secrets({
+  org,
+  instance,
+  fields,
+  pooled = [],
+  schema,
+  open = false,
+}: {
+  org: string;
+  instance: OrgConnector;
+  fields: string[];
+  pooled?: string[];
+  schema?: unknown;
+  open?: boolean;
+}) {
+  const client = useQueryClient();
+  const { t } = useMessages();
+  const guard = useEgressGuard();
+  // `null` follows `open` (the link's `?connector=`, which can arrive after the first render of a client
+  // navigation); a click takes over.
+  const [toggled, setEditing] = useState<boolean | null>(null);
+  const editing = toggled ?? open;
+  const [config, setConfig] = useState<Record<string, unknown>>(
+    instance.config ?? {},
+  );
+  const [erreur, setErreur] = useState<string | null>(null);
+  // An edit is judged as a declaration (ADR 0149 §1): its refusals are shown as the API gives them.
+  const atOutpost = instance.type === OUTPOST_CONNECTOR_TYPE;
+  const [refused, setRefused] = useState<OutpostRefusal | null>(null);
+  // Slots being added (`api_key.2`, ADR 0089): shown as "not set" until their first value is typed.
+  const [adding, setAdding] = useState<string[]>([]);
+  // A field starting with `_` is the platform's (a plugin server's `_server_token`): no route sets it.
+  const names = inSlotOrder([
+    ...fields,
+    ...(instance.secrets ?? []).map((s) => s.field),
+    ...adding,
+  ]).filter((f) => !f.startsWith("_"));
+  const refresh = () =>
+    client.invalidateQueries({ queryKey: ["org-connectors", org] });
+  const jsonSchema = (schema ?? {
+    type: "object",
+    properties: {},
+  }) as JsonSchema;
+  if (
+    names.length === 0 &&
+    Object.keys(jsonSchema.properties ?? {}).length === 0
+  )
+    return null;
+  async function saveConfig() {
+    setErreur(null);
+    setRefused(null);
+    try {
+      await guard(
+        (allow) =>
+          api.updateOrgConnector(org, instance.name, {
+            config,
+            ...egressFlag(allow),
+          }),
+        {
+          gesture: t("admin.connectors.changeSettingsGesture", {
+            name: instance.name,
+          }),
+          origin: `org-connector:${instance.name}`,
+          reason: `the ${instance.type} connector ${instance.name}`,
+        },
+      );
+      setEditing(false);
+      await refresh();
+    } catch (cause) {
+      if (atOutpost) setRefused(refusalOf(cause));
+      else
+        setErreur(
+          cause instanceof Error
+            ? cause.message
+            : t("admin.policyCeiling.refused"),
+        );
+    }
+  }
+  return (
+    <div
+      className="mb-3 space-y-2 border-b border-line pb-3"
+      data-testid={`secrets-${instance.name}`}
+    >
+      <div className="flex items-center gap-2">
+        <h3 className="text-sm font-medium">
+          {t("admin.connectors.secretsTitle")}
+        </h3>
+        <Button size="sm" onClick={() => setEditing(!editing)}>
+          {editing
+            ? t("admin.connectors.closeSettings")
+            : t("admin.connectors.editSettings")}
+        </Button>
+        {/* A plugin's server shows its plugin's procedure, the generic MCP one when it ships none (ADR 0215). */}
+        <ProcedurePanel
+          target={connectorTargets(instance)}
+          preset={
+            instance.kind === "mcp" ? presetOfMcpUrl(config.url) : undefined
+          }
+          autoOpen={false}
+        />
+      </div>
+      {editing && (
+        <form
+          className="space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveConfig();
+          }}
+        >
+          {atOutpost ? (
+            <OutpostConnectorFields
+              org={org}
+              schema={jsonSchema}
+              value={config}
+              onChange={(next) => {
+                setRefused(null);
+                setConfig(next);
+              }}
+              errors={refused?.fields}
+            />
+          ) : (
+            <SchemaForm
+              schema={jsonSchema}
+              value={config}
+              onChange={setConfig}
+              connectorType={webSearchType(instance.kind, instance.type)}
+            />
+          )}
+          <Button
+            size="sm"
+            tone="primary"
+            type="submit"
+            disabled={
+              missingFields(jsonSchema, config).length > 0 ||
+              dataHandlingProblems(instance.type, config.data_handling).length >
+                0 ||
+              (atOutpost &&
+                Object.keys(outpostConfigProblems(config, jsonSchema)).length >
+                  0)
+            }
+          >
+            {t("admin.connectors.saveSettings")}
+          </Button>
+          {erreur && <ErrorNote>{erreur}</ErrorNote>}
+          {refused && !refused.fields && <RefusalNote refusal={refused} />}
+        </form>
+      )}
+      {names.map((field) => {
+        const state = (instance.secrets ?? []).find((s) => s.field === field);
+        return (
+          <ExistingOrNew
+            key={field}
+            org={org}
+            instance={instance}
+            field={field}
+            state={state}
+            onDone={refresh}
+          />
+        );
+      })}
+      {pooled.map((field) => (
+        <AddKey
+          key={`add-${field}`}
+          field={field}
+          taken={names}
+          onAdd={(slot) => setAdding([...adding, slot])}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** A configured field: replace or clear. A field never set: a first value, typed once. */
+function ExistingOrNew({
+  org,
+  instance,
+  field,
+  state,
+  onDone,
+}: {
+  org: string;
+  instance: OrgConnector;
+  field: string;
+  state: ConnectorSecretState | undefined;
+  onDone: () => Promise<unknown>;
+}) {
+  const save = async (draft: SecretDraft) => {
+    if (draft.mode === "value")
+      await api.setOrgConnectorSecret(org, instance.name, field, draft.text);
+    else
+      await api.updateOrgConnector(org, instance.name, {
+        secret_refs: { [field]: draft.text },
+      });
+    await onDone();
+  };
+  const clear = async () => {
+    await api.clearOrgConnectorSecret(org, instance.name, field);
+    await onDone();
+  };
+  return (
+    <SecretField field={field} state={state} onSave={save} onClear={clear} />
+  );
+}
+/**
+ * Which projects reach the connector (ADR 0074). Restricting it turns it off for every project until
+ * each is enabled, so the switch asks first; going back to every project deletes nothing.
+ */
+function Availability({
+  org,
+  instance,
+}: {
+  org: string;
+  instance: OrgConnector;
+}) {
+  const client = useQueryClient();
+  const { t } = useMessages();
+  const current = instance.availability ?? "all_projects";
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function set(next: "all_projects" | "selected_projects") {
+    await api.updateOrgConnector(org, instance.name, { availability: next });
+    await client.invalidateQueries({ queryKey: ["org-connectors", org] });
+    await client.invalidateQueries({ queryKey: ["mcp-catalogue", org] });
+  }
+  return (
+    <div className="mb-3 space-y-2 text-sm">
+      <label className="flex items-center gap-2">
+        <span className="text-xs text-ink-muted">
+          {t("admin.connectors.availableTo")}
+        </span>
+        <Select
+          value={current}
+          onChange={(event) => {
+            setError(null);
+            if (event.target.value === "selected_projects") setAsking(true);
+            else
+              void set("all_projects").catch((cause) =>
+                setError(
+                  cause instanceof Error
+                    ? cause.message
+                    : t("admin.policyCeiling.refused"),
+                ),
+              );
+          }}
+        >
+          <option value="all_projects">
+            {t("admin.connectors.everyProject")}
+          </option>
+          <option value="selected_projects">
+            {t("admin.connectors.selectedProjects")}
+          </option>
+        </Select>
+        {current === "selected_projects" && (
+          <span
+            className="text-xs text-ink-muted"
+            data-testid={`on-in-${instance.name}`}
+            title={(instance.enabled_projects ?? []).join(", ") || undefined}
+          >
+            {(instance.enabled_projects ?? []).length === 0
+              ? t("admin.connectors.onInNone")
+              : t("admin.connectors.onIn", {
+                  list: someOf(instance.enabled_projects ?? []),
+                })}
+          </span>
+        )}
+      </label>
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {asking && (
+        <Confirmation
+          question={
+            <>
+              {richMessage(t("admin.connectors.restrictQuestion"), {
+                name: <strong data-verbatim>{instance.name}</strong>,
+              })}
+            </>
+          }
+          confirmer={t("admin.connectors.restrictConfirm")}
+          action={() => set("selected_projects")}
+          onDone={() => setAsking(false)}
+          onAnnuler={() => setAsking(false)}
+        />
+      )}
+    </div>
+  );
+}

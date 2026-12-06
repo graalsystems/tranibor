@@ -54,7 +54,7 @@ describe("the sidebar (S24-03, ADR 0043)", () => {
         .getAllByRole("link")
         .map((lien) => lien.textContent);
     expect(names("Work")).toEqual(["Ask", "Projects", "Assistants", "Inbox", "Activity"]);
-    expect(names("Library")).toEqual(["Agents", "Skills", "Knowledge", "Memories", "MCP servers", "Connector types", "Plugins"]);
+    expect(names("Library")).toEqual(["Agents", "Skills", "Knowledge", "Memories", "Connectors", "Plugins"]);
     expect(names("Organisation")).toEqual(["Integrations", "Spend", "Admin"]);
   });
 
@@ -65,7 +65,8 @@ describe("the sidebar (S24-03, ADR 0043)", () => {
     ["/p/billing-api", "Overview"],
     ["/skills/onboarding-procedure", "Skills"],
     ["/integrations/cursor", "Integrations"],
-    ["/admin/connectors", "Installed connectors"],
+    ["/connectors/installed", "Connectors"],
+    ["/connectors/types", "Connectors"],
     ["/admin", "Overview"],
   ])("on %s, a single entry is active: %s", (pathname, expected) => {
     const barre = mount(pathname);
@@ -154,7 +155,7 @@ describe("the sidebar as tiles with one accent (S91-09, ADR 0259)", () => {
     const barre = mount("/");
     const panel = barre.querySelector("[data-sidebar-panel]");
     expect(panel).not.toBeNull();
-    expect(panel!.className).toContain("rounded-[14px]");
+    expect(panel!.className).toContain("rounded-panel");
     const rows = barre.querySelectorAll("[data-nav-row]");
     // One row per entry of the navigation: an entry added on main must not break the shape test.
     expect(rows).toHaveLength(NAV.length);

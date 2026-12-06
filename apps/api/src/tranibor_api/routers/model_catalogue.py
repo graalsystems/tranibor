@@ -111,6 +111,13 @@ def _dto(row: ModelCatalogueRow) -> ModelCatalogueEntry:
     )
 
 
+async def _check_provider(session: AsyncSession, organisation: Organization, name: str) -> None:
+    from ..services.model_providers import visible_provider
+
+    if await visible_provider(session, organisation.id, name) is None:
+        raise unprocessable(f"no provider named `{name}` is visible to this organisation")
+
+
 async def _rows(session: AsyncSession, organisation: Organization) -> list[ModelCatalogueRow]:
     return list(
         (
@@ -248,10 +255,7 @@ async def add_entry(
     if any(r.model_name == body.model_name for r in await _rows(session, organisation)):
         raise conflict(f"`{body.model_name}` is already in the catalogue")
     if body.provider_name is not None:
-        from ..services.model_providers import visible_provider
-
-        if await visible_provider(session, organisation.id, body.provider_name) is None:
-            raise unprocessable(f"no provider named `{body.provider_name}` is visible to this organisation")
+        await _check_provider(session, organisation, body.provider_name)
     row = ModelCatalogueRow(
         org_id=organisation.id,
         model_name=body.model_name,
@@ -293,7 +297,12 @@ async def update_entry(
     row = await _row(session, organisation, entry_id)
     changes = body.model_dump(
         exclude_unset=True,
-        exclude={"clear_price_override", "clear_max_usd_per_minute", "clear_cache_multipliers"},
+        exclude={
+            "clear_price_override",
+            "clear_max_usd_per_minute",
+            "clear_cache_multipliers",
+            "clear_provider_name",
+        },
     )
     if body.display_name is not None:
         row.display_name = body.display_name
@@ -305,6 +314,11 @@ async def update_entry(
         row.usages = list(body.usages)
     if body.notes is not None:
         row.notes = body.notes
+    if body.clear_provider_name:
+        row.provider_name = None
+    elif body.provider_name is not None:
+        await _check_provider(session, organisation, body.provider_name)
+        row.provider_name = body.provider_name
     if body.clear_price_override:
         row.input_per_1k_override = row.output_per_1k_override = None
     elif body.price_override is not None:
@@ -389,6 +403,7 @@ async def usable_models(
                 live[m.model_name] = ModelGatewayFacts(
                     provider=m.provider,
                     upstream_model=m.litellm_model,
+                    provider_model=m.provider_model,
                     input_cost_per_1k=m.input_cost_per_1k,
                     output_cost_per_1k=m.output_cost_per_1k,
                     max_input_tokens=m.max_input_tokens,

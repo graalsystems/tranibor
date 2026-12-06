@@ -11,7 +11,7 @@ test.describe("the remembered organisation's theme, drawn by the server", () => 
 
   test("name, logo, favicon and footer are the organisation's before any script", async ({ page, context, baseURL }) => {
     await context.addCookies([{ name: "choregos_org", value: "acme-labs", url: baseURL! }]);
-    await page.goto("/");
+    await page.goto("/projects");
     await expect(page.getByText("Acme Labs", { exact: true }).locator("visible=true").first()).toBeVisible();
     await expect(page.locator("img[data-testid^=wordmark-logo]").locator("visible=true").first()).toHaveAttribute(
       "src",
@@ -24,7 +24,7 @@ test.describe("the remembered organisation's theme, drawn by the server", () => 
 
   test("a cookie that is not a slug is ignored", async ({ page, context, baseURL }) => {
     await context.addCookies([{ name: "choregos_org", value: "..%2F..%2Fadmin", url: baseURL! }]);
-    await page.goto("/");
+    await page.goto("/projects");
     await expect(page.getByTestId("footer-foundation")).toContainText("Tranibor by GRAAL.SYSTEMS SAS");
     await expect(page.getByText("Acme Labs")).toHaveCount(0);
   });

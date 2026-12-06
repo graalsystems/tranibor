@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 test("install waits for a second administrator, who approves; a server links to its configuration", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
+  await page.goto("/projects");
   await page.getByRole("navigation").getByRole("link", { name: "Plugins" }).click();
   await expect(page).toHaveURL(/\/library\/plugins$/);
   await expect(page.getByTestId("trust-northwind")).toContainText("keyless");
@@ -32,7 +32,7 @@ test("install waits for a second administrator, who approves; a server links to 
   const server = page.getByTestId("installed-servicenow").getByTestId("server-servicenow");
   await expect(server).toContainText("unconfigured");
   await server.getByRole("link", { name: "Configure" }).click();
-  await expect(page).toHaveURL(/\/admin\/connectors\?connector=servicenow$/);
+  await expect(page).toHaveURL(/\/connectors\/installed\/servicenow\?settings=open$/);
   const card = page.getByTestId("connector-servicenow");
   await expect(card.getByTestId("plugin-server-servicenow")).toBeVisible();
   await expect(card.getByLabel(/instance url/)).toBeVisible();

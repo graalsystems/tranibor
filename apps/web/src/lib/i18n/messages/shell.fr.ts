@@ -57,6 +57,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.pageGuardrails": "Garde-fous", // lang: fr-ok
   "shell.nav.pagePeople": "Personnes", // lang: fr-ok
   "shell.nav.pageDangerZone": "Zone de danger", // lang: fr-ok
+  "shell.nav.recent": "Récents", // lang: fr-ok
   "shell.nav.waiting": "{n} en attente", // lang: fr-ok
   "shell.nav.allOf": "Retour à", // lang: fr-ok
   "shell.nav.allOfTitle": "Retour à {org}", // lang: fr-ok
@@ -72,6 +73,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.topNav.demo": "Démo · données fictives", // lang: fr-ok
   "shell.topNav.menu": "Menu", // lang: fr-ok
   "shell.account.label": "Compte de {name}", // lang: fr-ok
+  "shell.account.blockLabel": "{name}, {organisation} : menu du compte", // lang: fr-ok
+  "shell.account.blockLabelAlone": "{name} : menu du compte", // lang: fr-ok
   "shell.account.myAccount": "Mon compte", // lang: fr-ok
   "shell.account.mySessions": "Mes sessions", // lang: fr-ok
   "shell.account.myTokens": "Mes jetons d'accès", // lang: fr-ok
@@ -419,7 +422,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.reading": "lecture des bases de connaissances…", // lang: fr-ok
   "shell.knowledge.none": "Aucune base de connaissances pour l'instant", // lang: fr-ok
   "shell.knowledge.noneBody":
-    "Créez-en une ci-dessous, puis téléversez ses documents.", // lang: fr-ok
+    "Créez-en une, puis téléversez ses documents.", // lang: fr-ok
   "shell.knowledge.filterLabel": "Filtrer par périmètre", // lang: fr-ok
   "shell.knowledge.noneInScope":
     "Aucune base de connaissances avec ce périmètre.", // lang: fr-ok
@@ -444,6 +447,24 @@ export const shell: Record<keyof typeof english, string> = {
     "Pour donner à un projet ses propres connaissances, créez-les depuis la page Connaissances du projet.", // lang: fr-ok
   "shell.knowledge.createButton": "Créer", // lang: fr-ok
   "shell.knowledge.andMore": "et {count} de plus", // lang: fr-ok
+  "shell.knowledge.search": "Rechercher par nom, identifiant, projet, groupe, auteur", // lang: fr-ok
+  "shell.knowledge.state": "État", // lang: fr-ok
+  "shell.knowledge.stateActive": "En service", // lang: fr-ok
+  "shell.knowledge.stateArchived": "Archivée", // lang: fr-ok
+  "shell.knowledge.created": "Créée", // lang: fr-ok
+  "shell.knowledge.updated": "Modifiée", // lang: fr-ok
+  "shell.knowledge.syncNow": "Synchroniser", // lang: fr-ok
+  "shell.knowledge.archive": "Archiver", // lang: fr-ok
+  "shell.knowledge.restore": "Restaurer", // lang: fr-ok
+  "shell.knowledge.archiveQuestion":
+    "Archiver {n} base(s) de connaissances ({names}) ? Plus aucun agent ni aucune conversation ne les reçoit ; Restaurer les rétablit.", // lang: fr-ok
+  "shell.knowledge.bulkDone": "Fait pour {n} base(s) de connaissances.", // lang: fr-ok
+  "shell.knowledge.bulkRefused": "{slug} : {reason}", // lang: fr-ok
+  "shell.knowledge.createIntro":
+    "Une base naît vide : une fois créée, sa page reçoit ses documents et les sources qu'elle synchronise.", // lang: fr-ok
+  "shell.knowledge.description": "Présentation", // lang: fr-ok
+  "shell.knowledge.slugReserved":
+    "« {slug} » est réservé par les adresses de la console : choisissez un autre identifiant.", // lang: fr-ok
   "shell.newProject.stepTemplate": "modèle", // lang: fr-ok
   "shell.newProject.stepProject": "projet", // lang: fr-ok
   "shell.newProject.stepConnectors": "connecteurs", // lang: fr-ok
@@ -501,6 +522,16 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.newProject.slugProcess": "arrivee-salarie", // lang: fr-ok
   "shell.newProject.nameProcess": "Arrivée d'un salarié", // lang: fr-ok
   "shell.newProject.repoInvalid": "Attendu : `owner/repo` ou une URL https", // lang: fr-ok
+  "shell.newProject.waitOtherRepos": "Corrigez les autres dépôts pour continuer", // lang: fr-ok
+  "shell.newProject.otherRepositories": "Autres dépôts", // lang: fr-ok
+  "shell.newProject.otherRepositoriesHint":
+    "Facultatif. Un dossier travaille sur un seul dépôt : le principal, sauf s'il en nomme un autre.", // lang: fr-ok
+  "shell.newProject.addRepository": "Ajouter un dépôt", // lang: fr-ok
+  "shell.newProject.otherRepoName": "Nom du dépôt {n}", // lang: fr-ok
+  "shell.newProject.otherRepoUrl": "URL du dépôt {n}", // lang: fr-ok
+  "shell.newProject.otherRepoRemove": "Retirer le dépôt {n}", // lang: fr-ok
+  "shell.newProject.twiceUrl":
+    "Deux dépôts ont la même URL ({url}) : déclarez-la une seule fois.", // lang: fr-ok
   "shell.newProject.trackerLabel":
     "Outil de suivi (d'où viennent les dossiers)", // lang: fr-ok
   "shell.newProject.settingsKept":
@@ -527,4 +558,36 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.common.organisation": "Organisation", // lang: fr-ok
   "shell.sidebar.createAgent": "Créer un agent", // lang: fr-ok
   "shell.nav.providers": "Fournisseurs", // lang: fr-ok
+  "shell.nav.connectors": "Connecteurs", // lang: fr-ok
+  "shell.connectors.tabs": "Connecteurs", // lang: fr-ok
+  "shell.connectors.installed": "Installés", // lang: fr-ok
+  "shell.search.close": "Fermer la recherche", // lang: fr-ok
+  "shell.search.title": "Recherche", // lang: fr-ok
+  "shell.search.label": "Rechercher ou demander", // lang: fr-ok
+  "shell.search.placeholder": "Rechercher des projets, tickets, agents, pages… ou poser une question", // lang: fr-ok
+  "shell.search.hint": "Tapez pour chercher tout ce que vous pouvez ouvrir. Entrée ouvre, Ctrl+Entrée demande à l'assistant.", // lang: fr-ok
+  "shell.search.results": "Résultats", // lang: fr-ok
+  "shell.search.pages": "Pages", // lang: fr-ok
+  "shell.search.ask": "Demander à l'assistant : « {question} »", // lang: fr-ok
+  "shell.search.askGroup": "Demander à l'assistant", // lang: fr-ok
+  "shell.search.askShortcut": "Ctrl Entrée", // lang: fr-ok
+  "shell.search.asking": "Ouverture…", // lang: fr-ok
+  "shell.search.askFailed": "La discussion n'a pas pu être ouverte.", // lang: fr-ok
+  "shell.search.searching": "Recherche…", // lang: fr-ok
+  "shell.search.nothing": "Aucun résultat. Vous pouvez toujours demander à l'assistant.", // lang: fr-ok
+  "shell.search.failed": "La recherche a échoué : les pages ci-dessus restent proposées.", // lang: fr-ok
+  "shell.search.more": "D'autres résultats existent : précisez les mots.", // lang: fr-ok
+  "shell.search.keysMove": "↑ ↓ pour se déplacer", // lang: fr-ok
+  "shell.search.keysOpen": "Entrée pour ouvrir", // lang: fr-ok
+  "shell.search.keysAsk": "Ctrl+Entrée pour demander", // lang: fr-ok
+  "shell.search.keysClose": "Échap pour fermer", // lang: fr-ok
+  "shell.search.kindProject": "Projets", // lang: fr-ok
+  "shell.search.kindWorkItem": "Tickets", // lang: fr-ok
+  "shell.search.kindAgent": "Agents", // lang: fr-ok
+  "shell.search.kindAssistant": "Assistants", // lang: fr-ok
+  "shell.search.kindWorkflow": "Workflows", // lang: fr-ok
+  "shell.search.kindSkill": "Compétences", // lang: fr-ok
+  "shell.search.kindKnowledgeBase": "Bases de connaissances", // lang: fr-ok
+  "shell.search.kindConnector": "Connecteurs et serveurs MCP", // lang: fr-ok
+  "shell.search.kindMember": "Membres", // lang: fr-ok
 };

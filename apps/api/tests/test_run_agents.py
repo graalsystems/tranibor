@@ -82,6 +82,17 @@ async def test_a_claude_code_run_recorded_live_serves_its_sub_agent(
     ]
 
 
+async def test_a_codex_run_recorded_live_is_its_own_agent_alone(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    run_id = await _run(project, "codex")
+    await _journal(client, run_id, "codex-recorded.json")
+    items = (await client.get(f"/api/v1/runs/{run_id}/agents")).json()["items"]
+    # A real codex run (S67-12) that delegated: its journal names no delegation, so one agent, 2 calls.
+    got = [(n["id"], n["parent_id"], n["kind"], n["tool_calls"]) for n in items]
+    assert got == [(run_id, None, "agent", 2)]
+
+
 async def test_an_opencode_run_is_a_flat_list_with_no_sub_agent(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:

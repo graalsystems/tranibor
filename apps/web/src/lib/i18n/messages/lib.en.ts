@@ -109,12 +109,15 @@ export const lib = {
   "lib.catalogue.category.source-control": "Source control",
   "lib.catalogue.category.testing": "Testing",
   "lib.mcpCatalogue.needsOAuth":
-    "Needs OAuth: each user authorises it, which an organisation connector cannot carry yet.",
+    "Needs OAuth: each person signs in with their own account, which this deployment cannot carry.",
   "lib.mcpCatalogue.needsHosting":
     "Runs as a local process: hosting a third party's code is your operator's decision, not an install button.",
   "lib.mcpCatalogue.auth.none": "No credential",
   "lib.mcpCatalogue.auth.bearer": "Bearer token",
   "lib.mcpCatalogue.auth.header": "Key in {header}",
+  "lib.mcpCatalogue.brief.perPerson": "Sign-in per person",
+  "lib.mcpCatalogue.brief.none": "No key",
+  "lib.mcpCatalogue.brief.key": "API key",
   "lib.discovery.added.one": "{n} new (closed until you open them)",
   "lib.discovery.added.many": "{n} new (closed until you open them)",
   "lib.discovery.changed.one": "{n} changed their schema (closed again)",

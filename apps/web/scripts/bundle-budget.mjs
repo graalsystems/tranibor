@@ -96,7 +96,21 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // (about 376 kB: each sentence now sits under its key, and the key is written again where it is used) ships
 // with every page; the French one (about 413 kB) is a chunk of its own, fetched only by a person reading in
 // French (`loadCatalogue`), but this total counts every chunk served. Main measured about 2800 kB (S63-63); with it, 3613.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3650);
+// 2026-12-04 (OR-1204): 3650 -> 3725 kB. The OR-1204 pages (list pages as tables with search, pages and bulk gestures, ADR
+// 0265; one search box over the page, ADR 0266; the installed connectors' table; the members list; the outpost install
+// page) take main to 3688 kB, measured by the `web` job of pull requests that change no web code (#2663, #2720); main's
+// own `web` job is skipped when only other paths change, so the overrun showed only on pull requests. No new dependency.
+// 2026-12-04 (S63-78): no change. The Research switch, the suggested and live research cards and the report summary
+// bring main with OR-1204's pages to 3696 kB, under this line; no new dependency.
+// 2026-12-05 (S63-96): 3725 -> 3750 kB. The proposal phrases of the server (about 35 keys, English and French) and the restricted mark
+// are said through the catalogue: the build measures 3725 kB, on the line.
+// 2026-12-05 (S63-91): 3750 -> 3775 kB. The readable discussion (the effort chip, the row of actions, the waiting
+// bar's sentences, the source list, the code blocks) adds about 25 kB: the build measures 3750 kB. No new dependency.
+// 2026-12-06 (S63-102): 3775 -> 3800 kB. The portaled popover's placement (re-placed on scroll and resize) tips the
+// build over the line, at 3775 kB; S63-101's time stamps follow in the same space. No new dependency.
+// 2026-12-06 (S63-93): no change. The images of a discussion (thumbnail chips, thumbnails in the thread, the viewer)
+// add about 6 kB: the build measures 3788 kB with main at #2802, under this line. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3800);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

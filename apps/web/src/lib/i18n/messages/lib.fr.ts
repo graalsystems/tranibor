@@ -114,12 +114,15 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.catalogue.category.source-control": "Gestion de versions", // lang: fr-ok
   "lib.catalogue.category.testing": "Tests", // lang: fr-ok
   "lib.mcpCatalogue.needsOAuth":
-    "Demande OAuth : chaque utilisateur l'autorise, ce qu'un connecteur d'organisation ne sait pas encore porter.", // lang: fr-ok
+    "Demande OAuth : chaque personne se connecte avec son propre compte, ce que ce déploiement ne sait pas porter.", // lang: fr-ok
   "lib.mcpCatalogue.needsHosting":
     "S'exécute en processus local : héberger le code d'un tiers relève de votre opérateur, pas d'un bouton d'installation.", // lang: fr-ok
   "lib.mcpCatalogue.auth.none": "Aucun identifiant", // lang: fr-ok
   "lib.mcpCatalogue.auth.bearer": "Jeton bearer", // lang: fr-ok
   "lib.mcpCatalogue.auth.header": "Clé dans {header}", // lang: fr-ok
+  "lib.mcpCatalogue.brief.perPerson": "Connexion par personne", // lang: fr-ok
+  "lib.mcpCatalogue.brief.none": "Aucune clé", // lang: fr-ok
+  "lib.mcpCatalogue.brief.key": "Clé d'API", // lang: fr-ok
   "lib.discovery.added.one":
     "{n} nouvel outil (fermé jusqu'à ce que vous l'ouvriez)", // lang: fr-ok
   "lib.discovery.added.many":

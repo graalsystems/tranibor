@@ -55,7 +55,7 @@ export function DecisionInline({
       setTaken(null);
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "draft not discarded");
+      setError(cause instanceof Error ? cause.message : t("ask.decisionDraftKept"));
     }
   }
 

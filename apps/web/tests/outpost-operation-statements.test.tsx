@@ -2,10 +2,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import OrgConnectorsPage from "@/app/admin/connectors/page";
+import { InstalledConnectorView } from "@/components/connectors/installed-connector";
 import { api, ApiError } from "@/lib/api";
 import { deliveryPatch, isOutpostWrite, statementRefusals } from "@/lib/outposts";
 import type { ConnectorOperation, OrgConnector } from "@/lib/types";
+import { oneFrom } from "./installed-connector-kit";
 import { pageOf } from "./page";
 
 /**
@@ -16,7 +17,11 @@ import { pageOf } from "./page";
  * for nothing else, sends them alone or with the policy that opens the write, and shows the API's refusals
  * as it gives them: its sentence, and its words on each statement it names.
  */
-vi.mock("next/navigation", () => ({ usePathname: () => "/admin/connectors", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/connectors/installed",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -26,6 +31,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...real.api,
       orgConnectors: vi.fn(),
+      orgConnector: vi.fn(),
       projects: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false } }),
       connectors: vi.fn().mockResolvedValue([]),
       connectorTypes: vi.fn().mockResolvedValue([]),
@@ -76,11 +82,15 @@ function neitherIsSaid(): ApiError {
   });
 }
 
+/** Each connector's own page, side by side. */
 function page(connectors: OrgConnector[]) {
   vi.mocked(api.orgConnectors).mockResolvedValue(pageOf(connectors));
+  vi.mocked(api.orgConnector).mockImplementation(oneFrom(api.orgConnectors));
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <OrgConnectorsPage />
+      {connectors.map((connector) => (
+        <InstalledConnectorView key={connector.name} org="acme" name={connector.name} />
+      ))}
     </QueryClientProvider>,
   );
 }
@@ -173,7 +183,7 @@ describe("what the editor sends", () => {
     page([atOutpost([op("create_issue")])]);
     const shown = await statements("create_issue");
     fireEvent.click(shown.getByRole("checkbox", { name: DOUBT }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Policy of create_issue" }), { target: { value: "approval" } });
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Policy of create_issue" })).getByRole("radio", { name: "Approval" }));
     fireEvent.click(await screen.findByRole("button", { name: "Set approval" }));
     await waitFor(() =>
       expect(api.updateConnectorOperation).toHaveBeenCalledWith("acme", "tracker-onsite", "create_issue", { policy: "approval", in_doubt_accepted: true }),
@@ -183,7 +193,7 @@ describe("what the editor sends", () => {
   it("sends a direct connector's policy alone", async () => {
     page([DIRECT]);
     await screen.findByTestId("connector-supplier-agent");
-    fireEvent.change(screen.getByRole("combobox", { name: "Policy of order_laptop" }), { target: { value: "approval" } });
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Policy of order_laptop" })).getByRole("radio", { name: "Approval" }));
     fireEvent.click(await screen.findByRole("button", { name: "Set approval" }));
     await waitFor(() => expect(api.updateConnectorOperation).toHaveBeenCalledWith("acme", "supplier-agent", "order_laptop", { policy: "approval" }));
   });
@@ -194,7 +204,7 @@ describe("the API's refusals, as it gives them", () => {
     vi.mocked(api.updateConnectorOperation).mockRejectedValue(neitherIsSaid());
     page([atOutpost([op("create_issue")])]);
     await statements("create_issue");
-    fireEvent.change(screen.getByRole("combobox", { name: "Policy of create_issue" }), { target: { value: "allowed" } });
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Policy of create_issue" })).getByRole("radio", { name: "Allowed" }));
     fireEvent.click(await screen.findByRole("button", { name: "Set allowed" }));
     const confirmation = await screen.findByTestId("confirmation");
     expect(await within(confirmation).findByText(/it says neither/)).toBeInTheDocument();

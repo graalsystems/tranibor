@@ -47,7 +47,7 @@ from ..schemas import (
     SecretValue,
 )
 from ..secret_store import secret_states
-from ..services import outpost_writes, plugin_servers
+from ..services import connector_view, outpost_writes, plugin_servers
 from ..services.argument_grants import refuse_constraint
 from ..services.catalogue_rights import (
     SELECTED_PROJECTS,
@@ -57,6 +57,7 @@ from ..services.catalogue_rights import (
     enabled_projects_of,
     visible_projects,
 )
+from ..services.connected_accounts import AccountNotConnected, consented_token
 from ..services.connector_secrets import (
     SECRET_FIELD,
     drop_replaced_store_values,
@@ -77,6 +78,7 @@ from ..services.connectors import (
 from ..services.egress import egress_gate_for_connector, egress_scope
 from ..services.identity_exchange import (
     SERVICE,
+    USER_CONSENT,
     USER_EXCHANGE,
     Acting,
     IdentityUnavailable,
@@ -118,16 +120,34 @@ async def _instance(session: AsyncSession, organisation: Organization, name: str
     return instance
 
 
-async def _dto(session: AsyncSession, instance: OrgConnector, principal: Me) -> OrgConnectorDto:
-    operations = (
-        await session.execute(
-            select(ConnectorOperation)
-            .where(ConnectorOperation.connector_id == instance.id)
-            .order_by(ConnectorOperation.name)
-        )
-    ).scalars()
+async def _dto(
+    session: AsyncSession,
+    instance: OrgConnector,
+    principal: Me,
+    *,
+    plugins: dict[str, str] | None = None,
+    summary: bool = False,
+) -> OrgConnectorDto:
+    """The connector as the console reads it. `summary` leaves its operations out and counts them;
+    `plugins` are the plugin descriptions already read for a page (`connector_view.plugin_descriptions`)."""
+    operations = list(
+        (
+            await session.execute(
+                select(ConnectorOperation)
+                .where(ConnectorOperation.connector_id == instance.id)
+                .order_by(ConnectorOperation.name)
+            )
+        ).scalars()
+    )
     dto = OrgConnectorDto.model_validate(instance)
-    dto.operations = [OperationDto.model_validate(o) for o in operations]
+    dto.operation_count = len(operations)
+    dto.operations = [] if summary else [OperationDto.model_validate(o) for o in operations]
+    if plugins is None:
+        plugins = await connector_view.plugin_descriptions(session, [instance])
+    dto.description, dto.description_source = connector_view.description_of(instance, plugins)
+    dto.version = connector_view.version_of(instance)
+    dto.url = connector_view.url_of(instance)
+    dto.auth_mode = connector_view.auth_mode_of(instance)
     dto.secrets = await secret_states(session, instance.org_id, instance.secret_refs or {})
     dto.server = plugin_servers.console_view(instance)
     organisation = await session.get(Organization, instance.org_id)
@@ -171,9 +191,11 @@ async def list_org_connectors(
     q: Annotated[str | None, Query(max_length=200)] = None,
     kind: Annotated[str | None, Query(max_length=32)] = None,
     type_: Annotated[str | None, Query(alias="type", max_length=64)] = None,
+    summary: bool = False,
 ) -> OrgConnectorPage:
     """The organisation's connectors by name, one page at a time (ADR 0206). `q` matches a part of the
-    name; `kind` (`gateway`, `mcp`, `memory`…) and `type` keep one capability or one type."""
+    name; `kind` (`gateway`, `mcp`, `memory`…) and `type` keep one capability or one type. `summary`
+    leaves each connector's operations out (`operation_count` still counts them): what a list needs."""
     if not principal.can(Permission.PROJECT_READ, org):
         raise forbidden(f"the connectors of {org} are readable by its members only")
     organisation = await organisation_by_slug(session, org)
@@ -187,7 +209,9 @@ async def list_org_connectors(
     rows, meta = await keyset_page(
         session, query, sort=OrgConnector.name, tiebreak=OrgConnector.id, page=page, descending=False
     )
-    return OrgConnectorPage(items=[await _dto(session, instance, principal) for instance in rows], meta=meta)
+    plugins = await connector_view.plugin_descriptions(session, rows)
+    items = [await _dto(session, instance, principal, plugins=plugins, summary=summary) for instance in rows]
+    return OrgConnectorPage(items=items, meta=meta)
 
 
 @router.post(
@@ -312,6 +336,7 @@ async def declare_org_connector(
         created_by=principal.email,
         catalogue_entry=catalogue_entry,
         availability=body.availability,
+        description=(body.description or "").strip() or None,
         outpost_id=outpost.id if outpost is not None else None,
     )
     session.add(instance)
@@ -375,6 +400,12 @@ async def update_org_connector(
     require_connector_admin(principal, org)
     organisation = await organisation_by_slug(session, org)
     instance = await _instance(session, organisation, name)
+    if "description" in body.model_fields_set:
+        await _describe(session, principal, organisation, instance, body.description)
+        if body.model_fields_set <= {"description"}:
+            # Only its words change: its configuration, its secrets and its state are not touched.
+            await session.flush()
+            return await _dto(session, instance, principal)
     server = plugin_servers.spec_of_connector(instance)
     spec = server or type_spec(instance.kind, instance.type)
     prefix = f"connector/{name}"
@@ -476,6 +507,24 @@ async def update_org_connector(
     # A plugin's server reads its configuration from its Secret: the change rolls its pods.
     await plugin_servers.reconcile(session, instance)
     return await _dto(session, instance, principal)
+
+
+async def _describe(
+    session: AsyncSession, principal: Me, organisation: Organization, instance: OrgConnector, text: str | None
+) -> None:
+    """Set the connector's description (an empty text clears it, and the plugin's or the server's shows)."""
+    previous, instance.description = instance.description, (text or "").strip() or None
+    if previous != instance.description:
+        await record(
+            session,
+            principal,
+            "org.connector.describe",
+            org_id=organisation.id,
+            target_type="org_connector",
+            target_id=instance.id,
+            name=instance.name,
+            cleared=instance.description is None,
+        )
 
 
 @router.put(
@@ -671,7 +720,18 @@ async def _discovery_client(
     A connector that declares `user_exchange` and not `service` has no credential of its own: its server
     answers a person only (ADR 0135). It is discovered as the administrator who asks, with a token the
     identity provider exchanged for them and the connector's audience, never with no token at all and
-    never through a gateway. Any other connector is discovered under its own identity, as ever."""
+    never through a gateway. A connector that declares `user_consent` and not `service` (an OAuth MCP
+    server installed for each person's sign-in, ADR 0261) is discovered with the administrator's own
+    connected account: no account is a 422 that says where to connect it. Any other connector is
+    discovered under its own identity, as ever."""
+    if not supports_identity(instance, SERVICE) and supports_identity(instance, USER_CONSENT):
+        if via_gateway:
+            raise IdentityUnavailable("the `user_consent` identity does not go through an MCP gateway")
+        try:
+            token = await consented_token(session, instance, principal.user_id, organisation.id)
+        except AccountNotConnected as missing:
+            raise IdentityUnavailable(str(missing)) from missing
+        return await plugin_servers.connector_client(session, instance, user_token=token)
     if supports_identity(instance, SERVICE) or not supports_identity(instance, USER_EXCHANGE):
         return await connector_client(
             session, instance, lambda: _discovery_identity(organisation, principal, instance)
@@ -728,6 +788,7 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
             raise unprocessable(f"`{instance.type}` does not discover its operations: its type declares them")
         async with egress_scope(session, organisation, "api", f"org-connector:{name}"):
             tools = await list_tools_fn()
+        told = connector_view.server_info_of(getattr(client, "server", None))
     except IdentityUnavailable as unavailable:
         # No token of the administrator to discover a person-only connector with: it is the person's
         # sign-in that is missing, not the connector that is down, so it is not marked `error`.
@@ -815,6 +876,8 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
         await session.delete(operation)
         diff.removed.append(tool_name)
     instance.status, instance.last_check_at, instance.last_error = "ok", utcnow(), None
+    # What the server said of itself (its version, its description) follows its latest discovery.
+    instance.server_info = told or instance.server_info
     await session.flush()
     await record(
         session,

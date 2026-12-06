@@ -300,3 +300,19 @@ async def test_a_section_s_icon_is_served_as_declared(
 ) -> None:
     sections = (await client.get("/api/v1/ui/admin-sections")).json()
     assert [(s["id"], s.get("icon")) for s in sections] == [("scim", "fingerprint")]
+
+
+def test_the_core_announces_theme_preview_and_serves_its_list_path() -> None:
+    """S91-31b: a `preview` block is a valid block, and the console calls only its `list` path."""
+    from jsonschema import Draft202012Validator
+    from tranibor_api.extensions import SECTION_FEATURES, section_paths
+
+    assert "theme_preview" in SECTION_FEATURES
+    block = {"kind": "preview", "title": "themes", "list": "/orgs/{org}/theme/apercu"}
+    section = {**SCIM, "blocks": [block]}
+    validator = Draft202012Validator(contracts.load_schema("ui-manifest.schema.json"))
+    assert not list(validator.iter_errors(section))
+    assert section_paths(section) == [("GET", "/orgs/{org}/theme/apercu")]
+    # A preview needs its list, and takes nothing the schema does not name.
+    assert list(validator.iter_errors({**SCIM, "blocks": [{"kind": "preview", "title": "t"}]}))
+    assert list(validator.iter_errors({**SCIM, "blocks": [{**block, "tokens": {}}]}))

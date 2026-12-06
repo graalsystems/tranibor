@@ -22,6 +22,13 @@ import {
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { needsWorkspace } from "@/lib/neutral-names";
+import {
+  looksLikeRepository,
+  namedRepositories,
+  otherRepositoriesProblem,
+  repositoryUrl,
+  type RepositoryRow,
+} from "@/lib/repositories";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 
 const STEPS: MessageKey[] = [
@@ -86,6 +93,8 @@ export default function NewProjectPage() {
     projet: null,
     tracker: false,
   });
+  // The project's other repositories (ADR 0124), beside the primary asked for below.
+  const [others, setOthers] = useState<RepositoryRow[]>([]);
   const [form, setForm] = useState({
     template: "",
     workflow: "",
@@ -106,10 +115,11 @@ export default function NewProjectPage() {
   }
 
   const slugValid = /^[a-z0-9][a-z0-9-]{0,62}$/.test(form.slug);
-  const repoValid =
-    form.sansDepot ||
-    form.repo.startsWith("http") ||
-    /^[\w.-]+\/[\w.-]+$/.test(form.repo);
+  const primaryValid = looksLikeRepository(form.repo);
+  const othersProblem = form.sansDepot
+    ? null
+    : otherRepositoriesProblem({ url: repositoryUrl(form.repo) }, others);
+  const repoValid = form.sansDepot || (primaryValid && othersProblem === null);
   const withTemplate = !form.sansDepot && form.template !== "";
   // The workflow the platform gives a project without a template (ADR 0110): adopting it again is moot.
   const automatique = form.sansDepot
@@ -136,12 +146,13 @@ export default function NewProjectPage() {
         // The software-delivery section (ADR 0181 C2): the repository and the GitOps live in it only.
         config.delivery = {
           repo: {
-            url: form.repo.startsWith("http")
-              ? form.repo
-              : `https://github.com/${form.repo}.git`,
+            url: repositoryUrl(form.repo),
             default_branch: "main",
             language: form.language,
           },
+          ...(others.length > 0
+            ? { repositories: namedRepositories(others) }
+            : {}),
           ...(form.gitops
             ? { gitops: { repo_url: form.gitops, apps: [form.slug] } }
             : {}),
@@ -206,9 +217,11 @@ export default function NewProjectPage() {
         : step === 1 && !slugValid
           ? t("shell.newProject.waitSlugInvalid")
           : step === 1 && !repoValid
-            ? form.repo
-              ? t("shell.newProject.waitRepoInvalid")
-              : t("shell.newProject.waitRepo")
+            ? !primaryValid
+              ? form.repo
+                ? t("shell.newProject.waitRepoInvalid")
+                : t("shell.newProject.waitRepo")
+              : t("shell.newProject.waitOtherRepos")
             : step === 2 && trackerToSet && trackerBody === null
               ? t("shell.newProject.waitTracker")
               : null;
@@ -238,6 +251,16 @@ export default function NewProjectPage() {
       t("shell.newProject.sumRepository"),
       form.sansDepot ? t("shell.newProject.none") : form.repo,
     ],
+    ...(form.sansDepot || others.length === 0
+      ? []
+      : ([
+          [
+            t("shell.newProject.otherRepositories"),
+            namedRepositories(others)
+              .map((r) => r.name)
+              .join(", "),
+          ],
+        ] as [string, string][])),
     ...(form.sansDepot
       ? []
       : ([[t("shell.newProject.sumLanguage"), form.language]] as [
@@ -423,9 +446,87 @@ export default function NewProjectPage() {
                   onChange={(value) => set("repo", value)}
                   placeholder="acme/billing-api"
                 />
-                {!repoValid && form.repo && (
+                {!primaryValid && form.repo && (
                   <ErrorNote>{t("shell.newProject.repoInvalid")}</ErrorNote>
                 )}
+                <fieldset className="space-y-2">
+                  <legend>{t("shell.newProject.otherRepositories")}</legend>
+                  <p className="text-xs text-ink-muted">
+                    {t("shell.newProject.otherRepositoriesHint")}
+                  </p>
+                  {others.map((row, index) => (
+                    <div key={index} className="flex flex-wrap gap-2">
+                      <Input
+                        aria-label={t("shell.newProject.otherRepoName", {
+                          n: index + 2,
+                        })}
+                        value={row.name}
+                        placeholder="name"
+                        onChange={(event) =>
+                          setOthers(
+                            others.map((r, i) =>
+                              i === index
+                                ? { ...r, name: event.target.value }
+                                : r,
+                            ),
+                          )
+                        }
+                        className="w-40"
+                      />
+                      <Input
+                        aria-label={t("shell.newProject.otherRepoUrl", {
+                          n: index + 2,
+                        })}
+                        value={row.url}
+                        placeholder="acme/billing-ui"
+                        onChange={(event) =>
+                          setOthers(
+                            others.map((r, i) =>
+                              i === index
+                                ? { ...r, url: event.target.value }
+                                : r,
+                            ),
+                          )
+                        }
+                        className="min-w-0 flex-1"
+                      />
+                      <Button
+                        size="sm"
+                        aria-label={t("shell.newProject.otherRepoRemove", {
+                          n: index + 2,
+                        })}
+                        onClick={() =>
+                          setOthers(others.filter((_, i) => i !== index))
+                        }
+                      >
+                        ×
+                      </Button>
+                    </div>
+                  ))}
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      setOthers([...others, { name: "", url: "" }])
+                    }
+                  >
+                    {t("shell.newProject.addRepository")}
+                  </Button>
+                  {othersProblem && (
+                    <ErrorNote>
+                      {othersProblem.kind === "invalidUrl"
+                        ? t("shell.newProject.repoInvalid")
+                        : othersProblem.kind === "needName"
+                          ? t("project.general.needName")
+                          : othersProblem.kind === "twice"
+                            ? t("project.general.twice", {
+                                name: othersProblem.name,
+                              })
+                            : t("shell.newProject.twiceUrl", {
+                                url: othersProblem.url,
+                              })}
+                    </ErrorNote>
+                  )}
+                </fieldset>
                 <label className="block space-y-1">
                   <span>{t("shell.newProject.sumLanguage")}</span>
                   <Select

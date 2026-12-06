@@ -59,8 +59,9 @@ test("a train is approved and abandoned in the page, abandoning requires a reaso
 });
 
 test("changing a role leaves only once confirmed", async ({ page }) => {
-  await page.goto("/admin/members");
-  const role = page.getByRole("combobox", { name: /^Role of / }).first();
+  // A member's organisation role is changed from their page since OR-1204-14 (the list is read-only).
+  await page.goto("/admin/members/u3");
+  const role = page.getByRole("combobox", { name: "Role of marc@acme.dev" });
   const avant = await role.inputValue();
   await role.selectOption("viewer" === avant ? "contributor" : "viewer");
   await expect(page.getByTestId("confirmation")).toBeVisible();
@@ -69,15 +70,16 @@ test("changing a role leaves only once confirmed", async ({ page }) => {
 });
 
 test("loosening an operation's policy is confirmed, tightening it is not", async ({ page }) => {
-  await page.goto("/admin/connectors");
-  const policy = page.getByLabel("Policy of create_account");
-  await policy.selectOption("allowed");
+  // Every tool's policy is on the connector's own page (OR-1204-22).
+  await page.goto("/connectors/installed/entra-acme");
+  const policy = page.getByRole("radiogroup", { name: "Policy of create_account" });
+  await policy.getByText("Allowed", { exact: true }).click();
   const confirmation = page.getByTestId("confirmation");
   await expect(confirmation).toContainText("Loosen create_account to allowed?");
   await expect(confirmation).toContainText("agents run it without asking anyone");
   await confirmation.getByRole("button", { name: "Cancel" }).click();
-  await expect(policy).toHaveValue("approval");
-  await policy.selectOption("forbidden");
+  await expect(policy.getByRole("radio", { name: "Approval" })).toBeChecked();
+  await policy.getByText("Forbidden", { exact: true }).click();
   await expect(confirmation).toHaveCount(0);
 });
 

@@ -1,18 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ImportAgent from "@/app/agents/import/page";
 import { ApiError } from "@/lib/api";
 import type { AgentImportItem, AgentImportPreview } from "@/lib/types";
 
 /** S91-27: the preview lists what a source holds; Create names the pinned commit and the digest. */
-const { api, push } = vi.hoisted(() => ({
-  api: { previewAgentImport: vi.fn(), applyAgentImport: vi.fn() },
-  push: vi.fn(),
+const { api } = vi.hoisted(() => ({
+  api: { previewAgentImport: vi.fn(), applyAgentImportItems: vi.fn() },
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/agents/import",
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock("@/lib/session", () => ({
   useSession: () => ({ org: "acme", me: null }),
@@ -35,6 +34,7 @@ const AGENT: AgentImportItem = {
   risk: null,
   content: "sha256:1",
   applicable: true,
+  outcome: "creates",
 };
 const PLUGIN: AgentImportItem = {
   ...AGENT,
@@ -43,6 +43,7 @@ const PLUGIN: AgentImportItem = {
   name: "acme",
   gate: "second_person",
   applicable: false,
+  outcome: "listed",
   why: "keeps the second person",
   ignored: [],
   notes: [],
@@ -71,35 +72,96 @@ function show() {
 describe("import an agent", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("lists the items, offers Create for the agent only, and applies with the commit and digest", async () => {
+  it("lists the items, ticks what can be applied, and applies with the commit and digest", async () => {
     api.previewAgentImport.mockResolvedValue(PREVIEW);
-    api.applyAgentImport.mockResolvedValue({ slug: "triage" });
+    api.applyAgentImportItems.mockResolvedValue({
+      created: [
+        {
+          path: "agents/a.yaml",
+          shape: "declarative_agent",
+          ref: "triage",
+          detail: "created",
+        },
+      ],
+      waiting: [],
+      refused: [],
+    });
     show();
     await screen.findByText(/Computed by the platform, not read: access/);
     expect(
       screen.getByText(/Not created here: keeps the second person/),
     ).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Create" })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/agents/triage"));
-    const body = api.applyAgentImport.mock.calls[0]?.[1];
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Apply 1 item" }));
+    await screen.findByRole("region", { name: "Created" });
+    const body = api.applyAgentImportItems.mock.calls[0]?.[1];
     expect(body).toMatchObject({
       sha: SHA,
       digest: "sha256:d",
-      item: "agents/a.yaml",
+      items: ["agents/a.yaml"],
       url: "https://github.com/acme/agents",
     });
     expect(body).not.toHaveProperty("ref");
   });
 
+  it("shows created, waiting and refused apart, each with its reason and who it waits for", async () => {
+    api.previewAgentImport.mockResolvedValue(PREVIEW);
+    api.applyAgentImportItems.mockResolvedValue({
+      created: [
+        {
+          path: "agents/a.yaml",
+          shape: "declarative_agent",
+          ref: "triage",
+          detail: "created",
+        },
+      ],
+      waiting: [
+        {
+          path: "plugin.yaml",
+          shape: "plugin",
+          ref: "acme",
+          detail: "install requested",
+          waits_for: "a second administrator's approval of the plugin install",
+          request: "r1",
+        },
+      ],
+      refused: [
+        {
+          path: "skills/x",
+          shape: "skill",
+          ref: null,
+          detail: "refused: a script",
+        },
+      ],
+    });
+    show();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Apply 1 item" }),
+    );
+    const waiting = await screen.findByRole("region", {
+      name: "Waiting for a person",
+    });
+    expect(waiting.textContent).toMatch(
+      /second administrator's approval of the plugin install/,
+    );
+    expect(screen.getByRole("region", { name: "Refused" }).textContent).toMatch(
+      /a script/,
+    );
+    expect(screen.getByRole("region", { name: "Created" }).textContent).toMatch(
+      /triage/,
+    );
+  });
+
   it("says a moved source needs a new read and creates nothing", async () => {
     api.previewAgentImport.mockResolvedValue(PREVIEW);
-    api.applyAgentImport.mockRejectedValue(
+    api.applyAgentImportItems.mockRejectedValue(
       new ApiError(409, { title: "conflict" }),
     );
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "Create" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Apply 1 item" }),
+    );
     await screen.findByText(/changed since the preview/);
-    expect(push).not.toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Created" })).toBeNull();
   });
 });

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskThread } from "@/components/ask/ask-thread";
-import { Composer } from "@/components/ask/composer";
+import { Composer, composerMaxPx } from "@/components/ask/composer";
 import { ConversationView } from "@/components/assistants/conversation-view";
 import { api, ApiError } from "@/lib/api";
 
@@ -159,6 +159,39 @@ describe("the thread", () => {
     expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
 
+  it("shows what an answer cost behind its details button, and no button when the turn left no record (S63-87)", () => {
+    const usage = { model: "tranibor-standard", provider_model: "claude-sonnet", input_tokens: 32913, output_tokens: 896, tool_calls: 4, cost_usd: 0.11, duration_s: 18.4 };
+    const costed = { ...said, messages: [said.messages[0], { ...said.messages[1], usage }] };
+    const { unmount } = wrap(<AskThread id="c1" conversation={costed as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details of this answer" }));
+    const details = screen.getByTestId("answer-details");
+    expect(details).toHaveTextContent("claude-sonnet");
+    expect(details).toHaveTextContent("32,913");
+    expect(details).toHaveTextContent("896");
+    expect(details).toHaveTextContent("Tools called4");
+    expect(details).toHaveTextContent("$0.11");
+    expect(details).toHaveTextContent("18.4 s");
+    unmount();
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    expect(screen.queryByRole("button", { name: "Details of this answer" })).not.toBeInTheDocument();
+  });
+
+  it("says an answer's details in French when the locale is French (S63-87)", () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      const usage = { model: "tranibor-standard", provider_model: null, input_tokens: 1200, output_tokens: 30, tool_calls: 1, cost_usd: null, duration_s: null };
+      const costed = { ...said, messages: [said.messages[0], { ...said.messages[1], usage }] };
+      wrap(<AskThread id="c1" conversation={costed as never} />);
+      fireEvent.click(screen.getByRole("button", { name: "Détails de cette réponse" })); // lang: fr-ok
+      const details = screen.getByTestId("answer-details");
+      expect(details).toHaveTextContent("tranibor-standard");
+      expect(details).toHaveTextContent("Jetons en entrée");
+      expect(details).toHaveTextContent("inconnu");
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+    }
+  });
+
   it("retries the last answer by replacing the last exchange, and hides the replaced one meanwhile", async () => {
     let finish: () => void = () => undefined;
     mocks.streamTurn.mockImplementation(async () => {
@@ -173,6 +206,19 @@ describe("the thread", () => {
     await act(async () => finish());
   });
 
+  it("reads \"Your discussions about this\" again once a turn has run (S63-96)", async () => {
+    mocks.streamTurn.mockResolvedValue(undefined);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const spy = vi.spyOn(client, "invalidateQueries");
+    render(
+      <QueryClientProvider client={client}>
+        <AskThread id="c1" conversation={said as never} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["discussions-about"] }));
+  });
+
   it("edits only the last message of the person, and sends the edit as a replacement", async () => {
     const two = { ...said, messages: [...said.messages, { role: "user", content: "And then?" }, { role: "assistant", content: "Flat.", response: 2 }] };
     mocks.streamTurn.mockResolvedValue(undefined);
@@ -185,6 +231,23 @@ describe("the thread", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send again" }));
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalled());
     expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "And after that?", expect.anything(), expect.anything(), { replaceLast: true });
+  });
+
+  it("marks \"Your discussions about this\" to be read again once a turn has run", async () => {
+    mocks.streamTurn.mockResolvedValue(undefined);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["discussions-about", "work_item:w1"], { items: [] });
+    render(
+      <QueryClientProvider client={client}>
+        <AskThread id="c1" conversation={said as never} />
+      </QueryClientProvider>,
+    );
+    expect(client.getQueryState(["discussions-about", "work_item:w1"])?.isInvalidated).toBe(false);
+    const box = screen.getByLabelText("Message");
+    fireEvent.change(box, { target: { value: "And then?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(client.getQueryState(["discussions-about", "work_item:w1"])?.isInvalidated).toBe(true));
   });
 
   it("stops a running turn: aborts the stream and cancels it on the server, with no error shown", async () => {
@@ -275,7 +338,9 @@ describe("the Composer grows and sticks", () => {
     expect(box.style.overflowY).toBe("hidden");
     sized(900);
     fireEvent.change(box, { target: { value: "x".repeat(2000) } });
-    expect(box.style.height).toBe("240px");
+    // S63-91: about 40 % of the window (jsdom's is 768 px high), no longer a fixed 240 px.
+    expect(composerMaxPx()).toBe(307);
+    expect(box.style.height).toBe("307px");
     expect(box.style.overflowY).toBe("auto");
   });
 
@@ -333,6 +398,38 @@ describe("the end of the thread", () => {
     await stream.push(" again");
     expect(view.top()).toBe(1000);
     await stream.finish();
+  });
+
+  it("on the page, scrolls to the bottom of the thread, its box, and not to the footer under it (S63-91)", async () => {
+    // The page scrolls (no scrolling box around the thread): the document is 2000 px tall, a footer under the
+    // thread, whose bottom is at 1200 px in a 900 px window. The end shows the thread's bottom at the window's
+    // bottom (1200 - 900 = 300), so the box sits on the window's edge; 2000 would lift it above the footer.
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+    const height = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(2000);
+    const inner = window.innerHeight;
+    window.innerHeight = 900;
+    let scrolled = 0;
+    Object.defineProperty(window, "scrollY", { configurable: true, get: () => scrolled });
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      return this.getAttribute("data-testid") === "ask-thread" ? ({ bottom: 1200 - scrolled } as DOMRect) : rect.call(this);
+    };
+    try {
+      wrap(<AskThread id="c1" conversation={said as never} />);
+      await waitFor(() => expect(scrollTo).toHaveBeenCalled());
+      expect(scrollTo).toHaveBeenLastCalledWith({ top: 300 });
+      expect(scrollTo).not.toHaveBeenCalledWith({ top: 2000 });
+      // Scrolled there, the person is at the end: no "go to the latest" button.
+      scrolled = 300;
+      fireEvent.scroll(window);
+      expect(screen.queryByRole("button", { name: "Go to the latest message" })).toBeNull();
+    } finally {
+      Element.prototype.getBoundingClientRect = rect;
+      window.innerHeight = inner;
+      delete (window as unknown as Record<string, unknown>).scrollY;
+      height.mockRestore();
+      scrollTo.mockRestore();
+    }
   });
 });
 
@@ -448,6 +545,29 @@ describe("a draft left in the discussion (S63-64)", () => {
     item.mockRestore();
   });
 
+  it("shows one decision bar for a request several answers name, under the latest answer", async () => {
+    const waiting = { id: "w1", tracker_key: "REC-12", pending_request: { id: "r1", kind: "approval", requested_at: "2026-11-10T08:00:00Z" } };
+    const item = vi.spyOn(api, "workItem").mockResolvedValue(waiting as never);
+    const again = { request: "r1", work_item: "w1" };
+    const conversation = {
+      ...said,
+      messages: [
+        said.messages[0]!,
+        { ...said.messages[1]!, decisions: [again] },
+        { role: "user", content: "Still waiting?" },
+        { role: "assistant", content: "Yes, it still waits.", decisions: [again] },
+      ],
+    };
+    wrap(<AskThread id="c1" conversation={conversation as never} />);
+    expect(await screen.findAllByTestId("decision-inline")).toHaveLength(1);
+    const answers = screen.getAllByText(/./, { selector: "p" });
+    expect(answers.length).toBeGreaterThan(0);
+    // the bar sits in the card of the LAST answer
+    const cards = screen.getAllByTestId("decision-inline")[0]!.closest("[class*='space-y-2']")!.parentElement!;
+    expect(cards.textContent).toContain("Yes, it still waits.");
+    item.mockRestore();
+  });
+
   it("shows no decision bar for an answer that drafted nothing", () => {
     wrap(<AskThread id="c1" conversation={said as never} />);
     expect(screen.queryByTestId("decision-inline")).toBeNull();
@@ -468,10 +588,40 @@ describe("a draft left in the discussion (S63-64)", () => {
     } as never);
     mocks.streamTurn.mockResolvedValue(undefined);
     wrap(<AskThread id="c1" conversation={said as never} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Prepare my answer" }));
+    // S63-91: the requests wait in one folded bar above the box; opening it lists them, each with its button.
+    fireEvent.click(await screen.findByRole("button", { name: "1 waiting for your decision" }));
+    fireEvent.click(screen.getByRole("button", { name: "Prepare my answer" }));
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
     expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "Prepare my answer for REC-12", expect.anything(), expect.anything(), expect.anything());
     pending.mockRestore();
+  });
+
+  it("sends the Prepare message in French to a French reader, from the catalogue", async () => {
+    window.localStorage.setItem("tranibor.locale", "fr");
+    const pending = vi.spyOn(api, "myPending").mockResolvedValue({
+      items: [
+        {
+          kind: "human_step",
+          id: "r1",
+          what: "Ship 1.2?",
+          where: { work_item_id: "w1", work_item_key: "REC-12" },
+          since: "2026-11-10T08:00:00Z",
+          decision: { method: "POST", path: "/work-items/w1/decisions", url: "/tickets/REC-12" },
+        },
+      ],
+    } as never);
+    mocks.streamTurn.mockResolvedValue(undefined);
+    try {
+      wrap(<AskThread id="c1" conversation={said as never} />);
+      // S63-91: the folded bar opens first.
+      fireEvent.click(await screen.findByRole("button", { name: "1 en attente de votre décision" })); // lang: fr-ok
+      fireEvent.click(screen.getByRole("button", { name: /Prépare/ })); // lang: fr-ok
+      await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
+      expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "Prépare ma réponse pour REC-12", expect.anything(), expect.anything(), expect.anything()); // lang: fr-ok
+    } finally {
+      window.localStorage.removeItem("tranibor.locale");
+      pending.mockRestore();
+    }
   });
 
   it("offers nothing when no request waits for the person", async () => {
@@ -480,5 +630,37 @@ describe("a draft left in the discussion (S63-64)", () => {
     await waitFor(() => expect(pending).toHaveBeenCalled());
     expect(screen.queryByTestId("prepare-answer")).toBeNull();
     pending.mockRestore();
+  });
+});
+
+describe("what the discussion follows (S63-65)", () => {
+  it("shows a note the platform wrote apart from the exchange, with no actions on it", () => {
+    const conversation = { ...said, messages: [...said.messages, { role: "note", content: "LEG-88 moved to Waiting for Legal approval [Open]" }] };
+    wrap(<AskThread id="c1" conversation={conversation as never} />);
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("LEG-88 moved to Waiting for Legal approval [Open]");
+    expect(screen.getAllByText("Assistant")).toHaveLength(1);
+    expect(within(note).queryByRole("button")).toBeNull();
+  });
+
+  it("says a note from the catalogue in French, and keeps the English when the server sent no phrase (S63-110)", () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      const phrase = { key: "note.moved_open", params: { key: "LEG-88", state: "waiting legal" } };
+      const conversation = {
+        ...said,
+        messages: [
+          ...said.messages,
+          { role: "note", content: "LEG-88 moved to waiting legal [Open]", phrase },
+          { role: "note", content: "A note an older server wrote" },
+        ],
+      };
+      wrap(<AskThread id="c1" conversation={conversation as never} />);
+      const [first, second] = screen.getAllByRole("note");
+      expect(first).toHaveTextContent("LEG-88 est passé à waiting legal [Ouvert]"); // lang: fr-ok
+      expect(second).toHaveTextContent("A note an older server wrote");
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+    }
   });
 });

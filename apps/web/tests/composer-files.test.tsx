@@ -52,7 +52,8 @@ beforeEach(() => {
 
 describe("refusal at the drop", () => {
   it("says no to a type, a size and a twenty-first file before anything is uploaded", () => {
-    expect(refusalAtDrop({ name: "photo.png", size: 5 }, 0)?.key).toBe("ask.refuseType");
+    expect(refusalAtDrop({ name: "photo.heic", size: 5 }, 0)?.key).toBe("ask.refuseType");
+    expect(refusalAtDrop({ name: "photo.png", size: 5 }, 0)).toBeNull(); // S63-93: an image is taken
     expect(refusalAtDrop({ name: "big.pdf", size: MAX_FILE_BYTES + 1 }, 0)?.key).toBe("ask.refuseSize");
     expect(refusalAtDrop({ name: "ok.pdf", size: MAX_FILE_BYTES }, MAX_FILES - 1)).toBeNull();
     expect(refusalAtDrop({ name: "ok.pdf", size: 5 }, MAX_FILES)?.key).toBe("ask.refuseCount");
@@ -60,8 +61,8 @@ describe("refusal at the drop", () => {
 
   it("shows a plain message for each refused file and uploads none of them", async () => {
     wrap(<Composer onSend={vi.fn()} files={{ conversation: "c1", ticket: null }} />);
-    drop(file("photo.png"), file("huge.pdf", MAX_FILE_BYTES + 1));
-    expect(await screen.findByText(/photo\.png: this kind of file cannot be read here/)).toBeInTheDocument();
+    drop(file("photo.heic"), file("huge.pdf", MAX_FILE_BYTES + 1));
+    expect(await screen.findByText(/photo\.heic: this kind of file cannot be read here/)).toBeInTheDocument();
     expect(screen.getByText("huge.pdf: larger than 10 MB.")).toBeInTheDocument();
     expect(mocks.uploadConversationFile).not.toHaveBeenCalled();
     expect(screen.queryByTestId("composer-files")).not.toBeInTheDocument();
@@ -101,7 +102,7 @@ describe("file chips", () => {
     finish(stored("f1", "cv.pdf"));
     expect(await screen.findByText("Ready")).toBeInTheDocument();
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
-    expect(onSend).toHaveBeenCalledExactlyOnceWith("read it", { files: ["f1"] });
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("read it", { files: ["f1"], images: [] });
     await waitFor(() => expect(screen.queryByTestId("composer-files")).not.toBeInTheDocument());
   });
 
@@ -119,7 +120,7 @@ describe("file chips", () => {
     expect(screen.queryByText(/no text found|not a PDF/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
-    expect(onSend).toHaveBeenCalledExactlyOnceWith("hi", { files: [] });
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("hi", { files: [], images: [] });
   });
 
   it("take a file back from the discussion when removed", async () => {
@@ -207,7 +208,10 @@ describe("Also add to the ticket", () => {
     fireEvent.click(screen.getByLabelText(/Also add to REC-12/));
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
-    expect(await screen.findByText("Nothing was added to REC-12. this work item is closed")).toBeInTheDocument();
+    const note = await screen.findByText(/Nothing was added to REC-12/);
+    expect(note).toHaveTextContent("Nothing was added to REC-12: it did not accept the files. They are still in this discussion.");
+    // the server's own words are never shown to the person
+    expect(screen.queryByText(/this work item is closed/)).toBeNull();
   });
 });
 

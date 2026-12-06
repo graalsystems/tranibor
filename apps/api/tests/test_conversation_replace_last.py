@@ -102,6 +102,25 @@ async def test_replace_last_on_a_conversation_with_nothing_to_replace_is_refused
     conversation = await _open("northwind", admin)
     refused = await client.post(f"{ME}/{conversation}/messages", json={"input": "q", "replace_last": True})
     assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "nothing_to_replace", "S63-110: a stable code, for the console's message"
+
+
+async def test_a_message_to_a_closed_conversation_is_refused_with_a_stable_code(
+    client: AsyncClient,
+    admin: str,
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """S63-110: the 409 of a closed or expired discussion named no code, so the console said the generic."""
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        record.status = "closed"
+        record.reason = "expired"
+    refused = await client.post(f"{ME}/{conversation}/messages", json={"input": "q"})
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "conversation_closed"
 
 
 async def test_replace_last_is_refused_while_a_turn_holds_the_conversation(
@@ -120,6 +139,30 @@ async def test_replace_last_is_refused_while_a_turn_holds_the_conversation(
     refused = await client.post(f"{ME}/{conversation}/messages", json={"input": "q", "replace_last": True})
     assert refused.status_code == 409, refused.text
     assert [r for r, _ in await _said(client, conversation)] == ["user", "assistant"], "nothing was cut"
+
+
+@pytest.mark.parametrize("mode", [{"detach": True}, {"stream": False}])
+async def test_a_replace_that_is_refused_after_the_request_keeps_the_old_exchange(
+    client: AsyncClient,
+    admin: str,
+    upstream: Upstream,  # noqa: F811
+    mode: dict[str, bool],
+) -> None:
+    """S63-95: the cut used to be committed before the turn was admitted; a turn refused later (here, the
+    conversation's budget is spent) then left the person without their last exchange."""
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    upstream.model.say("Old answer.")
+    assert (await client.post(f"{ME}/{conversation}/messages", json={"input": "two"})).status_code == 200
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        record.cost_usd = record.max_usd if record.max_usd is not None else 1_000_000.0
+        record.max_usd = record.cost_usd
+    body: dict[str, Any] = {"input": "two, better put", "replace_last": True, "stream": False, **mode}
+    refused = await client.post(f"{ME}/{conversation}/messages", json=body)
+    assert refused.status_code == 409, refused.text
+    assert await _said(client, conversation) == [("user", "two"), ("assistant", "Old answer.")]
 
 
 async def test_get_says_until_when_a_turn_holds_the_conversation(

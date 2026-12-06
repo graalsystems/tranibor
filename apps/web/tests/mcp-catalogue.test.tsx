@@ -1,14 +1,27 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import McpCataloguePage from "@/app/library/mcp-servers/page";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import McpCataloguePage from "@/app/connectors/mcp-servers/page";
 import { categoriesOf, matchesText, NO_FILTERS, stars, withToggle } from "@/lib/catalogue";
-import { filterMcpEntries, whyNotInstallable } from "@/lib/mcp-catalogue";
+import { LOCALE_KEY, setLocale } from "@/lib/i18n";
+import { loadCatalogue } from "@/lib/i18n/core";
+import {
+  authBrief,
+  FEATURED_IDS,
+  featuredOf,
+  filterMcpEntries,
+  inScope,
+  OPERATOR_TOGGLE,
+  showsFeatured,
+  whyNot,
+  whyNotInstallable,
+} from "@/lib/mcp-catalogue";
 import type { McpCatalogue, McpCatalogueEntry } from "@/lib/types";
 import file from "../src/mocks/mcp-catalogue.json";
 
-const { push, install, discover, enable, disable, overrides } = vi.hoisted(() => ({
+const { push, install, discover, enable, disable, overrides, orgConnector } = vi.hoisted(() => ({
   push: vi.fn(),
+  orgConnector: vi.fn(),
   install: vi.fn(),
   discover: vi.fn(),
   enable: vi.fn(),
@@ -17,7 +30,7 @@ const { push, install, discover, enable, disable, overrides } = vi.hoisted(() =>
   overrides: new Map<string, Record<string, unknown>>(),
 }));
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/library/mcp-servers", useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/connectors/mcp-servers", useRouter: () => ({ push }) }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -30,6 +43,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
       disableOrgConnector: disable,
       installMcpCatalogueEntry: install,
       discoverConnectorOperations: discover,
+      orgConnectors: vi.fn(async () => ({ items: [], meta: { has_more: false, next_cursor: null } })),
+      orgConnector,
     },
   };
 });
@@ -38,7 +53,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 function withRights(): McpCatalogue {
   const entries = (file.entries as unknown as McpCatalogueEntry[]).map((entry) => ({
     ...structuredClone(entry),
-    can: { install: entry.install === "installable", configure_projects: [], enable_projects: [] },
+    can: { install: entry.install !== "needs_hosting", configure_projects: [], enable_projects: [] },
     cannot_reason: null,
     enablement: [],
     ...overrides.get(entry.id),
@@ -47,6 +62,22 @@ function withRights(): McpCatalogue {
 }
 
 const catalogue = file as unknown as McpCatalogue;
+
+beforeEach(() => {
+  orgConnector.mockReset();
+  orgConnector.mockResolvedValue({ name: "x", kind: "mcp", type: "mcp", status: "ok", operations: [] });
+});
+
+/** A card opens its detail drawer: the title is the button the whole card stretches. */
+async function openDetail(id: string) {
+  fireEvent.click(await screen.findByTestId(`open-${id}`));
+  return screen.getByRole("dialog");
+}
+
+/** The local-process servers are hidden until the operator's checkbox is ticked. */
+function showOperatorServers() {
+  fireEvent.click(screen.getByLabelText("Include servers your operator hosts"));
+}
 
 function page() {
   return render(
@@ -80,7 +111,9 @@ describe("the MCP catalogue's pure parts", () => {
 
   it("says why an entry cannot be installed, and nothing for one that can", () => {
     const byId = (id: string) => catalogue.entries.find((e) => e.id === id)!;
-    expect(whyNotInstallable(byId("notion"))).toMatch(/OAuth/);
+    // An OAuth entry installs for each person's own sign-in (ADR 0261), unless the deployment cannot carry it.
+    expect(whyNotInstallable(byId("notion"))).toBeNull();
+    expect(whyNotInstallable({ ...byId("notion"), install_routes: [] })).toMatch(/OAuth/);
     expect(whyNotInstallable(byId("playwright"))).toMatch(/local process/);
     expect(whyNotInstallable(byId("github"))).toBeNull();
   });
@@ -89,26 +122,134 @@ describe("the MCP catalogue's pure parts", () => {
     expect(stars(63088)).toBe("63 088");
     expect(categoriesOf(catalogue.entries)).toContain("developer-tools");
   });
+
+  it("hides the local processes unless the operator's servers are asked for", () => {
+    const all = catalogue.entries;
+    const hosted = inScope(all, NO_FILTERS);
+    expect(hosted.length).toBeLessThan(all.length);
+    expect(hosted.every((e) => e.transport === "remote")).toBe(true);
+    expect(filterMcpEntries(all, { ...NO_FILTERS, q: "playwright" })).toEqual([]);
+    const withOperator = withToggle(NO_FILTERS, OPERATOR_TOGGLE, true);
+    expect(filterMcpEntries(all, withOperator)).toHaveLength(all.length);
+    expect(filterMcpEntries(all, { ...withOperator, q: "playwright" }).map((e) => e.id)).toEqual(["playwright"]);
+  });
+
+  it("features a fixed list, skips an id the library lacks or hosts locally, and only on an unfiltered library", () => {
+    const featured = featuredOf(catalogue.entries).map((e) => e.id);
+    expect(featured).toEqual([...FEATURED_IDS]);
+    expect(featuredOf(catalogue.entries.filter((e) => e.id !== "linear")).map((e) => e.id)).not.toContain("linear");
+    const local = catalogue.entries.map((e) => (e.id === "notion" ? { ...e, transport: "stdio" as const } : e));
+    expect(featuredOf(local).map((e) => e.id)).not.toContain("notion");
+    expect(showsFeatured(NO_FILTERS)).toBe(true);
+    expect(showsFeatured(withToggle(NO_FILTERS, OPERATOR_TOGGLE, true))).toBe(true);
+    expect(showsFeatured({ ...NO_FILTERS, q: "git" })).toBe(false);
+    expect(showsFeatured({ ...NO_FILTERS, category: "databases" })).toBe(false);
+    expect(showsFeatured(withToggle(NO_FILTERS, "official", true))).toBe(false);
+  });
+
+  it("says in two or three words how an entry signs in", () => {
+    const byId = (id: string) => catalogue.entries.find((e) => e.id === id)!;
+    expect(authBrief(byId("notion"))).toBe("Sign-in per person");
+    expect(authBrief(byId("exa"))).toBe("No key");
+    expect(authBrief(byId("github"))).toBe("API key");
+  });
+
+  it("explains a refusal with the server's sentence first, the entry's own limit second", () => {
+    const byId = (id: string) => catalogue.entries.find((e) => e.id === id)!;
+    const can = { install: true, configure_projects: [], enable_projects: [] };
+    expect(whyNot({ ...byId("github"), can })).toBeNull();
+    expect(whyNot({ ...byId("github"), can: { ...can, install: false }, cannot_reason: "ask the administrator" })).toBe(
+      "ask the administrator",
+    );
+    expect(whyNot({ ...byId("playwright"), can })).toMatch(/local process/);
+  });
 });
 
 describe("the catalogue page", () => {
-  it("says what it is for: tools agents call, under the connector's key, not how a workflow moves its ticket", async () => {
+  it("replaces the purpose box with one link to how MCP servers are governed", async () => {
     page();
-    const purpose = await screen.findByRole("complementary", { name: /tools your agents call/ });
-    expect(purpose).toHaveTextContent("never hands it to the agent");
-    expect(purpose).toHaveTextContent("A workflow does not move its ticket through MCP");
-    expect(within(purpose).getByRole("link", { name: /connector types/ })).toHaveAttribute("href", "/library/connectors");
+    const link = await screen.findByRole("link", { name: /How MCP servers are governed/ });
+    expect(link).toHaveAttribute("href", expect.stringMatching(/\/build\/tools$/));
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(screen.queryByTestId("catalogue-purpose")).toBeNull();
+    expect(screen.queryByRole("complementary")).toBeNull();
   });
 
-  it("lists the entries, each with its badges, and the facets narrow them", async () => {
+  it("says the library's version, and that it came from the signed feed when it did (ADR 0263)", async () => {
+    const { api } = await import("@/lib/api");
+    page();
+    const bundled = await screen.findByTestId("catalogue-version");
+    expect(bundled).toHaveTextContent(`Library ${catalogue.meta.catalogue_version}, generated`);
+    expect(bundled).not.toHaveTextContent("signed feed");
+    expect(bundled.textContent).toMatch(/\d{4}-\d{2}-\d{2}\.$/);
+    expect(bundled).not.toHaveTextContent("Stars");
+    cleanup();
+    const fed = withRights();
+    fed.meta = { ...fed.meta, catalogue_version: "2099.1.0", origin: "feed", fetched_at: "2099-01-02T03:04:05Z" };
+    vi.mocked(api.mcpCatalogue).mockResolvedValueOnce(fed);
+    page();
+    const line = await screen.findByTestId("catalogue-version");
+    expect(line).toHaveTextContent(/Library 2099\.1\.0, generated .*, from the project's signed feed, fetched 2099-01-02\./);
+  });
+
+  it("says it in French too, the feed and its date included (ADR 0241, ADR 0263)", async () => {
+    const { api } = await import("@/lib/api");
+    await loadCatalogue("fr");
+    setLocale("fr");
+    try {
+      const fed = withRights();
+      fed.meta = { ...fed.meta, catalogue_version: "2099.1.0", origin: "feed", fetched_at: "2099-01-02T03:04:05Z" };
+      vi.mocked(api.mcpCatalogue).mockResolvedValueOnce(fed);
+      page();
+      const line = await screen.findByTestId("catalogue-version");
+      expect(line).toHaveTextContent(
+        /Bibliothèque 2099\.1\.0, générée le .*, issue du flux signé du projet, récupérée le 2099-01-02\./, // lang: fr-ok
+      );
+      cleanup();
+      page();
+      const bundled = await screen.findByTestId("catalogue-version");
+      expect(bundled).toHaveTextContent(/^Bibliothèque .*\d{4}-\d{2}-\d{2}\.$/); // lang: fr-ok
+      expect(bundled).not.toHaveTextContent("flux signé"); // lang: fr-ok
+    } finally {
+      act(() => setLocale("en"));
+      window.localStorage.removeItem(LOCALE_KEY);
+      document.cookie = `${LOCALE_KEY}=; path=/; max-age=0`;
+      document.documentElement.lang = "en";
+    }
+  });
+
+  it("lists compact cards: title, one line, how it signs in, one action; no stars", async () => {
     page();
     const github = await screen.findByTestId("entry-github");
-    expect(within(github).getByText("Official")).toBeInTheDocument();
-    expect(within(github).getByText("Bearer token")).toBeInTheDocument();
-    expect(github).toHaveTextContent("stars as of 2026-10-15");
-    const total = catalogue.entries.length;
-    expect(screen.getByText(`${total} servers`)).toBeInTheDocument();
+    expect(github).toHaveTextContent("GitHub");
+    expect(github).toHaveTextContent("API key");
+    expect(github).not.toHaveTextContent(/stars/i);
+    expect(github).not.toHaveTextContent("Bearer token");
+    expect(within(github).getAllByRole("button").map((b) => b.textContent)).toEqual(["GitHub", "Install"]);
+    expect(screen.getByTestId("entry-notion")).toHaveTextContent("Sign-in per person");
+    expect(screen.getByTestId("entry-exa")).toHaveTextContent("No key");
+    const hosted = catalogue.entries.filter((e) => e.transport === "remote").length;
+    expect(screen.getByText(`${hosted} servers`)).toBeInTheDocument();
+  });
 
+  it("features a reviewed row first, once, then lists the other servers; a search hides the row", async () => {
+    page();
+    const row = await screen.findByTestId("featured-row");
+    expect(within(row).getAllByRole("listitem")).toHaveLength(FEATURED_IDS.length);
+    expect(within(row).getByTestId("entry-notion")).toBeInTheDocument();
+    // Once: the grid below does not repeat what the row shows.
+    expect(screen.getAllByTestId("entry-notion")).toHaveLength(1);
+    expect(within(screen.getByTestId("catalogue-grid")).queryByTestId("entry-notion")).toBeNull();
+    expect(within(screen.getByTestId("catalogue-grid")).getByTestId("entry-exa")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Featured", level: 2 })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Search the library"), { target: { value: "notion" } });
+    expect(screen.queryByTestId("featured-row")).toBeNull();
+    expect(within(screen.getByTestId("catalogue-grid")).getByTestId("entry-notion")).toBeInTheDocument();
+  });
+
+  it("the facets narrow the library", async () => {
+    page();
+    await screen.findByTestId("entry-github");
     fireEvent.change(screen.getByLabelText("Search the library"), { target: { value: "grafana" } });
     expect(screen.getByTestId("entry-grafana")).toBeInTheDocument();
     expect(screen.queryByTestId("entry-github")).toBeNull();
@@ -121,15 +262,123 @@ describe("the catalogue page", () => {
     expect(screen.getByText("Nothing matches")).toBeInTheDocument();
   });
 
-  it("an OAuth entry and a local process are listed with their reason and a disabled install", async () => {
+  it("hides the local processes until the operator's checkbox is ticked; then one is listed with its reason and a disabled install", async () => {
     page();
-    const notion = await screen.findByTestId("entry-notion");
-    expect(within(notion).getByRole("button", { name: "Install" })).toBeDisabled();
-    expect(notion).toHaveTextContent("Needs OAuth");
+    await screen.findByTestId("entry-github");
+    expect(screen.queryByTestId("entry-playwright")).toBeNull();
+    const before = screen.getByRole("status").textContent;
+    showOperatorServers();
     const playwright = screen.getByTestId("entry-playwright");
     expect(within(playwright).getByRole("button", { name: "Install" })).toBeDisabled();
-    expect(playwright).toHaveTextContent("Runs as a local process");
+    expect(screen.getByRole("status").textContent).not.toBe(before);
+    const drawer = await openDetail("playwright");
+    expect(drawer).toHaveTextContent("Runs as a local process");
+    expect(drawer).toHaveTextContent("Local process");
+    fireEvent.keyDown(document, { key: "Escape" });
+    showOperatorServers();
+    expect(screen.queryByTestId("entry-playwright")).toBeNull();
+  });
+
+  it("an OAuth entry installs per person, a hosted key one with its own token", async () => {
+    page();
+    const notion = await screen.findByTestId("entry-notion");
+    expect(within(notion).getByRole("button", { name: "Install" })).toBeEnabled();
+    expect(notion).toHaveTextContent("Sign-in per person");
     expect(within(screen.getByTestId("entry-github")).getByRole("button", { name: "Install" })).toBeEnabled();
+  });
+
+  it("a click on a card opens its detail drawer: publisher, licence, host, transport, auth, not installed", async () => {
+    page();
+    const drawer = await openDetail("github");
+    expect(drawer).toHaveTextContent("About GitHub");
+    const detail = within(drawer).getByTestId("mcp-detail");
+    expect(within(detail).getByText("Official")).toBeInTheDocument();
+    expect(detail).toHaveTextContent("Publisher");
+    expect(detail).toHaveTextContent("Licence");
+    expect(detail).toHaveTextContent("api.githubcopilot.com");
+    expect(detail).toHaveTextContent("Hosted");
+    expect(detail).toHaveTextContent("Bearer token");
+    expect(detail).toHaveTextContent("Not installed in this organisation.");
+    expect(detail).not.toHaveTextContent(/stars/i);
+    expect(detail).not.toHaveTextContent(/probed/i);
+    // Install is in the drawer too, and opens the install form in place of it.
+    fireEvent.click(within(drawer).getByRole("button", { name: "Install" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Install GitHub");
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("an installed entry's drawer reads its connector and shows its tools with read or write", async () => {
+    orgConnector.mockResolvedValue({
+      name: "github",
+      kind: "mcp",
+      type: "mcp",
+      status: "ok",
+      operations: [
+        { name: "search_code", access: "read", policy: "forbidden" },
+        { name: "create_issue", access: "write", policy: "approval" },
+      ],
+    });
+    overrides.set("github", {
+      state: "installed",
+      installed_as: ["github"],
+      can: { install: true, configure_projects: [], enable_projects: [] },
+      enablement: [{ connector: "github", availability: "selected_projects", enabled_projects: [] }],
+    });
+    page();
+    const drawer = await openDetail("github");
+    expect(orgConnector).toHaveBeenCalledWith("acme", "github");
+    const tools = await within(drawer).findByTestId("tools-github");
+    // An administrator gets the connector's own tools panel (#2650): a control per tool.
+    expect(await within(tools).findByText("search_code")).toBeInTheDocument();
+    expect(tools).toHaveTextContent("create_issue");
+    expect(tools).toHaveTextContent("write");
+    expect(tools).toHaveTextContent("read");
+    expect(within(tools).getAllByRole("radiogroup").length).toBeGreaterThan(0);
+    overrides.clear();
+  });
+
+  it("a member sees the tools as a list, and a connector that cannot be read says so", async () => {
+    orgConnector.mockResolvedValue({
+      name: "github",
+      kind: "mcp",
+      type: "mcp",
+      status: "ok",
+      operations: [{ name: "search_code", access: "read", policy: "forbidden" }],
+    });
+    overrides.set("github", {
+      state: "installed",
+      installed_as: ["github"],
+      can: { install: false, configure_projects: [], enable_projects: [] },
+      cannot_reason: "connectors of acme are installed by its administrator",
+      enablement: [{ connector: "github", availability: "selected_projects", enabled_projects: [] }],
+    });
+    page();
+    let drawer = await openDetail("github");
+    const tools = await within(drawer).findByTestId("tools-github");
+    expect(await within(tools).findByText("search_code")).toBeInTheDocument();
+    expect(within(tools).queryAllByRole("radiogroup")).toHaveLength(0);
+    expect(tools).toHaveTextContent("Only an administrator opens or closes a tool.");
+    fireEvent.keyDown(document, { key: "Escape" });
+    orgConnector.mockRejectedValue(new Error("not allowed"));
+    drawer = await openDetail("github");
+    expect(await within(drawer).findByText(/could not be read: not allowed/)).toBeInTheDocument();
+    overrides.clear();
+  });
+
+  it("a card says how many tools an installed server has, when its connector says", async () => {
+    const { api } = await import("@/lib/api");
+    vi.mocked(api.orgConnectors).mockResolvedValue({
+      items: [{ name: "github", kind: "mcp", type: "mcp", status: "ok", operation_count: 41 }],
+      meta: { has_more: false, next_cursor: null },
+    } as never);
+    overrides.set("github", { state: "installed", installed_as: ["github"] });
+    page();
+    const github = await screen.findByTestId("entry-github");
+    await waitFor(() => expect(github).toHaveTextContent("Tools: 41"));
+    expect(within(github).getByRole("button", { name: "Installed" })).toBeInTheDocument();
+    expect(within(github).queryByRole("button", { name: "Install" })).toBeNull();
+    expect(within(screen.getByTestId("entry-exa")).queryByText(/Tools:/)).toBeNull();
+    overrides.clear();
   });
 
   it("the drawer seals a typed token by default, then discovers and lands on the connector (S39-06e)", async () => {
@@ -158,7 +407,7 @@ describe("the catalogue page", () => {
       availability: "selected_projects",
     });
     expect(discover).toHaveBeenCalledWith("acme", "gh");
-    expect(push.mock.calls[0]![0]).toMatch(/^\/admin\/connectors\?name=gh&discovery=/);
+    expect(push.mock.calls[0]![0]).toMatch(/^\/connectors\/installed\/gh\?discovery=/);
   });
 
   it("an entry with no credential posts none, and a refusal stays in the drawer", async () => {
@@ -172,13 +421,16 @@ describe("the catalogue page", () => {
     fireEvent.click(within(drawer).getByRole("button", { name: "Install" }));
     expect(await within(drawer).findByText(/already exists/)).toBeInTheDocument();
     expect(install).toHaveBeenCalledWith("acme", "exa", { name: "exa", secret_refs: {}, availability: "selected_projects" });
-    expect(push).not.toHaveBeenCalledWith(expect.stringContaining("name=exa"));
+    expect(push).not.toHaveBeenCalledWith(expect.stringContaining("/exa"));
   });
 
-  it("Escape closes the drawer", async () => {
+  it("Escape closes the drawer, the detail one as well", async () => {
     page();
     fireEvent.click(within(await screen.findByTestId("entry-github")).getByRole("button", { name: "Install" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await openDetail("github");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -190,7 +442,9 @@ describe("rights and per-project enablement (ADR 0074)", () => {
     page();
     const github = await screen.findByTestId("entry-github");
     expect(within(github).getByRole("button", { name: "Install" })).toBeDisabled();
-    expect(github).toHaveTextContent("installed by its administrator");
+    const drawer = await openDetail("github");
+    expect(within(drawer).getByRole("button", { name: "Install" })).toBeDisabled();
+    expect(drawer).toHaveTextContent("installed by its administrator");
     overrides.clear();
   });
 
@@ -240,9 +494,9 @@ describe("rights and per-project enablement (ADR 0074)", () => {
       enablement: [{ connector: "github", availability: "selected_projects", enabled_projects: [] }],
     });
     page();
-    const github = await screen.findByTestId("entry-github");
-    expect(github).toHaveTextContent("on in no project yet");
-    fireEvent.click(within(github).getByRole("button", { name: "Projects…" }));
+    const detail = await openDetail("github");
+    expect(detail).toHaveTextContent("on in no project yet");
+    fireEvent.click(within(detail).getByRole("button", { name: "Projects…" }));
     const drawer = screen.getByRole("dialog");
     fireEvent.click(within(drawer).getByLabelText("billing-api"));
     await waitFor(() => expect(enable).toHaveBeenCalledWith("billing-api", "github"));
@@ -263,8 +517,9 @@ describe("rights and per-project enablement (ADR 0074)", () => {
       enablement: [{ connector: "exa", availability: "selected_projects", enabled_projects: [] }],
     });
     page();
-    expect(within(await screen.findByTestId("entry-exa")).queryByRole("button", { name: "Projects…" })).toBeNull();
-    fireEvent.click(within(screen.getByTestId("entry-github")).getByRole("button", { name: "Projects…" }));
+    expect(within(await openDetail("exa")).queryByRole("button", { name: "Projects…" })).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(within(await openDetail("github")).getByRole("button", { name: "Projects…" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByLabelText("billing-api"));
     expect(await within(screen.getByRole("dialog")).findByText(/only the owner/)).toBeInTheDocument();
     overrides.clear();
@@ -279,8 +534,9 @@ describe("rights and per-project enablement (ADR 0074)", () => {
       enablement: [{ connector: "github", availability: "selected_projects", enabled_projects: ["p-1", "p-2", "p-3", "p-4"] }],
     });
     page();
-    expect(await screen.findByTestId("enablement-github")).toHaveTextContent("on in p-1, p-2 and 2 more");
-    fireEvent.click(within(screen.getByTestId("entry-github")).getByRole("button", { name: "Projects…" }));
+    const detail = await openDetail("github");
+    expect(within(detail).getByTestId("enablement-github")).toHaveTextContent("on in p-1, p-2 and 2 more");
+    fireEvent.click(within(detail).getByRole("button", { name: "Projects…" }));
     const drawer = screen.getByRole("dialog");
     expect(within(drawer).getByTestId("enablement-count")).toHaveTextContent("On in 4 of the 9 projects you can switch.");
     expect(within(drawer).getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)).toEqual(
@@ -302,7 +558,7 @@ describe("rights and per-project enablement (ADR 0074)", () => {
       ],
     });
     page();
-    const github = await screen.findByTestId("entry-github");
+    const github = await openDetail("github");
     expect(within(github).getByRole("button", { name: "Projects of github…" })).toBeInTheDocument();
     expect(within(github).getByRole("button", { name: "Projects of github-eu…" })).toBeInTheDocument();
     expect(within(github).queryByRole("button", { name: "Projects…" })).toBeNull();
@@ -312,7 +568,20 @@ describe("rights and per-project enablement (ADR 0074)", () => {
   it("an entry on for every project says so", async () => {
     overrides.set("github", { state: "installed", enablement: [{ connector: "github", availability: "all_projects", enabled_projects: [] }] });
     page();
-    expect(await screen.findByTestId("enablement-github")).toHaveTextContent("on for every project");
+    expect(within(await openDetail("github")).getByTestId("enablement-github")).toHaveTextContent("on for every project");
     overrides.clear();
+  });
+});
+
+
+describe("the vendor's logo", () => {
+  it("is on the card, in the featured row and in the detail drawer (initials when there is none)", async () => {
+    page();
+    const card = await screen.findByTestId("entry-notion");
+    expect(within(card).getByTestId("vendor-initials")).toHaveTextContent("NO");
+    const featured = screen.getByTestId("featured-row");
+    expect(within(featured).getByTestId("entry-notion").querySelector('[data-testid^="vendor-"]')).not.toBeNull();
+    const drawer = await openDetail("notion");
+    expect(within(drawer).getByTestId("vendor-initials")).toBeInTheDocument();
   });
 });

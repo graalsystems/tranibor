@@ -47,8 +47,9 @@ CONVERSATIONAL_RUNTIMES = ("prompt", "hosted")
 #: A subject that needs no resolver: any well-formed key is accepted (ADR 0136).
 PUBLIC_SUBJECT = "none"
 #: The tools the platform offers to every conversation (ADR 0235), named in a suite as the chat names them:
-#: the MCP door's readers (`platform_<reader>`, S63-45) and the knowledge tools
-#: (`knowledge_<operation>`). An assistant declares no need for them, so a suite may name them without a
+#: the MCP door's readers (`platform_<reader>`, S63-45), the knowledge tools
+#: (`knowledge_<operation>`) and the web tools (`web_search`, `web_fetch`,
+#: ADR 0238, S63-81). An assistant declares no need for them, so a suite may name them without a
 #: `tools` entry. A test of the API pins this list to the services that offer them.
 PLATFORM_TOOLS = frozenset(
     f"platform_{reader}"
@@ -63,8 +64,9 @@ PLATFORM_TOOLS = frozenset(
         "summarize_run",
         "get_pending_decision",
         "describe_workflow",
+        "list_workflows",
     )
-) | {"knowledge_search", "knowledge_get", "knowledge_list"}
+) | {"knowledge_search", "knowledge_get", "knowledge_list", "web_search", "web_fetch"}
 #: The need name a launch's tools would collide with (`launch__<name>`, ADR 0158).
 LAUNCH_PREFIX = "launch"
 #: The file a knowledge seed holds at its root (the `KnowledgeBase` format templates use).

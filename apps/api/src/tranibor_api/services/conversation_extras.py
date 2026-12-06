@@ -124,11 +124,13 @@ async def conversation_extras(
     extras.launches = await offered_launches(session, record)
     from .conversation_decision_drafts import offered as offered_drafts
     from .conversation_platform import offered as offered_platform
+    from .conversation_project_proposals import offered as offered_project_proposals
     from .conversation_work_items import offered as offered_work_item
 
     extras.platform = {
         **offered_platform(record),
         **await offered_work_item(session, record),
+        **await offered_project_proposals(session, record),
         **await offered_drafts(session, record),
     }
     from .conversation_origin import bound_project_id, writes_allowed

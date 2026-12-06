@@ -33,10 +33,11 @@ tarballs and signatures to the tests and to `TRANIBOR_FAKES=1` (ADR 0005).
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import tarfile
 import tempfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -319,6 +320,43 @@ _NETWORK_ERRORS = (RegistryError, httpx.HTTPError, EgressRefusedError, OSError)
 
 # ───────────────────────────── indexes ─────────────────────────────
 
+#: The offline directory's index, by the directory's real path, with the fingerprint it was read at. Reading
+#: it opens, validates and digests every plugin of the directory (about a second on a real deployment), and
+#: an organisation's plugin list asked it once per plugin installed from it: six such plugins made the list
+#: answer after six seconds (OR-1204-13). The directory changes only when the image or its volume does, so
+#: its index is read again only when the fingerprint of its files changes.
+_offline_cache: dict[Path, tuple[tuple[tuple[str, int, int], ...], Index]] = {}
+
+
+def _fingerprint(directory: Path) -> tuple[tuple[str, int, int], ...]:
+    """Every file under `directory` as `(relative path, size, mtime_ns)`: a few milliseconds of `stat`."""
+    found: list[tuple[str, int, int]] = []
+    for folder, _dirs, files in os.walk(directory, followlinks=False):
+        for name in files:
+            path = os.path.join(folder, name)
+            try:
+                stat = os.stat(path, follow_symlinks=False)
+            except OSError:
+                continue
+            found.append((os.path.relpath(path, directory), stat.st_size, stat.st_mtime_ns))
+    return tuple(sorted(found))
+
+
+def cached_offline_index(directory: Path) -> Index:
+    """`offline_index(directory)`, read again only when a file of the directory changed. A volume that is
+    swapped (a ConfigMap's `..data` link) resolves to another real path, so it is read again too. The
+    install still checks the lock and the digest of the plugin it fetches (`_fetch_offline`)."""
+    real = directory.resolve()
+    if not real.is_dir():
+        return offline_index(directory)  # the error names the directory
+    fingerprint = _fingerprint(real)
+    cached = _offline_cache.get(real)
+    if cached is not None and cached[0] == fingerprint:
+        return cached[1]
+    index = offline_index(directory)
+    _offline_cache[real] = (fingerprint, index)
+    return index
+
 
 async def read_index(
     source: SourceConfig, config: PluginsConfig, backend: PluginBackend | None = None
@@ -327,7 +365,7 @@ async def read_index(
     verified, or an `https://` index downloaded (unsigned: its git releases are not fetched)."""
     if source.offline:
         assert config.offline is not None
-        return await asyncio.to_thread(offline_index, config.offline)
+        return await asyncio.to_thread(cached_offline_index, config.offline)
     backend = backend or get_backend()
     try:
         with use_policy(source_policy(source), "api", f"plugin-source:{source.name}"):
@@ -345,9 +383,15 @@ async def read_index(
 
 
 async def list_sources(
-    config: PluginsConfig, core: str | None = None, backend: PluginBackend | None = None
+    config: PluginsConfig,
+    core: str | None = None,
+    backend: PluginBackend | None = None,
+    *,
+    remote: Callable[[SourceConfig], Awaitable[Index]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Every source as `PluginSource`: its trust, and what its index offers, or why it cannot be read."""
+    """Every source as `PluginSource`: its trust, and what its index offers, or why it cannot be read.
+    `remote` reads a remote source's index (the route: the supply's ten-minute copy); by default it is
+    read now."""
     core = core or core_version()
     out = []
     for source in config.all_sources():
@@ -360,7 +404,11 @@ async def list_sources(
             "approval": {"single": [str(entry) for entry in source.approval_single]},
         }
         try:
-            entry["plugins"] = listing(await read_index(source, config, backend), core)
+            if remote is not None and not source.offline:
+                index = await remote(source)
+            else:
+                index = await read_index(source, config, backend)
+            entry["plugins"] = listing(index, core)
         except SourceError as exc:
             entry["error"] = f"{exc.check}: {exc.message}"
             log.warning("plugin_source.unreadable", source=source.name, check=exc.check, detail=exc.message)

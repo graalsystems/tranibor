@@ -248,7 +248,7 @@ describe("the Models page", () => {
     expect(await screen.findByTestId("gateway-owner")).toHaveTextContent("the deployment's litellm gateway");
     expect(screen.getByRole("link", { name: "Connect your organisation's gateway" })).toHaveAttribute(
       "href",
-      "/admin/connectors?type=gateway/litellm#declare",
+      "/connectors/installed/new?type=gateway/litellm#declare",
     );
   });
 
@@ -284,7 +284,7 @@ describe("the Models page", () => {
     show();
     const source = await screen.findByTestId("gateway-source");
     expect(source).toHaveTextContent("Your organisation's connector");
-    expect(within(source).getByRole("link", { name: "Installed connectors" })).toHaveAttribute("href", "/admin/connectors");
+    expect(within(source).getByRole("link", { name: "Installed connectors" })).toHaveAttribute("href", "/connectors/installed");
     expect(screen.getByTestId("gateway-facts")).toHaveTextContent("https://llm.acme.example/v1");
   });
 
