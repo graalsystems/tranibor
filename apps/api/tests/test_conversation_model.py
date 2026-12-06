@@ -195,6 +195,82 @@ async def test_a_chosen_model_disabled_since_refuses_the_next_turn_before_any_ca
     assert (await _say(client, conversation, "Now?")).status_code == 200
 
 
+async def test_a_gateway_that_does_not_answer_does_not_refuse_a_chosen_model(
+    client: AsyncClient, admin: str, upstream: Upstream, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In `open` mode a model the gateway serves needs no catalogue row. If the gateway's listing fails at the
+    turn, that says nothing of what the organisation allows: the turn is not refused `model_not_choosable`
+    (the per-turn check reads only the catalogue's policy and the rules, never the gateway)."""
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    assert (await client.patch(f"{ME}/{conversation}", json={"model": "platform/strong"})).status_code == 200
+    assert (await client.get(f"{ORG}/models")).json()["entries"] == [], "no catalogue row: open mode"
+
+    listings: list[str] = []
+
+    async def hiccup() -> list[Any]:
+        listings.append("asked")
+        raise RuntimeError("the gateway did not answer")
+
+    monkeypatch.setattr(upstream.gateway, "list_models", hiccup)
+    upstream.model.say("Here.")
+    answered = await _say(client, conversation, "Still the strong one?")
+    assert answered.status_code == 200, answered.text
+    assert answered.json()["model"] == "platform/strong"
+    assert listings == [], "the turn's check does not ask the gateway"
+
+
+async def test_the_turns_model_check_runs_before_the_installations_lock(
+    client: AsyncClient,
+    admin: str,
+    org: str,
+    ask_offline: Path,
+    upstream: Upstream,
+    app: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The house assistant is one installation per organisation: its lock is waited on by every member's turn.
+    The chosen model is judged before it is taken, and nothing in that check asks the gateway."""
+    from tranibor_api.services import budgets, conversations
+
+    await reconcile()
+    await add_member(client, MEMBER, "contributor")
+    person = await _as(app, MEMBER)
+    opened = await person.post(ME, json={"model": "platform/cheap"})
+    assert opened.status_code == 201, opened.text
+    conversation = opened.json()["id"]
+    assert (await _record(conversation)).installation_id is not None, "the house assistant's installation"
+
+    order: list[str] = []
+    check, lock, listing = (
+        conversations.still_choosable,
+        budgets.lock_budget_scopes,
+        upstream.gateway.list_models,
+    )
+
+    async def checked(*args: Any, **kwargs: Any) -> None:
+        order.append("check")
+        await check(*args, **kwargs)
+
+    async def locked(*args: Any, **kwargs: Any) -> None:
+        order.append("lock")
+        await lock(*args, **kwargs)
+
+    async def listed() -> list[Any]:
+        order.append("list")
+        return await listing()
+
+    monkeypatch.setattr(conversations, "still_choosable", checked)
+    monkeypatch.setattr(conversations, "lock_budget_scopes", locked)
+    monkeypatch.setattr(upstream.gateway, "list_models", listed)
+    upstream.model.say("Hi.")
+    answered = await person.post(f"{ME}/{conversation}/messages", json={"input": "Hello."})
+    assert answered.status_code == 200, answered.text
+    assert "check" in order and "lock" in order, order
+    assert order.index("check") < order.index("lock"), order
+    assert "list" not in order[order.index("check") : order.index("lock")], order
+
+
 async def test_a_model_the_versions_rules_forbid_is_neither_listed_nor_chosen(
     client: AsyncClient, admin: str, upstream: Upstream
 ) -> None:
@@ -231,6 +307,9 @@ async def test_a_discussion_opens_with_a_chosen_model(
     assert (opened.json()["model"], opened.json()["resolved_model"]) == ("platform/cheap", "platform/cheap")
     refused = await person.post(ME, json={"model": "platform/embed"})
     assert refused.status_code == 422 and refused.json()["code"] == "model_not_choosable"
+    # Refused before anything is kept: the home sends the model with the opening, leaving no empty discussion.
+    mine = (await person.get(ME)).json()["items"]
+    assert [c["id"] for c in mine] == [opened.json()["id"]], "the refused opening left no discussion"
 
 
 @pytest.mark.parametrize(

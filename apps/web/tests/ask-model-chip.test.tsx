@@ -9,6 +9,7 @@ import AskPage from "@/app/ask/page";
 import { AskThread } from "@/components/ask/ask-thread";
 import { ApiError } from "@/lib/api";
 import { dispatchEvent, type TurnHandlers } from "@/lib/assistants-api";
+import { EVERYTHING } from "@/lib/ask-focus";
 import { takeHandOver } from "@/lib/ask-handoff";
 import { LOCALE_KEY } from "@/lib/i18n";
 import { en } from "@/lib/i18n/en";
@@ -196,9 +197,9 @@ describe("the model chip in the thread's composer (S63-92)", () => {
 });
 
 describe("the model chip on the Ask home (S63-92)", () => {
-  it("lists what the organisation allows and sets the chosen model on the new discussion before the message goes", async () => {
+  it("lists what the organisation allows and opens the new discussion with the chosen model", async () => {
     mocks.conversationModels.mockResolvedValue({ ...listed, default: null, items: listed.items.map((m) => ({ ...m, default: false })) });
-    mocks.updateConversation.mockResolvedValue({ ...fresh, model: "platform/claude-haiku" });
+    opening.openDiscussion.mockResolvedValue({ ...fresh, model: "platform/claude-haiku" });
     wrap(<AskPage />);
     const chip = await screen.findByTestId("model-chip");
     expect(mocks.conversationModels).toHaveBeenCalledWith({ conversation: null, org: "northwind" });
@@ -211,11 +212,14 @@ describe("the model chip on the Ask home (S63-92)", () => {
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Quick one" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/new1"));
-    expect(mocks.updateConversation).toHaveBeenCalledExactlyOnceWith("new1", { model: "platform/claude-haiku" });
+    // The model goes with the opening: a refused one would leave no empty discussion behind.
+    expect(opening.openDiscussion).toHaveBeenCalledExactlyOnceWith(EVERYTHING, { org: "northwind", model: "platform/claude-haiku" });
+    expect(mocks.updateConversation).not.toHaveBeenCalled();
     expect(takeHandOver("new1")).toEqual({ text: "Quick one", files: [] });
   });
 
-  it("sends the effort and the model in one change", async () => {
+  it("opens with the model and sets the effort on the opened discussion", async () => {
+    opening.openDiscussion.mockResolvedValue({ ...fresh, model: "local/mistral" });
     mocks.updateConversation.mockResolvedValue({ ...fresh, effort: "high", model: "local/mistral" });
     wrap(<AskPage />);
     fireEvent.change(screen.getByRole("combobox", { name: "Reasoning effort" }), { target: { value: "high" } });
@@ -224,7 +228,8 @@ describe("the model chip on the Ask home (S63-92)", () => {
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Think" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/new1"));
-    expect(mocks.updateConversation).toHaveBeenCalledExactlyOnceWith("new1", { effort: "high", model: "local/mistral" });
+    expect(opening.openDiscussion).toHaveBeenCalledExactlyOnceWith(EVERYTHING, { org: "northwind", model: "local/mistral" });
+    expect(mocks.updateConversation).toHaveBeenCalledExactlyOnceWith("new1", { effort: "high" });
   });
 
   it("sends no model when the default is kept", async () => {
@@ -233,11 +238,12 @@ describe("the model chip on the Ask home (S63-92)", () => {
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Hello" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/new1"));
+    expect(opening.openDiscussion).toHaveBeenCalledExactlyOnceWith(EVERYTHING, { org: "northwind" });
     expect(mocks.updateConversation).not.toHaveBeenCalled();
   });
 
-  it("keeps the person on the home with a plain sentence when the model is refused", async () => {
-    mocks.updateConversation.mockRejectedValue(refusal());
+  it("keeps the person on the home with a plain sentence when the model is refused, with no discussion opened", async () => {
+    opening.openDiscussion.mockRejectedValueOnce(refusal());
     wrap(<AskPage />);
     fireEvent.click(await screen.findByTestId("model-chip"));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Mistral (on site)" }));
@@ -246,6 +252,14 @@ describe("the model chip on the Ask home (S63-92)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("This one cannot be used in this discussion: choose another, or the default.");
     expect(nav.push).not.toHaveBeenCalled();
     expect(takeHandOver("new1")).toBeNull();
+    expect(mocks.updateConversation).not.toHaveBeenCalled();
+    // Nothing was created: back on the default, the next attempt opens the discussion afresh, with no model.
+    fireEvent.click(screen.getByTestId("model-chip"));
+    fireEvent.click(screen.getAllByRole("menuitemradio")[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/new1"));
+    expect(opening.openDiscussion).toHaveBeenLastCalledWith(EVERYTHING, { org: "northwind" });
+    expect(mocks.updateConversation).not.toHaveBeenCalled();
   });
 
   it("is hidden on the home when the organisation allows one model", async () => {

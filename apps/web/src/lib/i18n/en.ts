@@ -62,7 +62,7 @@ export const en = {
   "ask.modelDefaultHint": "What the assistant uses unless you choose.",
   "ask.modelProfile.fast": "Fast and light: quick answers, the lowest cost.",
   "ask.modelProfile.balanced": "Balanced: good answers at a fair cost.",
-  "ask.modelProfile.most_capable": "Most capable: the hardest questions, slower and dearer.",
+  "ask.modelProfile.most_capable": "Most capable: the hardest questions, slower and costs more.",
   "ask.modelRefused": "This one cannot be used in this discussion: choose another, or the default.",
   "effort.auto": "Auto",
   "effort.low": "Low",

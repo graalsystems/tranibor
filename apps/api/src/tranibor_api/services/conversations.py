@@ -69,6 +69,7 @@ from .budgets import lock_budget_scopes
 from .conversation_follow import NOTE_PREFIX, is_note
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
+from .conversation_models import still_choosable
 from .conversation_report import parse_report, report_link_of
 from .conversation_search import days_left
 from .conversation_search import feed as feed_search
@@ -263,6 +264,9 @@ async def _turn(
     if resumed and await render_instructions_of(session, record, resolved.spec.instructions or ""):
         # S63-28: the installation's config (or the caller's preferences) changed while it was idle.
         await journal(session, record, "conversation.instructions_rendered", {"reason": "resumed"})
+    # S63-92: a chosen model the organisation disabled or a rule forbade since is refused, never called;
+    # judged from the database before the installation's lock, which every member's turn waits on.
+    await still_choosable(session, record, project, resolved.spec)
     if record.installation_id is not None:
         # Two turns of one installation read its month and reserve from it one after the other: the lock
         # is held until the turn's key is written (below), so the second sees the first's reservation.
@@ -283,10 +287,6 @@ async def _turn(
             f"the turn does not start: {reservation.describe()}",
             extra={"code": "budget_exhausted"},
         )
-    # S63-92: a chosen model the organisation disabled or a rule forbade since is refused, never called.
-    from .conversation_models import still_choosable
-
-    await still_choosable(session, record)
     # The number, the lease and `retention_until`, under the row's lock, committed before anything slow.
     number = await claim_turn(session, record)
     try:

@@ -126,7 +126,7 @@ const models = {
   items: [
     model("platform/claude-haiku", "Claude Haiku", "fast", "Fast and light: quick answers, the lowest cost."),
     { ...model("platform/claude-sonnet", "Claude Sonnet", "balanced", "Balanced: good answers at a fair cost."), default: true },
-    model("platform/claude-opus", "Claude Opus", "most_capable", "Most capable: the hardest questions, slower and dearer."),
+    model("platform/claude-opus", "Claude Opus", "most_capable", "Most capable: the hardest questions, slower and costs more."),
   ],
   default: "platform/claude-sonnet",
 };

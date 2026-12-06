@@ -56,7 +56,7 @@ _NAME_PROFILE: tuple[tuple[re.Pattern[str], Profile], ...] = tuple(
 DESCRIPTIONS: dict[Profile, str] = {
     "fast": "Fast and light: quick answers, the lowest cost.",
     "balanced": "Balanced: good answers at a fair cost.",
-    "most_capable": "Most capable: the hardest questions, slower and dearer.",
+    "most_capable": "Most capable: the hardest questions, slower and costs more.",
 }
 
 
@@ -228,18 +228,35 @@ async def _version_model(
     return str(resolved.litellm_model)
 
 
-async def still_choosable(session: AsyncSession, record: AgentSessionRecord) -> None:
+async def still_choosable(
+    session: AsyncSession, record: AgentSessionRecord, project: Project, spec: Any
+) -> None:
     """Before a turn: a chosen model the organisation disabled or a rule forbade since is refused, before any
-    key is minted, rather than called; the person chooses another (or the default)."""
+    key is minted, rather than called; the person chooses another (or the default).
+
+    Only what positively refuses the model is judged, from the database: the catalogue's policy for the usage
+    `agent` (with what its row knows of the model) and the permission rules of the discussion's levels. The
+    gateway is not asked: a turn of a house assistant waits on its installation's lock right after this, and
+    a gateway that does not answer for a moment says nothing of what the organisation allows. `spec` is the
+    version the turn already resolved."""
+    from .permission_rules import levels_for
+
     name = record.model_choice
     if name is None:
         return
-    organisation = await session.get(Organization, record.org_id)
-    _project, _spec, levels = await _levels(session, record)
-    listed = {c.name for c in await _candidates(session, organisation)} if organisation is not None else set()
-    if name not in listed:
+    row = (
+        await session.execute(
+            select(ModelCatalogueRow).where(
+                ModelCatalogueRow.org_id == record.org_id, ModelCatalogueRow.model_name == name
+            )
+        )
+    ).scalar_one_or_none()
+    upstream = (row.gateway_facts or {}).get("upstream_model") if row is not None else None
+    policy = await load_policy(session, record.org_id)
+    if policy.check(name, upstream, usage="agent") is not None:
         raise not_choosable(name, "the organisation no longer allows it: choose another model")
-    if (refused := model_refusal(levels, name)) is not None:
+    permissions = {"permissions": spec.permissions.model_dump(mode="json")} if spec.permissions else None
+    if (refused := model_refusal(await levels_for(session, project, permissions), name)) is not None:
         raise not_choosable(name, refused)
 
 
