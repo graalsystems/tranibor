@@ -2074,6 +2074,8 @@ export type ConversationMessage = {
   usage?: AgentTurnUsage | null;
   /** S63-110: on a `note` (keys `note.moved`, `note.moved_open`; params `key`, `state`) and on the notice a finished task posted (key `notice.task_ended`; params `task`, `link`), the sentence as a stable key and parameters, for the console's catalogue; `content` stays the English fallback. Null elsewhere. */
   phrase?: Phrase | null;
+  /** When the message was written: a question, when the person sent it; an answer, when it was complete. Read from the conversation's journal; null when unknown (a conversation older than its journal, or text the journal no longer holds). */
+  at?: string | null;
 };
 
 /** S63-78: what a finished research left in the discussion. The text is untrusted data written by the run's agent from what it read: a client shows it as data, with links only to safe addresses. */

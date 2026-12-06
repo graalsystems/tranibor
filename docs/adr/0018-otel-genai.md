@@ -125,3 +125,10 @@ client spans natively through its OTel callback.
   that name. A forged span can raise a false drift; it cannot change the ledger.
 - **Not decided**: relaying the runner's `invoke_agent` span through the API (the API stamping the
   run's ids and refusing usage attributes) instead of exporting it from agent code.
+
+## Implementation (broker trace context, 2026-12-05)
+
+- The run's trace now leaves the platform: `telemetry.propagation_headers(run_id)` builds the W3C
+  `traceparent` (and `tracestate`) the broker sends to an MCP connector, and `propagated_trace_id` the
+  value `tool.called` records. Their rules, including what is sent when tracing is off, are in
+  [ADR 0169](0169-the-mcp-profile-between-products.md), "Implementation (broker trace context)".

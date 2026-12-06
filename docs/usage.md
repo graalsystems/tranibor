@@ -428,7 +428,9 @@ connector's configuration and secrets), hence the flat `<type>_api_key` secret f
 business days only): the extension registers it as the family's `fake` type, as the core does for its
 own, and tests script it as `tranibor_investment_research.marketdata.fake.FAKE`. Every tool call also records `request_sha256` and `response_sha256` (SHA-256 of
 the canonical JSON) in its `tool.called` event, so a result can later be matched to what the run was
-served, and `response_bytes`, the size in UTF-8 bytes of that same canonical JSON of the result: what
+served, and, for a call that left for an MCP connector, `trace_id`: the W3C trace id of the run, sent to the
+connector in the `traceparent` header of the call (agent and job steps alike; a write an action plays also sends
+its `Idempotency-Key`), so the call can be found in the connector's own logs; and `response_bytes`, the size in UTF-8 bytes of that same canonical JSON of the result: what
 the call put back into the model's context (S57-01). It also records `origin`, the door the call came through —
 `model` (the agent's MCP client), `script` (a script, through the runner's tool bridge) or `job` (a job
 step) — from the call's `X-Tranibor-Tool-Origin` header (absent: `model`; any other value is a `400`

@@ -89,6 +89,7 @@ from .conversation_turns import (
     refuse_if_not_allowed,
     register_turn,
     retention_until,
+    took_cancel,
     watch_cancel,
 )
 from .model_stream import OnDelta
@@ -344,8 +345,12 @@ async def _turn(
             record.title = written or derive_title(text)
     except asyncio.CancelledError:
         cancelled = True
-        # Tool calls already made are journaled as they happen; the half answer is not kept.
-        asyncio.current_task().uncancel()  # type: ignore[union-attr]
+        # Tool calls already made are journaled as they happen; the half answer is not kept. The turn is
+        # cancelled once: the poller, which reads the request a stop also wrote, leaves its settlement alone.
+        current = asyncio.current_task()
+        assert current is not None
+        took_cancel(current)
+        current.uncancel()
     finally:
         await _settle_turn(session, record, gateway, key.key_id, number, answer=answer, began=began)
         await _end_lease(session, record)

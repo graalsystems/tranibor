@@ -307,6 +307,9 @@ class ConversationMessage(Dto):
     #: key and parameters (S63-110): the console says it in the person's language, `content` stays English as
     #: the fallback. Null on every other message.
     phrase: Phrase | None = None
+    #: When the message was written: a question, when the person sent it; an answer, when it was complete.
+    #: From the journal's rows; null when unknown (a conversation older than its journal).
+    at: datetime | None = None
 
 
 class Conversation(ConversationSummary):

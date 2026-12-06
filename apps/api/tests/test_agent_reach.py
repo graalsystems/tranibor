@@ -451,3 +451,22 @@ async def test_the_access_carries_the_guardrails_with_where_each_comes_from(
     assert content["injection"]["locked"] is True and content["injection"]["level"] == "ceiling"
     assert content["secrets"]["locked"] is True
     assert {limit["name"] for limit in access["guardrails"]["limits"]} >= {"tool calls per run"}
+
+
+async def test_the_guardrails_list_the_content_floors_the_version_writes(
+    extension_tools: None, client: AsyncClient, catalogue: dict[str, Any], web_everywhere: None
+) -> None:
+    """ADR 0257 §7: a version raises content floors above its project's; the orchestrator applies them, and
+    the card says so with the level `agent` (they were left out until 2026-12-05)."""
+    await _agent(
+        client,
+        "careful",
+        model="m",
+        permissions={"deny": ["mcp:*/payroll"]},
+        content={"injection": "block", "pii": {"mode": "mask", "types": ["email"]}},
+    )
+    access = (await client.get(f"{AGENTS}/careful/access", params={"project": "billing-api"})).json()
+    agent_rules = [r for r in access["guardrails"]["rules"] if r["level"] == "agent"]
+    assert [(r["effect"], r["rule"]) for r in agent_rules] == [("deny", "mcp:*/payroll")]
+    mine = {(c["name"], c["value"]) for c in access["guardrails"]["content"] if c["level"] == "agent"}
+    assert mine == {("injection", "block"), ("pii", "mask (email)")}

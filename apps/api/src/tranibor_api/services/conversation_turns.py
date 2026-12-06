@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import weakref
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple
@@ -323,6 +324,24 @@ async def compress_history(
 # ───────────────────────────── cancelling ─────────────────────────────
 
 _RUNNING: dict[str, asyncio.Task[Any]] = {}
+#: The turns that took their cancel and are settling (#2770). A stop writes the request on the row and then
+#: cancels the turn of this process; the poller beside the turn reads the same request. A turn is cancelled
+#: once: a second cancel landing in its settlement interrupted the booking of its spend and the end of its
+#: lease in the middle of a flush.
+_SETTLING: weakref.WeakSet[asyncio.Task[Any]] = weakref.WeakSet()
+
+
+def took_cancel(task: asyncio.Task[Any]) -> None:
+    """The turn caught its cancel and settles: no further cancel reaches it (`cancel_once`)."""
+    _SETTLING.add(task)
+
+
+def cancel_once(task: asyncio.Task[Any]) -> bool:
+    """Cancels `task` unless it is done, already has a cancel pending, or took one and is settling."""
+    if task.done() or task.cancelling() or task in _SETTLING:
+        return False
+    task.cancel()
+    return True
 
 
 def register_turn(conversation_id: str, task: asyncio.Task[Any]) -> None:
@@ -342,7 +361,7 @@ async def cancel_turn(
     running replica polls. False when no turn runs."""
     task = _RUNNING.get(conversation_id)
     if task is not None and not task.done():
-        task.cancel()
+        cancel_once(task)
         await asyncio.wait({task}, timeout=wait_s)
         return True
     if session is None or get_settings().is_sqlite:
@@ -390,8 +409,8 @@ async def watch_cancel(conversation_id: str, task: asyncio.Task[Any]) -> None:
         except Exception as failure:  # a failing poll is tried again, the turn goes on
             log.warning("conversation.cancel_poll_failed", error=type(failure).__name__)
             continue
-        if asked is not None and not task.done():
-            task.cancel()
+        if asked is not None:
+            cancel_once(task)
             return
 
 

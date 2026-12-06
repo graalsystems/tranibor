@@ -25,6 +25,9 @@ from pathlib import Path
 
 import pytest
 
+# A test that hangs is named and its worker ends, when `TRANIBOR_TEST_TIMEOUT_S` is set (the nightly sets it).
+pytest_plugins = ["tranibor_testkit.hang_watch"]
+
 #: The advisory lock that serialises `CREATE DATABASE`: copying `template1` fails when another
 #: session creates a database from it at the same moment.
 _CREATE_DATABASE_LOCK = 4_204_201

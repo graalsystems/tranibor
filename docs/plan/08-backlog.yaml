@@ -7963,3 +7963,98 @@ stories:
     depends_on: [S91-21, S91-22, S91-23, S91-24, S91-25, S91-26, S91-27]
     acceptance:
       - "tests/docs/ green; every route and command named exists."
+  - id: S92-00
+    title: "docs(plan): a desk where a small team works with agents, stream S92 and its backlog stories"
+    stream: S92
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "every ### S92-NN · heading is a backlog story, the backlog holds no S92 story this page lacks, every dependency comes before its story (wave, then priority); the test is red when one of these breaks."
+    notes: "PLAN-2026-12-05-desk-work. sprint is the plan wave. Reserves ADRs 0268-0272."
+  - id: S92-09
+    title: "feat(contracts,api,orchestrator): identity modes and on-behalf-of exchange (S50-01 to S50-03 taken over)"
+    stream: S92
+    sprint: 0
+    priority: 2
+    size: L
+    depends_on: []
+    acceptance:
+      - "as the S50-01..S50-03 rows; to be confirmed by the product owner before it starts."
+    notes: "No open pull request holds S50-01..S50-03 on 2026-12-05."
+  - id: S92-01
+    title: "feat(contracts,api,web): a person decides a batch (ADR 0268)"
+    stream: S92
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: []
+    acceptance:
+      - "a row excluded leaves its action unexecuted; a failing row does not fail the others; one audit record per row; contract, API and component tests."
+    notes: "contract-change; the ADR is read by the product owner before the code."
+  - id: S92-02
+    title: "feat(api,plugin): an approval reaches the person where they work (ADR 0269)"
+    stream: S92
+    sprint: 1
+    priority: 2
+    size: L
+    depends_on: []
+    acceptance:
+      - "a reply to a notification decides nothing; the link asks to re-authenticate; the digest lists only what the recipient may decide."
+  - id: S92-03
+    title: "feat(contracts,api): act for another person under a recorded delegation (ADR 0270)"
+    stream: S92
+    sprint: 1
+    priority: 3
+    size: L
+    depends_on: [S92-09]
+    acceptance:
+      - "an expired or out-of-scope delegation is refused; the audit names both identities; a delegate cannot widen a delegation."
+    notes: "Extends ADR 0107."
+  - id: S92-06
+    title: "feat(api): approval depending on arguments and approving by editing (S90-16, ADR 0251)"
+    stream: S92
+    sprint: 1
+    priority: 4
+    size: M
+    depends_on: []
+    acceptance:
+      - "as the S90 rows; only if no open pull request holds them."
+  - id: S92-04
+    title: "docs(adr): the work of a period (ADR 0271)"
+    stream: S92
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "indexed proposed, or a documented example if the core already does it."
+  - id: S92-05
+    title: "feat(orchestrator): a working-day calendar (ADR 0272)"
+    stream: S92
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: []
+    acceptance:
+      - "a replayed history; a test per rule."
+    notes: "Low priority."
+  - id: S92-07
+    title: "docs: the path of a person who is not a developer"
+    stream: S92
+    sprint: 2
+    priority: 3
+    size: S
+    depends_on: []
+    acceptance:
+      - "a list of findings, or none; no code."
+  - id: S92-08
+    title: "chore(release): cut the release that carries S92-01 to S92-03"
+    stream: S92
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S92-01, S92-02, S92-03]
+    acceptance:
+      - "the release notes name the three stories."

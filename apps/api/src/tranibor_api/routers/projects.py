@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Path, Query, Request, status
 from sqlalchemy import func, or_, select
 from sse_starlette.sse import EventSourceResponse
-from tranibor_contracts import EventType, ProjectConfig, Role, wire
+from tranibor_contracts import EventType, Role, wire
 from tranibor_core import utcnow
 from tranibor_core.agent_completeness import ORG_SETTING as COMPLETE_AGENTS_SETTING
 from tranibor_core.agent_completeness import org_requires_complete
@@ -20,7 +20,6 @@ from tranibor_core.tool_scripts_switch import ORG_SETTING as TOOL_SCRIPTS_SETTIN
 from tranibor_core.tool_scripts_switch import org_tool_scripts
 
 from ..audit import record
-from ..config import get_settings
 from ..db.models import Membership, Organization, OrgSlugAlias, Project
 from ..db.org_aliases import aliases_by_org, aliases_of, holder_of_slug, keep_old_slug, release
 from ..db.session import ALL_ORGS, limit_to_organisations, release_connection
@@ -29,7 +28,6 @@ from ..display_currency import CURRENCY_SETTING, ISO_4217, LEDGER_CURRENCIES, RA
 from ..display_currency import read as read_display_currency
 from ..edition import is_enterprise
 from ..errors import conflict, forbidden, not_found, unprocessable
-from ..extensions import GestureRequest, check_gesture
 from ..keyset import keyset_page
 from ..rbac import Permission
 from ..schemas import (
@@ -45,12 +43,11 @@ from ..schemas import (
     ProvisionStatus,
     ProvisionStep,
 )
-from ..services import ensure_defaults, persist_event, project_dto, require_active_workflows
+from ..services import persist_event, project_dto
 from ..services.organisations import organisation_by_slug
-from ..services.personal_spaces import is_reserved_slug, listed
-from ..services.plugin_tracker import wire_template_tracker
+from ..services.personal_spaces import listed
+from ..services.project_creation import create_project_as
 from ..services.projects import config_revision
-from ..services.templates import apply_template_start_rules
 from ..temporal import get_temporal, provisioning_id
 
 router = APIRouter(tags=["projects"])
@@ -382,29 +379,6 @@ async def list_projects(org: str, session: Db, principal: Me, page: Pagination) 
     return ProjectPage(items=[await project_dto(session, p, org) for p in window], meta=meta)
 
 
-def _with_deployment_defaults(config: ProjectConfig) -> dict[str, Any]:
-    """The configuration of a new project: what the request says, and — for what it leaves out — the
-    backend and the model profiles the deployment can serve (#245). A request that names
-    `agent` or `models` keeps its own: the deployment proposes, the project disposes."""
-    deployment_settings = get_settings()
-    payload = config.model_dump(mode="json", exclude_none=True)
-    if "agent" not in config.model_fields_set and deployment_settings.default_agent_backend:
-        permitted = list(deployment_settings.allowed_agent_backends) or [
-            deployment_settings.default_agent_backend
-        ]
-        payload["agent"] = {
-            "default_backend": deployment_settings.default_agent_backend,
-            "allowed_backends": permitted,
-        }
-    if "models" not in config.model_fields_set and deployment_settings.default_model_profiles:
-        payload["models"] = {
-            **payload.get("models", {}),
-            "profiles": dict(deployment_settings.default_model_profiles),
-        }
-    # Passed back through the contract: a profile is written in shorthand (`standard: platform/standard`).
-    return ProjectConfig.model_validate(payload).model_dump(mode="json", exclude_none=True)
-
-
 @router.post(
     "/orgs/{org}/projects",
     response_model=ProjectDto,
@@ -412,60 +386,8 @@ def _with_deployment_defaults(config: ProjectConfig) -> dict[str, Any]:
     operation_id="createProject",
 )
 async def create_project(org: str, body: ProjectCreate, session: Db, principal: Me) -> ProjectDto:
-    organization = await organisation_by_slug(session, org)
-    if not principal.can(Permission.PROJECT_CREATE, org):
-        raise forbidden("creating a project needs the org_admin role")
-    if is_reserved_slug(body.slug):
-        # A personal space's slug (ADR 0134): its row is invisible to the caller, so the unique key would
-        # be the only refusal, as a 500.
-        raise unprocessable(f"`{body.slug}` is reserved: a project slug may not start with `personal-`")
-    existing = (
-        await session.execute(
-            select(Project).where(Project.org_id == organization.id, Project.slug == body.slug)
-        )
-    ).scalar_one_or_none()
-    if existing is not None:
-        raise conflict(f"project `{body.slug}` already exists in {org}")
-    await check_gesture(session, GestureRequest("project.create", org, principal, {"slug": body.slug}))
-    project = Project(
-        org_id=organization.id,
-        slug=body.slug,
-        name=body.name,
-        template_ref=body.template_ref,
-        config=_with_deployment_defaults(body.config),
-        status="draft",
-        provision_state={"status": "pending", "steps": [], "inputs": body.inputs},
-    )
-    session.add(project)
-    await session.flush()
-    await ensure_defaults(session, project, refuse_unenforced=True)
-    if "start_rules" not in body.config.model_fields_set:
-        # The template's start rules (`defaults.start_rules`), unless the request states its own.
-        await apply_template_start_rules(session, project)
-    if body.default_workflow is not None:
-        # The routing endpoint's own rule, once the template's workflows exist (S80-21).
-        await require_active_workflows(session, project.id, [body.default_workflow])
-        project.default_workflow = body.default_workflow
-    # A template whose tracker is a plugin's server wires it, or refuses the project (S43-07).
-    await wire_template_tracker(session, project)
-    session.add(
-        Membership(
-            user_id=principal.user_id,
-            org_id=organization.id,
-            project_id=project.id,
-            role=str(Role.PROJECT_OWNER),
-        )
-    )
-    await record(
-        session,
-        principal,
-        "project.create",
-        org_id=project.org_id,
-        target_type="project",
-        target_id=project.id,
-        slug=body.slug,
-    )
-    return await project_dto(session, project, org)
+    # The one creation path, shared with Ask's confirmed proposal (`services.project_creation`).
+    return await create_project_as(session, principal, org, body)
 
 
 @router.get("/projects/{id}", response_model=ProjectDto, operation_id="getProject")

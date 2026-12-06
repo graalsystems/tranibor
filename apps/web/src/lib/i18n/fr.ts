@@ -552,6 +552,19 @@ export const fr: Messages = {
   "ask.phrase.receipt.did_other": "Fait sur {work_item}", // lang: fr-ok
   "ask.phrase.receipt.saved_to": "Enregistré dans {work_item}", // lang: fr-ok
   "ask.phrase.receipt.done": "Fait : {operation}", // lang: fr-ok
+  "ask.phrase.label.name": "Nom", // lang: fr-ok
+  "ask.phrase.label.project_key": "Clé du projet", // lang: fr-ok
+  "ask.phrase.label.repositories": "Dépôts", // lang: fr-ok
+  "ask.phrase.label.source": "Source", // lang: fr-ok
+  "ask.phrase.label.copy_into": "Copier dans", // lang: fr-ok
+  "ask.phrase.label.to_adjust": "À ajuster ensuite", // lang: fr-ok
+  "ask.phrase.value.project_happens": "Le projet est créé en brouillon et vous en devenez le propriétaire.", // lang: fr-ok
+  "ask.phrase.value.copy_happens": "Un nouveau workflow est créé dans le projet ; rien d'existant n'est modifié.", // lang: fr-ok
+  "ask.phrase.title.create_project": "Créer le projet {name}", // lang: fr-ok
+  "ask.phrase.title.copy_workflow": "Copier le workflow {workflow} dans {project}", // lang: fr-ok
+  "ask.phrase.warning.project_not_yet": "Confirmez d'abord la carte qui crée ce projet.", // lang: fr-ok
+  "ask.phrase.receipt.project_created": "Projet {project} créé", // lang: fr-ok
+  "ask.phrase.receipt.workflow_copied": "{workflow} copié dans {project}", // lang: fr-ok
   "ask.phrase.empty.where": "le projet", // lang: fr-ok
   "ask.phrase.empty.work_item": "le ticket", // lang: fr-ok
   "ask.phrase.empty.workflow": "un workflow", // lang: fr-ok
