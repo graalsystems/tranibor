@@ -109,6 +109,7 @@ def start_turn(
     conversation_id: str,
     text: str,
     events: Sequence[str] | None = None,
+    images: Sequence[str] = (),
     *,
     replace_last: bool = False,
 ) -> TurnRun:
@@ -150,6 +151,7 @@ def start_turn(
                         emit=emit,
                         wants=wanted(events),
                         replace_last=replace_last,
+                        images=images,
                     ),
                 )
             await run.publish(f"response.{answer.status}", answer.model_dump_json(), last=True)
