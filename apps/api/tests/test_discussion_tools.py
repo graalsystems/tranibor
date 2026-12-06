@@ -52,6 +52,17 @@ ISIN = "FR0000120271"
 ZERO = {"query_retention_days": 0, "query_reuse": False, "terms_ref": "contract BRAVE-2026-07, §4"}
 
 
+# What an administrator reading a warning in the console cannot act on: a story id of this repository's plan,
+# the platform's internal nouns for an assistant, and a manifest snippet.
+JARGON = ("S63-", "the installation", "the agent", "reach: person", "knowledge: [")
+
+
+def _plain(message: str) -> None:
+    """A console warning speaks of the assistant and the person, not of the plan or the manifest."""
+    found = [word for word in JARGON if word in message]
+    assert not found, f"the console shows {found}: {message}"
+
+
 def _version(plugin: Path) -> str:
     return str(yaml.safe_load((plugin / "plugin.yaml").read_text(encoding="utf-8"))["metadata"]["version"])
 
@@ -317,6 +328,7 @@ async def test_a_governed_write_a_discussion_cannot_propose_is_named_by_the_read
     assert "1 member(s) of the audience have no personal space yet" in warning["message"], warning["message"]
     assert "do not propose them" in warning["message"]
     assert warning["rebind"] is False, "binding a governed write again does not let a discussion propose it"
+    _plain(warning["message"])
 
     reader = await _as(app, READER)
     assert (await reader.post(OPEN_INVESTMENT, json={})).status_code == 201
@@ -402,6 +414,8 @@ async def test_a_binding_made_before_the_lift_was_recorded_is_given_its_connecto
         ("need_unreachable", "news", True),
     ]
     assert all("restricted to selected projects after" not in w["message"] for w in warnings), warnings
+    for w in warnings:
+        _plain(w["message"])
 
     # The console's "give the connector" gesture: the same connector, approval and switch, sent again.
     for need, connector in (("news", "news-feed"), ("market_data", "markets")):
@@ -510,7 +524,12 @@ async def test_a_restriction_set_after_an_owner_s_binding_is_not_lifted_by_it(
         "org_admin",
     )
     assert "the binding of the need `market_data` does not lift the restriction" in warning["message"]
-    assert "it was bound before the restriction, by an owner, or before S63-89" in warning["message"]
+    assert (
+        "it was bound before the restriction, by an owner, or before this platform version"
+        in warning["message"]
+    )
+    assert "gives the connector to the assistant by binding the need to it again" in warning["message"]
+    _plain(warning["message"])
     assert warning["rebind"] is True, "the console offers the administrator to bind the need again"
     assert f"not turned on for the personal space of {READER}" in warning["message"], warning["message"]
 
@@ -658,6 +677,8 @@ async def test_the_web_a_discussion_is_not_offered_is_named_by_the_readiness(
     (warning,) = readiness["warnings"]
     assert (warning["kind"], warning["fix_by"]) == ("web_not_offered", "org_admin")
     assert reason in warning["message"], warning["message"]
+    assert warning["message"].startswith("the assistant searches the web, but"), warning["message"]
+    _plain(warning["message"])
     assert "web_search" not in await _ask_turn(app, upstream), "the readiness and the turn agree"
 
 
@@ -767,13 +788,18 @@ async def test_an_ask_older_than_the_reach_is_told_to_upgrade(
     assert "(0.3.1)" in warning["message"] and "no version of the plugin" in warning["message"], warning[
         "message"
     ]
+    assert "does not read the organisation's knowledge bases" in warning["message"], warning["message"]
+    _plain(warning["message"])
 
     # The deployment now carries the Ask of this repository, which declares the reach: that is the fix.
     shutil.copytree(ASK, shipped)
     _supply(plugins)
     warnings = (await _readiness(client, "ask"))["warnings"]
     (warning,) = [w for w in warnings if w["kind"] == "knowledge_not_offered"]
-    assert f"upgrade the plugin `ask` to {_version(ASK)}" in warning["message"], warning["message"]
+    assert f"upgrade the plugin `ask` to {_version(ASK)}, which reads them" in warning["message"], warning[
+        "message"
+    ]
+    _plain(warning["message"])
 
 
 @pytest.fixture

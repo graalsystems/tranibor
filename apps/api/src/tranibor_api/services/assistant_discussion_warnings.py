@@ -79,8 +79,9 @@ async def _web_warnings(
     return [
         AssistantReadinessItem(
             kind="web_not_offered",
-            message="the agent names `web_search`, but the organisation's governed search does not serve a "
-            "personal space with no policy of its own, where a discussion runs: " + "; ".join(reasons),
+            message="the assistant searches the web, but the organisation's governed web search is not "
+            "available in a person's own space, where a discussion runs, so its discussions do not search "
+            "the web: " + "; ".join(reasons),
             fix_by="org_admin",
             groups=[],
         )
@@ -102,16 +103,16 @@ async def _knowledge_warnings(
         return []
     upgrade = await supplied_version_reaching_person()
     fix = (
-        f"upgrade the plugin `{PLUGIN}` to {upgrade}, which declares it"
+        f"upgrade the plugin `{PLUGIN}` to {upgrade}, which reads them"
         if upgrade is not None
-        else "no version of the plugin this deployment carries declares it"
+        else "no version of the plugin this platform carries reads them yet"
     )
     return [
         AssistantReadinessItem(
             kind="knowledge_not_offered",
-            message=f"this version of `{PLUGIN}` ({row.plugin_version or 'unknown'}) does not declare "
-            f"`knowledge: [{{reach: person}}]`, so its discussions search no knowledge base of the "
-            f"organisation: {fix}",
+            message=f"this version of the plugin `{PLUGIN}` ({row.plugin_version or 'unknown'}) does not "
+            f"read the organisation's knowledge bases on behalf of the person in a discussion, so its "
+            f"discussions search none of them: {fix}",
             fix_by="org_admin",
             groups=[],
         )

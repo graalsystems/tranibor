@@ -209,10 +209,11 @@ async def unlifted_item(
         message=(
             f"`{connector.name}` is restricted to selected projects and the binding of the need "
             f"`{binding.need}` does not lift the restriction: no administrator bound it while the connector "
-            "was restricted (it was bound before the restriction, by an owner, or before S63-89 recorded "
-            f"which bindings lift it). So {'; '.join(parts)}, and those discussions and tasks are offered "
-            "none of the need's tools: an administrator gives the connector to the installation by binding "
-            "the need to it again, turns it on for each person's space, or makes it available to all projects"
+            "was restricted (it was bound before the restriction, by an owner, or before this platform "
+            f"version recorded which bindings lift a restriction). So {'; '.join(parts)}, and those "
+            "discussions and tasks are offered none of the need's tools: an administrator gives the "
+            "connector to the assistant by binding the need to it again, turns it on for each person's "
+            "space, or makes it available to all projects"
         ),
         fix_by="org_admin",
         groups=[],
