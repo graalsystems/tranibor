@@ -307,6 +307,41 @@ describe("the catalogue page", () => {
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 
+  it("the drawer says when the recorder last saw a hosted server answer, and says nothing when it never did", async () => {
+    const probed = (file.entries as unknown as McpCatalogueEntry[]).find((e) => e.probed_at);
+    expect(probed?.probed_at).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const id = probed?.id ?? "";
+    const { api } = await import("@/lib/api");
+    page();
+    const drawer = await openDetail(id);
+    expect(within(drawer).getByTestId("mcp-probed-at")).toHaveTextContent(`Probed on ${probed?.probed_at}`);
+    cleanup();
+    // Never probed (the shipped file has no date for it): no line, not an empty one.
+    const never = withRights();
+    never.entries = never.entries.map((e) => (e.id === id ? { ...e, probed_at: null } : e));
+    vi.mocked(api.mcpCatalogue).mockResolvedValueOnce(never);
+    page();
+    const bare = await openDetail(id);
+    expect(within(bare).queryByTestId("mcp-probed-at")).toBeNull();
+    expect(bare).not.toHaveTextContent(/probed/i);
+  });
+
+  it("says it in French too (ADR 0241)", async () => {
+    const probed = (file.entries as unknown as McpCatalogueEntry[]).find((e) => e.probed_at);
+    await loadCatalogue("fr");
+    setLocale("fr");
+    try {
+      page();
+      const drawer = await openDetail(probed?.id ?? "");
+      expect(within(drawer).getByTestId("mcp-probed-at")).toHaveTextContent(`Sondé le ${probed?.probed_at}`); // lang: fr-ok
+    } finally {
+      act(() => setLocale("en"));
+      window.localStorage.removeItem(LOCALE_KEY);
+      document.cookie = `${LOCALE_KEY}=; path=/; max-age=0`;
+      document.documentElement.lang = "en";
+    }
+  });
+
   it("an installed entry's drawer reads its connector and shows its tools with read or write", async () => {
     orgConnector.mockResolvedValue({
       name: "github",

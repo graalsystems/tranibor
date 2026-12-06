@@ -7,22 +7,14 @@ it can emit, and the English one must say what `label` says (the fallback and th
 
 from __future__ import annotations
 
-import json
 import re
-from pathlib import Path
 
 import pytest
 from tranibor_api.services.conversation_steps import _FAMILY, _KNOWN, PHRASES, label_of
 
+from .kits.web_catalogues import catalogue as _catalogue
+
 FILLED = {"base": "b", "url": "https://h.org/a", "work_item": "K-1", "project": "p"}
-I18N = Path(__file__).resolve().parents[3] / "apps" / "web" / "src" / "lib" / "i18n"
-
-
-def _catalogue(name: str) -> dict[str, str]:
-    """`"key": "text"` pairs of a catalogue file (a value may sit on the line after its key)."""
-    text = (I18N / name).read_text(encoding="utf-8")
-    pairs = re.findall(r'^\s*("ask\.[A-Za-z_.]+"):\s*("(?:[^"\\]|\\.)*"),', text, re.MULTILINE)
-    return {json.loads(k): json.loads(v) for k, v in pairs}
 
 
 def _emitted() -> list[tuple[str, dict[str, str]]]:

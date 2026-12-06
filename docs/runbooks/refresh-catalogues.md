@@ -73,6 +73,14 @@ or a file not named after its entry. A wrong logo (a soft 404, another company's
 an `icon_domain` in `overrides.yaml` under `vendors`, or delete its lock line and file to show the
 initials.
 
+## Probes
+
+`--record` also asks each hosted entry's URL an unauthenticated MCP `initialize` (never a credential, never
+a redirect; `tools/catalogues/mcp_probes.py`) and writes `tools/catalogues/mcp/probes.lock.yaml`: the URL and
+the day it answered with a 200 or a 401. The catalogue's optional `probed_at` (the console's "Probed on")
+is that day. A server that does not answer keeps its earlier day while its URL is unchanged, and loses it
+when the URL changes. The replay only reads the lock: `make catalogues-check` stays offline.
+
 ## Find candidates
 
 ```bash

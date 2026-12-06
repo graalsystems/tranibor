@@ -34,6 +34,7 @@ from tranibor_tools_mcp.answer import MAX_NOTICES
 from . import run_dir, safe_files
 from .budget import gateway_budget_refusal
 from .egress import step_policy
+from .failure_detail import describe_failure
 from .guardrails import GuardRails
 from .outputs import OUTPUTS_DIR, expected_files
 from .result import load_result
@@ -211,7 +212,9 @@ class PromptRun:
             try:
                 listed = await client.list_tools()
             except Exception as exc:  # a server that does not answer leaves the others
-                await self.record("prompt.mcp_unavailable", {"server": server, "error": str(exc)[:300]})
+                await self.record(
+                    "prompt.mcp_unavailable", {"server": server, "error": describe_failure(exc, ref.url)}
+                )
                 continue
             for tool in listed:
                 name = tool_name(server, tool.name)

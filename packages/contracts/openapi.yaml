@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.10
+  version: 0.30.11
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -5288,6 +5288,34 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentAccess" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/agents/{slug}/export:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [agents]
+      operationId: exportAgent
+      description: >-
+        The agent's definition as the platform enforces it, for a person to read and keep (ADR 0249): identity and
+        provenance, the instructions in full, the model, every tool offered with its access, policy, approvers,
+        argument constraints and approval conditions, what the agent is not offered and why, what it reads and
+        remembers, its bounds, how it reaches production, and an autonomy level computed from all of it. With
+        `project`, it is computed by the function `getAgentAccess` and a run's tool listing share, so it cannot say a
+        run is offered what it would not be; without it, the components that depend on a project are listed in
+        `unresolved`. `markdown` is a sheet rendered from the same document. Rights as `getAgentAccess`; audited
+        `agent.export`. Contract only until S90-20 serves it.
+      parameters:
+        - { name: project, in: query, required: false, description: "The project to resolve it in; absent: the version alone", schema: { type: string } }
+        - { name: version, in: query, required: false, description: "Absent: the version a run of the project takes, or the latest without a project", schema: { type: integer, minimum: 1 } }
+        - { name: format, in: query, required: false, schema: { type: string, enum: [json, yaml, markdown], default: json } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json: { schema: { $ref: "./schemas/agent-export.schema.json" } }
+            application/yaml: { schema: { $ref: "./schemas/agent-export.schema.json" } }
+            text/markdown: { schema: { type: string } }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/permissions/try:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     post:
@@ -8908,6 +8936,7 @@ components:
         stars: { type: [integer, "null"] }
         stars_as_of: { type: [string, "null"], format: date }
         icon_url: { type: [string, "null"], description: "The vendor's logo, a path under the API (`/orgs/{org}/mcp-catalogue/{id}/icon?v=…`); null when the entry has none." }
+        probed_at: { type: [string, "null"], format: date, description: "The last day the catalogue's recorder saw the hosted server answer an unauthenticated MCP `initialize` (a 200 or a 401); null for a stdio entry and for one never probed." }
         install: { type: string, enum: [installable, needs_oauth, needs_hosting], description: "computed from what this release can do, never stored in the file" }
         hosting: { type: [object, "null"], additionalProperties: true, description: "for a stdio server, what an operator needs to host it" }
         state: { type: string, enum: [available, installed, update] }
@@ -9913,7 +9942,9 @@ components:
       properties:
         n: { type: integer, minimum: 1 }
         kind: { type: string, enum: [work_item, run, artifact, document, web, file] }
-        title: { type: string }
+        title: { type: string, description: "The source's title in English: the fallback for a client that does not know `title_key`." }
+        title_key: { type: [string, "null"], description: "S63-94: the key of the console's message catalogue that says a title the server words itself (a list read, `ask.source.whats_waiting`) in the person's language; absent on a title that is the thing's own name (a ticket, a page) and on a source journaled before the key existed." }
+        params: { type: [object, "null"], additionalProperties: { type: string }, description: "S63-94: what fills the `{placeholders}` of `title_key`'s message (`project`, `since`)." }
         version: { type: [string, "null"] }
         url: { type: string }
         read_at: { type: string, format: date-time }

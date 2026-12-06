@@ -615,6 +615,7 @@ export const assistants = {
   "assistants.mcp.detail.hostOpen": "(declared reachable)",
   "assistants.mcp.detail.hostUndeclared": "(not declared reachable from the API)",
   "assistants.mcp.detail.publisher": "Publisher",
+  "assistants.mcp.detail.probedOn": "Probed on {date}",
   "assistants.mcp.detail.licence": "Licence",
   "assistants.mcp.detail.host": "Egress host",
   "assistants.mcp.detail.transport": "Transport",

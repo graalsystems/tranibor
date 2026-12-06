@@ -127,6 +127,8 @@ NO_CLIENT_YET: dict[str, str] = {
     "is API-only in the core; the enterprise edition's platform route has no console screen either",
     "/orgs/{org}/saml": "the organisation's SAML provider (ADR 0170, D5) is API-only in the core; the "
     "enterprise edition's console section writes it today",
+    "/orgs/{org}/agents/{slug}/export": "the export of an agent's definition (ADR 0249) is declared by "
+    "S90-09 and served by S90-20; the console's download and `tranibor agent export` come with S90-22",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.

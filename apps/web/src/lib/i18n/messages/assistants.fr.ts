@@ -636,6 +636,7 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.mcp.detail.hostOpen": "(déclaré joignable)", // lang: fr-ok
   "assistants.mcp.detail.hostUndeclared": "(non déclaré joignable depuis l'API)", // lang: fr-ok
   "assistants.mcp.detail.publisher": "Éditeur", // lang: fr-ok
+  "assistants.mcp.detail.probedOn": "Sondé le {date}", // lang: fr-ok
   "assistants.mcp.detail.licence": "Licence", // lang: fr-ok
   "assistants.mcp.detail.host": "Hôte de sortie", // lang: fr-ok
   "assistants.mcp.detail.transport": "Transport", // lang: fr-ok

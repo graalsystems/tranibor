@@ -225,6 +225,30 @@ make dev-down    # destroy everything, volumes included
 Tilt hot-reloads the API, the front, the workers, the runner and the sidecar, and exposes
 three buttons: *seed*, *offline demo*, *tests*.
 
+## Where a test run writes (shared machines)
+
+Every test gets a `tmp_path` under pytest's base directory, `/tmp/pytest-of-<user>/` by default, and
+pytest keeps the last runs there. On a workstation whose `/tmp` is a small tmpfs, shared by several
+sessions, a few runs of the suite filled it and every process writing to `/tmp` then failed with
+`ENOSPC` (#2798). The suite now removes what it creates: `pyproject.toml` sets
+`tmp_path_retention_policy = "failed"` and `tmp_path_retention_count = 1` (only the failures of the
+last run are kept), and the root `conftest.py` removes the runner's git directory after each test and
+writes the neutral git configuration once per session.
+
+On a shared machine, still point the run at a disk, and remove the directory when you are done:
+
+```bash
+mkdir -p ~/pytest-tmp
+uv run pytest -q --basetemp=$HOME/pytest-tmp/run1      # pytest's own directories
+TMPDIR=$HOME/pytest-tmp uv run pytest -q               # also what `tempfile` and `git` write
+rm -rf ~/pytest-tmp/run1
+```
+
+`--basetemp` must have an existing parent, and pytest **empties** it at the start of a run: never name
+a directory that holds something else. `TMPDIR` is read by `tempfile` (and so by the code under test
+that calls `tempfile.mkdtemp`), which `--basetemp` does not cover. `du -sh <basetemp>/* | sort -h | tail`
+names the tests that write the large trees (run with `-o tmp_path_retention_policy=all` to keep them).
+
 ## Tests that touch the real world
 
 Two families, outside the default suite. They are **skipped** when what they need is

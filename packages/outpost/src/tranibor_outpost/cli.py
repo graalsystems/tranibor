@@ -30,6 +30,7 @@ from tranibor_contracts.outpost import OutpostEnrolmentAnswer, OutpostPolicy
 
 from . import PROTOCOL, __version__, doctor, identity, logs, policy, uplink
 from .audit import AuditLog, AuditWriteError
+from .classifications import ClassificationError, Classifications
 from .daemon import Daemon, Exit
 from .journal import Journal, JournalError
 from .settings import DEFAULT_POLICY, DEFAULT_STATE_DIR, Settings, SettingsError
@@ -254,6 +255,7 @@ async def _serve(
         journal=journal,
         audit=audit,
         tools=ToolHost(loaded, verify=settings.trust()),
+        classifications=Classifications(settings.journal_dir),
         grace_s=grace_s,
     )
     loop = asyncio.get_running_loop()
@@ -293,6 +295,29 @@ def run(
             f"{settings.identity_dir} holds keys that never enrolled: run `tranibor-outpost enrol`", 2
         )
     raise typer.Exit(asyncio.run(_serve(settings, loaded, own, enrolment.instance_id, grace_s)))
+
+
+@app.command("accept-read")
+def accept_read(
+    context: typer.Context,
+    endpoint: Annotated[str, typer.Option("--endpoint", help="The endpoint's alias in the policy file.")],
+    tool: Annotated[str, typer.Option("--tool", help="The tool its server now lists as read-only.")],
+) -> None:
+    """Accept that a tool this outpost keeps as a write now reads (ADR 0254 §6).
+
+    The outpost keeps as a write every tool its server ever listed as one, whatever a later listing says.
+    Run this after checking that the tool really changed: from then on its server's listing decides again.
+    """
+    settings: Settings = context.obj
+    store = Classifications(settings.journal_dir)
+    try:
+        accepted = store.accept_read(endpoint, tool)
+    except ClassificationError as error:
+        raise _fail(str(error), CANNOT_START) from error
+    if not accepted:
+        raise _fail(f"`{tool}` of `{endpoint}` is not kept as a write: nothing to accept")
+    logs.get_logger().warning("tool.read_accepted", endpoint=endpoint, tool=tool)
+    _say(f"`{tool}` of `{endpoint}`: its server's listing decides again whether it writes.")
 
 
 @app.command("doctor")

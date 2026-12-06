@@ -68,6 +68,17 @@ async def test_a_member_lists_the_catalogue_and_nothing_is_installed(client: Asy
     assert _by_id(body)["playwright"]["install"] == "needs_hosting"
 
 
+async def test_a_hosted_entry_says_when_it_last_answered_and_a_stdio_one_does_not(
+    client: AsyncClient, admin: str
+) -> None:
+    entries = _by_id((await client.get(BASE)).json())
+    shipped = mcp_catalogue.load()
+    probed = next(e for e in shipped.entries if e.probed_at)
+    assert entries[probed.id]["probed_at"] == probed.probed_at.isoformat()  # type: ignore[union-attr]
+    assert entries["playwright"]["probed_at"] is None
+    assert entries["github"]["probed_at"] is None, "recorded before the probes were kept: no invented day"
+
+
 async def test_the_filters_narrow_the_list(client: AsyncClient, admin: str) -> None:
     everything = (await client.get(BASE)).json()["entries"]
     only_official = (await client.get(BASE, params={"official": "true"})).json()["entries"]
