@@ -446,6 +446,12 @@ async def remove_member(
         if administrateurs <= 1:
             raise conflict(f"the last administrator of {org} cannot be removed: appoint another one first")
     await session.delete(membership)
+    await session.flush()
+    # The agents this person answered for and can no longer manage are handed over in the same
+    # transaction (ADR 0252 §3).
+    from ..services.agent_responsible import hand_over
+
+    await hand_over(session, principal, organization, user_id, "member_removed")
     await record(
         session,
         principal,

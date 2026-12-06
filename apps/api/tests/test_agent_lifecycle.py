@@ -185,8 +185,17 @@ async def test_ownership_moves_and_the_credentials_stay(client: AsyncClient, adm
         user = User(email="lea@northwind.dev", display_name="Lea")
         session.add(user)
         await session.flush()
-        session.add(Membership(user_id=user.id, org_id=org.id, role="contributor"))
+        # An organisation agent's responsible person is an org_admin (ADR 0252 §2).
+        session.add(Membership(user_id=user.id, org_id=org.id, role="org_admin"))
+        tom = User(email="tom@northwind.dev", display_name="Tom")
+        session.add(tom)
+        await session.flush()
+        session.add(Membership(user_id=tom.id, org_id=org.id, role="contributor"))
         session.add(User(email="stranger@else.dev", display_name="Stranger"))
+    cannot_manage = await client.post(
+        f"{AGENTS}/onboarding-coordinator/owner", json={"email": "tom@northwind.dev"}
+    )
+    assert cannot_manage.status_code == 422 and "org_admin" in cannot_manage.text
     moved = await client.post(f"{AGENTS}/onboarding-coordinator/owner", json={"email": "Lea@northwind.dev"})
     assert moved.status_code == 200, moved.text
     assert moved.json()["owner"] == "lea@northwind.dev"
