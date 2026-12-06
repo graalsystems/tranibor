@@ -1643,6 +1643,8 @@ export type Project = {
     auth?: "token" | "signature";
     /** A member's e-mail: each work item the trigger opens is born offered to them, never accepted (ADR 0247 §7). An address that names nobody who may hold the item gives an item nobody holds, and the call's outcome is `responsible_not_offered`. */
     responsible?: string | null;
+    /** The name of the organisation's `chat` connector whose verified events feed this trigger (ADR 0267 §15): no URL, no token; each work item is offered to the member the event's proven account names. Excludes `responsible` and `auth: signature`. */
+    connector?: string | null;
   }>;
   /** Tracker items that start their work item without the `agent-ready` label (S56-03, ADR 0113): the first rule whose every condition holds starts an item the project does not hold yet. */
   start_rules?: Array<{
