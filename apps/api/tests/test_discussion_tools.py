@@ -35,7 +35,7 @@ from sqlalchemy import select
 from .agent_scopes_kit import add_member, as_user
 from .kits.assistant_genericity import AUDIENCE, TOOLS, _served
 from .kits.assistant_install import FIXTURE as INVESTMENT
-from .kits.assistant_install import ORG, _bind, _install, _member, _plugin
+from .kits.assistant_install import ORG, _bind, _install, _member, _plugin, _type_keeps_under_approval
 from .kits.assistant_rights import ME, _as
 from .kits.assistant_rights import OPEN as OPEN_INVESTMENT
 from .test_agent_hosted_sessions import REF as HOSTED_REF
@@ -251,8 +251,6 @@ async def test_a_read_its_connector_type_keeps_under_approval_is_a_warning_and_i
     """The organisation leaves `get_article` `allowed`, but the connector's type declares it never below
     `approval` (`connectors.human_floor`): the turn is not offered it, and the readiness says so rather than
     nothing. The required case is `test_assistant_readiness_reach`'s."""
-    from .test_assistant_readiness_reach import _type_keeps_under_approval
-
     _news_optional(plugins)
     await _investment(client, selected=False)
     _type_keeps_under_approval(monkeypatch, "get_article")

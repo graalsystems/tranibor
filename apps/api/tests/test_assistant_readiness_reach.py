@@ -33,6 +33,7 @@ from .kits.assistant_install import (
     _install,
     _member,
     _plugin,
+    _type_keeps_under_approval,
     offline,  # noqa: F401
 )
 
@@ -105,22 +106,6 @@ async def test_a_closed_required_operation_holds_the_installation_back(
     await _set_operation("get_article", policy="allowed")
     body = await _readiness(client)
     assert body["status"] == "ready" and body["items"] == []
-
-
-def _type_keeps_under_approval(monkeypatch: pytest.MonkeyPatch, operation: str) -> None:
-    """The `mcp` type declares `operation` a read never below `approval` (`human_approval`, ADR 0052): the
-    floor `connectors.human_floor` puts on it whatever the organisation's policy says."""
-    import tranibor_adapters
-    from tranibor_adapters import OperationSpec
-
-    original = tranibor_adapters.operation_spec
-
-    def declared(kind: str, type_name: str, name: str) -> OperationSpec | None:
-        if (kind, type_name, name) == ("mcp", "mcp", operation):
-            return OperationSpec(name, "read", "", None, human_approval=True)
-        return original(kind, type_name, name)
-
-    monkeypatch.setattr(tranibor_adapters, "operation_spec", declared)
 
 
 async def test_a_read_operation_its_type_keeps_under_approval_holds_the_installation_back(
