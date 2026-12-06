@@ -27,6 +27,7 @@ from jsonschema import Draft202012Validator
 from sqlalchemy import select
 
 from .agent_scopes_kit import as_user
+from .conftest import SUITE_ON_POSTGRES
 from .kits.assistant_install import (
     MARKET,
     NEWS,
@@ -319,6 +320,57 @@ async def test_a_turn_in_flight_ends_at_its_next_call_with_its_spend_booked_once
     assert record.turn_lease_until is None and record.turn_cancel_requested_at is None
     (audit,) = await _audited("assistant.stop")
     assert audit["turns_cancelled"] == 1
+
+
+@pytest.mark.skipif(
+    not SUITE_ON_POSTGRES,
+    reason="the poller (`watch_cancel`) runs beside a turn on PostgreSQL only: CI's PostgreSQL pass "
+    "(`TRANIBOR_TEST_SUITE_ON_POSTGRES=1`) runs it",
+)
+async def test_the_poller_does_not_cancel_again_a_turn_the_stop_cancelled_while_it_settles(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    upstream: Upstream,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#2770: a stop writes the cancel request on the row, then cancels the turn of this process; the poller
+    beside the turn reads the same request. A second cancel that lands while the turn settles interrupted the
+    booking and the lease's end in the middle of a flush, and the stop waited out its ten seconds. The poll
+    is made frequent and the settlement slow, so the second request always comes while the turn settles."""
+    from tranibor_api.services import conversation_turns, conversations
+
+    person = await _person(client, app)
+    await _ready(client)
+    upstream.model.call("market_data__get_quote", {"isin": "VRG"}).say("never said")
+    called = _record_tool_calls(monkeypatch)
+    conversation = await _opened(person)
+    monkeypatch.setattr(conversation_turns, "CANCEL_POLL_S", 0.02)
+    settle = conversations._settle_turn
+
+    async def slow_settle(*args: Any, **kwargs: Any) -> None:
+        await asyncio.sleep(0.5)  # about twenty polls of the request the stop wrote
+        await settle(*args, **kwargs)
+
+    monkeypatch.setattr(conversations, "_settle_turn", slow_settle)
+    held = _hold(upstream)
+    turn = asyncio.ensure_future(_turn(person, conversation, "Quote VRG"))
+    await _in_flight(conversation, held)
+
+    stopped = await asyncio.wait_for(client.post(f"{ASSISTANT}/stop", json={"reason": "runaway"}), 10)
+    assert stopped.status_code == 200, stopped.text
+    assert stopped.json()["turns_cancelled"] == 1
+    answer = await asyncio.wait_for(turn, 10)
+    held.release.set()
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["status"] == "failed" and answer.json()["error"]["code"] == "cancelled"
+    assert called == [] and held.calls == 1
+    assert upstream.gateway.keys == {} and len(upstream.gateway.revoked) == 1, "the turn's key is revoked"
+    lines = await _ledger_of(conversation)
+    assert len(lines) == 1 and lines[0].cost_usd > 0, "the spend is booked once"
+    record = await _record(conversation)
+    assert record.turn_lease_until is None and record.turn_cancel_requested_at is None
 
 
 # ───────────────────────── an agent's stop ─────────────────────────
