@@ -300,6 +300,9 @@ class ConversationMessage(Dto):
     #: On the notice a finished task posted (S63-78): its report, read from the quoted message the transcript
     #: itself leaves out. Null on every other message.
     report: ConversationReport | None = None
+    #: The discussion's images this message of the person attached (S63-93): ids of `GET …/files`, whose
+    #: `…/files/{id}/content` serves the image.
+    images: list[str] = Field(default_factory=list)
     #: What the turn that gave this answer cost (S63-87): model, tokens, tool calls, money, time; from its
     #: `turn.usage` row, on an answer only; null when the turn did not settle or predates it.
     usage: AgentTurnUsage | None = None
@@ -358,6 +361,9 @@ class ConversationFile(Dto):
     state: Literal["ready", "failed"]
     title: str | None = None
     error: str | None = None
+    #: `image` (S63-93): a PNG, JPEG, WebP or GIF, re-encoded, shown to a model that reads images and served
+    #: at `…/files/{id}/content`; `document` otherwise.
+    kind: Literal["document", "image"] = "document"
 
 
 class ConversationFileList(Dto):

@@ -9,6 +9,8 @@ export interface FirstMessage {
   text: string;
   /** The ids of the discussion's files the message is about, already uploaded and read. */
   files: string[];
+  /** Those of `files` that are images (S63-93): shown with the message while its first answer is on its way. */
+  images?: string[];
 }
 
 const waiting = new Map<string, FirstMessage>();
