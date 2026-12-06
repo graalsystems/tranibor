@@ -158,3 +158,51 @@ async def test_a_project_s_memory_page_reads_the_same_summary(
     body = response.json()
     assert (body["project"], body["health"], body["runs"], body["runs_fed"]) == ("billing-api", "ok", 2, 0)
     assert body["last_fed_at"] is None
+
+
+async def _ingestion(project_id: str, *, error: str | None = None, facts: int | None = None) -> None:
+    from tranibor_api.db.models import MemoryIngestionRecord
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        failure = RuntimeError(error) if error else None
+        await MemoryIngestionRecord.record(session, project_id, facts=facts, error=failure)
+
+
+async def test_a_failing_memory_loop_is_listed_for_the_inbox_until_a_cycle_succeeds(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    async def failures() -> list[dict[str, Any]]:
+        response = await client.get("/api/v1/orgs/northwind/memory/failures")
+        assert response.status_code == 200, response.text
+        return list(response.json()["projects"])
+
+    assert await failures() == []
+    await _ingestion(project["id"], error="504 : embedding provider: no credits")
+
+    [row] = await failures()
+    assert (row["project"], row["ingestion_failing"]) == ("billing-api", True)
+    assert "no credits" in row["ingestion_error"]
+    [summary] = await _overview(client)
+    assert summary["ingestion_failing"] is True
+
+    await _ingestion(project["id"], facts=3)
+    assert await failures() == []
+    [summary] = await _overview(client)
+    assert (summary["ingestion_failing"], summary["last_ingested_at"] is not None) == (False, True)
+
+
+async def test_a_failing_memory_loop_is_not_shown_to_who_may_not_read_its_project(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.rbac import Principal
+    from tranibor_api.services.memory_overview import failing_ingestions
+    from tranibor_api.services.organisations import organisation_by_slug
+
+    await _ingestion(project["id"], error="refused")
+    stranger = Principal(user_id="s", email="s@elsewhere.dev")
+    async with session_scope() as session:
+        organisation: Organization = await organisation_by_slug(session, "northwind")
+        assert await failing_ingestions(session, stranger, organisation) == []

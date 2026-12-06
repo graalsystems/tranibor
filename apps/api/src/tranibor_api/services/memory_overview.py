@@ -96,7 +96,19 @@ async def summaries(
     """One summary per project. The database is read first, one project after the other (a session is
     not shared between tasks); the backends are then asked together, each bounded in time."""
     since = utcnow() - timedelta(weeks=weeks)
-    prepared: list[tuple[Project, bool, Any, tuple[int, int, datetime | None]]] = []
+    from ..db.models import MemoryIngestionRecord
+
+    ingestions = {
+        row.project_id: row
+        for row in (
+            await session.execute(
+                select(MemoryIngestionRecord).where(
+                    MemoryIngestionRecord.project_id.in_([p.id for p in projects])
+                )
+            )
+        ).scalars()
+    }
+    prepared: list[tuple[Project, bool, Any, Feeding]] = []
     for project in projects:
         policy = await effective_policy(session, project.id)
         adapter = (
@@ -110,6 +122,7 @@ async def summaries(
         project: Project, enabled: bool, adapter: Any, feeding: tuple[int, int, datetime | None]
     ) -> ProjectMemorySummary:
         runs, fed, last_fed = feeding
+        ingestion = ingestions.get(project.id)
         summary = ProjectMemorySummary(
             project=project.slug,
             name=project.name,
@@ -118,6 +131,10 @@ async def summaries(
             runs=runs,
             runs_fed=fed,
             last_fed_at=last_fed,
+            ingestion_failing=ingestion_failing(ingestion),
+            last_ingested_at=ingestion.last_success_at if ingestion else None,
+            ingestion_failed_at=ingestion.last_failure_at if ingestion else None,
+            ingestion_error=(ingestion.last_error or "") if ingestion else "",
         )
         if adapter is None:
             return summary
@@ -146,3 +163,47 @@ async def readable_projects(
         )
     ).scalars()
     return [p for p in rows if principal.can(Permission.PROJECT_READ, organisation.slug, p.slug)]
+
+
+# -- the memory loop's last cycle (#2776) ------------------------------------------------------------------
+
+
+def ingestion_failing(row: Any) -> bool:
+    """The last cycle failed: a failure, and no success since (no row: never ran, so not failing)."""
+    return bool(row is not None and row.failing)
+
+
+async def failing_ingestions(
+    session: AsyncSession, principal: Principal, organisation: Organization
+) -> list[ProjectMemorySummary]:
+    """The readable projects whose memory loop's last cycle failed: one query, no backend asked, so the
+    inbox can count them on every page."""
+    from ..db.models import MemoryIngestionRecord
+
+    rows = (
+        await session.execute(
+            select(Project, MemoryIngestionRecord)
+            .join(MemoryIngestionRecord, MemoryIngestionRecord.project_id == Project.id)
+            .where(
+                Project.org_id == organisation.id,
+                Project.status != "archived",
+                listed(),
+                MemoryIngestionRecord.last_failure_at.is_not(None),
+            )
+            .order_by(Project.slug)
+        )
+    ).all()
+    return [
+        ProjectMemorySummary(
+            project=project.slug,
+            name=project.name,
+            enabled=True,
+            health="failing",
+            ingestion_failing=True,
+            last_ingested_at=row.last_success_at,
+            ingestion_failed_at=row.last_failure_at,
+            ingestion_error=row.last_error or "",
+        )
+        for project, row in rows
+        if ingestion_failing(row) and principal.can(Permission.PROJECT_READ, organisation.slug, project.slug)
+    ]

@@ -2059,6 +2059,8 @@ export const api = {
   /** The same summary for one project, for its memory page (#2776). */
   projectMemoryHealth: (id: string, weeks = 4) =>
     request<ProjectMemorySummary>(`/projects/${qualify(id)}/memory/health${query({ weeks: String(weeks) })}`),
+  /** The readable projects whose memory loop's last cycle failed, for the inbox (#2776). */
+  memoryIngestionFailures: (org: string = DEFAULT_ORG) => request<MemoryOverview>(`/orgs/${org}/memory/failures`),
   /** Platform administrators only: the keys the model gateway minted for runs, never the secret. */
   gatewayKeys: (params: { q?: string; state?: "active" | "revoked"; cursor?: string; limit?: number } = {}) =>
     request<GatewayKeyPage>(

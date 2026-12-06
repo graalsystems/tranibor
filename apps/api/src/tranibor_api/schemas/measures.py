@@ -105,6 +105,12 @@ class ProjectMemorySummary(Dto):
     runs: int = 0
     runs_fed: int = 0
     last_fed_at: datetime | None = None
+    #: The project's memory loop: its last cycle failed (no success since), when it last pushed facts,
+    #: when it last failed and with what.
+    ingestion_failing: bool = False
+    last_ingested_at: datetime | None = None
+    ingestion_failed_at: datetime | None = None
+    ingestion_error: str = ""
 
 
 class MemoryOverview(Dto):

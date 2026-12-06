@@ -2992,6 +2992,14 @@ paths:
         - { name: weeks, in: query, schema: { type: integer, minimum: 1, maximum: 52, default: 4 } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MemoryOverview" } } } }
+  /orgs/{org}/memory/failures:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [memory]
+      operationId: getMemoryIngestionFailures
+      summary: "The readable projects whose memory loop's last cycle failed, read from the database alone, for the inbox (#2776)"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MemoryOverview" } } } }
   /orgs/{org}/memories:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -16895,6 +16903,10 @@ components:
         runs: { type: integer, default: 0, description: runs created over the window }
         runs_fed: { type: integer, default: 0, description: those whose context pack carried at least one memory }
         last_fed_at: { type: string, format: date-time, nullable: true }
+        ingestion_failing: { type: boolean, default: false, description: "the memory loop's last cycle failed, and none succeeded since" }
+        last_ingested_at: { type: string, format: date-time, nullable: true }
+        ingestion_failed_at: { type: string, format: date-time, nullable: true }
+        ingestion_error: { type: string, default: "" }
     MemoryOverview:
       type: object
       required: [org]

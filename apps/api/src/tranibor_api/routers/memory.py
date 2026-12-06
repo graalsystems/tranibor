@@ -276,6 +276,20 @@ async def project_memory_overview(
 
 
 @router.get(
+    "/orgs/{org}/memory/failures", response_model=MemoryOverview, operation_id="getMemoryIngestionFailures"
+)
+async def memory_ingestion_failures(org: str, session: Db, principal: Me) -> MemoryOverview:
+    """The readable projects whose memory loop's last cycle failed, for the inbox (#2776).
+
+    Read from the database alone, no backend asked: the inbox counts it on every page."""
+    from ..services.memory_overview import failing_ingestions
+    from ..services.organisations import organisation_by_slug
+
+    organisation = await organisation_by_slug(session, org)
+    return MemoryOverview(org=org, projects=await failing_ingestions(session, principal, organisation))
+
+
+@router.get(
     "/projects/{id}/memory/health", response_model=ProjectMemorySummary, operation_id="getProjectMemoryHealth"
 )
 async def project_memory_health(

@@ -7999,6 +7999,11 @@ export type ProjectMemorySummary = {
   /** those whose context pack carried at least one memory */
   runs_fed?: number;
   last_fed_at?: string;
+  /** the memory loop's last cycle failed, and none succeeded since */
+  ingestion_failing?: boolean;
+  last_ingested_at?: string;
+  ingestion_failed_at?: string;
+  ingestion_error?: string;
 };
 
 export type MemoryOverview = {
@@ -8731,6 +8736,7 @@ export interface Operations {
   getMemberProfile: { method: "GET"; path: "/orgs/{org}/members/{user_id}/profile"; body: never; response: MemberProfile };
   getMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}"; body: never; response: MemoryStore };
   getMemoryAbReport: { method: "GET"; path: "/orgs/{org}/memory/ab-report"; body: never; response: MemoryAbReport };
+  getMemoryIngestionFailures: { method: "GET"; path: "/orgs/{org}/memory/failures"; body: never; response: MemoryOverview };
   getModelCatalogue: { method: "GET"; path: "/orgs/{org}/models"; body: never; response: ModelCatalogue };
   getModelMatrix: { method: "GET"; path: "/projects/{id}/models/matrix"; body: never; response: ModelMatrix };
   getMyAssistantMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: never; response: MemorySpace };

@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Card, Empty, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
-import { shortDate } from "@/lib/format";
+import { relative, shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import type { ProjectMemorySummary } from "@/lib/types";
 
@@ -114,6 +114,13 @@ export function MemoryHealthLabel({
       </span>
     );
   }
+  if (summary.ingestion_failing) {
+    return (
+      <span className="text-danger" title={summary.ingestion_error ?? ""}>
+        {t("shell.memories.learningStopped")}
+      </span>
+    );
+  }
   if (summary.health === "ok")
     return <span>{t("shell.memories.healthOk")}</span>;
   return (
@@ -151,4 +158,53 @@ export function ProjectMemoryHealthNote({ project }: { project: string }) {
     );
   }
   return null;
+}
+
+/**
+ * In the inbox: the projects whose memory stopped learning, their last ingestion having failed (#2776).
+ * Nothing to decide, but someone must know: on dev the embedding provider ran out of credit and a week of
+ * lessons was lost without a word. Silent when no memory fails.
+ */
+export function MemoryFailuresCard({
+  failures,
+}: {
+  failures: ProjectMemorySummary[];
+}) {
+  const { t } = useMessages();
+  if (failures.length === 0) return null;
+  return (
+    <Card title={t("shell.memories.learningStopped")}>
+      <p className="mb-3 max-w-3xl text-sm text-ink-muted">
+        {t("shell.memories.learningStoppedHint")}
+      </p>
+      <ul className="space-y-2" data-testid="memory-failures">
+        {failures.map((row) => (
+          <li
+            key={row.project}
+            className="flex flex-wrap items-center gap-3 border-t border-line pt-2 text-sm"
+          >
+            <Link
+              href={`/p/${row.project}/memory`}
+              className="font-medium hover:underline"
+            >
+              {row.name ?? row.project}
+            </Link>
+            <span className="text-xs text-ink-muted">
+              {t("shell.memories.learningStoppedSince", {
+                when: row.ingestion_failed_at
+                  ? relative(row.ingestion_failed_at)
+                  : "—",
+                last: row.last_ingested_at
+                  ? relative(row.last_ingested_at)
+                  : t("shell.memories.never"),
+              })}
+            </span>
+            <span className="w-full text-xs text-danger" data-verbatim>
+              {row.ingestion_error}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
 }

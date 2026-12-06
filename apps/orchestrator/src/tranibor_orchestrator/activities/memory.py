@@ -8,7 +8,7 @@ from typing import Any
 
 from sqlalchemy import select
 from temporalio import activity
-from tranibor_api.db.models import Finding, Release, Run, WorkItem
+from tranibor_api.db.models import Finding, MemoryIngestionRecord, Project, Release, Run, WorkItem
 from tranibor_core import Fact, Message, Provenance, memory_namespace, utcnow
 from tranibor_core.memory_scope import parse_namespace
 from tranibor_core.restricted import is_marked
@@ -150,7 +150,38 @@ async def _failed_runs_after(session: Any, project_id: str, cursor: str | None) 
 
 @activity.defn(name="ingest_sources")
 async def ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
-    """Build facts from the platform state and push them as an idempotent upsert."""
+    """Build facts from the platform state and push them as an idempotent upsert.
+
+    How the cycle went is kept on the project (#2776): a backend that refuses every ingestion (its
+    embedding provider out of credit, on dev) failed here for a week with no trace in the product."""
+    try:
+        result = await _ingest_sources(payload)
+    except Exception as error:
+        await _record_ingestion(payload["project_slug"], error=error)
+        raise
+    if "skipped" not in result:
+        await _record_ingestion(payload["project_slug"], facts=int(result["facts"]))
+    return result
+
+
+async def _record_ingestion(
+    key: str, *, facts: int | None = None, error: BaseException | None = None
+) -> None:
+    """In its own session, so a failure is kept although the cycle's session rolled back. Never fails
+    the activity: the record is a reading, the ingestion is the work."""
+    try:
+        async with db() as session:
+            project = await session.get(Project, key)
+            if project is None:
+                rows = (await session.execute(select(Project).where(Project.slug == key))).scalars().all()
+                project = rows[0] if len(rows) == 1 else None
+            if project is not None:
+                await MemoryIngestionRecord.record(session, project.id, facts=facts, error=error)
+    except Exception as failure:
+        activity.logger.warning("memory ingestion not recorded for %s: %s", key, failure)
+
+
+async def _ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
     sources: list[str] = payload.get("sources", [])
     async with db() as session:
         bundle = await project_bundle(session, payload["project_slug"])

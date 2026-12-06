@@ -476,6 +476,11 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.memories.lastFed": "Dernier apport", // lang: fr-ok
   "shell.memories.failing": // lang: fr-ok
     "La mémoire de {projects} ne répond pas : les runs ne reçoivent aucune mémoire et ce qu'ils apprennent n'est pas enregistré. Survolez l'état pour voir l'erreur.", // lang: fr-ok
+  "shell.memories.learningStopped": "La mémoire n'apprend plus", // lang: fr-ok
+  "shell.memories.learningStoppedHint":
+    "La dernière écriture en mémoire des runs de ces projets a échoué : ce que les agents apprennent est perdu tant que cela ne marche pas.", // lang: fr-ok
+  "shell.memories.learningStoppedSince": "échec {when} ; dernier succès {last}", // lang: fr-ok
+  "shell.memories.never": "jamais", // lang: fr-ok
   "shell.memory.decisionRefused": "décision refusée", // lang: fr-ok
   "shell.memory.changeRefused": "changement refusé", // lang: fr-ok
   "shell.memory.eyebrow": "Mémoire d'organisation", // lang: fr-ok
