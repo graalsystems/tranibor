@@ -18,6 +18,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 import uvicorn
 from tranibor_contracts.stage import McpServerRef
@@ -93,6 +94,7 @@ async def test_the_journal_names_unauthorized_servers_apart_from_dead_ones(tmp_p
         }
         journal = _Journal()
         runner: Any = Runner.__new__(Runner)
+        runner.launcher = None
         kept = await runner._withhold_unanswering(stage_input, get_backend("goose"), journal)
     finally:
         upstream.stop()
@@ -139,3 +141,125 @@ async def test_the_real_goose_calls_a_credentialed_tool_through_the_relay_which_
     assert [c["name"] for c in protected.calls] == ["validate_result"]
     assert {r["auth"] for r in protected.requests} == {SECRET}, "no request reached the server bare"
     assert client.outcome.tool_calls >= 1
+
+
+ECPHORIA_LIKE = {"answers_notifications": True}
+
+
+@pytest.mark.skipif(BINARY is None, reason="goose is not installed (the runner image has it)")
+async def test_the_real_goose_calls_the_memory_tool_through_the_relay_though_the_server_answers_notifications(
+    tmp_path: Path,
+) -> None:
+    """#2838: the memory server as the orchestrator builds it (bearer, tenant header, scope, tool list)
+    that answers `notifications/initialized` with a 200 JSON body, as Ecphoria's `/mcp` does. Straight to
+    goose that stalls `initialize` 60 s in an OAuth flow ("Dynamic registration failed"); the relay
+    answers the notification 202 itself."""
+    protected = FakeMcpHttpServer(bearer="s3cret", **ECPHORIA_LIKE)
+    upstream = McpServerRef(
+        url=protected.url,
+        env={"Authorization": SECRET, "X-Ecphoria-Tenant": "acme"},
+        scope_arguments={"tenant_id": "acme"},
+        allowed_tools=["validate_result"],
+    )
+    try:
+        async with _relay(tmp_path, upstream) as url:
+            server, client = await _turn_calling_the_platform_tool(
+                tmp_path, {"memory": McpServerRef(url=url)}
+            )
+    finally:
+        protected.stop()
+    assert "memory__validate_result" in _offered(server)
+    assert [c["name"] for c in protected.calls] == ["validate_result"]
+    assert client.outcome.tool_calls >= 1
+
+
+async def test_the_relay_answers_a_notification_202_with_no_body(tmp_path: Path) -> None:
+    protected = FakeMcpHttpServer(bearer="s3cret", **ECPHORIA_LIKE)
+    try:
+        async with (
+            _relay(tmp_path, McpServerRef(url=protected.url, env={"Authorization": SECRET})) as url,
+            httpx.AsyncClient() as http,
+        ):
+            note = await http.post(url, json={"jsonrpc": "2.0", "method": "notifications/initialized"})
+            call = await http.post(url, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    finally:
+        protected.stop()
+    assert (note.status_code, note.content) == (202, b"")
+    assert call.status_code == 200 and call.json()["result"]["tools"], "a request is still answered"
+
+
+async def test_a_notification_the_server_refuses_is_not_turned_into_a_202(tmp_path: Path) -> None:
+    protected = FakeMcpHttpServer(bearer="s3cret")
+    try:
+        async with (
+            _relay(tmp_path, McpServerRef(url=protected.url)) as url,  # no credential
+            httpx.AsyncClient() as http,
+        ):
+            note = await http.post(url, json={"jsonrpc": "2.0", "method": "notifications/initialized"})
+    finally:
+        protected.stop()
+    assert note.status_code == 401
+
+
+async def test_the_probe_withholds_a_server_goose_cannot_finish_the_handshake_with(tmp_path: Path) -> None:
+    """Straight to goose (no relay) a notification answered with a body is the OAuth stall; through the
+    relay (`relayed`) it is not, the relay answers 202."""
+    upstream = FakeMcpHttpServer(**ECPHORIA_LIKE)
+    try:
+        stage_input = _minimal_stage_input(tmp_path)
+        stage_input.tools.mcp = {"memory": McpServerRef(url=upstream.url)}
+        kept, dead = await without_unanswering_servers(stage_input, timeout=2)
+        kept_relayed, dead_relayed = await without_unanswering_servers(
+            stage_input, timeout=2, relayed=frozenset({"memory"})
+        )
+    finally:
+        upstream.stop()
+    assert kept.tools.mcp == {} and dead["memory"].startswith("handshake: HTTP 200")
+    assert list(kept_relayed.tools.mcp) == ["memory"] and dead_relayed == {}
+
+
+async def test_the_journal_says_handshake_for_it(tmp_path: Path) -> None:
+    upstream = FakeMcpHttpServer(**ECPHORIA_LIKE)
+    try:
+        stage_input = _minimal_stage_input(tmp_path)
+        stage_input.tools.mcp = {"memory": McpServerRef(url=upstream.url)}
+        journal = _Journal()
+        runner: Any = Runner.__new__(Runner)
+        runner.launcher = None
+        kept = await runner._withhold_unanswering(stage_input, get_backend("goose"), journal)
+    finally:
+        upstream.stop()
+    assert kept.tools.mcp == {}
+    assert [(k, p["reason"], p["servers"]) for k, p in journal.events] == [
+        ("agent.mcp_withheld", "handshake", ["memory"])
+    ]
+
+
+async def test_the_probe_runs_the_handshake_a_well_behaved_server_passes(tmp_path: Path) -> None:
+    upstream = FakeMcpHttpServer(bearer="s3cret")
+    try:
+        stage_input = _minimal_stage_input(tmp_path)
+        stage_input.tools.mcp = {"ok": McpServerRef(url=upstream.url, env={"Authorization": SECRET})}
+        kept, dead = await without_unanswering_servers(stage_input, timeout=2)
+    finally:
+        upstream.stop()
+    assert list(kept.tools.mcp) == ["ok"] and dead == {}
+    assert [r["method"] for r in upstream.requests] == ["initialize", "notifications/initialized"]
+
+
+async def test_a_server_behind_the_relay_is_kept_in_a_container_and_withheld_without_one(
+    tmp_path: Path,
+) -> None:
+    upstream = FakeMcpHttpServer(bearer="s3cret", **ECPHORIA_LIKE)
+    try:
+        stage_input = _minimal_stage_input(tmp_path)
+        stage_input.tools.mcp = {"memory": McpServerRef(url=upstream.url, env={"Authorization": SECRET})}
+        runner: Any = Runner.__new__(Runner)
+        runner.launcher = object()  # an agent in a container: `agent_view` points it at the relay
+        in_container = await runner._withhold_unanswering(stage_input, get_backend("goose"), _Journal())
+        runner.launcher = None  # the agent's own child talks to the server itself
+        direct = await runner._withhold_unanswering(stage_input, get_backend("goose"), _Journal())
+    finally:
+        upstream.stop()
+    assert list(in_container.tools.mcp) == ["memory"]
+    assert direct.tools.mcp == {}
