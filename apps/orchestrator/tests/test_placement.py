@@ -223,7 +223,7 @@ async def test_the_run_goes_to_its_work_owner_s_runner_never_the_initiator_s(set
 async def test_a_standing_run_whose_delegation_cannot_be_resolved_is_still_placed_acting_for_nobody(
     setup: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A standing run (`subscriber:`) has its delegation resolved at placement (ADR 0267 §12). When that
+    """A standing run (`subscriber:`) has its delegation resolved at placement (ADR 0271 §12). When that
     resolution fails (a lookup or `check` raising), the step is still placed, and the run
     acts for nobody: the read door judges it again, so no restricted base is read. A placement that fails for
     that would stop a run that may read no restricted base at all."""

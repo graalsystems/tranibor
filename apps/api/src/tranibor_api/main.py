@@ -99,6 +99,7 @@ from .routers import (
     machine_accounts,
     mcp_catalogue,
     mcp_gateway,
+    mcp_requests,
     me_ask,
     me_runners,
     member_profiles,
@@ -287,7 +288,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     audit_retention = (
         asyncio.create_task(audit_retention_loop(settings, audit_pruner)) if audit_pruner else None
     )
-    # Slack's Socket Mode (ADR 0267 §6): one connection per chat connector in mode `socket`; no task when off.
+    # Slack's Socket Mode (ADR 0271 §6): one connection per chat connector in mode `socket`; no task when off.
     chat_socket = chat_socket_service.start(settings)
     # Calls through an outpost that ran out of time where nobody polls or calls any more (ADR 0149 §5).
     background = [asyncio.create_task(outpost_rendezvous.sweep_loop())] if settings.outposts else []
@@ -633,6 +634,7 @@ def create_app() -> FastAPI:
         permissions.router,
         outbound_proxy.router,
         mcp_gateway.router,
+        mcp_requests.router,
         outposts.router,
         me_runners.router,
         templates.router,

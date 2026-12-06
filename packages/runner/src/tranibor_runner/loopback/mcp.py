@@ -28,6 +28,7 @@ from tranibor_core.egress import EgressRefusedError, host_port_of
 from tranibor_tools_mcp.client import RewritingClient
 
 from ..egress import step_policy
+from ..failure_detail import describe_failure
 from ..guardrails import GuardRails
 from . import Record
 
@@ -119,7 +120,9 @@ class McpProxy:
         try:
             answer = await self.http.request(request.method, ref.url, headers=headers, content=content)
         except httpx.HTTPError as exc:
-            await self.record("hosted.mcp_unavailable", {"server": server, "error": str(exc)[:300]})
+            await self.record(
+                "hosted.mcp_unavailable", {"server": server, "error": describe_failure(exc, ref.url)}
+            )
             return JSONResponse({"error": f"the MCP server `{server}` did not answer"}, 502)
         kept = {k: v for k, v in answer.headers.items() if k.lower() in _RETURNED}
         body = answer.content

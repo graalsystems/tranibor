@@ -1375,11 +1375,21 @@ export const agents = {
   "agents.facts.pendingHint":
     "A release waits for its approvers: see it in the Lifecycle tab.",
   "agents.agentPage.actions": "Actions on the agent",
+  "agents.composition.guardrailsNone": "None of its own: it runs under the organisation's and the project's.",
+  "agents.composition.guardrailsRules": "Rules: {deny} never, {ask} a person decides, {allow} allowed",
+  "agents.composition.guardrailsDefaultDeny": "Any other call: refused",
+  "agents.composition.guardrailsDefaultAsk": "Any other call: a person decides",
+  "agents.composition.guardrailsContent": "Content checks: {checks}",
+  "agents.composition.guardrailsSee": "In full, and what each project adds: the Guardrails tab",
+  "agents.guardrails.own.title": "The agent's own guardrails (v{version})",
+  "agents.guardrails.own.lead": "What this version carries in every project, whatever the project. They change by publishing a new version.",
+  "agents.guardrails.own.none": "This version writes no guardrail of its own: it runs under the organisation's and the project's below.",
+  "agents.guardrails.own.noInternet": "Network: no internet",
+  "agents.guardrails.own.onlyHosts": "Network: only {hosts}",
+  "agents.guardrails.added.title": "What the organisation and a project add",
   "agents.guardrails.title": "Guardrails",
-  "agents.guardrails.lead":
-    "What guards this agent sits outside it: the platform, the runner and the model gateway check every call, never the agent itself. Three levels write them, the organisation, the project and this version, and the strictest wins. They are resolved for one project.",
-  "agents.guardrails.projectHint":
-    "The guardrails this version runs under in this project.",
+  "agents.guardrails.lead": "What guards this agent sits outside it: the platform, the runner and the model gateway check every call, never the agent itself. The agent carries its own guardrails in every project; the organisation and each project add theirs, and the strictest wins.",
+  "agents.guardrails.projectHint": "What the organisation and this project add to the agent's own guardrails.",
   "agents.guardrails.reading": "the agent's guardrails",
   "agents.guardrails.notSent":
     "The API did not send the guardrails for this project.",

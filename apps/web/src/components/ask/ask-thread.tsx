@@ -3,15 +3,17 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { MarkdownView } from "@/components/markdown-view";
 import { Badge, ErrorNote } from "@/components/ui";
 import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
 import { assistantsApi, type Conversation, type ConversationMessage } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
 import { effortOf } from "@/lib/effort";
+import { clockOrDate, fullDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { hasReport, isResearchProposal } from "@/lib/research";
+import { sayPhrase } from "./phrase";
 import { carriesFiles, Composer, type ComposerHandle } from "./composer";
 import { EffortChip } from "./effort-chip";
 import { takeFirstQuestion } from "./first-question";
@@ -19,6 +21,7 @@ import { SuggestionChips, useDiscussionSuggestions } from "./suggestions";
 import { useFocusTicket } from "./use-focus-ticket";
 import { PrepareAnswer } from "./prepare-answer";
 import { DecisionInline } from "./decision-inline";
+import { MessageImages } from "./discussion-images";
 import { ConnectCards, withoutLinks } from "./connect-card";
 import { AnswerDetails } from "./answer-details";
 import { MessageActions } from "./message-actions";
@@ -60,12 +63,22 @@ function Mark({ live = false }: { live?: boolean }) {
     <span
       aria-hidden
       className={cn(
-        "mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-agent-line bg-agent-soft text-agent-ink",
+        "mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-pill border border-agent-line bg-agent-soft text-agent-ink",
         live && "motion-safe:animate-pulse",
       )}
     >
       <Sparkles size={14} />
     </span>
+  );
+}
+
+/** When a message was written, discreetly: the time today, the date otherwise; the full date-time on hover. Nothing when unknown or live. */
+function Stamp({ at }: { at?: string | null }) {
+  if (!at) return null;
+  return (
+    <time dateTime={at} title={fullDate(at)} className="text-xs text-ink-muted tabular-nums">
+      {clockOrDate(at)}
+    </time>
   );
 }
 
@@ -121,15 +134,20 @@ function Answer({
 }) {
   const { t } = useMessages();
   const sources = message.sources ?? [];
+  // The notice of a finished task carries its sentence as a key (S63-110): said in the person's language.
+  const text = sayPhrase(t, message.phrase, message.content);
   const citations = citationsOf(message.content);
   const prefix = `m${index}-`;
+  const who = useId();
   return (
-    <article className="group/msg flex gap-3 sm:gap-4" data-testid="answer">
+    <article aria-labelledby={who} className="group/msg flex justify-start gap-3 sm:gap-4" data-role="assistant" data-testid="answer">
       <Mark />
       <div className="min-w-0 flex-1 space-y-3">
-        <h3 className="sr-only">{t("ask.assistant")}</h3>
+        <h2 className="sr-only" id={who}>
+          {t("ask.assistant")}
+        </h2>
         <StepList steps={message.steps ?? []} settled />
-        <MarkdownView prose text={message.content} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
+        <MarkdownView prose text={text} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
         <SourceList sources={sources} idPrefix={prefix} />
         <ReachLine reach={message.reach} />
         {(message.decisions ?? []).filter((d) => decisions.has(d.request)).map((d) => (
@@ -147,8 +165,9 @@ function Answer({
           </ul>
         )}
         <ConnectCards links={answerLinks(message)} />
+        <Stamp at={message.at} />
         <MessageActions
-          copy={message.content}
+          copy={text}
           onRetry={retry}
           more={<AnswerDetails usage={message.usage} onRunner={onRunner} />}
           feedback={{ conversation, response: message.response }}
@@ -159,17 +178,54 @@ function Answer({
   );
 }
 
-/** What the person said: a soft bubble on the right, with Edit and Try again under the last one. */
-function Question({ content, onEdit, onRetry }: { content: string; onEdit?: () => void; onRetry?: () => void }) {
+/** The first line of the note the API adds to a message that attaches files (`ATTACHMENT_NOTE_OPENING`). */
+const ATTACHMENT_NOTE = "\n\n[Files attached to this message.";
+
+/** What the person wrote, without the note the API added for the model about the files it attaches. */
+export function spoken(content: string): string {
+  const at = content.indexOf(ATTACHMENT_NOTE);
+  return at < 0 ? content : content.slice(0, at);
+}
+
+/**
+ * What the person said: a soft bubble on the right, the images it attaches above it (S63-93), with Edit and Try
+ * again under the last one.
+ */
+function Question({
+  content,
+  at,
+  conversation,
+  images = [],
+  onEdit,
+  onRetry,
+}: {
+  content: string;
+  at?: string | null;
+  conversation: string;
+  images?: readonly string[];
+  onEdit?: () => void;
+  onRetry?: () => void;
+}) {
   const { t } = useMessages();
+  const who = useId();
+  // The bubble is tinted (`accent-soft`, with an `accent-line` rule): the neutral `surface-muted` is 1.2:1 on the
+  // page in dark and 1.1:1 in light, too close to tell the person's words from the assistant's (`tests/ask-who-and-when`).
   return (
-    <div className="group/msg flex flex-col items-end gap-1" data-testid="question">
-      <h3 className="sr-only">{t("ask.you")}</h3>
-      <div className="max-w-[85%] rounded-[1.125rem] bg-surface-muted px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-ink sm:max-w-[80%]">
-        {content}
+    <article aria-labelledby={who} className="group/msg flex flex-col items-end gap-1" data-role="user" data-testid="question">
+      <h2 className="sr-only" id={who}>
+        {t("ask.you")}
+      </h2>
+      <MessageImages conversation={conversation} ids={images} />
+      <div className="ml-auto max-w-[85%] rounded-xl border border-accent-line bg-accent-soft px-4 py-2.5 text-[15px] leading-6 break-words whitespace-pre-wrap text-ink">
+        {spoken(content)}
       </div>
+      {at && (
+        <div className="flex justify-end">
+          <Stamp at={at} />
+        </div>
+      )}
       {(onEdit || onRetry) && <MessageActions onEdit={onEdit} onRetry={onRetry} align="end" />}
-    </div>
+    </article>
   );
 }
 
@@ -268,7 +324,12 @@ export function AskThread({
   // The first message written on the Ask home (S63-90), handed over in memory: sent once, as if typed here.
   useFirstMessage(id, idle && !!conversation, (first) => {
     pin();
-    void turn.send(first.text, first.files.length ? { files: first.files } : undefined);
+    // A message the API refuses before its turn (a model that does not read the images, S63-93) goes back
+    // to the box, as a typed one does: the home it was written on is gone.
+    const options = first.files.length ? { files: first.files, images: first.images ?? [] } : undefined;
+    void turn.send(first.text, options).then((started) => {
+      if (started === false) composer.current?.giveBack(first.text);
+    });
   });
 
   function prepare(key: string) {
@@ -358,7 +419,7 @@ export function AskThread({
           if (m.role === "note") {
             return (
               <p key={index} role="note" aria-label={t("ask.note")} className="rounded-md border border-line bg-surface-muted px-3 py-2 text-xs text-ink-muted">
-                {m.content}
+                {sayPhrase(t, m.phrase, m.content)}
               </p>
             );
           }
@@ -379,6 +440,9 @@ export function AskThread({
               <Question
                 key={index}
                 content={m.content}
+                at={m.at}
+                conversation={id}
+                images={m.images}
                 onEdit={isLastUser && idle && !reportAfter ? () => setEditing(true) : undefined}
                 onRetry={isLastUser && idle && lastExchangeEnds && !reportAfter ? () => retry(m.content) : undefined}
               />
@@ -398,12 +462,12 @@ export function AskThread({
             />
           );
         })}
-        {turn.pending && <Question content={turn.pending} />}
+        {turn.pending && <Question content={turn.pending} conversation={id} images={turn.pendingImages} />}
         {(turn.busy || turn.following) && (
-          <article className="flex gap-3 sm:gap-4" data-testid="answer-live">
+          <article className="flex gap-3 sm:gap-4" data-role="assistant" data-testid="answer-live">
             <Mark live={!turn.text} />
             <div className="min-w-0 flex-1 space-y-3">
-              <h3 className="sr-only">{t("ask.assistant")}</h3>
+              <h2 className="sr-only">{t("ask.assistant")}</h2>
               <StepList steps={turn.steps} />
               <ConnectCards links={connectLinksOfSteps(turn.steps)} />
               {turn.text ? (
@@ -450,7 +514,7 @@ export function AskThread({
         onSend={(text, options) => {
           pin();
           if (research) return startResearch(text);
-          void turn.send(text, options?.files.length ? options : undefined);
+          return turn.send(text, options?.files.length ? options : undefined);
         }}
         tools={<EffortChip value={effortOf(conversation?.effort)} disabled={!idle} onChange={(effort) => void chooseEffort(effort)} />}
         above={
@@ -462,7 +526,7 @@ export function AskThread({
                   aria-label={t("ask.scrollToEnd")}
                   title={t("ask.scrollToEnd")}
                   onClick={toEnd}
-                  className="pointer-events-auto absolute -top-14 left-1/2 inline-flex size-9 -translate-x-1/2 items-center justify-center rounded-full border border-line-strong bg-raised text-ink shadow-raised hover:bg-surface-muted"
+                  className="pointer-events-auto absolute -top-14 left-1/2 inline-flex size-9 -translate-x-1/2 items-center justify-center rounded border border-line-strong bg-raised text-ink shadow-raised hover:bg-surface-muted"
                 >
                   <ArrowDown size={16} aria-hidden />
                 </button>

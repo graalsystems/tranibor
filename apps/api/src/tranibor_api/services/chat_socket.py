@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Slack's Socket Mode: one connection per `slack` chat connector in `socket` mode (S89-65, ADR 0267).
+"""Slack's Socket Mode: one connection per `slack` chat connector in `socket` mode (S89-65, ADR 0271).
 
 `start` is the deployment's switch (`TRANIBOR_CHAT_SOCKET`): off, it starts nothing. On, a supervisor looks at
 the organisations' chat connectors every `chat_socket_scan_s` and keeps one

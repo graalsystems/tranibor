@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.8
+  version: 0.30.10
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -3341,6 +3341,72 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/mcp-requests:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [connectors]
+      operationId: requestMcpServer
+      description: >-
+        A member asks an administrator to install an MCP server: an entry of the library (`entry_id`) or an https
+        address the library does not list (`url`), never both. It waits in the inbox of those who can install; asking
+        again for the same server answers with the request already waiting. 409 when the server is already installed,
+        or when the caller installs servers themselves. At most 20 open requests per person. Audited (`mcp.request.create`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestCreate" } } }
+      responses:
+        "201": { description: Requested, content: { application/json: { schema: { $ref: "#/components/schemas/McpRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: Too many requests waiting }
+    get:
+      tags: [connectors]
+      operationId: listMcpRequests
+      description: >-
+        The requests for an MCP server, newest first, one page at a time (ADR 0206). An administrator reads every
+        request of the organisation, a member their own; `can_decide` says whether the caller may approve and refuse.
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [requested, approved, refused, all], default: requested } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestPage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/mcp-requests/{request_id}/approve:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: request_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [connectors]
+      operationId: approveMcpRequest
+      description: >-
+        Mark a request approved, once the administrator installed the server (`connector` names the connector they made
+        of it). It installs nothing itself. `tools:grant`, from the person's own session. Audited (`mcp.request.approve`).
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestDecision" } } }
+      responses:
+        "200": { description: Approved, content: { application/json: { schema: { $ref: "#/components/schemas/McpRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/mcp-requests/{request_id}/refuse:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: request_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [connectors]
+      operationId: refuseMcpRequest
+      description: Refuse a request, with a note the requester reads. `tools:grant`, from the person's own session. Audited (`mcp.request.refuse`).
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/McpRequestDecision" } } }
+      responses:
+        "200": { description: Refused, content: { application/json: { schema: { $ref: "#/components/schemas/McpRequest" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /orgs/{org}/budget-alerts:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -5103,7 +5169,7 @@ paths:
     get:
       tags: [session]
       operationId: listMyEventRules
-      description: "The caller's rules in an organisation, in the order they are tried (S89-66, ADR 0267 §9). Owner-only, and read in the person's own session: an API token is a 403 `decision_requires_session`."
+      description: "The caller's rules in an organisation, in the order they are tried (S89-66, ADR 0271 §9). Owner-only, and read in the person's own session: an API token is a 403 `decision_requires_session`."
       parameters:
         - { name: org, in: query, required: true, schema: { type: string } }
       responses:
@@ -5140,7 +5206,7 @@ paths:
     get:
       tags: [session]
       operationId: getMyEventProposal
-      description: "One of the caller's proposals: what a `propose` rule filed from a chat event (S89-67, ADR 0267 §11), with the fields its pointers took and the event's link. Read in the person's own session (403 `decision_requires_session` for a token); another person's is a 404."
+      description: "One of the caller's proposals: what a `propose` rule filed from a chat event (S89-67, ADR 0271 §11), with the fields its pointers took and the event's link. Read in the person's own session (403 `decision_requires_session` for a token); another person's is a 404."
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EventProposal" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -5772,7 +5838,10 @@ paths:
       description: >-
         Gives files to a discussion (S63-69, ADR 0237). Each file is at most 10 MiB and a discussion holds at most
         20 (409 beyond; 413 for a file too large; 422 when the bytes do not match the extension, are a zip bomb or
-        hold no text). The bytes are checked, converted in a child process and indexed into the person's private
+        hold no text). An image (S63-93: PNG, JPEG, WebP, GIF's first frame) is recognised by its first bytes,
+        refused when it would decode to more than 40 million pixels (422), and kept re-encoded, at most 2048 pixels
+        a side and without metadata; it is not indexed, and a turn whose message attaches it shows it to the model,
+        or is refused (422) when the model does not read images. The bytes are checked, converted in a child process and indexed into the person's private
         base "Discussion files" before the answer; the same bytes twice are one file. A turn is told the name,
         title and outline of the files named in `files` of its message, never their bytes; it reads them through
         the knowledge tools, as cited passages limited to this discussion. Only the conversation's owner (404
@@ -5815,6 +5884,22 @@ paths:
       description: Erases one file of the discussion with its chunks; one audit row. Only the conversation's owner (404 otherwise).
       responses:
         "204": { description: Erased }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/conversations/{conversation_id}/files/{file_id}/content:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+      - { name: file_id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [agents]
+      operationId: getMyConversationImage
+      description: An image of the discussion as it was kept (S63-93), for its thumbnail and its enlargement; a document has no such view (404). Only the conversation's owner (404 otherwise).
+      responses:
+        "200":
+          description: The image
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
   /me/conversations/{conversation_id}/jobs:
@@ -5879,6 +5964,34 @@ paths:
         - { name: version, in: query, required: false, description: "Absent: the version a run of the project takes (pin, channel, production)", schema: { type: integer, minimum: 1 } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentAccess" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/agents/{slug}/export:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [agents]
+      operationId: exportAgent
+      description: >-
+        The agent's definition as the platform enforces it, for a person to read and keep (ADR 0249): identity and
+        provenance, the instructions in full, the model, every tool offered with its access, policy, approvers,
+        argument constraints and approval conditions, what the agent is not offered and why, what it reads and
+        remembers, its bounds, how it reaches production, and an autonomy level computed from all of it. With
+        `project`, it is computed by the function `getAgentAccess` and a run's tool listing share, so it cannot say a
+        run is offered what it would not be; without it, the components that depend on a project are listed in
+        `unresolved`. `markdown` is a sheet rendered from the same document. Rights as `getAgentAccess`; audited
+        `agent.export`. Contract only until S90-20 serves it.
+      parameters:
+        - { name: project, in: query, required: false, description: "The project to resolve it in; absent: the version alone", schema: { type: string } }
+        - { name: version, in: query, required: false, description: "Absent: the version a run of the project takes, or the latest without a project", schema: { type: integer, minimum: 1 } }
+        - { name: format, in: query, required: false, schema: { type: string, enum: [json, yaml, markdown], default: json } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json: { schema: { $ref: "./schemas/agent-export.schema.json" } }
+            application/yaml: { schema: { $ref: "./schemas/agent-export.schema.json" } }
+            text/markdown: { schema: { type: string } }
         "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/permissions/try:
     parameters: [{ $ref: "#/components/parameters/Org" }]
@@ -6908,7 +7021,7 @@ paths:
       operationId: receiveChatEvent
       summary: A chat vendor delivers an event for one member's account
       description: >-
-        The chat door (S89-64, ADR 0267 §5). The organisation's `chat` connector verifies the bytes at the
+        The chat door (S89-64, ADR 0271 §5). The organisation's `chat` connector verifies the bytes at the
         installation (Slack: the `v0` signature within 300 seconds, the workspace); a missing, stale or wrong
         signature, a changed body or another workspace is a 401, journaled `refused`. A verified event is
         deduplicated on the connector and the vendor's event id, addressed only through verified links of the
@@ -9567,6 +9680,7 @@ components:
         stars: { type: [integer, "null"] }
         stars_as_of: { type: [string, "null"], format: date }
         icon_url: { type: [string, "null"], description: "The vendor's logo, a path under the API (`/orgs/{org}/mcp-catalogue/{id}/icon?v=…`); null when the entry has none." }
+        probed_at: { type: [string, "null"], format: date, description: "The last day the catalogue's recorder saw the hosted server answer an unauthenticated MCP `initialize` (a 200 or a 401); null for a stdio entry and for one never probed." }
         install: { type: string, enum: [installable, needs_oauth, needs_hosting], description: "computed from what this release can do, never stored in the file" }
         hosting: { type: [object, "null"], additionalProperties: true, description: "for a stdio server, what an operator needs to host it" }
         state: { type: string, enum: [available, installed, update] }
@@ -10781,7 +10895,10 @@ components:
         reach: { oneOf: [{ $ref: "#/components/schemas/AgentReach" }, { type: "null" }], description: "S63-54: what that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases`; null when unknown." }
         decisions: { type: array, items: { $ref: "#/components/schemas/AgentDecision" }, description: "S63-64: the requests this answer left a draft for; the console shows each under the decision bar." }
         report: { oneOf: [{ $ref: "#/components/schemas/ConversationReport" }, { type: "null" }], description: "S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere." }
+        images: { type: array, items: { type: string }, description: "S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each)." }
         usage: { oneOf: [{ $ref: "#/components/schemas/AgentTurnUsage" }, { type: "null" }], description: "S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle." }
+        phrase: { oneOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "S63-110: on a `note` (keys `note.moved`, `note.moved_open`; params `key`, `state`) and on the notice a finished task posted (key `notice.task_ended`; params `task`, `link`), the sentence as a stable key and parameters, for the console's catalogue; `content` stays the English fallback. Null elsewhere." }
+        at: { type: [string, "null"], format: date-time, description: "When the message was written: a question, when the person sent it; an answer, when it was complete. Read from the conversation's journal; null when unknown (a conversation older than its journal, or text the journal no longer holds)." }
     ConversationReport:
       type: object
       required: [summary, link]
@@ -10851,7 +10968,7 @@ components:
           type: [array, "null"]
           maxItems: 20
           items: { type: string }
-          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422."
+          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`); with `replace_last` and no `files`, the images of the replaced message are kept."
     ConversationFeedbackCreate:
       type: object
       description: "A thumb on one answer of a session (S63-17, ADR 0140)."
@@ -14307,6 +14424,7 @@ components:
         state: { type: string, enum: [ready, failed] }
         title: { type: [string, "null"] }
         error: { type: [string, "null"] }
+        kind: { type: string, enum: [document, image], default: document, description: "S63-93: `image` for a PNG, JPEG, WebP or GIF, re-encoded without metadata, shown to a model that reads images and served at `.../files/{id}/content`." }
     ConversationFileList:
       type: object
       required: [items]
@@ -15065,7 +15183,7 @@ components:
     ConversationScope:
       type: object
       required: [kind]
-      description: "The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id or key), and only for them."
+      description: "The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id, its key, or `org:KEY` to name the organisation of a key, e.g. `northwind:REC-12`), and only for them."
       properties:
         kind: { type: string, enum: [organisation, project, work_item] }
         ref: { type: [string, "null"], maxLength: 255 }
@@ -15542,7 +15660,7 @@ components:
         summary: { type: string, description: "Built from typed fields only: key, label, from → to, PR number, conclusion." }
     Trigger:
       type: object
-      description: A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. A trigger fed by a chat connector (ADR 0267 section 15) names it in `connector` and has no `url`.
+      description: A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. A trigger fed by a chat connector (ADR 0271 section 15) names it in `connector` and has no `url`.
       required: [name, title, has_token]
       properties:
         name: { type: string }
@@ -16306,6 +16424,43 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/KnowledgeDocument" } }
         meta: { $ref: "#/components/schemas/PageMeta" }
+    McpRequestCreate:
+      type: object
+      additionalProperties: false
+      description: One server, named by exactly one of `entry_id` and `url`.
+      properties:
+        entry_id: { type: [string, "null"], pattern: "^[a-z][a-z0-9-]{1,62}$", description: "an entry of the MCP library" }
+        url: { type: [string, "null"], maxLength: 500, description: "an https address the library does not list; kept without credentials, query or fragment" }
+        reason: { type: string, maxLength: 500, default: "" }
+    McpRequestDecision:
+      type: object
+      additionalProperties: false
+      properties:
+        note: { type: [string, "null"], maxLength: 500 }
+        connector: { type: [string, "null"], pattern: "^[a-z][a-z0-9-]{1,62}$", description: "the connector the administrator made of the server, when approving after the install" }
+    McpRequest:
+      type: object
+      required: [id, title, status, requested_by, requested_at]
+      properties:
+        id: { type: string }
+        entry_id: { type: [string, "null"] }
+        url: { type: [string, "null"] }
+        title: { type: string, description: "the entry's title, or the address's host" }
+        status: { type: string, enum: [requested, approved, refused] }
+        reason: { type: string, default: "" }
+        requested_by: { type: string }
+        requested_at: { type: string, format: date-time }
+        decided_by: { type: [string, "null"] }
+        decided_at: { type: [string, "null"], format: date-time }
+        decision_note: { type: [string, "null"] }
+        connector: { type: [string, "null"] }
+    McpRequestPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/McpRequest" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+        can_decide: { type: boolean, default: false, description: "whether the caller may approve and refuse" }
     BudgetAlertPage:
       type: object
       required: [items, meta]
@@ -16370,7 +16525,7 @@ components:
         kind:
           type: string
           enum: [human_step, governed_action, conversation_action, launch, item_offered, event_proposal]
-          description: "`human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). `event_proposal`: the start of a workflow the caller's own rule proposed from a chat event, which only their session confirms (ADR 0267 §11)."
+          description: "`human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). `event_proposal`: the start of a workflow the caller's own rule proposed from a chat event, which only their session confirms (ADR 0271 §11)."
         id: { type: string, description: "the request's, the action's or the proposal's id; for `item_offered`, the responsibility history entry's (ADR 0246)" }
         what: { type: string, description: "one line saying what is asked" }
         where:

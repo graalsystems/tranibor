@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's own rules decide what an event addressed to them does (S89-66, ADR 0267 §9 and §10).
+"""A person's own rules decide what an event addressed to them does (S89-66, ADR 0271 §9 and §10).
 
 `chat_intake` asks `decide` once per addressee. The addressee's enabled rules are read in their order, the
 first one that matches acts, and one routed event does at most one thing:
@@ -65,7 +65,7 @@ if TYPE_CHECKING:
 
 logger = structlog.get_logger(__name__)
 
-#: The actions only a person's own gesture may trigger (ADR 0267 §10).
+#: The actions only a person's own gesture may trigger (ADR 0271 §10).
 OWN_ONLY: Final = frozenset({"task", "start"})
 #: The keys a rule's `target` holds, by action; `required` ones must be non-empty text.
 TARGETS: Final[dict[str, tuple[frozenset[str], frozenset[str]]]] = {
@@ -246,7 +246,7 @@ async def _routed_in_the_last_hour(session: AsyncSession, rule: EventRule, now: 
 async def decide(
     session: AsyncSession, org_id: str, event: ChatEvent, user_id: str, *, now: Any = None
 ) -> Decision:
-    """What the addressee's own rules make of this event (ADR 0267 §9 and §10)."""
+    """What the addressee's own rules make of this event (ADR 0271 §9 and §10)."""
     from .chat_intake import Decision  # lazy: the intake imports this module for `decide`
 
     now = now or utcnow()

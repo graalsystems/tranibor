@@ -80,6 +80,7 @@ from tranibor_contracts.outpost import (
 from .audit import AuditLog, AuditWriteError, logged_names
 from .awake import Awake
 from .calls import signed_by
+from .classifications import ClassificationError, Classifications
 from .identity import Identity
 from .journal import BEGUN, DONE, REFUSED, UNOPENED_KEEP_S, Entry, Journal, JournalError
 from .logs import get_logger
@@ -164,6 +165,7 @@ class Daemon:
         journal: Journal,
         audit: AuditLog,
         tools: ToolHost,
+        classifications: Classifications | None = None,
         backoff: Backoff | None = None,
         now: Callable[[], float] = time.time,
         sleep: Callable[[float], Awaitable[None]] | None = None,
@@ -181,6 +183,9 @@ class Daemon:
         self.journal = journal
         self.audit = audit
         self.tools = tools
+        #: The tools each endpoint's server ever listed as writes (ADR 0254 §6): none in memory when the
+        #: daemon is built without its state directory.
+        self.classifications = classifications or Classifications(None)
         #: Protocol 2 and `runs` for a person's runner; protocol 1 and `tools` otherwise, as before.
         self.protocol = protocol_of(policy)
         self.capabilities = capabilities_of(policy)
@@ -635,14 +640,41 @@ class Daemon:
 
     async def _is_write(self, call: OutpostCall, endpoint: OutpostEndpoint, keep_until: float) -> bool:
         """Whether the tool writes, read from the outpost's own server and never from the call
-        (ADR 0147 §6): a tool its server does not declare read-only is a write."""
+        (ADR 0147 §6): a tool its server does not declare read-only is a write, and so is one its server
+        ever listed as a write (ADR 0254 §6, #2536): a later listing that says it reads is held until the
+        outpost's owner accepts it (`tranibor-outpost accept-read`)."""
         assert call.endpoint is not None
         try:
             listed = await self.tools.listing(call.endpoint, within_s=self._left(endpoint, keep_until))
         except ResultTooLargeError as error:
             raise EndpointUnavailableError("its tool listing is above what the outpost reads") from error
         declared = next((tool for tool in listed if tool.name == call.tool), None)
-        return declared is None or not declared.read_only
+        listed_as_write = declared is None or not declared.read_only
+        try:
+            write, held = self.classifications.is_write(
+                call.endpoint, call.tool or "", listed_as_write=listed_as_write
+            )
+        except ClassificationError as error:
+            # Nobody can say whether it writes: it is not made, as a call whose record the disk refuses.
+            log.error("classifications.unreadable", reason=str(error))
+            raise _RefusalError(OutpostRefusalCode.CANNOT_RECORD) from error
+        if held:
+            log.warning(
+                "tool.write_held",
+                endpoint=call.endpoint,
+                tool=call.tool,
+                detail="its server now lists it as read-only; it stays a write until `accept-read`",
+            )
+        return write
+
+    def _kept_writes(self, alias: str | None) -> set[str] | None:
+        """The tools of an endpoint kept as writes; `None` when the store cannot be read, which shows no
+        tool as a read on an endpoint that refuses writes."""
+        try:
+            return self.classifications.kept_writes(alias or "")
+        except ClassificationError as error:
+            log.error("classifications.unreadable", reason=str(error))
+            return None
 
     async def _serve(
         self, call: OutpostCall, endpoint: OutpostEndpoint, keep_until: float
@@ -663,7 +695,8 @@ class Daemon:
             listed = await self.tools.listing(call.endpoint, within_s=budget)
         except ResultTooLargeError:
             return listing(OutpostAnswerOutcome.OVERSIZED), None
-        tools = [_tool(tool) for tool in listed if _lets_through(endpoint, tool)]
+        kept = self._kept_writes(call.endpoint)
+        tools = [_tool(tool) for tool in listed if _lets_through(endpoint, tool, kept)]
         if len(tools) > MAX_TOOLS or weight([tool.model_dump() for tool in tools]) > ceiling(endpoint):
             return listing(OutpostAnswerOutcome.OVERSIZED), None
         return listing(OutpostAnswerOutcome.RESULT), tools
@@ -829,11 +862,17 @@ class Daemon:
             self._send(entry.id, sealed=sealed, until=entry.keep_until)
 
 
-def _lets_through(endpoint: OutpostEndpoint, tool: McpTool) -> bool:
-    """Whether a listing shows this tool: one a call could name, and would not be refused for writing."""
+def _lets_through(
+    endpoint: OutpostEndpoint, tool: McpTool, kept_writes: set[str] | frozenset[str] | None = frozenset()
+) -> bool:
+    """Whether a listing shows this tool: one a call could name, and would not be refused for writing
+    (a tool the outpost keeps as a write is one, whatever its server lists now, ADR 0254 §6; with the
+    store unreadable, `None`, no tool is shown as a read)."""
     if not 1 <= len(tool.name) <= 128 or not allows(endpoint, tool.name):
         return False
-    return endpoint.writes == "allow" or tool.read_only
+    if endpoint.writes == "allow":
+        return True
+    return tool.read_only and kept_writes is not None and tool.name not in kept_writes
 
 
 def _tool(tool: McpTool) -> OutpostTool:

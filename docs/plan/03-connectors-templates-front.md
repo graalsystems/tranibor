@@ -72,7 +72,7 @@ Design: sober, dense, operator-oriented; light/dark theme; the DSL states use th
 
 | Route | Content | API |
 | :-- | :-- | :-- |
-| `/` | Projects (cards: state, cost of the month, active tickets, trains) | `GET /orgs/{org}/projects` |
+| `/projects` | Projects (cards: state, cost of the month, active tickets, trains) | `GET /orgs/{org}/projects` |
 | `/projects/new` | Wizard: template → inputs → connectors (GitHub App OAuth, cluster) → workflow (template or YAML) → models/budgets → policy → summary → provisioning (SSE) | `POST /projects`, `PUT connectors`, `POST provision`, `GET provision` (SSE) |
 | `/p/{slug}` | Overview: throughput, cycle time, cost vs budget, first-pass PR rate, trains, alerts | `GET costs`, `GET work-items?stats` |
 | `/p/{slug}/board` | Kanban = workflow states; card: live agent activity (stage, attempt, current cost), buttons *Approve / Send back / Answer*, tracker link | `GET work-items`, `POST decisions`, SSE events |

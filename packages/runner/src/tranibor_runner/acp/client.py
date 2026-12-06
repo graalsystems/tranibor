@@ -49,6 +49,8 @@ MAX_MESSAGE_BYTES = 64 * 1024 * 1024
 
 #: How long, once the agent's output ended, the client waits for its exit code and its last error lines.
 EXIT_SETTLE_S = 2.0
+#: What the journal keeps of an agent's error output: the end, where the cause is (#2821).
+STDERR_EXCERPT = 2000
 
 PermissionHandler = Callable[[dict[str, Any]], Awaitable[tuple[bool, str]]]
 #: Whether a file of the workspace may be written, and why: the runner's `GuardRails.check_write`,
@@ -498,9 +500,10 @@ class AcpClient:
         return AgentExitedError(" — ".join(parts), code=code)
 
     def stderr_lines(self, count: int = 5) -> str:
-        """The agent's last error lines, joined, at most 600 characters."""
+        """The agent's last error lines, joined: the END of them when they are long, at most
+        `STDERR_EXCERPT` characters (the 600 that were kept before cut goose's OAuth line, #2821)."""
         lines = (line.strip() for line in self.stderr_tail[-count:])
-        return " / ".join(line for line in lines if line)[:600]
+        return " / ".join(line for line in lines if line)[-STDERR_EXCERPT:]
 
     def _why_silent(self, method: str, timeout: float) -> str:
         """What we know about an agent that did not answer, instead of a bare `TimeoutError`.

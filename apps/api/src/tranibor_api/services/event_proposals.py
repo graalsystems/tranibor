@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """An event proposal waits in the person's pending list and only their own session confirms it (S89-67,
-ADR 0267 §11).
+ADR 0271 §11).
 
 A `propose` rule of a person (`event_rules`) files a proposal here when an event addressed to them matches: to
 start a project's workflow, with the fields the rule's JSON pointers took from the event and the event's own

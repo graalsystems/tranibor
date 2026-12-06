@@ -120,6 +120,9 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.mcpCatalogue.auth.none": "Aucun identifiant", // lang: fr-ok
   "lib.mcpCatalogue.auth.bearer": "Jeton bearer", // lang: fr-ok
   "lib.mcpCatalogue.auth.header": "Clé dans {header}", // lang: fr-ok
+  "lib.mcpCatalogue.brief.perPerson": "Connexion par personne", // lang: fr-ok
+  "lib.mcpCatalogue.brief.none": "Aucune clé", // lang: fr-ok
+  "lib.mcpCatalogue.brief.key": "Clé d'API", // lang: fr-ok
   "lib.discovery.added.one":
     "{n} nouvel outil (fermé jusqu'à ce que vous l'ouvriez)", // lang: fr-ok
   "lib.discovery.added.many":

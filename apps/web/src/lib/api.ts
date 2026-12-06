@@ -23,6 +23,10 @@ import type {
   McpCatalogueInstall,
   McpCatalogueUserConsent,
   McpOAuthClientRequest,
+  McpRequest,
+  McpRequestCreate,
+  McpRequestDecision,
+  McpRequestPage,
   McpServerProbe,
   McpServerProbeRequest,
   ProjectOrgConnector,
@@ -1478,13 +1482,13 @@ export const api = {
     request<NoticeChannels>("/me/notice-channels", { method: "PUT", body: JSON.stringify(body) }),
   /** The caller's own runners, one per organisation at most (ADR 0262 §1, S89-54): names and counts, never a credential. */
   myRunners: () => request<PersonalRunnerList>("/me/runners"),
-  /** The caller's event rules in an organisation, in the order they are tried (S89-66, ADR 0267 §9). */
+  /** The caller's event rules in an organisation, in the order they are tried (S89-66, ADR 0271 §9). */
   myEventRules: (org: string) => request<EventRuleList>(`/me/event-rules?org=${encodeURIComponent(org)}`),
   /** Writes a rule. `task` and `start` take `from: "me"` only: the API answers 422 otherwise. */
   createMyEventRule: (body: EventRuleCreate) =>
     request<EventRule>("/me/event-rules", { method: "POST", body: JSON.stringify(body) }),
   deleteMyEventRule: (id: string) => request<void>(`/me/event-rules/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  /** What a `propose` rule filed (S89-67, ADR 0267 §11): the fields its pointers took, never the event's text. */
+  /** What a `propose` rule filed (S89-67, ADR 0271 §11): the fields its pointers took, never the event's text. */
   myEventProposal: (id: string) => request<EventProposal>(`/me/event-proposals/${encodeURIComponent(id)}`),
   /** Only this session confirms, authenticated within ten minutes: a 401 `step_up_required` goes back through the IdP. */
   confirmMyEventProposal: (id: string) =>
@@ -1566,6 +1570,22 @@ export const api = {
   mcpCatalogue: (org: string) => request<McpCatalogue>(`/orgs/${org}/mcp-catalogue`),
   installMcpCatalogueEntry: (org: string, id: string, body: McpCatalogueInstall) =>
     request<OrgConnector>(`/orgs/${org}/mcp-catalogue/${encodeURIComponent(id)}/install`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** A member asks an administrator for a server of the library, or for an address it does not list (ADR 0267). */
+  requestMcpServer: (org: string, body: McpRequestCreate) =>
+    request<McpRequest>(`/orgs/${org}/mcp-requests`, { method: "POST", body: JSON.stringify(body) }),
+  /** The requests for a server: every one for an administrator, one's own for a member; `can_decide` says which. */
+  mcpRequests: (org: string, status: "requested" | "approved" | "refused" | "all" = "requested") =>
+    request<McpRequestPage>(`/orgs/${org}/mcp-requests${query({ status, limit: "100" })}`),
+  approveMcpRequest: (org: string, id: string, body: McpRequestDecision = {}) =>
+    request<McpRequest>(`/orgs/${org}/mcp-requests/${encodeURIComponent(id)}/approve`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  refuseMcpRequest: (org: string, id: string, body: McpRequestDecision = {}) =>
+    request<McpRequest>(`/orgs/${org}/mcp-requests/${encodeURIComponent(id)}/refuse`, {
       method: "POST",
       body: JSON.stringify(body),
     }),

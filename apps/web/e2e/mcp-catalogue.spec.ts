@@ -4,20 +4,32 @@ import { expect, test } from "@playwright/test";
 
 test("browse, filter, install and land on the connector", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
+  await page.goto("/projects");
   await page.getByRole("navigation").getByRole("link", { name: "Connectors" }).first().click();
   await page.getByRole("navigation", { name: "Connectors" }).getByRole("link", { name: "MCP servers" }).click();
   await expect(page).toHaveURL(/\/connectors\/mcp-servers$/);
   await expect(page.getByTestId("catalogue-version")).toContainText(/Library \d{4}\.\d{2}\.\d+/);
 
+  // The library opens on a reviewed row of featured servers, one governance link instead of the purpose box, and
+  // compact cards: no stars, and the local processes are not listed until the operator's checkbox is ticked.
+  await expect(page.getByRole("heading", { name: "Featured", level: 2 })).toBeVisible();
+  await expect(page.getByTestId("featured-row").getByTestId("entry-notion")).toBeVisible();
+  await expect(page.getByRole("link", { name: /How MCP servers are governed/ })).toBeVisible();
+  await expect(page.getByTestId("catalogue-purpose")).toHaveCount(0);
+  await expect(page.getByTestId("catalogue-grid")).not.toContainText(/stars/i);
+  await expect(page.getByTestId("entry-playwright")).toHaveCount(0);
+
   // An OAuth server installs for each person's own sign-in (ADR 0261); a local process cannot be installed,
   // and the facets narrow the grid.
   await page.getByLabel("Search the library").fill("notion");
   const notion = page.getByTestId("entry-notion");
-  await expect(notion).toContainText("Each person signs in");
+  await expect(notion).toContainText("Sign-in per person");
   await expect(notion.getByRole("button", { name: "Install" })).toBeEnabled();
   await page.getByLabel("Search the library").fill("playwright");
+  await expect(page.getByTestId("entry-playwright")).toHaveCount(0);
+  await page.getByLabel("Include servers your operator hosts").check();
   await expect(page.getByTestId("entry-playwright").getByRole("button", { name: "Install" })).toBeDisabled();
+  await page.getByLabel("Include servers your operator hosts").uncheck();
   await page.getByLabel("Installable only").check();
   await expect(page.getByText("Nothing matches")).toBeVisible();
   await page.getByLabel("Search the library").fill("github");
@@ -45,18 +57,38 @@ test("browse, filter, install and land on the connector", async ({ page }) => {
   await expect(card).toBeVisible();
   await expect(card.getByRole("button", { name: "Discover" })).toBeVisible();
 
-  // And the catalogue now says so.
-  await page.getByRole("link", { name: "MCP servers" }).first().click();
-  await page.getByLabel("Search the library").fill("github");
+  // And the catalogue now says so: the card's one action reads "Installed".
+  await page.getByRole("navigation", { name: "Connectors" }).getByRole("link", { name: "MCP servers" }).click();
   const github = page.getByTestId("entry-github");
-  await expect(github).toContainText("Installed");
+  await expect(github.getByRole("button", { name: "Installed" })).toBeVisible();
 
-  // Installed for selected projects (the default): on in no project yet, then on for billing-api.
-  await expect(github).toContainText("on in no project yet");
-  await github.getByRole("button", { name: "Projects…" }).click();
+  // Its detail drawer: who publishes it, where it calls, how it signs in, its tools; and the projects it is on in
+  // (installed for selected projects, the default): in no project yet, then on for billing-api.
+  await github.getByTestId("open-github").click();
+  const detail = page.getByRole("dialog");
+  await expect(detail).toContainText("About GitHub");
+  await expect(detail).toContainText("api.githubcopilot.com");
+  await expect(detail).toContainText("Bearer token");
+  await expect(detail.getByTestId("tools-github")).toBeVisible();
+  await expect(detail).toContainText("on in no project yet");
+  await detail.getByRole("button", { name: "Projects…" }).click();
   await page.getByRole("dialog").getByLabel("billing-api").check();
   await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-  await expect(github).toContainText("on in billing-api");
+  await github.getByTestId("open-github").click();
+  await expect(page.getByRole("dialog")).toContainText("on in billing-api");
+});
+
+test("the detail drawer says when a hosted server last answered, only when it did", async ({ page }) => {
+  await page.goto("/connectors/mcp-servers");
+  // attio was probed by the 2026-12-02 record; github predates it and has no date.
+  await page.getByLabel("Search the library").fill("attio");
+  await page.getByTestId("open-attio").click();
+  await expect(page.getByRole("dialog").getByTestId("mcp-probed-at")).toHaveText("Probed on 2026-12-02");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await page.getByLabel("Search the library").fill("github");
+  await page.getByTestId("open-github").click();
+  await expect(page.getByRole("dialog")).toContainText("About GitHub");
+  await expect(page.getByRole("dialog").getByTestId("mcp-probed-at")).toHaveCount(0);
 });
 
 test("the old paths redirect to the Connectors space", async ({ page }) => {
@@ -90,4 +122,34 @@ test("a custom MCP server is probed, then shown before it is installed", async (
   await drawer.getByRole("button", { name: "Check" }).click();
   await expect(drawer.getByTestId("custom-server-preview")).toBeVisible();
   await expect(drawer.getByRole("textbox", { name: "Connector name" })).not.toHaveValue("");
+});
+
+test("a member requests a server, an administrator answers it from the Requests tab (ADR 0267)", async ({ page }) => {
+  await page.addInitScript(() => window.sessionStorage.setItem("tranibor.mock.role", "contributor"));
+  await page.goto("/connectors/mcp-servers");
+  await page.getByTestId("open-notion").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Request" }).click();
+  await page.getByLabel("Why you need it (optional)").fill("for the wiki");
+  await page.getByRole("button", { name: "Send the request" }).click();
+  await expect(page.getByTestId("request-sent")).toBeVisible();
+  await page.getByTestId("request-sent").getByRole("button", { name: "Close" }).click();
+  await page.getByRole("tab", { name: /Requests \(\d+\)/ }).click();
+  await expect(page.getByTestId("mcp-requests")).toContainText("Notion");
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+
+  // An unlisted address.
+  await page.getByRole("tab", { name: "Library" }).click();
+  await page.getByRole("button", { name: "Request a server" }).click();
+  await page.getByPlaceholder("https://mcp.example.com/mcp").fill("https://mcp.other.test/mcp");
+  await page.getByRole("button", { name: "Send the request" }).click();
+  await expect(page.getByTestId("request-sent")).toBeVisible();
+});
+
+test("an administrator refuses a request from the Requests tab", async ({ page }) => {
+  await page.goto("/connectors/mcp-servers");
+  await page.getByRole("tab", { name: /Requests \(\d+\)/ }).click();
+  const row = page.getByTestId("mcp-request-mr-1");
+  await expect(row).toContainText("mcp.pending.test");
+  await row.getByRole("button", { name: "Refuse" }).click();
+  await expect(row).toContainText("Refused");
 });

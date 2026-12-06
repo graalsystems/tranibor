@@ -242,6 +242,12 @@ async def call(
         from .conversation_decision_drafts import call as draft_decision
 
         return await draft_decision(session, record, arguments)
+    from .conversation_project_proposals import TOOLS as PROJECT_TOOLS
+
+    if name in PROJECT_TOOLS:  # a new project, the copy of a workflow: proposals with no work item
+        from .conversation_project_proposals import call as propose_project
+
+        return await propose_project(session, record, name, arguments)
     if name == PROPOSE_WORK_ITEM:  # S63-61: no work item yet, a project and a workflow
         from .conversation_work_items import call as propose_work_item
 
@@ -393,8 +399,14 @@ async def confirm(
             title=edits.title if edits else None,
             fields=edits.fields if edits else None,
         )
+    from .conversation_project_proposals import OPERATIONS as PROJECT_OPERATIONS
+
     if edits is not None:
         raise conflict("this proposal has no form to edit: nothing was done", extra={"code": "no_form"})
+    if action.operation in PROJECT_OPERATIONS:
+        from .conversation_project_proposals import confirm as confirm_project
+
+        return await confirm_project(session, record, action, principal)
     target = action.target or {}
     item = await session.get(WorkItem, str(target.get("work_item_id") or ""))
     project, org_slug = (

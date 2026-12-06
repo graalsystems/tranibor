@@ -257,7 +257,7 @@ class ReceivedEventDto(Dto):
 
 class TriggerDto(Dto):
     """A project's HTTP trigger (S56-01, ADR 0113): what it opens, where it is called, whether it has
-    a token. The token itself is shown once, when it is minted. A trigger fed by a chat connector (ADR 0267
+    a token. The token itself is shown once, when it is minted. A trigger fed by a chat connector (ADR 0271
     section 15) names it in `connector` and has no `url`: it has no door."""
 
     name: str

@@ -428,7 +428,9 @@ connector's configuration and secrets), hence the flat `<type>_api_key` secret f
 business days only): the extension registers it as the family's `fake` type, as the core does for its
 own, and tests script it as `tranibor_investment_research.marketdata.fake.FAKE`. Every tool call also records `request_sha256` and `response_sha256` (SHA-256 of
 the canonical JSON) in its `tool.called` event, so a result can later be matched to what the run was
-served, and `response_bytes`, the size in UTF-8 bytes of that same canonical JSON of the result: what
+served, and, for a call that left for an MCP connector, `trace_id`: the W3C trace id of the run, sent to the
+connector in the `traceparent` header of the call (agent and job steps alike; a write an action plays also sends
+its `Idempotency-Key`), so the call can be found in the connector's own logs; and `response_bytes`, the size in UTF-8 bytes of that same canonical JSON of the result: what
 the call put back into the model's context (S57-01). It also records `origin`, the door the call came through —
 `model` (the agent's MCP client), `script` (a script, through the runner's tool bridge) or `job` (a job
 step) — from the call's `X-Tranibor-Tool-Origin` header (absent: `model`; any other value is a `400`
@@ -775,10 +777,15 @@ at the next stage instead: the ticket escalates with a configuration refusal tha
 project holds; set the field, then replay the stage. A change across several repositories is one child per
 repository ([One child work item per element](#one-child-work-item-per-element-then-a-join)).
 
-Not covered: a run sees its target only (no read-only mount of the others); a GitHub pull request or check
-event of a repository whose name is not the project's slug is not routed to the project (the guarantees read
-its pull request from the SCM when they poll); the readiness, a template's knowledge bases and the eval cells
-use the primary.
+A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
+primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
+To make one ticket work on another repository, pick it in the ticket's *Repository* selector, give
+`fields.repository` when filing it, or label the tracker issue `repository:<name>`. A webhook from any of the
+project's repositories reaches the project (the issue of a secondary repository is born with that
+repository as its target); a repository declared by two projects routes to neither.
+
+Not covered: a run sees its target only (no read-only mount of the others); the readiness, a template's
+knowledge bases and the eval cells use the primary.
 
 ### Several workflows in one project
 
@@ -2724,7 +2731,7 @@ person who reads it: the person who started the work item (a fan-out child acts 
 A scheduled or tracker-triggered work item names no person, so its runs stop at stage start with
 `KnowledgeRefused` ([ADR 0097](adr/0097-a-run-reads-a-restricted-base-on-behalf-of-its-initiator.md)).
 A run of a person's standing task (a schedule, a poll, an event: `subscriber:<email>`,
-[ADR 0267](adr/0267-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12)
+[ADR 0271](adr/0271-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12)
 acts for that person only while the task's standing delegation holds, judged at each read; without one
 it acts for nobody, and the refusal names "a standing task or rule of `<email>`". Their click on the task
 is `person:<email>`.
@@ -3852,7 +3859,7 @@ which nobody holds, and the call's outcome, in the answer and in the project's r
 #### A trigger fed by a chat event
 
 A trigger may name a `chat` connector of the organisation instead of being called over HTTP
-([ADR 0267](adr/0267-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §15):
+([ADR 0271](adr/0271-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §15):
 
 ```yaml
 triggers:

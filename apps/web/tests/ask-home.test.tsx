@@ -3,7 +3,6 @@ import { LOCALE_KEY } from "@/lib/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AskHome, firstName } from "@/components/ask/ask-home";
 import { AskThread } from "@/components/ask/ask-thread";
 import { handFirstQuestion } from "@/components/ask/first-question";
 import { WaitingBadge } from "@/components/ask/waiting";
@@ -62,70 +61,6 @@ beforeEach(() => {
 afterEach(() => {
   window.localStorage.removeItem(LOCALE_KEY);
   window.sessionStorage.clear();
-});
-
-describe("the home's Ask box", () => {
-  it("greets the person by first name, falling back to the address", () => {
-    expect(firstName({ display_name: "Ada Lovelace", email: "ada@x.io" })).toBe("Ada");
-    expect(firstName({ display_name: " ", email: "grace@x.io" })).toBe("grace");
-  });
-
-  it("shows the strip (three items and how many more) and the suggestions from their keys, skipping an unknown key", async () => {
-    wrap(<AskHome me={{ display_name: "Ada Lovelace", email: "ada@x.io" }} org="northwind" />);
-    expect(screen.getByRole("heading", { name: en["ask.home.hello"].replace("{name}", "Ada") })).toBeInTheDocument();
-    expect(await screen.findByText("Approve the rate change")).toBeInTheDocument();
-    expect(screen.getByText("Release the payment")).toBeInTheDocument();
-    expect(screen.queryByText("Fourth thing")).toBeNull();
-    expect(screen.getByText(en["ask.home.needsOk"])).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Close the account/ })).toHaveAttribute("href", "/ask/c9");
-    const chips = await screen.findAllByRole("button", { name: /\w/ , description: undefined });
-    const texts = chips.map((b) => b.textContent);
-    expect(texts).toContain(en["ask.suggest.decisions_waiting"].replace("{count}", "3"));
-    expect(texts.filter((x) => x?.includes("from_the_future"))).toEqual([]);
-    expect(mocks.suggestions).toHaveBeenCalledWith({ org: "northwind" });
-  });
-
-  it("has no strip when nothing waits", async () => {
-    mocks.waiting.mockResolvedValue({ count: 0, items: [] });
-    wrap(<AskHome me={{ display_name: "Ada", email: "a@x.io" }} org="northwind" />);
-    await screen.findAllByRole("listitem");
-    expect(screen.queryByText(en["ask.home.needsOk"])).toBeNull();
-  });
-
-  it("opens a discussion and goes to it with the chosen question as its first message", async () => {
-    wrap(<AskHome me={{ display_name: "Ada", email: "a@x.io" }} org="northwind" />);
-    const text = en["ask.suggest.decisions_waiting"].replace("{count}", "3");
-    fireEvent.click(await screen.findByRole("button", { name: text }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/ask/c1"));
-    expect(mocks.openDiscussion).toHaveBeenCalledExactlyOnceWith({ org: "northwind" });
-    expect(window.sessionStorage.getItem("tranibor.ask.first:c1")).toBe(text);
-  });
-
-  it("does the same for a typed question", async () => {
-    wrap(<AskHome me={{ display_name: "Ada", email: "a@x.io" }} org="northwind" />);
-    const box = screen.getByPlaceholderText(en["ask.home.askPlaceholder"]);
-    fireEvent.change(box, { target: { value: "Why?" } });
-    fireEvent.keyDown(box, { key: "Enter" });
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/ask/c1"));
-    expect(window.sessionStorage.getItem("tranibor.ask.first:c1")).toBe("Why?");
-  });
-
-  it("says so when the discussion cannot be opened, and goes nowhere", async () => {
-    mocks.openDiscussion.mockRejectedValueOnce(new Error("boom"));
-    wrap(<AskHome me={{ display_name: "Ada", email: "a@x.io" }} org="northwind" />);
-    const box = screen.getByPlaceholderText(en["ask.home.askPlaceholder"]);
-    fireEvent.change(box, { target: { value: "Again" } });
-    fireEvent.keyDown(box, { key: "Enter" });
-    expect(await screen.findByText(/boom/)).toBeInTheDocument();
-    expect(push).not.toHaveBeenCalled();
-  });
-
-  it("speaks French when the language is French", async () => {
-    window.localStorage.setItem(LOCALE_KEY, "fr");
-    wrap(<AskHome me={{ display_name: "Ada Lovelace", email: "a@x.io" }} org="northwind" />);
-    expect(await screen.findByRole("heading", { name: fr["ask.home.hello"].replace("{name}", "Ada") })).toBeInTheDocument();
-    expect(await screen.findByText(fr["ask.home.needsOk"])).toBeInTheDocument();
-  });
 });
 
 describe("the badge in the top bar", () => {

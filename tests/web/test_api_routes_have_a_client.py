@@ -136,6 +136,8 @@ NO_CLIENT_YET: dict[str, str] = {
     "/me/runners/{org}/pause": "My runner (S89-54) pauses it; S89-15 serves it",
     "/me/runners/{org}/resume": "My runner (S89-54) resumes it; S89-15 serves it",
     "/me/runners/{org}/revocation": "My runner (S89-54) revokes it; S89-15 serves it",
+    "/orgs/{org}/agents/{slug}/export": "the export of an agent's definition (ADR 0249) is declared by "
+    "S90-09 and served by S90-20; the console's download and `tranibor agent export` come with S90-22",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.

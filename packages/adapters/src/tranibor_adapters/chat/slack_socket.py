@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Slack's Socket Mode: the same events as the door, without a public address (ADR 0267 §6).
+"""Slack's Socket Mode: the same events as the door, without a public address (ADR 0271 §6).
 
 The installation opens `apps.connections.open` with the application's app-level token, connects to the
 `wss://` address Slack answers and reads envelopes. Each `events_api` or `interactive` envelope is

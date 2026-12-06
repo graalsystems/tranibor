@@ -13,6 +13,7 @@ import { DecisionBar } from "@/components/decision-bar";
 import {
   Badge,
   Button,
+  buttonClasses,
   Card,
   Empty,
   ErrorNote,
@@ -317,6 +318,70 @@ export function InboxView({
                       an administrator decides
                     </span>
                   )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
+      {!project && inbox.canDecideMcp && (
+        <Card
+          title={t("assistants.mcp.request.inboxTitle")}
+          action={
+            <span className="text-xs text-ink-muted">
+              {t("assistants.mcp.request.inboxWaiting", {
+                count: inbox.mcpRequests.length,
+              })}
+            </span>
+          }
+        >
+          <p className="mb-3 max-w-3xl text-sm text-ink-muted">
+            {t("assistants.mcp.request.inboxIntro")}
+          </p>
+          {inbox.mcpRequests.length === 0 ? (
+            <Empty title={t("assistants.mcp.request.none")} icon={CircleCheck} hue={6}>
+              {t("assistants.mcp.request.inboxEmpty")}
+            </Empty>
+          ) : (
+            <ul className="space-y-2" data-testid="mcp-requests">
+              {inbox.mcpRequests.map((request) => (
+                <li
+                  key={request.id}
+                  className="flex flex-wrap items-center gap-3 border-t border-line pt-2 text-sm"
+                  data-testid={`mcp-request-${request.id}`}
+                >
+                  <span className="font-medium" data-verbatim>
+                    {request.title}
+                  </span>
+                  <span className="text-xs text-ink-muted">
+                    {request.reason ? (
+                      <span data-verbatim>{request.reason} · </span>
+                    ) : null}
+                    {t("assistants.mcp.request.askedBy", {
+                      who: request.requested_by,
+                      when: relative(request.requested_at),
+                    })}
+                  </span>
+                  <span className="flex gap-2">
+                    <Link
+                      href={`/connectors/mcp-servers?request=${encodeURIComponent(request.id)}`}
+                      className={buttonClasses("primary", "sm")}
+                    >
+                      {t("assistants.mcp.request.approve")}
+                    </Link>
+                    <Button
+                      size="sm"
+                      onClick={async () => {
+                        await api.refuseMcpRequest(org, request.id);
+                        await queryClient.invalidateQueries({
+                          queryKey: ["mcp-requests", org],
+                        });
+                      }}
+                    >
+                      {t("assistants.mcp.request.refuse")}
+                    </Button>
+                  </span>
                 </li>
               ))}
             </ul>

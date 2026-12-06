@@ -22,7 +22,7 @@
   personal installation ([ADR 0242](0242-a-personal-installation-is-one-person-s-production.md)), the surfaces
   that install it
   ([ADR 0243](0243-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)), Web Push
-  ([ADR 0194](0194-a-person-s-devices-are-told-by-web-push.md)); planned for phase B, the chat door (ADR 0267)
+  ([ADR 0194](0194-a-person-s-devices-are-told-by-web-push.md)); planned for phase B, the chat door (ADR 0271)
 
 ## Context
 
@@ -134,7 +134,7 @@ also needs a public address: Teams and Notion deliver webhooks; Slack's Socket M
 10. **Phase B webhooks use the same hostname and are verified at the installation.** A Teams or Notion delivery
     reaches `https://<id>.<relay-domain>/api/v1/webhooks/...`; webhook paths are public on the relay listener
     (ADR 0242 §6). The bytes the vendor signed reach the edge unchanged, since the relay cannot alter them
-    without breaking TLS, and the signature is checked at the installation (ADR 0267, planned for phase B). The
+    without breaking TLS, and the signature is checked at the installation (ADR 0271, planned for phase B). The
     relay holds no vendor secret and no signing key. A readiness item, "reachable from the internet", probes the
     installation through its own relay hostname. Held by `tests/relay/test_webhook_through_relay.py` (S89-70: a
     signed fake Slack event through the relay is verified by HMAC at the installation; the relay's log holds no
@@ -247,9 +247,9 @@ Safari and Android browsers through the relay on real phones.
   a seeded generator (`packages/sni-relay/tests/test_sni.py`), `hypothesis` not being a dependency of the
   workspace; §4 now says so.
 
-## Amendment, 2026-11-29: catching up after a sleep is not decided (ADR 0267)
+## Amendment, 2026-11-29: catching up after a sleep is not decided (ADR 0271)
 
-§9 said: "A sender's webhook then fails and is retried on the sender's schedule; connectors catch up by polling once the installation is back (phase B)." Phase B's chat door (ADR 0267) polls nothing: it receives what a vendor delivers or retries, and Slack's Socket Mode what Slack sends while a connection is open. Catching up after a sleep is not decided, and no story of phase B delivers it; an event a vendor stops retrying is lost, and the person is not told (ADR 0267, "Recorded, and not prevented"). The verdict of the rejected store-and-forward, "connectors poll", is read the same way. The rest of §9 holds: the relay closes the connection and keeps nothing.
+§9 said: "A sender's webhook then fails and is retried on the sender's schedule; connectors catch up by polling once the installation is back (phase B)." Phase B's chat door (ADR 0271) polls nothing: it receives what a vendor delivers or retries, and Slack's Socket Mode what Slack sends while a connection is open. Catching up after a sleep is not decided, and no story of phase B delivers it; an event a vendor stops retrying is lost, and the person is not told (ADR 0271, "Recorded, and not prevented"). The verdict of the rejected store-and-forward, "connectors poll", is read the same way. The rest of §9 holds: the relay closes the connection and keeps nothing.
 
 ## Amended, 2026-12-02: the relay listener has an edge of its own (S89-27)
 

@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 /** The plan's five key journeys (§3.4), played on the demo-mode fixtures. */
 
 test("projects list and access to a project", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/projects");
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
   await expect(page.getByText("Billing API")).toBeVisible();
   // The console says which edition it runs on (ADR 0024).
@@ -14,7 +14,7 @@ test("projects list and access to a project", async ({ page }) => {
   // The title is the project's name (S23-04); the trail starts at the project list (S30-03).
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Billing API");
   const fil = page.getByRole("navigation", { name: "Breadcrumb" });
-  await expect(fil.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/");
+  await expect(fil.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/projects");
   await expect(fil.locator("[aria-current=page]")).toHaveText("Billing API");
 });
 
@@ -650,10 +650,11 @@ test("agents: the catalogue installs, and Claude Code connects in one click", as
 });
 
 test("inbox: a work item stopped on a human request is decided there, and the header counts it (S23-02)", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/projects");
   // Two tickets (Spec to approve; the HR badge task, S30-08), two actions and two crossed budgets (S29-04),
   // and a request for network access (S39-22: counted for an administrator, who decides it) wait for someone.
-  await expect(page.getByRole("link", { name: /^Inbox/ })).toContainText("7");
+  // 7 before the demo seeded an MCP server request that waits for the administrator (ADR 0267).
+  await expect(page.getByRole("link", { name: /^Inbox/ })).toContainText("8");
   await page.getByRole("link", { name: /^Inbox/ }).click();
   await expect(page).toHaveURL(/\/inbox$/);
   const ticket = page.getByTestId("waiting-w2");

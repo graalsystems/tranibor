@@ -15,11 +15,11 @@ from datetime import datetime
 from typing import Any
 
 from ..schemas.agent_sessions import AgentSource, ConversationReport
+from .conversation_phrases import notice_phrase
 
 #: The fence around the untrusted lines; no line of the text can imitate it (the delivery defangs them).
 UNTRUSTED_OPEN = "<<<UNTRUSTED REPORT TEXT"
 UNTRUSTED_CLOSE = "UNTRUSTED REPORT TEXT>>>"
-_NOTICE = re.compile(r"^The task `[^`]+` ended: \[[^\]]+\]\((?P<link>[^)\s]+)\)\.?$")
 _SOURCE = re.compile(r"^\[?(\d{1,3})[\].)]\s*(.+)$")
 _URL = re.compile(r"https?://[^\s)>\]]+")
 _LINKED_TITLE = re.compile(r"^\[([^\]]+)\]\([^)]*\)")
@@ -29,8 +29,8 @@ def report_link_of(notice: dict[str, Any]) -> str | None:
     """The report's link when `notice` is the assistant message the delivery wrote when a task ended."""
     if notice.get("role") != "assistant":
         return None
-    found = _NOTICE.match(str(notice.get("content") or "").strip())
-    return found.group("link") if found else None
+    found = notice_phrase(str(notice.get("content") or ""))
+    return found.params["link"] if found else None
 
 
 def parse_report(quoted: str, link: str, read_at: datetime) -> ConversationReport:

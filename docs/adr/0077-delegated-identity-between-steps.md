@@ -106,9 +106,9 @@ cannot tell *which person* an agent acted for, and the record cannot show the ch
 - Not decided here: SPIFFE as the actor's identity (ADR 0021 stays proposed); delegation across
   organisations.
 
-## Amendment, 2026-11-29: a new initiator kind, the subscriber (ADR 0267)
+## Amendment, 2026-11-29: a new initiator kind, the subscriber (ADR 0271)
 
-The kinds of §2 gain `subscriber:<email>`: work a person's task subscription (ADR 0137) or own rule started while that person was not signed in at the door (an assistant task's schedule, poll or event, an event rule's `task` or `start`; ADR 0267 §12). `run_now` keeps `person:<email>`. It is written once at birth, like every initiator, and copied onto each run; `services/initiator.py` `KINDS` gains it. Whom such a run acts for is ADR 0097's, as amended by ADR 0267.
+The kinds of §2 gain `subscriber:<email>`: work a person's task subscription (ADR 0137) or own rule started while that person was not signed in at the door (an assistant task's schedule, poll or event, an event rule's `task` or `start`; ADR 0271 §12). `run_now` keeps `person:<email>`. It is written once at birth, like every initiator, and copied onto each run; `services/initiator.py` `KINDS` gains it. Whom such a run acts for is ADR 0097's, as amended by ADR 0271.
 
 ## Amendment, 2026-11-29: the exchange's subject is the run's on-behalf subject (ADR 0248)
 

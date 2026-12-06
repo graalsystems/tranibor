@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A person's own event rules: `event_rules` (S89-66, ADR 0267 §9 and §10)
+"""A person's own event rules: `event_rules` (S89-66, ADR 0271 §9 and §10)
 
 Organisation RLS, and a RESTRICTIVE owner-only policy (as `connected_accounts`): only the owner, and the
 platform, read or write a rule.

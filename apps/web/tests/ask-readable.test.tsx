@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * S63-91: a readable discussion. Messages without boxes or labels, one row of small actions, the waiting
- * requests in one folded bar in plain words, one composer with a paperclip, the effort chip and a round Send,
+ * requests in one folded bar in plain words, one composer with a paperclip, the effort chip and a Send that follows the theme,
  * files dropped or pasted anywhere on the thread, a typing indicator and a way back to the end.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -85,6 +85,39 @@ describe("the messages", () => {
     expect(within(answers[0]!).getByTestId("markdown-view")).toHaveClass("text-[15px]");
     // the reading column
     expect(screen.getByTestId("ask-thread")).toHaveClass("max-w-3xl", "mx-auto");
+  });
+
+  it("name each message by a level-2 heading, under the discussion's title (h1): no level is skipped", async () => {
+    let push: (chunk: string) => void = () => undefined;
+    let finish: () => void = () => undefined;
+    mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: Record<string, (x: unknown) => void>) => {
+      push = h.onDelta!;
+      await new Promise<void>((resolve) => (finish = resolve));
+      h.onDone!({ status: "completed" });
+    });
+    const { container } = wrap(<AskThread id="c1" conversation={two as never} />);
+    // axe's heading-order flagged an h3 right under the page's h1 (the conversation title, ConversationView).
+    expect(screen.getAllByRole("heading", { level: 2, name: "You" })).toHaveLength(2);
+    expect(screen.getAllByRole("heading", { level: 2, name: "Assistant" })).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "why?" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    await act(async () => push("Rates"));
+    expect(within(screen.getByTestId("answer-live")).getByRole("heading", { level: 2, name: "Assistant" })).toBeInTheDocument();
+    expect(container.querySelector("h3, h4, h5, h6")).toBeNull();
+    await act(async () => finish());
+  });
+
+  it("end the tooltips of the person's row with their buttons, so the last never runs past the screen's edge", () => {
+    wrap(<AskThread id="c1" conversation={two as never} />);
+    const questions = screen.getAllByTestId("question");
+    const row = within(questions.at(-1)!).getByTestId("message-actions");
+    // a centred tip on the row's last button ran 6 px past a 390 px screen (the page scrolled sideways)
+    const tip = within(row).getByRole("button", { name: "Edit" }).nextElementSibling!;
+    expect(tip).toHaveClass("right-0");
+    expect(tip).not.toHaveClass("-translate-x-1/2");
+    // an answer's row starts at the column's start: its tips stay centred
+    const answer = within(screen.getAllByTestId("answer").at(-1)!).getByRole("button", { name: "Copy" }).nextElementSibling!;
+    expect(answer).toHaveClass("-translate-x-1/2");
   });
 
   it("put every action of an answer in one row of small buttons, always shown under the last answer only", () => {

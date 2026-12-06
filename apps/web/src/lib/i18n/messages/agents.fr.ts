@@ -1409,11 +1409,21 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.facts.pendingHint":
     "Une mise en production attend ses approbateurs : voir l'onglet Cycle de vie.", // lang: fr-ok
   "agents.agentPage.actions": "Actions sur l'agent", // lang: fr-ok
+  "agents.composition.guardrailsNone": "Aucun qui lui soit propre : il s'exécute sous ceux de l'organisation et du projet.", // lang: fr-ok
+  "agents.composition.guardrailsRules": "Règles : {deny} jamais, {ask} sur décision d'une personne, {allow} autorisées", // lang: fr-ok
+  "agents.composition.guardrailsDefaultDeny": "Tout autre appel : refusé", // lang: fr-ok
+  "agents.composition.guardrailsDefaultAsk": "Tout autre appel : une personne décide", // lang: fr-ok
+  "agents.composition.guardrailsContent": "Contrôles de contenu : {checks}", // lang: fr-ok
+  "agents.composition.guardrailsSee": "En détail, et ce que chaque projet ajoute : l'onglet Garde-fous", // lang: fr-ok
+  "agents.guardrails.own.title": "Garde-fous de l'agent (v{version})", // lang: fr-ok
+  "agents.guardrails.own.lead": "Ce que cette version porte dans tous les projets, quel que soit le projet. Ils changent en publiant une nouvelle version.", // lang: fr-ok
+  "agents.guardrails.own.none": "Cette version n'écrit aucun garde-fou qui lui soit propre : elle s'exécute sous ceux de l'organisation et du projet, ci-dessous.", // lang: fr-ok
+  "agents.guardrails.own.noInternet": "Réseau : aucun accès à internet", // lang: fr-ok
+  "agents.guardrails.own.onlyHosts": "Réseau : seulement {hosts}", // lang: fr-ok
+  "agents.guardrails.added.title": "Ce que l'organisation et un projet ajoutent", // lang: fr-ok
   "agents.guardrails.title": "Garde-fous", // lang: fr-ok
-  "agents.guardrails.lead":
-    "Ce qui garde cet agent est hors de lui : la plateforme, le runner et la passerelle de modèles contrôlent chaque appel, jamais l'agent lui-même. Trois niveaux les écrivent, l'organisation, le projet et cette version, et le plus strict l'emporte. Ils sont résolus pour un projet.", // lang: fr-ok
-  "agents.guardrails.projectHint":
-    "Les garde-fous sous lesquels cette version s'exécute dans ce projet.", // lang: fr-ok
+  "agents.guardrails.lead": "Ce qui garde cet agent est hors de lui : la plateforme, le runner et la passerelle de modèles contrôlent chaque appel, jamais l'agent lui-même. L'agent porte ses propres garde-fous dans tous les projets ; l'organisation et chaque projet ajoutent les leurs, et le plus strict l'emporte.", // lang: fr-ok
+  "agents.guardrails.projectHint": "Ce que l'organisation et ce projet ajoutent aux garde-fous propres de l'agent.", // lang: fr-ok
   "agents.guardrails.reading": "les garde-fous de l'agent", // lang: fr-ok
   "agents.guardrails.notSent":
     "L'API n'a pas envoyé les garde-fous pour ce projet.", // lang: fr-ok

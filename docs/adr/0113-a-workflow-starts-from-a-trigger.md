@@ -132,7 +132,7 @@ The surfaces this record names, and the rule that changes them, are in
 
 `TriggerConfig.connector` (S89-87) names an organisation `chat` connector in place of a URL and a token: the work
 item is opened by a verified chat event addressed to a member whose proven account it names, and offered to that
-member ([ADR 0267](0267-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §15,
+member ([ADR 0271](0271-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §15,
 [ADR 0247](0247-a-work-item-has-a-responsible-person.md) §7). The mapping (`title`, `labels`, `fields`, `key`,
 `when`), the idempotency, the refusals and the `received_events` row are the HTTP trigger's; the payload mapped is
 the event's content, never its people. Such a trigger has no token to rotate and no webhook path.

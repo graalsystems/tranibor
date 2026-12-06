@@ -113,34 +113,131 @@ async def already_seen(session: Any, source: str, delivery_id: str, event_type: 
     return False
 
 
+def repository_path(address: str) -> str:
+    """`owner/name` of a repository, lower-cased, from any way it is written: `https://github.com/Acme/Api.git`,
+    `git@github.com:acme/api.git`, `ssh://git@host/acme/api`, or the full name `acme/api` itself.
+
+    The last two path segments: a GitLab subgroup (`a/b/c`) keeps `b/c`, as `owner/name` does on GitHub."""
+    text = address.strip().removesuffix("/").removesuffix(".git").lower()
+    text = text.split("://", 1)[-1].replace(":", "/")
+    parts = [p for p in text.split("/") if p]
+    return "/".join(parts[-2:])
+
+
+def repository_names_of(project: Project) -> list[tuple[str, str]]:
+    """`(name, owner/name)` of every repository the project declares, the primary first (ADR 0124).
+
+    The primary without a `name` is named after its URL, as `ProjectDelivery.primary_name` does; read from the
+    raw configuration, so that an invalid section routes nothing instead of failing the delivery."""
+    from tranibor_contracts.delivery import name_of_url
+
+    delivery = (project.config or {}).get("delivery") or {}
+    primary = delivery.get("repo") or {}
+    found: list[tuple[str, str]] = []
+    if isinstance(primary, dict) and isinstance(primary.get("url"), str):
+        found.append(
+            (str(primary.get("name") or name_of_url(primary["url"])), repository_path(primary["url"]))
+        )
+    for other in delivery.get("repositories") or []:
+        if isinstance(other, dict) and isinstance(other.get("url"), str) and other.get("name"):
+            found.append((str(other["name"]), repository_path(other["url"])))
+    return found
+
+
+def _claims(project: Project, full_name: str) -> bool:
+    wanted = repository_path(full_name)
+    return any(path == wanted for _, path in repository_names_of(project))
+
+
+def repository_name_in(project: Project, full_name: str | None) -> str | None:
+    """The name, in `project`, of the repository an event comes from; `None` when it is not declared."""
+    if not full_name:
+        return None
+    wanted = repository_path(full_name)
+    return next((name for name, path in repository_names_of(project) if path == wanted), None)
+
+
+def event_repository(event: InboundEvent) -> str | None:
+    """The full repository name (`owner/name`) a GitHub or GitLab event comes from: its work item key is
+    `<owner/name>#<number>`. `None` for the other sources, whose key is not a repository's."""
+    key = event.work_item_key or ""
+    if event.source not in {"github", "gitlab"} or "#" not in key:
+        return None
+    full = key.rsplit("#", 1)[0]
+    return full if "/" in full else None
+
+
 async def project_for(session: Any, slug_or_repo: str | None) -> Project | None:
-    """The project an event targets: by its repository first, by its slug if that is unique.
+    """The project an event targets: by its slug if that is unique, by its repository otherwise.
 
     Two organisations can have a project `billing-api`; taking "the first" routed one tenant's
-    event to the other. The full repository name (`owner/repo`) removes the ambiguity; without
-    it, a slug present twice routes nothing, and says so.
+    event to the other. The full repository name (`owner/repo`) removes the ambiguity, matched against
+    the primary repository and the other ones (ADR 0124) of each; without it, a slug present twice routes
+    nothing, and says so. A repository no project holds under that slug (`tranibor-agents` in the project
+    `tranibor`) is looked for among the declared repositories: when exactly one project holds it, it
+    routes; when several do, nothing is routed, and it is said.
     """
     if not slug_or_repo:
         return None
     slug = slug_or_repo.rsplit("/", 1)[-1]
+    full = "/" in slug_or_repo
     rows = [
         r
         for r in (await session.execute(select(Project).where(Project.slug == slug))).scalars()
         if isinstance(r, Project)
     ]
-    if len(rows) > 1 and "/" in slug_or_repo:
-        rows = [
-            r
-            for r in rows
-            if str(((r.config or {}).get("delivery") or {}).get("repo", {}).get("url", ""))
-            .removesuffix(".git")
-            .endswith(slug_or_repo)
-        ]
-    if len(rows) != 1:
-        if rows:
-            logger.warning("ambiguous event between several projects, not routed", slug=slug_or_repo)
-        return None
-    return rows[0]
+    if len(rows) > 1 and full:
+        rows = [r for r in rows if _claims(r, slug_or_repo)]
+    if len(rows) == 1:
+        return rows[0]
+    if not rows and full:
+        return await _project_holding(session, slug_or_repo)
+    if rows:
+        logger.warning("ambiguous event between several projects, not routed", slug=slug_or_repo)
+    return None
+
+
+async def _project_holding(session: Any, full_name: str) -> Project | None:
+    """The one live project that declares the repository `owner/name`, as primary or as another one."""
+    from sqlalchemy import String, cast
+
+    name = repository_path(full_name).rsplit("/", 1)[-1]
+    candidates = (
+        await session.execute(
+            select(Project).where(
+                Project.status != "archived", cast(Project.config, String).ilike(f"%{name}%")
+            )
+        )
+    ).scalars()
+    holders = [p for p in candidates if isinstance(p, Project) and _claims(p, full_name)]
+    holders = await _of_the_claiming_organisations(session, full_name, holders)
+    if len(holders) > 1:
+        logger.warning("repository held by several projects, not routed", repository=full_name)
+    return holders[0] if len(holders) == 1 else None
+
+
+async def _of_the_claiming_organisations(
+    session: Any, full_name: str, holders: list[Project]
+) -> list[Project]:
+    """The holders whose organisation claimed the App installation on the repository's owner (ADR 0073).
+
+    A declared URL is only a claim written by the project: when an organisation has claimed the owner's
+    installation, a project of another organisation declaring the same repository does not receive its events.
+    When no organisation claimed it (a token connector, no App), the declarations alone decide, as before."""
+    from ..db.models import GitHubInstallation
+    from ..db.session import in_platform_scope
+
+    owner = repository_path(full_name).split("/", 1)[0]
+    async with in_platform_scope(session):
+        rows = await session.execute(
+            select(GitHubInstallation.org_id).where(
+                GitHubInstallation.account_key == owner,
+                GitHubInstallation.org_id.is_not(None),
+                GitHubInstallation.suspended_at.is_(None),
+            )
+        )
+        claimed = set(rows.scalars())
+    return [p for p in holders if p.org_id in claimed] if claimed else holders
 
 
 def _host(url: Any) -> str:
@@ -307,6 +404,13 @@ async def _answer_tracker_command(
 TrackerOf = Callable[[Project, str], Awaitable[dict[str, Any] | None]]
 
 
+def _secondary_repository_field(project: Project, event: InboundEvent) -> dict[str, Any]:
+    name = repository_name_in(project, event_repository(event))
+    names = repository_names_of(project)
+    primary = names[0][0] if names else None
+    return {"repository": name} if name is not None and name != primary else {}
+
+
 async def dispatch(
     session: Any,
     events: list[InboundEvent],
@@ -323,7 +427,7 @@ async def dispatch(
     replaced, so a requester or an answer changed in the tracker reaches the next stage (S51-04)."""
     delivered = 0
     for event in events:
-        project = project_of or await project_for(session, event.project_slug)
+        project = project_of or await project_for(session, event_repository(event) or event.project_slug)
         if project is None:
             logger.info("event without a known project", event_type=str(event.type), slug=event.project_slug)
             continue
@@ -364,6 +468,9 @@ async def dispatch(
                     reporter=event.payload.get("reporter"),
                     initiated_by=initiator("tracker", event.source),
                     tracker=tracker,
+                    # An issue of another repository of the project is worked on there (ADR 0124);
+                    # the primary is the default and is not written.
+                    fields=_secondary_repository_field(project, event),
                 ),
             )
         if item is None:

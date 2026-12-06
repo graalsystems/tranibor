@@ -1059,6 +1059,43 @@ async def test_org_egress_rules_are_isolated(two_organisations: dict[str, str]) 
         assert (await session.execute(select(OrgEgressRule))).scalars().all() == [], "no scope, nothing"
 
 
+async def test_mcp_server_requests_are_isolated(two_organisations: dict[str, str]) -> None:
+    """The MCP server requests (ADR 0267): org `a` reads none of `b`'s, writes none into it, and a session
+    without a scope sees nothing."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import update
+    from sqlalchemy.exc import DBAPIError
+    from tranibor_api.db.models import McpServerRequest, Organization
+    from tranibor_api.db.session import session_scope
+
+    def ask(org_id: str, slug: str) -> McpServerRequest:
+        return McpServerRequest(
+            org_id=org_id,
+            target=f"entry:{slug}",
+            entry_id=slug,
+            title=slug,
+            requested_by="lea@example.test",
+            requested_at=datetime.now(UTC),
+        )
+
+    async with session_scope(orgs="*") as session:
+        ids = {o.slug: o.id for o in (await session.execute(select(Organization))).scalars()}
+        for slug in ("a", "b"):
+            session.add(ask(ids[slug], slug))
+    async with session_scope(orgs=["a"]) as session:
+        assert (await session.execute(select(McpServerRequest.entry_id))).scalars().all() == ["a"]
+        touched = await session.execute(
+            update(McpServerRequest).where(McpServerRequest.org_id == ids["b"]).values(status="refused")
+        )
+        assert touched.rowcount == 0, "an UPDATE across organisations touches nothing"
+    with pytest.raises(DBAPIError):  # a write INTO b from a's session is refused by the policy
+        async with session_scope(orgs=["a"]) as session:
+            session.add(ask(ids["b"], "stolen"))
+    async with session_scope() as session:
+        assert (await session.execute(select(McpServerRequest))).scalars().all() == [], "no scope, nothing"
+
+
 async def test_push_subscriptions_and_their_deliveries_are_the_persons_own(
     two_organisations: dict[str, str],
 ) -> None:

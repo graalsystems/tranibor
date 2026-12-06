@@ -136,6 +136,9 @@ export const fr: Messages = {
   "ask.error.turn_limit_reached": "Cette discussion a atteint sa longueur maximale. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
   "ask.error.turn_running": "Une réponse est déjà en cours dans cette discussion. Attendez qu'elle se termine, ou arrêtez-la.", // lang: fr-ok
   "ask.error.turn_on_another_replica": "Cette réponse est en cours d'écriture sur un autre serveur : elle ne peut pas s'afficher en direct. Elle apparaîtra ici dès qu'elle sera terminée.", // lang: fr-ok
+  "ask.error.conversation_closed": "Cette discussion est fermée ou a expiré : elle n'accepte plus de messages. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
+  "ask.error.nothing_to_replace": "Il ne reste aucun message de vous à relancer ou à modifier dans cette discussion. Envoyez plutôt un nouveau message.", // lang: fr-ok
+  "ask.error.model_without_vision": "L'assistant ne peut pas voir les images dans cette discussion. Envoyez le message sans l'image.", // lang: fr-ok
   "ask.error.network_lost": "La connexion a été perdue. Vérifiez votre réseau et renvoyez la question.", // lang: fr-ok
   "ask.error.tool_failed": "Cette recherche a échoué, ou une source n'a pas pu être lue. La réponse peut être incomplète : dites-le si cela compte, ou réessayez.", // lang: fr-ok
   "ask.error.runner_offline": "Votre runner ne répond pas : aucune de vos machines n'a pris cette question. Démarrez le runner sur votre ordinateur, puis renvoyez la question. Rien n'a été conservé.", // lang: fr-ok
@@ -149,6 +152,8 @@ export const fr: Messages = {
   "ask.error.lease_lost": "Cette réponse a été abandonnée parce que la question avait déjà été close avant son arrivée. Renvoyez la question.", // lang: fr-ok
   "ask.error.subscription_limited": "Votre forfait Claude a atteint sa limite d'usage : il n'y a pas eu de réponse. Attendez la réinitialisation de la limite, puis renvoyez la question. Elle n'a été envoyée nulle part ailleurs.", // lang: fr-ok
   "ask.error.subscription_unauthorized": "Votre abonnement Claude est déconnecté sur votre runner. Reconnectez-vous à Claude sur votre ordinateur avec `tranibor-outpost personal login claude`, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.no_access": "Vous n'avez pas accès à cette discussion ni à l'une de ses sources. Demandez à son propriétaire ou à un administrateur.", // lang: fr-ok
+  "ask.error.not_found": "Cette discussion est introuvable ou n'est plus disponible. Revenez à vos discussions et démarrez-en une nouvelle.", // lang: fr-ok
   "ask.error.unknown": "Un problème est survenu et la réponse n'a pas pu aboutir. Réessayez ; si cela continue, prévenez un administrateur.", // lang: fr-ok
   "ask.prepareMessage": "Prépare ma réponse pour {key}", // lang: fr-ok
   "ask.decisionDraftKept": "Le brouillon n'a pas pu être écarté.", // lang: fr-ok
@@ -271,7 +276,7 @@ export const fr: Messages = {
   "ask.thisConversation": "cette conversation", // lang: fr-ok
   "ask.citations": "Citations", // lang: fr-ok
   "ask.attach": "Joindre des fichiers", // lang: fr-ok
-  "ask.attachHint": "Déposez, collez ou joignez des fichiers : 10 Mo au plus chacun, 20 par discussion.", // lang: fr-ok
+  "ask.attachHint": "Déposez, collez ou joignez des documents et des images (PNG, JPEG, WebP, GIF) : 10 Mo au plus chacun, 20 par discussion.", // lang: fr-ok
   "ask.dropHere": "Déposez les fichiers pour les joindre", // lang: fr-ok
   "ask.fileUploading": "Envoi…", // lang: fr-ok
   "ask.fileReading": "Lecture…", // lang: fr-ok
@@ -289,6 +294,10 @@ export const fr: Messages = {
   "ask.ticketAdded": "{n} ajouté(s) à {ticket}.", // lang: fr-ok
   "ask.ticketSkipped": "{name} : non ajouté à {ticket}, son workflow n'accepte pas ce type de fichier.", // lang: fr-ok
   "ask.ticketRefused": "Rien n'a été ajouté à {ticket} : le ticket n'a pas accepté les fichiers. Ils restent dans cette discussion.", // lang: fr-ok
+  "ask.imageOpen": "Agrandir {name}", // lang: fr-ok
+  "ask.imageClose": "Fermer l'image", // lang: fr-ok
+  "ask.imagesOfMessage": "{n} images jointes", // lang: fr-ok
+  "ask.imageUnnamed": "Image",
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":
@@ -381,7 +390,7 @@ export const fr: Messages = {
   "ask.research.placeholder": "Que doit trouver la recherche ?", // lang: fr-ok
   "ask.research.startFailed": "La recherche n'a pas pu démarrer.", // lang: fr-ok
   "ask.research.suggestTitle": "Envie d'aller plus loin ?", // lang: fr-ok
-  "ask.research.suggestBody": "La recherche prend environ 8 minutes, lit le web et vos documents, et rédige un rapport.", // lang: fr-ok
+  "ask.research.suggestBody": "La recherche lit le web et vos documents, et rédige un rapport.", // lang: fr-ok
   "ask.research.suggestStart": "Lancer la recherche", // lang: fr-ok
   "ask.research.suggestLater": "Pas maintenant", // lang: fr-ok
   "ask.research.suggestLaterReason": "Pas maintenant", // lang: fr-ok
@@ -547,6 +556,13 @@ export const fr: Messages = {
   "ask.phrase.warning.restricted_content": "Peut contenir du contenu de {names}. Le nouveau ticket sera marqué restreint.", // lang: fr-ok
   "ask.phrase.warning.restricted_mark": "Rédigé après la lecture de contenu restreint.", // lang: fr-ok
   "ask.phrase.warning.approval_in_console": "Une personne habilitée l'approuve dans la console avant qu'il s'exécute.", // lang: fr-ok
+  "ask.phrase.title.run_task": "Lancer la tâche `{task}` de `{installation}`", // lang: fr-ok
+  "ask.phrase.value.task_happens": "La tâche démarre en votre nom.", // lang: fr-ok
+  "ask.phrase.value.yes": "Oui", // lang: fr-ok
+  "ask.phrase.value.no": "Non", // lang: fr-ok
+  "ask.phrase.note.moved": "{key} est passé à {state}", // lang: fr-ok
+  "ask.phrase.note.moved_open": "{key} est passé à {state} [Ouvert]", // lang: fr-ok
+  "ask.phrase.notice.task_ended": "La tâche `{task}` est terminée : [lire son rapport]({link}).", // lang: fr-ok
   "ask.phrase.receipt.created": "{key} créé", // lang: fr-ok
   "ask.phrase.receipt.created_bare": "Créé", // lang: fr-ok
   "ask.phrase.receipt.started": "Démarré", // lang: fr-ok
@@ -556,6 +572,19 @@ export const fr: Messages = {
   "ask.phrase.receipt.did_other": "Fait sur {work_item}", // lang: fr-ok
   "ask.phrase.receipt.saved_to": "Enregistré dans {work_item}", // lang: fr-ok
   "ask.phrase.receipt.done": "Fait : {operation}", // lang: fr-ok
+  "ask.phrase.label.name": "Nom", // lang: fr-ok
+  "ask.phrase.label.project_key": "Clé du projet", // lang: fr-ok
+  "ask.phrase.label.repositories": "Dépôts", // lang: fr-ok
+  "ask.phrase.label.source": "Source", // lang: fr-ok
+  "ask.phrase.label.copy_into": "Copier dans", // lang: fr-ok
+  "ask.phrase.label.to_adjust": "À ajuster ensuite", // lang: fr-ok
+  "ask.phrase.value.project_happens": "Le projet est créé en brouillon et vous en devenez le propriétaire.", // lang: fr-ok
+  "ask.phrase.value.copy_happens": "Un nouveau workflow est créé dans le projet ; rien d'existant n'est modifié.", // lang: fr-ok
+  "ask.phrase.title.create_project": "Créer le projet {name}", // lang: fr-ok
+  "ask.phrase.title.copy_workflow": "Copier le workflow {workflow} dans {project}", // lang: fr-ok
+  "ask.phrase.warning.project_not_yet": "Confirmez d'abord la carte qui crée ce projet.", // lang: fr-ok
+  "ask.phrase.receipt.project_created": "Projet {project} créé", // lang: fr-ok
+  "ask.phrase.receipt.workflow_copied": "{workflow} copié dans {project}", // lang: fr-ok
   "ask.phrase.empty.where": "le projet", // lang: fr-ok
   "ask.phrase.empty.work_item": "le ticket", // lang: fr-ok
   "ask.phrase.empty.workflow": "un workflow", // lang: fr-ok
@@ -661,6 +690,8 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "assistants.madeOf.agent",
   "assistants.madeOf.plugin",
   "assistants.mcp.licence",
+  "assistants.mcp.detail.licence",
+  "assistants.mcp.detail.transport",
   "assistants.panel.agents",
   "assistants.panel.client",
   "assistants.panel.clients",

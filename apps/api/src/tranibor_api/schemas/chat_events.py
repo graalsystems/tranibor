@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The chat door's answers (S89-64, ADR 0267 §5): to a vendor, so they say almost nothing."""
+"""The chat door's answers (S89-64, ADR 0271 §5): to a vendor, so they say almost nothing."""
 
 from __future__ import annotations
 

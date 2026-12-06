@@ -11,7 +11,7 @@ import httpx
 import pytest
 from tranibor_core import mcp_catalogue
 
-from tools.catalogues import _github, _recording, mcp_icons
+from tools.catalogues import _github, _recording, mcp_icons, mcp_probes
 from tools.catalogues import build_mcp_catalogue as gen
 
 SEED = gen._load_yaml("seed.yaml")
@@ -71,6 +71,7 @@ def test_replaying_the_recordings_reproduces_the_committed_file_byte_for_byte() 
     document, drops = gen.build(SEED, registry, github, OVERRIDES, EXCLUSIONS, meta["recorded_at"])
     assert drops == [], drops
     document = gen.with_icons(document, mcp_icons.read_lock())
+    document = mcp_probes.with_probes(document, mcp_probes.read_lock())
     assert gen.render(document) == gen.OUTPUT.read_text("utf-8")
 
 

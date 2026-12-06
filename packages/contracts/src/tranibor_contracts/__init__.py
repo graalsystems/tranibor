@@ -330,6 +330,7 @@ SCHEMA_FILES = (
     "local-status.schema.json",
     "chat-event.schema.json",
     "web-push-payload.schema.json",
+    "agent-export.schema.json",
 )
 
 

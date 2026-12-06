@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The chat connectors' procedures say what a personal installation needs (S89-72, ADR 0267 §6, 0244 §10).
+"""The chat connectors' procedures say what a personal installation needs (S89-72, ADR 0271 §6, 0244 §10).
 
 A personal installation publishes one loopback port: Slack's Events API cannot reach it, Socket Mode can, and
 Teams and Notion reach it only through the relay hostname. A procedure that does not say so sends a person

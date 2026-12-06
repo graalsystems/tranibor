@@ -29,7 +29,7 @@
   [ADR 0264](0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md) (the
   subscription) and [ADR 0242](0242-a-personal-installation-is-one-person-s-production.md) (the personal
   installation). Siblings of the same stream, proposed beside this one:
-  [ADR 0267](0267-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md)
+  [ADR 0271](0271-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md)
   (`subscriber:<email>`, S89-57), [ADR 0246](0246-a-person-is-told-in-person-by-a-link.md) (personal notices,
   S89-58) and [ADR 0247](0247-a-work-item-has-a-responsible-person.md) (a work item has a responsible person,
   S89-73)
@@ -87,8 +87,8 @@ approved by someone else (9).
    - `runs.work_owner_user_id`: in a personal space, its owner (ADR 0262 §8, unchanged); in any other project, the
      work item's responsible person when they accepted it under ADR 0247 §2; otherwise none.
    - `runs.on_behalf_of`: for a run whose initiator is `subscriber:<email>`, that person while a valid ADR 0137
-     delegation backs the run's task (ADR 0267 §12), else none, even once the item has an accepted responsible
-     person: an acceptance neither widens ADR 0137 §3's read-only bound nor lifts ADR 0267 §12. For every other
+     delegation backs the run's task (ADR 0271 §12), else none, even once the item has an accepted responsible
+     person: an acceptance neither widens ADR 0137 §3's read-only bound nor lifts ADR 0271 §12. For every other
      run, the accepted responsible person; else the person the initiator names under ADR 0097 §1 (`person:`,
      `mcp:`, `trial:`, a fan-out child's parent followed); else none. The column holds the subject with what made
      them so: `responsible:<user_id>`, `initiator:<user_id>` or `delegation:<id>` (the ADR 0137 delegation, which
@@ -239,7 +239,7 @@ approved by someone else (9).
     [ADR 0030](0030-an-mcp-door-for-external-clients.md) §5); a fresh authentication is required where the
     organisation sets `approval_freshness_s` ([ADR 0170](0170-sign-in-security-moves-into-the-core.md) §1), and for
     every decision of a personal installation's sole member (ADR 0242 §3). A notice about a waiting run, an offered
-    item or a pending approval carries a link (ADR 0267, ADR 0246), never a decision.
+    item or a pending approval carries a link (ADR 0271, ADR 0246), never a decision.
 
 ## What is refused, and what is only recorded
 
@@ -271,7 +271,7 @@ responsible person.
 - **[ADR 0097](0097-a-run-reads-a-restricted-base-on-behalf-of-its-initiator.md) §1**: "**A run acts on behalf of its
   initiator.** The initiator is the work item's `initiated_by` (ADR 0077 §2), copied onto the run at stage start." A
   run now acts on behalf of its `on_behalf_of`, written at stage start (1): for a `subscriber:<email>` initiator, that
-  person under a valid delegation (ADR 0267 §12) or nobody, whoever holds the item; for every other run, the item's
+  person under a valid delegation (ADR 0271 §12) or nobody, whoever holds the item; for every other run, the item's
   accepted responsible person (a fan-out child's own, ADR 0247 §7), else the person its initiator names as §1 says, a
   fan-out child's parent followed. §2 and §3 judge that person; at every read §3 also refuses a run whose subject is
   no longer the item's (2).

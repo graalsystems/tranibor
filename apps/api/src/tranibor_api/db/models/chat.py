@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What the chat door decided about a delivery (S89-64, ADR 0267 §5, §7 and §8)."""
+"""What the chat door decided about a delivery (S89-64, ADR 0271 §5, §7 and §8)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from ..base import Base, Json, PkMixin
 class ChatEventRecord(Base, PkMixin):
     """One row per addressee of a verified chat delivery, or one for a delivery that was refused, ignored or
     replayed: the outcome and nothing else. Never the payload, the text, a header, nor the vendor id of a
-    person no link names (the journal of ADR 0267 §7).
+    person no link names (the journal of ADR 0271 §7).
 
     `user_id` is the member the event was addressed to, through a verified link; `NULL` for `unmatched`,
     `duplicate`, `refused` and `ignored`, and once the member is erased. `rule_id` names the rule that acted
@@ -42,7 +42,7 @@ class ChatEventRecord(Base, PkMixin):
 
 
 class EventRule(Base, PkMixin):
-    """One of a person's own rules for what an event addressed to them does (S89-66, ADR 0267 §9 and §10).
+    """One of a person's own rules for what an event addressed to them does (S89-66, ADR 0271 §9 and §10).
 
     Owner-only: a restrictive policy lets only the owner (and the platform) read or write it. The first
     enabled rule that matches, in `position` order, acts; `limit_per_hour` bounds how often it may. `sender`
@@ -73,7 +73,7 @@ class EventRule(Base, PkMixin):
 
 class EventProposal(Base, PkMixin):
     """A proposal to start a project's workflow that one of a person's `propose` rules made from a chat event
-    (S89-67, ADR 0267 §11). It waits in the person's `/me/pending` and only their own session confirms it.
+    (S89-67, ADR 0271 §11). It waits in the person's `/me/pending` and only their own session confirms it.
 
     Owner-only like the rules (a restrictive policy). `fields` hold what the rule's JSON pointers took from
     the event, and `permalink` the event's own link: never the vendor's payload, a header or the author. The

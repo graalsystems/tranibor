@@ -5,7 +5,7 @@ import { EventRules } from "@/components/event-rules/event-rules";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { useMessages } from "@/lib/i18n";
 
-/** My event rules and the proposals they filed (S89-71, ADR 0267 §9-§11). */
+/** My event rules and the proposals they filed (S89-71, ADR 0271 §9-§11). */
 export default function EventRulesPage() {
   const { t } = useMessages();
   return (

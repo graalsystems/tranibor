@@ -876,6 +876,8 @@ export type McpCatalogueEntry = {
   stars_as_of?: string | null;
   /** The vendor's logo, a path under the API (`/orgs/{org}/mcp-catalogue/{id}/icon?v=…`); null when the entry has none. */
   icon_url?: string | null;
+  /** The last day the catalogue's recorder saw the hosted server answer an unauthenticated MCP `initialize` (a 200 or a 401); null for a stdio entry and for one never probed. */
+  probed_at?: string | null;
   /** computed from what this release can do, never stored in the file */
   install: "installable" | "needs_oauth" | "needs_hosting";
   /** for a stdio server, what an operator needs to host it */
@@ -2141,8 +2143,14 @@ export type ConversationMessage = {
   decisions?: Array<AgentDecision>;
   /** S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere. */
   report?: ConversationReport | null;
+  /** S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each). */
+  images?: Array<string>;
   /** S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle. */
   usage?: AgentTurnUsage | null;
+  /** S63-110: on a `note` (keys `note.moved`, `note.moved_open`; params `key`, `state`) and on the notice a finished task posted (key `notice.task_ended`; params `task`, `link`), the sentence as a stable key and parameters, for the console's catalogue; `content` stays the English fallback. Null elsewhere. */
+  phrase?: Phrase | null;
+  /** When the message was written: a question, when the person sent it; an answer, when it was complete. Read from the conversation's journal; null when unknown (a conversation older than its journal, or text the journal no longer holds). */
+  at?: string | null;
 };
 
 /** S63-78: what a finished research left in the discussion. The text is untrusted data written by the run's agent from what it read: a client shows it as data, with links only to safe addresses. */
@@ -2201,7 +2209,7 @@ export type ConversationMessageCreate = {
   replace_last?: boolean;
   /** ADR 0154 §4, G2. The turn keeps running, and is booked once, when the client that sent it goes away; its progress is read from `GET /me/conversations/{id}/events` and its answer from `GET /me/conversations/{id}`. A client that stays receives the same answer as without it. */
   detach?: boolean;
-  /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. */
+  /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`); with `replace_last` and no `files`, the images of the replaced message are kept. */
   files?: Array<string> | null;
 };
 
@@ -5659,6 +5667,8 @@ export type ConversationFile = {
   state: "ready" | "failed";
   title?: string | null;
   error?: string | null;
+  /** S63-93: `image` for a PNG, JPEG, WebP or GIF, re-encoded without metadata, shown to a model that reads images and served at `.../files/{id}/content`. */
+  kind?: "document" | "image";
 };
 
 export type ConversationFileList = {
@@ -6434,7 +6444,7 @@ export type MyConversationOpen = {
   reuse?: "latest_open" | null;
 };
 
-/** The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id or key), and only for them. */
+/** The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id, its key, or `org:KEY` to name the organisation of a key, e.g. `northwind:REC-12`), and only for them. */
 export type ConversationScope = {
   kind: "organisation" | "project" | "work_item";
   ref?: string | null;
@@ -6859,7 +6869,7 @@ export type ReceivedEvent = {
   summary: string;
 };
 
-/** A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. A trigger fed by a chat connector (ADR 0267 section 15) names it in `connector` and has no `url`. */
+/** A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. A trigger fed by a chat connector (ADR 0271 section 15) names it in `connector` and has no `url`. */
 export type Trigger = {
   name: string;
   url?: string | null;
@@ -7559,6 +7569,44 @@ export type KnowledgeDocumentPage = {
   meta: PageMeta;
 };
 
+/** One server, named by exactly one of `entry_id` and `url`. */
+export type McpRequestCreate = {
+  /** an entry of the MCP library */
+  entry_id?: string | null;
+  /** an https address the library does not list; kept without credentials, query or fragment */
+  url?: string | null;
+  reason?: string;
+};
+
+export type McpRequestDecision = {
+  note?: string | null;
+  /** the connector the administrator made of the server, when approving after the install */
+  connector?: string | null;
+};
+
+export type McpRequest = {
+  id: string;
+  entry_id?: string | null;
+  url?: string | null;
+  /** the entry's title, or the address's host */
+  title: string;
+  status: "requested" | "approved" | "refused";
+  reason?: string;
+  requested_by: string;
+  requested_at: string;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  decision_note?: string | null;
+  connector?: string | null;
+};
+
+export type McpRequestPage = {
+  items: Array<McpRequest>;
+  meta: PageMeta;
+  /** whether the caller may approve and refuse */
+  can_decide?: boolean;
+};
+
 export type BudgetAlertPage = {
   items: Array<BudgetAlert>;
   meta: PageMeta;
@@ -7605,7 +7653,7 @@ export type AssistantStop = {
 
 /** One thing that waits for the caller (ADR 0154 §4, G8). */
 export type PendingItem = {
-  /** `human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). `event_proposal`: the start of a workflow the caller's own rule proposed from a chat event, which only their session confirms (ADR 0267 §11). */
+  /** `human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). `event_proposal`: the start of a workflow the caller's own rule proposed from a chat event, which only their session confirms (ADR 0271 §11). */
   kind: "human_step" | "governed_action" | "conversation_action" | "launch" | "item_offered" | "event_proposal";
   /** the request's, the action's or the proposal's id; for `item_offered`, the responsibility history entry's (ADR 0246) */
   id: string;
@@ -8361,6 +8409,7 @@ export interface Operations {
 }; response: WebhookAck };
   applyAgentImport: { method: "POST"; path: "/orgs/{org}/agent-imports/apply"; body: AgentImportApply; response: Agent };
   applyAgentImportItems: { method: "POST"; path: "/orgs/{org}/agent-imports/apply-items"; body: AgentImportItems; response: AgentImportResult };
+  approveMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/approve"; body: McpRequestDecision; response: McpRequest };
   approveMyRunnerInstance: { method: "POST"; path: "/me/runners/instances/{instance}/approval"; body: OutpostInstanceApprove; response: PersonalRunnerInstance };
   approveOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/approve"; body: EgressDecision; response: EgressRule };
   approveOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/approve"; body: OutpostInstanceApprove; response: OutpostInstance };
@@ -8523,6 +8572,7 @@ export interface Operations {
   eraseMyAssistantData: { method: "DELETE"; path: "/me/assistants/{org}/{slug}"; body: never; response: UserErasure };
   estimateKnowledgeDistillation: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/distill/estimate"; body: never; response: KnowledgeDistillEstimate };
   exchangeDevicePairing: { method: "POST"; path: "/auth/device/session"; body: DevicePairingExchange; response: void };
+  exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };
   exportGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/export"; body: never; response: void };
   exportKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/export"; body: never; response: void };
   exportMemory: { method: "GET"; path: "/projects/{id}/memory/export"; body: never; response: void };
@@ -8574,6 +8624,7 @@ export interface Operations {
   getMyAssistantMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: never; response: MemorySpace };
   getMyAssistantSubjectMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: MemorySpace };
   getMyConversation: { method: "GET"; path: "/me/conversations/{conversation_id}"; body: never; response: Conversation };
+  getMyConversationImage: { method: "GET"; path: "/me/conversations/{conversation_id}/files/{file_id}/content"; body: never; response: void };
   getMyEventProposal: { method: "GET"; path: "/me/event-proposals/{proposal_id}"; body: never; response: EventProposal };
   getMyNoticeChannels: { method: "GET"; path: "/me/notice-channels"; body: never; response: NoticeChannels };
   getMyTaskSubscription: { method: "GET"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: TaskSubscription };
@@ -8758,6 +8809,7 @@ export interface Operations {
   listKnowledgeGrants: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/grants"; body: never; response: KnowledgeGrants };
   listMachineAccounts: { method: "GET"; path: "/projects/{id}/machine-accounts"; body: never; response: MachineAccountPage };
   listMcpCatalogue: { method: "GET"; path: "/orgs/{org}/mcp-catalogue"; body: never; response: McpCatalogue };
+  listMcpRequests: { method: "GET"; path: "/orgs/{org}/mcp-requests"; body: never; response: McpRequestPage };
   listMemberLinkedAccounts: { method: "GET"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: never; response: LinkedAccountPage };
   listMembers: { method: "GET"; path: "/orgs/{org}/members"; body: never; response: MembershipPage };
   listMemories: { method: "GET"; path: "/orgs/{org}/memories"; body: never; response: MemoryStorePage };
@@ -8910,6 +8962,7 @@ export interface Operations {
   [key: string]: unknown;
 }; response: ChatDoorAck | ChatChallenge };
   refreshGitHubInstallations: { method: "POST"; path: "/orgs/{org}/github/refresh"; body: never; response: GitHubAppStatus };
+  refuseMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/refuse"; body: McpRequestDecision; response: McpRequest };
   refuseMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/refuse"; body: ConversationActionRefusal; response: ConversationAction };
   refuseMyEventProposal: { method: "POST"; path: "/me/event-proposals/{proposal_id}/refuse"; body: EventProposalRefusal; response: EventProposal };
   refuseOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/refuse"; body: EgressDecision; response: EgressRule };
@@ -8930,6 +8983,7 @@ export interface Operations {
   removeMachineAccount: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}"; body: never; response: void };
   removeMember: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}"; body: never; response: void };
   removeOrgGroupMember: { method: "DELETE"; path: "/orgs/{org}/groups/{slug}/members/{user_id}"; body: never; response: void };
+  requestMcpServer: { method: "POST"; path: "/orgs/{org}/mcp-requests"; body: McpRequestCreate; response: McpRequest };
   requestOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/requests"; body: EgressRequestCreate; response: EgressRule };
   resolveProjectAgents: { method: "GET"; path: "/projects/{id}/agent-resolution"; body: never; response: Array<AgentResolution> };
   restoreAgentVersion: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions/{version}/restore"; body: AgentVersionRestore; response: AgentVersion };

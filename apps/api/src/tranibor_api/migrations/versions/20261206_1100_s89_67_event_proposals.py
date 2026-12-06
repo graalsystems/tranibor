@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A proposal an event rule made: `event_proposals` (S89-67, ADR 0267 §11)
+"""A proposal an event rule made: `event_proposals` (S89-67, ADR 0271 §11)
 
 Organisation RLS, and a RESTRICTIVE owner-only policy (as `event_rules`): only the owner, and the platform,
 read or write a proposal.

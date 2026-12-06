@@ -83,6 +83,9 @@ class McpEntry(BaseModel):
     hosting: McpHosting | None = None
     #: The entry's logo under `icons/`, named after the entry (`<id>.svg` or `<id>.png`), or `None`.
     icon: str | None = None
+    #: The last day the recorder saw the hosted server answer an unauthenticated `initialize` (a 200 or
+    #: a 401), or `None`: never probed, or not a remote entry. Written by the recorder, never by hand.
+    probed_at: date | None = None
     #: Where the entry comes from: the shipped file, or the operator's own (`site`). Not in the file.
     origin: Literal["catalogue", "site"] = Field(default="catalogue", exclude=True)
 

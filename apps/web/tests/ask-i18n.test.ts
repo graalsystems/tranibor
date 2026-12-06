@@ -17,7 +17,6 @@ const SCREEN_FILES = [
   "app/top-nav.tsx",
   "components/effort-select.tsx",
   "components/assistants/action-diff.tsx",
-  "app/page.tsx",
 ];
 const files = [
   ...SCREEN_DIRS.flatMap((dir) =>
@@ -36,6 +35,16 @@ function code(name: string): string {
     .replace(/^import .*$/gm, "")
     // Type arguments (`Promise<unknown>`) are not text.
     .replace(/\b[A-Z]\w*<[^<>()]*>/g, "T");
+}
+
+/** Plain words touching a JSX expression (`Hello {name}`, `{count} items`): punctuation of code is not text. */
+const KEYWORDS = new Set(["catch", "finally", "return", "else", "try", "default", "void", "async"]);
+function textNextToExpressions(source: string): string[] {
+  const out: string[] = [];
+  const words = String.raw`([A-Za-z][A-Za-z ,.'!?…-]*[A-Za-z.!?…:])`;
+  for (const m of source.matchAll(new RegExp(String.raw`[>}]\s*${words}\s*\{`, "g"))) out.push(m[1]!);
+  for (const m of source.matchAll(new RegExp(String.raw`\}\s*${words}\s*<`, "g"))) out.push(m[1]!);
+  return out.filter((w) => !KEYWORDS.has(w.trim()) && w.trim().length > 1 && !/^(export|interface|function|const|let|type|import)\b/.test(w.trim()));
 }
 
 describe("the Ask screens are in the catalogues (S63-47)", () => {
@@ -69,17 +78,49 @@ describe("the Ask screens are in the catalogues (S63-47)", () => {
     expect(missing).toEqual([]);
   });
 
-  it("has no hard-coded user-facing string: no JSX text, no literal label, no literal message", () => {
+  it("has no hard-coded user-facing string: no JSX text, no literal prop, no literal message", () => {
     const found: string[] = [];
+    // Props that carry code, not words: a literal in any other string prop that reads as words is a finding.
+    const TECHNICAL = new Set([
+      "aria-keyshortcuts", "className", "href", "type", "key", "id", "role", "name", "htmlFor", "target", "rel", "tone", "size", "variant",
+      "value", "data-testid", "autoComplete", "inputMode", "method", "action", "src", "width", "height", "viewBox",
+      "d", "fill", "stroke", "strokeWidth", "side", "align", "padding", "as", "kind", "mode", "lang", "dir", "icon",
+      "accept", "pattern", "step", "min", "max", "rows", "cols", "style", "color", "level", "density",
+    ]);
+    const words = (v: string) => /[A-Za-z]{2,}/.test(v) && (/\s/.test(v.trim()) || /^[A-Z]/.test(v));
     for (const name of files) {
       // A key given to `t(...)` is the catalogue's business, checked above.
       const source = code(name).replace(/\bt\(\s*"[^"]+"/g, "t(KEY");
-      if (name.endsWith(".tsx"))
+      if (name.endsWith(".tsx")) {
+        // Text between two tags, across lines; and text touching an expression (`Hello {name}`, `{count} items`).
         for (const m of source.matchAll(/>\s*([A-Za-z][^<>{}=;]*[A-Za-z.!?…])\s*</g)) found.push(`${name}: text "${m[1]}"`);
-      for (const m of source.matchAll(/\b(?:aria-label|placeholder|title|alt)="([^"{}]+)"/g)) found.push(`${name}: attribute "${m[1]}"`);
+        for (const w of textNextToExpressions(source)) found.push(`${name}: text next to an expression "${w}"`);
+      }
+      // A literal string prop whatever its name, minus the technical ones (this replaces a fixed list of four).
+      for (const m of source.matchAll(/\s([A-Za-z][\w-]*)="([^"{}]+)"/g)) {
+        const [, prop, value] = m;
+        if (!TECHNICAL.has(prop!) && !prop!.startsWith("data-") && words(value!)) found.push(`${name}: prop ${prop}="${value}"`);
+      }
       for (const m of source.matchAll(/\bsetError\([^;\n]*[(:?]\s*"([A-Za-z][A-Za-z ,.'-]{5,})"/g)) found.push(`${name}: message "${m[1]}"`);
     }
     expect(found).toEqual([]);
+  });
+
+  // The scan reads source text, not the render: say what it cannot see, and prove what it can.
+  it("catches what it claims to catch, and its blind spots are written down", () => {
+    // Blind spots, on purpose: a string built in a variable or a helper and shown through `{x}`, a template
+    // literal (`${a} left`), a string in a .ts module that a screen imports (lib/*), and text produced by a
+    // component the scan does not read. Those are covered by the key checks above only when they go through
+    // t(...); the English/French pair of tests for a screen renders it in French and compares.
+    const scan = (source: string) => {
+      const out: string[] = [];
+      for (const m of source.matchAll(/>\s*([A-Za-z][^<>{}=;]*[A-Za-z.!?…])\s*</g)) out.push(m[1]!);
+      return [...out, ...textNextToExpressions(source)];
+    };
+    expect(scan("<p>\n  Nothing to do\n  here.\n</p>")).toHaveLength(1); // multi-line text
+    expect(scan("<p>Hello {name}</p>")).toEqual(["Hello"]); // text before an expression
+    expect(scan("<p>{count} items</p>")).toEqual(["items"]); // text after an expression
+    expect(scan("<p>{t(KEY)}</p>")).toEqual([]);
   });
 });
 
@@ -103,6 +144,22 @@ describe("plain-language errors (S63-47)", () => {
     expect(askErrorCodeOf(new ApiError(409, { title: "x", code: "turn_limit_reached" }))).toBe("turn_limit_reached");
     expect(askErrorCodeOf(new TypeError("Failed to fetch"))).toBe("network_lost");
     expect(askErrorCodeOf(new Error("boom"))).toBeUndefined();
+  });
+
+  it("is a lost network only for a fetch's own failure, not for any TypeError", () => {
+    for (const message of ["Failed to fetch", "NetworkError when attempting to fetch resource.", "Load failed", "Network request failed"])
+      expect(askErrorCodeOf(new TypeError(message)), message).toBe("network_lost");
+    expect(askErrorCodeOf(new TypeError("Cannot read properties of undefined (reading 'x')"))).toBeUndefined();
+    expect(askErrorKey(askErrorCodeOf(new TypeError("x is not a function")))).toBe("ask.error.unknown");
+  });
+
+  it("says no access for 401 and 403 and not found for 404, unless the code is one it knows", () => {
+    expect(askErrorKey(askErrorCodeOf(new ApiError(403, { title: "Forbidden" })))).toBe("ask.error.no_access");
+    expect(askErrorKey(askErrorCodeOf(new ApiError(401, { title: "Unauthorized", code: "unauthenticated" })))).toBe("ask.error.no_access");
+    expect(askErrorKey(askErrorCodeOf(new ApiError(404, { title: "Not found" })))).toBe("ask.error.not_found");
+    expect(askErrorKey(askErrorCodeOf(new ApiError(404, { title: "x", code: "unheard_of" })))).toBe("ask.error.not_found");
+    expect(askErrorCodeOf(new ApiError(409, { title: "x", code: "turn_limit_reached" }))).toBe("turn_limit_reached");
+    expect(askErrorCodeOf(new ApiError(500, { title: "x" }))).toBeUndefined();
   });
 
   it("carries the code of the stream's error event to the handler", () => {

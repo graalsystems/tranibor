@@ -225,7 +225,7 @@ async def _started_by(project_id: str, key: str, initiated_by: str) -> None:
 async def test_a_run_of_the_persons_standing_task_counts_as_theirs(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
-    """A run their own standing task or rule started (`subscriber:<email>`, ADR 0267 §12, S89-59) is their
+    """A run their own standing task or rule started (`subscriber:<email>`, ADR 0271 §12, S89-59) is their
     work, on their subscription and budget: it is listed with the runs they started in person; another
     person's standing run is not."""
     dev = await _member(client, "dev@northwind.dev")

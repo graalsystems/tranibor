@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import weakref
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple
@@ -124,7 +125,10 @@ def refuse_if_nothing_to_replace(record: AgentSessionRecord) -> None:
     """Retry and Edit (S63-54) need a message of the person left to cut (a compressed one is archived,
     never rewritten): 409 otherwise."""
     if last_user_index(list(record.messages or [])) is None:
-        raise conflict(f"conversation {record.id} has no message of yours left to replace")
+        raise conflict(
+            f"conversation {record.id} has no message of yours left to replace",
+            extra={"code": "nothing_to_replace"},
+        )
 
 
 def cut_last_exchange(record: AgentSessionRecord, *, asked: bool = True) -> None:
@@ -133,7 +137,7 @@ def cut_last_exchange(record: AgentSessionRecord, *, asked: bool = True) -> None
     (it happened and was paid for).
 
     Called by the turn itself, once it is admitted (claimed, key minted) and in the transaction that commits
-    that claim: a turn that is refused or fails before then leaves the exchange where it was (S63-85). The
+    that claim: a turn that is refused or fails before then leaves the exchange where it was (S63-95). The
     caller holds the row's lock (`claim_turn`), so no other turn can interleave.
     Does nothing unless `asked`."""
     if not asked:
@@ -141,7 +145,10 @@ def cut_last_exchange(record: AgentSessionRecord, *, asked: bool = True) -> None
     said = list(record.messages or [])
     last = last_user_index(said)
     if last is None:
-        raise conflict(f"conversation {record.id} has no message of yours left to replace")
+        raise conflict(
+            f"conversation {record.id} has no message of yours left to replace",
+            extra={"code": "nothing_to_replace"},
+        )
     # A note the platform wrote after that message (S63-65) is not part of the exchange: its change was
     # recorded as seen, so dropping it would never announce it again.
     record.messages = [*said[:last], *(m for m in said[last:] if is_note(m))]
@@ -318,6 +325,24 @@ async def compress_history(
 # ───────────────────────────── cancelling ─────────────────────────────
 
 _RUNNING: dict[str, asyncio.Task[Any]] = {}
+#: The turns that took their cancel and are settling (#2770). A stop writes the request on the row and then
+#: cancels the turn of this process; the poller beside the turn reads the same request. A turn is cancelled
+#: once: a second cancel landing in its settlement interrupted the booking of its spend and the end of its
+#: lease in the middle of a flush.
+_SETTLING: weakref.WeakSet[asyncio.Task[Any]] = weakref.WeakSet()
+
+
+def took_cancel(task: asyncio.Task[Any]) -> None:
+    """The turn caught its cancel and settles: no further cancel reaches it (`cancel_once`)."""
+    _SETTLING.add(task)
+
+
+def cancel_once(task: asyncio.Task[Any]) -> bool:
+    """Cancels `task` unless it is done, already has a cancel pending, or took one and is settling."""
+    if task.done() or task.cancelling() or task in _SETTLING:
+        return False
+    task.cancel()
+    return True
 
 
 def register_turn(conversation_id: str, task: asyncio.Task[Any]) -> None:
@@ -337,7 +362,7 @@ async def cancel_turn(
     running replica polls. False when no turn runs."""
     task = _RUNNING.get(conversation_id)
     if task is not None and not task.done():
-        task.cancel()
+        cancel_once(task)
         await asyncio.wait({task}, timeout=wait_s)
         return True
     if session is None or get_settings().is_sqlite:
@@ -385,8 +410,8 @@ async def watch_cancel(conversation_id: str, task: asyncio.Task[Any]) -> None:
         except Exception as failure:  # a failing poll is tried again, the turn goes on
             log.warning("conversation.cancel_poll_failed", error=type(failure).__name__)
             continue
-        if asked is not None and not task.done():
-            task.cancel()
+        if asked is not None:
+            cancel_once(task)
             return
 
 

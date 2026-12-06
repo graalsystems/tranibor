@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""An event proposal: `/me/event-proposals` (S89-67, ADR 0267 §11).
+"""An event proposal: `/me/event-proposals` (S89-67, ADR 0271 §11).
 
 `/me/pending` lists it. It is read, confirmed or refused by its owner only, in the person's own session: an
 API token is answered 403 `decision_requires_session`. Confirming also needs an authentication less than ten

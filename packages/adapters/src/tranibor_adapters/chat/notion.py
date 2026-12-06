@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Notion's webhooks, verified and normalised into a ChatEvent (ADR 0267 §5, §7 and §8).
+"""Notion's webhooks, verified and normalised into a ChatEvent (ADR 0271 §5, §7 and §8).
 
 Notion signs the body it posts: `X-Notion-Signature: sha256=<hex>`, an HMAC-SHA256 of the raw body under
 the subscription's verification token, which Notion posts once, unsigned, when the subscription is made
@@ -9,7 +9,7 @@ an unsigned body can never replace the token of a connector that has one.
 
 A delivery names ids and never content. Who a page or a comment concerns is not in it: the event is
 returned with no addressee, the page and the actor named, and the door reads the page by its id after its
-commit (ADR 0267 §5) to address it. The event's `actor` is the first person among the authors; a bot
+commit (ADR 0271 §5) to address it. The event's `actor` is the first person among the authors; a bot
 writing is not an event.
 """
 
@@ -104,7 +104,7 @@ def receive(
     none is recorded: this adapter cannot tell Notion from a stranger. The door (S89-64) must therefore pass
     `verification_token=None` only for a connector the administrator has put in an "awaiting handshake"
     state, and refuse a `verification` delivery on any other connector, so that the token is recorded once,
-    from the subscription the administrator made (ADR 0267 §5)."""
+    from the subscription the administrator made (ADR 0271 §5)."""
     workspace = workspace_of(instance)
     if not verification_token:
         # Nothing is trusted yet: only the subscription's own, unsigned, handshake is understood.

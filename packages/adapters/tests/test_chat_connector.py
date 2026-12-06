@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The organisation's `chat` connector (S89-64, ADR 0267 §4 and §5): saved only bound to one team, built
+"""The organisation's `chat` connector (S89-64, ADR 0271 §4 and §5): saved only bound to one team, built
 into a door that verifies with the sealed signing secret and nothing else."""
 
 from __future__ import annotations

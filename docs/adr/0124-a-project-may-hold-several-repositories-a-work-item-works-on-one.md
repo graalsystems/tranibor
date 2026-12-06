@@ -1,6 +1,6 @@
 # 0124 — A project may hold several repositories; a work item works on one of them
 
-- **Status**: proposed, 2026-11-06 (product owner: "several repositories will have to be attached to the agent")
+- **Status**: accepted, 2026-12-05 (shipped by S58-01..03; proposed 2026-11-06, product owner: "several repositories will have to be attached to the agent")
   — stream S58
 - **Concerns**: `ProjectConfig.repositories` and `RepoConfig.name` (`project.schema.json`), the reserved
   field `fields.repository` (`choregos_core.repositories`, `choregos_core.domain.REPOSITORY_FIELD`), every
@@ -99,10 +99,11 @@ four budgets, four connector sets, the agents installed four times), or a monore
   repository, each born with its `fields.repository`, joined by the parent.
 - **Read-only mounts of the other repositories** in a run's workspace: possible later, as an agent's
   workspace option (ADR 0119); a run sees its target only.
-- **Webhook routing of a secondary repository's events.** A GitHub pull request or check event routes to
-  the project whose slug is the repository's name, as before; the gates of a secondary repository's pull
-  request read it from the SCM when they poll, so `ci_green` and `review_approved` still conclude, only
-  later than with a routed event.
+- **Webhook routing of a secondary repository's events** (done afterwards, S58-04). An event routes to the
+  project whose slug is the repository's name, as before; a repository no project is named after routes to
+  the one live project that declares it as its primary or one of its other repositories (URL forms and case
+  compared as `owner/name`; two projects declaring it route nothing), and an issue born of a secondary
+  repository's event gets `fields.repository` set to its name.
 - **What stays the primary's**: the project's readiness ("repository set"), the knowledge bases a template
   ships from the project's repository (ADR 0117), the eval cells' toy repositories, the default workflow a
   project without a template receives (ADR 0110: a primary means `default-simple`).

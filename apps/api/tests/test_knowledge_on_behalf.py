@@ -4,7 +4,7 @@ The run is served a restricted base only when its initiator reads it (a grant, a
 an administrator); a fan-out child acts for its parent's initiator; a run with nobody behind it is
 refused. Checked when the run is prepared and again at every read.
 
-A run a person's standing task started (a schedule, a poll, an event: `subscriber:<email>`, ADR 0267 §12,
+A run a person's standing task started (a schedule, a poll, an event: `subscriber:<email>`, ADR 0271 §12,
 S89-59) acts for that person only while the task's standing delegation (ADR 0137) holds, judged at each read;
 without one it acts for nobody, and the refusal names the subscriber. The person's own click stays
 `person:<email>`.
@@ -178,7 +178,7 @@ async def test_a_grant_revoked_during_the_run_holds_at_its_next_search(
     assert await hits() == 0
 
 
-# ───────────────────────── a standing task's run (ADR 0267 §12, S89-59) ─────────────────────────
+# ───────────────────────── a standing task's run (ADR 0271 §12, S89-59) ─────────────────────────
 
 PARIS = "paris@northwind.dev"
 ASSISTANT = "/api/v1/orgs/northwind/assistants/investment-assistant"

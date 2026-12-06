@@ -110,26 +110,27 @@ async def project_effective_network(
 
 
 async def agent_version_network(
-    session: AsyncSession, slug: str | None, version: int | str | None
+    session: AsyncSession, org_id: str, slug: str | None, version: int | str | None
 ) -> AgentNetwork | None:
     """The network an agent version declares (`None`: no such version in the registry). The one reader
-    of it, for a run and for a discussion's turn (S63-73)."""
+    of it, for a run and for a discussion's turn (S63-73). A slug is unique per organisation only, so the
+    lookup is scoped to the caller's: two organisations each holding an `architect` made it raise."""
     if not (slug and version):
         return None
     spec = (
         await session.execute(
             select(AgentVersion.spec)
             .join(Agent, Agent.id == AgentVersion.agent_id)
-            .where(Agent.slug == slug, AgentVersion.version == version)
+            .where(Agent.org_id == org_id, Agent.slug == slug, AgentVersion.version == version)
         )
     ).scalar_one_or_none()
     return AgentNetwork.model_validate(spec.get("network") or {}) if spec is not None else None
 
 
-async def _agent_network_of(session: AsyncSession, run: Run) -> AgentNetwork | None:
+async def _agent_network_of(session: AsyncSession, run: Run, org_id: str) -> AgentNetwork | None:
     """The network the run's agent version declares. A trial (a draft that is no registry version)
     and a job step have no version: the orchestrator wrote what applies into the run's permissions."""
-    declared = await agent_version_network(session, run.agent_slug, run.agent_version)
+    declared = await agent_version_network(session, org_id, run.agent_slug, run.agent_version)
     if declared is not None:
         return declared
     permissions = (run.stage_input or {}).get("permissions") or {}
@@ -190,7 +191,7 @@ async def run_network(session: AsyncSession, run: Run) -> RunNetwork:
     effective, _ = await project_effective_network(
         session,
         project,
-        await _agent_network_of(session, run),
+        await _agent_network_of(session, run, project.org_id),
         with_repo=run_clones_the_repository(run),
         repo_url=cloned if isinstance(cloned, str) else None,
         # Its vendor CLI's own way to its provider, for a run on its person's subscription only.

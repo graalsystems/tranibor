@@ -1318,6 +1318,7 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
     price_usd = 0.0
     #: What the event says of a search query: its fingerprint and its length, never its text (ADR 0015).
     about_query: dict[str, Any] = {}
+    trace_id: str | None = None
     # Every external call below runs with no connection of this request (#1354): the request's
     # transaction commits before the call leaves (`outside_the_transaction`) — the place above is
     # committed already, and nothing read or written since needs the call's outcome to be kept —, and
@@ -1366,13 +1367,21 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             code, result_body, suspicions, created = await _write_by_the_broker(
                 session, run, project, brokered[name], body or {}
             )
-            provider, price_eur = f"mcp:{brokered[name].connector.name}", 0.0
+            provider, price_eur, trace_id = (
+                f"mcp:{brokered[name].connector.name}",
+                0.0,
+                _trace_id_sent(brokered[name], run),
+            )
             price_usd = (brokered[name].operation.price_usd or 0.0) if created else 0.0
         elif name in brokered:
             code, result_body, suspicions = await _read_by_the_broker(
                 session, run, project, brokered[name], body or {}
             )
-            provider, price_eur = f"mcp:{brokered[name].connector.name}", 0.0
+            provider, price_eur, trace_id = (
+                f"mcp:{brokered[name].connector.name}",
+                0.0,
+                _trace_id_sent(brokered[name], run),
+            )
             price_usd = brokered[name].operation.price_usd or 0.0
         else:
             extension, extension_tool = from_extensions[name]
@@ -1445,6 +1454,10 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             # Which door the call came through (ADR 0122 §4), and the script's digest when one made it.
             origin=origin,
             **({"script_sha256": script_sha256} if script_sha256 is not None else {}),
+            # The W3C trace id the connector received with this call (ADR 0169 §6): what finds the call in
+            # the remote system's logs. Only for a call that left for a connector, and never refused by the
+            # network policy before it did.
+            **({"trace_id": trace_id} if trace_id and not refused_by_network else {}),
             **about_query,
         )
         await session.commit()
@@ -1601,6 +1614,12 @@ def _arguments_problem(refusal: Exception) -> ApiError:
             extra={"code": refusal.code, "level": refusal.level, "path": refusal.path},
         )
     return ApiError(status.HTTP_400_BAD_REQUEST, "Arguments refused", str(refusal))
+
+
+def _trace_id_sent(tool: Any, run: Run) -> str | None:
+    from ..services.broker import trace_id_sent
+
+    return trace_id_sent(tool, run)
 
 
 async def _read_by_the_broker(

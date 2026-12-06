@@ -53,6 +53,7 @@ export const shell = {
   "shell.nav.pageGuardrails": "Guardrails",
   "shell.nav.pagePeople": "People",
   "shell.nav.pageDangerZone": "Danger zone",
+  "shell.nav.recent": "Recent",
   "shell.nav.waiting": "{n} waiting",
   "shell.nav.allOf": "All of",
   "shell.nav.allOfTitle": "All of {org}",
@@ -549,6 +550,16 @@ export const shell = {
   "shell.newProject.slugProcess": "employee-onboarding",
   "shell.newProject.nameProcess": "Employee onboarding",
   "shell.newProject.repoInvalid": "Expected: `owner/repo` or an https URL",
+  "shell.newProject.waitOtherRepos": "Fix the other repositories to go on",
+  "shell.newProject.otherRepositories": "Other repositories",
+  "shell.newProject.otherRepositoriesHint":
+    "Optional. A ticket works on one repository: the primary unless it names another.",
+  "shell.newProject.addRepository": "Add a repository",
+  "shell.newProject.otherRepoName": "Name of repository {n}",
+  "shell.newProject.otherRepoUrl": "URL of repository {n}",
+  "shell.newProject.otherRepoRemove": "Remove repository {n}",
+  "shell.newProject.twiceUrl":
+    "Two repositories have the same URL ({url}): declare it once.",
   "shell.newProject.trackerLabel": "Tracker (where tickets come from)",
   "shell.newProject.settingsKept":
     "Settings kept: they are written with the project, its secrets sealed, never shown again.",

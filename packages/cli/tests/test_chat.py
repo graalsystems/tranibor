@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 import respx
 from httpx import Response
@@ -2900,10 +2901,28 @@ async def test_a_file_that_fails_after_another_went_up_still_queues_the_first_an
         await until(pilot, lambda: "went up before it" in app.outcome, "the outcome")
         assert "one.md" in app.outcome and "go with your next message" in app.outcome
         assert app.discussion_files == ["file-1"], "the file that went up is queued"
+        assert "two.md: " in app.outcome, "the file that failed is named"
+        assert "not sent: three.md" in app.outcome, "the file never tried is named"
         await _type_in_composer(pilot, "what is in it?")
         await until(pilot, lambda: bool(platform.sent_turns), "the turn")
     assert listing.called and sent.call_count == 2, "the third file is not tried after the second failed"
     assert platform.sent_turns[0]["files"] == ["file-1"]
+
+
+async def test_a_lost_connection_during_an_upload_is_said_plainly_and_names_the_file(
+    platform: Platform, tmp_path: Path
+) -> None:
+    _, sent = _discussion_files(platform)
+    sent.mock(side_effect=httpx.ConnectError("[Errno 111] Connection refused"))
+    path = tmp_path / "one.md"
+    path.write_bytes(b"x")
+    app = make_app(conversation=CID)
+    async with app.run_test(size=(160, 40)) as pilot:
+        await ready(pilot)
+        await _type_in_composer(pilot, f"/attach {path}")
+        await until(pilot, lambda: "connection" in app.outcome, "the outcome")
+        assert app.outcome.startswith("one.md: the connection to the platform was lost")
+        assert "Errno" not in app.outcome, "the socket's own message is not shown"
 
 
 async def test_attach_refuses_at_the_drop_a_type_a_size_and_a_twenty_first_file(

@@ -578,16 +578,6 @@ export const assistants: Record<keyof typeof english, string> = {
     "Un agent ne les appelle pas lui-même. Il remet ses résultats au workflow, qui les écrit (la taille et le risque du tri, un constat, une question).", // lang: fr-ok
   "assistants.catalogue.connectorsOther":
     "Outils pour les agents : serveurs MCP", // lang: fr-ok
-  "assistants.catalogue.mcpTitle":
-    "À quoi cela sert : les outils qu'appellent vos agents", // lang: fr-ok
-  "assistants.catalogue.mcpWho":
-    "Pendant son étape, un agent appelle les outils d'un serveur MCP : chercher dans Confluence, lire une issue, créer une page. Installer un serveur crée un connecteur MCP de l'organisation ; ses outils sont découverts fermés, et un administrateur ouvre chacun d'eux (Administration → Connecteurs installés). Une écriture est une action gouvernée.", // lang: fr-ok
-  "assistants.catalogue.mcpAccount":
-    "La clé configurée sur le connecteur, généralement celle d'un compte de service : la plateforme passe l'appel avec elle et ne la remet jamais à l'agent. Ce n'est pas le compte de la personne qui a démarré le workflow.", // lang: fr-ok
-  "assistants.catalogue.mcpNot":
-    "Un workflow ne déplace pas son ticket par MCP : la plateforme le fait par les types de connecteurs, avec leurs API.", // lang: fr-ok
-  "assistants.catalogue.mcpOther":
-    "Les intégrations propres à la plateforme : types de connecteurs", // lang: fr-ok
   "assistants.library.loosen":
     "Assouplissez un filtre, ou cherchez un autre mot.", // lang: fr-ok
   "assistants.library.reading": "la bibliothèque", // lang: fr-ok
@@ -638,6 +628,63 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.connectors.actions": "Actions", // lang: fr-ok
   "assistants.mcp.toggleOfficial": "Officiels uniquement", // lang: fr-ok
   "assistants.mcp.toggleInstallable": "Installables uniquement", // lang: fr-ok
+  "assistants.mcp.toggleOperator": "Inclure les serveurs hébergés par votre opérateur", // lang: fr-ok
+  "assistants.mcp.governedDocs": "Comment les serveurs MCP sont gouvernés", // lang: fr-ok
+  "assistants.mcp.featured": "À la une", // lang: fr-ok
+  "assistants.mcp.allServers": "Tous les serveurs", // lang: fr-ok
+  "assistants.mcp.toolCount": "Outils : {count}", // lang: fr-ok
+  "assistants.mcp.connectShort": "Connecter", // lang: fr-ok
+  "assistants.mcp.detail.verb": "À propos de", // lang: fr-ok
+  "assistants.mcp.detail.route": "Voie", // lang: fr-ok
+  "assistants.mcp.detail.hostOpen": "(déclaré joignable)", // lang: fr-ok
+  "assistants.mcp.detail.hostUndeclared": "(non déclaré joignable depuis l'API)", // lang: fr-ok
+  "assistants.mcp.detail.publisher": "Éditeur", // lang: fr-ok
+  "assistants.mcp.detail.probedOn": "Sondé le {date}", // lang: fr-ok
+  "assistants.mcp.detail.licence": "Licence", // lang: fr-ok
+  "assistants.mcp.detail.host": "Hôte de sortie", // lang: fr-ok
+  "assistants.mcp.detail.transport": "Transport", // lang: fr-ok
+  "assistants.mcp.detail.auth": "Authentification", // lang: fr-ok
+  "assistants.mcp.detail.projects": "Activé dans", // lang: fr-ok
+  "assistants.mcp.detail.notInstalled": "Non installé dans cette organisation.", // lang: fr-ok
+  "assistants.mcp.detail.tools": "Outils", // lang: fr-ok
+  "assistants.mcp.detail.toolsUnreadable": "Les outils de {name} n'ont pas pu être lus : {message}", // lang: fr-ok
+  "assistants.mcp.detail.toolsReading": "Lecture des outils de {name}…", // lang: fr-ok
+  "assistants.mcp.detail.toolsOf": "Outils de {name}", // lang: fr-ok
+  "assistants.mcp.detail.noTools": "Aucun outil découvert pour l'instant pour {name}.", // lang: fr-ok
+  "assistants.mcp.detail.readOnlyNote": "Seul un administrateur ouvre ou ferme un outil.", // lang: fr-ok
+  "assistants.mcp.request.action": "Demander", // lang: fr-ok
+  "assistants.mcp.request.requested": "Demandé", // lang: fr-ok
+  "assistants.mcp.request.serverButton": "Demander un serveur", // lang: fr-ok
+  "assistants.mcp.request.verb": "Demander", // lang: fr-ok
+  "assistants.mcp.request.intro":
+    "Seul un administrateur installe un serveur. Votre demande attend dans la boîte de réception des personnes qui le peuvent ; rien n'est installé ni partagé tant qu'elles n'ont pas décidé.", // lang: fr-ok
+  "assistants.mcp.request.reason": "Pourquoi vous en avez besoin (facultatif)", // lang: fr-ok
+  "assistants.mcp.request.send": "Envoyer la demande", // lang: fr-ok
+  "assistants.mcp.request.sent":
+    "Demande envoyée. Les personnes qui peuvent installer des serveurs la verront dans leur boîte de réception ; la réponse apparaît dans l'onglet Demandes.", // lang: fr-ok
+  "assistants.mcp.request.close": "Fermer", // lang: fr-ok
+  "assistants.mcp.request.refused": "La demande a été refusée", // lang: fr-ok
+  "assistants.mcp.request.tabLibrary": "Bibliothèque", // lang: fr-ok
+  "assistants.mcp.request.tabRequests": "Demandes ({count})", // lang: fr-ok
+  "assistants.mcp.request.tabs": "Vues des serveurs MCP", // lang: fr-ok
+  "assistants.mcp.request.none": "Aucune demande", // lang: fr-ok
+  "assistants.mcp.request.noneHint": "Personne n'a demandé de serveur.", // lang: fr-ok
+  "assistants.mcp.request.adminIntro":
+    "Les serveurs que des membres ont demandés. Approuver ouvre le formulaire d'installation prêt à remplir ; la demande se clôt une fois le serveur installé.", // lang: fr-ok
+  "assistants.mcp.request.memberIntro": "Les serveurs que vous avez demandés, et ce que les administrateurs ont répondu.", // lang: fr-ok
+  "assistants.mcp.request.askedBy": "demandé par {who} {when}", // lang: fr-ok
+  "assistants.mcp.request.approve": "Approuver", // lang: fr-ok
+  "assistants.mcp.request.refuse": "Refuser", // lang: fr-ok
+  "assistants.mcp.request.statusWaiting": "En attente", // lang: fr-ok
+  "assistants.mcp.request.statusApproved": "Approuvée", // lang: fr-ok
+  "assistants.mcp.request.statusRefused": "Refusée", // lang: fr-ok
+  "assistants.mcp.request.statusRefusedNote": "Refusée : {note}", // lang: fr-ok
+  "assistants.mcp.request.gone": "Ce serveur n'est plus dans la bibliothèque : installez-le comme serveur personnalisé.", // lang: fr-ok
+  "assistants.mcp.request.inboxTitle": "Serveurs MCP demandés", // lang: fr-ok
+  "assistants.mcp.request.inboxIntro":
+    "Un serveur qu'un membre a demandé. Approuver ouvre le formulaire d'installation prêt à remplir, dans la bibliothèque des serveurs MCP.", // lang: fr-ok
+  "assistants.mcp.request.inboxEmpty": "Personne n'attend de serveur.", // lang: fr-ok
+  "assistants.mcp.request.inboxWaiting": "{count} en attente", // lang: fr-ok
   "assistants.mcp.title": "Serveurs MCP", // lang: fr-ok
   "assistants.mcp.intro":
     "Des serveurs MCP connus, prêts à être déclarés. En installer un crée un connecteur MCP de l'organisation : ses outils sont découverts après l'installation et chacun naît fermé, si bien que rien ne s'exécute tant que vous ne l'ouvrez pas. La bibliothèque n'active rien d'elle-même.", // lang: fr-ok
@@ -645,9 +692,9 @@ export const assistants: Record<keyof typeof english, string> = {
     "Les serveurs installés sont gouvernés dans {link}.", // lang: fr-ok
   "assistants.mcp.governedLink": "Administration, Connecteurs", // lang: fr-ok
   "assistants.mcp.version":
-    "Bibliothèque {version}, générée le {date}. Les étoiles sont un instantané.", // lang: fr-ok
+    "Bibliothèque {version}, générée le {date}.", // lang: fr-ok
   "assistants.mcp.versionFromFeed":
-    "Bibliothèque {version}, générée le {date}, issue du flux signé du projet, récupérée le {fetched}. Les étoiles sont un instantané.", // lang: fr-ok
+    "Bibliothèque {version}, générée le {date}, issue du flux signé du projet, récupérée le {fetched}.", // lang: fr-ok
   "assistants.mcp.noun": "serveurs", // lang: fr-ok
   "assistants.mcp.official": "Officiel", // lang: fr-ok
   "assistants.mcp.yourOrg": "Votre organisation", // lang: fr-ok
@@ -656,7 +703,6 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.mcp.local": "Processus local", // lang: fr-ok
   "assistants.mcp.gateway": "Via votre passerelle MCP", // lang: fr-ok
   "assistants.mcp.update": "Mise à jour disponible", // lang: fr-ok
-  "assistants.mcp.stars": "{stars} étoiles au {date}", // lang: fr-ok
   "assistants.mcp.licence": "Licence {licence}", // lang: fr-ok
   "assistants.mcp.unnecessary":
     "Généralement inutile dans une exécution Tranibor : l'exécution dispose déjà d'un shell, de git et de fichiers.", // lang: fr-ok
@@ -684,7 +730,7 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.mcp.availableTo": "Disponible pour", // lang: fr-ok
   "assistants.mcp.selected": "Projets sélectionnés (à activer par projet)", // lang: fr-ok
   "assistants.mcp.every": "Tous les projets", // lang: fr-ok
-  "assistants.mcp.perPerson": "Chaque personne se connecte", // lang: fr-ok
+  "assistants.mcp.perPerson": "Connexion par personne", // lang: fr-ok
   "assistants.mcp.connect": "Connecter votre compte", // lang: fr-ok
   "assistants.mcp.connectNamed": "Connecter votre compte ({name})", // lang: fr-ok
   "assistants.mcp.oauth.title":

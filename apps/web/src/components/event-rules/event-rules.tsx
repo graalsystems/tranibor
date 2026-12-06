@@ -55,7 +55,7 @@ export function parseFields(text: string): Record<string, string> | null {
 const messageOf = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
 /**
- * My event rules (S89-66, ADR 0267 §9), in the order they are tried, a form to write one, and the proposals my
+ * My event rules (S89-66, ADR 0271 §9), in the order they are tried, a form to write one, and the proposals my
  * `propose` rules filed (S89-67, §11), which only this session confirms or refuses. The form never offers a `task`
  * or a `start` rule for events from anyone; the API refuses it with a 422 all the same.
  */
