@@ -366,6 +366,17 @@ after 30 days without a visit to the console.
   does not run (neither in `ci-ok` nor in the nightly alert): set the repository variable
   `PERSONAL_INSTALL_READY` to `true` when it has landed. It searches `docker inspect` only for the fake token;
   the full proof is S89-33.
+- Scenario 1 as a whole is one test, `tests/relay/test_scenario_one.py` (S89-47, CI job `scenario-one`): the bundle
+  and its runner on a canary subscription, a relay and Pebble beside it, the installation's edge obtaining its
+  certificate through the relay, the owner's pairing link opened by a phone (Chromium, 390x844, touch, a virtual
+  authenticator, `apps/web/e2e-relay/`), a passkey made on the relay's name, a request filed and its brief and
+  deliverable approved from the phone, and the canary hunted in every store of the platform side. Its phone's
+  half also runs alone, behind stubs, as `test_a_phone_uses_a_passkey_on_the_relays_name_over_the_edges_certificate`.
+  The whole scenario runs where `personal-install` does (`PERSONAL_INSTALL_READY`), for the same reasons, and
+  has never run: no Docker here keeps the images' manifest digests, and the lock carries no starter. It drives
+  the bundle with the CLI's `init`, `up` and `runner login`, and brings the relay profile up itself with a
+  compose override that joins the relay edge and agent to the test network, because `relay enable` cannot be
+  told a test authority or the relay's own certificate.
 - The relay listener's isolation rests on the container engine keeping its networks apart: proved with
   Docker and the bundle's Caddy by `tests/deploy/test_personal_edge_networks.py` (skipped where no
   Docker engine answers), which starts the two edges as the bundle places them; not tried under Podman
