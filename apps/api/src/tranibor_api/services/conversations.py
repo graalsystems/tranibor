@@ -69,6 +69,7 @@ from .budgets import lock_budget_scopes
 from .conversation_follow import NOTE_PREFIX, is_note
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
+from .conversation_models import still_choosable
 from .conversation_phrases import note_phrase, notice_phrase
 from .conversation_placement import on_a_runner, placement_of
 from .conversation_report import parse_report, report_link_of
@@ -269,6 +270,9 @@ async def _turn(
     if resumed and await render_instructions_of(session, record, resolved.spec.instructions or ""):
         # S63-28: the installation's config (or the caller's preferences) changed while it was idle.
         await journal(session, record, "conversation.instructions_rendered", {"reason": "resumed"})
+    # S63-92: a chosen model the organisation disabled or a rule forbade since is refused, never called;
+    # judged from the database before the installation's lock, which every member's turn waits on.
+    await still_choosable(session, record, project, resolved.spec)
     if record.installation_id is not None:
         # Two turns of one installation read its month and reserve from it one after the other: the lock
         # is held until the turn's key is written (below), so the second sees the first's reservation.
@@ -306,27 +310,18 @@ async def _turn(
         # transaction that commits its claim: a refused or failed turn keeps what the person read.
         cut_last_exchange(record, asked=replace_last)
         await release_connection(session)  # the number, the lease and the key's row, and the locks, end here
-        from .model_catalogue import max_input_tokens_of
-
-        window = await max_input_tokens_of(session, record.org_id, record.model)
-        compressed = await compress_history(
-            record,
-            text,
-            threshold=compression_threshold(window),
-            writer=summary_writer(session, record, str(key.key)),
-        )
-        if compressed:
-            await journal(
-                session,
-                record,
-                "conversation.compressed",
-                {"turns_summarised": compressed.turns_summarised, "receipts": compressed.receipts},
-            )
+        await _compress_for_the_turn(session, record, text, str(key.key))
         await journal(
             session,
             record,
             "turn.started",
-            {"turn": number, "reserved_usd": reservation.usd, "bound_by": reservation.bound_by},
+            # The model the turn calls (S63-92): the person's choice, or the version's.
+            {
+                "turn": number,
+                "reserved_usd": reservation.usd,
+                "bound_by": reservation.bound_by,
+                "model": record.model,
+            },
         )
     except BaseException:
         await _end_lease(session, record)
@@ -453,6 +448,26 @@ async def _runner_turn(
     record.expires_at = stamped + timedelta(minutes=record.idle_close_minutes or DEFAULT_IDLE_CLOSE_MINUTES)
     await release_connection(session)
     return answer
+
+
+async def _compress_for_the_turn(
+    session: AsyncSession, record: AgentSessionRecord, text: str, key: str
+) -> None:
+    """The history summarised on the turn's key when it no longer fits the window of the model the turn
+    calls (S63-92: the chosen one), journaled as `conversation.compressed`."""
+    from .model_catalogue import max_input_tokens_of
+
+    window = await max_input_tokens_of(session, record.org_id, record.model)
+    compressed = await compress_history(
+        record, text, threshold=compression_threshold(window), writer=summary_writer(session, record, key)
+    )
+    if compressed:
+        await journal(
+            session,
+            record,
+            "conversation.compressed",
+            {"turns_summarised": compressed.turns_summarised, "receipts": compressed.receipts},
+        )
 
 
 async def _end_lease(session: AsyncSession, record: AgentSessionRecord) -> None:
@@ -585,6 +600,8 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
         max_usd=record.max_usd,
         effort=record.effort,
         placement=placement_of(record),
+        model=record.model_choice,
+        resolved_model=record.model or None,
         created_at=record.created_at,
         last_activity_at=last_activity(record),
         pinned=record.pinned,
