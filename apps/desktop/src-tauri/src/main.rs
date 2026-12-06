@@ -325,7 +325,6 @@ fn join_hosted(window: WebviewWindow, url: String, org: String) -> Result<(), St
     let Some(joining) = shell.gate.begin() else {
         return Err("A join is already in progress: finish it in the hosted window first.".to_owned());
     };
-    drop(shell);
     std::thread::spawn(move || join(app, target, joining));
     Ok(())
 }
