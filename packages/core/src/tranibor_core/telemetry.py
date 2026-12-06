@@ -198,6 +198,37 @@ def traceparent(run_id: str) -> str:
     return f"00-{trace_id:032x}-{span_id:016x}-01"
 
 
+def propagation_headers(run_id: str) -> dict[str, str]:
+    """The W3C trace context a run's outgoing call carries to the system it calls (ADR 0169 §6).
+
+    ALWAYS the run's trace id (`run_trace_ids`): it is derived from the run id by a hash, needs no
+    exporter and says nothing a remote could invert, so an operator can join a call to the remote
+    system's logs whether or not telemetry is on (ADR 0018: derived, "no lookup and no state").
+    The parent span is, in order: the current `execute_tool` span when tracing is on and it belongs
+    to this run (with its `tracestate`, when it has one); else the run's derived stage span. The
+    sampled flag is set only when this process exports spans: a remote must not be told a parent
+    was recorded when nothing was. Only identifiers of the trace: no secret, no person, no argument.
+    """
+    trace_id, span_id = run_trace_ids(run_id)
+    sampled = _Tracing.provider is not None
+    tracestate = ""
+    if AVAILABLE and sampled:
+        # With no provider the helpers use a no-op tracer, whose span only echoes its remote parent.
+        current = trace.get_current_span().get_span_context()
+        if current.is_valid and current.trace_id == trace_id:
+            span_id, sampled = current.span_id, bool(current.trace_flags & TraceFlags.SAMPLED)
+            tracestate = current.trace_state.to_header()
+    headers = {"traceparent": f"00-{trace_id:032x}-{span_id:016x}-{'01' if sampled else '00'}"}
+    if tracestate:
+        headers["tracestate"] = tracestate
+    return headers
+
+
+def propagated_trace_id(run_id: str) -> str:
+    """The trace id `propagation_headers` sends for a run, as 32 hex digits: what `tool.called` records."""
+    return f"{run_trace_ids(run_id)[0]:032x}"
+
+
 def _parse_traceparent(value: str) -> tuple[int, int] | None:
     parts = value.strip().split("-")
     if len(parts) != 4 or len(parts[1]) != 32 or len(parts[2]) != 16:
