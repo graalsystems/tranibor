@@ -21,15 +21,18 @@ static ENVIRONMENT: Mutex<()> = Mutex::new(());
 /// filter does: `cargo test --examples --test fake_cli` builds the example as a test harness and leaves the plain
 /// binary this looks for stale, so the tests below can pass against an old fake. CI runs plain `cargo test --locked`.
 fn fake() -> PathBuf {
-    let deps = std::env::current_exe().unwrap();
+    // The test binary sits in `<profile>/deps/` on older cargo and under `<profile>/build/<package>/<hash>/out/`
+    // with the newer build directory layout; the example is always in `<profile>/examples/`. Look upwards.
+    let test_binary = std::env::current_exe().unwrap();
     let name = format!("tranibor_fake_cli{}", std::env::consts::EXE_SUFFIX);
-    let path = deps.parent().unwrap().parent().unwrap().join("examples").join(name);
+    let found =
+        test_binary.ancestors().skip(1).map(|dir| dir.join("examples").join(&name)).find(|p| p.is_file());
     assert!(
-        path.is_file(),
-        "the fake CLI was not built (`cargo test` builds it, `--test` alone does not): {}",
-        path.display()
+        found.is_some(),
+        "the fake CLI was not built (`cargo test` builds it, `--test` alone does not), above {}",
+        test_binary.display()
     );
-    path
+    found.unwrap()
 }
 
 fn sidecar() -> CommandSidecar {

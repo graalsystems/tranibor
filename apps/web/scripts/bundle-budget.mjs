@@ -110,7 +110,11 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // build over the line, at 3775 kB; S63-101's time stamps follow in the same space. No new dependency.
 // 2026-12-06 (S63-93): no change. The images of a discussion (thumbnail chips, thumbnails in the thread, the viewer)
 // add about 6 kB: the build measures 3788 kB with main at #2802, under this line. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3800);
+// 2026-12-06 (S89, PR #2841): 3800 -> 3900 kB. Stream S89's console pages and cards (the personal runner and
+// its placement line, relay pairing, passkeys, linked chat accounts, event rules, event proposals, notice
+// channels, web push, the triggers' chat connector) and their English and French messages: the `web` job of the
+// pull request measured 3876 kB. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3900);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
