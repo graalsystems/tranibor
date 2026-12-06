@@ -111,6 +111,43 @@ async def test_the_turn_calls_the_chosen_model_and_the_ledger_books_it(
     assert [s["model"] for s in started] == ["platform/standard", "platform/strong", "platform/strong"]
 
 
+async def test_the_turns_effort_is_translated_for_the_chosen_model(
+    client: AsyncClient, admin: str, upstream: Upstream
+) -> None:
+    """ADR 0264 §4: the version's `max` reaches the chosen model in that model's own terms. The version's
+    Claude gets `high` (its highest common level); a chosen GPT-5.2 takes `xhigh`; a chosen model the gateway
+    says does not reason gets no effort parameter at all, where the version's model would have had one."""
+    from tranibor_core.domain import GatewayModel
+
+    upstream.gateway.models = [
+        *(m.model_copy(update={"supports_reasoning": True}) for m in upstream.gateway.models),
+        GatewayModel(model_name="platform/thinker", litellm_model="openai/gpt-5.2", provider="openai"),
+        GatewayModel(
+            model_name="platform/plain",
+            litellm_model="openai/gpt-4.1",
+            provider="openai",
+            supports_reasoning=False,
+        ),
+    ]
+    await _agent(client, effort="max")
+    conversation = await _open("northwind", admin)
+    upstream.model.say("One.").say("Two.").say("Three.")
+    assert (await _say(client, conversation, "With the version's.")).status_code == 200
+    for chosen in ("platform/thinker", "platform/plain"):
+        answer = await client.post(f"{ME}/{conversation}/messages", json={"input": "Think.", "model": chosen})
+        assert answer.status_code == 200, answer.text
+    sent = [
+        (body["model"], body.get("reasoning_effort"))
+        for _, body in upstream.model.requests
+        if not (body.get("metadata") or {})
+    ]
+    assert sent == [
+        ("platform/standard", "high"),
+        ("platform/thinker", "xhigh"),
+        ("platform/plain", None),
+    ], "each turn's effort is written for the model it calls, not for the version's"
+
+
 async def test_a_model_the_organisation_does_not_allow_is_refused_with_a_code(
     client: AsyncClient, admin: str, upstream: Upstream
 ) -> None:
