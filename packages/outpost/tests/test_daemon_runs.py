@@ -129,7 +129,7 @@ async def test_a_runner_speaks_protocol_2_and_announces_runs_and_what_it_takes(
         "version": __version__,
         "modes": ["docker"],
         "subscriptions": ["anthropic"],
-        "offer_kinds": ["stage_run"],
+        "offer_kinds": ["stage_run", "conversation_turn"],
         "run_capacity": 2,
     }
 
@@ -626,9 +626,6 @@ def _offer(b: RunsBench, case: str) -> tuple[str, dict[str, Any]]:
         plaintext = {"id": run_id, "kind": "stage_run", "hello": "world"}
     elif case == "the clear kind is not the envelope's":
         clear_kind = "conversation_turn"
-    elif case == "a kind it does not run":
-        plaintext = b.door.run_plaintext(run_id, kind="conversation_turn")
-        clear_kind = "conversation_turn"
     elif case == "an isolation of a mode it does not run":
         plaintext |= {"isolation": "process"}
     elif case == "a provider it holds no sign-in for":
@@ -654,7 +651,6 @@ def _x25519() -> Any:
         ("the envelope names another offer", "call_unreadable"),
         ("not an offer", "call_unreadable"),
         ("the clear kind is not the envelope's", "call_unreadable"),
-        ("a kind it does not run", "unsupported_kind"),
         ("an isolation of a mode it does not run", "unsupported_kind"),
         ("a provider it holds no sign-in for", "unsupported_kind"),
         # In phase A a runner takes subscription runs only (ADR 0262 §9): it repeats the door's rule.

@@ -113,6 +113,11 @@ class LocalDockerExecutor:
             secrets[RUN_REMOTE_TOKEN_ENV] = spec.remote_token
         return with_legacy(secrets)  # the job's image may still read the former names (ADR 0176 R4)
 
+    def run_arguments(self, spec: StageJobSpec) -> list[str]:
+        """More `docker run` options for this run, before the image: none for an executor's own runs. A
+        person's runner labels a conversation's turn here (`tranibor_outpost.runhost_docker`)."""
+        return []
+
     async def start(self, spec: StageJobSpec) -> ExecRef:
         refuse_unless_separate(str(self.kind), self.capabilities, spec)
         name = self._name(spec.run_id)
@@ -161,7 +166,7 @@ class LocalDockerExecutor:
             args += ["--volume", f"{tree}:/workspace", "--volume", f"{exchange}:{separate_agent.EXCHANGE}"]
         if spec.agent_container is not None and spec.agent_container.workspace != "none":
             args += ["--volume", f"{_workspace_volume(name)}:{SHARED_WORKSPACE_RUNNER}"]
-        args += [spec.runner_image, *spec.runner_command]
+        args += [*self.run_arguments(spec), spec.runner_image, *spec.runner_command]
         # The first run pulls the runner image (more than a gigabyte): two minutes are not enough,
         # and a `docker run` cut short keeps pulling, then collides with the retry on the name.
         code, _stdout, stderr = await self._run(*args, timeout=PULL_TIMEOUT_S, env=secrets)

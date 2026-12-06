@@ -5,7 +5,8 @@ journaled, started, watched, stopped and reported (door protocol 2, ADR 0262 §3
 **What it announces.** A policy whose `runs` is enabled makes the daemon speak protocol 2 and announce
 `runs`, and nothing else (`protocol_of`, `capabilities_of`; ADR 0262 §1). Each poll says what it takes
 (`runner`): its mode, the providers whose sign-in it holds at that moment (`secrets.runner_block`), the
-kinds it runs (a stage's run: a conversation's turn is not this daemon's yet) and the room it has left.
+kinds it runs (a stage's run and a conversation's turn) and the room it has left, which a turn takes
+as a run does.
 
 **One decision per offer id**, in the contract's order (`x-run-signature`, `checks`):
 
@@ -91,8 +92,10 @@ from .secrets import VendorSecrets, announced, child_environment, runner_block
 
 log = get_logger()
 
-#: The kinds of offer this daemon runs. A conversation's turn (ADR 0262 §11) is not this daemon's yet.
-OFFER_KINDS: Final = (OfferKind.STAGE_RUN,)
+#: The kinds of offer this daemon runs: a stage's run, and a conversation's turn (ADR 0262 §11), which the
+#: docker host starts as `serve-turn` (`runhost_docker.py`). An offer of any other kind is refused
+#: `unsupported_kind` and never started.
+OFFER_KINDS: Final = (OfferKind.STAGE_RUN, OfferKind.CONVERSATION_TURN)
 #: Where each mode runs a run's agent (ADR 0262 §10): an offer's isolation must be its mode's.
 ISOLATION_OF_MODE: Final[Mapping[str, str]] = MappingProxyType({"docker": "container", "native": "process"})
 #: The modes this daemon serves: `docker`, and `native` (the runner a process and the agent its child,
@@ -163,7 +166,8 @@ class RunHost(Protocol):
         """Whether it runs, how it ended, or that there is none; `HostUnavailableError` when it cannot say."""
 
     async def stop(self, run_id: str) -> int:
-        """Stops it, its agent with it, and returns its exit code: its own when it had ended."""
+        """Stops it, its agent with it, and returns its exit code: its own when it had ended. A conversation's
+        turn is sent SIGTERM first, which `serve-turn` answers by posting the turn cancelled."""
 
 
 # ───────────────────────── the lane ─────────────────────────

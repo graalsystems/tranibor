@@ -54,6 +54,7 @@ from tranibor_adapters.executor.local_docker import (
     _shared_volumes,
     _sidecars,
 )
+from tranibor_contracts.enums import OfferKind
 from tranibor_contracts.outpost import (
     DEFAULT_RUNS_EGRESS_PROXY,
     DEFAULT_RUNS_NETWORK,
@@ -72,6 +73,16 @@ from .secrets import ALL_TOKEN_VARIABLES
 SECRET_VARIABLES: Final = frozenset({"TRANIBOR_RUN_TOKEN"}) | ALL_TOKEN_VARIABLES
 #: What the executor sets itself, from the spec.
 _FROM_THE_SPEC: Final = frozenset({"TRANIBOR_RUN_ID", "TRANIBOR_API_URL", "TRANIBOR_RUN_TOKEN"})
+#: The label of a container that runs a conversation's turn (`serve-turn`), whose value is the offer's kind.
+KIND_LABEL: Final = "tranibor.offer-kind"
+#: How long a turn's container is given after SIGTERM before Docker kills it: `serve-turn` cancels the CLI and
+#: posts the turn cancelled in that time.
+TURN_STOP_GRACE_S: Final = 10
+#: Where `serve-turn` keeps what it writes for one turn (the CLI's configuration directory, its home and
+#: workspace): in the runner's container, which is removed at the turn's end, since a container's volume
+#: would be owned by root and a person's runner has not proved one that the runner's user can write. A turn
+#: therefore always opens a new CLI session and tells the model the history in a recap (ADR 0262 §11).
+TURN_STATE_DIR: Final = "/tmp/tranibor-turns"  # noqa: S108 - the container's own
 #: What `docker inspect` says of a container that does not exist.
 _ABSENT: Final = ("no such object", "no such container")
 #: A container's states that are over; any other (created, running, paused, restarting) still lives.
@@ -128,14 +139,17 @@ class _Executor(LocalDockerExecutor):
         #: What each run being started passes by name, beyond its token.
         self.secrets_of: dict[str, dict[str, str]] = {}
 
+    def run_arguments(self, spec: StageJobSpec) -> list[str]:
+        return ["--label", f"{KIND_LABEL}={OfferKind.CONVERSATION_TURN.value}"] if _is_turn(spec) else []
+
     def run_secrets(self, spec: StageJobSpec) -> dict[str, str]:
         return {**super().run_secrets(spec), **self.secrets_of.get(spec.run_id, {})}
 
     def container(self, run_id: str) -> str:
         return self._name(run_id)
 
-    async def command(self, *args: str) -> tuple[int, str, str]:
-        return await self._run(*args)
+    async def command(self, *args: str, timeout_s: float = 120.0) -> tuple[int, str, str]:
+        return await self._run(*args, timeout=timeout_s)
 
 
 class DockerRunHost:
@@ -176,6 +190,8 @@ class DockerRunHost:
             if name not in SECRET_VARIABLES and name not in _FROM_THE_SPEC and name not in _OFFERED_WAY_OUT
         }
         public.update(egress_environment(self.egress_proxy, run.api_url))
+        if run.kind is OfferKind.CONVERSATION_TURN:
+            return self._turn_spec(run, environment, public)
         return StageJobSpec(
             run_id=run.id,
             project_slug="",
@@ -186,6 +202,29 @@ class DockerRunHost:
             timeout_minutes=run.max_minutes,
             env=public,
             agent_isolation="container",
+            environment=environment.get("TRANIBOR_ENV", ""),
+        )
+
+    def _turn_spec(
+        self, run: OutpostRun, environment: Mapping[str, str], public: dict[str, str]
+    ) -> StageJobSpec:
+        """A conversation's turn: `serve-turn` in the runner's container, and no agent container beside it.
+        The vendor's CLI is started by `serve-turn` itself, under a configuration of its own, with every
+        built-in tool denied and the platform's tools on one loopback listener (ADR 0264 §10): it holds the
+        person's token in that container, which is on the internal runs network behind the same two walls as
+        a run's. The offer's token is a secret by name, as a run's."""
+        return StageJobSpec(
+            run_id=run.id,
+            project_slug="",
+            namespace="",
+            runner_image=self.image,
+            runner_command=["serve-turn"],
+            api_url=run.api_url,
+            run_token=environment.get("TRANIBOR_RUN_TOKEN", run.run_token),
+            timeout_minutes=run.max_minutes,
+            env={**public, "TRANIBOR_TURN_STATE_DIR": TURN_STATE_DIR},
+            agent_isolation="process",
+            agent_isolation_accepted=True,
             environment=environment.get("TRANIBOR_ENV", ""),
         )
 
@@ -236,6 +275,16 @@ class DockerRunHost:
         finally:
             self._executor.secrets_of.pop(run.id, None)
 
+    async def _is_turn(self, run_id: str) -> bool:
+        code, stdout, _stderr = await _command(
+            self._executor,
+            "inspect",
+            "--format",
+            f'{{{{index .Config.Labels "{KIND_LABEL}"}}}}',
+            self._executor.container(run_id),
+        )
+        return code == 0 and stdout.strip() == OfferKind.CONVERSATION_TURN.value
+
     async def state(self, run_id: str) -> HostState:
         """Whether the run lives, or how it ended. Once it is over its containers are removed, and the secrets
         Docker kept in their configuration with them: asked again, the host has nothing of the run."""
@@ -256,6 +305,20 @@ class DockerRunHost:
         state = await self.state(run_id)
         if state.exit_code is not None:
             return state.exit_code
+        if await self._is_turn(run_id):
+            # SIGTERM first: `serve-turn` cancels the CLI and posts the turn cancelled, and its own exit code
+            # is the answer. A turn that has not gone by the end of the grace is killed, as a run is.
+            await _command(
+                self._executor,
+                "stop",
+                "--time",
+                str(TURN_STOP_GRACE_S),
+                self._executor.container(run_id),
+                timeout_s=TURN_STOP_GRACE_S + 30,
+            )
+            state = await self.state(run_id)
+            if state.exit_code is not None:
+                return state.exit_code
         await _remove(self._executor, self._executor.container(run_id))
         return STOPPED_EXIT
 
@@ -263,9 +326,13 @@ class DockerRunHost:
 # ───────────────────────── what Docker holds of a run ─────────────────────────
 
 
-async def _command(executor: _Executor, *args: str) -> tuple[int, str, str]:
+def _is_turn(spec: StageJobSpec) -> bool:
+    return spec.runner_command[:1] == ["serve-turn"]
+
+
+async def _command(executor: _Executor, *args: str, timeout_s: float = 120.0) -> tuple[int, str, str]:
     try:
-        return await executor.command(*args)
+        return await executor.command(*args, timeout_s=timeout_s)
     except (OSError, TimeoutError) as error:
         raise HostUnavailableError(f"docker: {error}") from error
 
@@ -360,6 +427,7 @@ async def forget_subscription_copies(
 
 __all__ = [
     "EGRESS_AUTH_VARIABLE",
+    "KIND_LABEL",
     "SECRET_VARIABLES",
     "Copies",
     "DockerRunHost",

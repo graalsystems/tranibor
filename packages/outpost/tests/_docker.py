@@ -54,7 +54,15 @@ code = 0
 if os.environ.get("FAKE_DOCKER_DOWN") and verb in ("inspect", "network", "ps", "rm"):
     sys.stderr.write("Cannot connect to the Docker daemon at unix:///var/run/docker.sock\\n")
     sys.exit(1)
-if verb == "inspect":
+if verb == "inspect" and args[1:2] == ["--format"]:  # `index .Config.Labels "<key>"`: one label's value
+    c = containers.get(args[-1])
+    key = args[2].split('"')[1]
+    if c is None:
+        sys.stderr.write("error: no such object: " + args[-1] + "\\n")
+        code = 1
+    else:
+        print(c["Labels"].get(key, ""))
+elif verb == "inspect":
     found = []
     for name in args[1:]:
         if name in containers:
@@ -89,6 +97,12 @@ elif verb == "rm":
         sys.exit(1)
     for name in args[1:]:
         containers.pop(name, None)
+elif verb == "stop":  # SIGTERM, then SIGKILL after `--time`: what the container's process makes of it
+    if not os.environ.get("FAKE_DOCKER_STOP_KEEPS_RUNNING"):
+        for name in args[1:]:
+            if name in containers:
+                containers[name]["State"] = {{"Status": "exited", "Running": False,
+                                              "ExitCode": int(os.environ.get("FAKE_DOCKER_STOP_EXIT", "0"))}}
 elif verb == "ps":
     wanted = [args[i + 1] for i, arg in enumerate(args[:-1]) if arg == "--filter"]
     names = []
