@@ -366,6 +366,13 @@ class AcpClient:
         self.session_id = session_id
         return session_id
 
+    def forget_replay(self, guard: TurnGuard) -> None:
+        """What a `session/load` replayed (tool calls, words) is not the next prompt's: its counts, its
+        words and its guard start again, with `guard`."""
+        self.outcome = PromptOutcome()
+        self.guard = guard
+        self._tripped.clear()
+
     async def prompt(self, text: str, *, timeout: float) -> PromptOutcome:
         """Send a prompt turn and let the agent work until `stopReason`."""
         if self.session_id is None:

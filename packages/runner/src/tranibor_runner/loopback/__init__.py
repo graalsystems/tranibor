@@ -37,6 +37,12 @@ class Loopback:
         self._tasks: list[asyncio.Task[None]] = []
         self._tunnels: asyncio.Server | None = None
 
+    @property
+    def mcp_port(self) -> int:
+        """The port the MCP listener is bound to (the real one when it was asked for port 0)."""
+        server = self._servers[-1] if self.model is None else self._servers[1]
+        return int(server.servers[0].sockets[0].getsockname()[1])
+
     async def __aenter__(self) -> Loopback:
         import uvicorn
 

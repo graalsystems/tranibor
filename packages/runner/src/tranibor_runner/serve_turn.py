@@ -45,6 +45,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import signal
 import time
 from dataclasses import dataclass
@@ -415,11 +416,13 @@ class TurnServer:
     def __init__(self, settings: RunnerSettings) -> None:
         self.settings = settings
         self.stopping = asyncio.Event()
-        #: For tests only: the platform's transport, the MCP listener's port, the agent's command.
+        #: For tests only: the platform's transport, the agent's command.
         self.api_transport: httpx.AsyncBaseTransport | None = None
-        self.mcp_port: int | None = None
         self.command: list[str] | None = None
         self.cancel_grace_s = 10.0
+        #: Whether a cancel was asked before the agent's prompt returned: a cancel after a finished answer
+        #: does not take the answer back.
+        self._cancelled_in_prompt = False
 
     def stop(self) -> None:
         self.stopping.set()
@@ -515,7 +518,10 @@ class TurnServer:
                     await stream.maybe_flush()
 
         tools = SessionToolsMcp(client, PlatformToolsOnly(), _no_journal, server=TURN_MCP)
-        port = self.mcp_port or _free_port()
+        #: What the CLI must present to the listener: another process on this machine cannot call the
+        #: platform's tools with the turn's authority without it.
+        bearer = secrets.token_urlsafe(32)
+        tools.bearer = bearer
         agent = TurnAcpClient(
             self.command or list(ADAPTER),
             cwd=str(workspace),
@@ -527,25 +533,30 @@ class TurnServer:
             base=vendor_cli_base(),
             guard=TurnGuard(max_turns=turn.max_turns, loop_threshold=self.settings.loop_threshold),
         )
-        mcp_servers = [
-            {
-                "name": TURN_MCP,
-                "type": "http",
-                "url": f"http://127.0.0.1:{port}/mcp/{TURN_MCP}",
-                "headers": [],
-            }
-        ]
         ended: Ended
         outcome: PromptOutcome | None = None
         answer = ""
         remembered = TurnMemory.read(memory_path)
         recapped = False
         try:
-            async with Loopback(None, tools, None, ports=(0, port, 0)):
+            # Port 0: the kernel hands the listener its port, bound once; it is read back, never probed.
+            async with Loopback(None, tools, None, ports=(0, 0, 0)) as loopback:
+                mcp_servers = [
+                    {
+                        "name": TURN_MCP,
+                        "type": "http",
+                        "url": f"http://127.0.0.1:{loopback.mcp_port}/mcp/{TURN_MCP}",
+                        "headers": [{"name": "Authorization", "value": f"Bearer {bearer}"}],
+                    }
+                ]
                 try:
                     async with started_session(agent, _noop) as running:
                         recapped = await self._open_session(
                             running, turn, remembered, str(workspace), mcp_servers
+                        )
+                        # What a session/load replayed is not this turn's: not its calls, not its words.
+                        running.forget_replay(
+                            TurnGuard(max_turns=turn.max_turns, loop_threshold=self.settings.loop_threshold)
                         )
                         outcome, ended = await self._prompt(running, turn, recapped, stream, speaking, lost)
                         await stream.flush(final=True)
@@ -629,6 +640,7 @@ class TurnServer:
         try:
             outcome = await agent.prompt(text, timeout=turn.max_minutes * 60)
         finally:
+            self._cancelled_in_prompt = self.stopping.is_set()
             watcher.cancel()
             with contextlib.suppress(BaseException):
                 await watcher
@@ -666,7 +678,7 @@ class TurnServer:
                 REASON_MAX_TURNS if outcome.guard == "max_turns" else str(outcome.guard),
                 f"the turn was stopped: {outcome.guard_detail or outcome.guard}",
             )
-        if self.stopping.is_set():
+        if self._cancelled_in_prompt:
             return Ended("cancelled", None, "the turn was cancelled")
         if outcome.stop_reason == "timeout":
             return Ended("failed", REASON_TIMEOUT, "the turn ran out of time")
@@ -707,14 +719,6 @@ async def _no_journal(_type: str, _payload: dict[str, Any]) -> None:
 
 def _no_writes(_: str) -> tuple[bool, str]:
     return False, "a conversation turn writes no file"
-
-
-def _free_port() -> int:
-    import socket
-
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return int(probe.getsockname()[1])
 
 
 async def serve_turn(settings: RunnerSettings) -> Exit:

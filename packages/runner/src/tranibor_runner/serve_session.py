@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import os
 import signal
@@ -172,6 +173,9 @@ class SessionToolsMcp:
         #: `tranibor` (`serve_turn`).
         self.server = server
         self.calls = 0
+        #: When set, a request must carry `Authorization: Bearer <this>`: the listener of a runner-placed
+        #: turn shares a machine with other processes of its person.
+        self.bearer: str | None = None
 
     def app(self) -> Starlette:
         return Starlette(routes=[Route("/mcp/{server}", self.handle, methods=["POST", "GET", "DELETE"])])
@@ -180,6 +184,10 @@ class SessionToolsMcp:
         return None
 
     async def handle(self, request: Request) -> Response:
+        if self.bearer is not None and not hmac.compare_digest(
+            request.headers.get("authorization", "").encode(), f"Bearer {self.bearer}".encode()
+        ):
+            return JSONResponse({"error": "unauthorized"}, 401)
         server = str(request.path_params["server"])
         if server != self.server:
             await self.record("hosted.mcp_refused", {"server": server[:100], "reason": "not granted"})

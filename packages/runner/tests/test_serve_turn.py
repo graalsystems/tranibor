@@ -8,9 +8,13 @@ its MCP servers) and plays a scenario. The MCP listener is real, on a loopback p
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
+import stat
 import sys
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -21,8 +25,6 @@ from tranibor_contracts.enums import RunCredential, SubscriptionProvider
 from tranibor_runner.config import RunnerSettings
 from tranibor_runner.exits import Exit
 from tranibor_runner.serve_turn import BUILTIN_TOOLS, TurnServer
-
-from .conftest import free_port
 
 pytestmark = pytest.mark.asyncio
 
@@ -43,6 +45,8 @@ class FakeTurnApi:
     tools: dict[str, str] = field(default_factory=lambda: {"search_tickets": "3 tickets found."})
     lose_lease_on_delta: bool = False
     deltas: list[dict[str, Any]] = field(default_factory=list)
+    #: `time.monotonic()` of each delta, as the platform received it.
+    delta_times: list[float] = field(default_factory=list)
     results: list[dict[str, Any]] = field(default_factory=list)
     tool_calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     bodies: list[str] = field(default_factory=list)
@@ -61,6 +65,7 @@ class FakeTurnApi:
             if self.lose_lease_on_delta:
                 return httpx.Response(409, json={"code": "lease_lost"})
             self.deltas.append(json.loads(request.content))
+            self.delta_times.append(time.monotonic())
             return httpx.Response(200, json={"status": "recorded"})
         if path == "/turn/result":
             self.results.append(json.loads(request.content))
@@ -127,6 +132,8 @@ async def run_turn(
     stop_early: bool = False,
     env: dict[str, str] | None = None,
     max_turns: int = 25,
+    hook: Callable[[TurnServer], None] | None = None,
+    stop_when_prompted: bool = False,
 ) -> Ran:
     dump = tmp / f"dump-{number}-{len(list(tmp.glob('dump-*')))}.jsonl"
     turn = {
@@ -143,13 +150,25 @@ async def run_turn(
     settings = _settings(tmp, number)
     server = TurnServer(settings)
     server.api_transport = api.transport()
-    server.mcp_port = free_port()
     exported = {"FAKE_TURN_DUMP": str(dump), "FAKE_TURN_SCRIPT": json.dumps(script or [{"say": ["Four."]}])}
     server.command = ["/usr/bin/env", *(f"{k}={v}" for k, v in {**exported, **(env or {})}.items())]
     server.command += [sys.executable, str(AGENT)]
     if stop_early:
         server.stop()
-    code = await server.serve()
+    if hook is not None:
+        hook(server)
+
+    async def stop_once_prompted() -> None:
+        while not (dump.exists() and '"kind": "blocked"' in dump.read_text()):
+            await asyncio.sleep(0.02)
+        server.stop()
+
+    stopper = asyncio.create_task(stop_once_prompted()) if stop_when_prompted else None
+    try:
+        code = await server.serve()
+    finally:
+        if stopper is not None:
+            stopper.cancel()
     events = [json.loads(line) for line in dump.read_text().splitlines()] if dump.exists() else []
     return Ran(code, api, events, tmp / "state" / CONVERSATION)
 
@@ -246,6 +265,59 @@ async def test_the_platforms_tools_are_served_on_the_loopback_with_the_turn_toke
     assert ran.api.tool_calls[0][0] == "search_tickets"
     assert TOKEN not in json.dumps(ran.api.tool_calls), "the argument left the runner scrubbed"
     assert ran.api.authorizations == {f"Bearer {RUN_TOKEN}"}, "the turn's own token, nothing else"
+
+
+async def test_the_turn_s_mcp_listener_answers_only_a_caller_that_holds_the_turn_s_bearer(
+    tmp_path: Path,
+) -> None:
+    script = [
+        {
+            "mcp": [
+                {"list": True, "anonymous": True},
+                {"name": "search_tickets", "arguments": {}, "anonymous": True},
+                {"list": True},
+            ],
+            "say": ["ok"],
+        }
+    ]
+    ran = await run_turn(tmp_path, script=script)
+
+    refused_list, refused_call, allowed = ran.all("mcp")
+    assert refused_list["answer"] == {"http_status": 401}
+    assert refused_call["answer"] == {"http_status": 401}
+    assert ran.api.tool_calls == [], "a process that does not hold the bearer reaches no tool"
+    assert [t["name"] for t in allowed["answer"]["result"]["tools"]] == ["search_tickets"]
+    header = ran.first("session/new")["params"]["mcpServers"][0]["headers"]
+    assert len(header) == 1 and header[0]["name"] == "Authorization"
+    assert header[0]["value"].startswith("Bearer ") and len(header[0]["value"]) > 30
+    assert header[0]["value"] not in json.dumps(
+        [p.read_text(errors="ignore") for p in ran.state.rglob("*") if p.is_file()]
+    ), "the bearer is not kept"
+
+
+async def test_the_listener_port_is_bound_once_by_the_kernel_not_probed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A probe-then-bind (`bind(0)`, close, bind again) is what leaves a gap: no socket may be bound and
+    # released to draw the listener's port, and the URL names a port that really answers.
+    import socket
+
+    bound: list[int] = []
+    original = socket.socket.bind
+
+    def counting(self: socket.socket, address: Any) -> None:
+        original(self, address)
+        if isinstance(address, tuple) and address[0] == "127.0.0.1":
+            bound.append(self.getsockname()[1])
+
+    monkeypatch.setattr(socket.socket, "bind", counting)
+    script = [{"mcp": [{"list": True}], "say": ["ok"]}]
+    ran = await run_turn(tmp_path, script=script)
+
+    url = ran.first("session/new")["params"]["mcpServers"][0]["url"]
+    port = int(re.search(r":(\d+)/", url).group(1))  # type: ignore[union-attr]
+    assert bound.count(port) == 1, "the listener's port was bound once, and never before as a probe"
+    assert ran.all("mcp")[0]["answer"]["result"]["tools"]
 
 
 # ───────────────────────── session/load, or a recap ─────────────────────────
@@ -454,3 +526,226 @@ async def test_a_turn_id_that_names_another_conversation_is_refused(tmp_path: Pa
     ran = await run_turn(tmp_path, api=api)
 
     assert ran.exit is Exit.INPUT_NOT_FOUND and ran.events == []
+
+
+# ───────────────────────── what a session/load replays is not the turn's ─────────────────────────
+
+
+async def test_a_loaded_history_full_of_tool_calls_is_not_counted_against_the_new_turn(
+    tmp_path: Path,
+) -> None:
+    await run_turn(tmp_path, script=[{"say": ["Four."]}])
+    history = [
+        {"role": "user", "content": "How many tickets are open?"},
+        {"role": "assistant", "content": "Four."},
+    ]
+    second = await run_turn(
+        tmp_path,
+        number=2,
+        history=history,
+        message="And closed?",
+        script=[{"tools": 2, "say": ["Nine."]}],
+        max_turns=5,
+        env={"FAKE_TURN_REPLAY_TOOLS": "30"},
+    )
+
+    assert second.all("session/load"), "the session was loaded, its 30 calls replayed"
+    (result,) = second.api.results
+    assert result["status"] == "done", "30 replayed calls are not 30 tool calls of this turn"
+    assert result["text"] == "Nine." and said(second.api) == "Nine."
+    assert result["tool_calls"] == 2, "only this turn's calls are counted"
+    assert result["turns"] == 1
+
+
+# ───────────────────────── the counts and the streaming ─────────────────────────
+
+
+async def test_the_result_carries_the_counts_of_the_turn(tmp_path: Path) -> None:
+    script = [{"tools": 3, "say": [f"word{i} " for i in range(30)]}]
+    ran = await run_turn(tmp_path, script=script)
+
+    (result,) = ran.api.results
+    assert result["tool_calls"] == 3
+    assert result["turns"] == 1
+    assert result["deltas"] == len(ran.api.deltas) and result["deltas"] >= 1
+
+
+async def test_deltas_go_out_during_the_turn_not_only_at_its_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("tranibor_runner.serve_turn.FLUSH_CHARS", 10**9)
+    monkeypatch.setattr("tranibor_runner.serve_turn.FLUSH_SECONDS", 0.05)
+    # Each chunk comes 0.12 s after the last: the time threshold alone lets deltas out.
+    script = [{"say": ["x" * 120] * 6, "gap": 0.12}]
+    ran = await run_turn(tmp_path, script=script)
+
+    api = ran.api
+    assert len(api.deltas) >= 4, "a delta per elapsed stretch, not one at the end"
+    assert api.delta_times[0] < ran.first("last_chunk")["at"], (
+        "a delta reached the platform before the last chunk"
+    )
+    assert said(api) == "x" * 720
+
+
+async def test_a_delta_goes_out_when_enough_characters_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("tranibor_runner.serve_turn.FLUSH_CHARS", 200)
+    monkeypatch.setattr("tranibor_runner.serve_turn.FLUSH_SECONDS", 10**9)
+    script = [{"say": ["y" * 100] * 10}]
+    ran = await run_turn(tmp_path, script=script)
+
+    sizes = [len(delta["text"]) for delta in ran.api.deltas]
+    # 200 waiting chars flush all but the held-back tail (96); the end flushes the rest.
+    assert sizes == [104, 200, 200, 200, 200, 96], sizes
+    assert said(ran.api) == "y" * 1000
+
+
+# ───────────────────────── a cancel reaches the agent ─────────────────────────
+
+
+async def test_a_lost_lease_cancels_the_agent_and_the_turn_ends_silent(tmp_path: Path) -> None:
+    api = FakeTurnApi(
+        {
+            "conversation_id": CONVERSATION,
+            "turn": 1,
+            "message": "hi",
+            "instructions": "",
+            "history": [],
+            "model": None,
+        },
+        lose_lease_on_delta=True,
+    )
+    script = [{"say": ["a" * 5000], "block": True}]
+    ran = await run_turn(tmp_path, api=api, script=script)
+
+    assert ran.all("cancel"), "the agent got session/cancel: it was blocked and nothing else would end it"
+    assert ran.api.results == [] and ran.exit is Exit.OK
+
+
+async def test_a_sigterm_mid_prompt_cancels_the_agent_and_posts_cancelled_whatever_it_answers(
+    tmp_path: Path,
+) -> None:
+    # The agent ends its prompt with a clean `end_turn` after the cancel: only the stop flag says cancelled.
+    script = [{"say": ["half an ans"], "block": True, "end": "end_turn"}]
+    ran = await run_turn(tmp_path, script=script, stop_when_prompted=True)
+
+    assert ran.all("cancel")
+    (result,) = ran.api.results
+    assert result["status"] == "cancelled" and result["text"] == ""
+    assert not (ran.state / "memory.json").exists()
+
+
+async def test_a_sigterm_after_the_agent_finished_does_not_take_the_answer_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_runner.serve_turn import DeltaStream
+
+    holder: list[TurnServer] = []
+    original = DeltaStream.flush
+
+    async def flush_then_cancel(self: DeltaStream, *, final: bool = False) -> None:
+        if final:
+            holder[0].stop()  # the cancel arrives once prompt() has returned
+        await original(self, final=final)
+
+    monkeypatch.setattr(DeltaStream, "flush", flush_then_cancel)
+    ran = await run_turn(tmp_path, script=[{"say": ["Four."]}], hook=holder.append)
+
+    (result,) = ran.api.results
+    assert result["status"] == "done" and result["text"] == "Four."
+    assert (ran.state / "memory.json").exists()
+
+
+# ───────────────────────── guards that had no test ─────────────────────────
+
+
+async def test_the_cli_settings_hold_no_project_server_no_hook_and_the_pinned_model(tmp_path: Path) -> None:
+    ran = await run_turn(tmp_path)
+
+    settings = json.loads(ran.first("start")["settings"])
+    assert settings["enableAllProjectMcpServers"] is False
+    assert settings["enabledMcpjsonServers"] == []
+    assert settings["hooks"] == {} and settings["env"] == {}
+    assert settings["permissions"]["allow"] == []
+    assert settings["model"] == "claude-sonnet-4-5-20250929"
+
+
+async def test_a_provider_or_a_credential_that_is_not_a_claude_subscription_is_refused(
+    tmp_path: Path,
+) -> None:
+    for update in (
+        {"run_provider": SubscriptionProvider.GOOGLE},
+        {"run_credential": RunCredential.GATEWAY},
+    ):
+        server = TurnServer(_settings(tmp_path, 1).model_copy(update=update))
+
+        def refuse(request: httpx.Request) -> httpx.Response:
+            raise AssertionError(f"called the platform: {request.url}")
+
+        server.api_transport = httpx.MockTransport(refuse)
+        assert await server.serve() is Exit.SUBSCRIPTION_OFF_RUNNER, update
+
+
+async def test_a_turn_number_the_run_id_does_not_name_is_refused(tmp_path: Path) -> None:
+    api = FakeTurnApi({"conversation_id": CONVERSATION, "turn": 2, "message": "hi"})
+    ran = await run_turn(tmp_path, number=1, api=api)
+
+    assert ran.exit is Exit.INPUT_NOT_FOUND and ran.events == [] and api.results == []
+
+
+async def test_a_conversation_id_that_could_climb_out_of_the_state_directory_is_refused(
+    tmp_path: Path,
+) -> None:
+    for name in ("..", "a/b", "a.b", "-x"):
+        settings = _settings(tmp_path, 1).model_copy(update={"run_id": f"turn-{name}-1"})
+        server = TurnServer(settings)
+
+        def refuse(request: httpx.Request) -> httpx.Response:
+            raise AssertionError(f"called the platform: {request.url}")
+
+        server.api_transport = httpx.MockTransport(refuse)
+        assert await server.serve() is Exit.INPUT_NOT_FOUND, name
+        assert not (tmp_path / "state").exists()
+
+
+async def test_the_state_directories_are_the_runner_s_alone(tmp_path: Path) -> None:
+    ran = await run_turn(tmp_path)
+
+    for path in (ran.state.parent, ran.state, *(ran.state / n for n in ("config", "home", "workspace"))):
+        assert stat.S_IMODE(path.stat().st_mode) & 0o077 == 0, path
+
+
+async def test_the_cli_cannot_have_the_runner_write_a_file(tmp_path: Path) -> None:
+    ran = await run_turn(tmp_path, script=[{"fs_write": "workspace-note.txt", "say": ["ok"]}])
+
+    answer = ran.first("fs_write")["answer"]
+    assert "error" in answer, "the runner refused the CLI's write"
+    assert not list(ran.state.rglob("workspace-note.txt"))
+
+
+async def test_a_failed_turn_posts_no_text(tmp_path: Path) -> None:
+    script = [{"say": ["a partial answer"], "error": {"code": -32603, "message": "boom"}}]
+    ran = await run_turn(tmp_path, script=script)
+
+    (result,) = ran.api.results
+    assert result["status"] == "failed" and result["reason"] == "agent_error"
+    assert result["text"] == "", "no half answer rides on a failed turn"
+    assert "a partial answer" in said(ran.api), "(it was streamed as deltas; only the result is empty)"
+
+
+async def test_the_bare_tool_prefix_is_not_a_tool(tmp_path: Path) -> None:
+    script = [{"permissions": ["mcp__tranibor__", "mcp__tranibor__x"], "say": ["ok"]}]
+    ran = await run_turn(tmp_path, script=script)
+
+    answers = {event["tool"]: event["option"] for event in ran.all("permission")}
+    assert answers == {"mcp__tranibor__": "reject", "mcp__tranibor__x": "allow"}
+
+
+async def test_a_signed_out_cli_is_read_from_its_stderr_too(tmp_path: Path) -> None:
+    script = [{"stderr": ["Not logged in · Please run /login"], "say": ["Four."]}]
+    ran = await run_turn(tmp_path, script=script)
+
+    (result,) = ran.api.results
+    assert result["reason"] == "subscription_unauthorized"
+    assert ran.exit is Exit.SUBSCRIPTION_SIGNED_OUT
