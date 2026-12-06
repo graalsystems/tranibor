@@ -6,7 +6,7 @@ offline. Null on every existing row: nobody was told yet. The table's row-level 
 downgrade drops the column, and the notice is then sent at every sweep.
 
 Revision ID: 7d3a9c41e6b2
-Revises: 5b1c8e2f7a40
+Revises: 4d7e1a9c3b52
 Create Date: 2026-12-05 11:00:00+00:00
 """
 
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "7d3a9c41e6b2"
-down_revision: str | None = "5b1c8e2f7a40"
+down_revision: str | None = "4d7e1a9c3b52"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

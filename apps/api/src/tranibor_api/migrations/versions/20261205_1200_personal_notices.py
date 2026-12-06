@@ -7,7 +7,7 @@ channels. Both under forced row-level security on the organisation, plus a RESTR
 The downgrade drops both tables: the notices not yet delivered and the people's orders are lost.
 
 Revision ID: c4d8a1e6f3b7
-Revises: 5b1c8e2f7a40
+Revises: 7d3a9c41e6b2
 Create Date: 2026-12-05 12:00:00+00:00
 """
 
@@ -21,7 +21,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "c4d8a1e6f3b7"
-down_revision: str | None = "5b1c8e2f7a40"
+down_revision: str | None = "7d3a9c41e6b2"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
