@@ -22,10 +22,12 @@ import yaml
 from tranibor_contracts.stage import McpServerRef
 from tranibor_runner.acp.client import AcpClient, started_session
 from tranibor_runner.backends import get_backend
+from tranibor_runner.mcp_probe import without_unanswering_servers
 from tranibor_runner.workspace import workspace_env
 
 from .fake_mcp_server import FakeMcpHttpServer
 from .fake_openai_server import FakeOpenAIServer
+from .test_mcp_probe import SilentServer
 from .test_units import _minimal_stage_input
 
 BINARY = os.environ.get("TRANIBOR_GOOSE") or shutil.which("goose")
@@ -96,6 +98,8 @@ async def _turn_calling_the_platform_tool(
     stage_input.model.base_url = server.url
     stage_input.tools.mcp = mcp
     backend = get_backend("goose")
+    # What the runner does before the launch plan: a server that does not answer is left out (#2757).
+    stage_input, _ = await without_unanswering_servers(stage_input, timeout=3)
     plan = backend.launch_plan(stage_input, tmp_path)
     workspace, home = tmp_path / "ws", tmp_path / "home"
     workspace.mkdir()
@@ -160,4 +164,28 @@ async def test_the_real_goose_calls_a_stdio_platform_tool(tmp_path: Path) -> Non
     )
     assert "platform__validate_result" in _offered(server)
     assert '"validate_result"' in log.read_text()
+    assert client.outcome.tool_calls >= 1
+
+
+@pytest.mark.skipif(BINARY is None, reason="goose is not installed (the runner image has it)")
+@pytest.mark.parametrize("dead", ["silent", "refused"])
+async def test_the_real_goose_starts_and_calls_the_live_tool_with_one_dead_extension(
+    tmp_path: Path, dead: str
+) -> None:
+    mcp = FakeMcpHttpServer()
+    silent = SilentServer()
+    refused = "http://127.0.0.1:9/mcp"
+    try:
+        server, client = await _turn_calling_the_platform_tool(
+            tmp_path,
+            {
+                "dead": McpServerRef(url=silent.url if dead == "silent" else refused),
+                "platform": McpServerRef(url=mcp.url),
+            },
+        )
+    finally:
+        mcp.stop()
+        silent.stop()
+    assert "platform__validate_result" in _offered(server)
+    assert [c["name"] for c in mcp.calls] == ["validate_result"]
     assert client.outcome.tool_calls >= 1
