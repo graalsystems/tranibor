@@ -5299,6 +5299,10 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/runs\/trial-run-\d+$/, trialRun],
     [/^\/runs\/[^/]+$/, runs[2]],
     [/^\/audit$/, { items: [], meta: { has_more: false } }],
+    // The models a discussion may use (S63-92): one, so the Ask home shows no model chip. Without this route the demo
+    // answered `{}` and the chip read `items.length` of nothing: the home, where a paired phone lands, fell to the
+    // error page.
+    [/^\/me\/conversations\/models$/, { items: [{ name: "demo-model", label: "Demo model", default: true }], default: null }],
   ];
   for (const [pattern, value] of table) {
     if (pattern.test(route ?? "")) return value as T;
