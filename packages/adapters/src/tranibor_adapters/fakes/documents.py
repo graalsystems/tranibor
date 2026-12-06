@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """A document source in memory (ADR 0005): SharePoint, OneDrive, a web site or a git repository
 under `TRANIBOR_FAKES`, scripted by tests and demos — `put` a file, `delete` it, and the next
-`changes` says so, delta-style (since the cursor) like Graph."""
+`changes` says so, delta-style (since the cursor) like Graph. A ref in `unreadable` cannot be fetched
+(`ItemUnreadableError`), as a file locked or restricted between the listing and its download."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from ..documents.base import Changes, SourceItem
+from ..documents.base import Changes, ItemUnreadableError, SourceItem
 
 
 class FakeDocumentSource:
@@ -16,6 +17,7 @@ class FakeDocumentSource:
         self.tombstones: dict[str, int] = {}
         self.clock = 0
         self.fetched: list[str] = []
+        self.unreadable: set[str] = set()
 
     def put(self, ref: str, name: str, content: bytes) -> None:
         self.clock += 1
@@ -43,6 +45,8 @@ class FakeDocumentSource:
 
     async def fetch(self, item: SourceItem) -> bytes:
         self.fetched.append(item.ref)
+        if item.ref in self.unreadable:
+            raise ItemUnreadableError(f"{item.name}: locked")
         return self.files[item.ref][1]
 
 

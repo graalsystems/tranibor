@@ -62,8 +62,7 @@ class MemoryStore(Base, PkMixin, TimestampMixin):
     #: For a global memory, whose runs may read it: `org` (every project) or `projects` (listed).
     reach: Mapped[str | None] = mapped_column(String(16), nullable=True)
     projects: Mapped[list[str]] = mapped_column(Json, default=list)
-    #: active | archived
-    status: Mapped[str] = mapped_column(String(16), default="active")
+    status: Mapped[str] = mapped_column(String(16), default="active")  # active | archived
     created_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     # -- an assistant's spaces (S63-09, ADR 0136): `installation` | `user` | `user_subject` scopes ------
     installation_id: Mapped[str | None] = mapped_column(
@@ -168,8 +167,9 @@ class KnowledgeBase(Base, PkMixin, TimestampMixin):
     groups: Mapped[list[str]] = mapped_column(Json, default=list)
     #: files (the converted corpus mounted in the workspace) | index (hybrid search)
     serving_mode: Mapped[str] = mapped_column(String(16), default="files")
-    #: active | archived
-    status: Mapped[str] = mapped_column(String(16), default="active")
+    #: a `files` base indexed anyway, for its eval and audit, still served as files (S88-07, ADR 0246 §3)
+    indexed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    status: Mapped[str] = mapped_column(String(16), default="active")  # active | archived
     created_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: questions and the documents (file names) expected to answer them (S33-03)
     eval_set: Mapped[list[dict[str, Any]]] = mapped_column(Json, default=list)
@@ -177,6 +177,9 @@ class KnowledgeBase(Base, PkMixin, TimestampMixin):
     eval_result: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: the last distillation into a principles skill (S33-05): status, skill, version, dropped, error
     distillation: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    audit: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)  # the last audit (S88-09)
+    #: audit again after each sync or upload that changed it, changed pairs only (S88-14, ADR 0246 §9)
+    audit_after_sync: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     #: the project this base was created from (S39-14): its owners curate it and widen its reach
     owner_project: Mapped[str | None] = mapped_column(String(64), nullable=True)
     #: people read it only through a grant (or as an administrator or owning-project owner); a run
@@ -248,6 +251,8 @@ class KnowledgeDocument(Base, PkMixin, TimestampMixin):
     #: what a `ready` conversion left out, one sentence each (S42-09e): a spreadsheet cut at its row cap
     warnings: Mapped[list[str]] = mapped_column(Json, default=list, server_default="[]")
     converted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: its MinHash signature for near duplicates (S88-06, ADR 0246 §2); none before its next conversion
+    minhash: Mapped[list[int] | None] = mapped_column(Json, nullable=True, deferred=True)
     created_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: the connector source it was synced from (S33-04); none for an upload
     source_id: Mapped[str | None] = mapped_column(
@@ -372,7 +377,8 @@ class KnowledgeChunk(Base, PkMixin, TimestampMixin):
     """A contextual chunk of a document of an `index` knowledge base (S33-03, ADR 0051).
 
     `text` is what is ranked: the document title and heading path, then the chunk. On PostgreSQL the
-    migration adds what the ORM does not describe: a generated `search_tsv` (full-text, GIN) and,
+    migrations add what the ORM does not describe: a generated `search_tsv` (full-text, GIN, over
+    `tranibor_search_text(text)`, the fold the question goes through too, S88-15) and,
     when pgvector is installed, `embedding_vec`. `embedding` (JSON) holds the vector only where
     there is no pgvector column to hold it (SQLite, development and tests).
     """

@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 from starlette.datastructures import UploadFile
+from tranibor_core import utcnow
 
 from ...audit import record
 from ...config import get_settings
@@ -25,6 +26,7 @@ from ...knowledge import okf
 from ...knowledge.access import (
     KnowledgeAction,
 )
+from ...knowledge.conflicts import resolve_gone
 from ...knowledge.conversion import PENDING, conversions
 from ...knowledge.formats import DocumentRefusedError, accept
 from ...schemas.knowledge import (
@@ -242,6 +244,9 @@ async def delete_knowledge_document(
     document = await _document(session, base, document_id)
     await offered_knowledge.remember_deleted(session, base, document, principal.email)
     await session.delete(document)
+    await session.flush()
+    # An open conflict quoting it is resolved: its sentence left the base (S88-08).
+    await resolve_gone(session, base.id, utcnow())
     await record(
         session,
         principal,

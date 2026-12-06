@@ -56,6 +56,10 @@ class KnowledgeBasePatch(Dto):
     projects: list[str] | None = Field(default=None, max_length=200)
     groups: list[str] | None = Field(default=None, max_length=200)
     serving_mode: ServingMode | None = None
+    #: a `files` base indexed anyway, for its eval and its audit; still served as files (S88-07)
+    indexed: bool | None = None
+    #: audit again after each sync that changed the base, changed pairs only (S88-14)
+    audit_after_sync: bool | None = None
     status: Literal["active", "archived"] | None = None
     #: `agent:manage` only, like the rest of the reach (S42-11)
     restricted: bool | None = None
@@ -161,6 +165,8 @@ class KnowledgeBaseDto(Dto):
     projects: list[str] = Field(default_factory=list)
     groups: list[str] = Field(default_factory=list)
     serving_mode: ServingMode
+    #: whether its documents are cut and embedded: always for `index`, by choice for `files` (S88-07)
+    indexed: bool = False
     status: str
     document_count: int = 0
     #: documents by status: `{"ready": 3, "failed": 1}`
@@ -181,6 +187,10 @@ class KnowledgeBaseDto(Dto):
     sources: list[KnowledgeSourceDto] | None = None
     #: the last distillation into a principles skill (S33-05)
     distillation: dict[str, Any] | None = None
+    #: the last audit (S88-09): pairs, verdicts, dropped, conflicts, spend, status
+    audit: dict[str, Any] | None = None
+    #: audit again after each sync that changed the base (S88-14)
+    audit_after_sync: bool = False
     #: the project this base was created from (S39-14): its owners curate it and widen its reach
     owner_project: str | None = None
     #: people read it only through a grant; a run is served it only for a person who reads it (ADR 0097)
@@ -206,9 +216,113 @@ class KnowledgeBasePage(Dto):
     meta: PageMeta
 
 
+class KnowledgeHealthItem(Dto):
+    id: str
+    #: a document's file name, or a source's name
+    name: str
+
+
+class KnowledgeHealthLine(Dto):
+    """One defect the platform can prove, counted, with what it counts (S88-03, ADR 0246 §1)."""
+
+    key: str
+    label: str
+    count: int
+    #: at most 50; `count` is always whole
+    items: list[KnowledgeHealthItem] = Field(default_factory=list)
+    #: what the line does not see, when it is an approximation
+    note: str | None = None
+
+
+class KnowledgeHealthEval(Dto):
+    questions: int
+    ran_at: str | None = None
+    recall: float | None = None
+    hit_at_1: float | None = None
+    section_recall: float | None = None
+    #: the last run is older than the newest conversion: it measured another corpus
+    outdated: bool | None = None
+
+
+class KnowledgeHealth(Dto):
+    """A base's health, read from its rows with no model call. No overall score, by design."""
+
+    computed_at: datetime
+    documents: int
+    ready: int
+    indexed: bool
+    chunks: int
+    eval: KnowledgeHealthEval
+    lines: list[KnowledgeHealthLine]
+
+
+class KnowledgeAuditEstimate(Dto):
+    """What an audit would judge and cost now (S88-09), with no model call."""
+
+    passages: int
+    pairs: int
+    #: candidate pairs the cap left out
+    left_out: int
+    #: pairs not judged before, each one call
+    calls: int
+    reused: int
+    model: str
+    #: none when the model has no price in the catalogue
+    price_usd: float | None = None
+    #: `embedding` when neighbours come from stored vectors, `words` otherwise
+    mode: str
+
+
+class KnowledgeAuditRequest(Dto):
+    #: a cap below the platform's budget
+    max_usd: float | None = Field(default=None, gt=0, le=1000)
+
+
+class KnowledgeConflictSide(Dto):
+    #: none once the document left the base
+    document_id: str | None = None
+    filename: str
+    section: str = ""
+    #: the side's exact sentence, as it occurs in its document
+    quote: str
+
+
+class KnowledgeConflictDto(Dto):
+    """Two passages of one base that cannot both hold (S88-08, ADR 0246 §7)."""
+
+    id: str
+    verdict: Literal["contradiction", "outdated"]
+    subject: str = ""
+    reason: str = ""
+    #: the judge's model, or `rule:<name>` for one a mechanism found
+    model: str = ""
+    state: Literal["open", "dismissed", "accepted", "resolved"]
+    a: KnowledgeConflictSide
+    b: KnowledgeConflictSide
+    first_seen: datetime
+    last_seen: datetime
+    decided_by: str | None = None
+    decided_at: datetime | None = None
+    decision_reason: str | None = None
+
+
+class KnowledgeConflictPage(Dto):
+    items: list[KnowledgeConflictDto]
+    #: per state: open, dismissed, accepted, resolved
+    counts: dict[str, int]
+    #: among closed conflicts, the share not dismissed; none before 20 are closed (S88-12)
+    precision: float | None = None
+
+
+class KnowledgeConflictDecision(Dto):
+    state: Literal["dismissed", "accepted"]
+    #: why: a dismissal says what the judge got wrong, an acceptance why both stand
+    reason: str = Field(min_length=3, max_length=2000)
+
+
 class KnowledgeEvalCase(Dto):
     question: str = Field(min_length=1, max_length=2000)
-    #: the documents expected among the first results, by file name or title
+    #: the documents expected among the first results, by file name or by a title only one document bears
     expected: list[str] = Field(min_length=1, max_length=20)
     #: the section expected to answer, by its headings (`Encryption > In transit`, or only `In transit`)
     section: str | None = Field(default=None, max_length=500)
@@ -257,6 +371,13 @@ class KnowledgeCitation(Dto):
     heading_path: list[str] = Field(default_factory=list)
     excerpt: str
     score: float
+    #: the lifecycle its document's OKF header declares (ADR 0174); `stable` without one
+    status: Literal["draft", "stable", "deprecated"] = "stable"
+    #: computed when searched: now is past the document's `stale_after`
+    stale: bool = False
+    #: the open conflicts this passage is part of, when the deployment serves them (S88-13): the other
+    #: side's `filename`, `section` and the `subject`
+    disputed: list[dict[str, str]] = Field(default_factory=list)
 
 
 class KnowledgeSearchResult(Dto):

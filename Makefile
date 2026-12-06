@@ -419,6 +419,7 @@ conformance-hosted:  ## The 8 checks of a hosted agent (ADR 0080): IMAGE=<ref>, 
 evals:  ## Evals of the playbooks and of the catalogue agents
 	$(UV) run python -m tranibor_playbooks.evals.runner --all
 	$(UV) run python -m tranibor_core.agent_catalogue.evals --all
+	$(UV) run python tools/knowledge_audit.py seeded --judge gateway  # S88-12: says so and measures nothing without a gateway key
 
 .PHONY: clean
 clean:  ## Clean the local artefacts

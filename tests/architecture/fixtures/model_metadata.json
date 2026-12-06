@@ -6471,6 +6471,13 @@
     "type": "String(length=16)"
    },
    {
+    "default": "False",
+    "name": "indexed",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   },
+   {
     "default": "'active'",
     "name": "status",
     "nullable": false,
@@ -6504,6 +6511,20 @@
     "nullable": true,
     "server_default": null,
     "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "audit",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": "False",
+    "name": "audit_after_sync",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
    },
    {
     "default": null,
@@ -6758,6 +6779,283 @@
    "id"
   ],
   "uniques": []
+ },
+ "knowledge_conflicts": {
+  "checks": [
+   [
+    "ck_knowledge_conflicts_ck_knowledge_conflicts_state",
+    "state IN ('open', 'dismissed', 'accepted', 'resolved')"
+   ],
+   [
+    "ck_knowledge_conflicts_ck_knowledge_conflicts_verdict",
+    "verdict IN ('contradiction', 'outdated')"
+   ]
+  ],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "knowledge_base_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "key",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=80)"
+   },
+   {
+    "default": null,
+    "name": "document_a_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "document_b_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": null,
+    "name": "filename_a",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=255)"
+   },
+   {
+    "default": null,
+    "name": "filename_b",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=255)"
+   },
+   {
+    "default": "''",
+    "name": "section_a",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=500)"
+   },
+   {
+    "default": "''",
+    "name": "section_b",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=500)"
+   },
+   {
+    "default": null,
+    "name": "quote_a",
+    "nullable": false,
+    "server_default": null,
+    "type": "Text()"
+   },
+   {
+    "default": null,
+    "name": "quote_b",
+    "nullable": false,
+    "server_default": null,
+    "type": "Text()"
+   },
+   {
+    "default": null,
+    "name": "verdict",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=16)"
+   },
+   {
+    "default": "''",
+    "name": "subject",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=300)"
+   },
+   {
+    "default": "''",
+    "name": "reason",
+    "nullable": false,
+    "server_default": null,
+    "type": "Text()"
+   },
+   {
+    "default": "''",
+    "name": "model",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=200)"
+   },
+   {
+    "default": null,
+    "name": "first_seen",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "last_seen",
+    "nullable": false,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "'open'",
+    "name": "state",
+    "nullable": false,
+    "server_default": "'open'",
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "decided_by",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=320)"
+   },
+   {
+    "default": null,
+    "name": "decided_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "decision_reason",
+    "nullable": true,
+    "server_default": null,
+    "type": "Text()"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "document_a_id"
+    ],
+    [
+     "knowledge_documents.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_knowledge_conflicts_document_a_id_knowledge_documents"
+   ],
+   [
+    [
+     "document_b_id"
+    ],
+    [
+     "knowledge_documents.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_knowledge_conflicts_document_b_id_knowledge_documents"
+   ],
+   [
+    [
+     "knowledge_base_id"
+    ],
+    [
+     "knowledge_bases.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_knowledge_conflicts_knowledge_base_id_knowledge_bases"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_knowledge_conflicts_org_id_organizations"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_knowledge_conflicts_document_a_id",
+    [
+     "knowledge_conflicts.document_a_id"
+    ],
+    false
+   ],
+   [
+    "ix_knowledge_conflicts_document_b_id",
+    [
+     "knowledge_conflicts.document_b_id"
+    ],
+    false
+   ],
+   [
+    "ix_knowledge_conflicts_knowledge_base_id",
+    [
+     "knowledge_conflicts.knowledge_base_id"
+    ],
+    false
+   ],
+   [
+    "ix_knowledge_conflicts_org_id",
+    [
+     "knowledge_conflicts.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_knowledge_conflicts_state",
+    [
+     "knowledge_conflicts.state"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_knowledge_conflicts_key",
+    [
+     "knowledge_base_id",
+     "key"
+    ]
+   ]
+  ]
  },
  "knowledge_distillation_parts": {
   "checks": [],
@@ -7014,6 +7312,13 @@
     "nullable": true,
     "server_default": null,
     "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "minhash",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
    },
    {
     "default": null,

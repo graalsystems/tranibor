@@ -317,3 +317,16 @@ at no training cost, where the structure already is:
     already explains (machine-only); it adds no import any ceiling of ADR 0099 counts.
 
 Not shown here: whether 28-31 and 33 move the measures of 32 on a real corpus; that is what 32 is for.
+
+## Update 2026-12-01 — a workbook is titled by its file, and a cut table keeps its header (S88-17)
+
+34. **A workbook's first heading is not its title.** Its headings are its sheets' names, and every
+    workbook made in Excel starts with `Sheet1`: all of them shared one title, which a citation and the
+    eval matched by. A workbook now goes by the title its format declares (its core properties' title,
+    when set) or an OKF header's, else by its file's stem (`tva-2025.xlsx` is `tva-2025`). A chunk's
+    prefix (decision 5) names its document's file before its title and heading path
+    (`tva-2025.xlsx: tva-2025 > Sheet`), unless the title already holds the name (a structured file
+    titled by its path). A markdown table longer than a chunk is cut by rows, and every piece repeats
+    its header row and separator line; distillation pieces cut by the same helper do too. Documents
+    converted before keep their old title until converted again, and chunks indexed before keep their
+    old text and embeddings until the document is converted again or the base reindexed.

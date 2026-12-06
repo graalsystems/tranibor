@@ -125,6 +125,11 @@ import type {
   KnowledgeGrant,
   KnowledgeGrants,
   KnowledgeSearchResult,
+  KnowledgeHealth,
+  KnowledgeConflict,
+  KnowledgeAuditEstimate,
+  KnowledgeConflictPage,
+  KnowledgeConflictDecision,
   KnowledgeSource,
   KnowledgeSourceCreate,
   KnowledgeSourcePatch,
@@ -1084,6 +1089,22 @@ export const api = {
     request<KnowledgeDistillEstimate>(
       `/orgs/${org}/knowledge/${slug}/distill/estimate${exclude.length ? `?${exclude.map((e) => `exclude=${encodeURIComponent(e)}`).join("&")}` : ""}`,
     ),
+  estimateKnowledgeAudit: (org: string, slug: string) =>
+    request<KnowledgeAuditEstimate>(`/orgs/${org}/knowledge/${slug}/audit/estimate`),
+  startKnowledgeAudit: (org: string, slug: string, maxUsd?: number) =>
+    request<KnowledgeBase>(`/orgs/${org}/knowledge/${slug}/audit`, {
+      method: "POST",
+      body: JSON.stringify(maxUsd ? { max_usd: maxUsd } : {}),
+    }),
+  listKnowledgeConflicts: (org: string, slug: string, state?: KnowledgeConflict["state"]) =>
+    request<KnowledgeConflictPage>(`/orgs/${org}/knowledge/${slug}/conflicts${state ? `?state=${state}` : ""}`),
+  decideKnowledgeConflict: (org: string, slug: string, id: string, body: KnowledgeConflictDecision) =>
+    request<KnowledgeConflict>(`/orgs/${org}/knowledge/${slug}/conflicts/${id}/decision`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  getKnowledgeHealth: (org: string, slug: string) =>
+    request<KnowledgeHealth>(`/orgs/${org}/knowledge/${slug}/health`),
   runKnowledgeEval: (org: string, slug: string) =>
     request<KnowledgeBase>(`/orgs/${org}/knowledge/${slug}/eval/run`, { method: "POST" }),
   createKnowledgeSource: (org: string, slug: string, body: KnowledgeSourceCreate) =>

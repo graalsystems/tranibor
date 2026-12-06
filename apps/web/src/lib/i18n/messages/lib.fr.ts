@@ -183,9 +183,11 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.knowledge.distillation.stopped": "arrêtée{by}{spent}", // lang: fr-ok
   "lib.knowledge.distillation.stoppedBy": " par {who}", // lang: fr-ok
   "lib.knowledge.distillation.waiting":
-    "{skill} v{version} : {principles} principes, en attente de relecture{dropped}", // lang: fr-ok
-  "lib.knowledge.distillation.dropped.one": " ({n} écarté : sans source)", // lang: fr-ok
-  "lib.knowledge.distillation.dropped.many": " ({n} écartés : sans source)", // lang: fr-ok
+    "{skill} v{version} : {principles} principes, en attente de relecture{dropped}{disagree}", // lang: fr-ok
+  "lib.knowledge.distillation.dropped.one": " ({n} écarté)", // lang: fr-ok
+  "lib.knowledge.distillation.dropped.many": " ({n} écartés)", // lang: fr-ok
+  "lib.knowledge.distillation.disagree.one": " · les sources divergent en {n} endroit", // lang: fr-ok
+  "lib.knowledge.distillation.disagree.many": " · les sources divergent en {n} endroits", // lang: fr-ok
   "lib.knowledge.day.0": "dimanche", // lang: fr-ok
   "lib.knowledge.day.1": "lundi", // lang: fr-ok
   "lib.knowledge.day.2": "mardi", // lang: fr-ok

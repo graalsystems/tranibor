@@ -10,35 +10,9 @@ import pytest
 from httpx import AsyncClient
 
 from . import knowledge_fixtures as fx
+from .kits.knowledge_sources import sharepoint as _sharepoint
 
 BASE = "/api/v1/orgs/northwind/knowledge"
-
-
-async def _sharepoint(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, mode: str = "index"
-) -> dict[str, Any]:
-    """An `index` base, a `documents` connector (Sites.Selected app), and a SharePoint source."""
-    monkeypatch.setenv("CONNECTOR_KB_GRAPH_SECRET", "s3cret")
-    created = await client.post(BASE, json={"slug": "framework", "name": "Framework", "serving_mode": mode})
-    assert created.status_code == 201, created.text
-    connector = await client.post(
-        "/api/v1/orgs/northwind/connectors",
-        json={
-            "name": "sharepoint",
-            "kind": "documents",
-            "type": "sharepoint",
-            "config": {"tenant_id": "acme", "client_id": "choregos-kb"},
-            "secret_refs": {"client_secret": "env:CONNECTOR_KB_GRAPH_SECRET"},
-        },
-    )
-    assert connector.status_code == 201, connector.text
-    source = await client.post(
-        f"{BASE}/framework/sources",
-        json={"kind": "sharepoint", "name": "Architecture site", "connector": "sharepoint",
-              "config": {"site_id": "acme.sharepoint.com,1,2", "folder": "Policies"}, "interval_minutes": 30},
-    )  # fmt: skip
-    assert source.status_code == 201, source.text
-    return dict(source.json())
 
 
 async def _sync(source_id: str) -> dict[str, Any]:
@@ -890,3 +864,175 @@ async def test_a_web_source_behind_a_login_is_checked_and_crawled_with_the_conne
     assert isinstance(crawl, web.WebCrawlSource)
     assert crawl._http.headers["authorization"] == "Bearer t0k"
     await crawl.aclose()
+
+
+async def _documents(client: AsyncClient) -> dict[str, str]:
+    """The base's documents, file name to id."""
+    return {d["filename"]: d["id"] for d in (await client.get(f"{BASE}/framework")).json()["documents"]}
+
+
+async def test_a_file_overwritten_with_another_files_bytes_serves_no_old_text(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S88-16, the review's reproduction: `policy.md` said 30 days, then was overwritten with the bytes of
+    `policy-final.md` (90 days). It was skipped as a twin and the cursor moved on, so "30 days" was served
+    for good. Its document now leaves the base, said in the summary; the 90 days stay, once."""
+    from tranibor_adapters.fakes.documents import fake_source
+
+    source = await _sharepoint(client, monkeypatch)
+    site = fake_source(source["id"])
+    final = b"# Retention policy\n\nLogs are kept for a retention of 90 days.\n"
+    site.put("item-policy", "policy.md", b"# Retention policy\n\nLogs are kept for a retention of 30 days.\n")
+    site.put("item-final", "policy-final.md", final)
+    first = await _sync(source["id"])
+    assert first["added"] == 2, first
+    stale_id = (await _documents(client))["policy.md"]
+    assert "policy.md" in await _search(client, "retention 30 days")
+
+    site.put("item-policy", "policy.md", final)
+    second = await _sync(source["id"])
+    assert (second["removed_as_duplicate"], second["skipped"], second["updated"]) == (1, 0, 0), second
+    assert second["removed_reasons"] == ["policy.md: same content as `policy-final.md`, removed"]
+    assert sorted(await _documents(client)) == ["policy-final.md"]
+    assert await _chunks_of(stale_id) == 0
+    found = await client.post(f"{BASE}/framework/search", json={"query": "retention 30 days"})
+    assert not [hit for hit in found.json()["hits"] if "30 days" in hit["excerpt"]], found.json()
+
+    again = await _sync(source["id"])
+    assert (again["removed_as_duplicate"], again["added"], again["updated"]) == (0, 0, 0), again
+    assert sorted(await _documents(client)) == ["policy-final.md"]
+
+
+async def test_two_files_that_swap_their_bytes_both_keep_them(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S88-16: a twin is decided once every item of the pass is applied, so two documents that swap their
+    contents (or one taking the bytes another left in the same pass) are both rewritten, keeping their ids."""
+    from tranibor_adapters.fakes.documents import fake_source
+
+    source = await _sharepoint(client, monkeypatch, mode="files")
+    site = fake_source(source["id"])
+    one, two = b"# Alpha\n\nfirst text\n", b"# Beta\n\nsecond text\n"
+    site.put("a", "a.md", one)
+    site.put("b", "b.md", two)
+    await _sync(source["id"])
+    ids = await _documents(client)
+
+    site.put("a", "a.md", two)
+    site.put("b", "b.md", one)
+    swapped = await _sync(source["id"])
+    assert (swapped["updated"], swapped["removed_as_duplicate"], swapped["skipped"]) == (2, 0, 0), swapped
+    assert await _documents(client) == ids
+    for filename, text in (("a.md", "second text"), ("b.md", "first text")):
+        read = (await client.get(f"{BASE}/framework/documents/{ids[filename]}")).json()
+        assert text in read["markdown"], (filename, read["markdown"])
+
+
+async def test_an_item_unreadable_once_is_fetched_at_the_next_sync(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S88-16: a delta lists a change once. An item that could not be read then is kept with the cursor
+    and fetched again at the next pass, which a delta that no longer lists it would never do."""
+    from tranibor_adapters.fakes.documents import fake_source
+    from tranibor_api.db.models import KnowledgeSource
+    from tranibor_api.db.session import session_scope
+
+    source = await _sharepoint(client, monkeypatch, mode="files")
+    site = fake_source(source["id"])
+    site.put("a", "a.md", b"# A\n\nversion one\n")
+    await _sync(source["id"])
+    site.put("a", "a.md", b"# A\n\nversion two\n")
+    site.unreadable.add("a")
+    locked = await _sync(source["id"])
+    assert (locked["skipped"], locked["retry_pending"]) == (1, 1), locked
+    assert locked["skipped_reasons"] == ["a.md: unreadable: a.md: locked"]
+    async with session_scope() as session:
+        row = await session.get(KnowledgeSource, source["id"])
+        assert row is not None and row.cursor is not None
+        assert [entry["ref"] for entry in row.cursor["_retry"]] == ["a"]
+
+    site.unreadable.clear()
+    read = await _sync(source["id"])
+    assert (read["updated"], read["retry_pending"]) == (1, 0), read
+    (document_id,) = (await _documents(client)).values()
+    body = (await client.get(f"{BASE}/framework/documents/{document_id}")).json()
+    assert "version two" in body["markdown"]
+    fetched = len(site.fetched)
+    assert (await _sync(source["id"]))["updated"] == 0
+    assert len(site.fetched) == fetched, "nothing is left to fetch again"
+
+
+async def test_the_retry_list_stays_out_of_the_adapter_and_follows_the_source() -> None:
+    """S88-16: the adapter reads its own cursor; a pending item the source has since listed, deleted, or
+    left out of a complete listing is not fetched from the old entry."""
+    from tranibor_adapters.documents.base import Changes, SourceItem
+    from tranibor_api.knowledge.sync import _to_apply, adapter_cursor, retry_items
+
+    cursor = {"clock": 4, "_retry": [{"ref": "a", "name": "a.md", "version": "3", "url": None, "size": 9}]}
+    assert adapter_cursor(cursor) == {"clock": 4}
+    assert adapter_cursor({"_retry": []}) is None
+    pending = retry_items(cursor)
+    assert pending == [SourceItem(ref="a", name="a.md", version="3", size=9)]
+    fresh = SourceItem(ref="a", name="a.md", version="5")
+    assert _to_apply(Changes(), pending) == pending
+    assert _to_apply(Changes(items=[fresh]), pending) == [fresh]
+    assert _to_apply(Changes(deleted=["a"]), pending) == []
+    assert _to_apply(Changes(full=True), pending) == []
+    assert _to_apply(Changes(full=True, unreadable=["x"]), pending) == pending
+
+
+async def test_two_rows_sharing_a_digest_do_not_fail_the_twin_lookup() -> None:
+    """S88-16: the base's unique (base, digest) constraint keeps one row per digest; were it ever missing
+    (a schema that drifted), the twin lookup still answers one name instead of failing the whole sync."""
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+    from tranibor_api.knowledge.sync import _twin
+
+    engine = create_async_engine("sqlite+aiosqlite://")
+    async with engine.begin() as connection:
+        await connection.execute(
+            text("CREATE TABLE knowledge_documents (id, knowledge_base_id, digest, filename)")
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO knowledge_documents VALUES ('1', 'kb', 'sha256:x', 'b.md'), "
+                "('2', 'kb', 'sha256:x', 'a.md'), ('3', 'other', 'sha256:y', 'c.md')"
+            )
+        )
+    base: Any = type("Base", (), {"id": "kb"})()
+    async with AsyncSession(engine) as session:
+        assert await _twin(session, base, "sha256:x") == "a.md"
+        assert await _twin(session, base, "sha256:y") is None
+    await engine.dispose()
+
+
+async def test_a_base_refuses_two_documents_of_one_digest(client: AsyncClient, admin: str) -> None:
+    """S88-16: why a stale twin is removed rather than rewritten with the other's bytes: a base holds one
+    document per digest (ADR 0051), and such a rewrite would break the constraint and fail the sync."""
+    from sqlalchemy import select
+    from sqlalchemy.exc import IntegrityError
+    from tranibor_api.db.models import KnowledgeBase, KnowledgeDocument
+    from tranibor_api.db.session import session_scope
+
+    created = await client.post(
+        BASE, json={"slug": "framework", "name": "Framework", "serving_mode": "files"}
+    )
+    assert created.status_code == 201, created.text
+    with pytest.raises(IntegrityError):
+        async with session_scope() as session:
+            base = (
+                await session.execute(select(KnowledgeBase).where(KnowledgeBase.slug == "framework"))
+            ).scalar_one()
+            for name in ("a.md", "b.md"):
+                session.add(
+                    KnowledgeDocument(
+                        org_id=base.org_id,
+                        knowledge_base_id=base.id,
+                        filename=name,
+                        title=name,
+                        mime="text/markdown",
+                        size_bytes=1,
+                        digest="sha256:same",
+                    )
+                )
+            await session.flush()

@@ -7,7 +7,8 @@ gives it a bare environment): a hostile document reaches a parser, never a datab
 
 MarkItDown (MIT) keeps what matters to an agent reading the corpus: headings of a Word document,
 one `#` title per slide. A workbook is read directly (`xlsx.py`, S42-09c): one table per sheet, cached
-values, a row cap. A PDF yields its text, and its bookmarks, when it has some, become its headings
+values, a row cap, and the title its core properties declare (none: the parent titles it by its
+file). A PDF yields its text, and its bookmarks, when it has some, become its headings
 (`pdf_outline.py`); a PDF without bookmarks has no headings (ADR 0051). Structured text (YAML, JSON,
 TOML; S51-05) is not parsed at all: it is kept verbatim in a fenced code block, which the parent heads
 with the file's path.
@@ -45,10 +46,10 @@ def convert(
 
         # A workbook openpyxl cannot read falls back to MarkItDown.
         with contextlib.suppress(Exception):
-            markdown, warnings = xlsx_to_markdown_with_warnings(
+            markdown, warnings, title = xlsx_to_markdown_with_warnings(
                 data, rows_per_sheet or DEFAULT_ROWS_PER_SHEET
             )
-            return markdown, None, warnings
+            return markdown, title, warnings
     from markitdown import MarkItDown, StreamInfo
 
     converter = MarkItDown(enable_plugins=False)

@@ -114,6 +114,7 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S85](status/S85.md) | Procurement as a first-party plugin, and the files a person hands a work item (ADRs 0201-0202) |
 | [S86](status/S86.md) | Plugin profiles and named server instances: generic agents over decoupled implementations (ADR 0224) |
 | [S87](status/S87.md) | Every executor isolates the agent, and the managed clouds the platform claims are proved (ADR 0227) |
+| [S88](status/S88.md) | A knowledge base is audited: its health by mechanisms, its conflicts by a model and a person (ADR 0246) |
 | [S90](status/S90.md) | An agent's definition a person can read, and approvals that follow the call (ADRs 0249-0250) |
 | [S91](status/S91.md) | Agents at work: asking for what they lack, effort, readable permissions, providers, import (ADRs 0255-0260) |
 | [S92](status/S92.md) | A desk where a small team works with agents: batch decisions, approvals that reach the person, delegation (ADRs 0268-0272) |

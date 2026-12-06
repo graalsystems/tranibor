@@ -96,6 +96,7 @@ from .knowledge import (
     MemoryProfile,
     MemoryStore,
 )
+from .knowledge_conflicts import KnowledgeConflict
 from .offered_knowledge import KnowledgeSeedTombstone
 from .outposts import Outpost, OutpostCall, OutpostEnrolment, OutpostInstance
 from .plugins import OrgPlugin, OrgPluginApproval, OrgPluginFile
@@ -259,6 +260,7 @@ __all__ = [
     "Json",
     "KnowledgeBase",
     "KnowledgeChunk",
+    "KnowledgeConflict",
     "KnowledgeDistillationPart",
     "KnowledgeDocument",
     "KnowledgeGrant",

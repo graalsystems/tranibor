@@ -3803,6 +3803,99 @@ export type ProjectKnowledgeBaseCreate = {
   serving_mode?: "files" | "index";
 };
 
+export type KnowledgeAuditEstimate = {
+  passages: number;
+  pairs: number;
+  /** candidate pairs not judged: past the cap, or never considered as neighbours */
+  left_out: number;
+  calls: number;
+  reused: number;
+  model: string;
+  price_usd?: number | null;
+  /** `embedding` or `words`: where the neighbours come from */
+  mode: string;
+};
+
+export type KnowledgeAuditRequest = {
+  max_usd?: number | null;
+};
+
+export type KnowledgeConflictSide = {
+  /** none once the document left the base */
+  document_id?: string | null;
+  filename: string;
+  section?: string;
+  /** the side's exact sentence, as it occurs in its document */
+  quote: string;
+};
+
+export type KnowledgeConflict = {
+  id: string;
+  verdict: "contradiction" | "outdated";
+  subject?: string;
+  reason?: string;
+  /** the judge's model, or `rule:<name>` for one a mechanism found */
+  model?: string;
+  state: "open" | "dismissed" | "accepted" | "resolved";
+  a: KnowledgeConflictSide;
+  b: KnowledgeConflictSide;
+  first_seen: string;
+  last_seen: string;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  decision_reason?: string | null;
+};
+
+export type KnowledgeConflictPage = {
+  items: Array<KnowledgeConflict>;
+  counts: {
+    [key: string]: number;
+  };
+  /** among closed conflicts, the share not dismissed; none before 20 are closed */
+  precision?: number | null;
+};
+
+export type KnowledgeConflictDecision = {
+  state: "dismissed" | "accepted";
+  reason: string;
+};
+
+export type KnowledgeHealthItem = {
+  id: string;
+  /** a document's file name, or a source's name */
+  name: string;
+};
+
+export type KnowledgeHealthLine = {
+  /** failed, converting, warnings, no_outline, deprecated, draft, stale, near_duplicates, unsigned, sources_failing, sources_overdue, not_in_eval, … */
+  key: string;
+  label: string;
+  count: number;
+  items?: Array<KnowledgeHealthItem>;
+  /** what the line does not see, when it is an approximation */
+  note?: string | null;
+};
+
+export type KnowledgeHealthEval = {
+  questions: number;
+  ran_at?: string | null;
+  recall?: number | null;
+  hit_at_1?: number | null;
+  section_recall?: number | null;
+  /** the last run is older than the newest conversion: it measured another corpus */
+  outdated?: boolean | null;
+};
+
+export type KnowledgeHealth = {
+  computed_at: string;
+  documents: number;
+  ready: number;
+  indexed: boolean;
+  chunks: number;
+  eval: KnowledgeHealthEval;
+  lines: Array<KnowledgeHealthLine>;
+};
+
 export type KnowledgeBasePatch = {
   name?: string | null;
   description?: string | null;
@@ -3810,6 +3903,10 @@ export type KnowledgeBasePatch = {
   projects?: Array<string> | null;
   groups?: Array<string> | null;
   serving_mode?: "files" | "index" | null;
+  /** A `files` base indexed anyway, for its eval and its audit, and still served as files (S88-07, ADR 0246 §3); an `index` base is always indexed */
+  indexed?: boolean | null;
+  /** Audit again after each sync that changed the base, changed pairs only (S88-14) */
+  audit_after_sync?: boolean | null;
   status?: "active" | "archived" | null;
   /** `agent:manage` only, like the rest of the reach (S42-11) */
   restricted?: boolean | null;
@@ -3991,6 +4088,14 @@ export type KnowledgeBase = {
   projects?: Array<string>;
   groups?: Array<string>;
   serving_mode: "files" | "index";
+  /** Whether its documents are cut and embedded: always for `index`, by choice for `files` (S88-07) */
+  indexed?: boolean;
+  /** audit again after each sync that changed the base (S88-14) */
+  audit_after_sync?: boolean;
+  /** the last audit (S88-09): status, pairs, left_out, judged, reused, verdicts, dropped, conflicts, spent_usd, model, mode */
+  audit?: {
+    [key: string]: unknown;
+  } | null;
   status: string;
   document_count?: number;
   documents_by_status?: {
@@ -4201,6 +4306,14 @@ export type KnowledgeCitation = {
   excerpt: string;
   /** reciprocal rank fusion score */
   score: number;
+  /** the lifecycle its document's OKF header declares (ADR 0174); `stable` without one */
+  status: "draft" | "stable" | "deprecated";
+  /** now is past the document's `stale_after` (a date alone lasts its whole day, UTC) */
+  stale: boolean;
+  /** the open conflicts this passage is part of, where the deployment serves them (S88-13): the other side's filename, section and subject */
+  disputed?: Array<{
+    [key: string]: string;
+  }>;
 };
 
 export type KnowledgeSearchResult = {
@@ -8111,6 +8224,7 @@ export interface Operations {
   decideAssistantKnowledgeUpdate: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/knowledge/updates/{update_id}"; body: KnowledgeUpdateDecision; response: KnowledgeUpdate };
   decideDeviceRequest: { method: "POST"; path: "/auth/device/requests/{user_code}/decision"; body: DeviceDecision; response: void };
   decideGlobalPendingMemory: { method: "POST"; path: "/orgs/{org}/memories/{slug}/pending"; body: MemoryDecision; response: void };
+  decideKnowledgeConflict: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/conflicts/{conflict_id}/decision"; body: KnowledgeConflictDecision; response: KnowledgeConflict };
   decidePendingMemory: { method: "POST"; path: "/projects/{id}/memory/pending"; body: MemoryDecision; response: void };
   declareMemberLinkedAccount: { method: "POST"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: LinkedAccountDeclare; response: LinkedAccount };
   deleteAgent: { method: "DELETE"; path: "/orgs/{org}/agents/{slug}"; body: never; response: void };
@@ -8176,6 +8290,7 @@ export interface Operations {
   endMySession: { method: "DELETE"; path: "/me/sessions/{id}"; body: never; response: void };
   eraseAssistantSubject: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/erasure"; body: SubjectErasureRequest; response: SubjectErasure };
   eraseMyAssistantData: { method: "DELETE"; path: "/me/assistants/{org}/{slug}"; body: never; response: UserErasure };
+  estimateKnowledgeAudit: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/audit/estimate"; body: never; response: KnowledgeAuditEstimate };
   estimateKnowledgeDistillation: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/distill/estimate"; body: never; response: KnowledgeDistillEstimate };
   exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };
   exportGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/export"; body: never; response: void };
@@ -8216,6 +8331,7 @@ export interface Operations {
   getIntegrations: { method: "GET"; path: "/integrations"; body: never; response: Integrations };
   getKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}"; body: never; response: KnowledgeBase };
   getKnowledgeDocument: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}"; body: never; response: KnowledgeDocument };
+  getKnowledgeHealth: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/health"; body: never; response: KnowledgeHealth };
   getMcpCatalogueIcon: { method: "GET"; path: "/orgs/{org}/mcp-catalogue/{entry_id}/icon"; body: never; response: void };
   getMcpGateway: { method: "GET"; path: "/orgs/{org}/mcp-gateway"; body: never; response: McpGatewayState };
   getMcpGatewayJwks: { method: "GET"; path: "/orgs/{org}/mcp-gateway/jwks.json"; body: never; response: JsonWebKeySet };
@@ -8406,6 +8522,7 @@ export interface Operations {
   listGroupMembers: { method: "GET"; path: "/projects/{id}/groups/{group}/members"; body: never; response: GroupMembers };
   listImplicitAgents: { method: "GET"; path: "/projects/{id}/implicit-agents"; body: never; response: ImplicitAgentPage };
   listKnowledgeBases: { method: "GET"; path: "/orgs/{org}/knowledge"; body: never; response: KnowledgeBasePage };
+  listKnowledgeConflicts: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/conflicts"; body: never; response: KnowledgeConflictPage };
   listKnowledgeDocuments: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/documents"; body: never; response: KnowledgeDocumentPage };
   listKnowledgeGrants: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/grants"; body: never; response: KnowledgeGrants };
   listMachineAccounts: { method: "GET"; path: "/projects/{id}/machine-accounts"; body: never; response: MachineAccountPage };
@@ -8623,6 +8740,7 @@ export interface Operations {
   startAgentTrial: { method: "POST"; path: "/orgs/{org}/agent-trials"; body: AgentTrialCreate; response: AgentTrial };
   startDeviceSignIn: { method: "POST"; path: "/auth/device"; body: DeviceAuthorizationRequest; response: DeviceAuthorization };
   startGitHubAppManifest: { method: "POST"; path: "/platform/github-app/manifest"; body: GitHubAppManifestRequest; response: GitHubAppManifestStart };
+  startKnowledgeAudit: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/audit"; body: KnowledgeAuditRequest; response: KnowledgeBase };
   startMyConversationJob: { method: "POST"; path: "/me/conversations/{conversation_id}/jobs"; body: ConversationJobCreate; response: ConversationJob };
   startMyLinkedAccount: { method: "POST"; path: "/me/linked-accounts/{provider}/start"; body: never; response: LinkedAccountStart };
   stopAgent: { method: "POST"; path: "/orgs/{org}/agents/{slug}/stop"; body: StopRequest; response: AgentStopResult };

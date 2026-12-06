@@ -136,6 +136,12 @@ export function KnowledgeIndex({
                       {hit.heading_path.join(" > ") ||
                         t("partsA.knowledgeIndex.top")}
                     </span>
+                    {(hit.status === "draft" || hit.stale) && (
+                      <span className="text-xs text-warn">
+                        {" "}
+                        · {[hit.status === "draft" && "draft", hit.stale && "out of date"].filter(Boolean).join(" · ")}
+                      </span>
+                    )}
                   </p>
                   <p className="whitespace-pre-wrap text-xs">{hit.excerpt}</p>
                 </li>

@@ -231,7 +231,6 @@
 10	apps/api/tests/test_idp_membership_revocation.py
 1	apps/api/tests/test_in_process_plugin_servers.py
 9	apps/api/tests/test_internal_api_guard.py
-1	apps/api/tests/test_knowledge_sources.py
 4	apps/api/tests/test_live_pages.py
 1	apps/api/tests/test_llm_routing.py
 2	apps/api/tests/test_local_demo.py

@@ -2470,8 +2470,9 @@ An upload (Word, PowerPoint, Excel, PDF, HTML, markdown, text, and structured te
 background**, in a child process that sees none of the API's secrets and is stopped after
 `TRANIBOR_KNOWLEDGE_CONVERSION_TIMEOUT_S` (120 s). Headings, slide titles and tables are kept; a PDF
 gives its text without headings, and a scanned PDF fails (no OCR). A workbook gives one `## <sheet>`
-table per sheet (hidden sheets marked), with empty cells empty, numbers as the sheet shows them
-(percentages, thousands, dates), the cached value of each formula, and at most
+table per sheet (hidden sheets marked) and is titled by its core properties' title, else by its file's
+name (`tva-2025.xlsx` is `tva-2025`, never its first sheet's `Sheet1`), with empty cells empty,
+numbers as the sheet shows them (percentages, thousands, dates), the cached value of each formula, and at most
 `TRANIBOR_KNOWLEDGE_XLSX_ROWS_PER_SHEET` rows per sheet (2000), the rest counted (`… N more rows not
 shown`) and a document cut that way carries `warnings` (one sentence per cut sheet), shown in
 the console's document list and page, and counted in a source's last sync (`truncated`,
@@ -2553,17 +2554,24 @@ the selector) or on a global memory's page saves its active facts, one file per 
 `memory.export`). It works on the lexical memory only: Ecphoria cannot list one memory apart from the
 others, and the download is refused there (ADR 0174 point 7).
 
-A base served as an **index** is cut into contextual chunks (each prefixed by its document's title
-and heading path) and embedded through the gateway (`default_model_profiles["embed"]`, else
-`TRANIBOR_KNOWLEDGE_EMBEDDING_MODEL`, `platform/embed`; a deterministic fake under
+A base served as an **index** is cut into contextual chunks (each prefixed by its document's file
+name, title and heading path: `tva-2025.xlsx: tva-2025 > Sheet`; a table longer than a chunk is cut by
+rows, and every piece repeats its header row and separator line; chunks indexed before keep their old
+text, and their old embeddings, until the document is converted or the base reindexed) and embedded
+through the gateway (`default_model_profiles["embed"]`, else `TRANIBOR_KNOWLEDGE_EMBEDDING_MODEL`, `platform/embed`; a deterministic fake under
 `TRANIBOR_FAKES`). Agents search it with the sidecar's `knowledge_search` tool, which answers
 numbered citations — document, section, excerpt, document id — from the bases their run names, while
-those are served to its project. When an excerpt is not enough, `knowledge_read(knowledge_base,
+those are served to its project. A hit also carries what its document's OKF header declares of its
+lifecycle: `status` (`draft` or `stable`) and `stale` (past its `stale_after`; a date alone, such as
+`2025-01-01`, lasts that whole day, UTC, and is past from the next), and the tool's text, a
+conversation's passage and the console say so for a draft or an out-of-date hit. When an excerpt is not enough, `knowledge_read(knowledge_base,
 document_id, section?)` reads the cited section whole (by its number in the document's outline or the
 heading path the hit printed), under the same reach; a text past 20 000 characters ends with its
 outline, so the agent reads on section by section. The ranking fuses PostgreSQL full-text and pgvector by reciprocal rank
 (`mode: hybrid`); without pgvector, or without a gateway key, it is full-text only and says so
-(`mode: full-text`). `POST …/search` gives the same answer in the console; `POST …/reindex`
+(`mode: full-text`). The full text folds the passage and the question alike (lower case, no accents,
+no plural `s`: `securite` finds `sécurité`, `politiques` finds `politique`) and asks the question's
+content words only, never its English or French stop words. `POST …/search` gives the same answer in the console; `POST …/reindex`
 rebuilds the chunks. Each base keeps an **eval set** (`PUT …/eval`: questions, the documents,
 by file name or title, expected to answer them, and optionally the `section` expected to answer, by
 its headings: `Encryption > In transit`); `POST …/eval/run` measures **recall@5**, the share of
@@ -2755,7 +2763,11 @@ source's `interval_minutes` today.
 
 A document deleted at the source leaves the base **and its index** at the next sync. Each source
 shows when it last synced, what it did (added, updated, deleted, skipped and why) and its last
-error; each document links back to where it lives.
+error; each document links back to where it lives. The same bytes twice are one document: a file
+changed to the exact content of another document of the base leaves the base rather than keep
+serving its old text (`removed_as_duplicate`, with `removed_reasons`). A file that could not be read
+during a sync (locked, restricted for a moment) keeps its previous version until the next sync, which
+fetches it again even when the source's delta no longer lists it (`retry_pending` counts them).
 A base can be **distilled** into a principles skill (`POST …/distill`, **distill** on its page): the
 `knowledge-distiller` agent of the catalogue — or the organisation's own version of it, once
 installed and edited — reads the converted documents and answers principles, each citing the
@@ -2773,7 +2785,9 @@ tokens, documents, parts, model calls, the model and its price (`GET …/distill
 when the model has no price in `/admin/models`), and the biggest documents, each with a toggle to leave
 it out (`exclude`, globs on the file name such as `*.xlsx`). Confirming starts the run with a cap of the
 estimate plus 25 %. The corpus is cut into parts of at most `TRANIBOR_KNOWLEDGE_DISTILL_PART_CHARS`
-(300 000 characters, whole documents in file-name order, a bigger document cut on its headings); each
+(300 000 characters, whole documents in file-name order, a bigger document cut on its headings, never
+inside a fenced code block, each of its pieces after the first opening with the headings above its first
+line so that a principle read there cites `Security > Encryption`, not a section without a name); each
 part is distilled once, the candidates are merged (duplicates joined, sources united, none invented),
 and the result is published. The page shows the phase and the spend ("map 3/8 - $0.92 spent"). A call
 is made only if the spend so far plus its estimate stays under the budget

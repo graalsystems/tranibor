@@ -2,12 +2,14 @@
 """Contextual chunks of a converted document (ADR 0051, serving mode `index`).
 
 A chunk alone ("TLS 1.3 everywhere.") does not say what it is about; prefixed by its document's
-title and the path of headings above it ("Encryption standard > In transit"), it does — for the
-full-text rank and for the embedding alike. The prefix is indexed; the citation shows the heading
-path and the chunk's own text.
+file name, title and the path of headings above it ("encryption.docx: Encryption standard > In
+transit"), it does — for the full-text rank and for the embedding alike. The prefix is indexed; the
+citation shows the heading path and the chunk's own text.
 
 Sections are cut at headings; a long section at paragraph boundaries, a table kept whole when it
-fits. Slide markers of a converted deck (`<!-- Slide number: 3 -->`) are dropped.
+fits. A table longer than a chunk is cut by rows, and every piece repeats its header row and separator
+line (S88-17): rows of figures without their column names say nothing. Slide markers of a converted
+deck (`<!-- Slide number: 3 -->`) are dropped.
 
 A fenced code block (a YAML or JSON file is stored as one, S51-05) is one paragraph: a `# comment`
 inside it is not a heading, a blank line inside it does not cut it, and a block longer than a chunk is
@@ -22,6 +24,8 @@ from dataclasses import dataclass, field
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _COMMENT = re.compile(r"^\s*<!--.*?-->\s*$")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+#: The line under a markdown table's header: pipes, dashes, colons (`| --- | :---: |`).
+_TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
 #: Characters of a chunk's own text: about 300 tokens, a paragraph or a small table.
 MAX_CHARS = 1200
 
@@ -99,7 +103,30 @@ def _split_long(block: str, limit: int) -> list[str]:
         room = max(limit - len(opener) - len(closer) - 2, 1)
         pieces = (piece.strip("\n") for piece in _split_lines(lines[1:-1], room))
         return [f"{opener}\n{piece}\n{closer}" for piece in pieces if piece.strip()]
+    table = _table_in(lines, limit)
+    if table is not None:
+        start, end = table
+        header = "\n".join(lines[start : start + 2])
+        rows = _split_lines(lines[start + 2 : end], limit - len(header) - 1)
+        before = _split_lines(lines[:start], limit) if start else []
+        after = _split_long("\n".join(lines[end:]), limit) if end < len(lines) else []
+        return [*before, *([f"{header}\n{piece}" for piece in rows] or [header]), *after]
     return _split_lines(lines, limit)
+
+
+def _table_in(lines: list[str], limit: int) -> tuple[int, int] | None:
+    """(header line, line after the last row) of the first markdown table of a paragraph whose header
+    leaves room for rows (at least half a chunk); `None` when there is none."""
+    for start in range(len(lines) - 1):
+        header, separator = lines[start], lines[start + 1]
+        if header.lstrip().startswith("|") and _TABLE_SEPARATOR.match(separator) and "|" in separator:
+            if len(header) + len(separator) + 1 > limit // 2:
+                return None
+            end = start + 2
+            while end < len(lines) and lines[end].lstrip().startswith("|"):
+                end += 1
+            return start, end
+    return None
 
 
 def _split_lines(lines: list[str], limit: int) -> list[str]:
@@ -119,8 +146,11 @@ def _split_lines(lines: list[str], limit: int) -> list[str]:
     return out
 
 
-def chunk(markdown: str, title: str, *, limit: int = MAX_CHARS) -> list[Chunk]:
-    """The contextual chunks of one document, in reading order."""
+def chunk(markdown: str, title: str, *, limit: int = MAX_CHARS, filename: str | None = None) -> list[Chunk]:
+    """The contextual chunks of one document, in reading order. Each chunk's text is its prefix (the
+    document's file name, unless its title already holds it, then its title and heading path) and its
+    body."""
+    named = f"{filename}: " if filename and filename not in title else ""
     sections: list[tuple[list[str], list[str]]] = []
     path: list[tuple[int, str]] = []
     lines: list[str] = []
@@ -156,7 +186,7 @@ def chunk(markdown: str, title: str, *, limit: int = MAX_CHARS) -> list[Chunk]:
     chunks: list[Chunk] = []
     for headings, body_lines in sections:
         for body in _pack(_paragraphs(body_lines), limit):
-            context = " > ".join([title, *[h for h in headings if h != title]])
+            context = named + " > ".join([title, *[h for h in headings if h != title]])
             chunks.append(
                 Chunk(ordinal=len(chunks), heading_path=headings, body=body, text=f"{context}\n\n{body}")
             )

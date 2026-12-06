@@ -9,12 +9,20 @@ version is already stored is not fetched again, a deletion of what is gone is a 
 
 A source that lists everything (`full`: a crawl, a commit) deletes what it does not list — unless
 some of its pages could not be read this time: then nothing is deleted, a 500 is not a deletion.
+
+Two promises the cursor would otherwise break (S88-16). An item that could not be read this time
+(`ItemUnreadableError`) goes into a retry list kept in the cursor itself, under `_retry`, and is fetched
+again at the next pass even when the delta no longer lists it: moving the cursor past it would leave the
+old version in the base until the file changes again. And a changed item whose new bytes another document
+of the base already holds is never skipped with its old text: the same bytes twice are one document
+(ADR 0051), so its own document leaves the base, said as `removed_as_duplicate`.
 """
 
 from __future__ import annotations
 
 import hashlib
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -40,8 +48,9 @@ from ..services.platform_network import (
     host_of,
     user_agent,
 )
+from .conflicts import resolve_gone
 from .conversion import PENDING, convert_document
-from .formats import FORMATS, DocumentRefusedError, accept
+from .formats import FORMATS, Accepted, DocumentRefusedError, accept
 
 logger = get_logger("choregos.knowledge.sync")
 
@@ -62,6 +71,10 @@ SOURCE_CONNECTOR_TYPES: dict[str, frozenset[str]] = {
 }
 #: the connector kind a source kind is served by; `documents` when not listed
 SOURCE_CONNECTOR_KIND: dict[str, str] = {"mcp": "mcp"}
+#: the key of a source's cursor that holds the items to fetch again (S88-16); the adapter never sees it
+RETRY_KEY = "_retry"
+#: the most items a source keeps to fetch again
+RETRY_LIMIT = 200
 
 
 class SourceUnavailableError(RuntimeError):
@@ -286,6 +299,9 @@ def _summary() -> dict[str, Any]:
         "skipped_reasons": [],
         "truncated": 0,
         "truncated_reasons": [],
+        "removed_as_duplicate": 0,
+        "removed_reasons": [],
+        "retry_pending": 0,
     }
 
 
@@ -293,6 +309,116 @@ def _skip(summary: dict[str, Any], item: SourceItem, reason: str) -> None:
     summary["skipped"] += 1
     if len(summary["skipped_reasons"]) < 20:
         summary["skipped_reasons"].append(f"{item.name}: {reason}")
+
+
+def adapter_cursor(cursor: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The cursor the adapter wrote, without the retry list the sync keeps beside it."""
+    if not cursor:
+        return cursor
+    rest = {key: value for key, value in cursor.items() if key != RETRY_KEY}
+    return rest or None
+
+
+def retry_items(cursor: dict[str, Any] | None) -> list[SourceItem]:
+    """The items a previous pass could not read, to fetch again."""
+    kept = (cursor or {}).get(RETRY_KEY) or []
+    return [
+        SourceItem(
+            ref=str(entry["ref"]),
+            name=str(entry["name"]),
+            version=str(entry.get("version", "")),
+            url=entry.get("url"),
+            size=entry.get("size"),
+        )
+        for entry in kept
+        if isinstance(entry, dict) and entry.get("ref") and entry.get("name")
+    ]
+
+
+def _with_retry(cursor: dict[str, Any] | None, retry: list[SourceItem]) -> dict[str, Any] | None:
+    """The cursor to keep, with the items to fetch again beside the adapter's own keys."""
+    if not retry:
+        return cursor
+    entries = [
+        {"ref": i.ref, "name": i.name, "version": i.version, "url": i.url, "size": i.size}
+        for i in retry[:RETRY_LIMIT]
+    ]
+    return {**(cursor or {}), RETRY_KEY: entries}
+
+
+def _to_apply(changes: Changes, pending: list[SourceItem]) -> list[SourceItem]:
+    """What the source lists, then what a previous pass could not read and the source has not since
+    listed, deleted, or left out of a complete listing."""
+    listed = {item.ref for item in changes.items}
+    gone = set(changes.deleted)
+    complete = changes.full and not changes.unreadable
+    again = [i for i in pending if i.ref not in listed and i.ref not in gone and not complete]
+    return [*changes.items, *again]
+
+
+@dataclass(frozen=True)
+class _Read:
+    """An item's bytes, of a format the base converts."""
+
+    accepted: Accepted
+    data: bytes
+    digest: str
+
+
+@dataclass(frozen=True)
+class _Held:
+    """A changed item whose bytes another document of the base holds, settled once every item is applied:
+    the other one may change in the same pass."""
+
+    item: SourceItem
+    existing: KnowledgeDocument | None
+    read: _Read
+
+
+@dataclass
+class _Pass:
+    """What one sync carries from item to item."""
+
+    session: Any
+    source: KnowledgeSource
+    base: KnowledgeBase
+    summary: dict[str, Any]
+    #: the items unreadable this time, to fetch again at the next pass
+    retry: list[SourceItem] = field(default_factory=list)
+    #: the items whose bytes another document held when they were read
+    held: list[_Held] = field(default_factory=list)
+
+
+async def _twin(session: Any, base: KnowledgeBase, digest: str) -> str | None:
+    """The file name of a document of the base holding these bytes; the first by name if several did."""
+    found = await session.execute(
+        select(KnowledgeDocument.filename)
+        .where(KnowledgeDocument.knowledge_base_id == base.id, KnowledgeDocument.digest == digest)
+        .order_by(KnowledgeDocument.filename)
+        .limit(1)
+    )
+    return found.scalars().first()  # type: ignore[no-any-return]
+
+
+async def _audit_after(org: str, source_id: str, *, changed: bool) -> None:
+    """Audits the base again when it asks to (S88-14): its stored answers are reused, so only the pairs a
+    change touched are judged, under the audit's budget. A failed audit never fails the sync."""
+    from .audit import run_audit
+    from .index import is_indexed
+
+    if not changed:
+        return
+    async with session_scope(orgs=[org]) as session:
+        source = await session.get(KnowledgeSource, source_id)
+        base = await session.get(KnowledgeBase, source.knowledge_base_id) if source is not None else None
+        wanted = base is not None and base.audit_after_sync and is_indexed(base)
+        base_id = base.id if base is not None else ""
+    if not wanted:
+        return
+    try:
+        await run_audit(org, base_id, "source-sync")
+    except Exception:
+        logger.exception("knowledge.source.audit_failed", org=org, source=source_id)
 
 
 async def _note_truncations(org: str, document_ids: list[str], summary: dict[str, Any]) -> None:
@@ -317,10 +443,11 @@ async def _note_truncations(org: str, document_ids: list[str], summary: dict[str
 
 
 async def _apply_item(
-    session: Any, source: KnowledgeSource, base: KnowledgeBase, adapter: DocumentSource, item: SourceItem,
-    existing: KnowledgeDocument | None, summary: dict[str, Any], cap: int,
-) -> str | None:  # fmt: skip
-    """Stores one item; returns the id of a document to convert, if any."""
+    run: _Pass, adapter: DocumentSource, item: SourceItem, existing: KnowledgeDocument | None, cap: int
+) -> str | None:
+    """Stores one item; returns the id of a document to convert, if any. An item unreadable now goes to
+    the pass's `retry`, one whose bytes another document holds to its `held`."""
+    summary = run.summary
     if PurePosixPath(item.name.lower()).suffix not in FORMATS:
         _skip(summary, item, "format not converted")
         return None
@@ -334,6 +461,7 @@ async def _apply_item(
         data = await adapter.fetch(item)
     except ItemUnreadableError as unreadable:
         _skip(summary, item, f"unreadable: {unreadable}")
+        run.retry.append(item)
         return None
     if len(data) > cap:
         _skip(summary, item, f"larger than {cap // (1024 * 1024)} MiB")
@@ -348,16 +476,23 @@ async def _apply_item(
         existing.source_version, existing.source_url = item.version, item.url
         summary["unchanged"] += 1
         return None
-    twin = (
-        await session.execute(
-            select(KnowledgeDocument.filename).where(
-                KnowledgeDocument.knowledge_base_id == base.id, KnowledgeDocument.digest == digest
-            )
-        )
-    ).scalar_one_or_none()
-    if twin is not None:
-        _skip(summary, item, f"same content as `{twin}`")
+    read = _Read(accepted, data, digest)
+    if await _twin(run.session, run.base, digest) is not None:
+        run.held.append(_Held(item, existing, read))
         return None
+    return await _store(run, item, existing, read)
+
+
+async def _store(
+    run: _Pass,
+    item: SourceItem,
+    existing: KnowledgeDocument | None,
+    read: _Read,
+    replaced: tuple[str, str | None] | None = None,
+) -> str:
+    """Writes the item's bytes into its document, a new one when it has none. `replaced` is the id and
+    author of the item's document removed earlier in this pass: the new one keeps them."""
+    session, source, base, accepted, data = run.session, run.source, run.base, read.accepted, read.data
     if existing is None and base.installation_id is not None:
         # An assistant's base (S63-06): an item named like a document of the seed rewrites that document,
         # which then belongs to the source and to the owners (`origin: local`), not to the seed.
@@ -374,18 +509,47 @@ async def _apply_item(
             existing.source_id, existing.source_ref = source.id, item.ref
     document = existing or KnowledgeDocument(
         org_id=base.org_id, knowledge_base_id=base.id, source_id=source.id, source_ref=item.ref,
-        created_by=f"source:{source.name}",
+        created_by=replaced[1] if replaced else f"source:{source.name}",
     )  # fmt: skip
+    if existing is None and replaced is not None:
+        document.id = replaced[0]
     document.source = source.kind
     document.origin = "local"  # a sync that rewrites a seed document makes it the owners' (S63-06)
     document.filename, document.title, document.mime = accepted.filename, accepted.filename, accepted.mime
-    document.size_bytes, document.digest, document.content = len(data), digest, data
+    document.size_bytes, document.digest, document.content = len(data), read.digest, data
     document.source_version, document.source_url = item.version, item.url
     document.status, document.error, document.markdown = PENDING, None, None
     session.add(document)
     await session.flush()
-    summary["updated" if existing is not None else "added"] += 1
+    run.summary["updated" if existing is not None or replaced is not None else "added"] += 1
     return str(document.id)
+
+
+async def _settle(run: _Pass) -> list[str]:
+    """The items whose bytes another document held when they were read. Their own documents' text is
+    stale whatever happens, so those leave first, their chunks with them; then each item is stored if no
+    document holds its bytes any more (the other one changed in this pass, or the two swapped), and its
+    document otherwise stays removed: the same bytes twice are one document (ADR 0051)."""
+    summary = run.summary
+    stale = {
+        h.existing.id: (h.existing.id, h.existing.created_by) for h in run.held if h.existing is not None
+    }
+    if stale:
+        await run.session.execute(delete(KnowledgeDocument).where(KnowledgeDocument.id.in_(sorted(stale))))
+        await run.session.flush()
+    converted: list[str] = []
+    for h in run.held:
+        replaced = stale.get(h.existing.id) if h.existing is not None else None
+        twin = await _twin(run.session, run.base, h.read.digest)
+        if twin is None:
+            converted.append(await _store(run, h.item, None, h.read, replaced))
+        elif replaced is not None:
+            summary["removed_as_duplicate"] += 1
+            if len(summary["removed_reasons"]) < 20:
+                summary["removed_reasons"].append(f"{h.item.name}: same content as `{twin}`, removed")
+        else:
+            _skip(summary, h.item, f"same content as `{twin}`")
+    return converted
 
 
 async def _deleted(changes: Changes, known: dict[str, KnowledgeDocument]) -> set[str]:
@@ -445,7 +609,9 @@ async def sync_source(
             scope_token = await _enter_egress_scope(session, org, family, source)
             proxy_token = await _enter_proxy_scope(session, org)
             adapter = adapter or await open_source(session, source)
-            changes = await adapter.changes(source.cursor)
+            changes = await adapter.changes(adapter_cursor(source.cursor))
+            items = _to_apply(changes, retry_items(source.cursor))
+            run = _Pass(session, source, base, summary)
             known = {
                 str(d.source_ref): d
                 for d in (
@@ -459,13 +625,11 @@ async def sync_source(
                     select(func.count()).where(KnowledgeDocument.knowledge_base_id == base.id)
                 )
             ).scalar_one()
-            for item in changes.items:
+            for item in items:
                 if item.ref not in known and count >= settings.knowledge_max_documents:
                     _skip(summary, item, "the knowledge base holds its maximum of documents")
                     continue
-                converted = await _apply_item(
-                    session, source, base, adapter, item, known.get(item.ref), summary, cap
-                )
+                converted = await _apply_item(run, adapter, item, known.get(item.ref), cap)
                 if converted is not None:
                     to_convert.append(converted)
                     count += item.ref not in known
@@ -478,10 +642,25 @@ async def sync_source(
                     )
                 )
                 summary["deleted"] = len(gone)
-            source.cursor = changes.cursor if changes.cursor is not None else source.cursor
+            # After the deletions: a document deleted at the source no longer holds the bytes an item wants.
+            to_convert += await _settle(run)
+            # A conflict quoting a document this pass deleted or replaced is resolved (S88-08).
+            await session.flush()
+            await resolve_gone(session, base.id, utcnow())
+            summary["retry_pending"] = min(len(run.retry), RETRY_LIMIT)
+            if len(run.retry) > RETRY_LIMIT:
+                logger.warning(
+                    "knowledge.source.retry_full",
+                    org=org,
+                    source=source_id,
+                    dropped=len(run.retry) - RETRY_LIMIT,
+                )
+            kept = changes.cursor if changes.cursor is not None else adapter_cursor(source.cursor)
+            source.cursor = _with_retry(kept, run.retry)
         for document_id in to_convert:
             await convert_document(org, document_id)
         await _note_truncations(org, to_convert, summary)
+        await _audit_after(org, source_id, changed=bool(to_convert or summary.get("deleted")))
     except Exception as exc:
         async with session_scope(orgs=[org]) as session:
             failed = await session.get(KnowledgeSource, source_id)

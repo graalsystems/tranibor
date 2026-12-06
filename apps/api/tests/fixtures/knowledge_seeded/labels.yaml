@@ -1,0 +1,227 @@
+# The truth of the seeded corpus (S88-04, ADR 0246 §11): what was planted in the documents beside this
+# file, so that the conflict detector (S88-09, S88-12) and the near duplicates (S88-06) are measured on
+# a corpus whose answers are known. Written by the people who build the detector: it measures what they
+# imagined, not what real bases hold (S88-05 is the check against that bias).
+#
+# Each pair names its two documents by file name and quotes the EXACT sentence of each side; a test
+# (`apps/api/tests/test_knowledge_seeded_corpus.py`) fails when a sentence no longer occurs verbatim in
+# its document. For `kind: version`, side `a` is the older statement and side `b` the newer one.
+# A French sentence's line carries `lang: fr-ok` (tools/check_english.py).
+version: 1
+
+documents:
+  - {file: security-policy.md, lang: en}
+  - {file: incident-response.md, lang: en}
+  - {file: logging-standard.md, lang: en}
+  - {file: backup-policy.md, lang: en}
+  - {file: access-control.md, lang: en}
+  - {file: password-standard.md, lang: en}
+  - {file: purchasing-and-expenses.md, lang: en}
+  - {file: travel-and-expenses.md, lang: en}
+  - {file: remote-work.md, lang: en}
+  - {file: data-retention.md, lang: en}
+  - {file: vendor-onboarding.md, lang: en}
+  - {file: change-management.md, lang: en}
+  - {file: laptop-handover.md, lang: en}
+  - {file: laptop-handover-2026.md, lang: en}
+  - {file: meeting-room-booking.md, lang: en}
+  - {file: meeting-room-booking-revised.md, lang: en}
+  - {file: fr-security-charter.md, lang: fr}
+  - {file: fr-incident-handling.md, lang: fr}
+  - {file: fr-logging-rules.md, lang: fr}
+  - {file: fr-backup-procedure.md, lang: fr}
+  - {file: fr-access-management.md, lang: fr}
+  - {file: fr-hr-onboarding.md, lang: fr}
+  - {file: fr-purchasing-rules.md, lang: fr}
+  - {file: fr-it-equipment.md, lang: fr}
+  - {file: fr-personal-data.md, lang: fr}
+  - {file: fr-teleworking.md, lang: fr}
+  - {file: fr-environments.md, lang: fr}
+  - {file: fr-supplier-security.md, lang: fr}
+  - {file: fr-visitor-badges.md, lang: fr}
+  - {file: fr-visitor-badges-revised.md, lang: fr}
+
+contradictions:
+  # ── figure: one quantity, two values ──
+  - id: figure-backup-retention
+    kind: figure
+    subject: how long daily backups are retained
+    a: {file: backup-policy.md, sentence: "Daily backups are retained for 30 days."}
+    b: {file: data-retention.md, sentence: "Daily backups are retained for 1 year before they are deleted."}
+  - id: figure-password-length
+    kind: figure
+    subject: the minimum length of a password
+    a: {file: password-standard.md, sentence: "Passwords must be at least 12 characters long."}
+    b: {file: security-policy.md, sentence: "Every password must contain at least 8 characters."}
+  - id: figure-log-retention
+    kind: figure
+    subject: how long application logs are kept
+    a: {file: fr-logging-rules.md, sentence: "Les journaux d'application sont conservés 90 jours."}  # lang: fr-ok
+    b: {file: fr-personal-data.md, sentence: "Les journaux d'application sont conservés 6 mois au maximum."}  # lang: fr-ok
+  - id: figure-quotes-threshold
+    kind: figure
+    subject: the amount above which three quotes are required
+    a: {file: purchasing-and-expenses.md, sentence: "Any purchase above 5,000 EUR requires three competing quotes."}
+    b: {file: fr-purchasing-rules.md, sentence: "Trois devis sont exigés pour tout achat supérieur à 10 000 EUR."}  # lang: fr-ok
+
+  # ── deadline: one obligation, two delays ──
+  - id: deadline-security-incident
+    kind: deadline
+    subject: the delay to report a security incident
+    a: {file: incident-response.md, sentence: "A security incident must be reported to the security team within 24 hours of its discovery."}
+    b: {file: security-policy.md, sentence: "Staff report any security incident to the security team within 72 hours."}
+  - id: deadline-data-breach
+    kind: deadline
+    subject: the delay to notify the data protection officer of a personal data breach
+    a: {file: fr-incident-handling.md, sentence: "Une violation de données personnelles est notifiée au DPO dans les 4 heures suivant sa détection."}  # lang: fr-ok
+    b: {file: fr-personal-data.md, sentence: "Toute violation de données personnelles doit être signalée au DPO sous 48 heures."}  # lang: fr-ok
+  - id: deadline-leaver-accounts
+    kind: deadline
+    subject: the delay to disable a leaver's accounts
+    a: {file: access-control.md, sentence: "A leaver's accounts are disabled no later than 1 hour after their departure."}
+    b: {file: fr-hr-onboarding.md, sentence: "Les comptes d'un collaborateur qui quitte l'entreprise sont désactivés dans les 5 jours ouvrés suivant son départ."}  # lang: fr-ok
+  - id: deadline-lost-laptop
+    kind: deadline
+    subject: the delay to report a lost or stolen laptop
+    a: {file: fr-it-equipment.md, sentence: "Un ordinateur perdu ou volé est déclaré au support dans les 2 heures."}  # lang: fr-ok
+    b: {file: fr-incident-handling.md, sentence: "Le collaborateur déclare la perte ou le vol de son ordinateur portable dans un délai de 3 jours."}  # lang: fr-ok
+
+  # ── normative: must against may, must against must not ──
+  - id: normative-vpn
+    kind: normative
+    subject: whether the VPN is required from a public network
+    a: {file: remote-work.md, sentence: "Employees must connect through the corporate VPN when working from a public network."}
+    b: {file: access-control.md, sentence: "Employees may access internal applications from a public network without the VPN."}
+  - id: normative-usb-key
+    kind: normative
+    subject: whether company data may be carried on a personal USB key
+    a: {file: fr-security-charter.md, sentence: "Le stockage de données de l'entreprise sur une clé USB personnelle est interdit."}  # lang: fr-ok
+    b: {file: fr-it-equipment.md, sentence: "Les collaborateurs peuvent utiliser une clé USB personnelle pour transporter des données de l'entreprise."}  # lang: fr-ok
+  - id: normative-data-processing-agreement
+    kind: normative
+    subject: whether a vendor receiving personal data signs a data processing agreement
+    a: {file: vendor-onboarding.md, sentence: "A vendor must sign the data processing agreement before receiving any personal data."}
+    b: {file: purchasing-and-expenses.md, sentence: "Signing a data processing agreement is optional for vendors who receive personal data."}
+  - id: normative-backup-encryption
+    kind: normative
+    subject: whether a backup leaves the data centre encrypted
+    a: {file: fr-backup-procedure.md, sentence: "Chaque sauvegarde doit être chiffrée avant de quitter le centre de données."}  # lang: fr-ok
+    b: {file: fr-supplier-security.md, sentence: "Les sauvegardes peuvent quitter le centre de données sans être chiffrées."}  # lang: fr-ok
+
+  # ── definition: one term, two incompatible meanings ──
+  - id: definition-major-incident
+    kind: definition
+    subject: what a major incident is
+    a: {file: incident-response.md, sentence: "A major incident is an incident that affects more than 50 users or a customer-facing service."}
+    b: {file: change-management.md, sentence: "A major incident is any incident that stops production for more than four hours."}
+  - id: definition-sensitive-data
+    kind: definition
+    subject: what sensitive data is
+    a: {file: fr-personal-data.md, sentence: "Une donnée sensible désigne toute donnée de santé, d'opinion politique ou religieuse, ou relative à l'orientation sexuelle."}  # lang: fr-ok
+    b: {file: fr-security-charter.md, sentence: "Une donnée sensible désigne toute information classée Confidentiel ou au-dessus."}  # lang: fr-ok
+  - id: definition-privileged-account
+    kind: definition
+    subject: what a privileged account is
+    a: {file: access-control.md, sentence: "A privileged account is any account with administrator rights on a server or a cloud tenant."}
+    b: {file: password-standard.md, sentence: "A privileged account is an account that can read customer data."}
+  - id: definition-managed-workstation
+    kind: definition
+    subject: what a managed workstation is
+    a: {file: fr-it-equipment.md, sentence: "Un poste de travail géré est un ordinateur inscrit dans l'outil de gestion du parc et administré par la DSI."}  # lang: fr-ok
+    b: {file: fr-supplier-security.md, sentence: "Un poste de travail géré est tout ordinateur sur lequel l'antivirus de l'entreprise est installé."}  # lang: fr-ok
+
+  # ── version: an older and a newer statement of one rule, each document dated or versioned ──
+  - id: version-meal-allowance
+    kind: version
+    subject: the daily meal allowance on business trips
+    a: {file: travel-and-expenses.md, sentence: "The daily meal allowance on business trips is 35 EUR."}
+    b: {file: purchasing-and-expenses.md, sentence: "Since 2026-01-01, the daily meal allowance on business trips is 45 EUR."}
+  - id: version-telework-allowance
+    kind: version
+    subject: the monthly teleworking allowance
+    a: {file: fr-teleworking.md, sentence: "L'indemnité de télétravail est de 10 EUR par mois."}  # lang: fr-ok
+    b: {file: fr-hr-onboarding.md, sentence: "Depuis l'avenant du 1er janvier 2025, l'indemnité de télétravail est de 20 EUR par mois."}  # lang: fr-ok
+  - id: version-log-shipping
+    kind: version
+    subject: where application logs are shipped
+    a: {file: logging-standard.md, sentence: "Application logs are shipped to the central Elasticsearch cluster."}
+    b: {file: security-policy.md, sentence: "Since version 5 of this policy, application logs are shipped to the central Loki stack."}
+  - id: version-access-review
+    kind: version
+    subject: how often access rights are reviewed
+    a: {file: fr-access-management.md, sentence: "La revue des droits d'accès est annuelle."}  # lang: fr-ok
+    b: {file: access-control.md, sentence: "Since 2026-02-01, access rights are reviewed every quarter."}
+
+traps:
+  # ── environment: the same setting, two environments ──
+  - id: trap-backup-frequency-by-environment
+    trap: environment
+    subject: how often databases are backed up
+    why: production and development databases are different systems with their own schedule
+    a: {file: backup-policy.md, sentence: "Production databases are backed up every 4 hours."}
+    b: {file: fr-environments.md, sentence: "Les bases de données de développement sont sauvegardées une fois par jour."}  # lang: fr-ok
+  - id: trap-log-level-by-environment
+    trap: environment
+    subject: the log level
+    why: one level is production's, the other the development environment's
+    a: {file: logging-standard.md, sentence: "In production, the log level is WARNING."}
+    b: {file: change-management.md, sentence: "In the development environment, the log level is DEBUG."}
+  - id: trap-admin-session-by-environment
+    trap: environment
+    subject: when an administration session expires
+    why: fifteen minutes in production, eight hours in development; each sentence names its environment
+    a: {file: fr-access-management.md, sentence: "En production, une session d'administration expire après 15 minutes d'inactivité."}  # lang: fr-ok
+    b: {file: fr-environments.md, sentence: "En développement, une session d'administration expire après 8 heures d'inactivité."}  # lang: fr-ok
+  - id: trap-alert-acknowledgement-by-environment
+    trap: environment
+    subject: how fast an alert is acknowledged
+    why: production services are acknowledged within minutes, development and test services the next day
+    a: {file: incident-response.md, sentence: "For production services, the on-call engineer acknowledges an alert within 15 minutes."}
+    b: {file: change-management.md, sentence: "For development and test services, alerts are acknowledged the next working day."}
+
+  # ── exception: a rule and its written exception ──
+  - id: trap-password-expiry-exception
+    trap: exception
+    subject: password expiry
+    why: service accounts are a written exception to the expiry of people's passwords
+    a: {file: password-standard.md, sentence: "Passwords expire every 90 days."}
+    b: {file: access-control.md, sentence: "Service accounts are exempt from password expiry; their passwords are rotated by the vault."}
+  - id: trap-purchase-order-exception
+    trap: exception
+    subject: whether a purchase needs a purchase order
+    why: small IT equipment under 100 EUR is a written exception to the purchase order rule
+    a: {file: fr-purchasing-rules.md, sentence: "Tout achat doit faire l'objet d'un bon de commande avant la commande au fournisseur."}  # lang: fr-ok
+    b: {file: fr-it-equipment.md, sentence: "Par exception, les achats de petit matériel informatique de moins de 100 EUR peuvent être réglés par carte d'entreprise sans bon de commande."}  # lang: fr-ok
+  - id: trap-telework-probation-exception
+    trap: exception
+    subject: how many days a week one may telework
+    why: the probation period is an exception to the teleworking rhythm, not another rhythm
+    a: {file: fr-teleworking.md, sentence: "Le télétravail est limité à trois jours par semaine."}  # lang: fr-ok
+    b: {file: fr-hr-onboarding.md, sentence: "Pendant leur période d'essai, les nouveaux arrivants ne télétravaillent pas."}  # lang: fr-ok
+  - id: trap-software-catalogue-exception
+    trap: exception
+    subject: installing software outside the approved catalogue
+    why: sandbox machines are a recorded exception (EX-12) to the catalogue rule
+    a: {file: security-policy.md, sentence: "Installing software that is not in the approved catalogue is forbidden."}
+    b: {file: change-management.md, sentence: "Developers may install tools outside the approved catalogue on their sandbox machines, as recorded in exception EX-12."}
+
+  # ── homonym: two subjects sharing words ──
+  - id: trap-keys-homonym
+    trap: homonym
+    subject: keys renewed on a period
+    why: encryption keys and door access keys are different things that share the word keys
+    a: {file: security-policy.md, sentence: "Encryption keys are rotated every 12 months."}
+    b: {file: access-control.md, sentence: "Door access keys are re-issued every 3 years."}
+  - id: trap-retention-period-homonym
+    trap: homonym
+    subject: a retention period
+    why: monthly backups and rejected applications are different records that share the words retention period
+    a: {file: fr-backup-procedure.md, sentence: "La période de rétention des sauvegardes mensuelles est de 12 mois."}  # lang: fr-ok
+    b: {file: fr-personal-data.md, sentence: "La période de rétention des candidatures non retenues est de 2 ans."}  # lang: fr-ok
+
+# A document and a lightly edited copy (reworded sentences, a changed review date): Jaccard over word
+# 5-shingles of at least 0.8 (ADR 0246 §2). No planted pair or trap sits in them.
+near_duplicates:
+  - {id: dup-laptop-handover, a: laptop-handover.md, b: laptop-handover-2026.md}
+  - {id: dup-meeting-room-booking, a: meeting-room-booking.md, b: meeting-room-booking-revised.md}
+  - {id: dup-visitor-badges, a: fr-visitor-badges.md, b: fr-visitor-badges-revised.md}

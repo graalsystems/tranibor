@@ -41,6 +41,9 @@ logger = get_logger("choregos.knowledge")
 
 PENDING, CONVERTING, READY, FAILED = "pending", "converting", "ready", "failed"
 _HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$", re.MULTILINE)
+#: Formats whose first heading names a part, not the document: a workbook's are its sheets' names, and
+#: every workbook made in Excel starts with `Sheet1` (S88-17).
+_HEADINGS_ARE_PARTS = frozenset({".xlsx"})
 #: The environment a converter sees: enough to run Python, nothing of the API's secrets.
 _ENV_KEPT = ("PATH", "LANG", "LC_ALL", "HOME", "TMPDIR", "PYTHONPATH", "VIRTUAL_ENV", "PYTHONHOME")
 
@@ -61,13 +64,15 @@ class ConversionError(RuntimeError):
 
 def title_of(markdown: str, declared: str | None, filename: str) -> str:
     """The title a document goes by: the one its format declares, then its OKF header's (ADR 0174),
-    its first heading, its name. A `#` comment of the header is not a heading."""
+    its first heading, its name. A `#` comment of the header is not a heading. A workbook's first
+    heading is its first sheet's name: a workbook goes by its name (S88-17)."""
     declared = declared if declared and declared.strip() else okf.declared_title(markdown)
     if declared and declared.strip():
         return declared.strip()[:300]
-    first = _HEADING.search(okf.split(markdown)[1])
-    if first:
-        return first.group(1).strip()[:300]
+    if PurePosixPath(filename.lower()).suffix not in _HEADINGS_ARE_PARTS:
+        first = _HEADING.search(okf.split(markdown)[1])
+        if first:
+            return first.group(1).strip()[:300]
     return PurePosixPath(filename).stem[:300] or filename[:300]
 
 
@@ -128,6 +133,67 @@ def _checked_answer(stdout: bytes, max_bytes: int) -> dict[str, Any]:
     return {"markdown": markdown, "title": result.get("title"), "warnings": warnings}
 
 
+async def _signature(markdown: str, document_id: str) -> list[int] | None:
+    """The document's MinHash signature (S88-06), in the worker process: CPU-bound, never on the loop.
+    A signature that cannot be computed leaves the document without one; the health report counts it."""
+    from . import offload
+    from .minhash import signature
+
+    try:
+        return await offload.run(signature, markdown)  # type: ignore[no-any-return]
+    except Exception:
+        logger.exception("knowledge.document.signature_failed", document=document_id)
+        return None
+
+
+async def _resolve_conflicts(org: str, document_id: str) -> None:
+    """A document converted again may no longer hold a sentence an open conflict quotes (S88-08)."""
+    from .conflicts import resolve_gone
+
+    async with session_scope(orgs=[org]) as session:
+        base_id = (
+            await session.execute(
+                select(KnowledgeDocument.knowledge_base_id).where(KnowledgeDocument.id == document_id)
+            )
+        ).scalar_one_or_none()
+        if base_id is not None:
+            await resolve_gone(session, base_id, utcnow())
+
+
+async def fill_signatures(org: str, base_id: str) -> int:
+    """Signs the ready documents of a base converted before signatures existed; returns how many."""
+    async with session_scope(orgs=[org]) as session:
+        # A JSON column may hold SQL NULL or JSON `null`: both are read back as `None`, so the test is here.
+        missing = [
+            document_id
+            for document_id, value in (
+                await session.execute(
+                    select(KnowledgeDocument.id, KnowledgeDocument.minhash).where(
+                        KnowledgeDocument.knowledge_base_id == base_id, KnowledgeDocument.status == READY
+                    )
+                )
+            ).tuples()
+            if not value
+        ]
+    signed = 0
+    for document_id in missing:
+        async with session_scope(orgs=[org]) as session:
+            document = (
+                await session.execute(
+                    select(KnowledgeDocument)
+                    .options(undefer(KnowledgeDocument.markdown))
+                    .where(KnowledgeDocument.id == document_id)
+                )
+            ).scalar_one_or_none()
+            if document is None or not document.markdown:
+                continue
+            found = await _signature(document.markdown, document_id)
+            if found is not None:
+                document.minhash = found
+                signed += 1
+    return signed
+
+
 async def convert_document(org: str, document_id: str) -> str:
     """Claims one pending document, converts it, records the outcome; returns the final status.
 
@@ -174,8 +240,9 @@ async def convert_document(org: str, document_id: str) -> str:
                 "converted_at": utcnow(),
             },
         )
+        values["minhash"] = await _signature(str(result["markdown"]), document_id)
     except ConversionError as exc:
-        status, values = FAILED, {"error": str(exc), "markdown": None}
+        status, values = FAILED, {"error": str(exc), "markdown": None, "minhash": None}
     async with session_scope(orgs=[org]) as session:
         await session.execute(
             update(KnowledgeDocument)
@@ -183,6 +250,7 @@ async def convert_document(org: str, document_id: str) -> str:
             .values(status=status, updated_at=utcnow(), **values)
         )
     logger.info("knowledge.document.converted", org=org, document=document_id, status=status)
+    await _resolve_conflicts(org, document_id)
     if status == READY:
         # An `index` base cuts and embeds the document now; a failure leaves it unindexed, which
         # the base's page shows (indexed documents against ready ones), and a reindex repairs.

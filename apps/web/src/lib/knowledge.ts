@@ -268,11 +268,15 @@ export function distillationLabel(d: Record<string, unknown> | null | undefined)
     return tl("lib.knowledge.distillation.stopped", { by, spent: spentSuffix(Number(d.spent_usd ?? 0)) });
   }
   const dropped = Array.isArray(d.dropped) ? d.dropped.length : 0;
+  const conflicts = Number(d.conflicts ?? 0);
   return tl("lib.knowledge.distillation.waiting", {
     skill: String(d.skill),
     version: String(d.version),
     principles: String(d.principles),
     dropped: dropped ? counted(dropped, "lib.knowledge.distillation.dropped.one", "lib.knowledge.distillation.dropped.many") : "",
+    disagree: conflicts
+      ? counted(conflicts, "lib.knowledge.distillation.disagree.one", "lib.knowledge.distillation.disagree.many")
+      : "",
   });
 }
 

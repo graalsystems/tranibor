@@ -49,6 +49,10 @@ async def prepare(url: str) -> None:
     # An image without it is a case under test too (the knowledge index serves full-text only).
     with contextlib.suppress(Exception):
         await administer(url, "CREATE EXTENSION IF NOT EXISTS vector")
+    # `unaccent` is trusted, created by the migration as the database's owner; here the owner is the
+    # superuser, who creates it for the application role (S88-15).
+    with contextlib.suppress(Exception):
+        await administer(url, "CREATE EXTENSION IF NOT EXISTS unaccent")
 
 
 async def migrate() -> None:

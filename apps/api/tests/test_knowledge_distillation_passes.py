@@ -57,6 +57,54 @@ def test_a_big_document_is_cut_on_its_headings() -> None:
     assert "".join(p.text for p in parts).count("## network rule") == 30
 
 
+def _long_section() -> str:
+    paragraphs = [f"Paragraph {n}: {SECTION.format(topic=f'cipher {n}')}" for n in range(12)]
+    return "# Security\n\nIntro.\n\n## Encryption\n\n" + "\n\n".join(paragraphs) + "\n\n## Keys\n\nRotate.\n"
+
+
+def test_each_piece_of_a_long_section_starts_with_its_heading_path() -> None:
+    from tranibor_api.knowledge.distill import cut_document
+
+    pieces = cut_document(source("sec.md", _long_section()), 400)
+    assert len(pieces) > 2
+    assert all(len(piece.markdown) <= 400 for piece in pieces)
+    assert pieces[1].markdown.startswith("# Security\n## Encryption\nParagraph"), pieces[1].markdown[:80]
+    for piece in pieces[1:]:
+        assert piece.markdown.startswith("# Security\n## "), "a piece opens with the headings above it"
+    text = "\n".join(piece.markdown for piece in pieces)
+    for n in range(12):
+        assert text.count(f"Paragraph {n}:") == 1, "each paragraph lands exactly once"
+    assert text.count("Rotate.") == 1
+
+
+async def test_a_principle_from_piece_two_cites_its_section_path() -> None:
+    from tranibor_api.knowledge.distill import FakeDistiller, cut_document
+
+    pieces = cut_document(source("sec.md", _long_section()), 400)
+    answer = await FakeDistiller().principles("", [pieces[1]])
+    assert {cited["section"] for p in answer["principles"] for cited in p["sources"]} == {
+        "Security > Encryption"
+    }
+
+
+def test_a_comment_in_a_fenced_block_starts_no_piece() -> None:
+    from tranibor_api.knowledge.distill import cut_document
+
+    commands = "\n".join(f"apt-get install package-{n}" for n in range(14))
+    markdown = (
+        "# Setup\n\n## Install\n\n```bash\n"
+        f"{commands}\n# then configure the service\nsystemctl enable service\n```\n\n"
+        "## Run\n\nStart it.\n"
+    )
+    pieces = cut_document(source("setup.md", markdown), 420)
+    assert len(pieces) > 1
+    for piece in pieces:
+        body = piece.markdown
+        assert "# then configure" not in body.split("\n", 2)[:2], "a fenced comment opens no piece"
+        assert sum(line.startswith("```") for line in body.splitlines()) % 2 == 0, "a fence is never cut"
+    assert any("## Run" in piece.markdown and "# Setup" in piece.markdown for piece in pieces[1:])
+
+
 def test_excluded_documents_are_left_out_by_glob_not_by_case() -> None:
     from tranibor_api.knowledge.distill import plan
 
@@ -96,7 +144,7 @@ async def test_the_merge_dedupes_unions_the_sources_and_never_cites_outside_the_
         },
         {"title": "U", "statement": "Record it.", "sources": [{"document": "b.md", "section": "z"}]},
     ]
-    merged, _, _, _, _ = await _merge_tree(Rogue(), candidates, corpus, Price(None, None, "none"), 100_000)
+    merged, _, _, _, _, _ = await _merge_tree(Rogue(), candidates, corpus, Price(None, None, "none"), 100_000)
     assert [p["statement"] for p in merged] == ["Review every change.", "Record it."]
     assert merged[0]["sources"] == [
         {"document": "a.md", "section": "x"},

@@ -116,6 +116,63 @@ def test_a_chunk_carries_its_document_title_and_heading_path() -> None:
     assert not any("Slide number" in c.text for c in chunks)
 
 
+def test_a_chunk_names_its_file_unless_its_title_already_does() -> None:
+    """S88-17: the prefix names the document's file, so a passage says where it comes from."""
+    from tranibor_api.knowledge.chunking import chunk
+
+    markdown = "# Encryption standard\n\n## In transit\n\nTLS 1.3.\n"
+    (in_transit,) = chunk(markdown, "Encryption standard", filename="encryption.docx")
+    assert in_transit.text == "encryption.docx: Encryption standard > In transit\n\nTLS 1.3."
+    (named,) = chunk("# deploy/values.yaml\n\nreplicas: 3\n", "deploy/values.yaml", filename="values.yaml")
+    assert named.text == "deploy/values.yaml\n\nreplicas: 3"
+
+
+def test_every_chunk_of_a_long_sheet_starts_with_its_header_row() -> None:
+    """S88-17: a table longer than a chunk is cut by rows, and each piece repeats the header and its
+    separator: rows of figures without their column names say nothing. 2 000 rows: the header and 1 999."""
+    from tranibor_api.knowledge.chunking import chunk
+    from tranibor_api.knowledge.conversion import title_of
+    from tranibor_api.knowledge.convert import convert
+
+    rows: list[list[object]] = [["country", "rate", "code"]] + [
+        [f"Country{i}", 0.2, 1000 + i] for i in range(1999)
+    ]
+    markdown, declared, _ = convert(fx.xlsx({"Sheet": rows}), ".xlsx", 2000)
+    title = title_of(markdown, declared, "tva-2025.xlsx")
+    assert title == "tva-2025"
+    chunks = chunk(markdown, title, filename="tva-2025.xlsx")
+    prefix = "tva-2025.xlsx: tva-2025 > Sheet\n\n| country | rate | code |\n| --- | --- | --- |\n| Country"
+    assert len(chunks) > 10
+    for piece in chunks:
+        assert piece.text.startswith(prefix), piece.text[:200]
+        assert len(piece.body) <= 1200
+    shown = [line for c in chunks for line in c.body.splitlines()[2:]]
+    assert shown == [f"| Country{i} | 0.2 | {1000 + i} |" for i in range(1999)], "every row once, in order"
+
+
+def test_a_table_cut_inside_a_paragraph_keeps_its_header_and_what_surrounds_it() -> None:
+    """The table's header is found where the table starts; the lines before and after it stay text."""
+    from tranibor_api.knowledge.chunking import chunk
+
+    table = "\n".join(["| a | b |", "|:---|---:|", *(f"| {i} | {'x' * 40} |" for i in range(40))])
+    markdown = f"# Doc\n\nRates in force:\n{table}\nSource: the ministry.\n"
+    chunks = chunk(markdown, "Doc", limit=400)
+    bodies = [c.body for c in chunks]
+    assert bodies[0].startswith("Rates in force:\n\n| a | b |\n|:---|---:|\n| 0 |")
+    assert all(b.startswith("| a | b |\n|:---|---:|\n| ") for b in bodies[1:]), bodies
+    assert bodies[-1].endswith("\nSource: the ministry.")
+
+
+def test_a_distillation_piece_of_a_long_table_keeps_its_header() -> None:
+    """The distillation cuts a long section with the chunker's packing: its pieces repeat the header too."""
+    from tranibor_api.knowledge.distill import Source, cut_document
+
+    table = "\n".join(["| country | rate |", "| --- | --- |", *(f"| Country{i} | 0.2 |" for i in range(400))])
+    pieces = cut_document(Source("tva-2025.xlsx", "tva-2025", "sha256:x", f"## Sheet\n\n{table}\n"), 2000)
+    assert len(pieces) > 2
+    assert all("| country | rate |\n| --- | --- |\n| Country" in p.markdown for p in pieces)
+
+
 def test_a_fenced_file_keeps_its_comments_as_code_and_every_chunk_reads_as_code() -> None:
     """S51-05: a YAML `# comment` is not a heading, and a long file is cut into fenced pieces."""
     from tranibor_api.knowledge.chunking import chunk
@@ -411,6 +468,82 @@ async def test_the_eval_measures_the_first_hit_and_the_section_that_answers(
     assert result["cases"][0]["first"] == "encryption.docx"
 
 
+async def test_an_eval_set_naming_a_shared_title_or_no_document_is_refused(
+    client: AsyncClient, admin: str
+) -> None:
+    """S88-21: an expected name designates one document, by its file name or by a title only it bears."""
+    from tranibor_api.knowledge.conversion import conversions
+
+    created = await client.post(BASE, json={"slug": "twins", "name": "Twins", "serving_mode": "index"})
+    assert created.status_code == 201, created.text
+    for name, rule in (
+        ("a.md", "Passwords rotate every 90 days."),
+        ("b.md", "Badges are worn at all times."),
+    ):
+        data = f"# Security policy\n\n{rule}\n".encode()
+        assert (await client.post(f"{BASE}/twins/documents", files={"file": (name, data)})).status_code == 202
+    await conversions.drain()
+    titles = {d["title"] for d in (await client.get(f"{BASE}/twins/documents")).json()["items"]}
+    assert titles == {"Security policy"}, titles
+
+    shared = await client.put(
+        f"{BASE}/twins/eval", json={"cases": [{"question": "How often?", "expected": ["Security policy"]}]}
+    )
+    assert shared.status_code == 422, shared.text
+    assert "`Security policy` is the title of 2 documents" in shared.text
+    unknown = await client.put(
+        f"{BASE}/twins/eval", json={"cases": [{"question": "How often?", "expected": ["c.md", "a.md"]}]}
+    )
+    assert unknown.status_code == 422 and "`c.md` names no document" in unknown.text, unknown.text
+    assert (await client.get(f"{BASE}/twins")).json()["eval_set"] == [], "a refused set is not saved"
+    by_file = await client.put(
+        f"{BASE}/twins/eval", json={"cases": [{"question": "How often?", "expected": ["a.md"]}]}
+    )
+    assert by_file.status_code == 200, by_file.text
+
+
+async def test_the_eval_counts_documents_by_id_not_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    """S88-21: one document named by its file name and its title counts once; a hit on another document
+    that shares the expected title is neither found nor a right first hit."""
+    from types import SimpleNamespace
+
+    from tranibor_api.knowledge import index
+    from tranibor_api.knowledge.index import Hit, SearchResult
+
+    documents = [
+        ("d1", "a.md", "Security policy"),
+        ("d2", "b.md", "Security policy"),
+        ("d3", "c.md", "Runbook"),
+    ]
+    hits = [
+        Hit("kb", "d2", "Security policy", "b.md", ["Security policy"], "", 1.0),
+        Hit("kb", "d3", "Runbook", "c.md", ["Runbook", "Renewal"], "", 0.5),
+    ]
+
+    async def named_documents(session: Any, base_id: str) -> list[tuple[str, str, str]]:
+        return documents
+
+    async def search(session: Any, bases: Any, query: str, k: int = 5, **_: Any) -> SearchResult:
+        return SearchResult(mode="in-process", hits=hits)
+
+    monkeypatch.setattr(index, "named_documents", named_documents)
+    monkeypatch.setattr(index, "search", search)
+    base = SimpleNamespace(
+        id="kb",
+        eval_set=[
+            {"question": "Passwords?", "expected": ["Security policy"], "section": "Security policy"},
+            {"question": "Certificates?", "expected": ["c.md", "Runbook", "a.md"]},
+        ],
+    )
+    result = await index.evaluate(None, base)  # type: ignore[arg-type]
+    shared, twice = result["cases"]
+    assert shared["unresolved"] == ["Security policy"] and shared["found"] == []
+    assert shared["section_found"] is False, "a hit on the other document of that title is not the section"
+    assert twice["found"] == ["c.md", "Runbook"] and twice["unresolved"] == []
+    assert result["recall"] == round(1 / 3, 4), "c.md once, a.md missing, the shared title missing"
+    assert result["hit_at_1"] == 0.0, "the first hit is b.md, not the document the title was meant for"
+
+
 def test_a_hit_is_in_a_section_when_its_headings_run_through_it() -> None:
     from tranibor_api.knowledge.index import in_section
 
@@ -674,3 +807,35 @@ async def test_the_eval_says_documents_are_still_being_indexed(client: AsyncClie
             )
     waiting = (await client.post(f"{BASE}/framework/eval/run")).json()["eval_result"]
     assert waiting["indexing"] == {"in_progress": True, "pending": 1, "converting": 1}
+
+
+# ───────────────────────────── S88-19: the excerpt that answers ─────────────────────────────
+
+
+def test_an_excerpt_holds_the_answer_in_the_second_half_of_its_chunk() -> None:
+    from tranibor_api.knowledge.index import EXCERPT, excerpt_of
+
+    filler = " ".join(f"Rule {n} of the operations handbook applies to every team." for n in range(12))
+    body = f"{filler}\n\nBackups are encrypted with AES-256 before they leave the site.\n\n{filler}"
+    assert len(body) > 2 * EXCERPT and body.index("AES-256") > EXCERPT
+    shown = excerpt_of(body, "How are the backups encrypted?")
+    assert "Backups are encrypted with AES-256" in shown
+    assert len(shown) <= EXCERPT + 2, "the same length budget, give or take the ellipses"
+    assert shown.startswith("…") and shown.endswith("…")
+
+
+def test_an_excerpt_of_a_short_chunk_is_the_chunk_and_with_no_shared_word_its_start() -> None:
+    from tranibor_api.knowledge.index import EXCERPT, excerpt_of
+
+    assert excerpt_of("TLS 1.3 everywhere.", "anything") == "TLS 1.3 everywhere."
+    body = "x" * (EXCERPT * 2)
+    assert excerpt_of(body, "backups") == "x" * (EXCERPT - 1) + "…"
+
+
+def test_accents_and_case_do_not_hide_the_answer() -> None:
+    from tranibor_api.knowledge.index import EXCERPT, excerpt_of
+
+    filler = "Texte sans rapport avec la question posée. " * 30  # lang: fr-ok
+    body = f"{filler}Les sauvegardes sont CHIFFRÉES en AES-256.\n{filler}"  # lang: fr-ok
+    assert "AES-256" in excerpt_of(body, "sauvegardes chiffrees")  # lang: fr-ok
+    assert len(body) > EXCERPT

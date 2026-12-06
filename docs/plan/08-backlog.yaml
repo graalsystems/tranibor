@@ -8082,3 +8082,217 @@ stories:
     depends_on: [S92-01, S92-02, S92-03]
     acceptance:
       - "the release notes name the three stories."
+  - id: S88-00
+    title: "docs(plan): a knowledge base is audited, its health by mechanisms, its conflicts by a model and a person"
+    stream: S88
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "tests/docs/test_plan_s88_in_backlog.py finds every S88 heading of the plan in the backlog, no S88 story the plan lacks, every dependency before its story"
+  - id: S88-01
+    title: "docs(adr): 0246, a knowledge base is audited"
+    stream: S88
+    sprint: 0
+    priority: 2
+    size: S
+    depends_on: []
+    acceptance:
+      - "The ADR is indexed (tests/docs/test_adr_index.py) and its links resolve (tests/docs/test_links.py)"
+  - id: S88-02
+    title: "fix(api): a distilled principle holds to what it cites; a skill says where its sources disagree"
+    stream: S88
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: []
+    acceptance:
+      - "A principle stating a figure its cited sources do not hold is dropped and the reason said"
+      - "A principle whose sources disagree, and two principles of one subject that never agree, are published disputed with each document's own sentence under Where the sources disagree, for a base of one part as well"
+      - "Deprecated documents and OKF headers do not reach the distillation; a citation by a shared title is refused"
+      - "Each check is red with it removed; the merge digest follows the rules' version"
+  - id: S88-03
+    title: "feat(api): a base's health report, with no model call"
+    stream: S88
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: []
+    acceptance:
+      - "One test per line of the report, each on a base built with exactly that defect, red with the line's computation removed"
+      - "A base of 2000 documents answers without loading the markdown column"
+      - "A console client exists and ADR 0099's ceilings move in the same PR"
+  - id: S88-04
+    title: "test(knowledge): the seeded corpus, planted contradictions, traps and duplicates"
+    stream: S88
+    sprint: 1
+    priority: 3
+    size: M
+    depends_on: []
+    acceptance:
+      - "About 30 documents in English and French with 20 planted contradictions of five kinds, 10 scope traps, 6 near duplicates and a labels file"
+      - "Every labelled sentence occurs verbatim in its document; red with one sentence edited"
+  - id: S88-07
+    title: "feat(api): a base may be indexed without being served by its index"
+    stream: S88
+    sprint: 1
+    priority: 4
+    size: M
+    depends_on: []
+    acceptance:
+      - "An indexed files base gets chunks and runs its eval; red without the flag's branch in index_document"
+      - "A run's files bundle and knowledge digest are byte for byte unchanged by the flag"
+  - id: S88-15
+    title: "fix(api): French full text, the same normalisation on both sides, a query that is not an OR of every word"
+    stream: S88
+    sprint: 1
+    priority: 5
+    size: M
+    depends_on: []
+    acceptance:
+      - "A PostgreSQL test finds an accented word from its unaccented form and ranks a content chunk above a chunk of stopwords; red against the current index"
+  - id: S88-16
+    title: "fix(api): a sync never keeps a stale twin, nor moves its cursor past a transient failure"
+    stream: S88
+    sprint: 1
+    priority: 6
+    size: M
+    depends_on: []
+    acceptance:
+      - "An existing document overwritten with another's bytes no longer serves its old text; an unreadable item is fetched at the next sync; each red with its change removed"
+  - id: S88-17
+    title: "fix(api): a workbook is titled by its file, and a cut table keeps its header"
+    stream: S88
+    sprint: 1
+    priority: 7
+    size: M
+    depends_on: []
+    acceptance:
+      - "A workbook is titled by its file name's stem; every chunk of a long sheet starts with its header row; red with each change removed"
+  - id: S88-18
+    title: "fix(api): a search hit says its document's lifecycle; a date-only stale_after is read"
+    stream: S88
+    sprint: 1
+    priority: 8
+    size: S
+    depends_on: []
+    acceptance:
+      - "A hit of a draft or stale document says so; a date-only stale_after is stale the day after; red without each"
+  - id: S88-19
+    title: "fix(api): a hit's excerpt is the part of its chunk that answers"
+    stream: S88
+    sprint: 1
+    priority: 9
+    size: S
+    depends_on: []
+    acceptance:
+      - "A chunk whose answer sits in its second half yields an excerpt holding it; red with the first-600-characters cut"
+  - id: S88-20
+    title: "fix(api): a distillation piece keeps its heading path, and cuts outside fences"
+    stream: S88
+    sprint: 1
+    priority: 10
+    size: S
+    depends_on: []
+    acceptance:
+      - "Piece 2 of a long section starts with its heading path; a comment line in a fenced block starts no piece; red with each change removed"
+  - id: S88-21
+    title: "fix(api): the eval names documents by id, and refuses an ambiguous name"
+    stream: S88
+    sprint: 1
+    priority: 11
+    size: S
+    depends_on: []
+    acceptance:
+      - "An eval set naming a title two documents share is refused; a document named twice counts once; red with each change removed"
+  - id: S88-05
+    title: "measure(knowledge): a probe on a real base's export, go or no-go"
+    stream: S88
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S88-04]
+    acceptance:
+      - "The status row records pairs per document, the share dropped by the quote check, precision on 50 hand-labelled verdicts for two models, time and spend"
+      - "Decisions D2, D3 and D4 of the plan are answered from those numbers"
+  - id: S88-06
+    title: "feat(api): near duplicates by MinHash, in the health report"
+    stream: S88
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S88-03]
+    acceptance:
+      - "The seeded corpus's near duplicates are found and no distinct documents are paired; red with the banding removed"
+      - "A reindex fills missing signatures; the signature is computed off the event loop"
+  - id: S88-08
+    title: "feat(api): the conflict register, table, rights, decisions, resolution by removal"
+    stream: S88
+    sprint: 2
+    priority: 3
+    size: M
+    depends_on: [S88-01]
+    acceptance:
+      - "A person who cannot read the base gets 404 on its register"
+      - "The same pair found again keeps its dismissed state; a quoted sentence removed from its document resolves the conflict at the next conversion"
+      - "The organisation tables' RLS test covers knowledge_conflicts"
+  - id: S88-10
+    title: "feat(web): the console's health panel"
+    stream: S88
+    sprint: 2
+    priority: 4
+    size: M
+    depends_on: [S88-03]
+    acceptance:
+      - "vitest renders each line of a recorded report and its documents' links; the web coverage floor holds"
+  - id: S88-09
+    title: "feat(orchestrator): the audit, pairs, a judge in a batch, the quote check, a budget"
+    stream: S88
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S88-04, S88-05, S88-07, S88-08]
+    acceptance:
+      - "On the seeded corpus with the fake judge, the planted conflicts land in the register and the traps do not"
+      - "A verdict quoting a sentence absent from its chunk is dropped and counted; a second audit with no change makes no call"
+      - "An audit after one document changed judges only its pairs; an audit over budget publishes nothing"
+  - id: S88-11
+    title: "feat(web): the console's conflicts tab"
+    stream: S88
+    sprint: 4
+    priority: 1
+    size: M
+    depends_on: [S88-09, S88-10]
+    acceptance:
+      - "vitest covers a decision, the estimate's confirmation and a reader who cannot decide; the web coverage floor holds"
+  - id: S88-12
+    title: "evals(knowledge): the detector measured with a real model, the register's precision shown"
+    stream: S88
+    sprint: 4
+    priority: 2
+    size: M
+    depends_on: [S88-09]
+    acceptance:
+      - "make evals records precision and recall per kind on the seeded corpus with the model's name"
+      - "The register's precision is computed from decided rows; red with dismissed rows counted as confirmed"
+  - id: S88-13
+    title: "feat(api): a disputed hit says so, in a search and a conversation's read"
+    stream: S88
+    sprint: 5
+    priority: 1
+    size: M
+    depends_on: [S88-12]
+    acceptance:
+      - "Taken only if S88-12 measured a precision of at least 0.8"
+      - "A search over the seeded corpus returns the planted conflict on its hit, red without the join; a dismissed conflict is not carried"
+      - "An evals case on a planted conflict checks that the answer cites both documents"
+  - id: S88-14
+    title: "feat(orchestrator): an audit after each sync, on the changed chunks only"
+    stream: S88
+    sprint: 5
+    priority: 2
+    size: S
+    depends_on: [S88-12]
+    acceptance:
+      - "A sync that changed one document starts an audit of its pairs only, a sync that changed nothing starts none; red with the trigger removed"
