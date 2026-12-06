@@ -23,7 +23,7 @@ import json
 import os
 import signal
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 from starlette.applications import Starlette
@@ -36,6 +36,7 @@ from tranibor_contracts import StageInput
 from tranibor_core.hosted import CONNECT_PORT, MCP_PORT, MODEL_PORT
 from tranibor_core.mcp import METHOD_NOT_FOUND, error, negotiate, ok, text_result
 from tranibor_tools_mcp.answer import render_session_answer
+from tranibor_tools_mcp.client import Rewrite, RewritingClient
 
 from .config import RunnerSettings
 from .egress import authenticate_proxy_env
@@ -74,15 +75,24 @@ class SessionClient:
     """The pod's calls to `/internal/agent-sessions/{id}`, with the token minted for the session."""
 
     def __init__(
-        self, api_url: str, session_id: str, token: str, *, transport: httpx.AsyncBaseTransport | None = None
+        self,
+        api_url: str,
+        session_id: str,
+        token: str,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        rewrite: Rewrite | None = None,
     ) -> None:
+        """`rewrite`, when given, sees every request before it leaves (a runner-placed turn scrubs its
+        person's subscription token out of each URL and body there, ADR 0264 §6)."""
         self.base = f"{api_url.rstrip('/')}/agent-sessions/{session_id}"
         # `trust_env=False` is not set: the API is reached the way a step's runner reaches it.
-        self._http = httpx.AsyncClient(
-            transport=transport,
-            timeout=httpx.Timeout(60, connect=10),
-            headers={"Authorization": f"Bearer {token}"},
-        )
+        options: dict[str, Any] = {
+            "transport": transport,
+            "timeout": httpx.Timeout(60, connect=10),
+            "headers": {"Authorization": f"Bearer {token}"},
+        }
+        self._http = httpx.AsyncClient(**options) if rewrite is None else RewritingClient(rewrite, **options)
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -135,6 +145,13 @@ class SessionClient:
 Record = Callable[[str, dict[str, Any]], Awaitable[None]]
 
 
+class ToolJudge(Protocol):
+    """What judges a tool call before it reaches the API: the guard rails of a hosted session, or a
+    runner-placed turn's own."""
+
+    def decide(self, params: dict[str, Any]) -> Any: ...
+
+
 class SessionToolsMcp:
     """The session's tools on the loopback MCP listener, `/mcp/choregos`: a stateless MCP server
     whose `tools/list` and `tools/call` go through the internal API. Each call is judged by the guard
@@ -145,10 +162,15 @@ class SessionToolsMcp:
     or more is `isError`, the calls the cap leaves the session are said last (`render_session_answer`).
     """
 
-    def __init__(self, client: SessionClient, guards: GuardRails, record: Record) -> None:
+    def __init__(
+        self, client: SessionClient, guards: ToolJudge, record: Record, *, server: str = SESSION_MCP
+    ) -> None:
         self.client = client
         self.guards = guards
         self.record = record
+        #: The one server name this listener serves: a hosted session's own, a runner-placed turn's
+        #: `tranibor` (`serve_turn`).
+        self.server = server
         self.calls = 0
 
     def app(self) -> Starlette:
@@ -159,7 +181,7 @@ class SessionToolsMcp:
 
     async def handle(self, request: Request) -> Response:
         server = str(request.path_params["server"])
-        if server != SESSION_MCP:
+        if server != self.server:
             await self.record("hosted.mcp_refused", {"server": server[:100], "reason": "not granted"})
             return JSONResponse({"error": f"no MCP server named `{server[:100]}` serves this session"}, 404)
         if request.method != "POST":
@@ -196,10 +218,10 @@ class SessionToolsMcp:
 
     async def _call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         decision = self.guards.decide(
-            {"toolCall": {"kind": "other", "title": f"{SESSION_MCP}/{tool}", "rawInput": arguments}}
+            {"toolCall": {"kind": "other", "title": f"{self.server}/{tool}", "rawInput": arguments}}
         )
         await self.record(
-            "session/request_permission", {**decision.to_event(), "tool": f"{SESSION_MCP}/{tool}"}
+            "session/request_permission", {**decision.to_event(), "tool": f"{self.server}/{tool}"}
         )
         self.calls += 1
         if not decision.allowed:

@@ -82,6 +82,11 @@ class RunnerSettings(BaseSettings):
     #: How often a remote task that does not stream is asked for its state.
     remote_poll_seconds: float = Field(default=5.0, gt=0, validation_alias="TRANIBOR_REMOTE_POLL_SECONDS")
     workspace: Path = Path("/workspace")
+    #: Where `serve-turn` keeps, per conversation, what outlives one turn (S89-38, ADR 0262 §11): the
+    #: runner-owned Claude Code configuration directory (whose sessions let the next turn `session/load`), the
+    #: agent's home and its workspace, and a small memory file. Empty: `$XDG_STATE_HOME/tranibor/turns`, else
+    #: `~/.local/state/tranibor/turns`; the daemon of a personal outpost gives its own (S89-39).
+    turn_state_dir: Path | None = Field(default=None, validation_alias="TRANIBOR_TURN_STATE_DIR")
     #: Where the runner keeps the git directory of the run, outside the tree the agent writes
     #: (ADR 0146 §5). Empty: `/var/tmp/tranibor-git-<uid>`, which is not a write root of the confinement.
     git_dir_root: Path | None = Field(default=None, validation_alias="TRANIBOR_RUNNER_GIT_DIR_ROOT")

@@ -1336,6 +1336,17 @@ repository (`LaunchPlan.materialize`), so a `.claude/settings.json` committed to
 on is the project settings the CLI reads, in place of the runner's, and its `env`, hooks or `apiKeyHelper`
 would steer the CLI as the step's would have; so would the repository's other Claude Code configuration.
 
+**A conversation turn** (`tranibor-runner serve-turn`, S89-38, ADR 0264 §10) follows the same rules. The vendor's CLI
+runs under a runner-owned `CLAUDE_CONFIG_DIR` and home, in a workspace of the runner's whose `CLAUDE.md` is the
+conversation's instructions; its one MCP server is the runner's loopback, which forwards to the internal tools
+routes with the turn's own token; every built-in tool is denied in the CLI's `settings.json` and again by the
+permission handler, which allows `mcp__tranibor__*` only; the runner serves it no file and no terminal; its
+environment is `vendor_cli_base`, the token by name, and no `ANTHROPIC_*` credential or endpoint. Between turns the
+runner keeps the CLI's session id, the last turn it recorded and two digests, no credential and no text; the next
+turn reopens that session only when the platform's history matches, and recaps it otherwise. What the CLI says leaves
+as numbered deltas, scrubbed of the token, with the end of the text held back until the turn ends so that no copy of
+the token is cut between two of them. Test: `packages/runner/tests/test_serve_turn.py`.
+
 ## Temporal: TLS and encrypted payloads ([ADR 0183](adr/0183-temporal-over-tls-payloads-encrypted.md))
 
 Temporal's histories hold what the workflows carry: ticket text, agents' results, people's decisions, on an

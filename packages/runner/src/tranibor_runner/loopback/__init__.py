@@ -18,13 +18,15 @@ Record = Callable[[str, dict[str, Any]], Awaitable[None]]
 class Loopback:
     """The three listeners, started together and stopped together. `model=None`: no model listener, for a run
     on its person's subscription, whose vendor CLI reaches its provider itself, through the CONNECT tunnel
-    (ADR 0264 §5)."""
+    (ADR 0264 §5). `connect=None`: no CONNECT listener either, for a runner-placed conversation turn, whose
+    agent reaches its provider through the egress proxy its offer names and the platform's tools through
+    the MCP listener alone (`serve_turn`)."""
 
     def __init__(
         self,
         model: Any | None,
         mcp: Any,
-        connect: Any,
+        connect: Any | None,
         *,
         host: str = "127.0.0.1",
         ports: tuple[int, int, int] = (4001, 4002, 4003),
@@ -51,7 +53,8 @@ class Loopback:
             server.capture_signals = contextlib.nullcontext  # type: ignore[method-assign,assignment]
             self._servers.append(server)
             self._tasks.append(asyncio.create_task(server.serve()))
-        self._tunnels = await asyncio.start_server(self.connect.handle, self.host, self.ports[2])
+        if self.connect is not None:
+            self._tunnels = await asyncio.start_server(self.connect.handle, self.host, self.ports[2])
         while not all(server.started for server in self._servers):
             if any(task.done() for task in self._tasks):
                 await self.__aexit__(None, None, None)
@@ -70,7 +73,8 @@ class Loopback:
             self._tunnels.close()
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(self._tunnels.wait_closed(), 5)
-        await self.connect.flush()
+        if self.connect is not None:
+            await self.connect.flush()
         if self.model is not None:
             await self.model.aclose()
         await self.mcp.aclose()
