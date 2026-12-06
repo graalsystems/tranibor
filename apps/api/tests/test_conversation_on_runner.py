@@ -951,3 +951,143 @@ async def test_deltas_come_in_numbered_batches_a_retry_changes_nothing_and_a_hol
     assert (await _result(runner_http, offer, 1, text="a b c de")).status_code == 200
     assert (await _final(run))["output_text"] == "a b c de"
     assert (await _deltas(runner_http, offer, (6, "late"))).status_code == 409
+
+
+async def _alter_row(conversation: str, **changes: Any) -> None:
+    """Changes the conversation's row from outside the turn, as another process would."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        row = await session.get(AgentSessionRecord, conversation)
+        assert row is not None
+        for key, value in changes.items():
+            setattr(row, key, value)
+
+
+async def test_an_answer_with_no_text_is_a_failed_turn_and_keeps_no_history(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """A runner that says `answered` with a blank text did not answer: the response is failed
+    `agent_error`, the person's message is not kept (no user message left without a reply)."""
+    from tranibor_api.services.turn_follow import start_turn
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    run = start_turn(await _principal(admin), conversation, "Say something")
+    (offer,) = await _claimed(daemon, client)
+    assert (await _result(runner_http, offer, 1, text="  \n")).status_code == 200
+    last = await _final(run)
+    assert last["event"] == "response.failed" and last["error"]["code"] == "agent_error", last
+    assert "no text" in last["error"]["message"]
+    record = await _record(conversation)
+    assert [m for m in record.messages or [] if m["role"] != "system"] == []
+    assert record.turn_lease_until is None
+
+
+async def test_a_lease_lapsed_on_the_row_alone_refuses_the_deltas_and_the_answer(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """The row's lease is in the past while the turn is not ended (the offer is still claimed): a delta and
+    the answer are 409 `lease_lost` and book nothing; the turn then ends failed instead of hanging."""
+    from datetime import timedelta
+
+    from tranibor_api.services.conversation_turns import cancel_turn
+    from tranibor_api.services.turn_follow import start_turn
+    from tranibor_core import utcnow
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    run = start_turn(await _principal(admin), conversation, "Lapsing")
+    (offer,) = await _claimed(daemon, client)
+    assert (await _delta(runner_http, offer, 1, 1, "ok")).status_code == 200
+    await _alter_row(conversation, turn_lease_until=utcnow() - timedelta(seconds=5))
+
+    refused = await _delta(runner_http, offer, 1, 2, "late")
+    assert refused.status_code == 409 and refused.json()["code"] == "lease_lost", refused.text
+    refused = await _result(runner_http, offer, 1, text="too late")
+    assert refused.status_code == 409 and refused.json()["code"] == "lease_lost", refused.text
+    assert await _ledger() == []
+    assert [m for m in (await _record(conversation)).messages or [] if m["role"] != "system"] == []
+    assert await cancel_turn(conversation)
+    last = await _final(run)
+    assert last["event"] == "response.failed", last
+
+
+async def test_a_turn_whose_pending_record_was_removed_from_outside_ends_failed_not_in_a_500(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """Another process clears the turn's pending record and lease while the turn waits, then the machine's
+    offer is lost: nothing holds a result for the waiting request, which ends the turn `lease_lost` (no
+    assertion error, no pending record left behind)."""
+    from datetime import timedelta
+
+    from tranibor_api.services import runner_turns
+    from tranibor_api.services.turn_follow import start_turn
+    from tranibor_core import utcnow
+
+    from .kits import outpost_runs as runs_kit
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    run = start_turn(await _principal(admin), conversation, "Vanishing")
+    (offer,) = await _claimed(daemon, client)
+    record = await _record(conversation)
+    await _alter_row(conversation, context={}, turn_lease_until=None)
+    await runs_kit.change_offer(offer["id"], record.user_id, lease_until=utcnow() - timedelta(seconds=1))
+
+    last = await _final(run)
+    assert last["event"] == "response.failed" and last["error"]["code"] == "lease_lost", last
+    assert runner_turns.PENDING not in ((await _record(conversation)).context or {})
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["other_turn", "row_moved_on", "answered", "no_lease", "lapsed", "no_pending"],
+)
+def test_serving_refuses_each_way_a_turn_can_be_over_on_its_own(change: str) -> None:
+    """The check under the row's lock (the routes check the same before it, so a post never reaches it alone):
+    each condition refuses by itself, with the others satisfied, so none is dead code."""
+    from datetime import timedelta
+    from types import SimpleNamespace
+
+    from tranibor_api.services import runner_turns
+    from tranibor_core import utcnow
+
+    pending: dict[str, Any] = {"turn": 1, "message": "m"}
+    row = SimpleNamespace(
+        id="c",
+        context={runner_turns.PENDING: pending},
+        turns=1,
+        turn_lease_until=utcnow() + timedelta(minutes=5),
+    )
+    assert runner_turns.serving(row, 1) is pending  # type: ignore[arg-type]
+    if change == "other_turn":
+        pending["turn"] = 2
+    elif change == "row_moved_on":
+        row.turns = 2
+    elif change == "answered":
+        pending["result"] = {}
+    elif change == "no_lease":
+        row.turn_lease_until = None
+    elif change == "lapsed":
+        row.turn_lease_until = utcnow() - timedelta(seconds=1)
+    else:
+        row.context = {}
+    with pytest.raises(runner_turns.TurnOverError):
+        runner_turns.serving(row, 1)  # type: ignore[arg-type]

@@ -246,6 +246,9 @@ def _answer_of(row: AgentSessionRecord, response_id: str, body: AgentSessionTurn
     if body.status != "answered":
         code = "agent_error" if body.status == "failed" else body.status
         error = AgentResponseError(code=code, message=(body.error or code)[:500])
+    elif not text.strip():  # an answer with nothing in it is not one: no history is kept for it
+        text = ""
+        error = AgentResponseError(code="agent_error", message="the runner answered with no text")
     return AgentResponse(
         id=response_id,
         session_id=row.id,
@@ -341,11 +344,17 @@ async def end_without_answer(
 ) -> AgentResponse | None:
     """The platform gives the turn up (no machine, a lost lease, a cancel, the time): the person's message
     is not kept, the deltas are pruned, the lease ended, and the runner's late post meets `lease_lost`.
-    `None` when the runner's answer landed first (the caller reads that one)."""
+    `None` when the turn holds no pending record that is still unanswered (the runner's answer landed first,
+    or something else removed the turn): the caller reads the answer, or `_landed` says the lease is lost. A
+    lease that lapsed on the row with the turn still pending is ended here like any other."""
     row = await _locked(session, record.id)
-    try:
-        pending = serving(row, number)
-    except TurnOverError:
+    pending = (row.context or {}).get(PENDING)
+    if (
+        not isinstance(pending, dict)
+        or pending.get("turn") != number
+        or number != row.turns
+        or "result" in pending
+    ):
         await release_connection(session)
         return None
     answer = AgentResponse(
@@ -477,9 +486,16 @@ async def _withdraw(outpost_id: str, offer_id: str) -> None:
 
 
 async def _landed(session: AsyncSession, record: AgentSessionRecord, number: int) -> AgentResponse:
-    """The runner's answer landed between the look and the decision to give up: it is the turn's."""
+    """The runner's answer landed between the look and the decision to give up: it is the turn's. When nothing
+    holds one (another process removed the turn's record or moved the turn on), the turn is `lease_lost`."""
     _, result = await _looked(session, record, number, 10**9)
-    assert result is not None, "a turn that is not answered by the platform's own end was answered"
+    if result is None:
+        return AgentResponse(
+            id=f"resp_{uuid4().hex}",
+            session_id=record.id,
+            status="failed",
+            error=AgentResponseError(code="lease_lost", message="the turn no longer holds its lease"),
+        )
     return AgentResponse.model_validate(result["response"])
 
 

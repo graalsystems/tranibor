@@ -309,6 +309,7 @@ WHO_IS_NOT_ASKED: dict[str, frozenset[str]] = {
             "getAgentSessionInput",
             "nextAgentSessionTurn",
             "postAgentSessionTurnResult",
+            "postAgentSessionTurnDeltas",
             "nextAgentSessionSocketFrames",
             "postAgentSessionSocketFrames",
             "listAgentSessionTools",
