@@ -63,6 +63,8 @@ for a team must not also hold the means to widen a ceiling.
   to administer for whoever happens to be an administrator.
 - *Re-implementing the operations as door-local services.* Rejected: two sets of rules to keep identical. The
   route functions are plain async functions; the door calls them, so a rule changed there changes here.
+  Nothing outside `routers/` imports a router (ADR 0099), so `routers/mcp_admin_routes.py` registers the four
+  route modules with the door at start-up.
 - *Letting the door approve the second administrator's request.* Rejected: ADR 0030 point 5 (the client never
   decides) and ADR 0231 (the waiver is a person's gesture).
 - *Agents with the tools.* Deferred: it needs the agent's version to name them (ADR 0033) and a way to bound

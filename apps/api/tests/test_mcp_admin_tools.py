@@ -15,8 +15,10 @@ import pytest
 from httpx import AsyncClient
 
 from .agent_scopes_kit import ADMIN, add_member, as_user
-from .test_mcp_decision_drafts import _audit, _rpc, _token
-from .test_plugin_server_instances import ORG, kube  # noqa: F401 - the fixture
+from .kits.mcp_admin_kit import ORG, kube  # noqa: F401
+from .kits.mcp_admin_kit import audit_rows as _audit
+from .kits.mcp_admin_kit import mint_token as _token
+from .kits.mcp_admin_kit import rpc as _rpc
 
 pytestmark = pytest.mark.usefixtures("admin")  # the organisation and its administrator
 

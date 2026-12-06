@@ -87,6 +87,7 @@ from .routers import (
     knowledge,
     linked_accounts,
     machine_accounts,
+    mcp_admin_routes,  # noqa: F401 - registers the routes the MCP door's administration tools call
     mcp_catalogue,
     mcp_gateway,
     mcp_requests,

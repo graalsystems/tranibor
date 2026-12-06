@@ -77,6 +77,21 @@ def _settings() -> Settings:
     return get_settings().model_copy(update={"legacy_decision_routes": ""})
 
 
+#: The REST route functions the writes call, handed over by `routers/mcp_admin_routes.py` at start-up: nothing
+#: outside `routers/` imports a router (ADR 0099), so the routers register themselves with the door.
+_ROUTES: dict[str, Any] = {}
+
+
+def register_routes(modules: dict[str, Any]) -> None:
+    _ROUTES.update(modules)
+
+
+def _routes(name: str) -> Any:
+    if name not in _ROUTES:  # a start-up defect, not a refusal: the routers register in `main.py`
+        raise RuntimeError(f"the administration tools were not given the `{name}` routes")
+    return _ROUTES[name]
+
+
 async def _org(ctx: Context, arguments: dict[str, Any]) -> Any:
     slug = arguments.get("org")
     if not isinstance(slug, str) or slug not in administered(ctx):
@@ -176,7 +191,7 @@ def _result(text: str, **structure: Any) -> tuple[str, Any]:
 
 
 async def _list_plugins(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    from ..routers import plugins as router
+    router = _routes("plugins")
 
     _refuse_unknown(arguments, {"org", "check_updates"})
     organisation = await _org(ctx, arguments)
@@ -192,7 +207,7 @@ async def _list_plugins(ctx: Context, arguments: dict[str, Any]) -> tuple[str, A
 
 
 async def _list_profiles(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    from ..routers import plugins as router
+    router = _routes("plugins")
 
     _refuse_unknown(arguments, {"org"})
     organisation = await _org(ctx, arguments)
@@ -203,7 +218,7 @@ async def _list_profiles(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
 
 
 async def _list_instances(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    from ..routers import plugins as router
+    router = _routes("plugins")
 
     _refuse_unknown(arguments, {"org", "plugin", "server"})
     organisation = await _org(ctx, arguments)
@@ -217,7 +232,7 @@ async def _list_instances(ctx: Context, arguments: dict[str, Any]) -> tuple[str,
 
 
 async def _list_approvals(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    from ..routers import plugins as router
+    router = _routes("plugins")
 
     _refuse_unknown(arguments, {"org"})
     organisation = await _org(ctx, arguments)
@@ -235,7 +250,8 @@ async def _list_approvals(ctx: Context, arguments: dict[str, Any]) -> tuple[str,
 
 async def _list_connectors(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     from ..deps import Page
-    from ..routers import org_connectors as router
+
+    router = _routes("org_connectors")
 
     _refuse_unknown(arguments, {"org", "query", "kind", "limit"})
     organisation = await _org(ctx, arguments)
@@ -265,7 +281,8 @@ async def _list_connectors(ctx: Context, arguments: dict[str, Any]) -> tuple[str
 
 async def _list_members(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     from ..deps import Page
-    from ..routers import admin as router
+
+    router = _routes("admin")
 
     _refuse_unknown(arguments, {"org", "query", "limit"})
     organisation = await _org(ctx, arguments)
@@ -280,7 +297,7 @@ async def _list_members(ctx: Context, arguments: dict[str, Any]) -> tuple[str, A
 
 
 async def _get_ceiling(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    from ..routers import workflows as router
+    router = _routes("workflows")
 
     _refuse_unknown(arguments, {"org"})
     organisation = await _org(ctx, arguments)
@@ -338,7 +355,7 @@ def _pending(ctx: Context, organisation: Any, response: Any, what: str) -> tuple
 async def _install(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     from fastapi.responses import JSONResponse
 
-    from ..routers import plugins as router
+    router = _routes("plugins")
 
     _refuse_unknown(arguments, {"org", "source", "name", "version"})
     organisation = await _org(ctx, arguments)
@@ -361,7 +378,7 @@ async def _install(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
 async def _upgrade(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     from fastapi.responses import JSONResponse
 
-    from ..routers import plugins as router
+    router = _routes("plugins")
 
     _refuse_unknown(arguments, {"org", "name", "version"})
     organisation = await _org(ctx, arguments)
@@ -385,7 +402,7 @@ async def _upgrade(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
 
 
 async def _uninstall(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    from ..routers import plugins as router
+    router = _routes("plugins")
 
     _refuse_unknown(arguments, {"org", "name"})
     organisation = await _org(ctx, arguments)
@@ -403,7 +420,7 @@ async def _uninstall(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]
 
 
 async def _create_instance(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    from ..routers import plugins as router
+    router = _routes("plugins")
 
     _refuse_unknown(arguments, {"org", "plugin", "server", "name"})
     organisation = await _org(ctx, arguments)
@@ -430,7 +447,7 @@ async def _create_instance(ctx: Context, arguments: dict[str, Any]) -> tuple[str
 
 
 async def _delete_instance(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    from ..routers import plugins as router
+    router = _routes("plugins")
 
     _refuse_unknown(arguments, {"org", "plugin", "server", "instance"})
     organisation = await _org(ctx, arguments)
@@ -451,7 +468,7 @@ async def _delete_instance(ctx: Context, arguments: dict[str, Any]) -> tuple[str
 
 
 async def _update_connector(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    from ..routers import org_connectors as router
+    router = _routes("org_connectors")
     from ..schemas import OrgConnectorUpdate
 
     _refuse_unknown(arguments, {"org", "name", "config", "allow_egress", "description"})
@@ -481,7 +498,7 @@ async def _update_connector(ctx: Context, arguments: dict[str, Any]) -> tuple[st
 
 
 async def _set_ceiling(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    from ..routers import workflows as router
+    router = _routes("workflows")
     from ..schemas.definitions import PolicyCeilingPut
     from .tools import ToolRefused
 
@@ -505,7 +522,7 @@ async def _set_ceiling(ctx: Context, arguments: dict[str, Any]) -> tuple[str, An
 
 
 async def _set_member_role(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    from ..routers import admin as router
+    router = _routes("admin")
     from ..schemas import MembershipUpsert
     from .tools import ToolRefused
 
