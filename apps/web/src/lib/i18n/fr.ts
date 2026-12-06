@@ -144,6 +144,10 @@ export const fr: Messages = {
   "ask.error.runner_exited": "Le programme de votre runner s'est arrêté avant d'avoir une réponse. Renvoyez la question ; si cela continue, regardez le journal du runner.", // lang: fr-ok
   "ask.error.runner_not_offered": "Cette question n'a pas pu être confiée à votre runner, qui n'est pas prêt à la prendre. Vérifiez le runner dans vos réglages, puis renvoyez la question.", // lang: fr-ok
   "ask.error.runner_unsupported": "Votre runner ne peut pas répondre à cette question : il ne gère pas une fonction de cette discussion. Mettez à jour le runner sur votre ordinateur, puis réessayez.", // lang: fr-ok
+  "ask.error.timeout": "La réponse a pris trop de temps et a été arrêtée. Renvoyez la question, ou demandez quelque chose de plus petit.", // lang: fr-ok
+  "ask.error.not_ready": "L'assistant n'était pas prêt à répondre. Patientez un instant, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.agent_error": "L'assistant a échoué ou n'a rien répondu. Renvoyez la question ; si cela continue, regardez le journal du runner.", // lang: fr-ok
+  "ask.error.lease_lost": "Cette réponse a été abandonnée parce que la question avait déjà été close avant son arrivée. Renvoyez la question.", // lang: fr-ok
   "ask.error.subscription_limited": "Votre forfait Claude a atteint sa limite d'usage : il n'y a pas eu de réponse. Attendez la réinitialisation de la limite, puis renvoyez la question. Elle n'a été envoyée nulle part ailleurs.", // lang: fr-ok
   "ask.error.subscription_unauthorized": "Votre abonnement Claude est déconnecté sur votre runner. Reconnectez-vous à Claude sur votre ordinateur avec `tranibor-outpost personal login claude`, puis renvoyez la question.", // lang: fr-ok
   "ask.error.unknown": "Un problème est survenu et la réponse n'a pas pu aboutir. Réessayez ; si cela continue, prévenez un administrateur.", // lang: fr-ok

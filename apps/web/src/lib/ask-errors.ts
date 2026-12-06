@@ -31,6 +31,10 @@ export const ASK_ERROR_CODES = [
   "runner_unsupported",
   "subscription_limited",
   "subscription_unauthorized",
+  "timeout",
+  "not_ready",
+  "agent_error",
+  "lease_lost",
   // Only this client can tell these two:
   "network_lost",
   "tool_failed",

@@ -290,7 +290,8 @@ The console says it (S89-41): a conversation placed on the runner carries a line
 your Claude subscription", shows no dollar figure for its answers (the details of an answer leave out the
 cost row), and gives each reason its own message in English and French: `runner_offline`, `runner_lost`,
 `runner_unsupported`, `subscription_limited` and `subscription_unauthorized`, with `runner_exited` and
-`runner_not_offered`. The platform does not say `runner_unsupported` yet.
+`runner_not_offered`; and for the other ways a runner turn ends, `timeout`, `not_ready`, `agent_error` and
+`lease_lost`. The platform does not say `runner_unsupported` yet: the message is there for when it does.
 
 The personal space is listed nowhere (ADR 0134): the console has no page for it yet, so the seeded starter is
 not shown to its owner.

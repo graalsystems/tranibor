@@ -162,6 +162,14 @@ export const en = {
     "This question could not be handed to your runner, which is not ready to take it. Check the runner in your settings, then send the question again.",
   "ask.error.runner_unsupported":
     "Your runner cannot answer this question: it lacks a feature this conversation uses. Update the runner on your computer, then try again.",
+  "ask.error.timeout":
+    "The answer took too long and was stopped. Send the question again, or ask for something smaller.",
+  "ask.error.not_ready":
+    "The assistant was not ready to answer. Wait a moment, then send the question again.",
+  "ask.error.agent_error":
+    "The assistant failed or came back with no answer. Send the question again; if it keeps happening, look at the runner's log.",
+  "ask.error.lease_lost":
+    "This answer was dropped because the question had already been ended before it arrived. Send the question again.",
   "ask.error.subscription_limited":
     "Your Claude plan has reached its usage limit, so there was no answer. Wait for the limit to reset, then send the question again. It was not sent anywhere else.",
   "ask.error.subscription_unauthorized":

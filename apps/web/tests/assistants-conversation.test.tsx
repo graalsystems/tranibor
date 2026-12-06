@@ -255,7 +255,7 @@ describe("a conversation", () => {
       expect(screen.getByTestId("answer-details")).toHaveTextContent("$0.11");
     });
 
-    const reasons = ["runner_offline", "runner_lost", "runner_unsupported", "subscription_limited", "subscription_unauthorized"] as const;
+    const reasons = ["runner_offline", "runner_lost", "runner_unsupported", "subscription_limited", "subscription_unauthorized", "timeout", "not_ready", "agent_error", "lease_lost"] as const;
 
     it.each(reasons)("tells a person why a turn failed %s, in its own message", async (code) => {
       mocks.conversation.mockResolvedValue({ ...onRunner, messages: [] });
@@ -271,8 +271,8 @@ describe("a conversation", () => {
       expect(screen.queryByText("English for the logs")).not.toBeInTheDocument();
     });
 
-    it("has five different messages", () => {
-      expect(new Set(reasons.map((c) => en[`ask.error.${c}` as keyof typeof en])).size).toBe(5);
+    it("has a different message for each reason", () => {
+      expect(new Set(reasons.map((c) => en[`ask.error.${c}` as keyof typeof en])).size).toBe(reasons.length);
     });
   });
 
