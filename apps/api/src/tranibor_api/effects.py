@@ -260,6 +260,30 @@ async def _unless_a_delivery_is_out(
     ) from refused
 
 
+def _error_detail(result: dict[str, Any]) -> str:
+    """What an MCP server said when it refused a write, for the action's error: its stable `code` and a short
+    `message`, so the person reading a failed action (and the triage after it) can tell a policy refusal
+    (`AGENT_INSTANCE_TYPE_NOT_ALLOWED`, `AGENT_CONCURRENT_RUNS_EXCEEDED`...) from an outage. Without it the
+    action said only "an error". Found on 2026-12-06 replaying a data platform's guardrails through this path.
+    The text is the server's own and is cut short; a text that is not a JSON object is quoted as is."""
+    import json
+
+    blocks = result.get("content") if isinstance(result.get("content"), list) else []
+    text = next((b.get("text") for b in blocks if isinstance(b, dict) and isinstance(b.get("text"), str)), "")
+    if not text.strip():
+        return ""
+    try:
+        body = json.loads(text)
+    except ValueError:
+        body = None
+    if isinstance(body, dict):
+        code = str(body.get("code") or body.get("kind") or "").strip()
+        message = str(body.get("message") or body.get("error") or "").strip()
+        text = ": ".join(part for part in (code, message) if part)
+    text = " ".join(text.split())
+    return f": {text[:240]}" if text else ""
+
+
 async def _reach_the_server(
     ctx: EffectContext,
     instance: OrgConnector,
@@ -297,7 +321,8 @@ async def _reach_the_server(
             with calling_with(_carried_with_the_call(ctx, instance, row)):
                 result = await client.call_tool(operation, arguments)
             if result.get("isError"):
-                raise EffectRefused(f"{name}/{operation}: the server answered with an error")
+                detail = _error_detail(result)
+                raise EffectRefused(f"{name}/{operation}: the server answered with an error{detail}")
             # What the tool STRUCTURED, when it does: a following effect cites `effects[0].serial`
             # as for a typed connector, not the protocol's envelope (S20-07).
             structure = result.get("structuredContent")
