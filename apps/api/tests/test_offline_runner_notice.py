@@ -339,3 +339,53 @@ async def test_on_postgres_replicas_that_sweep_together_send_one_notice(
     await asyncio.gather(*(rendezvous.sweep(now) for _ in range(4)))
 
     assert len(sink.notices) == 1
+
+
+class _RaceLost:
+    """A session whose `UPDATE outposts` is preceded by another replica's committed write of the hour."""
+
+    def __init__(self, session: Any, other_replica: Any) -> None:
+        self._session = session
+        self._other_replica = other_replica
+        self.raced = False
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._session, name)
+
+    async def execute(self, statement: Any, *args: Any, **kwargs: Any) -> Any:
+        from sqlalchemy.sql.dml import Update
+
+        if isinstance(statement, Update) and statement.table.name == "outposts" and not self.raced:
+            self.raced = True
+            await self._other_replica()
+        return await self._session.execute(statement, *args, **kwargs)
+
+
+@without_postgres
+async def test_on_postgres_a_replica_that_lost_the_race_for_the_hour_sends_nothing(
+    pg_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The race the sweep's compare-and-set decides: this replica read the old hour, and another committed
+    its notice before this one's UPDATE. The UPDATE then matches no row, and nothing is returned to send.
+    (Four sweeps gathered in one test run one after another, the first one's commit already in view of the
+    others; this one places the other replica's write between the read and the write.)"""
+    sink = Sink()
+    monkeypatch.setattr(outpost_runs, "_sink", sink)
+    await login(pg_client, ADA)
+    (run,) = await _runner_with_runs(pg_client, 1)
+    runner = await runs_kit.runner_of(run.owner_id)
+    now = datetime.now(UTC)
+    earlier = now - timedelta(hours=2)
+    await _set_noticed_at(run.owner_id, earlier)
+
+    async def the_other_replica_takes_the_hour() -> None:
+        await _set_noticed_at(run.owner_id, now)
+
+    async with rendezvous.in_scope(runner.id) as scope:
+        assert scope is not None
+        async with in_platform_scope(scope.session):
+            racing = _RaceLost(scope.session, the_other_replica_takes_the_hour)
+            notice = await outpost_runs.notify_waiting(racing, runner.id, now, online=False)  # type: ignore[arg-type]
+
+    assert racing.raced
+    assert notice is None
