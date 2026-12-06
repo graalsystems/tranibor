@@ -171,6 +171,15 @@ def test_the_api_image_carries_the_runner_and_the_release_attaches_it() -> None:
         s for s in changelog["steps"] if s.get("uses", "").startswith("softprops/action-gh-release")
     )
     assert "dist/outpost/*" in publish["with"]["files"].split()
+    steps = changelog["steps"]
+    outpost_download = next(
+        i
+        for i, s in enumerate(steps)
+        if s.get("uses", "").startswith("actions/download-artifact")
+        and s["with"].get("name") == "outpost-dist"
+        and s["with"].get("path") == "dist/outpost"
+    )
+    assert outpost_download < steps.index(publish)
 
 
 def test_the_github_release_attaches_the_binaries() -> None:

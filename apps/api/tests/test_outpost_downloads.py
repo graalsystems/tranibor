@@ -216,6 +216,16 @@ async def test_a_file_whose_size_is_not_the_manifests_is_not_served(
     assert (await client.get(f"/downloads/outpost/{name}")).status_code == 503
 
 
+async def test_a_listed_file_that_is_missing_is_refused_not_a_server_error(
+    client: AsyncClient, bundle: dict[str, Any]
+) -> None:
+    name = PLATFORMS[("linux", "x86_64")]
+    (bundle["dir"] / name).unlink()
+    response = await client.get(f"/downloads/outpost/{name}")
+    assert response.status_code == 503
+    assert response.json()["code"] == "outpost_bundle_unusable"
+
+
 async def test_the_routes_are_outside_the_contract_and_not_under_the_api_prefix(
     app: Any, client: AsyncClient
 ) -> None:
