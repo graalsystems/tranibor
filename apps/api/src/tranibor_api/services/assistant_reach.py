@@ -17,9 +17,10 @@ judged against that space when proposed and when run, so a discussion proposes i
 is turned on for the person's space (`conversation_actions.governed_proposable`). `unproposable_item` is the
 warning (`need_unreachable`) that names the audience members it leaves out.
 
-The spaces, and the connectors turned on for them, are read in the platform scope (`in_platform_scope`): RLS
-shows a personal space to its owner alone (ADR 0134), so an administrator's request would see only their own
-and count everyone else as having none. Only the ids are read there, and only for this organisation.
+The audience's personal spaces are read in the platform scope (`in_platform_scope`): RLS shows a personal
+space to its owner alone (ADR 0134), so an administrator's request would see only their own and count everyone
+else as having none (#2744). Only the ids are read there, and only for this organisation. Which spaces the
+connector is turned on for needs no such scope: `org_connector_projects` is isolated per organisation.
 """
 
 from __future__ import annotations
@@ -161,17 +162,18 @@ async def unproposable_item(
     if connector.availability != SELECTED_PROJECTS:
         return None
     people = await _audience_spaces(session, row)
-    async with in_platform_scope(session):  # rows of others' spaces follow their space's RLS
-        on = set(
-            (
-                await session.execute(
-                    select(OrgConnectorProject.project_id).where(
-                        OrgConnectorProject.org_id == connector.org_id,
-                        OrgConnectorProject.connector_id == connector.id,
-                    )
+    # The organisation's scope is enough here: `org_connector_projects` is isolated per organisation, not per
+    # space, so the administrator's request sees the rows of every member's space.
+    on = set(
+        (
+            await session.execute(
+                select(OrgConnectorProject.project_id).where(
+                    OrgConnectorProject.org_id == connector.org_id,
+                    OrgConnectorProject.connector_id == connector.id,
                 )
-            ).scalars()
-        )
+            )
+        ).scalars()
+    )
     lacking = sorted(user.email for user, space in people.values() if space is not None and space not in on)
     spaceless = sum(1 for _, space in people.values() if space is None)
     if not lacking and not spaceless:

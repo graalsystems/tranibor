@@ -239,6 +239,39 @@ async def test_a_forbidden_operation_of_an_optional_need_is_a_warning_and_is_not
     assert "news__search_news" in offered and "news__get_article" not in offered
 
 
+async def test_a_read_its_connector_type_keeps_under_approval_is_a_warning_and_is_not_offered(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    plugins: Path,
+    upstream: Upstream,
+    sources: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The organisation leaves `get_article` `allowed`, but the connector's type declares it never below
+    `approval` (`connectors.human_floor`): the turn is not offered it, and the readiness says so rather than
+    nothing. The required case is `test_assistant_readiness_reach`'s."""
+    from .test_assistant_readiness_reach import _type_keeps_under_approval
+
+    _news_optional(plugins)
+    await _investment(client, selected=False)
+    _type_keeps_under_approval(monkeypatch, "get_article")
+    readiness = await _readiness(client, "investment-assistant")
+    assert (readiness["status"], readiness["items"]) == ("ready", []), "an optional need never holds it back"
+    (warning,) = readiness["warnings"]
+    assert (warning["kind"], warning["need"]) == ("need_closed", "news")
+    assert "`get_article` (under approval)" in warning["message"], warning["message"]
+
+    reader = await _as(app, READER)
+    opened = await reader.post(OPEN_INVESTMENT, json={})
+    assert opened.status_code == 201, opened.text
+    upstream.model.say("Nothing to read.")
+    turn = await reader.post(f"{ME}/conversations/{opened.json()['id']}/messages", json={"input": "News?"})
+    assert turn.status_code == 200, turn.text
+    offered = _offered(upstream)
+    assert "news__search_news" in offered and "news__get_article" not in offered
+
+
 def _orders_governed_by_service(plugins: Path) -> None:
     """The investment assistant of the offline directory with its `orders` write made under the connector's
     own identity, approved in the console: what a discussion proposes as a governed action."""

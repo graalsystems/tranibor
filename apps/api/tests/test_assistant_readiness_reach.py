@@ -3,11 +3,15 @@
 Each guard has its test:
 - a `required` operation the organisation keeps `forbidden`, or under `approval` for a read need, is a
   readiness item (`need_closed`): the installation is not `ready`, since the broker offers no tool for it;
+  the connector type's own floor (`connectors.human_floor`) counts as the organisation's policy does;
 - the same on an optional need is a warning, and the installation stays `ready`;
 - a `selected_projects` connector the audience members' personal spaces were never turned on for is no
   warning at all: a bound need reaches its connector whatever its availability (S63-89, ADR 0133 amendment),
   so `need_unreachable` is no longer produced. That the turn is offered the tools is
-  `test_discussion_tools`'.
+  `test_discussion_tools`'. A write governed in the console under the connector's identity still is one
+  (`test_discussion_tools`), and the people it names are read in the platform scope: on PostgreSQL, under
+  RLS, an administrator sees every member's space, not only their own (#2744);
+- the audience is recognised under a namespaced group (`tranibor:<org>:<group>`) as under its bare name.
 """
 
 from __future__ import annotations
@@ -15,8 +19,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from httpx import AsyncClient
+import pytest
+from httpx import ASGITransport, AsyncClient
 
+from .conftest import login, without_postgres
 from .kits.assistant_install import (
     BANK,
     MARKET,
@@ -101,6 +107,41 @@ async def test_a_closed_required_operation_holds_the_installation_back(
     assert body["status"] == "ready" and body["items"] == []
 
 
+def _type_keeps_under_approval(monkeypatch: pytest.MonkeyPatch, operation: str) -> None:
+    """The `mcp` type declares `operation` a read never below `approval` (`human_approval`, ADR 0052): the
+    floor `connectors.human_floor` puts on it whatever the organisation's policy says."""
+    import tranibor_adapters
+    from tranibor_adapters import OperationSpec
+
+    original = tranibor_adapters.operation_spec
+
+    def declared(kind: str, type_name: str, name: str) -> OperationSpec | None:
+        if (kind, type_name, name) == ("mcp", "mcp", operation):
+            return OperationSpec(name, "read", "", None, human_approval=True)
+        return original(kind, type_name, name)
+
+    monkeypatch.setattr(tranibor_adapters, "operation_spec", declared)
+
+
+async def test_a_read_operation_its_type_keeps_under_approval_holds_the_installation_back(
+    client: AsyncClient,
+    org: str,
+    offline: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The organisation's policy says `allowed`, the type's floor says `approval`: the broker drops the
+    operation from a conversation's read tools, so the readiness says it, not `ready`."""
+    await _ready_install(client)
+    assert (await _readiness(client))["status"] == "ready"
+
+    _type_keeps_under_approval(monkeypatch, "get_article")
+    body = await _readiness(client)
+    assert body["status"] == "incomplete"
+    (item,) = body["items"]
+    assert (item["kind"], item["need"], item["fix_by"]) == ("need_closed", "news", "org_admin")
+    assert "`get_article` (under approval)" in item["message"], item["message"]
+
+
 async def test_a_closed_optional_operation_is_a_warning(
     client: AsyncClient,
     org: str,
@@ -138,3 +179,113 @@ async def test_a_selected_projects_connector_the_audience_never_turned_on_is_no_
         await personal_space(session, organisation, user)
     body = await _readiness(client)
     assert (body["status"], body["items"], body["warnings"]) == ("ready", [], []), "a space never turned on"
+
+
+def test_the_audience_is_read_under_a_namespaced_group_as_under_its_bare_name() -> None:
+    from tranibor_api.db.models import AssistantInstallation
+    from tranibor_api.services.assistant_reach import _audience
+
+    row = AssistantInstallation(audience_groups=["tranibor:northwind:investors", "tranibor:other:ops"])
+    names = _audience(row, "northwind")
+    assert "investors" in names and "ops" not in names
+
+
+# -- on PostgreSQL: RLS shows a personal space to its owner alone ------------------------------------------
+
+
+@pytest.fixture
+async def organisation_a(pg_app: Any) -> str:
+    """The organisation `a`, which sign-in joins (`OIDC_DEFAULT_ORG=a`)."""
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        organisation = Organization(slug="a", name="A")
+        session.add(organisation)
+        await session.flush()
+        return organisation.id
+
+
+@without_postgres
+async def test_an_administrator_sees_every_member_s_space_and_what_it_reaches(
+    pg_app: Any, organisation_a: str
+) -> None:
+    """Prod, 0.30.6 (#2744): the administrator asking for readiness saw only their own space, so the two other
+    members of the audience, whose spaces exist and reach the connector, were counted as having none. Here
+    the write need is governed in the console under the connector's identity, the case `unproposable_item`
+    still warns about, bound to a `selected_projects` connector turned on for all three spaces."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import (
+        AssistantInstallation,
+        AssistantToolBinding,
+        Organization,
+        OrgConnector,
+        User,
+    )
+    from tranibor_api.db.models.connectors import OrgConnectorProject
+    from tranibor_api.db.session import name_the_user, session_scope
+    from tranibor_api.services.assistant_access import MEMBERS
+    from tranibor_api.services.assistant_reach import (
+        _audience_spaces,
+        governed_by_service,
+        unproposable_item,
+    )
+    from tranibor_api.services.personal_spaces import personal_space
+
+    people = ("admin@a.test", "dev@a.test", "ops@a.test")
+    async with AsyncClient(transport=ASGITransport(app=pg_app), base_url="http://test") as client:
+        for email in people:
+            await login(client, email)
+    async with session_scope(orgs="*") as session:
+        organisation = await session.get(Organization, organisation_a)
+        assert organisation is not None
+        users = {u.email: u for u in (await session.execute(select(User))).scalars()}
+        connector = OrgConnector(
+            org_id=organisation_a,
+            name="broker",
+            kind="mcp",
+            type="mcp",
+            config={},
+            availability="selected_projects",
+        )
+        session.add(connector)
+        await session.flush()
+        for email in people:
+            space = await personal_space(session, organisation, users[email])
+            session.add(
+                OrgConnectorProject(org_id=organisation_a, connector_id=connector.id, project_id=space.id)
+            )
+        installation = AssistantInstallation(
+            org_id=organisation_a,
+            slug="back-office",
+            plugin="p",
+            plugin_version="1",
+            manifest_digest="d",
+            assistant_name="a",
+            audience_groups=[MEMBERS],
+        )
+        session.add(installation)
+        await session.flush()
+        session.add(
+            AssistantToolBinding(
+                org_id=organisation_a,
+                installation_id=installation.id,
+                need="orders",
+                connector_id=connector.id,
+                operations=["place_order"],
+                identity="service",
+                approval="console",
+            )
+        )
+        ids = installation.id, connector.id, users["admin@a.test"].id
+
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, ids[2])
+        row = await session.get(AssistantInstallation, ids[0])
+        connector_row = await session.get(OrgConnector, ids[1])
+        assert row is not None and connector_row is not None
+        binding = (await session.execute(select(AssistantToolBinding))).scalar_one()
+        assert governed_by_service(binding, {"access": "write"}), "the case the readiness still warns about"
+        spaces = await _audience_spaces(session, row)
+        assert sorted(u.email for u, space in spaces.values() if space is not None) == sorted(people)
+        assert await unproposable_item(session, row, "orders", connector_row) is None
