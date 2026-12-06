@@ -177,6 +177,9 @@ async def as_the_member(session: AsyncSession, user_id: str) -> AsyncIterator[No
     await name_the_user(session, user_id)
     try:
         yield
+        # What the block wrote (`last_refusal`, `last_run_at`) is under the owner policy: flushed after
+        # nobody is named, its UPDATE matches no row (StaleDataError on PostgreSQL, a 500 at the door).
+        await session.flush()
     finally:
         await name_the_user(session, None)
 
