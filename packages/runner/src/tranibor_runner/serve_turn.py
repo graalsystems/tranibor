@@ -33,8 +33,12 @@ Between turns the runner keeps no platform credential: its state is the CLI's se
 recorded and two digests (`TurnMemory`). The platform's history is the conversation's truth; the CLI's session
 is a cache of it.
 
-The routes of the turn itself (`turn`, `turn/deltas`, `turn/result`) are the platform's S89-37; `TurnClient`
-speaks them as this story proposes them, and the tools routes as S89-35 left them.
+The routes of the turn are the contract's (S89-08, openapi `nextAgentSessionTurn`,
+`postAgentSessionTurnDeltas`, `postAgentSessionTurnResult`): `GET turns/next`, `POST turns/{turn_id}/deltas`
+and `POST turns/{turn_id}`; `TurnClient` speaks them and the tools routes of S89-35. The models below carry
+the contract's names and fields (`AgentSessionTurn`, `AgentSessionTurnResult`, ...): the contract has no
+generated Python model for them, so the test of the client validates every request against the openapi.
+The platform pins no model: the CLI's default for the person's plan applies.
 """
 
 from __future__ import annotations
@@ -54,8 +58,7 @@ from typing import Any, Literal
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from tranibor_contracts import ModelRef
-from tranibor_contracts.enums import ApiFormat, SubscriptionProvider
+from tranibor_contracts.enums import SubscriptionProvider
 from tranibor_core.hosted import parse_turn_run_id
 from tranibor_core.subscription_credentials import SUBSCRIPTION_SHAPES
 from tranibor_core.subscription_stop import SIGN_IN
@@ -68,7 +71,7 @@ from .acp.client import (
     started_session,
 )
 from .acp.guard import TurnGuard
-from .backends import get_backend
+from .backends import backend_version
 from .backends.claude_code import CLAUDE_CODE_QUIET_ENV, CONFIG_DIR_VARIABLE
 from .budget import subscription_limit, subscription_signed_out
 from .config import RunnerSettings
@@ -120,12 +123,27 @@ ADAPTER = ("claude-agent-acp",)
 #: A conversation's id as it names a directory: nothing that climbs out of the state directory.
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 #: The reasons a turn's result carries (the web's own messages, S89-41).
-REASON_UNAUTHORIZED = "subscription_unauthorized"
-REASON_LIMITED = "subscription_limited"
-REASON_UNREACHABLE = "agent_unreachable"
-REASON_MAX_TURNS = "max_turns"
-REASON_TIMEOUT = "timeout"
-REASON_AGENT_ERROR = "agent_error"
+#: The statuses of `AgentSessionTurnResult` a runner's turn ends with.
+Status = Literal[
+    "answered",
+    "failed",
+    "timeout",
+    "max_turns",
+    "cancelled",
+    "subscription_limited",
+    "subscription_unauthorized",
+]
+Continuity = Literal["warm", "loaded", "recap", "new"]
+STATUS_ANSWERED: Status = "answered"
+STATUS_FAILED: Status = "failed"
+STATUS_UNAUTHORIZED: Status = "subscription_unauthorized"
+STATUS_LIMITED: Status = "subscription_limited"
+STATUS_MAX_TURNS: Status = "max_turns"
+STATUS_TIMEOUT: Status = "timeout"
+STATUS_CANCELLED: Status = "cancelled"
+#: The contract's bounds of a delta batch.
+CHUNK_CHARS = 8192
+BATCH_CHUNKS = 64
 #: What the recap says first and last, and how much history it carries at most.
 RECAP_HEAD = "[The conversation so far, as the platform kept it. Continue from it; do not repeat it.]"
 RECAP_TAIL = "[The person's new message:]"
@@ -146,31 +164,74 @@ _SHAPES = tuple(re.compile(pattern) for _, pattern in SUBSCRIPTION_SHAPES)
 
 
 class TurnMessage(BaseModel):
+    """`AgentSessionHistoryMessage`."""
+
     model_config = ConfigDict(extra="ignore")
 
     role: Literal["user", "assistant"]
-    content: str = ""
+    text: str = ""
 
 
-class TurnInput(BaseModel):
-    """The turn as the platform hands it: what the runner needs and nothing of the platform's own."""
+class TurnLimits(BaseModel):
+    """`AgentSessionTurnLimits`: what bounds the turn; the runner enforces each."""
 
     model_config = ConfigDict(extra="ignore")
 
-    conversation_id: str
-    turn: int = Field(ge=1)
+    max_tool_calls: int = Field(ge=0)
+    max_minutes: int = Field(ge=1)
+    builtin_web_tools: bool = False
+
+
+class TurnInput(BaseModel):
+    """`AgentSessionTurn` as the runner reads it from `turns/next`: what it needs, nothing of the platform's
+    own. The conversation is the run id's, the person's message is `input`."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    turn_id: str
+    input: str
+    number: int = Field(ge=1)
     instructions: str = ""
+    instructions_sha256: str | None = None
     history: list[TurnMessage] = Field(default_factory=list)
-    message: str
-    #: The provider's own model id, when the conversation names one; else the CLI's default for the plan.
-    model: str | None = None
-    max_turns: int = Field(default=25, ge=1)
-    max_minutes: int = Field(default=10, ge=1)
+    answered_turns: int = Field(default=0, ge=0)
+    limits: TurnLimits = Field(default_factory=lambda: TurnLimits(max_tool_calls=25, max_minutes=10))
+
+
+class TurnChunk(BaseModel):
+    """`AgentSessionTurnDelta`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    n: int = Field(ge=1)
+    text: str = Field(max_length=CHUNK_CHARS)
+
+
+class TurnDeltas(BaseModel):
+    """`AgentSessionTurnDeltas`: at most `BATCH_CHUNKS` chunks of `CHUNK_CHARS`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    chunks: list[TurnChunk] = Field(min_length=1, max_length=BATCH_CHUNKS)
+
+
+class TurnResult(BaseModel):
+    """`AgentSessionTurnResult`, the fields a runner's turn sets."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Status
+    text: str = Field(default="", max_length=200_000)
+    error: str | None = Field(default=None, max_length=4000)
+    turns: int = Field(default=0, ge=0)
+    tool_calls: int = Field(default=0, ge=0)
+    continuity: Continuity | None = None
+    adapter_version: str | None = Field(default=None, max_length=64)
 
 
 def digest_of(messages: list[TurnMessage]) -> str:
     """What two histories share when they are the same conversation word for word."""
-    body = json.dumps([[m.role, m.content] for m in messages], ensure_ascii=False, separators=(",", ":"))
+    body = json.dumps([[m.role, m.text] for m in messages], ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(body.encode()).hexdigest()
 
 
@@ -191,7 +252,7 @@ class TurnMemory:
     def matches(self, turn: TurnInput) -> bool:
         """The platform's history is the one this runner left after the previous turn, to the word."""
         return (
-            self.turn == turn.turn - 1
+            self.turn == turn.number - 1
             and self.instructions_digest == digest_text(turn.instructions)
             and self.history_digest == digest_of(turn.history)
         )
@@ -222,6 +283,10 @@ class LeaseLostError(RuntimeError):
     """The platform answered 409 `lease_lost`: this turn no longer speaks for the conversation."""
 
 
+class DeltaOutOfOrderError(RuntimeError):
+    """The platform answered 409 `delta_out_of_order`: its journal has a hole before this number."""
+
+
 #: What the runner announces to the CLI it serves: no file, no terminal. The CLI's built-in tools are denied;
 #: this is what keeps it from asking the runner for a file by the protocol instead.
 NO_FILES = {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}
@@ -235,27 +300,35 @@ class TurnAcpClient(AcpClient):
 
 
 class TurnClient(SessionClient):
-    """The runner's calls to `/internal/agent-sessions/{conversation}`: the turn, its deltas, its result,
-    and the
-    tools the SessionClient already speaks. A 409 is the lease lost: the turn is over, whatever the agent
-    does."""
+    """The runner's calls to `/internal/agent-sessions/{conversation}`: the turn, its deltas, its result
+    (the contract's `turns/next`, `turns/{turn_id}/deltas`, `turns/{turn_id}`) and the tools the SessionClient
+    already speaks. A 409 `lease_lost` is the lease lost: the turn is over, whatever the agent does."""
 
     async def _request(self, method: str, suffix: str, **kwargs: Any) -> httpx.Response:
         try:
             return await super()._request(method, suffix, **kwargs)
         except SessionApiError as refused:
             if refused.status_code == 409:
+                if "delta_out_of_order" in str(refused):
+                    raise DeltaOutOfOrderError(str(refused)) from refused
                 raise LeaseLostError(str(refused)) from refused
             raise
 
     async def fetch_turn(self) -> TurnInput:
-        return TurnInput.model_validate((await self._request("GET", "/turn")).json())
+        """The claimed turn; a 204 (none waits) is a turn the runner cannot serve."""
+        document = await self.next_turn(0)
+        if document is None:
+            raise SessionApiError(204, "no turn waits")
+        return TurnInput.model_validate(document)
 
-    async def post_delta(self, turn: int, n: int, text: str) -> None:
-        await self._request("POST", "/turn/deltas", json={"turn": turn, "n": n, "text": text})
+    async def post_deltas(self, turn_id: str, chunks: list[TurnChunk]) -> int:
+        """One batch; the last number the platform's journal holds (`last_n`)."""
+        body = TurnDeltas(chunks=chunks).model_dump()
+        answer = await self._request("POST", f"/turns/{turn_id}/deltas", json=body)
+        return int(answer.json()["last_n"])
 
-    async def post_result(self, body: dict[str, Any]) -> None:
-        await self._request("POST", "/turn/result", json=body)
+    async def post_result(self, turn_id: str, result: TurnResult) -> None:
+        await self.post_turn(turn_id, result.model_dump(exclude_none=True))
 
 
 # ───────────────────────── what the CLI is told ─────────────────────────
@@ -309,7 +382,7 @@ def recap_of(history: list[TurnMessage]) -> str:
     lines: list[str] = []
     used = 0
     for message in reversed(history):
-        line = f"{'Person' if message.role == 'user' else 'You'}: {message.content}"
+        line = f"{'Person' if message.role == 'user' else 'You'}: {message.text}"
         if used + len(line) > RECAP_CHARS and lines:
             lines.append("(earlier messages left out)")
             break
@@ -329,14 +402,15 @@ class DeltaStream:
     until the turn ends (`flush(final=True)`), and a copy found across the cut moves the cut before it. So the
     deltas, put end to end, are the answer's text, and none holds half a token."""
 
-    def __init__(self, client: TurnClient, scrubber: Scrubber, turn: int, lost: asyncio.Event) -> None:
+    def __init__(self, client: TurnClient, scrubber: Scrubber, turn_id: str, lost: asyncio.Event) -> None:
         self.client = client
         self.scrubber = scrubber
-        self.turn = turn
+        self.turn_id = turn_id
         self.lost = lost
         self.raw = ""
         self._sent = 0  # how much of `raw` went out
-        self.posted = 0  # the number of the last delta
+        self.posted = 0  # the number of the last chunk
+        self.broken = False  # the platform's journal has a hole: no more deltas, the answer carries the text
         self._last = time.monotonic()
         self._hold = max([HOLD_BACK, *(len(form) for form in scrubber.forms)])
 
@@ -381,20 +455,34 @@ class DeltaStream:
         self._sent, self._last = cut, time.monotonic()
         if self.lost.is_set() or not piece:
             return
-        self.posted += 1
+        if self.broken:
+            return
+        chunks = [
+            TurnChunk(n=self.posted + i + 1, text=piece[at : at + CHUNK_CHARS])
+            for i, at in enumerate(range(0, len(piece), CHUNK_CHARS))
+        ]
+        self.posted += len(chunks)
+        for first in range(0, len(chunks), BATCH_CHUNKS):
+            if not await self._post(chunks[first : first + BATCH_CHUNKS]):
+                return
+
+    async def _post(self, batch: list[TurnChunk]) -> bool:
+        """One batch, retried; false when the stream must stop (lease lost, hole in the journal)."""
         for attempt in range(3):
             try:
-                await self.client.post_delta(self.turn, self.posted, piece)
-                return
-            except LeaseLostError:
+                await self.client.post_deltas(self.turn_id, batch)
+                return True
+            except (LeaseLostError, SessionEndedError):
                 self.lost.set()
-                return
-            except SessionEndedError:
-                self.lost.set()
-                return
+                return False
+            except DeltaOutOfOrderError:
+                self.broken = True
+                return False
             except (SessionApiError, httpx.HTTPError):
                 await asyncio.sleep(0.2 * (attempt + 1))
-        # A delta is a courtesy: the answer carries the whole text. The gap is the platform's to see.
+        # A delta is a courtesy: the answer carries the whole text. The gap is the platform's to see: the next
+        # batch is out of order, and ends the stream.
+        return True
 
 
 # ───────────────────────── the server ─────────────────────────
@@ -404,9 +492,8 @@ class DeltaStream:
 class Ended:
     """How a turn ended, before it is posted."""
 
-    status: Literal["done", "failed", "cancelled"]
-    reason: str | None = None
-    summary: str | None = None
+    status: Status = STATUS_ANSWERED
+    error: str | None = None
     exit: Exit = Exit.OK
 
 
@@ -447,17 +534,11 @@ class TurnServer:
         (workspace / "CLAUDE.md").write_text(turn.instructions, encoding="utf-8")
         return directory, config, home, workspace
 
-    def _environment(self, turn: TurnInput, config: Path, home: Path) -> dict[str, str]:
-        """What the CLI starts from beyond `vendor_cli_base`: its home, its configuration directory, the
-        model's
-        pins and the token by name, last. No gateway variable, whatever the runner's own environment holds."""
+    def _environment(self, config: Path, home: Path) -> dict[str, str]:
+        """What the CLI starts from beyond `vendor_cli_base`: its home, its configuration directory and the
+        token by name, last. No model pin (the platform sends none) and no gateway variable, whatever the
+        runner's own environment holds."""
         env: dict[str, str] = {"HOME": str(home), CONFIG_DIR_VARIABLE: str(config), **CLAUDE_CODE_QUIET_ENV}
-        if turn.model:
-            backend = get_backend("claude-code")
-            pinned = backend.subscription_model(
-                ModelRef(litellm_model=turn.model, base_url="", api_format=ApiFormat.ANTHROPIC)
-            )
-            env.update(backend.model_env(pinned, None))
         env = {name: value for name, value in env.items() if name not in GATEWAY_VARIABLES}
         env.update(vendor_environment(self.settings.run_provider))
         return env
@@ -492,20 +573,17 @@ class TurnServer:
                 return Exit.OK
             except (SessionApiError, httpx.HTTPError, ValidationError, ValueError):
                 return Exit.INPUT_NOT_FOUND
-            if turn.conversation_id != conversation or turn.turn != number:
+            if turn.turn_id != settings.run_id or turn.number != number:
                 return Exit.INPUT_NOT_FOUND
-            return await self._run(client, scrubber, turn)
+            return await self._run(client, scrubber, conversation, turn)
         finally:
             await client.aclose()
 
-    async def _run(self, client: TurnClient, scrubber: Scrubber, turn: TurnInput) -> Exit:
-        directory, config, home, workspace = self._prepare(turn.conversation_id, turn)
-        (config / "settings.json").write_text(
-            json.dumps(cli_settings(turn.model), indent=2), encoding="utf-8"
-        )
+    async def _run(self, client: TurnClient, scrubber: Scrubber, conversation: str, turn: TurnInput) -> Exit:
+        directory, config, home, workspace = self._prepare(conversation, turn)
         memory_path = directory / "memory.json"
         lost = asyncio.Event()
-        stream = DeltaStream(client, scrubber, turn.turn, lost)
+        stream = DeltaStream(client, scrubber, turn.turn_id, lost)
         speaking = {"on": False}
 
         async def on_update(params: dict[str, Any]) -> None:
@@ -525,19 +603,21 @@ class TurnServer:
         agent = TurnAcpClient(
             self.command or list(ADAPTER),
             cwd=str(workspace),
-            env=self._environment(turn, config, home),
+            env=self._environment(config, home),
             on_update=on_update,
             on_permission=only_the_platforms_tools,
             write_guard=_no_writes,
             unset=GATEWAY_VARIABLES,
             base=vendor_cli_base(),
-            guard=TurnGuard(max_turns=turn.max_turns, loop_threshold=self.settings.loop_threshold),
+            guard=TurnGuard(
+                max_turns=turn.limits.max_tool_calls, loop_threshold=self.settings.loop_threshold
+            ),
         )
         ended: Ended
         outcome: PromptOutcome | None = None
         answer = ""
         remembered = TurnMemory.read(memory_path)
-        recapped = False
+        continuity: Continuity = "new"
         try:
             # Port 0: the kernel hands the listener its port, bound once; it is read back, never probed.
             async with Loopback(None, tools, None, ports=(0, 0, 0)) as loopback:
@@ -551,14 +631,19 @@ class TurnServer:
                 ]
                 try:
                     async with started_session(agent, _noop) as running:
-                        recapped = await self._open_session(
+                        continuity = await self._open_session(
                             running, turn, remembered, str(workspace), mcp_servers
                         )
                         # What a session/load replayed is not this turn's: not its calls, not its words.
                         running.forget_replay(
-                            TurnGuard(max_turns=turn.max_turns, loop_threshold=self.settings.loop_threshold)
+                            TurnGuard(
+                                max_turns=turn.limits.max_tool_calls,
+                                loop_threshold=self.settings.loop_threshold,
+                            )
                         )
-                        outcome, ended = await self._prompt(running, turn, recapped, stream, speaking, lost)
+                        outcome, ended = await self._prompt(
+                            running, turn, continuity == "recap", stream, speaking, lost
+                        )
                         await stream.flush(final=True)
                         answer = stream.text
                         ended = self._judge(running, outcome, ended, answer)
@@ -567,39 +652,37 @@ class TurnServer:
                     answer = ""
         except OSError as unreachable:
             ended = Ended(
-                "failed",
-                REASON_UNREACHABLE,
+                STATUS_FAILED,
                 f"the runner's MCP listener could not start: {unreachable}",
                 Exit.AGENT_UNREACHABLE,
             )
         if lost.is_set():
             return Exit.OK  # the lease is gone: nothing more of this turn is the platform's to hear
-        body = {
-            "turn": turn.turn,
-            "status": ended.status,
-            "text": answer if ended.status == "done" else "",
-            "reason": ended.reason,
-            "summary": ended.summary,
-            "turns": outcome.turns if outcome else 0,
-            "tool_calls": (outcome.tool_calls if outcome else 0),
-            "deltas": stream.posted,
-        }
+        result = TurnResult(
+            status=ended.status,
+            text=answer if ended.status == STATUS_ANSWERED else "",
+            error=(ended.error or None) if ended.status != STATUS_ANSWERED else None,
+            turns=outcome.turns if outcome else 0,
+            tool_calls=outcome.tool_calls if outcome else 0,
+            continuity=continuity,
+            adapter_version=backend_version("claude-code"),
+        )
         try:
-            await client.post_result(body)
+            await client.post_result(turn.turn_id, result)
         except (LeaseLostError, SessionEndedError):
             return Exit.OK
         except (SessionApiError, httpx.HTTPError):
             return Exit.INPUT_NOT_FOUND
-        if ended.status == "done" and outcome is not None and agent.session_id:
+        if ended.status == STATUS_ANSWERED and outcome is not None and agent.session_id:
             TurnMemory(
                 agent.session_id,
-                turn.turn,
+                turn.number,
                 digest_text(turn.instructions),
                 digest_of(
                     [
                         *turn.history,
-                        TurnMessage(role="user", content=turn.message),
-                        TurnMessage(role="assistant", content=answer),
+                        TurnMessage(role="user", text=turn.input),
+                        TurnMessage(role="assistant", text=answer),
                     ]
                 ),
             ).write(memory_path)
@@ -612,18 +695,18 @@ class TurnServer:
         remembered: TurnMemory | None,
         cwd: str,
         servers: list[dict[str, Any]],
-    ) -> bool:
-        """Opens the CLI's session: the previous one when the platform's history is what the runner left,
-        else a
-        new one. Returns whether the history must be recapped to the model."""
+    ) -> Continuity:
+        """Opens the CLI's session: the previous one when the platform's history is what the runner left
+        (`loaded`), else a new one: `recap` when there is a history to tell the model, `new` for a first
+        turn. Returns the contract's `continuity`."""
         if remembered is not None and remembered.matches(turn) and agent.can_load_session:
             try:
                 await agent.load_session(remembered.acp_session_id, cwd, servers)
-                return False
+                return "loaded"
             except AgentProtocolError:
                 pass  # the CLI lost it: the platform's history is the truth, told again
         await agent.new_session(cwd, servers)
-        return bool(turn.history)
+        return "recap" if turn.history else "new"
 
     async def _prompt(
         self,
@@ -634,18 +717,18 @@ class TurnServer:
         speaking: dict[str, bool],
         lost: asyncio.Event,
     ) -> tuple[PromptOutcome, Ended]:
-        text = f"{recap_of(turn.history)}\n\n{RECAP_TAIL}\n{turn.message}" if recapped else turn.message
+        text = f"{recap_of(turn.history)}\n\n{RECAP_TAIL}\n{turn.input}" if recapped else turn.input
         speaking["on"] = True  # a session/load replays the conversation: that is not the turn's to say
         watcher = asyncio.create_task(self._watch(agent, lost))
         try:
-            outcome = await agent.prompt(text, timeout=turn.max_minutes * 60)
+            outcome = await agent.prompt(text, timeout=turn.limits.max_minutes * 60)
         finally:
             self._cancelled_in_prompt = self.stopping.is_set()
             watcher.cancel()
             with contextlib.suppress(BaseException):
                 await watcher
             speaking["on"] = False
-        return outcome, Ended("done")
+        return outcome, Ended(STATUS_ANSWERED)
 
     async def _watch(self, agent: AcpClient, lost: asyncio.Event) -> None:
         """A SIGTERM (the daemon's cancel) or a lost lease stops the CLI at its next checkpoint."""
@@ -669,40 +752,35 @@ class TurnServer:
             how = signed_out_summary(
                 (signed_out if not agent.auth_required else None) or "Authentication required", provider
             )
-            return Ended("failed", REASON_UNAUTHORIZED, how, Exit.SUBSCRIPTION_SIGNED_OUT)
+            return Ended(STATUS_UNAUTHORIZED, how, Exit.SUBSCRIPTION_SIGNED_OUT)
         if limit := subscription_limit(outcome.error_messages, [outcome.last_message], [answer]):
-            return Ended("failed", REASON_LIMITED, limit_summary(limit), Exit.SUBSCRIPTION_LIMIT)
+            return Ended(STATUS_LIMITED, limit_summary(limit), Exit.SUBSCRIPTION_LIMIT)
         if outcome.guard is not None:
             return Ended(
-                "failed",
-                REASON_MAX_TURNS if outcome.guard == "max_turns" else str(outcome.guard),
+                STATUS_MAX_TURNS if outcome.guard == "max_turns" else STATUS_FAILED,
                 f"the turn was stopped: {outcome.guard_detail or outcome.guard}",
             )
         if self._cancelled_in_prompt:
-            return Ended("cancelled", None, "the turn was cancelled")
+            return Ended(STATUS_CANCELLED, "the turn was cancelled")
         if outcome.stop_reason == "timeout":
-            return Ended("failed", REASON_TIMEOUT, "the turn ran out of time")
+            return Ended(STATUS_TIMEOUT, "the turn ran out of time")
         if outcome.stop_reason == "cancelled":
-            return Ended("cancelled", None, "the turn was cancelled")
+            return Ended(STATUS_CANCELLED, "the turn was cancelled")
         if outcome.stop_reason == "error" or outcome.errors:
-            return Ended(
-                "failed", REASON_AGENT_ERROR, "; ".join(outcome.error_messages)[:300] or "the agent failed"
-            )
+            return Ended(STATUS_FAILED, "; ".join(outcome.error_messages)[:300] or "the agent failed")
         return ended
 
     def _did_not_start(self, agent: AcpClient, failed: AgentDidNotStartError) -> Ended:
         if agent.auth_required or subscription_signed_out(agent.stderr_tail, [str(failed)]):
             how = SIGN_IN.get(self.settings.run_provider) if self.settings.run_provider else None
             return Ended(
-                "failed",
-                REASON_UNAUTHORIZED,
+                STATUS_UNAUTHORIZED,
                 "the vendor's CLI is signed out of your subscription: sign in again on your runner"
                 + (f", with {how}" if how else ""),
                 Exit.SUBSCRIPTION_SIGNED_OUT,
             )
         return Ended(
-            "failed",
-            REASON_UNREACHABLE,
+            STATUS_FAILED,
             f"the agent did not start ({failed.phase}): {str(failed)[:200]}",
             Exit.AGENT_UNREACHABLE,
         )
