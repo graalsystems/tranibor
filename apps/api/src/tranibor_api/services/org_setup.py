@@ -57,8 +57,21 @@ def schedule(session: AsyncSession, org_id: str) -> None:
 
 
 async def drain() -> None:
-    """Waits for every setup this replica started (tests, shutdown)."""
-    while _tasks:
+    """Waits for every setup this replica started on the running loop (tests, shutdown).
+
+    A setup leaves `_tasks` through a done callback its own loop runs. One that ended on a loop that never
+    ran that callback (stopped, then closed: another test's client) stayed in the set, done; `gather` over
+    done tasks completes without yielding, so `while _tasks` spun for ever, the loop never ran again, and
+    the nightly's core-without-plugins job hung until its timeout (#2801). Ended setups are dropped here,
+    and so are those of another loop, which this loop cannot wait for and which never end once their loop
+    is closed.
+    """
+    loop = asyncio.get_running_loop()
+    while True:
+        for task in [task for task in _tasks if task.done() or task.get_loop() is not loop]:
+            _tasks.discard(task)
+        if not _tasks:
+            return
         await asyncio.gather(*list(_tasks), return_exceptions=True)
 
 
