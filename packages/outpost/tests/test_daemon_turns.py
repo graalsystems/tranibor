@@ -194,6 +194,9 @@ async def test_a_turn_container_runs_serve_turn_with_its_token_by_name_never_in_
     assert "TRANIBOR_TURN_STATE_DIR=/tmp/tranibor-turns" in named
     assert not [pair for pair in named if pair.startswith("TRANIBOR_RUNNER_AGENT_ISOLATION")]
     assert argv[argv.index("--network") + 1] == NETWORK
+    # The name is written as a literal on purpose: what reads the label must find this exact name.
+    labels = [argv[i + 1] for i, a in enumerate(argv) if a == "--label"]
+    assert "tranibor.offer-kind=conversation_turn" in labels
 
 
 async def test_a_cancelled_turn_gets_a_sigterm_and_its_own_exit_code_a_stage_run_is_removed_at_once(
@@ -208,6 +211,21 @@ async def test_a_cancelled_turn_gets_a_sigterm_and_its_own_exit_code_a_stage_run
     # `docker stop` sends SIGTERM and waits, which `serve-turn` answers by posting the turn cancelled.
     stops = docker.argvs("stop")
     assert len(stops) == 1 and stops[0][-1] == name and "--time" in stops[0]
+    assert stops[0][stops[0].index("--time") + 1] == "10", "the SIGTERM grace is ten seconds"
+    timeouts: list[float] = []
+    real_command = host._executor.command
+
+    async def spy(*args: str, timeout_s: float = 120.0) -> tuple[int, str, str]:
+        if args and args[0] == "stop":
+            timeouts.append(timeout_s)
+        return await real_command(*args, timeout_s=timeout_s)
+
+    host._executor.command = spy  # type: ignore[method-assign]
+    second = _turn("turn-c0a8e3f1-6b2d-4e57-9a14-2f7d5c9b8e60-4")
+    await host.start(second, _environment(tmp_path, second))
+    await host.stop(second.id)
+    assert len(timeouts) == 1 and timeouts[0] > 10, "the subprocess outlives the docker stop grace"
+    host._executor.command = real_command  # type: ignore[method-assign]
     assert not docker.argvs("kill"), "no SIGKILL first"
     first_stop = next(i for i, c in enumerate(docker.calls()) if c["argv"][0] == "stop")
     first_rm = next(i for i, c in enumerate(docker.calls()) if c["argv"][0] == "rm")
@@ -221,7 +239,13 @@ async def test_a_cancelled_turn_gets_a_sigterm_and_its_own_exit_code_a_stage_run
     )
     await host.start(stage, _environment(tmp_path, stage))
     assert await host.stop("run-s") == 137
-    assert len(docker.argvs("stop")) == 1, "a stage's run is not given a SIGTERM first"
+    assert len(docker.argvs("stop")) == 2, (
+        "a stage's run is not given a SIGTERM first (only the two turns' stops)"
+    )
+    stage_run = next(
+        c["argv"] for c in docker.calls() if c["argv"][0] == "run" and "run-s" in " ".join(c["argv"])
+    )
+    assert not [a for a in stage_run if "offer-kind" in a], "a stage's run carries no kind label"
 
 
 async def test_a_turn_that_ignores_sigterm_is_removed_after_the_grace(tmp_path: Path) -> None:
