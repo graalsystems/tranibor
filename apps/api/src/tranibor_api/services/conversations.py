@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -202,10 +202,12 @@ async def converse(
     emit: Emit | None = None,
     wants: frozenset[str] = frozenset(),
     replace_last: bool = False,
+    images: Sequence[str] = (),
 ) -> AgentResponse:
     """One turn, as a task registered by conversation id so `cancel_turn` can reach it. With `on_delta`,
-    the model's text is handed to it chunk by chunk as the gateway streams it."""
-    task = asyncio.ensure_future(_turn(session, record, text, on_delta, emit, wants, replace_last))
+    the model's text is handed to it chunk by chunk as the gateway streams it. `images`: the discussion's
+    images the person's message attaches (S63-93), shown to the model with it."""
+    task = asyncio.ensure_future(_turn(session, record, text, on_delta, emit, wants, replace_last, images))
     register_turn(record.id, task)
     # A cancel may reach another replica: it leaves a flag on the row, which this one polls (S63-23).
     watcher = None if get_settings().is_sqlite else asyncio.ensure_future(watch_cancel(record.id, task))
@@ -225,6 +227,7 @@ async def _turn(
     emit: Emit | None = None,
     wants: frozenset[str] = frozenset(),
     replace_last: bool = False,
+    images: Sequence[str] = (),
 ) -> AgentResponse:
     """Reopen an idle conversation, refuse what is refused, claim the turn, reserve, mint the turn's key,
     run the loop, settle the key."""
@@ -330,7 +333,15 @@ async def _turn(
     began = time.monotonic()
     try:
         answer = await respond(
-            session, record, project, [text], turn_key=str(key.key), on_delta=on_delta, emit=emit, wants=wants
+            session,
+            record,
+            project,
+            [text],
+            turn_key=str(key.key),
+            on_delta=on_delta,
+            emit=emit,
+            wants=wants,
+            images=images,
         )
         answer = answer.model_copy(update={"memory_updated": await memory_written_of(session, record.id)})
         feed_search(record, text, answer)  # S63-55: the person's words and the answer, when it completed
@@ -555,6 +566,7 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
                 content=str(m["content"]),
                 report=report,
                 phrase=notice_phrase(str(m["content"])) if link else None,
+                images=[str(i) for i in m.get("images") or []],
             )
         )
     lease = aware(record.turn_lease_until)

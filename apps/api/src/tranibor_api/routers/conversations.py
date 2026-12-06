@@ -56,6 +56,7 @@ from ..services.conversations import (
     summary_of,
 )
 from ..services.discussion_files import attachment_note, own_ready_ids, with_attachments
+from ..services.discussion_images import image_ids, last_images, reads_images, refused_without_vision
 from ..services.my_conversations import mine
 from ..services.organisations import organisation_by_slug
 from ..services.turn_follow import TurnRun, is_running, position_after, run_of, start_turn
@@ -232,8 +233,18 @@ async def send_my_conversation_message(
     record = await mine(session, principal, conversation_id)
     # The audience is read again at every turn (S63-15): leaving the group cuts the next one.
     await require_audience(session, principal, record)
-    if "model" in body.model_fields_set:  # S63-92: from this turn on, and kept; refused before anything
+    attached = await own_ready_ids(session, conversation_id, body.files or [])
+    # S63-93: the images go to the model with the message; Retry and Edit keep those of the one they replace.
+    images = await image_ids(session, conversation_id, attached)
+    if body.replace_last and body.files is None:
+        images = last_images(record.messages or [])
+    chosen = "model" in body.model_fields_set
+    if chosen:  # S63-92: from this turn on, and kept; refused before anything
         await choose(session, record, body.model)
+    # The model this turn calls, the one just chosen included, must read the images; refused, nothing is kept.
+    if images and not await reads_images(session, record.org_id, record.model):
+        raise refused_without_vision(record.model)  # said before the turn: nothing is reserved, nothing spent
+    if chosen:
         await release_connection(session)
     if body.effort is not None:  # ADR 0255: from this turn on, and kept
         record.effort = body.effort
@@ -241,12 +252,7 @@ async def send_my_conversation_message(
         # find no project on PostgreSQL. `release_connection` commits and keeps the scope.
         await release_connection(session)
     # S63-69: the turn is told the attached files' names, titles and outlines, never their bytes.
-    text = with_attachments(
-        body.input,
-        await attachment_note(
-            session, conversation_id, await own_ready_ids(session, conversation_id, body.files or [])
-        ),
-    )
+    text = with_attachments(body.input, await attachment_note(session, conversation_id, attached))
     if body.replace_last:
         if is_running(conversation_id):
             raise conflict(
@@ -255,7 +261,7 @@ async def send_my_conversation_message(
         refuse_if_nothing_to_replace(record)  # the cut itself is made by the turn, once it is admitted
     if not body.stream and not body.detach:
         return await with_signals(
-            session, await converse(session, record, text, replace_last=body.replace_last)
+            session, await converse(session, record, text, replace_last=body.replace_last, images=images)
         )
     # What a turn refuses first is refused before anything starts (409, not an event).
     refuse_if_not_allowed(record)
@@ -264,7 +270,7 @@ async def send_my_conversation_message(
             f"a turn of conversation {conversation_id} is already running", extra={"code": "turn_running"}
         )
     await release_connection(session)  # the turn reads the conversation from a session of its own
-    run = start_turn(principal, conversation_id, text, body.events, replace_last=body.replace_last)
+    run = start_turn(principal, conversation_id, text, body.events, images, replace_last=body.replace_last)
     if body.stream:
         return EventSourceResponse(_sent(run, detach=body.detach))
     return await _answered(run)

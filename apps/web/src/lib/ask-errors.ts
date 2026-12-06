@@ -25,6 +25,7 @@ export const ASK_ERROR_CODES = [
   "model_not_choosable",
   "conversation_closed",
   "nothing_to_replace",
+  "model_without_vision",
   // Only this client can tell these two:
   "network_lost",
   "tool_failed",

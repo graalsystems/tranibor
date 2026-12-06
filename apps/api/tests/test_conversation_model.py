@@ -271,6 +271,41 @@ async def test_the_turns_model_check_runs_before_the_installations_lock(
     assert "list" not in order[order.index("check") : order.index("lock")], order
 
 
+async def test_the_images_are_judged_against_the_model_chosen_with_the_message(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream
+) -> None:
+    """A message that chooses a model and carries an image (S63-93): the image goes when the chosen model
+    reads images, whatever the version's does; when it does not, the message is refused
+    and the choice is not kept."""
+    from .test_discussion_images import _image, _upload, _vision
+
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    assert (await _record(conversation)).model == "platform/standard"
+    await _vision("platform/standard", reads=False)
+    await _vision("platform/strong", reads=True)
+    await _vision("platform/cheap", reads=False)
+    (image,) = (await _upload(client, conversation, "shot.png", _image("PNG"))).json()["items"]
+
+    refused = await client.post(
+        f"{ME}/{conversation}/messages",
+        json={"input": "Look", "files": [image["id"]], "model": "platform/cheap"},
+    )
+    assert refused.status_code == 422 and refused.json()["code"] == "model_without_vision", refused.text
+    assert (await _record(conversation)).model_choice is None, "a refused message keeps no choice"
+    assert upstream.model.requests == []
+
+    upstream.model.say("A red square.")
+    seen = await client.post(
+        f"{ME}/{conversation}/messages",
+        json={"input": "Look", "files": [image["id"]], "model": "platform/strong"},
+    )
+    assert seen.status_code == 200, seen.text
+    assert (await _record(conversation)).model_choice == "platform/strong"
+    (_, body) = upstream.model.requests[-1]
+    assert body["model"] == "platform/strong"
+
+
 async def test_a_model_the_versions_rules_forbid_is_neither_listed_nor_chosen(
     client: AsyncClient, admin: str, upstream: Upstream
 ) -> None:
