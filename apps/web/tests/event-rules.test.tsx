@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import EventRulesPage from "@/app/me/event-rules/page";
+import { parseFields } from "@/components/event-rules/event-rules";
 import { api } from "@/lib/api";
 import type { EventProposal, EventRule, PendingItem } from "@/lib/types";
 
@@ -269,5 +270,21 @@ describe("my event proposals (S89-71)", () => {
     fireEvent.change(within(card).getByLabelText("Why"), { target: { value: "not mine" } });
     fireEvent.click(within(card).getByRole("button", { name: "Refuse" }));
     await waitFor(() => expect(screen.queryByTestId("event-proposal-p1")).toBeNull());
+  });
+});
+
+describe("parseFields (S89-71)", () => {
+  it("reads name=/pointer lines, ignoring blanks and padding", () => {
+    expect(parseFields(" a = /x/y \n\n b=/z ")).toEqual({ a: "/x/y", b: "/z" });
+  });
+
+  it("refuses a pointer without a leading slash, a line without a name or an equals sign", () => {
+    expect(parseFields("a=b")).toBeNull();
+    expect(parseFields("=/b")).toBeNull();
+    expect(parseFields("a/b")).toBeNull();
+  });
+
+  it("splits at the first equals sign only: an equals sign may sit inside the pointer", () => {
+    expect(parseFields("a=/b=c")).toEqual({ a: "/b=c" });
   });
 });
