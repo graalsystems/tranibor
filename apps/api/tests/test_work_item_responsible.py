@@ -483,31 +483,6 @@ def test_the_contract_carries_every_gesture_the_record_decides() -> None:
     assert "can_hold" not in responsible["required"]
 
 
-async def test_a_declared_input_is_refused_until_it_is_served(
-    client: AsyncClient, admin: str, project: dict[str, Any]
-) -> None:
-    """The contract declares a holder at birth (§7, S89-77) on an operation the API serves today
-    (`CONTRACT_ONLY_INPUTS`). Until it is served the API refuses it: a creation that names a holder is not
-    filed with nobody holding it. `null`, which names nobody, is the contract's default. (The board's
-    `responsible` filter, §11, is served by S89-80: `test_my_work.py`.)"""
-    from .test_contract_conformance import CONTRACT_ONLY_INPUTS
-
-    assert CONTRACT_ONLY_INPUTS == {
-        ("createWorkItem", "responsible"): "S89-77",
-    }, "a story that serves an input removes it from here, with this test's refusal"
-    await _born(client, project, "Paint the hall")
-    url = f"/api/v1/projects/{project['id']}/work-items"
-    for named in ("me", "ada@northwind.dev"):
-        refused = await client.post(url, json={"title": "Fix the gate", "start": False, "responsible": named})
-        assert refused.status_code == 422, refused.text
-        assert "responsible" in refused.json()["detail"]
-    nobody = await client.post(url, json={"title": "Fix the gate", "start": False, "responsible": None})
-    assert nobody.status_code == 201, nobody.text
-    assert nobody.json()["responsible"] is None
-    titles = [entry["title"] for entry in (await client.get(url)).json()["items"]]
-    assert sorted(titles) == ["Fix the gate", "Paint the hall"], "a refused creation files nothing"
-
-
 async def test_a_redacted_entry_names_nobody(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:

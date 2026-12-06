@@ -42,6 +42,7 @@ from ..rbac import Principal
 from ..schemas import WorkItemCreate
 from . import received_events
 from .definitions import project_config, work_item_workflow, workflow_model
+from .responsibility import trigger_holder
 
 #: A token reads as one in a log or a secret scanner.
 TOKEN_PREFIX = "chtrg_"  # noqa: S105 - a prefix, not a secret
@@ -287,6 +288,8 @@ def _summary(
             parts.append("at " + ", ".join(names[:5]))
     elif outcome == "already_open":
         parts.append("already open")
+    elif outcome == "responsible_not_offered":
+        parts.append("responsible_not_offered")
     elif outcome == "reopened":
         parts.append("ended work item started again")
     elif outcome == "ignored":
@@ -379,6 +382,7 @@ async def _open(
             ):
                 return Firing("reopened", existing)
             return Firing("already_open", existing)
+    birth = await trigger_holder(session, project, trigger.responsible)
     item = await create_work_item(
         session,
         principal,
@@ -394,5 +398,9 @@ async def _open(
         canal="trigger",
         key=key,
         initiated_by=initiated_by,
+        birth=birth,
     )
+    if trigger.responsible and birth is None:
+        # The address names nobody who may hold the item: it is opened, nobody holds it (ADR 0247 §7).
+        return Firing("responsible_not_offered", item)
     return Firing("created_work_item", item)

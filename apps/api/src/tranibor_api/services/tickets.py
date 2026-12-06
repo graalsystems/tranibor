@@ -67,6 +67,7 @@ from .events import persist_event
 from .handed_files import refuse_start_without_files
 from .human_assignee import StepAssignee, actor_of_the_step, assignee_from_actor, assignee_of_row
 from .initiator import of_principal
+from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
 from .work_item_repository import repository_views
 
@@ -578,6 +579,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     item_id: str | None = None,
     restricted_knowledge: list[str] | None = None,
     in_platform: bool = False,
+    birth: Birth | None = None,
 ) -> WorkItem:
     """Files a work item in Tranibor, whatever the project's tracker (ADR 0059).
 
@@ -597,10 +599,15 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
 
     `in_platform` (a fan-out's child, ADR 0199): the work item is born in the platform under the `key`
     the caller gives, whatever the project's tracker — nothing is filed there.
+
+    The responsible person is named at birth (ADR 0247 §7): `birth` is the holder a door already decided
+    (a confirmed launch or event proposal, a trigger's pointer); otherwise `request.responsible` (`me` or a
+    member's e-mail) is resolved here, before anything is filed, and an address that names nobody who may
+    hold the item is 422 with nothing created. In a personal space the owner's own person session holds
+    what it creates.
     """
-    if request.responsible is not None:
-        # Declared by the contract (ADR 0247 §7), set by S89-77: never filed with nobody holding it meanwhile.
-        raise unprocessable("`responsible` is not served yet: leave it out, and nobody holds the work item")
+    if birth is None:
+        birth = await birth_holder(session, principal, project, request.responsible)
     row, adapter = await project_tracker(session, project)
     if in_platform:
         if not key:
@@ -660,6 +667,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
         # An external tracker was checked by `verify_birth`, before its issue was created.
         refuse_start_without_files(workflow_model(await work_item_workflow(session, item)))
     mark(item, restricted_knowledge or [])
+    if birth is not None:
+        await record_birth(session, principal, project, item, birth)
     await persist_event(
         session,
         EventType.WORKITEM_CREATED,

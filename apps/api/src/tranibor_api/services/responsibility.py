@@ -18,6 +18,7 @@ never names a holder the committed membership no longer allows.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Final
 
 import structlog
@@ -97,11 +98,14 @@ def _holder(item: WorkItem) -> dict[str, Any] | None:
     }
 
 
-async def why_not_hold(session: AsyncSession, project: Project, item: WorkItem, user_id: str) -> str | None:
+async def why_not_hold(
+    session: AsyncSession, project: Project, item: WorkItem | None, user_id: str
+) -> str | None:
     """ADR 0247 §3, as the bases and the memberships are now: `None` when the user may hold the item, else
     the first condition that fails (`not_a_person`, `not_a_member`, `no_item_control`, `not_the_owner`,
     `cannot_read`). A person (never a machine account), a member of the organisation who holds `item:control`
-    in the item's project and reads the item; in a personal space, its owner and nobody else."""
+    in the item's project and reads the item (an item not born yet, `None`, is not read); in a personal space,
+    its owner and nobody else."""
     from ..deps import principal_for_user  # `deps` imports this package: read on use
 
     async with in_platform_scope(session):
@@ -116,7 +120,7 @@ async def why_not_hold(session: AsyncSession, project: Project, item: WorkItem, 
             return "no_item_control"
         if project.kind == "personal" and project.owner_user_id != user.id:
             return "not_the_owner"
-        if not await readable(session, principal, item, project.org_id):
+        if item is not None and not await readable(session, principal, item, project.org_id):
             return "cannot_read"
     return None
 
@@ -503,3 +507,98 @@ async def release_after_membership(
     if released:
         log.info("work items released after a membership change", org=org_id, user=user_id, items=released)
     return released
+
+
+# ───────────────────────────── at birth (ADR 0247 §7, S89-77) ─────────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class Birth:
+    """Who holds a work item as it is born, and through which door: `source` is `door`, `launch`, `event`
+    or `trigger` (`RESPONSIBLE_SOURCES`)."""
+
+    user_id: str
+    state: str
+    source: str
+
+
+def confirming(principal: Principal, source: str) -> Birth | None:
+    """The person who confirmed a launch or an event proposal carries the work item it started: `accepted`
+    from their own person session, `offered` when a token still confirmed (`TRANIBOR_LEGACY_DECISION_ROUTES`).
+    Nobody, for a principal that is not a person."""
+    if principal.kind != "user" or not principal.user_id:
+        return None
+    return Birth(principal.user_id, "accepted" if holds_a_person_session(principal) else "offered", source)
+
+
+async def birth_holder(
+    session: AsyncSession, principal: Principal, project: Project, asked: str | None
+) -> Birth | None:
+    """The holder the console, REST and the MCP door give a work item at birth (ADR 0247 §7).
+
+    `asked` is `me` (the creator: `accepted` from their own person session, `offered` from a token), a
+    member's e-mail (`offered` to them) or nothing (nobody, the default in a shared project). An address that
+    names nobody who may hold the item is 422 `cannot_hold`, before anything is filed. In a personal space,
+    whatever the door, the owner holds what their own person session creates and nobody else is offered
+    anything: a token, a schedule or a trigger leaves the item unheld."""
+    target: str | None = None
+    if asked is not None:
+        if asked.strip().lower() == "me":
+            if principal.kind != "user" or not principal.user_id:
+                raise cannot_hold(
+                    "not_a_person", "only a person is responsible for a work item: `me` names none"
+                )
+            target = principal.user_id
+        else:
+            found = await person(session, asked)
+            if found is None:
+                raise cannot_hold("not_a_member", f"`{asked}` names nobody who may hold this work item")
+            target = found.id
+    person_session = holds_a_person_session(principal)
+    if project.kind == "personal":
+        if target is not None and target != project.owner_user_id:
+            raise cannot_hold("not_the_owner", f"{_CONDITIONS['not_the_owner']}")
+        if person_session and principal.user_id == project.owner_user_id:
+            return Birth(principal.user_id, "accepted", "door")
+        return None
+    if target is None:
+        return None
+    condition = await why_not_hold(session, project, None, target)
+    if condition is not None:
+        raise cannot_hold(condition, f"that person cannot hold this work item: {_CONDITIONS[condition]}")
+    accepted = target == principal.user_id and person_session
+    return Birth(target, "accepted" if accepted else "offered", "door")
+
+
+async def trigger_holder(session: AsyncSession, project: Project, address: str | None) -> Birth | None:
+    """A trigger's pointer: that member, `offered`; `None` when it names nobody who may hold the item, which
+    the caller reports as `responsible_not_offered` (never guessed, ADR 0247 §7)."""
+    if not address:
+        return None
+    found = await person(session, address)
+    if found is None or project.kind == "personal":
+        return None
+    if await why_not_hold(session, project, None, found.id) is not None:
+        return None
+    return Birth(found.id, "offered", "trigger")
+
+
+async def record_birth(
+    session: AsyncSession, principal: Principal | None, project: Project, item: WorkItem, birth: Birth
+) -> None:
+    """Writes the holder of the work item just created, with its `birth` history row, audit row and event."""
+    written = await _write(
+        session,
+        project,
+        item,
+        to=birth.user_id,
+        state=birth.state,
+        source=birth.source,
+        gesture="birth",
+        reason=None,
+        actor=principal,
+        by=_by(principal) if principal is not None else None,
+        via=_via(principal) if principal is not None else SYSTEM,
+    )
+    if not written:  # pragma: no cover - the item was created a moment ago in this transaction
+        raise conflict("the work item changed while it was born")

@@ -41,6 +41,7 @@ from ..rbac import Permission, Principal
 from ..schemas import WorkItemCreate
 from ..schemas.event_proposals import EventProposalDto
 from .definitions import active_workflow_named
+from .responsibility import confirming
 from .tickets import create_work_item
 
 #: How long a proposal waits, and how many a person may have waiting at once.
@@ -287,6 +288,7 @@ async def confirm(session: AsyncSession, principal: Principal, proposal_id: str)
             workflow=row.workflow,
             fields=dict(row.fields or {}),
         ),
+        birth=confirming(principal, "event"),
     )
     row.status, row.decided_at, row.work_item_id = "confirmed", now, item.id
     await record(

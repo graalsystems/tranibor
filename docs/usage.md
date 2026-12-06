@@ -3811,6 +3811,21 @@ late. With an external tracker, or with the reconciliation loop off
 (`reconcile_interval_seconds: 0`), nothing fires. Fields the workflow refuses are logged and the
 pass reports the schedule under `refused`; the other schedules still fire.
 
+### Who is responsible for a new work item
+
+A work item may name a responsible person beside its initiator ([ADR 0247](adr/0247-a-work-item-has-a-responsible-person.md)
+§7). The door it comes through decides, once, at birth:
+
+- the console, the API and the MCP door take `responsible`: `me` (you: accepted from your own session, only
+  offered from a token or the MCP door) or a member's e-mail (offered to them); nothing leaves it unheld. An
+  address that names nobody who may hold the item is refused (`422 cannot_hold`) and nothing is created;
+- a launch or an event proposal you confirm makes you responsible, accepted;
+- an HTTP trigger's `responsible` offers it (below);
+- in a personal space, its owner's own session holds what it creates; a token, a schedule or a trigger offers
+  nothing.
+
+Every other door leaves the item unheld, and `initiated_by` is untouched.
+
 ### Work items opened by another system (HTTP triggers)
 
 With `tracker: internal`, any system that can send JSON — a monitoring tool, a form, a CRM, a
@@ -3826,7 +3841,13 @@ triggers:
     labels: ["{/category}"]      # with `trigger:incident`, read by the routing
     fields: { number: /number, ci: /cmdb_ci }   # JSON pointers; validated by the workflow's inputs
     workflow: incident-triage    # optional; the project's routing otherwise
+    responsible: ada@example.org # optional: a member the work item is offered to, never accepted
 ```
+
+`responsible` offers each work item to that member ([ADR 0247](adr/0247-a-work-item-has-a-responsible-person.md)
+§7). An address that names nobody who may hold the item (not a member, no `item:control`) still opens the item,
+which nobody holds, and the call's outcome, in the answer and in the project's received events, is
+`responsible_not_offered`.
 
 Mint the trigger's token (shown once; minting again revokes the old one; needs `connector:write`),
 then give the URL and the token to the other system:
