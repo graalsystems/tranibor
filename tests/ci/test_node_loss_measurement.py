@@ -22,7 +22,7 @@ import pytest
 
 CLUSTER = pathlib.Path(__file__).resolve().parents[2] / "tests" / "cluster"
 PACKAGE = "node_loss_cluster_tests"
-NODE = "choregos-worker2"
+NODE = "node-about-to-be-lost"
 
 
 @pytest.fixture
@@ -73,6 +73,6 @@ def test_a_rollout_in_flight_is_waited_for(node_loss: ModuleType, monkeypatch: p
 def test_the_only_pod_must_run_on_the_node_about_to_be_lost(
     node_loss: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    script(node_loss, monkeypatch, [pod("worker-new", "Running", node="choregos-worker")])
-    with pytest.raises(AssertionError, match="not exactly one running `worker` pod on choregos-worker2"):
+    script(node_loss, monkeypatch, [pod("worker-new", "Running", node="the-other-node")])
+    with pytest.raises(AssertionError, match="not exactly one running `worker` pod on node-about-to-be-lost"):
         node_loss.single_pod_on("worker", NODE, timeout_s=0.01)
