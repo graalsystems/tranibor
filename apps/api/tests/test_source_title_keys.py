@@ -13,7 +13,7 @@ import re
 import pytest
 from tranibor_api.services.conversation_platform_reads import SOURCE_PHRASES, _list_title
 
-from .test_step_label_keys import _catalogue
+from .kits.web_catalogues import catalogue as _catalogue
 
 TOOLS = (
     "whats_waiting",
