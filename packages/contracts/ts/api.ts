@@ -6315,6 +6315,35 @@ export type EventRuleList = {
   items: Array<EventRule>;
 };
 
+export type EventProposal = {
+  id: string;
+  org: string;
+  project_slug: string;
+  workflow: string;
+  /** names the rule, never the event's text */
+  title: string;
+  /** what the rule's JSON pointers took from the event, and nothing else of it */
+  fields: {
+    [key: string]: unknown;
+  };
+  /** the event's own link in the vendor's product */
+  permalink?: string | null;
+  source: "slack" | "teams" | "notion";
+  /** `expired`: still proposed past its seven days */
+  status: "proposed" | "confirmed" | "refused" | "expired";
+  /** the refusal's */
+  reason?: string | null;
+  work_item_id?: string | null;
+  work_item_key?: string | null;
+  created_at: string;
+  expires_at: string;
+  decided_at?: string | null;
+};
+
+export type EventProposalRefusal = {
+  reason: string;
+};
+
 export type ChatDoorAck = {
   status: "accepted" | "duplicate" | "ignored";
 };
@@ -7558,8 +7587,8 @@ export type AssistantStop = {
 
 /** One thing that waits for the caller (ADR 0154 §4, G8). */
 export type PendingItem = {
-  /** `human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). */
-  kind: "human_step" | "governed_action" | "conversation_action" | "launch" | "item_offered";
+  /** `human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). `event_proposal`: the start of a workflow the caller's own rule proposed from a chat event, which only their session confirms (ADR 0267 §11). */
+  kind: "human_step" | "governed_action" | "conversation_action" | "launch" | "item_offered" | "event_proposal";
   /** the request's, the action's or the proposal's id; for `item_offered`, the responsibility history entry's (ADR 0246) */
   id: string;
   /** one line saying what is asked */
@@ -7605,7 +7634,7 @@ export type SuggestionList = {
 export type WaitingItem = {
   /** `decision`: a step or a governed action asked of them. `proposal`: a change or a start an assistant proposed in their discussion. */
   kind: "decision" | "proposal";
-  source: "human_step" | "governed_action" | "conversation_action" | "launch";
+  source: "human_step" | "governed_action" | "conversation_action" | "launch" | "event_proposal";
   id: string;
   what: string;
   where: {
@@ -8367,6 +8396,7 @@ export interface Operations {
   completeMyAccountConnection: { method: "GET"; path: "/me/connected-accounts/callback"; body: never; response: void };
   completeMyLinkedAccount: { method: "GET"; path: "/auth/linked-accounts/callback"; body: never; response: void };
   confirmMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/confirm"; body: ConversationActionConfirmation; response: ConversationAction };
+  confirmMyEventProposal: { method: "POST"; path: "/me/event-proposals/{proposal_id}/confirm"; body: never; response: EventProposal };
   connectCatalogueClient: { method: "POST"; path: "/orgs/{org}/agent-catalogue/{slug}/connect"; body: AgentCatalogueConnect; response: AgentCatalogueConnection };
   connectMyAccount: { method: "POST"; path: "/me/connected-accounts/{connector}/connect"; body: never; response: ConnectedAccountConnect };
   convertKnowledgeDocument: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}/convert"; body: never; response: KnowledgeDocument };
@@ -8526,6 +8556,7 @@ export interface Operations {
   getMyAssistantMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: never; response: MemorySpace };
   getMyAssistantSubjectMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: MemorySpace };
   getMyConversation: { method: "GET"; path: "/me/conversations/{conversation_id}"; body: never; response: Conversation };
+  getMyEventProposal: { method: "GET"; path: "/me/event-proposals/{proposal_id}"; body: never; response: EventProposal };
   getMyTaskSubscription: { method: "GET"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: TaskSubscription };
   getNamedWorkflow: { method: "GET"; path: "/projects/{id}/workflows/{name}"; body: never; response: WorkflowDef };
   getNetworkActivity: { method: "GET"; path: "/orgs/{org}/network-activity"; body: never; response: NetworkActivity };
@@ -8860,6 +8891,7 @@ export interface Operations {
 }; response: ChatDoorAck | ChatChallenge };
   refreshGitHubInstallations: { method: "POST"; path: "/orgs/{org}/github/refresh"; body: never; response: GitHubAppStatus };
   refuseMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/refuse"; body: ConversationActionRefusal; response: ConversationAction };
+  refuseMyEventProposal: { method: "POST"; path: "/me/event-proposals/{proposal_id}/refuse"; body: EventProposalRefusal; response: EventProposal };
   refuseOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/refuse"; body: EgressDecision; response: EgressRule };
   refuseWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/refuse"; body: WorkItemResponsibilityReason; response: WorkItem };
   registerMcpOAuthClient: { method: "POST"; path: "/orgs/{org}/mcp-servers/oauth-client"; body: McpOAuthClientRequest; response: McpCatalogueUserConsent };

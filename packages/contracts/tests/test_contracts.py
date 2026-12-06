@@ -1111,6 +1111,7 @@ def test_the_developer_surfaces_read_what_the_door_reads_and_what_waits_for_the_
         "conversation_action",
         "launch",
         "item_offered",
+        "event_proposal",
     ]
     assert {"what", "where", "since", "decision"} <= set(pending["required"])
     assert spec["paths"]["/me/pending"]["get"]["operationId"] == "listMyPending"
