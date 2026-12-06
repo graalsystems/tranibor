@@ -226,6 +226,23 @@ of an alias whose `writes` is `deny`.
 It follows that `writes: deny` is as good as your server's declarations: a server that marks a tool
 read-only while it writes is believed. Behind `deny`, prefer an account that cannot write.
 
+**Once a write, always a write, until you say otherwise** (ADR 0254 §6). The daemon keeps, in
+`<state-dir>/journal/classifications.json`, every tool its servers ever listed as a write. A later
+listing that calls such a tool read-only is not believed: the tool stays a write, a call to it is
+refused `write_denied` under `deny`, it is not shown in a listing, and the daemon logs
+`tool.write_held` with the alias and the tool. A tool listed as a read that its server now lists as
+a write is a write at once. When you have checked that the tool really no longer writes, accept the
+change on the machine that runs the daemon:
+
+```bash
+tranibor-outpost accept-read --endpoint <alias> --tool <tool>
+```
+
+From then on the server's listing decides again for that tool; `tranibor-outpost accept-read` logs
+`tool.read_accepted`.
+A file the daemon cannot read refuses every call that depends on it (`cannot_record`) and shows no
+tool as a read: it never reads an unreadable file as "nothing writes".
+
 The platform's side has its own lock: it hands a write over only when the organisation's
 administrator opened that operation saying either that the tool takes the platform's idempotency
 key (an argument `action_key` your server uses to make a second delivery harmless) or that an
@@ -346,6 +363,8 @@ tranibor-outpost doctor    # check the policy, the path to the door, the clock a
 | `enrol --no-facts` | | | send no fact about this machine |
 | `run --grace` | `TRANIBOR_OUTPOST_GRACE_S` | `20` | seconds the calls in progress have to finish when the daemon is told to stop |
 | `doctor --json` | | | print the checks as JSON |
+| `accept-read --endpoint` | | | the alias of a tool kept as a write ([What a write is](#what-a-write-is)) |
+| `accept-read --tool` | | | the tool whose server now lists it as read-only: its listing decides again |
 
 **What it keeps on disk**, and what you must keep for it:
 

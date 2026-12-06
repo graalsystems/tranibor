@@ -68,8 +68,9 @@ model reads. AgenTrust calls it a "rug pull" and pins a hash of each tool; the p
 
 6. **An outpost keeps what it saw** (amends ADR 0147 §6). The daemon records, per endpoint and tool, the
    classification it first read from its server. A tool once seen as a write stays a write: a later listing that
-   says it reads is ignored until the outpost's owner accepts the change locally (a command of the daemon, written
-   to the outpost's own audit log). A tool seen as a read that the server now says writes is a write at once.
+   says it reads is ignored until the outpost's owner accepts the change locally (`tranibor-outpost accept-read`,
+   logged by the daemon; the local audit log's events are a contract enum about calls, so the acceptance is not
+   one of its lines). A tool seen as a read that the server now says writes is a write at once.
    `OutpostCall` also carries the access the platform pinned for the operation, and the daemon treats the call as a
    write when either the call or its own record says so, never the reverse. This keeps §6's guarantee: the control
    plane can make an outpost refuse more, never less, and the outpost still decides from what it can verify alone.

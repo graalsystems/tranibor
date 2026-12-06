@@ -43,6 +43,7 @@ import yaml
 
 from tools.catalogues import _github
 from tools.catalogues.build_mcp_catalogue import REGISTRY, SEED_DIR, excluded_host, excluded_name
+from tools.catalogues.mcp_probes import INITIALIZE, PROBE_HEADERS, auth_from_answer
 
 REMOTE_LIST = "https://raw.githubusercontent.com/jaw9c/awesome-remote-mcp-servers/main/README.md"
 AWESOME_LIST = "https://raw.githubusercontent.com/punkpeye/awesome-mcp-servers/main/README.md"
@@ -50,22 +51,6 @@ TRANCO = "https://tranco-list.eu/top-1m.csv.zip"
 PSL = "https://publicsuffix.org/list/public_suffix_list.dat"
 #: A vendor domain beyond this rank of the Tranco list is not proposed from the registry alone.
 MAX_RANK = 20_000
-#: What `initialize` is sent with; the probe never sends a credential.
-INITIALIZE = {
-    "jsonrpc": "2.0",
-    "id": 1,
-    "method": "initialize",
-    "params": {
-        "protocolVersion": "2025-11-25",
-        "capabilities": {},
-        "clientInfo": {"name": "tranibor-catalogue-probe", "version": "1"},
-    },
-}
-PROBE_HEADERS = {
-    "Content-Type": "application/json",
-    "Accept": "application/json, text/event-stream",
-    "MCP-Protocol-Version": "2025-11-25",
-}
 
 
 @dataclass(frozen=True)
@@ -295,15 +280,6 @@ def parse_remote_table(markdown: str) -> list[Candidate]:
             )
         )
     return out
-
-
-def auth_from_answer(status: int, www_authenticate: str) -> str | None:
-    """What an `initialize` without credentials says about the server, `None` when it is no MCP answer."""
-    if status == 200:
-        return "none"
-    if status == 401:
-        return "oauth" if "resource_metadata" in www_authenticate else "bearer"
-    return None
 
 
 async def probe(client: httpx.AsyncClient, candidate: Candidate) -> None:

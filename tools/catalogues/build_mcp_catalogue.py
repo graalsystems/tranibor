@@ -32,7 +32,7 @@ import httpx
 import yaml
 from tranibor_core.mcp_catalogue import INSTALL_ORDER, McpEntry
 
-from tools.catalogues import _github, _recording, mcp_icons
+from tools.catalogues import _github, _recording, mcp_icons, mcp_probes
 
 ROOT = Path(__file__).resolve().parents[2]
 SEED_DIR = ROOT / "tools" / "catalogues" / "mcp"
@@ -60,7 +60,7 @@ HEADER = (
 ENTRY_KEYS = (
     "id", "title", "description", "publisher", "official", "reference", "registry_name",
     "registry_version", "repo", "licence", "terms_url", "transport", "remote", "auth",
-    "egress_hosts", "categories", "stars", "stars_as_of", "hosting", "icon",
+    "egress_hosts", "categories", "stars", "stars_as_of", "hosting", "icon", "probed_at",
 )  # fmt: skip
 
 
@@ -377,7 +377,10 @@ def build(
 
 def render(document: dict[str, Any]) -> str:
     ordered = dict(document)
-    ordered["entries"] = [{k: e[k] for k in ENTRY_KEYS} for e in document["entries"]]
+    # `probed_at` is optional: an entry nobody saw answer has no such key.
+    ordered["entries"] = [
+        {k: e[k] for k in ENTRY_KEYS if k != "probed_at" or k in e} for e in document["entries"]
+    ]
     body = yaml.safe_dump(ordered, sort_keys=False, allow_unicode=True, width=110, default_flow_style=False)
     return HEADER + body
 
@@ -388,8 +391,9 @@ def render_web_mock(document: dict[str, Any]) -> str:
     entries = []
     for e in document["entries"]:
         entries.append(
-            {k: e[k] for k in ENTRY_KEYS if k != "icon"}
+            {k: e[k] for k in ENTRY_KEYS if k not in ("icon", "probed_at")}
             | {
+                "probed_at": e.get("probed_at"),
                 # The demo answers no logo route: the console draws the initials.
                 "icon_url": None,
                 "origin": "catalogue",
@@ -447,8 +451,12 @@ def main(argv: list[str] | None = None) -> int:
     document, drops = build(seed, registry, github, overrides, exclusions, meta["recorded_at"])
     if args.record:
         mcp_icons.record_icons(document["entries"], registry, overrides.get("vendors", {}))
+        probes = mcp_probes.record_probes(document["entries"], meta["recorded_at"], mcp_probes.read_lock())
+        mcp_probes.write_lock(probes)
     lock = mcp_icons.read_lock()
     document = with_icons(document, lock)
+    probe_lock = mcp_probes.read_lock()
+    document = mcp_probes.with_probes(document, probe_lock)
     text = render(document)
     for drop in drops:
         print(f"dropped {drop.entry_id}: {drop.reason}", file=sys.stderr)
@@ -460,6 +468,9 @@ def main(argv: list[str] | None = None) -> int:
         for problem in mcp_icons.check_files(lock, {e["id"] for e in document["entries"]}):
             stale = True
             print(f"icon {problem}: run `make catalogues-record`", file=sys.stderr)
+        for problem in mcp_probes.check_lock(probe_lock, document["entries"]):
+            stale = True
+            print(f"probe {problem}: run `make catalogues-record`", file=sys.stderr)
         for path, wanted in outputs.items():
             current = path.read_text(encoding="utf-8") if path.exists() else ""
             if current != wanted:
