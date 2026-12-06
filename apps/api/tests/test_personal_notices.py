@@ -498,6 +498,43 @@ async def test_a_failed_forgetting_does_not_undo_the_delivery(
     assert (await _rows())[0].status == "sent"
 
 
+async def test_a_failed_flush_of_the_forgetting_is_not_swallowed(
+    app: Any, org: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`forget_old` lets its own flush failure out; `run_pass` logs it as `notice.pass_failed`, the delivery
+    of the same pass stays `sent`, the old row stays (the deletion did not happen)."""
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from tranibor_api.db.models import PersonalNotice
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import personal_notices
+
+    org_id, user_id = await _scene(app, org)
+    await _queue(org_id, user_id, reference="old")
+    _channels(slack=Recorder("sent"))
+    await _deliver()
+    await _queue(org_id, user_id, reference="new")
+    real_flush = AsyncSession.flush
+
+    async def failing_flush(self: Any, *args: Any, **kwargs: Any) -> None:
+        if any(isinstance(obj, PersonalNotice) for obj in self.deleted):
+            raise RuntimeError("the forgetting cannot flush")
+        await real_flush(self, *args, **kwargs)
+
+    monkeypatch.setattr(AsyncSession, "flush", failing_flush)
+    later = utcnow() + timedelta(days=31)
+    async with session_scope(orgs="*") as session:
+        with pytest.raises(RuntimeError, match="cannot flush"):
+            await personal_notices.forget_old(session, now=later)
+        await session.rollback()
+    logged: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        personal_notices.log, "warning", lambda event, **fields: logged.append({"event": event, **fields})
+    )
+    await personal_notices.run_pass(now=later)
+    assert [e["step"] for e in logged if e["event"] == "notice.pass_failed"] == ["forget_old"]
+    assert [(r.reference, r.status) for r in await _rows()] == [("new", "sent"), ("old", "sent")]
+
+
 async def test_the_task_loop_runs_the_delivery(app: Any, org: str, monkeypatch: pytest.MonkeyPatch) -> None:
     import asyncio
 

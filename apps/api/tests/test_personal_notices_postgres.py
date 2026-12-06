@@ -7,7 +7,7 @@ organisation's administrator scope without that person, read none. Runs with `TR
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -122,3 +122,162 @@ async def test_two_loops_send_once(pg_app: Any) -> None:
     async with session_scope(orgs="*") as session:
         rows = (await session.execute(select(PersonalNotice))).scalars().all()
     assert {r.status for r in rows} == {"sent"}
+
+
+async def _seed(count: int, *, user: str = "lea") -> list[str]:
+    """One organisation, one member, `count` due notices `r0`, `r1`, ... in that order of due time."""
+    from tranibor_api.db.models import Membership, Organization, PersonalNotice, User
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        org = Organization(slug="a", name="A")
+        session.add(org)
+        await session.flush()
+        member = User(email=f"{user}@a.test", display_name=user)
+        session.add(member)
+        await session.flush()
+        session.add(Membership(org_id=org.id, user_id=member.id, role="member"))
+        started = datetime.now(UTC) - timedelta(hours=1)
+        for n in range(count):
+            session.add(
+                PersonalNotice(
+                    org_id=org.id,
+                    user_id=member.id,
+                    kind="human_step",
+                    reference=f"r{n}",
+                    payload={"title": "t", "line": "l", "url": "u", "refs": {"n": f"r{n}"}},
+                    next_attempt_at=started + timedelta(seconds=n),
+                )
+            )
+    return [f"r{n}" for n in range(count)]
+
+
+async def _status() -> dict[str, str]:
+    from tranibor_api.db.models import PersonalNotice
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        return {r.reference: r.status for r in (await session.execute(select(PersonalNotice))).scalars()}
+
+
+class _Scripted:
+    """Sends everything, except the references named in `breaks`, which run `breaks[ref]` first."""
+
+    def __init__(self, breaks: dict[str, Any]) -> None:
+        self.breaks = breaks
+        self.sent: list[str] = []
+
+    async def send(self, session: Any, who: Any, payload: dict[str, Any]) -> str:
+        ref = payload["refs"]["n"]
+        if ref in self.breaks:
+            await self.breaks[ref](session)
+        self.sent.append(ref)
+        return "sent"
+
+
+async def test_a_database_error_in_one_unit_costs_only_that_unit(pg_app: Any) -> None:
+    """A real database error aborts the transaction it happens in. Only the unit's savepoint keeps the abort
+    from taking the sent mark of the row before it and the pass itself (red without `begin_nested`)."""
+    from sqlalchemy import text
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import personal_notices
+
+    await _seed(3)
+
+    async def divide_by_zero(session: Any) -> None:
+        await session.execute(text("SELECT 1/0"))
+
+    channel = _Scripted({"r1": divide_by_zero})
+    personal_notices.set_channels({"web_push": channel, "slack": channel, "email": channel})
+    try:
+        async with session_scope(orgs="*") as session:
+            counts = await personal_notices.deliver_due(session)
+    finally:
+        personal_notices.set_channels(None)
+    assert counts["sent"] == 2 and counts["waiting"] == 1
+    assert channel.sent == ["r0", "r2"], "the row after the failing one is still served"
+    assert await _status() == {"r0": "sent", "r1": "queued", "r2": "sent"}
+
+
+class _Abort(BaseException):
+    """What no `except Exception` catches: a cancellation, a shutdown."""
+
+
+async def test_a_sent_mark_is_durable_before_the_next_unit_is_tried(pg_app: Any) -> None:
+    """The pass dies on the second unit with something nothing catches, and its scope rolls back: the first
+    row, already sent, stays `sent` in a fresh session (red without the commit after each unit)."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import personal_notices
+
+    await _seed(2)
+
+    async def die(session: Any) -> None:
+        raise _Abort
+
+    channel = _Scripted({"r1": die})
+    personal_notices.set_channels({"web_push": channel, "slack": channel, "email": channel})
+    try:
+        with pytest.raises(_Abort):
+            async with session_scope(orgs="*") as session:
+                await personal_notices.deliver_due(session)
+    finally:
+        personal_notices.set_channels(None)
+    status = await _status()
+    assert status["r0"] == "sent", "the message left and its mark is committed"
+    assert status["r1"] == "queued"
+
+
+async def test_the_claim_skips_rows_another_transaction_holds(pg_app: Any) -> None:
+    """`FOR UPDATE SKIP LOCKED` itself: a row locked by an open transaction is passed over, not waited for
+    (the lease covers the committed claim; this covers a claim still in flight). Red without `skip_locked`."""
+    from sqlalchemy import text
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import personal_notices
+
+    await _seed(3)
+    channel = _Scripted({})
+    personal_notices.set_channels({"web_push": channel, "slack": channel, "email": channel})
+    try:
+        async with session_scope(orgs="*") as holder:
+            await holder.execute(text("SELECT id FROM personal_notices WHERE reference = 'r0' FOR UPDATE"))
+
+            async def other() -> dict[str, int]:
+                async with session_scope(orgs="*") as session:
+                    return await personal_notices.deliver_due(session)
+
+            counts = await asyncio.wait_for(other(), timeout=10)
+    finally:
+        personal_notices.set_channels(None)
+    assert counts["sent"] == 2 and sorted(channel.sent) == ["r1", "r2"]
+    assert (await _status())["r0"] == "queued"
+
+
+async def test_a_slow_pass_keeps_the_lease_of_the_rows_it_has_not_reached(pg_app: Any) -> None:
+    """A pass that started long ago (its claim's lease is nearly spent) re-extends a person's rows before it
+    serves them, so a second replica does not find them due while the first is still sending."""
+    from tranibor_api.db.models import PersonalNotice
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import personal_notices
+
+    await _seed(2)
+    seen: dict[str, datetime] = {}
+
+    async def look(session: Any) -> None:
+        async with session_scope(orgs="*") as other:
+            rows = (
+                await other.execute(select(PersonalNotice).where(PersonalNotice.reference == "r1"))
+            ).scalars()
+            seen["r1"] = next(iter(rows)).next_attempt_at
+
+    channel = _Scripted({"r0": look})
+    personal_notices.set_channels({"web_push": channel, "slack": channel, "email": channel})
+    try:
+        async with session_scope(orgs="*") as session:
+            stale = datetime.now(UTC) - timedelta(seconds=personal_notices.LEASE_S - 20)
+            await personal_notices.deliver_due(session, now=stale)
+    finally:
+        personal_notices.set_channels(None)
+    soon = datetime.now(UTC) + timedelta(seconds=personal_notices.LEASE_S - 60)
+    assert seen["r1"].replace(tzinfo=None) > soon.replace(tzinfo=None), (
+        "its lease was renewed, not nearly spent"
+    )

@@ -506,12 +506,27 @@ async def _isolated(
     return result
 
 
+async def _renew(session: AsyncSession, notices: Sequence[PersonalNotice], now: datetime) -> None:
+    """Lease the rows again from the clock now, and commit it: a pass slower than `LEASE_S` (many rows, slow
+    channels) must not let a second replica find the rows it has not reached, or the one in flight, due. A
+    row already decided is left alone."""
+    until = max(now, utcnow()) + timedelta(seconds=LEASE_S)
+    for notice in notices:
+        if notice.status == QUEUED:
+            notice.next_attempt_at = until
+    await release_connection(session)
+
+
 async def deliver_due(session: AsyncSession, *, now: datetime | None = None) -> dict[str, int]:
     """One pass of the API's loop, at the platform scope: what each row became, counted.
 
     The rows due are claimed (`FOR UPDATE SKIP LOCKED`), leased and committed, so a second replica finds them
     taken. Each notice, then each unit sent, is judged and walked in its own savepoint and committed as it is
-    decided: one failing row is retried alone, and what has left is never sent again."""
+    decided: one failing row is retried alone, and what has left is never sent again by a pass that ends.
+
+    Delivery is at least once: a crash between a message leaving and its commit, or a failure after it left
+    but inside the unit's savepoint, sends it again when the lease runs out. The lease is renewed per person
+    and per unit, so a slow pass does not hand its unreached rows to another replica."""
     now = now or utcnow()
     counts = {SENT: 0, MOOT: 0, UNDELIVERED: 0, "waiting": 0}
     due = (
@@ -541,6 +556,7 @@ async def deliver_due(session: AsyncSession, *, now: datetime | None = None) -> 
 async def _serve_person(
     session: AsyncSession, user_id: str, notices: list[PersonalNotice], now: datetime, counts: dict[str, int]
 ) -> None:
+    await _renew(session, notices, now)
     holder: dict[str, Any] = {}
 
     async def load() -> str:
@@ -581,6 +597,7 @@ async def _serve_person(
             counts[UNDELIVERED if notice.status == UNDELIVERED else "waiting"] += 1
     who = Recipient(organisation, user)
     for unit, payload in _units(live, holder["base"]):
+        await _renew(session, unit, now)
 
         async def walk(unit: list[PersonalNotice] = unit, payload: dict[str, Any] = payload) -> str:
             return await _walk(session, unit, payload, who, holder["order"], now)
