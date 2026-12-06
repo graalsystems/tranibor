@@ -259,7 +259,7 @@ fn the_policy_is_the_document_the_daemon_reads() {
         env!("CARGO_MANIFEST_DIR")
     ))
     .unwrap();
-    let audit = "/home/person/.local/share/dev.tranibor.desktop/runner-only/audit.jsonl";
+    let audit = "/home/user/.local/share/dev.tranibor.desktop/runner-only/audit.jsonl";
     assert_eq!(
         policy_document(&enrolled, audit).unwrap(),
         serde_json::from_str::<serde_json::Value>(&golden).unwrap()

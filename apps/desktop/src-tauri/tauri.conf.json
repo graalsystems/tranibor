@@ -43,7 +43,7 @@
         "installMode": "currentUser"
       }
     },
-    "publisher": "Varga Foundation"
+    "publisher": "GRAAL.SYSTEMS SAS"
   },
   "plugins": {
     "deep-link": {
