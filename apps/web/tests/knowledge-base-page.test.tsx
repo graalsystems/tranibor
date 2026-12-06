@@ -14,7 +14,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...real,
-    api: { ...real.api, knowledgeBase: vi.fn(), knowledgeDocuments: vi.fn(), getKnowledgeHealth: vi.fn(), orgConnectors: vi.fn(), members: vi.fn(), projects: vi.fn(), exportKnowledgeBase: vi.fn() },
+    api: { ...real.api, knowledgeBase: vi.fn(), knowledgeDocuments: vi.fn(), getKnowledgeHealth: vi.fn(), listKnowledgeConflicts: vi.fn(), orgConnectors: vi.fn(), members: vi.fn(), projects: vi.fn(), exportKnowledgeBase: vi.fn() },
   };
 });
 
