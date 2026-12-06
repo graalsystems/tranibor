@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { InboxView } from "@/components/inbox-view";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
@@ -59,8 +59,6 @@ vi.mock("@/lib/api", async (importOriginal) => {
     },
   };
 });
-
-afterEach(() => window.history.replaceState(null, "", "/"));
 
 function mount(project?: string) {
   render(
