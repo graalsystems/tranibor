@@ -488,6 +488,7 @@ export const fr: Messages = {
   "ask.home.source.governed_action": "À approuver", // lang: fr-ok
   "ask.home.source.conversation_action": "Changement à confirmer", // lang: fr-ok
   "ask.home.source.launch": "Démarrage à confirmer", // lang: fr-ok
+  "ask.home.source.event_proposal": "Événement à confirmer", // lang: fr-ok
   "ask.home.since": "En attente {when}", // lang: fr-ok
   "ask.suggest.waiting": "Qu'est-ce qui attend mon accord ?", // lang: fr-ok
   "ask.suggest.project_changed": "Qu'est-ce qui a changé dans {project} cette semaine ?", // lang: fr-ok

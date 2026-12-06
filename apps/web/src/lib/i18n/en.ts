@@ -508,6 +508,7 @@ export const en = {
   "ask.home.source.governed_action": "To approve",
   "ask.home.source.conversation_action": "Change to confirm",
   "ask.home.source.launch": "Start to confirm",
+  "ask.home.source.event_proposal": "Event to confirm",
   "ask.home.since": "Waiting {when}",
   "ask.suggest.waiting": "What is waiting for my OK?",
   "ask.suggest.project_changed": "What changed in {project} this week?",
