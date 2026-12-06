@@ -55,6 +55,15 @@ export const en = {
   "ask.effort": "Reasoning effort",
   "ask.effortAgents": "Default",
   "ask.effortShort": "Effort",
+  "ask.model": "Model",
+  "ask.modelChip": "Model: {name}",
+  "ask.modelDefault": "Default",
+  "ask.modelDefaultNamed": "Default ({name})",
+  "ask.modelDefaultHint": "What the assistant uses unless you choose.",
+  "ask.modelProfile.fast": "Fast and light: quick answers, the lowest cost.",
+  "ask.modelProfile.balanced": "Balanced: good answers at a fair cost.",
+  "ask.modelProfile.most_capable": "Most capable: the hardest questions, slower and costs more.",
+  "ask.modelRefused": "This one cannot be used in this discussion: choose another, or the default.",
   "effort.auto": "Auto",
   "effort.low": "Low",
   "effort.medium": "Medium",
@@ -156,6 +165,8 @@ export const en = {
     "An answer is already being written in this discussion. Wait for it to end, or stop it.",
   "ask.error.turn_on_another_replica":
     "This answer is being written by another server, so it cannot be shown live. It will appear here when it is done.",
+  "ask.error.model_not_choosable":
+    "The one chosen to answer in this discussion can no longer be used. Choose another one, or the default, then send the question again.",
   "ask.error.conversation_closed":
     "This discussion is closed or has expired, so it takes no more messages. Start a new discussion to go on.",
   "ask.error.nothing_to_replace":

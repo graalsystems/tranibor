@@ -22,6 +22,7 @@ export const ASK_ERROR_CODES = [
   "turn_limit_reached",
   "turn_running",
   "turn_on_another_replica",
+  "model_not_choosable",
   // A turn placed on the person's own runner (S89-41, ADR 0262 §11, ADR 0264 §8):
   "runner_offline",
   "runner_lost",

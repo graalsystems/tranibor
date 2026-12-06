@@ -22,7 +22,6 @@ from tranibor_contracts import (
     ARTIFACT_TYPES,
     ATTACHMENTS_INPUT,
     CHANGE_REQUEST,
-    ActionStatus,
     Artifact,
     ContextPack,
     EventType,
@@ -1350,16 +1349,9 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             # Under approval (ADR 0035), or a rule of ADR 0257 that asks first: the call PROPOSES the
             # action; nothing goes to the server. The
             # proposal counts against the run's cap, so that a loop does not fill the inbox.
-            from ..services.broker import ArgumentsRefused, check_arguments, propose_call
-
-            try:
-                check_arguments(brokered[name], body or {})
-            except ArgumentsRefused as refusal:
-                raise _arguments_problem(refusal) from refusal
-            result_body = await propose_call(session, run, project, brokered[name], body or {})
-            # The call found the action it already proposed, approved since and ended in doubt: a claim
-            # that got no answer, not a proposal (ADR 0149 §5).
-            code = 504 if result_body.get("status") == ActionStatus.IN_DOUBT.value else 202
+            code, result_body, suspicions = await _propose_by_the_broker(
+                session, run, project, brokered[name], body or {}
+            )
             provider, price_eur = f"mcp:{brokered[name].connector.name}", 0.0
         elif name in brokered and brokered[name].is_write:
             # A write, even an allowed one, is a governed action (#241): done once, journaled,
@@ -1646,6 +1638,25 @@ async def _read_by_the_broker(
     if code == 200 and task_run is not None:
         await journal_run_read(session, task_run, need, tool, result_body)
     return await _injection_guard(session, run, project, tool, code, result_body)
+
+
+async def _propose_by_the_broker(
+    session: Any, run: Run, project: Project, tool: Any, body: dict[str, Any]
+) -> tuple[int, Any, list[dict[str, str]]]:
+    """A call under approval proposes its action. It may find the action it already proposed and what became
+    of it since: still waiting (202), done (200, the server's result, which goes through the guard), rejected
+    or failed (422), or in doubt (504, ADR 0149 §5) — never a settled action told as pending (ADR 0251 §1,
+    #2535)."""
+    from ..services.broker import ArgumentsRefused, check_arguments, propose_call
+
+    try:
+        check_arguments(tool, body)
+    except ArgumentsRefused as refusal:
+        raise _arguments_problem(refusal) from refusal
+    code, result_body = await propose_call(session, run, project, tool, body)
+    if code == 200:
+        return await _injection_guard(session, run, project, tool, code, result_body)
+    return code, result_body, []
 
 
 async def _write_by_the_broker(

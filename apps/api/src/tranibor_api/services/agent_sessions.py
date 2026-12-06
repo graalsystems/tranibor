@@ -32,7 +32,7 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.registry import fakes_enabled
-from tranibor_contracts import ProjectConfig
+from tranibor_contracts import ModelProfile, ProjectConfig
 from tranibor_core import GatewayModel, ModelResolutionError, ModelResolver, Spend, utcnow
 from tranibor_core.context_breakdown import EVENT as CONTEXT_BREAKDOWN
 from tranibor_core.context_breakdown import ContextMeter
@@ -253,7 +253,7 @@ async def open_session(
     else:
         config = ProjectConfig.model_validate(project.config or {})
         gateway = await session_gateway(session, organisation.id)
-        model = await _resolve_model(session, organisation.id, gateway, spec, config)
+        model = await resolve_model(session, organisation.id, gateway, spec, config)
         gateway = await session_gateway(session, organisation.id, model.litellm_model)
     # The model gateway answers to the permission rules too (ADR 0257).
     if (
@@ -417,9 +417,21 @@ async def mint_key(
     return key
 
 
-async def _resolve_model(
-    session: AsyncSession, org_id: str, gateway: GatewayAdapter, spec: AgentSpec, config: ProjectConfig
+#: The profile a conversation's chosen model is resolved through when its name is not a `<provider>/<id>`.
+_CHOSEN_PROFILE = "conversation-choice"
+
+
+async def resolve_model(
+    session: AsyncSession,
+    org_id: str,
+    gateway: GatewayAdapter,
+    spec: AgentSpec,
+    config: ProjectConfig,
+    *,
+    chosen: str | None = None,
 ) -> Any:
+    """The model a response of `spec` calls, in the project `config`; `chosen` is the model a person chose
+    for a conversation (S63-92, ADR 0264), over the version's, checked by the same catalogue."""
     from .gateway import org_gateway_url
     from .model_catalogue import load_policy
 
@@ -429,12 +441,26 @@ async def _resolve_model(
         gateway_models=await gateway.list_models(),
         catalogue=await load_policy(session, org_id),
     )
+    requested = spec.model or "profile:by_size"
+    if chosen is not None:
+        requested, config = _as_requested(chosen, config)
     try:
-        return resolver.resolve(
-            spec.model or "profile:by_size", project=config, backend="prompt", effort=spec.effort
-        )
+        return resolver.resolve(requested, project=config, backend="prompt", effort=spec.effort)
     except ModelResolutionError as refusal:
         raise unprocessable(str(refusal), [{"loc": ["agent", "model"], "msg": str(refusal)}]) from refusal
+
+
+def _as_requested(name: str, config: ProjectConfig) -> tuple[str, ProjectConfig]:
+    """A model's name as the resolver reads it: a `<provider>/<id>` is direct; any other name the gateway
+    routes (an alias without a slash) goes through a profile of its own, never through a project profile or
+    an organisation tier that happens to share it."""
+    if "/" in name:
+        return name, config
+    chosen = ModelProfile(litellm_model=name)
+    models = config.models.model_copy(
+        update={"profiles": {**config.models.profiles, _CHOSEN_PROFILE: chosen}}
+    )
+    return f"profile:{_CHOSEN_PROFILE}", config.model_copy(update={"models": models})
 
 
 async def _voice_terms(
@@ -545,12 +571,13 @@ async def _effort_writer(
     from tranibor_core.effort import apply_to_body
 
     ref = (
-        await _resolve_model(
+        await resolve_model(
             session,
             record.org_id,
             await session_gateway(session, record.org_id),
             spec,
             ProjectConfig.model_validate(project.config or {}),
+            chosen=record.model_choice,
         )
     ).to_ref()
     applied, model = str(ref.params.get("effort")), ref.provider_model or ref.litellm_model

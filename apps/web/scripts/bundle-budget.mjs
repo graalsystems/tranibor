@@ -110,7 +110,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // build over the line, at 3775 kB; S63-101's time stamps follow in the same space. No new dependency.
 // 2026-12-06 (S63-93): no change. The images of a discussion (thumbnail chips, thumbnails in the thread, the viewer)
 // add about 6 kB: the build measures 3788 kB with main at #2802, under this line. No new dependency.
-// 2026-12-06 (S89, PR #2841): 3800 -> 3900 kB. Stream S89's console pages and cards (the personal runner and
+// 2026-12-06 (S63-92): 3800 -> 3825 kB. The model chip of the composer (its popover of choosable models, the
+// default first) and its catalogue lines add about 12 kB: the build measures 3801 kB with main at fb4fb8e0b. No new dependency.
+// 2026-12-06 (S89, PR #2841): 3825 -> 3900 kB. Stream S89's console pages and cards (the personal runner and
 // its placement line, relay pairing, passkeys, linked chat accounts, event rules, event proposals, notice
 // channels, web push, the triggers' chat connector) and their English and French messages: the `web` job of the
 // pull request measured 3876 kB. No new dependency.
