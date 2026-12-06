@@ -23,3 +23,26 @@ async def test_check_effect_and_verifier_alias(name: str) -> None:
         await run(ctx, {"condition": "False", "reason": "the laptop"})
     with pytest.raises(EffectRefused, match="check failed: the laptop"):
         await run(ctx, {"condition": "False", "motif": "the laptop"})
+
+
+def test_an_mcp_refusal_carries_its_code_and_message() -> None:
+    from tranibor_api.effects import _error_detail
+
+    refusal = {
+        "isError": True,
+        "content": [
+            {
+                "type": "text",
+                "text": '{"error": true, "status": 403, "code": "AGENT_INSTANCE_TYPE_NOT_ALLOWED",'
+                ' "message": "The policy of this agent does not allow instance type X"}',
+            }
+        ],
+    }
+    assert _error_detail(refusal) == (
+        ": AGENT_INSTANCE_TYPE_NOT_ALLOWED: The policy of this agent does not allow instance type X"
+    )
+    assert _error_detail({"isError": True, "content": [{"type": "text", "text": "plain  words\nhere"}]}) == (
+        ": plain words here"
+    )
+    assert _error_detail({"isError": True}) == ""
+    assert len(_error_detail({"content": [{"type": "text", "text": "x" * 1000}]})) <= 242

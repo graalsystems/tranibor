@@ -876,6 +876,8 @@ export type McpCatalogueEntry = {
   stars_as_of?: string | null;
   /** The vendor's logo, a path under the API (`/orgs/{org}/mcp-catalogue/{id}/icon?v=…`); null when the entry has none. */
   icon_url?: string | null;
+  /** The last day the catalogue's recorder saw the hosted server answer an unauthenticated MCP `initialize` (a 200 or a 401); null for a stdio entry and for one never probed. */
+  probed_at?: string | null;
   /** computed from what this release can do, never stored in the file */
   install: "installable" | "needs_oauth" | "needs_hosting";
   /** for a stdio server, what an operator needs to host it */
@@ -8133,6 +8135,7 @@ export interface Operations {
   eraseAssistantSubject: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/erasure"; body: SubjectErasureRequest; response: SubjectErasure };
   eraseMyAssistantData: { method: "DELETE"; path: "/me/assistants/{org}/{slug}"; body: never; response: UserErasure };
   estimateKnowledgeDistillation: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/distill/estimate"; body: never; response: KnowledgeDistillEstimate };
+  exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };
   exportGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/export"; body: never; response: void };
   exportKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/export"; body: never; response: void };
   exportMemory: { method: "GET"; path: "/projects/{id}/memory/export"; body: never; response: void };

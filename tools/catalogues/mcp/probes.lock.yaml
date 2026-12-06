@@ -1,0 +1,259 @@
+# Written by `build_mcp_catalogue --record` (tools/catalogues/mcp_probes.py): the URL of each
+# hosted server and the day it last answered an unauthenticated `initialize` (a 200 or a 401).
+# Do not edit by hand.
+probes:
+  ahrefs:
+    probed_at: '2026-12-02'
+    url: https://api.ahrefs.com/mcp/mcp
+  altmetric:
+    probed_at: '2026-12-02'
+    url: https://mcp.altmetric.com/mcp
+  amplitude:
+    probed_at: '2026-12-02'
+    url: https://mcp.amplitude.com/mcp
+  appsflyer:
+    probed_at: '2026-12-02'
+    url: https://mcp.appsflyer.com/auth/mcp
+  astro-docs:
+    probed_at: '2026-12-02'
+    url: https://mcp.docs.astro.build/mcp
+  attio:
+    probed_at: '2026-12-02'
+    url: https://mcp.attio.com/mcp
+  autodesk-help:
+    probed_at: '2026-12-02'
+    url: https://api.aps.autodesk.com/knowledge/public/v1/mcp
+  axiom:
+    probed_at: '2026-12-02'
+    url: https://mcp.axiom.co/mcp
+  basecamp:
+    probed_at: '2026-12-02'
+    url: https://mcp.basecamp.com/mcp
+  beehiiv:
+    probed_at: '2026-12-02'
+    url: https://mcp.beehiiv.com/mcp
+  bitly:
+    probed_at: '2026-12-02'
+    url: https://api-ssl.bitly.com/v4/mcp
+  buffer:
+    probed_at: '2026-12-02'
+    url: https://mcp.buffer.com/mcp
+  buildkite:
+    probed_at: '2026-12-02'
+    url: https://mcp.buildkite.com/mcp
+  calendly:
+    probed_at: '2026-12-02'
+    url: https://mcp.calendly.com
+  claude-docs:
+    probed_at: '2026-12-02'
+    url: https://platform.claude.com/docs/mcp
+  clerk:
+    probed_at: '2026-12-02'
+    url: https://mcp.clerk.com/mcp
+  close:
+    probed_at: '2026-12-02'
+    url: https://mcp.close.com/mcp
+  cloudinary:
+    probed_at: '2026-12-02'
+    url: https://asset-management.mcp.cloudinary.com/mcp
+  cortex:
+    probed_at: '2026-12-02'
+    url: https://mcp.cortex.io/mcp
+  devcycle:
+    probed_at: '2026-12-02'
+    url: https://mcp.devcycle.com/mcp
+  digitalocean:
+    probed_at: '2026-12-02'
+    url: https://mcp.digitalocean.com/mcp
+  dropbox:
+    probed_at: '2026-12-02'
+    url: https://mcp.dropbox.com/mcp
+  egnyte:
+    probed_at: '2026-12-02'
+    url: https://mcp-server.egnyte.com/mcp
+  elevenlabs:
+    probed_at: '2026-12-02'
+    url: https://api.us.elevenlabs.io/v1/mcp
+  fathom:
+    probed_at: '2026-12-02'
+    url: https://api.fathom.ai/mcp
+  fireflies:
+    probed_at: '2026-12-02'
+    url: https://api.fireflies.ai/mcp
+  frameio:
+    probed_at: '2026-12-02'
+    url: https://mcp.frame.io/v1/mcp
+  gamma:
+    probed_at: '2026-12-02'
+    url: https://mcp.gamma.app/mcp
+  gocardless:
+    probed_at: '2026-12-02'
+    url: https://mcp.gocardless.com/mcp
+  google-bigquery:
+    probed_at: '2026-12-02'
+    url: https://bigquery.googleapis.com/mcp
+  google-compute:
+    probed_at: '2026-12-02'
+    url: https://compute.googleapis.com/mcp
+  google-gke:
+    probed_at: '2026-12-02'
+    url: https://container.googleapis.com/mcp
+  google-maps:
+    probed_at: '2026-12-02'
+    url: https://mapstools.googleapis.com/mcp
+  granola:
+    probed_at: '2026-12-02'
+    url: https://mcp.granola.ai/mcp
+  honeycomb:
+    probed_at: '2026-12-02'
+    url: https://mcp.honeycomb.io/mcp
+  infobip:
+    probed_at: '2026-12-02'
+    url: https://mcp.infobip.com/sms
+  instatus:
+    probed_at: '2026-12-02'
+    url: https://mcp.instatus.com/mcp
+  jam:
+    probed_at: '2026-12-02'
+    url: https://mcp.jam.dev/mcp
+  jotform:
+    probed_at: '2026-12-02'
+    url: https://mcp.jotform.com/
+  klaviyo:
+    probed_at: '2026-12-02'
+    url: https://mcp.klaviyo.com/mcp
+  kong-konnect:
+    probed_at: '2026-12-02'
+    url: https://global.mcp.konghq.com/
+  mariadb-docs:
+    probed_at: '2026-12-02'
+    url: https://mariadb.com/docs/~gitbook/mcp
+  mercado-pago:
+    probed_at: '2026-12-02'
+    url: https://mcp.mercadopago.com/mcp
+  morningstar:
+    probed_at: '2026-12-02'
+    url: https://mcp.morningstar.com/mcp
+  new-relic:
+    probed_at: '2026-12-02'
+    url: https://mcp.newrelic.com/mcp
+  nvidia-cuda-docs:
+    probed_at: '2026-12-02'
+    url: https://api.copilot.nsight.ngc.nvidia.com/mcp/cuda-docs
+  openalex:
+    probed_at: '2026-12-02'
+    url: https://mcp.openalex.org/mcp
+  openzeppelin-solidity:
+    probed_at: '2026-12-02'
+    url: https://mcp.openzeppelin.com/contracts/solidity/mcp
+  otter:
+    probed_at: '2026-12-02'
+    url: https://mcp.otter.ai/mcp
+  paddle:
+    probed_at: '2026-12-02'
+    url: https://mcp.paddle.com/mcp
+  pagerduty:
+    probed_at: '2026-12-02'
+    url: https://mcp.pagerduty.com/mcp
+  pandadoc:
+    probed_at: '2026-12-02'
+    url: https://mcp.pandadoc.com/v1/mcp
+  parallel-search:
+    probed_at: '2026-12-02'
+    url: https://search-mcp.parallel.ai/mcp
+  parallel-task:
+    probed_at: '2026-12-02'
+    url: https://task-mcp.parallel.ai/mcp
+  parsely:
+    probed_at: '2026-12-02'
+    url: https://dash.parsely.com/mcp
+  port:
+    probed_at: '2026-12-02'
+    url: https://mcp.port.io/v1
+  prisma-postgres:
+    probed_at: '2026-12-02'
+    url: https://mcp.prisma.io/mcp
+  productboard:
+    probed_at: '2026-12-02'
+    url: https://mcp.productboard.com
+  qt-docs:
+    probed_at: '2026-12-02'
+    url: https://qt-docs-mcp.qt.io/mcp
+  railway:
+    probed_at: '2026-12-02'
+    url: https://mcp.railway.com/
+  ramp:
+    probed_at: '2026-12-02'
+    url: https://ramp-mcp-remote.ramp.com/mcp
+  read-ai:
+    probed_at: '2026-12-02'
+    url: https://api.read.ai/mcp
+  render:
+    probed_at: '2026-12-02'
+    url: https://mcp.render.com/mcp
+  runway:
+    probed_at: '2026-12-02'
+    url: https://mcp.runwayml.com/mcp
+  scite:
+    probed_at: '2026-12-02'
+    url: https://api.scite.ai/mcp
+  searchapi:
+    probed_at: '2026-12-02'
+    url: https://www.searchapi.io/mcp
+  sentinel:
+    probed_at: '2026-12-02'
+    url: https://sentinel.microsoft.com/mcp/data-exploration
+  smartbear-swagger:
+    probed_at: '2026-12-02'
+    url: https://swagger.mcp.smartbear.com/mcp
+  sonatype:
+    probed_at: '2026-12-02'
+    url: https://mcp.guide.sonatype.com/mcp
+  stack-overflow:
+    probed_at: '2026-12-02'
+    url: https://mcp.stackoverflow.com
+  statsig:
+    probed_at: '2026-12-02'
+    url: https://api.statsig.com/v1/mcp
+  stytch:
+    probed_at: '2026-12-02'
+    url: https://mcp.stytch.dev/mcp
+  teamwork:
+    probed_at: '2026-12-02'
+    url: https://mcp.ai.teamwork.com
+  telnyx:
+    probed_at: '2026-12-02'
+    url: https://api.telnyx.com/v2/mcp
+  thoughtspot:
+    probed_at: '2026-12-02'
+    url: https://agent.thoughtspot.app/mcp
+  thousandeyes:
+    probed_at: '2026-12-02'
+    url: https://api.thousandeyes.com/mcp
+  tldv:
+    probed_at: '2026-12-02'
+    url: https://mcp.tldv.io/mcp
+  typeform:
+    probed_at: '2026-12-02'
+    url: https://api.typeform.com/mcp
+  uptimerobot:
+    probed_at: '2026-12-02'
+    url: https://mcp.uptimerobot.com/mcp
+  userpilot:
+    probed_at: '2026-12-02'
+    url: https://mcp.userpilot.io/mcp
+  visa-developer:
+    probed_at: '2026-12-02'
+    url: https://developer.visa.com/mcp
+  wix:
+    probed_at: '2026-12-02'
+    url: https://mcp.wix.com/mcp
+  wolfram:
+    probed_at: '2026-12-02'
+    url: https://agenttools.wolfram.com/mcp
+  workos:
+    probed_at: '2026-12-02'
+    url: https://mcp.workos.com/mcp
+  zoom:
+    probed_at: '2026-12-02'
+    url: https://mcp.zoom.us/mcp/zoom/streamable

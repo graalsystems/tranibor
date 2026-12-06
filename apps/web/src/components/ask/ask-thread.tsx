@@ -131,6 +131,8 @@ function Answer({
 }) {
   const { t } = useMessages();
   const sources = message.sources ?? [];
+  // The notice of a finished task carries its sentence as a key (S63-110): said in the person's language.
+  const text = sayPhrase(t, message.phrase, message.content);
   const citations = citationsOf(message.content);
   const prefix = `m${index}-`;
   const who = useId();
@@ -142,7 +144,7 @@ function Answer({
           {t("ask.assistant")}
         </h2>
         <StepList steps={message.steps ?? []} settled />
-        <MarkdownView prose text={message.content} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
+        <MarkdownView prose text={text} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
         <SourceList sources={sources} idPrefix={prefix} />
         <ReachLine reach={message.reach} />
         {(message.decisions ?? []).filter((d) => decisions.has(d.request)).map((d) => (
@@ -162,7 +164,7 @@ function Answer({
         <ConnectCards links={answerLinks(message)} />
         <Stamp at={message.at} />
         <MessageActions
-          copy={message.content}
+          copy={text}
           onRetry={retry}
           more={<AnswerDetails usage={message.usage} />}
           feedback={{ conversation, response: message.response }}
