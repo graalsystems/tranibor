@@ -38,6 +38,7 @@ import type {
   ConversationCandidateAccept,
   ConversationFeedback,
   ConversationFeedbackCreate,
+  ConversationModelList,
   ConversationPage,
   ConversationSummary,
   ConversationUpdate,
@@ -93,6 +94,8 @@ export type {
   ConversationFile,
   ConversationJob,
   ConversationMessage,
+  ConversationModel,
+  ConversationModelList,
   ConversationReport,
   ConversationSummary,
   Delegation,
@@ -317,6 +320,17 @@ export const assistantsApi = {
   updateConversation: (id: string, change: ConversationUpdate) =>
     request<Conversation>(`/me/conversations/${enc(id)}`, { method: "PATCH", body: JSON.stringify(change) }),
   conversation: (id: string) => request<Conversation>(`/me/conversations/${enc(id)}`),
+  /**
+   * The models a discussion may be given (S63-92, ADR 0264): what the organisation allows, with a label, a line
+   * and what each can do; with `conversation`, its rules apply and `default` names its assistant version's.
+   */
+  conversationModels: (where: { conversation?: string | null; org?: string | null }) => {
+    const query = new URLSearchParams();
+    if (where.conversation) query.set("conversation", where.conversation);
+    else if (where.org) query.set("org", where.org);
+    const text = query.toString();
+    return request<ConversationModelList>(`/me/conversations/models${text ? `?${text}` : ""}`);
+  },
   deleteConversation: (id: string) => request<void>(`/me/conversations/${enc(id)}`, { method: "DELETE" }),
   cancelTurn: (id: string) => request<ConversationSummary>(`/me/conversations/${enc(id)}/cancel`, post()),
   conversationActions: (id: string) => request<ConversationActionList>(`/me/conversations/${enc(id)}/actions`),
