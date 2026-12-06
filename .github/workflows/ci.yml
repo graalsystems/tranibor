@@ -94,6 +94,8 @@ jobs:
             desktop-e2e:
               - 'apps/desktop/**'
               - 'packages/contracts/schemas/local-status.schema.json'
+              - 'packages/contracts/schemas/outpost-personal-enrol.schema.json'
+              - 'packages/contracts/schemas/outpost-policy.schema.json'
               - 'deploy/personal/**'
               - 'docker/**'
               - 'packages/cli/**'
