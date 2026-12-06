@@ -21,7 +21,9 @@ from httpx import AsyncClient
 
 from .kits.assistant_install import offline  # noqa: F401
 from .kits.assistant_launches import work_items
+from .kits.conversations import _open
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
+from .kits.user_exchange import idp, source  # noqa: F401
 from .test_agent_hosted_sessions import _policy
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 from .test_conversation_launches import (
@@ -30,6 +32,7 @@ from .test_conversation_launches import (
     _bound,
     _conversation,
     _propose,
+    _say,
 )
 from .test_conversation_runner_tokens import (  # noqa: F401
     INTERNAL,
@@ -135,7 +138,7 @@ async def test_the_turn_cap_counts_the_turn_s_own_calls(
         assert row is not None
         number = await claim_turn(session, row)
     row = await _row(conversation)
-    assert row.turn_tool_calls_base == 7, "a turn starts counting where the conversation stood"
+    assert row.turn_calls_served == 0, "a turn starts counting from nothing"
     row.placement = "personal_runner"
     await _turn_state(conversation, turns=number)
     headers = _turn_token(conversation, number)
@@ -164,3 +167,96 @@ async def test_the_turn_cap_counts_the_turn_s_own_calls(
         url, json={"arguments": {}}, headers=_turn_token(conversation, next_number)
     )
     assert again.json()["status_code"] == 200, again.text
+
+
+async def _capped_turn(
+    client: AsyncClient, project: dict[str, Any], offline: Path, cap: int
+) -> tuple[str, dict[str, str]]:
+    """A conversation whose turn 1 is open on a runner, under a per-turn cap of `cap`."""
+    await _bound(client, project, offline)
+    conversation = await _conversation()
+    record = await _row(conversation)
+    await _policy(client, {"id": record.project_id}, budgets={"tool_calls_per_run": cap})
+    await _turn_state(conversation, turns=1)
+    return conversation, _turn_token(conversation, 1)
+
+
+async def test_parallel_calls_at_the_cap_are_served_once(
+    client: AsyncClient,
+    project: dict[str, Any],
+    offline: Path,
+    upstream: Upstream,
+    runner_http: AsyncClient,
+) -> None:
+    """Two requests of one turn, at cap - 1, arrive together: both read the same row, and the cap held only
+    if the count is taken under the row's lock. One is served, the other is 429, and one call is booked."""
+    import asyncio
+
+    conversation, headers = await _capped_turn(client, project, offline, cap=3)
+    url = f"{INTERNAL}/{conversation}/tools/launch_status"
+    for _ in range(2):  # cap - 1 calls made
+        assert (await runner_http.post(url, json={"arguments": {}}, headers=headers)).status_code == 200
+
+    answers = await asyncio.gather(
+        *(runner_http.post(url, json={"arguments": {}}, headers=headers) for _ in range(4))
+    )
+    statuses = sorted(a.json()["status_code"] for a in answers)
+    assert statuses == [200, 429, 429, 429], statuses
+    assert (await _row(conversation)).tool_calls == 3, "only one of the parallel calls is booked"
+
+
+async def test_an_inline_proposal_counts_against_the_turn_cap_on_the_route(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    offline: Path,
+    upstream: Upstream,
+    source: Any,
+    idp: Any,
+    runner_http: AsyncClient,
+) -> None:
+    """An inline write proposed on the route books nothing, and the loop counts it all the same (every
+    dispatch): `cap` proposals are served, the next is 429 and stores no action."""
+    from .test_agent_sessions import _agent
+    from .test_conversation_actions import ARGUMENTS as WRITE_ARGUMENTS
+    from .test_conversation_actions import NEEDS, WRITE, _ready
+
+    ids = await _ready(client)
+    await _agent(client, mcp_servers=NEEDS)
+    conversation = await _open("northwind", admin, installation_id=ids["installation"])
+    record = await _row(conversation)
+    await _policy(client, {"id": record.project_id}, budgets={"tool_calls_per_run": 2})
+    await _turn_state(conversation, turns=1)
+    headers = _turn_token(conversation, 1)
+    url = f"{INTERNAL}/{conversation}/tools/{WRITE}"
+    for made in (1, 2):
+        answer = await runner_http.post(url, json={"arguments": WRITE_ARGUMENTS}, headers=headers)
+        assert answer.json()["status_code"] == 200, f"proposal {made}: {answer.text}"
+    assert (await _row(conversation)).tool_calls == 0, "a proposal is booked when it is confirmed"
+    past = (await runner_http.post(url, json={"arguments": WRITE_ARGUMENTS}, headers=headers)).json()
+    assert past["status_code"] == 429, past
+    assert "this turn already called 2 tools" in past["text"]
+    assert len((await client.get(f"{ME}/{conversation}/actions")).json()["items"]) == 2
+
+
+async def test_the_loop_counts_a_turns_calls_in_process_and_stops_at_the_cap(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """`respond` builds its tools through `turn_toolset` and passes the turn's count to each call
+    (`TurnToolset.call(turn_calls=...)`): cap + 1 calls in one respond end with the last 429, and the row's
+    route counter is never touched (a loop with no count would fall back on the route's reservation)."""
+    from .kits.conversation_bases import _tool_results
+
+    await _bound(client, project, offline)
+    conversation = await _conversation()
+    record = await _row(conversation)
+    await _policy(client, {"id": record.project_id}, budgets={"tool_calls_per_run": 2})
+    for _ in range(3):
+        upstream.model.call("launch_status", {})
+    upstream.model.say("Done.")
+    answer = await _say(client, conversation, "Where do my launches stand?")
+    assert answer.status_code == 200, answer.text
+    told = _tool_results(upstream)
+    assert ["429" in t for t in told] == [False, False, True], told
+    assert "this turn already called 2 tools (cap 2)" in told[-1]
+    assert (await _row(conversation)).turn_calls_served == 0, "the loop counts in its own process"

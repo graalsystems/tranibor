@@ -10,7 +10,7 @@ names, the schemas, the cap, the guard and the booking are one.
 
 What differs is how the turn's own calls are counted for the per-turn cap: the loop counts them in its
 process and says so (`turn_calls`), a route has no process between two requests and reads them off the row
-(`turn_calls_of`: the running total past the base `claim_turn` took when the turn started).
+(`reserve_turn_call`: the calls served, counted on the row under its lock before each call).
 """
 
 from __future__ import annotations
@@ -28,9 +28,33 @@ from .conversation_extras import ConversationExtras
 StillSpeaks = Callable[[AsyncSession], Awaitable[None]]
 
 
-def turn_calls_of(record: AgentSessionRecord) -> int:
-    """The calls the current turn has booked, off the row: the running total past where the turn started."""
-    return max(0, record.tool_calls - (record.turn_tool_calls_base or 0))
+async def reserve_turn_call(session: AsyncSession, record: AgentSessionRecord, project: Project) -> int:
+    """Takes a place in the turn's cap on the tools route, under the row's lock. Returns the calls the turn
+    was served before this one, which the call's own check (`ceiling_reached`) then reads; the place is
+    committed at once, so a parallel request sees it. A call refused by the cap takes none. Every call served
+    takes one, a proposal as a read, as the loop counts its dispatches.
+    Without a cap nothing is refused; the count still runs."""
+    from sqlalchemy import select
+    from tranibor_core.policy import PolicyEngine
+
+    from ..db.session import release_connection
+    from .conversation_booking import ceiling_reached
+    from .definitions import effective_policy
+
+    cap = PolicyEngine(await effective_policy(session, project.id)).max_tool_calls_per_run()
+    row = (
+        await session.execute(
+            select(AgentSessionRecord)
+            .where(AgentSessionRecord.id == record.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    served = row.turn_calls_served or 0
+    if not cap or ceiling_reached(row, cap, served) is None:
+        row.turn_calls_served = served + 1
+    await release_connection(session)
+    return served
 
 
 @dataclass
@@ -77,7 +101,11 @@ class TurnToolset:
         """The conversation's own tool, else the connector's: each answers in its own type."""
         from .agent_sessions import answer_session_tool
 
-        counted = turn_calls_of(record) if turn_calls is None else turn_calls
+        counted = turn_calls
+        if counted is None and record.kind == "conversation":
+            # A route: the turn's calls are on the row, and this one takes its place there. A hosted session
+            # has no turns: its cap stays on the calls booked (`None`: the running total).
+            counted = await reserve_turn_call(session, record, project)
         if self.extras.serves(name):
             from .conversation_booking import answer_extra
 
@@ -88,7 +116,7 @@ class TurnToolset:
                 self.extras,
                 name,
                 arguments,
-                turn_calls=counted,
+                turn_calls=record.tool_calls if counted is None else counted,
                 still_speaks=still_speaks,
             )
         return await answer_session_tool(
