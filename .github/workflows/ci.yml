@@ -821,7 +821,8 @@ jobs:
         run: docker build -f docker/relay.Dockerfile -t "$TRANIBOR_RELAY_E2E_IMAGE" .
       - name: a phone through the relay
         run: |
-          uv run pytest tests/relay -rs 2>&1 | tee pytest.out
+          # Scenario 1 (test_scenario_one.py) needs Chromium and the bundle's images: its own job runs it.
+          uv run pytest tests/relay --ignore=tests/relay/test_scenario_one.py -rs 2>&1 | tee pytest.out
           test "${PIPESTATUS[0]}" -eq 0
           ! grep -qi skipped pytest.out
       - name: leftovers of the test
