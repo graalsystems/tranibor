@@ -72,8 +72,8 @@ surface may start.
    every `--json` output validated against the schema; the byte equality).
 3. **The runner comes from the stack, verified, at the stack's version.** `up` fetches `tranibor-outpost` for
    this OS and processor from the stack it started, at `/downloads/outpost/`, served as `/downloads/cli/` is
-   (`routers/cli_downloads.py`): the API image carries the files and a manifest of names and sha256 digests
-   (S89-26). The CLI refuses a manifest whose version is not the stack's, checks the digest before the file is
+   (`routers/outpost_downloads.py`): the API image carries the files and a manifest of names and sha256 digests
+   (S89-26 builds them, S89-26b serves them). The CLI refuses a manifest whose version is not the stack's, checks the digest before the file is
    made executable, and replaces the binary atomically when the stack's version changes. Replacing it is the
    person's gesture on their own machine, not the door's: no verb of the door makes a daemon download or run
    anything (ADR 0147 §9 holds). The desktop app passes its bundled sidecar instead (`up --runner-binary`),

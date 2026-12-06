@@ -63,6 +63,10 @@ MACHINE_ONLY_ROUTES: dict[str, str] = {
     "contract",
     "/downloads/cli/{name}": "a CLI binary or its SHA256SUMS, fetched by curl, irm or `tranibor self "
     "update` (S62-08); outside the contract",
+    "/downloads/outpost/manifest.json": "the runner `tranibor-outpost` the instance bundles (S89-26b, ADR "
+    "0262): read by `tranibor local up` (S89-29); files, not an API resource, outside the contract",
+    "/downloads/outpost/{name}": "a runner binary or its SHA256SUMS, fetched by `tranibor local up` "
+    "(S89-26b, S89-29); outside the contract",
     "/cli/install.sh": "the POSIX install script, piped by a person into `sh` (S62-08); outside the contract",
     "/cli/install.ps1": "the Windows install script, piped by a person into `iex` (S62-08); outside the "
     "contract",

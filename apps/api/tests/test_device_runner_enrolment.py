@@ -374,6 +374,8 @@ WHO_IS_NOT_ASKED: dict[str, frozenset[str]] = {
             "GET /edition",
             "GET /downloads/cli/manifest.json",
             "GET /downloads/cli/{name}",
+            "GET /downloads/outpost/manifest.json",
+            "GET /downloads/outpost/{name}",
             "GET /cli/install.sh",
             "GET /cli/install.ps1",
             "metrics",

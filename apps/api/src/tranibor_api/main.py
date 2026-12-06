@@ -684,9 +684,9 @@ def create_app() -> FastAPI:
     _mount_the_outposts_door(app, settings)
     # The CLI, served by the instance it talks to (S62-08): at the root, where the install scripts
     # and `tranibor self update` fetch it through the console's host; outside the OpenAPI schema.
-    from .routers import cli_downloads
+    from .routers import downloads
 
-    app.include_router(cli_downloads.router)
+    app.include_router(downloads.router)
 
     @app.get("/metrics", tags=["session"], operation_id="metrics", include_in_schema=False)
     async def metrics() -> Response:

@@ -124,6 +124,10 @@ RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,sourc
 # the image then has no /opt/tranibor/cli/ — the instance says no CLI is bundled in this build.
 FROM scratch AS cli
 
+# The native `tranibor-outpost` binaries, a person's runner (S89-26b, ADR 0262), served at `/downloads/outpost/`
+# for `tranibor local up`: EMPTY here, like `cli`; the release fills it (`--build-context outpost=dist/outpost`).
+FROM scratch AS outpost
+
 # `cosign`, the release binary checked against the release's checksums: the release's binaries are
 # built with Go 1.27.3, but the `ghcr.io/sigstore/cosign/cosign:v3.1.4` image is a separate build,
 # with Go 1.27.1, which links CVE-2026-56857 (measured with `go version`, S41-14c).
@@ -211,6 +215,14 @@ RUN --mount=type=bind,from=cli,target=/mnt/cli \
       && chmod 0644 /opt/tranibor/cli/* \
       && find /opt/tranibor/cli \( -name 'tranibor-*' -o -name 'choregos-*' \) ! -name '*.json' -exec chmod 0755 {} + \
       && ln -s /opt/tranibor/cli /opt/choregos/cli; \
+    fi
+# The runner's binaries (S89-26b): the same, in `/opt/tranibor/outpost/` (`TRANIBOR_OUTPOST_DIR`).
+RUN --mount=type=bind,from=outpost,target=/mnt/outpost \
+    if [ -f /mnt/outpost/manifest.json ]; then \
+      mkdir -p /opt/tranibor/outpost \
+      && cp /mnt/outpost/* /opt/tranibor/outpost/ \
+      && chmod 0644 /opt/tranibor/outpost/* \
+      && find /opt/tranibor/outpost -name 'tranibor-outpost-*' ! -name '*.json' -exec chmod 0755 {} +; \
     fi
 USER 1000
 # SkillSpector (ADR 0095): the gate runs it on every version a person publishes.

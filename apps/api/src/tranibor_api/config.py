@@ -541,6 +541,11 @@ class Settings(BaseSettings):
     #: routes answer 404 and say where the GitHub release is (S62-08, `routers/cli_downloads.py`). At this
     #: default, the former `/opt/choregos/cli` is read when only it exists (ADR 0226, R9b).
     cli_dir: str = "/opt/tranibor/cli"
+    #: Where the native `tranibor-outpost` binaries (the person's runner, four files: Linux and macOS), their
+    #: `SHA256SUMS` and `manifest.json` lie (S89-26b puts them there in the API image). An absent
+    #: directory is a
+    #: build that bundles no runner: `/downloads/outpost/*` answers 404 and says where the release is.
+    outpost_dir: str = "/opt/tranibor/outpost"
 
     # Outposts (ADRs 0147-0149)
     #: `TRANIBOR_OUTPOSTS`, `off` by default (ADR 0147 §12). Off, the outposts' door is not mounted and

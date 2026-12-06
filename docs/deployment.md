@@ -4304,6 +4304,27 @@ paths through it, as it does the probes. What needs guarding is the bandwidth: t
 limit of their own, `TRANIBOR_DOWNLOAD_RATE_LIMIT_PER_MINUTE` (60 requests per minute and per address by
 default, per replica, keyed as below; 0 switches it off), separate from the sign-in budget.
 
+### The runner served by the instance (S89-26b)
+
+The same image carries the native `tranibor-outpost` binaries, a person's runner (ADR 0262), in
+`/opt/tranibor/outpost/` (`TRANIBOR_OUTPOST_DIR` points elsewhere), with their `SHA256SUMS` and
+`manifest.json` (the CLI's shape; `tools/cli_binary/release.py --kind outpost` writes it). Four files, for Linux
+and macOS: `tranibor-outpost-linux-x86_64`, `-linux-arm64`, `-macos-arm64`, `-macos-x86_64`; there is none for
+Windows (ADR 0262 §10). `tranibor local up` downloads the one for its machine from the stack it started, refuses a
+manifest whose `version` is not its own and checks the file's size and sha256 before it is made executable
+(ADR 0243 §3).
+
+| Path | What it answers |
+| :-- | :-- |
+| `/downloads/outpost/manifest.json` | the manifest: `version`, and per file its `name`, `os`, `arch`, `sha256`, `size` |
+| `/downloads/outpost/<name>` | a file the manifest lists, or `SHA256SUMS`, as `/downloads/cli/<name>` answers |
+
+Public and rate limited like the CLI's (the `/downloads` prefix of the chart's route and of the download rate
+limit). A build without the bundle answers `404` with `code: no_outpost_bundled`; a manifest that does not parse,
+that lists a Windows file or anything but a `tranibor-outpost-*` file, or a file whose size is not the manifest's,
+answers `503` with `code: outpost_bundle_unusable`. The binaries are unsigned until BLOCKERS S62-07: the sha256 in
+the (cosign-signed) manifest is what a person checks.
+
 ## Gateways and what each can do
 
 `/platform/models` and a project that declares no `gateway` connector use the deployment's gateway

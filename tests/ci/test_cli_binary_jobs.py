@@ -108,9 +108,11 @@ def test_the_release_signs_every_file_and_writes_the_manifest() -> None:
 
 def test_the_images_wait_for_the_binaries_and_the_api_image_carries_them() -> None:
     jobs = _jobs(RELEASE)
-    assert jobs["images"]["needs"] == "cli-release"
+    assert jobs["images"]["needs"] == ["cli-release", "outpost-release"]
     build_step = next(s for s in jobs["images"]["steps"] if s.get("id") == "build")
-    assert build_step["with"]["build-contexts"] == "${{ matrix.image == 'api' && 'cli=dist/cli' || '' }}"
+    assert build_step["with"]["build-contexts"] == (
+        "${{ matrix.image == 'api' && 'cli=dist/cli,outpost=dist/outpost' || '' }}"
+    )
     download = next(
         s for s in jobs["images"]["steps"] if s.get("uses", "").startswith("actions/download-artifact")
     )
@@ -118,6 +120,57 @@ def test_the_images_wait_for_the_binaries_and_the_api_image_carries_them() -> No
     # SHA256SUMS names each file twice (ADR 0226 R5); the image holds the current names, all checked.
     assert 'grep "  tranibor-" SHA256SUMS | sha256sum -c -' in _runs(jobs["images"])
     assert "./tranibor-linux-$(uname -m | sed s/aarch64/arm64/) --version" in _runs(jobs["images"])
+
+
+OUTPOST_NAMES = {
+    "tranibor-outpost-linux-x86_64",
+    "tranibor-outpost-linux-arm64",
+    "tranibor-outpost-macos-arm64",
+    "tranibor-outpost-macos-x86_64",
+}
+
+
+def test_the_release_builds_the_runner_s_four_files_and_never_a_windows_one() -> None:
+    """S89-26b: `tranibor local up` fetches `tranibor-outpost` from the instance, so the release builds,
+    smoke-tests
+        and publishes it: Linux and macOS (ADR 0262 section 10), on native runners, with the tag's version."""
+    jobs = _jobs(RELEASE)
+    matrix = jobs["outpost-binaries"]["strategy"]["matrix"]["include"]
+    assert {entry["name"] for entry in matrix} == OUTPOST_NAMES
+    assert not any("windows" in entry["name"] for entry in matrix)
+    runs = _runs(jobs["outpost-binaries"])
+    assert "build.py --target outpost" in runs
+    assert 'tools/cli_binary/smoke.py "dist/outpost/${{ matrix.name }}"' in runs
+    assert '--expect-version "${GITHUB_REF_NAME#v}"' in runs
+    release = jobs["outpost-release"]
+    assert release["needs"] == "outpost-binaries"
+    assert 'release.py dist/outpost --kind outpost --version "${GITHUB_REF_NAME#v}"' in _runs(release)
+    assert "cosign sign-blob" in _runs(release)
+
+
+def test_the_api_image_carries_the_runner_and_the_release_attaches_it() -> None:
+    jobs = _jobs(RELEASE)
+    downloads = [
+        s["with"]["name"]
+        for s in jobs["images"]["steps"]
+        if s.get("uses", "").startswith("actions/download-artifact")
+        and s.get("if") == "matrix.image == 'api'"
+    ]
+    assert downloads == ["cli-dist", "outpost-dist"]
+    check = _runs(jobs["images"])
+    assert 'grep "  tranibor-outpost-" SHA256SUMS | sha256sum -c -' in check
+    assert "./tranibor-outpost-linux-$(uname -m | sed s/aarch64/arm64/) --version" in check
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    assert re.search(r"^FROM scratch AS outpost$", text, re.M)
+    api = text[text.index("FROM commun AS api") : text.index("FROM commun AS worker-local")]
+    assert "RUN --mount=type=bind,from=outpost,target=/mnt/outpost" in api
+    assert "cp /mnt/outpost/* /opt/tranibor/outpost/" in api
+    changelog = jobs["changelog"]
+    assert "outpost-release" in changelog["needs"]
+    publish = next(
+        s for s in changelog["steps"] if s.get("uses", "").startswith("softprops/action-gh-release")
+    )
+    assert "dist/outpost/*" in publish["with"]["files"].split()
 
 
 def test_the_github_release_attaches_the_binaries() -> None:

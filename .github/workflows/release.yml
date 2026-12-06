@@ -180,10 +180,104 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # `tranibor-outpost`, a person's runner, as native binaries (S89-26b, ADR 0262): the four of Linux and macOS (no
+  # native one for Windows, ADR 0262 section 10), built and smoke-tested like the CLI's, unsigned until BLOCKERS
+  # S62-07 (its sha256 in `manifest.json`, cosign-signed with the rest, is what `tranibor local up` checks). The API
+  # image carries them in /opt/tranibor/outpost/ and serves them at `/downloads/outpost/` (`routers/outpost_downloads.py`).
+  outpost-binaries:
+    name: outpost binary (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: tranibor-outpost-linux-x86_64, runner: ubuntu-24.04, build: --manylinux, smoke: --container debian:bookworm-slim }
+          - { name: tranibor-outpost-linux-arm64, runner: ubuntu-24.04-arm, build: --manylinux, smoke: --container debian:bookworm-slim }
+          - { name: tranibor-outpost-macos-arm64, runner: macos-15, build: "", smoke: "" }
+          - { name: tranibor-outpost-macos-x86_64, runner: macos-15-intel, build: "", smoke: "" }
+    env:
+      NUITKA_CACHE_DIR: ${{ github.workspace }}/build/cli-binary/cache/nuitka
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        with: { python-version: "3.12" }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/cli-binary/cache
+          key: outpost-binary-${{ matrix.name }}-${{ hashFiles('uv.lock', 'tools/cli_binary/requirements.txt') }}
+          restore-keys: outpost-binary-${{ matrix.name }}-
+      - name: ccache (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ccache
+      - name: build
+        env:
+          PYTHON: ${{ steps.python.outputs.python-path }}
+        run: |
+          if [ -n "${{ matrix.build }}" ]; then
+            python3 tools/cli_binary/build.py --target outpost ${{ matrix.build }}
+          else
+            "$PYTHON" tools/cli_binary/build.py --target outpost --python "$PYTHON"
+          fi
+          test -f "dist/outpost/${{ matrix.name }}"
+      - name: smoke test, where no Python is available
+        env:
+          PYTHON: ${{ steps.python.outputs.python-path }}
+        run: |
+          "$PYTHON" tools/cli_binary/smoke.py "dist/outpost/${{ matrix.name }}" \
+            --expect-version "${GITHUB_REF_NAME#v}" ${{ matrix.smoke }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: outpost-${{ matrix.name }}
+          path: dist/outpost/${{ matrix.name }}
+          if-no-files-found: error
+          retention-days: 1
+
+  outpost-release:
+    # The four runners together: their checksums, the manifest (`release.py --kind outpost`, the CLI's shape) and a
+    # keyless cosign signature of each file. Then one artefact the image and the GitHub release both take.
+    name: outpost binaries, manifest and signatures
+    needs: outpost-binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # keyless cosign (GitHub OIDC)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: outpost-tranibor-outpost-*
+          merge-multiple: true
+          path: dist/outpost
+      - name: SHA256SUMS and manifest.json
+        run: |
+          chmod 0755 dist/outpost/tranibor-outpost-*
+          python3 tools/cli_binary/release.py dist/outpost --kind outpost --version "${GITHUB_REF_NAME#v}"
+          cat dist/outpost/manifest.json
+      - name: sign every file (cosign, keyless)
+        working-directory: dist/outpost
+        run: |
+          for file in tranibor-outpost-* SHA256SUMS manifest.json; do
+            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: outpost-dist
+          path: dist/outpost/*
+          if-no-files-found: error
+          retention-days: 1
+
   images:
     name: ${{ matrix.image }} (${{ matrix.platform }})
     # After the CLI binaries: the API image carries them in /opt/tranibor/cli/ (S62-07, S62-08; ADR 0226 R9b).
-    needs: cli-release
+    needs: [cli-release, outpost-release]
     runs-on: ${{ matrix.platform == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     permissions:
       contents: read
@@ -219,6 +313,12 @@ jobs:
         with:
           name: cli-dist
           path: dist/cli
+      # The runner's binaries too (S89-26b): the `outpost` build context, copied to /opt/tranibor/outpost/.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.image == 'api'
+        with:
+          name: outpost-dist
+          path: dist/outpost
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -231,7 +331,7 @@ jobs:
           context: .
           file: ${{ matrix.file }}
           target: ${{ matrix.target }}
-          build-contexts: ${{ matrix.image == 'api' && 'cli=dist/cli' || '' }}
+          build-contexts: ${{ matrix.image == 'api' && 'cli=dist/cli,outpost=dist/outpost' || '' }}
           platforms: linux/${{ matrix.platform }}
           # The About panel shows which commit the image was built from (S42-12, `GET /edition`).
           build-args: REVISION=${{ github.sha }}
@@ -251,7 +351,10 @@ jobs:
             cd /opt/tranibor/cli
             test "$(readlink /opt/choregos/cli)" = /opt/tranibor/cli
             grep "  tranibor-" SHA256SUMS | sha256sum -c -
-            ./tranibor-linux-$(uname -m | sed s/aarch64/arm64/) --version'
+            ./tranibor-linux-$(uname -m | sed s/aarch64/arm64/) --version
+            cd /opt/tranibor/outpost
+            grep "  tranibor-outpost-" SHA256SUMS | sha256sum -c -
+            ./tranibor-outpost-linux-$(uname -m | sed s/aarch64/arm64/) --version'
       - name: store the digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -620,7 +723,7 @@ jobs:
 
   changelog:
     # The release page is written once everything it announces is published, the job image included.
-    needs: [chart, cli-release, job-image-manifest, procurement-job-image-manifest]
+    needs: [chart, cli-release, outpost-release, job-image-manifest, procurement-job-image-manifest]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -637,6 +740,11 @@ jobs:
         with:
           name: cli-dist
           path: dist/cli
+      # The runner's binaries, their SHA256SUMS, manifest.json and cosign bundles (S89-26b).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: outpost-dist
+          path: dist/outpost
       # For the window of ADR 0226 R5, each binary and its bundle under the former name too
       # (`choregos-<platform>`, the same bytes): a download URL written before the rename keeps working,
       # and SHA256SUMS already gives the digest under both names.
@@ -665,3 +773,4 @@ jobs:
           files: |
             dist/*
             dist/cli/*
+            dist/outpost/*
