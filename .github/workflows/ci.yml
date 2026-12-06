@@ -1330,6 +1330,11 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: the window shell (main.rs) type-checks
+        # Windows needs no WebKitGTK; this compiles `main.rs`, which `cargo test` does not build. It is a
+        # type check, not a launch: the real run is S89-49.
+        if: runner.os == 'Windows'
+        run: cargo check --locked --features app
 
   dco:
     # Every commit certifies the Developer Certificate of Origin (`DCO` file) with a

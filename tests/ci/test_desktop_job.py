@@ -44,3 +44,10 @@ def test_the_gate_waits_for_it() -> None:
 
 def test_the_lockfile_is_committed_beside_the_manifest() -> None:
     assert (ROOT / "apps/desktop/src-tauri/Cargo.lock").is_file()
+
+
+def test_the_window_shell_is_type_checked_on_windows() -> None:
+    # `cargo test` never builds main.rs (feature `app`); without this step it could rot unseen.
+    steps = _workflow()["jobs"]["desktop"]["steps"]
+    (step,) = [s for s in steps if s.get("run") == "cargo check --locked --features app"]
+    assert step["if"] == "runner.os == 'Windows'"
