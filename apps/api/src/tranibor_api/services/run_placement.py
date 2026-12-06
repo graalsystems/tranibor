@@ -33,7 +33,7 @@ from tranibor_core import utcnow
 from tranibor_core.placement import Placement, RunnerSeen
 from tranibor_core.run_journal import RUN_PLACEMENT
 
-from ..db.models import Outpost, OutpostInstance, Project, Run, RunEvent, User, WorkItem
+from ..db.models import Outpost, OutpostInstance, Run, RunEvent, User, WorkItem
 from ..db.session import in_outpost_scope
 from ..knowledge.on_behalf import UNREAD, accepted_holder, acts_for_item, work_owner_of
 from .outposts import POLL_WINDOW_S, _aware, presence
