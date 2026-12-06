@@ -89,7 +89,8 @@ async def list_triggers(
         items=[
             TriggerDto(
                 name=t.name,
-                url=trigger_url(ctx.org_slug, ctx.slug, t.name),
+                url=None if t.connector else trigger_url(ctx.org_slug, ctx.slug, t.name),
+                connector=t.connector,
                 workflow=t.workflow,
                 title=t.title,
                 key=t.key,
@@ -159,6 +160,11 @@ async def fire_trigger(
     trigger = triggers.declared(ctx.project, name)
     if trigger is None:
         raise not_found("Trigger", name)
+    if trigger.connector is not None:
+        # Fired by hand it would open an item nobody holds: a chat trigger only offers to a proven member.
+        raise unprocessable(
+            f"trigger `{name}` is fed by chat connector `{trigger.connector}`: it cannot be fired by hand"
+        )
     firing = await triggers.fire(
         session,
         ctx.project,

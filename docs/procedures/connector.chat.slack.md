@@ -10,7 +10,10 @@ For an organisation administrator. Procedure `connector.chat.slack`, version 1, 
 - Your members have linked their Slack account first (**My account**, **Linked accounts**): an event reaches a
   member only through a link they proved by signing in with Slack.
 - The platform hears Slack at `<api_url>/api/v1/webhooks/chat/<org>/<the connector's name>`. It answers within three seconds, keeps what it decided about
-  each event (never its text) and starts nothing by itself: what an event does is each member's own rule.
+  each event (never its text). What an event does is each member's own rule; when none of the addressed
+  member's rules acts, a project's trigger bound to this connector can open and start a work item, offered to
+  that member (never accepted for them). An event whose author the platform has not authenticated as a member
+  can therefore cause a run in a project that declared such a trigger.
 
 ## At Slack
 

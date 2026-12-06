@@ -3870,7 +3870,10 @@ when the member's own event rules did nothing with the event. A member who may n
 the project, no `item:control`) is offered nothing and no item is opened; an account nobody proved opens nothing.
 The event's people (author, mentioned accounts) are not in what the trigger maps. The member's event journal says
 `routed` (reason `trigger`) or `refused` (`cannot_hold`, `trigger_refused`); the project's received events say what
-the trigger decided.
+the trigger decided. The trigger list reports `connector` and no `url` for it; minting its token and firing it by
+hand are refused (422), and its webhook path answers 404, because a chat event never makes an item nobody holds.
+Any event that reaches an addressed member, from an author the platform has not authenticated, can start a run
+in a project that declares such a trigger: declare one only where that is wanted.
 
 Mint the trigger's token (shown once; minting again revokes the old one; needs `connector:write`),
 then give the URL and the token to the other system:

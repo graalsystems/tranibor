@@ -837,7 +837,7 @@
       {
         "key": "before",
         "title": "Before you start",
-        "markdown": "- A Slack workspace owner, or a person who may create a Slack application for it.\n- Your members have linked their Slack account first (**My account**, **Linked accounts**): an event reaches a\n  member only through a link they proved by signing in with Slack.\n- The platform hears Slack at `https://tranibor.example.com/api/v1/webhooks/chat/acme/<the connector's name>`. It answers within three seconds, keeps what it decided about\n  each event (never its text) and starts nothing by itself: what an event does is each member's own rule."
+        "markdown": "- A Slack workspace owner, or a person who may create a Slack application for it.\n- Your members have linked their Slack account first (**My account**, **Linked accounts**): an event reaches a\n  member only through a link they proved by signing in with Slack.\n- The platform hears Slack at `https://tranibor.example.com/api/v1/webhooks/chat/acme/<the connector's name>`. It answers within three seconds, keeps what it decided about\n  each event (never its text). What an event does is each member's own rule; when none of the addressed\n  member's rules acts, a project's trigger bound to this connector can open and start a work item, offered to\n  that member (never accepted for them). An event whose author the platform has not authenticated as a member\n  can therefore cause a run in a project that declared such a trigger."
       },
       {
         "key": "at",
