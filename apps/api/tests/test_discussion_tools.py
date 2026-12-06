@@ -316,6 +316,7 @@ async def test_a_governed_write_a_discussion_cannot_propose_is_named_by_the_read
     )
     assert "1 member(s) of the audience have no personal space yet" in warning["message"], warning["message"]
     assert "do not propose them" in warning["message"]
+    assert warning["rebind"] is False, "binding a governed write again does not let a discussion propose it"
 
     reader = await _as(app, READER)
     assert (await reader.post(OPEN_INVESTMENT, json={})).status_code == 201
@@ -367,6 +368,105 @@ async def test_only_an_administrator_binds_a_need_to_a_selected_projects_connect
     assert (await _bind(client, "news", "restricted-feed")).status_code == 200, "the administrator binds it"
 
 
+
+async def _lifts(need: str) -> bool:
+    from tranibor_api.db.models import AssistantToolBinding
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        binding = (
+            await session.execute(select(AssistantToolBinding).where(AssistantToolBinding.need == need))
+        ).scalar_one()
+        return bool(binding.lifts_availability)
+
+
+
+async def test_a_binding_made_before_the_lift_was_recorded_is_given_its_connector_again(
+    client: AsyncClient, org: str, app: Any, plugins: Path, sources: Any
+) -> None:
+    """The prod case: both needs were bound while their connectors were already `selected_projects`, before
+    S63-89 added `lifts_availability` (the migration leaves every existing row false). The warning must not
+    claim the connector was restricted after the binding, and the administrator's fix is to bind the need to
+    the same connector again, which is what the console's button sends."""
+    from tranibor_api.db.models import AssistantToolBinding
+    from tranibor_api.db.session import session_scope
+
+    await _investment(client, selected=True)
+    async with session_scope(orgs="*") as session:
+        for binding in (await session.execute(select(AssistantToolBinding))).scalars():
+            binding.lifts_availability = False  # what migration `8e4a2c6f1b97` leaves on an existing row
+
+    reader = await _as(app, READER)
+    assert (await reader.post(OPEN_INVESTMENT, json={})).status_code == 201
+    warnings = (await _readiness(client, "investment-assistant"))["warnings"]
+    assert sorted((w["kind"], w["need"], w["rebind"]) for w in warnings) == [
+        ("need_unreachable", "market_data", True),
+        ("need_unreachable", "news", True),
+    ]
+    assert all("restricted to selected projects after" not in w["message"] for w in warnings), warnings
+
+    # The console's "give the connector" gesture: the same connector, approval and switch, sent again.
+    for need, connector in (("news", "news-feed"), ("market_data", "markets")):
+        again = await client.put(
+            f"{ORG}/assistants/investment-assistant/bindings/{need}",
+            json={"connector": connector, "enabled": True, "approval": None},
+        )
+        assert again.status_code == 200, again.text
+        assert await _lifts(need)
+    assert (await _readiness(client, "investment-assistant"))["warnings"] == []
+
+
+async def test_an_owner_keeps_editing_a_need_the_administrator_bound_to_a_restricted_connector(
+    client: AsyncClient, org: str, app: Any, plugins: Path, sources: Any
+) -> None:
+    """Raising an approval and switching an optional need off and on are the owners' (S63-10): an owner who
+    saves again the connector an administrator bound while it was restricted keeps the lift, and one who saves
+    again a binding that does not lift keeps it not lifting. Only a new lift is the administrator's."""
+    from .kits.assistant_install import _connector
+
+    owners = "investment-owners"
+    _orders_governed_by_service(plugins)
+    await _member(client, MEMBER, [owners])
+    await _plugin(client)
+    for name in ("news-feed", "markets"):
+        await _served(client, name)
+    await _connector("broker", ("place_order",), access="write")
+    await _connector("positions", ("list_positions",), identity_modes=["user_consent"])
+    await _connector("other-broker", ("place_order",), access="write")
+    for name in ("broker", "positions", "other-broker"):
+        restricted = await client.patch(f"{ORG}/connectors/{name}", json={"availability": "selected_projects"})
+        assert restricted.status_code == 200, restricted.text
+    assert (await _install(client, owner_groups=[owners])).status_code == 201
+    await _bind(client, "market_data", "markets")
+    for need, connector in (("orders", "broker"), ("brokerage", "positions")):
+        bound = await _bind(client, need, connector)
+        assert bound.status_code == 200, bound.text
+        assert await _lifts(need), "the administrator's binding to a restricted connector lifts it"
+
+    owner = await _as(app, MEMBER)
+    bindings = f"{ORG}/assistants/investment-assistant/bindings"
+    saved = await owner.put(f"{bindings}/orders", json={"connector": "broker", "approval": "console"})
+    assert saved.status_code == 200, saved.text
+    assert await _lifts("orders"), "an approval saved again keeps the lift"
+    off = await owner.put(f"{bindings}/brokerage", json={"connector": "positions", "enabled": False})
+    assert off.status_code == 200, off.text
+    on = await owner.put(f"{bindings}/brokerage", json={"connector": "positions", "enabled": True})
+    assert on.status_code == 200, "an owner undoes their own switching off"
+    assert await _lifts("brokerage"), "switched off and on, the need keeps the administrator's lift"
+
+    moved = await owner.put(f"{bindings}/orders", json={"connector": "other-broker"})
+    assert moved.status_code == 403, "another restricted connector is a new lift: the administrator's"
+    assert await _lifts("orders")
+
+    # A binding the owner made while the connector was open does not lift once it is restricted, and the owner
+    # saving it again neither is refused nor makes it lift.
+    assert (await _bind(owner, "news", "news-feed")).status_code == 200
+    restricted = await client.patch(f"{ORG}/connectors/news-feed", json={"availability": "selected_projects"})
+    assert restricted.status_code == 200, restricted.text
+    assert (await _bind(owner, "news", "news-feed")).status_code == 200
+    assert not await _lifts("news")
+
+
 async def test_a_restriction_set_after_an_owner_s_binding_is_not_lifted_by_it(
     client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, sources: Any
 ) -> None:
@@ -409,7 +509,9 @@ async def test_a_restriction_set_after_an_owner_s_binding_is_not_lifted_by_it(
         "market_data",
         "org_admin",
     )
-    assert "was restricted to selected projects after the need `market_data` was bound" in warning["message"]
+    assert "the binding of the need `market_data` does not lift the restriction" in warning["message"]
+    assert "it was bound before the restriction, by an owner, or before S63-89" in warning["message"]
+    assert warning["rebind"] is True, "the console offers the administrator to bind the need again"
     assert f"not turned on for the personal space of {READER}" in warning["message"], warning["message"]
 
     # The administrator confirms the binding while the connector is restricted: it now lifts it.

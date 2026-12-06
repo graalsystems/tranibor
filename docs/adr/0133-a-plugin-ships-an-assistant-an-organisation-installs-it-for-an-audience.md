@@ -186,17 +186,22 @@ other project and run (a run or an agent that names the connector itself, not th
 
 - **Only an administrator's binding lifts `selected_projects`, and the binding records it**: making a
   restricted connector available beyond its projects is SET_AVAILABILITY (ADR 0074), an administrator's
-  right. Binding an enabled need to a `selected_projects` connector takes the same right (an owner group's
-  member is refused 403; switching a need off stays theirs), and sets
-  `assistant_tool_bindings.lifts_availability`. Only such a binding lifts the restriction. A binding made
-  while the connector was open to every project, by an owner or by the administrator, lifts nothing: when the
+  right. A new lift takes the same right: an owner group's member binding an enabled need to a
+  `selected_projects` connector it is not bound to yet is refused 403. The administrator's binding to a
+  restricted connector sets `assistant_tool_bindings.lifts_availability`. Saving the same connector again
+  keeps what is stored, so the owners still raise an approval and switch an optional need off and on, and
+  the lift (or its absence) stays. Only a lifting binding lifts the restriction. A binding made while the
+  connector was open to every project, by an owner or by the administrator, lifts nothing: when the
   administrator restricts the connector later, the restriction holds against it as against any project, the
   need's discussions and tasks reach the connector only from the spaces it is turned on for, and the
   installation's readiness carries a `need_unreachable` warning naming the audience members left out
-  (`assistant_reach.unlifted_item`) until the administrator binds the need again, which records the lift.
-  Rows that existed before the column are `false`: no binding lifted anything before it. Neither the
-  connector's page nor the binding's view lists which bindings lift a restriction; the installation's
-  readiness names those that do not.
+  (`assistant_reach.unlifted_item`, `rebind: true`) until the administrator binds the need again, which
+  records the lift; the installation page puts that gesture beside the warning ("Give `X` to the
+  assistant", the same connector, approval and switch sent again). Rows that existed before the column are
+  `false`, whenever their connector was restricted: after the release that adds it, an administrator gives
+  each restricted connector to the installations that need it again. Neither the connector's page nor the
+  binding's view lists which bindings lift a restriction; the installation's readiness names those that do
+  not.
 - **Reach is no longer a reason for a lifting binding's reads and inline writes**. It stays one for a write approved in the
   console under the connector's own identity (`approval: console`, `identity: service`): the discussion
   proposes it as a governed action of the person's space (ADR 0035), judged against that space when proposed

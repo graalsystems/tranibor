@@ -354,6 +354,54 @@ describe("one installation, for its owners", () => {
     expect(screen.getByText("to fix: an administrator")).toBeInTheDocument();
   });
 
+  it("gives the administrator the bound connector again beside a binding that does not lift it (S63-89)", async () => {
+    const binding = { need: "market_data", connector: "markets", operations: ["get_quote"], identity: "service", approval: null, enabled: true };
+    mocks.installation.mockResolvedValue(installed({ bindings: [binding] }));
+    mocks.bind.mockResolvedValue(installed({ bindings: [binding] }));
+    mocks.readiness.mockResolvedValue({
+      status: "ready",
+      items: [],
+      warnings: [
+        {
+          kind: "need_unreachable",
+          need: "market_data",
+          message: "`markets` is restricted to selected projects and the binding of the need `market_data` does not lift the restriction",
+          fix_by: "org_admin",
+          groups: [],
+          rebind: true,
+        },
+        {
+          kind: "need_unreachable",
+          need: "orders",
+          message: "`broker` is restricted to selected projects (need `orders`)",
+          fix_by: "org_admin",
+          groups: [],
+          rebind: false,
+        },
+      ],
+    });
+    wrap(<InstallationDetail slug="invest" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Give markets to the assistant" }));
+    await waitFor(() =>
+      expect(mocks.bind).toHaveBeenCalledWith("northwind", "invest", "market_data", { connector: "markets", enabled: true, approval: null }),
+    );
+    expect(screen.getAllByRole("button", { name: /^Give .* to the assistant$/ })).toHaveLength(1);
+  });
+
+  it("does not offer an owner to give a restricted connector again: it is the administrator's (S63-89)", async () => {
+    roles.admin = false;
+    const binding = { need: "market_data", connector: "markets", operations: ["get_quote"], identity: "service", approval: null, enabled: true };
+    mocks.installation.mockResolvedValue(installed({ bindings: [binding] }));
+    mocks.readiness.mockResolvedValue({
+      status: "ready",
+      items: [],
+      warnings: [{ kind: "need_unreachable", need: "market_data", message: "does not lift the restriction", fix_by: "org_admin", groups: [], rebind: true }],
+    });
+    wrap(<InstallationDetail slug="invest" />);
+    expect(await screen.findByText("does not lift the restriction")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Give markets to the assistant" })).not.toBeInTheDocument();
+  });
+
   it("binds a knowledge need to bases the owner reads, keeps one another owner bound, and shows a refusal", async () => {
     mocks.pluginAssistants.mockResolvedValue({
       items: [

@@ -658,6 +658,37 @@ def _approval_of_binding(tool: dict[str, Any], asked: str | None, need: str) -> 
     return asked
 
 
+def _lift_of_binding(
+    principal: Principal,
+    org: str,
+    row: AssistantInstallation,
+    connector: OrgConnector,
+    binding: AssistantToolBinding | None,
+    *,
+    enabled: bool,
+) -> bool:
+    """Whether the binding lifts its connector's `selected_projects` restriction (S63-89).
+
+    The binding reaches a restricted connector from every discussion and task of the installation
+    (`conversation_needs`): lifting it is the administrator's gesture (SET_AVAILABILITY, ADR 0074), not the
+    owner groups'. An administrator's binding to a restricted connector records the lift
+    (`lifts_availability`), so a restriction set after an owner's binding is not lifted by it. An owner group's
+    member who saves the same connector again (an approval raised, an optional need switched off or on) keeps
+    what is stored, lifting or not: only a new lift, a restricted connector they bind enabled, is refused."""
+    if connector.availability != SELECTED_PROJECTS:
+        return False
+    if decide(principal, org, CatalogueAction.SET_AVAILABILITY).allowed:
+        return True
+    if binding is not None and binding.connector_id == connector.id:
+        return bool(binding.lifts_availability)
+    if not enabled:
+        return False
+    raise forbidden(
+        f"`{connector.name}` is restricted to selected projects, and binding it would reach it from "
+        f"every discussion of `{row.slug}`: only the administrator of {org} binds it"
+    )
+
+
 async def bind(
     session: AsyncSession,
     org_id: str,
@@ -684,25 +715,6 @@ async def bind(
     approval = _approval_of_binding(tool, body.approval, need)
     if not body.enabled and tool.get("required", True):
         raise unprocessable(f"`{need}` is a required need: it cannot be switched off")
-    lifts = body.enabled and connector.availability == SELECTED_PROJECTS
-    if lifts:
-        # S63-89: the binding reaches its connector from every discussion and task of the installation,
-        # whatever the projects it is turned on for (`conversation_needs`). Lifting `selected_projects` is the
-        # administrator's gesture (SET_AVAILABILITY, ADR 0074), not the owner groups'; the binding records it
-        # (`lifts_availability`), so a restriction set after an owner's binding is not lifted by it.
-        decision = decide(principal, org, CatalogueAction.SET_AVAILABILITY)
-        if not decision.allowed:
-            raise forbidden(
-                f"`{connector.name}` is restricted to selected projects, and binding it would reach it from "
-                f"every discussion of `{row.slug}`: only the administrator of {org} binds it"
-            )
-    if body.enabled:
-        problems = await binding_problems(session, connector, tool)
-        if problems:
-            raise unprocessable(
-                f"`{body.connector}` cannot satisfy the need `{need}`",
-                [{"loc": ["need", need], "msg": p.message} for p in problems],
-            )
     binding = (
         await session.execute(
             select(AssistantToolBinding).where(
@@ -710,6 +722,14 @@ async def bind(
             )
         )
     ).scalar_one_or_none()
+    lifts = _lift_of_binding(principal, org, row, connector, binding, enabled=body.enabled)
+    if body.enabled:
+        problems = await binding_problems(session, connector, tool)
+        if problems:
+            raise unprocessable(
+                f"`{body.connector}` cannot satisfy the need `{need}`",
+                [{"loc": ["need", need], "msg": p.message} for p in problems],
+            )
     if binding is None:
         binding = AssistantToolBinding(org_id=org_id, installation_id=row.id, need=need)
         session.add(binding)

@@ -582,7 +582,11 @@ async def test_a_governed_write_of_a_selected_projects_connector_is_proposed_onl
 
     ids = await _ready(client, approval="console")
     async with session_scope(orgs="*") as session:
-        (await session.execute(select(AssistantToolBinding))).scalar_one().identity = "service"
+        binding = (await session.execute(select(AssistantToolBinding))).scalar_one()
+        binding.identity = "service"
+        # An administrator's binding, which lifts the restriction for reads and inline writes: the governed
+        # write must still not be offered (`governed_proposable` reads the connector without the binding).
+        binding.lifts_availability = True
         connector = (
             await session.execute(select(OrgConnector).where(OrgConnector.name == "fournisseur"))
         ).scalar_one()

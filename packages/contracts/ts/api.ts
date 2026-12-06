@@ -6190,6 +6190,8 @@ export type AssistantReadinessItem = {
   /** `owners`: an organisation administrator or a member of `groups`; `org_admin`: the organisation administrator. */
   fix_by: "owners" | "org_admin";
   groups: Array<string>;
+  /** An administrator fixes it by binding the need again to the connector it is bound to (S63-89): a `need_unreachable` warning for a binding that does not lift its connector's `selected_projects` restriction. The console offers that gesture beside the warning. */
+  rebind?: boolean;
 };
 
 export type KnowledgeUpdate = {

@@ -509,11 +509,13 @@ declare `knowledge: [{reach: person}]` (`knowledge_not_offered`). A need the
 administrator binds while its connector is `selected_projects` reaches the connector from the installation's
 discussions and task steps, which run in a personal space that is not among its projects (ADR 0133
 amendment, S63-89): the binding is the gesture, so only the administrator binds an enabled need to a
-`selected_projects` connector (403 for an owner group), and the binding records it (`lifts_availability`). A
-binding made while the connector was open to every project lifts nothing: when the administrator restricts the
-connector later, the need's discussions and tasks reach it only from the spaces it is turned on for, and the
-readiness names the audience members left out (`need_unreachable`, a warning) until the administrator binds
-the need again. A write approved in the console under the connector's own identity is never lifted: it is an
+`selected_projects` connector it is not bound to yet (403 for an owner group), and the binding records it
+(`lifts_availability`); an owner saving the same connector again (an approval, the switch of an optional
+need) keeps what is stored. A binding made while the connector was open to every project, or before S63-89,
+lifts nothing: the need's discussions and tasks reach the connector only from the spaces it is turned on for,
+and the readiness names the audience members left out (`need_unreachable`, a warning, `rebind: true`) until
+the administrator binds the need again, from the installation page's "Give `X` to the assistant" button
+beside the warning or with `PUT /orgs/{org}/assistants/{slug}/bindings/{need}`. A write approved in the console under the connector's own identity is never lifted: it is an
 action of the person's space, so a discussion proposes it only where the connector is turned on for that
 space, and the readiness names the audience members it leaves out (`need_unreachable`).
 The console draws the installation form from `config_schema`: scalars, choices (`enum`, or a `oneOf`/`anyOf` of

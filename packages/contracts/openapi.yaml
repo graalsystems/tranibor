@@ -14145,6 +14145,7 @@ components:
         message: { type: string }
         fix_by: { type: string, enum: [owners, org_admin], description: "`owners`: an organisation administrator or a member of `groups`; `org_admin`: the organisation administrator." }
         groups: { type: array, items: { type: string } }
+        rebind: { type: boolean, default: false, description: "An administrator fixes it by binding the need again to the connector it is bound to (S63-89): a `need_unreachable` warning for a binding that does not lift its connector's `selected_projects` restriction. The console offers that gesture beside the warning." }
     KnowledgeUpdate:
       type: object
       required: [id, base, path, kind, diff, plugin_version, status, created_at]
