@@ -25,9 +25,11 @@ export const ASK_ERROR_CODES = [
   "conversation_closed",
   "nothing_to_replace",
   "model_without_vision",
-  // Only this client can tell these two:
+  // Only this client can tell these (the last two from the HTTP status, the others from what it saw):
   "network_lost",
   "tool_failed",
+  "no_access",
+  "not_found",
 ] as const;
 
 export type AskErrorCode = (typeof ASK_ERROR_CODES)[number];
@@ -39,9 +41,22 @@ export function askErrorKey(code: string | null | undefined): MessageKey {
   return (code && KNOWN.has(code) ? `ask.error.${code}` : "ask.error.unknown") as MessageKey;
 }
 
-/** The code behind whatever a turn threw: a refusal's code, `network_lost` for a fetch that never answered. */
+/** What each browser's `fetch` says when the network failed (Chrome, Firefox, Safari): other TypeErrors are bugs. */
+const NETWORK_FAILURE = /failed to fetch|network ?error|load failed|network request failed/i;
+
+/**
+ * The code behind whatever a turn threw: a refusal's own code when this table knows it, else one drawn from its
+ * status (401 and 403 are `no_access`, 404 is `not_found`), else the code as sent; `network_lost` for a fetch
+ * that never answered. Any other error has no code: it shows the generic message.
+ */
 export function askErrorCodeOf(cause: unknown): string | undefined {
-  if (cause instanceof ApiError) return cause.problem.code;
-  if (cause instanceof TypeError) return "network_lost"; // fetch rejects with a TypeError when the network fails
+  if (cause instanceof ApiError) {
+    const code = cause.problem.code;
+    if (code && KNOWN.has(code)) return code;
+    if (cause.status === 401 || cause.status === 403) return "no_access";
+    if (cause.status === 404) return "not_found";
+    return code;
+  }
+  if (cause instanceof TypeError && NETWORK_FAILURE.test(cause.message)) return "network_lost";
   return undefined;
 }

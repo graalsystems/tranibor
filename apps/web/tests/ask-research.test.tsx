@@ -213,7 +213,8 @@ describe("the suggested research", () => {
 
   it("says how long it takes and starts nothing until Start is clicked", async () => {
     const card = await open();
-    expect(card).toHaveTextContent("Research takes about 8 minutes");
+    expect(card).toHaveTextContent("Research reads the web and your documents")
+    expect(card).not.toHaveTextContent(/\d+ minutes/);
     expect(card).toHaveTextContent("Benchmark salaries Lyon vs Paris");
     expect(screen.queryByText("I would like to start a piece of work")).not.toBeInTheDocument();
     expect(mocks.confirmAction).not.toHaveBeenCalled();
@@ -294,6 +295,33 @@ describe("the report in the thread", () => {
       const card = screen.getByTestId("report-summary");
       expect(within(card).getByRole("link", { name: "Ouvrir le rapport complet" })).toBeInTheDocument();
       expect(within(card).getByRole("button", { name: "Enregistrer sur le ticket" })).toBeInTheDocument(); // lang: fr-ok
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+    }
+  });
+});
+
+describe("the notice of a finished task, without a report to show (S63-111)", () => {
+  const phrase = { key: "notice.task_ended", params: { task: "research", link: LINK } };
+  const bare = { role: "assistant", content: `The task \`research\` ended: [read its report](${LINK}).`, phrase };
+
+  it("is said from the catalogue in French, with its link, and in the server's English when the key is unknown", () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      wrap(<AskThread id="c1" conversation={{ ...done, messages: [done.messages[0], bare] } as never} />);
+      expect(screen.getByRole("link", { name: "lire son rapport" })).toHaveAttribute("href", LINK); // lang: fr-ok
+      expect(screen.getByText(/est terminée/)).toBeInTheDocument(); // lang: fr-ok
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+    }
+  });
+
+  it("keeps the server's English for a key the catalogue does not know", () => {
+    const unknown = { ...bare, phrase: { key: "notice.something_new", params: {} } };
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      wrap(<AskThread id="c1" conversation={{ ...done, messages: [done.messages[0], unknown] } as never} />);
+      expect(screen.getByText(/ended/)).toBeInTheDocument();
     } finally {
       window.localStorage.removeItem(LOCALE_KEY);
     }

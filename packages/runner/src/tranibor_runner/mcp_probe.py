@@ -15,8 +15,14 @@ import asyncio
 import httpx
 from tranibor_contracts import StageInput
 
-#: How long a server has to answer at all. Any HTTP answer counts (a 401 or a 405 is a live server).
+#: How long a server has to answer at all. Any HTTP answer counts, except a refusal of the credential.
 PROBE_TIMEOUT_S = 5.0
+
+#: What the verdict of a server that answered 401 or 403 starts with. goose's MCP client (rmcp) takes a 401
+#: for "authorization required" and starts an interactive OAuth flow ("Open the following URL to
+#: authorize memory: ...") that waits for a browser: `initialize` never answers (#2821, goose 1.9.0, measured
+#: with the real binary). Such a server is as unusable to goose as a dead one, and the run says why.
+UNAUTHORIZED = "unauthorized"
 
 _INITIALIZE = {
     "jsonrpc": "2.0",
@@ -33,10 +39,10 @@ _INITIALIZE = {
 async def _answers(
     client: httpx.AsyncClient, url: str, headers: dict[str, str], timeout: float
 ) -> str | None:
-    """`None` when the server answers, else why it does not."""
+    """`None` when the server answers (a 405 is an answer), else why it does not (a 401 or 403 is not)."""
     try:
         async with asyncio.timeout(timeout):
-            await client.post(
+            answer = await client.post(
                 url,
                 json=_INITIALIZE,
                 headers={"Accept": "application/json, text/event-stream", **headers},
@@ -45,13 +51,16 @@ async def _answers(
         return f"no answer within {timeout:g} s"
     except httpx.HTTPError as exc:
         return f"{type(exc).__name__}: {exc}"[:200]
+    if answer.status_code in (401, 403):
+        return f"{UNAUTHORIZED}: HTTP {answer.status_code} with the headers the step declares"
     return None
 
 
 async def without_unanswering_servers(
     stage_input: StageInput, *, timeout: float = PROBE_TIMEOUT_S
 ) -> tuple[StageInput, dict[str, str]]:
-    """The step without the HTTP MCP servers that do not answer, and why each was left out.
+    """The step without the HTTP MCP servers that do not answer or refuse the step's credential (a verdict
+    starting with `UNAUTHORIZED`), and why each was left out.
 
     A stdio server is the agent's own child and is not probed."""
     http = {name: ref for name, ref in stage_input.tools.mcp.items() if ref.url}
