@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts.permissions import ContentPolicy
 from tranibor_core import PolicyEngine
 from tranibor_core.permissions import Level
 
@@ -15,6 +16,13 @@ from ..db.models import Organization, Project
 from ..schemas.agents import AgentGuardrailRule, AgentGuardrails, AgentGuardrailSetting
 from .definitions import ceiling_of, effective_policy
 from .permission_rules import levels_for
+
+
+def agent_content(spec: dict[str, Any] | None) -> ContentPolicy | None:
+    """The content floors a version writes (`spec.content`), or None when it writes none."""
+    stored = (spec or {}).get("content")
+    return ContentPolicy.model_validate(stored) if stored else None
+
 
 _LEVEL_OF = {"ceiling": "ceiling", "project": "project", "agent": "agent"}
 
@@ -67,7 +75,10 @@ def _guard(name: str, guard: Any) -> str | None:
     return f"{mode}{suffix}"
 
 
-def _content(project_policy: Any, ceiling: Any) -> list[AgentGuardrailSetting]:
+def _content(project_policy: Any, ceiling: Any, agent: Any = None) -> list[AgentGuardrailSetting]:
+    """The content checks, each with the level that wrote it. The version's own floors (`spec.content`, ADR
+    0257 §7) are listed with the level `agent`: the orchestrator applies them (`merge_content`), and the card
+    left them out until 2026-12-05."""
     settings: list[AgentGuardrailSetting] = []
     sandbox = project_policy.sandbox
     settings.append(
@@ -89,9 +100,18 @@ def _content(project_policy: Any, ceiling: Any) -> list[AgentGuardrailSetting]:
             locked=masking_locked,
         )
     )
+    if agent is not None and agent.injection is not None:
+        settings.append(AgentGuardrailSetting(name="injection", value=agent.injection, level="agent"))
+    if agent is not None and agent.secrets is not None:
+        settings.append(AgentGuardrailSetting(name="secrets", value=agent.secrets, level="agent"))
     for name in ("pii", "moderation", "denied_topics", "grounding"):
-        for level, holder in (("ceiling", ceiling), ("project", project_policy)):
-            block = getattr(getattr(holder, "content", None), name, None) if holder is not None else None
+        # The ceiling and the project hold a `content` block; the version's floors are that block itself.
+        for level, block_of in (
+            ("ceiling", getattr(ceiling, "content", None)),
+            ("project", getattr(project_policy, "content", None)),
+            ("agent", agent),
+        ):
+            block = getattr(block_of, name, None)
             said = _guard(name, block)
             if said is not None:
                 settings.append(
@@ -124,6 +144,6 @@ async def guardrails_of(
     return AgentGuardrails(
         rules=_rules(levels),
         defaults=_defaults(levels),
-        content=_content(policy, ceiling),
+        content=_content(policy, ceiling, agent_content(spec)),
         limits=limits,
     )
