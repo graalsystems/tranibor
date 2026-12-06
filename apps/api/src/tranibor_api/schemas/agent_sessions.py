@@ -305,6 +305,9 @@ class ConversationMessage(Dto):
     #: What the turn that gave this answer cost (S63-87): model, tokens, tool calls, money, time; from its
     #: `turn.usage` row, on an answer only; null when the turn did not settle or predates it.
     usage: AgentTurnUsage | None = None
+    #: When the message was written: a question, when the person sent it; an answer, when it was complete.
+    #: From the journal's rows; null when unknown (a conversation older than its journal).
+    at: datetime | None = None
 
 
 class Conversation(ConversationSummary):

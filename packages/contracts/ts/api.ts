@@ -2074,6 +2074,8 @@ export type ConversationMessage = {
   images?: Array<string>;
   /** S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle. */
   usage?: AgentTurnUsage | null;
+  /** When the message was written: a question, when the person sent it; an answer, when it was complete. Read from the conversation's journal; null when unknown (a conversation older than its journal, or text the journal no longer holds). */
+  at?: string | null;
 };
 
 /** S63-78: what a finished research left in the discussion. The text is untrusted data written by the run's agent from what it read: a client shows it as data, with links only to safe addresses. */

@@ -48,6 +48,10 @@ ACTION_CODES = {
     "launch_forbidden",
     "restricted_token",
     "account_not_connected",
+    # Confirming a proposed project or workflow copy (S63-103).
+    "org_not_found",
+    "project_not_found",
+    "workflow_inactive",
 }
 
 #: Codes only the console can tell (it never receives them from the API).
