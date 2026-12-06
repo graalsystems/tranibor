@@ -70,7 +70,7 @@ def script(
 def test_an_answer_printed_twice_by_the_attach_reads_as_one(
     platform: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    attached = f'{OK}{OK}"curl-91831" deleted from choregos-platform-test namespace'
+    attached = f'{OK}{OK}"curl-91831" deleted from the-test namespace'
     script(platform, monkeypatch, attached=[attached], logs=[("Succeeded", OK)])
     assert platform.api("GET", "/healthz") == {"status": "ok"}
 
@@ -79,7 +79,7 @@ def test_a_probe_with_no_answer_is_tried_again(platform: ModuleType, monkeypatch
     script(
         platform,
         monkeypatch,
-        attached=['"curl-86318" deleted from choregos-platform-test namespace', OK],
+        attached=['"curl-86318" deleted from the-test namespace', OK],
         logs=[("Failed", "curl: (7) Failed to connect to api port 8000"), ("Succeeded", OK)],
     )
     assert platform.api("GET", "/healthz") == {"status": "ok"}
