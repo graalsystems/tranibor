@@ -9,7 +9,7 @@ each call and reset when the turn is taken. Zero on every existing row.
 The table's row-level security is unchanged. The downgrade drops the column.
 
 Revision ID: 7c3e9a15d2b8
-Revises: 5d1b8e3a7c24
+Revises: c4d8a1e6f3b7
 Create Date: 2026-12-06 01:00:00+00:00
 """
 
@@ -21,7 +21,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "7c3e9a15d2b8"
-down_revision: str | None = "5d1b8e3a7c24"
+down_revision: str | None = "c4d8a1e6f3b7"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
