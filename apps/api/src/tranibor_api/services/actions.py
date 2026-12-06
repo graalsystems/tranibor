@@ -7,9 +7,16 @@ the API before the slightest effect. The decision is guarded four ways:
   MCP client never decides (ADR 0030);
 - the RANK: at least that of a requested approver;
 - the SEPARATION OF DUTIES: whoever proposes does not decide, neither the human who proposed it nor
-  the owner of the agent that proposed it;
+  the owner of the agent that proposed it, nor, outside a personal space, the owner of the personal
+  runner that executed the proposing run (ADR 0248 §9);
 - CONCURRENCY: the row is re-read locked, and the move to `approved` is a compare-and-set; of two
   simultaneous approvals, only one starts the action.
+
+A personal installation's one person (ADR 0242 §3, `personal_installation.decides_alone`) meets alone what
+the rule asks of other people: the separation of duties, the rule's group, an exclusion (ADR 0196 §2) and a
+count above one; never the rank. Every decision and settlement that person takes needs a fresh
+authentication (`require_fresh_alone`), whether or not the rule asked anything of another person, and the
+decision entry and its audit row carry `sole_member: true` and what the rule asked when it did.
 """
 
 from __future__ import annotations
@@ -20,15 +27,17 @@ from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import ActionOrigin, ActionStatus, EventType, Role
+from tranibor_contracts import RESPONSIBLE_TEMPLATE, ActionOrigin, ActionStatus, EventType, Role
 from tranibor_core import utcnow
+from tranibor_core.placement import outpost_of
 from tranibor_core.temporal_connection import organisation_scope
 
 from ..audit import record
-from ..db.models import Action, ActionEffect, Agent, Project, User, WorkItem
+from ..db.models import Action, ActionEffect, Agent, Outpost, Project, Run, User, WorkItem
 from ..decision_session import holds_a_person_session, refusal
 from ..errors import ApiError, conflict, forbidden, unprocessable
 from ..freshness import authentication_age, require_fresh_authentication
+from ..personal_installation import decided_alone, decides_alone, require_fresh_alone
 from ..rbac import rank_of
 from ..schemas.actions import ActionCreate, ActionDto, ActionEffectDto, ActionSettlementBody, ApprovalSpec
 from .events import persist_event
@@ -47,6 +56,9 @@ def rank(principal: Any, org: str, project: str) -> int:
     roles = [principal.role_for(org, project), principal.org_roles.get(org)]
     return max((rank_of(r) for r in roles if r is not None), default=-1)
 
+
+#: The most an approval may exclude (`ApprovalSpec.excluded`, the schema's `maxItems`).
+MAX_EXCLUDED = 10
 
 #: The namespace of transition action ids: a work item, a transition and an attempt always give the
 #: same one, so a replayed activity finds the action instead of creating another.
@@ -193,7 +205,13 @@ async def propose_for_transition(
         justification=str(render(action.justification, context)) if action.justification else None,
         params=dict(render(action.params, context)),
         effects=[e.model_dump(by_alias=True, exclude_none=True) for e in action.effects],
-        approval=ApprovalSpec.model_validate(rendered_approval(action.approval.model_dump(), context))
+        approval=ApprovalSpec.model_validate(
+            rendered_approval(
+                action.approval.model_dump(),
+                context,
+                responsible=await responsible_email(session, item.id),
+            )
+        )
         if action.approval
         else ApprovalSpec(),
         work_item_id=item.id,
@@ -220,12 +238,40 @@ async def propose_for_transition(
     return proposed
 
 
-def rendered_approval(approval: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+async def responsible_email(
+    session: AsyncSession, work_item_id: str | None, *, lock: bool = False
+) -> str | None:
+    """The address of whoever holds the work item, offered or accepted, lowercase (ADR 0247 §10), or
+    `None` when nobody does (or the session does not read them).
+
+    `lock` takes a shared row lock on the work item until the transaction ends: a hand-over writes that
+    row, so it waits for a decision that read the holder instead of committing between the read and the
+    decision's write (PostgreSQL; SQLite has a single writer)."""
+    if not work_item_id:
+        return None
+    query = (
+        select(User.email)
+        .join(WorkItem, WorkItem.responsible_user_id == User.id)
+        .where(WorkItem.id == work_item_id)
+    )
+    if lock:
+        query = query.with_for_update(read=True, of=WorkItem)
+    email = (await session.execute(query)).scalar_one_or_none()
+    return str(email).strip().lower() if email else None
+
+
+def rendered_approval(
+    approval: dict[str, Any], context: dict[str, Any], *, responsible: str | None = None
+) -> dict[str, Any]:
     """Who decides a workflow's action, from its work item (ADR 0196): an approver `group` written
     `{{ fields.x }}` names the group that field holds, and each `excluded` entry the person it holds,
     rendered with the context of the title and the params. A group that renders empty refuses the
     proposal — a rule nobody can satisfy, or one anybody could, is not presented; an exclusion that
-    renders empty excludes nobody. A missing field is the render's own refusal."""
+    renders empty excludes nobody. A missing field is the render's own refusal.
+
+    An exclusion that is exactly `{{ work_item.responsible }}` (ADR 0247 §10) keeps the template, and gains
+    the address of the person holding the work item NOW (`responsible`, none when nobody does): the decision
+    reads the template again, so both holders, at the proposal and at the decision, are excluded."""
     from ..effects import EffectRefused, render
 
     approvers = []
@@ -242,8 +288,18 @@ def rendered_approval(approval: dict[str, Any], context: dict[str, Any]) -> dict
             approvers.append({**rule, "group": value[:200]})
             continue
         approvers.append(rule)
-    excluded = [str(render(entry, context)).strip()[:300] for entry in approval.get("excluded") or []]
-    return {**approval, "approvers": approvers, "excluded": [entry for entry in excluded if entry]}
+    excluded: list[str] = []
+    for entry in approval.get("excluded") or []:
+        if entry.strip() == RESPONSIBLE_TEMPLATE:
+            excluded.extend([responsible, RESPONSIBLE_TEMPLATE] if responsible else [RESPONSIBLE_TEMPLATE])
+        else:
+            excluded.append(str(render(entry, context)).strip()[:300])
+    excluded = [entry for entry in excluded if entry]
+    if len(excluded) > MAX_EXCLUDED:
+        raise EffectRefused(
+            f"the exclusion names more than {MAX_EXCLUDED} people once the responsible person is added"
+        )
+    return {**approval, "approvers": approvers, "excluded": excluded}
 
 
 def start_once_committed(session: AsyncSession, action: Action, *, again: bool = False) -> None:
@@ -346,6 +402,18 @@ async def _agent_owner(session: AsyncSession, proposed_by: dict[str, Any], org_i
     return owner.email.lower() if owner is not None else None
 
 
+async def _excluded_now(session: AsyncSession, action: Action, approval: dict[str, Any]) -> set[str]:
+    """The addresses the action's `excluded` names, the responsible person's read again now (ADR 0247 §10):
+    the holder at the proposal is already in the list, a hand-over since adds the holder of this moment."""
+    excluded = {str(e).strip().lower() for e in approval.get("excluded") or []}
+    if RESPONSIBLE_TEMPLATE.lower() in excluded:
+        excluded.discard(RESPONSIBLE_TEMPLATE.lower())
+        holder = await responsible_email(session, action.work_item_id, lock=True)
+        if holder:
+            excluded.add(holder)
+    return excluded
+
+
 async def _one_of_its_approvers(
     session: AsyncSession,
     project: Project,
@@ -354,18 +422,35 @@ async def _one_of_its_approvers(
     principal: Any,
     gesture: str,
     verb: str,
-) -> None:
+) -> list[str]:
     """The rank, the groups and the separation of duties of the action's rule: who may approve it, and
-    who may settle it once it is in doubt (S65-26). `gesture` and `verb` name the refusal."""
+    who may settle it once it is in doubt (S65-26). `gesture` and `verb` name the refusal.
+
+    Returns what the rule asked of other people that the installation's sole member met alone (ADR 0242
+    §3): `excluded`, `group:<name>`, `separation_of_duties`. Empty for anyone else, and whenever the
+    person met the rule as written; when it is not, the caller records it. The fresh authentication is the
+    caller's (`_fresh_enough`), asked of the sole member whether or not this list is empty."""
     approval = action.approval or {}
     approvers = approval.get("approvers") or [{"role": "project_owner", "min": 1}]
+    met_alone: list[str] = []
+    alone: list[bool] = []
+
+    async def by_themself() -> bool:
+        """Read once, and only where the rule would refuse: outside the posture, one row's read."""
+        if not alone:
+            alone.append(await decides_alone(session, project.org_id, principal))
+        return alone[0]
+
     # Named by the action itself (ADR 0196): the person it concerns, who asked for it. Before the
-    # rank, so an organisation administrator is no exception.
-    if principal.email.lower() in {str(e).strip().lower() for e in approval.get("excluded") or []}:
-        raise forbidden(
-            f"{gesture} this action is not yours: it names you among those who may not decide it "
-            "(the person it concerns, or who asked for it)"
-        )
+    # rank, so an organisation administrator is no exception; the sole member is (ADR 0242 §3).
+    excluded = await _excluded_now(session, action, approval)
+    if principal.email.lower() in excluded:
+        if not await by_themself():
+            raise forbidden(
+                f"{gesture} this action is not yours: it names you among those who may not decide it "
+                "(the person it concerns, or who asked for it)"
+            )
+        met_alone.append("excluded")
     my_rank = rank(principal, org_slug, project.slug)
     high_enough = [a for a in approvers if my_rank >= _rank_asked(a)]
     if not high_enough:
@@ -382,19 +467,68 @@ async def _one_of_its_approvers(
 
     if not any(not a.get("group") or group_of(a) in my_groups for a in high_enough):
         groups = sorted({group_of(a) for a in high_enough if a.get("group")})
-        raise forbidden(
-            f"{gesture} this action needs membership of the group {' or '.join(groups)} "
-            "(identity-provider groups, as of your last sign-in)"
-        )
+        if not await by_themself():
+            raise forbidden(
+                f"{gesture} this action needs membership of the group {' or '.join(groups)} "
+                "(identity-provider groups, as of your last sign-in)"
+            )
+        met_alone.append(f"group:{' or '.join(groups)}")
     if approval.get("separation_of_duties", True):
         proposed_by = action.proposed_by or {}
         me = principal.email.lower()
         if (proposed_by.get("kind") == "user" and str(proposed_by.get("id", "")).lower() == me) or (
             await _agent_owner(session, proposed_by, project.org_id)
         ) == me:
-            raise unprocessable(
-                f"separation of duties: whoever proposes (or owns the agent that proposes) does not {verb}"
-            )
+            if not await by_themself():
+                raise unprocessable(
+                    "separation of duties: whoever proposes (or owns the agent that proposes) "
+                    f"does not {verb}"
+                )
+            met_alone.append("separation_of_duties")
+        elif await _runner_of_the_proposal_is(session, project, action, principal):
+            # The person whose own machine produced the proposal made its facts (ADR 0248 §9).
+            if not await by_themself():
+                raise unprocessable(
+                    "separation of duties: whoever ran the step on their own runner that proposed this "
+                    f"action does not {verb}"
+                )
+            met_alone.append("separation_of_duties")
+    return met_alone
+
+
+async def _runner_of_the_proposal_is(
+    session: AsyncSession, project: Project, action: Action, principal: Any
+) -> bool:
+    """Whether `principal` owns the personal runner that executed the run which proposed `action` (ADR 0248
+    §9). Never in a personal space, whose runs are its owner's own work (ADR 0240 §8) and which nobody else
+    reads; a run placed on the platform, or none, names no runner."""
+    if action.run_id is None or project.kind == "personal":
+        return False
+    executed_at = (
+        await session.execute(select(Run.executed_at).where(Run.id == action.run_id))
+    ).scalar_one_or_none()
+    outpost_id = outpost_of(executed_at)
+    if outpost_id is None:
+        return False
+    owner = (
+        await session.execute(select(Outpost.owner_user_id).where(Outpost.id == outpost_id))
+    ).scalar_one_or_none()
+    return owner is not None and str(owner) == str(principal.user_id)
+
+
+def _fresh_enough(principal: Any, freshness: Any, *, alone: bool, asked: bool, gesture: str) -> int | None:
+    """The age of the decider's authentication, refused (401 `step_up_required`) when it is too old.
+
+    `freshness` is the rule's `step_up_minutes` (`None`: the rule demands no recent authentication, which an
+    extension's policy can say); `asked`: whether the rule asks it of this gesture (an approval, a
+    settlement). The installation's sole member deciding in their own session (`alone`) is always asked,
+    whatever the gesture and whether or not the rule asked anything of another person (ADR 0242 §3): the
+    rule's minutes, or 10 when it names none. Freshness is what stands in for the second person."""
+    if alone:
+        return require_fresh_alone(principal, None if freshness is None else int(freshness), gesture=gesture)
+    if asked and freshness is not None:
+        return require_fresh_authentication(principal, int(freshness))
+    return authentication_age(principal)
 
 
 async def decide(
@@ -422,16 +556,27 @@ async def decide(
         raise conflict(f"the action is already {action.status}")
     approval = action.approval or {}
     approvers = approval.get("approvers") or [{"role": "project_owner", "min": 1}]
-    await _one_of_its_approvers(session, project, org_slug, action, principal, "deciding", "decide")
+    met_alone = await _one_of_its_approvers(
+        session, project, org_slug, action, principal, "deciding", "decide"
+    )
     if any(d.get("by", "").lower() == principal.email.lower() for d in action.decisions or []):
         raise conflict("you have already decided this action")
+    # The sole member (ADR 0242 §3): read once, unless a waiver above has already said so.
+    alone = bool(met_alone) or await decides_alone(session, project.org_id, principal)
+    minimum = max(int(a.get("min", 1)) for a in approvers)
+    if decision == "approve" and minimum > 1 and alone:
+        # Nobody else will ever approve (ADR 0242 §3): the one person's approval is the count.
+        met_alone.append(f"approvers:{minimum}")
+        minimum = 1
     # `step_up_minutes` absent (`None`): the rule demands no recent authentication, which an
-    # extension's policy can say; an action proposed by the API always has one.
-    freshness = approval.get("step_up_minutes", 10)
-    age = (
-        require_fresh_authentication(principal, int(freshness))
-        if decision == "approve" and freshness is not None
-        else authentication_age(principal)
+    # extension's policy can say; an action proposed by the API always has one. The sole member always
+    # needs one, whatever the decision: an approval or a rejection, waived or not.
+    age = _fresh_enough(
+        principal,
+        approval.get("step_up_minutes", 10),
+        alone=alone,
+        asked=decision == "approve",
+        gesture="deciding this action",
     )
     entry = {
         "by": principal.email,
@@ -439,10 +584,10 @@ async def decide(
         "reason": reason,
         "at": utcnow().isoformat(),
         "auth_age_seconds": age,
+        **decided_alone(met_alone),
     }
     decisions = [*(action.decisions or []), entry]
     approved = {d["by"].lower() for d in decisions if d.get("decision") == "approve"}
-    minimum = max(int(a.get("min", 1)) for a in approvers)
     new_status = (
         ActionStatus.REJECTED.value
         if decision == "reject"
@@ -471,6 +616,7 @@ async def decide(
         decision=decision,
         status=new_status,
         auth_age_seconds=age,
+        **decided_alone(met_alone),
     )
     await persist_event(
         session,
@@ -567,12 +713,16 @@ async def settle(
     if action is None:
         raise ApiError(404, "Action not found", action_id)
     # Guarded before anything is said of the action's state: a second request is guarded as the first.
-    await _one_of_its_approvers(session, project, org_slug, action, principal, "settling", "settle")
-    freshness = (action.approval or {}).get("step_up_minutes", 10)
-    age = (
-        require_fresh_authentication(principal, int(freshness))
-        if freshness is not None
-        else authentication_age(principal)
+    met_alone = await _one_of_its_approvers(
+        session, project, org_slug, action, principal, "settling", "settle"
+    )
+    # The sole member settles freshly signed in, whether or not the rule asked anything of another person.
+    age = _fresh_enough(
+        principal,
+        (action.approval or {}).get("step_up_minutes", 10),
+        alone=bool(met_alone) or await decides_alone(session, project.org_id, principal),
+        asked=True,
+        gesture="settling this action",
     )
     effects = list(
         (
@@ -608,6 +758,7 @@ async def settle(
         "result": body.result if outcome is SettlementOutcome.MADE else None,
         "auth_age_seconds": age,
         "in_doubt": list((doubted.result or {}).get("in_doubt") or []),
+        **decided_alone(met_alone),
     }
     doubted.settlement = record_of_it
     doubted.finished_at = now
@@ -636,6 +787,7 @@ async def settle(
         outcome=outcome.value,
         position=doubted.position,
         auth_age_seconds=age,
+        **decided_alone(met_alone),
     )
     await persist_event(
         session,

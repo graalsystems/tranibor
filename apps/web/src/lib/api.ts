@@ -7,6 +7,8 @@
  */
 import { type CliManifest, MANIFEST_PATH } from "./cli-download";
 import { clearEmbedToken, embedHeaders, isFrameSession } from "./embed-token";
+import { asksForOwnerTicket } from "./owner-sign-in";
+import { asksForPasskey } from "./passkeys";
 import type {
   Action,
   ActivityList,
@@ -133,8 +135,18 @@ import type {
   AgentImageInfo,
   ApiTokenCreate,
   ApiTokenCreated,
+  AuthMethods,
+  DevicePairing,
+  Passkey,
+  PasskeyAssertionOptions,
+  PasskeyList,
+  PasskeyRegistrationOptions,
   DeviceRequest,
   EndedSessions,
+  PushSubscriptionCreate,
+  PushSubscriptionDevice,
+  PushSubscriptionList,
+  VapidPublicKey,
   Artifact,
   ArtifactRef,
   AdminSection,
@@ -167,6 +179,12 @@ import type {
   LinkedAccountDeclare,
   LinkedAccountStart,
   MyLinkedAccounts,
+  EventProposal,
+  EventRule,
+  EventRuleCreate,
+  EventRuleList,
+  NoticeChannels,
+  NoticeChannelsPut,
   Avatar,
   MemberProfile,
   Org,
@@ -273,6 +291,7 @@ import type {
   OutpostInstanceApprove,
   OutpostInstanceList,
   OutpostList,
+  PersonalRunnerList,
   OutpostRefusalCode,
   NetworkActivity,
   ProjectNetwork,
@@ -299,6 +318,8 @@ import type {
   WorkItemDto,
   WorkItemJourney,
   WorkItemPage,
+  WorkItemOffer,
+  WorkItemResponsibilityPage,
   ReceivedEventPage,
   Trigger,
   TriggerAck,
@@ -471,10 +492,22 @@ export async function problemOf(response: Response): Promise<Problem> {
   return problem;
 }
 
-/** On a 401 outside the sign-in page: go there, keeping where one comes from. A framed page (`/embed/`) never
+/**
+ * The pages a person reaches signed out: the sign-in page, the page the owner key signs in on (`/auth/owner`,
+ * ADR 0242 §4), and the page a phone's pairing link opens (`/pair`), neither of which may be sent to `/login`
+ * before it has posted what its fragment carries.
+ */
+export function isSignInPage(pathname: string): boolean {
+  return (
+    pathname.startsWith("/login") ||
+    ["/auth/owner", "/pair"].some((page) => pathname === page || pathname.startsWith(`${page}/`))
+  );
+}
+
+/** On a 401 outside the sign-in pages: go there, keeping where one comes from. A framed page (`/embed/`) never
  * navigates: the console's login refuses to be framed, and the embedded component asks the person itself. */
 function versLaConnexion(): void {
-  if (typeof window === "undefined" || window.location.pathname.startsWith("/login")) return;
+  if (typeof window === "undefined" || isSignInPage(window.location.pathname)) return;
   if (window.location.pathname.startsWith("/embed/")) return;
   const next = encodeURIComponent(window.location.pathname + window.location.search);
   // A full navigation, on purpose: the session is dead, and so is the React state.
@@ -491,10 +524,19 @@ function asksForReauthentication(problem: { errors?: unknown[] }): boolean {
   return first?.error === "step_up_required";
 }
 
-function versLaReauthentification(): void {
+function versLaReauthentification(problem: { errors?: unknown[] }): void {
   if (typeof window === "undefined") return;
+  // On a personal installation's loopback door the way is a new owner ticket (ADR 0242 §4), a command run on the
+  // computer (`tranibor local open`): there is no page to go to, and the identity provider's route answers 404
+  // there. The caller shows the refusal, as My account › Devices and › Passkeys do.
+  if (asksForOwnerTicket(problem)) return;
   const ici = window.location.pathname + window.location.search;
-  window.location.assign(new URL(api.loginUrl(ici, undefined, true), window.location.origin).toString());
+  // On its relay door the way to authenticate again is a passkey: the sign-in page asks for it, then comes back
+  // here. Elsewhere, the identity provider's re-authentication.
+  const target = asksForPasskey(problem)
+    ? `/login?reauth=passkey&next=${encodeURIComponent(ici)}`
+    : api.loginUrl(ici, undefined, true);
+  window.location.assign(new URL(target, window.location.origin).toString());
 }
 
 export async function request<T>(written: string, init: RequestInit = {}): Promise<T> {
@@ -503,7 +545,15 @@ export async function request<T>(written: string, init: RequestInit = {}): Promi
     // The fixtures go into the bundle only if demo mode is requested: imported statically, 460
     // lines of fake data went to every user.
     const { mockApi } = await import("@/mocks/data");
-    return mockApi<T>(path, init);
+    try {
+      return await mockApi<T>(path, init);
+    } catch (error) {
+      // The demo's relay door asks for a passkey as the API does, and the console follows it the same way.
+      if (error instanceof ApiError && error.status === 401 && asksForReauthentication(error.problem)) {
+        versLaReauthentification(error.problem);
+      }
+      throw error;
+    }
   }
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -525,7 +575,7 @@ export async function request<T>(written: string, init: RequestInit = {}): Promi
       // A frame under a frame token: its token expired. The frame asks the person again; it never navigates.
       clearEmbedToken();
     } else if (response.status === 401) {
-      if (asksForReauthentication(problem)) versLaReauthentification();
+      if (asksForReauthentication(problem)) versLaReauthentification(problem);
       else versLaConnexion();
     }
     throw new ApiError(response.status, problem);
@@ -693,6 +743,116 @@ export const api = {
     return `${API_BASE}/auth/login${q ? `?${q}` : ""}`;
   },
   logout: () => request<void>("/auth/logout", { method: "POST" }),
+  /**
+   * How a person signs in on the door this page came through (ADR 0242 §4): an organisation's identity
+   * provider, or, on a personal installation, the methods of its loopback or relay door.
+   */
+  authMethods: () => request<AuthMethods>("/auth/methods"),
+  /**
+   * Exchanges the owner ticket `tranibor local open` put in the fragment of `/auth/owner` for a session, on
+   * the loopback door (ADR 0242 §4). A refusal is the caller's to show: a 401 here is a stale or used link,
+   * not a dead session, so it does not send the page to `/login`.
+   */
+  signInAsOwner: async (ticket: string): Promise<void> => {
+    if (IS_MOCK) return;
+    const response = await fetch(`${API_BASE}/auth/owner`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticket }),
+      cache: "no-store",
+    });
+    if (!response.ok) throw new ApiError(response.status, await problemOf(response));
+  },
+  /**
+   * A one-time link that pairs a phone, created by the owner on the computer's loopback door (ADR 0242 §4): its
+   * `url` carries the code in its fragment, to show as a QR code. A refusal is the caller's to show: a 401
+   * `step_up_required` here asks for a new owner ticket (`tranibor local open`), not the identity provider's
+   * re-authentication, which a personal installation does not have.
+   */
+  createMyDevicePairing: async (): Promise<DevicePairing> => {
+    if (IS_MOCK) {
+      return { url: "https://demo.relay.example/pair#demo", expires_at: new Date(Date.now() + 300_000).toISOString() };
+    }
+    const response = await fetch(`${API_BASE}/me/device-pairings`, {
+      method: "POST",
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (!response.ok) throw new ApiError(response.status, await problemOf(response));
+    return (await response.json()) as DevicePairing;
+  },
+  /**
+   * Exchanges the code a pairing link carried in its fragment for a session of this phone, on the relay door
+   * (ADR 0242 §4). A 401 is a stale or used link, the caller's to show: it does not send the page to `/login`.
+   */
+  exchangeDevicePairing: async (code: string): Promise<void> => {
+    if (IS_MOCK) {
+      // The demo keeps the code the phone posted, as its other writes (`window.__mockWrites`).
+      await request<void>("/auth/device/session", { method: "POST", body: JSON.stringify({ code }) });
+      return;
+    }
+    const response = await fetch(`${API_BASE}/auth/device/session`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+      cache: "no-store",
+    });
+    if (!response.ok) throw new ApiError(response.status, await problemOf(response));
+  },
+  /** The caller's passkeys, newest first: names and dates, never a key (ADR 0242 §4). */
+  listMyPasskeys: () => request<PasskeyList>("/me/passkeys"),
+  /**
+   * The options of a passkey's registration, issued to this session, on the relay door (ADR 0242 §4): `public_key`
+   * goes to `navigator.credentials.create`.
+   */
+  startMyPasskeyRegistration: () =>
+    request<PasskeyRegistrationOptions>("/me/passkeys/options", { method: "POST" }),
+  /** Registers the browser's answer to those options under `name`. A 422 is an answer that did not verify. */
+  registerMyPasskey: (name: string, credential: Record<string, unknown>) =>
+    request<Passkey>("/me/passkeys", { method: "POST", body: JSON.stringify({ name, credential }) }),
+  /**
+   * Deletes one of the caller's passkeys: every session it opened or last re-authenticated ends with it, this one
+   * included. Like a registration, it takes a sign-in less than 10 minutes old, else a 401 `step_up_required`:
+   * through the relay it sends the browser to confirm with a passkey and come back; on the computer it names a new
+   * owner ticket (`tranibor local open`), which the page says, since there is no page to go to.
+   */
+  deleteMyPasskey: (id: string) => request<void>(`/me/passkeys/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /**
+   * The options of a passkey sign-in or re-authentication, on the relay door (ADR 0242 §4): `public_key` goes to
+   * `navigator.credentials.get`. Read without a session, so a refusal never sends the page to `/login`.
+   */
+  startPasskeySignIn: async (): Promise<PasskeyAssertionOptions> => {
+    if (IS_MOCK) {
+      return { public_key: { challenge: "ZGVtbw", rpId: window.location.hostname, userVerification: "required" } };
+    }
+    const response = await fetch(`${API_BASE}/auth/passkey/options`, {
+      method: "POST",
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (!response.ok) throw new ApiError(response.status, await problemOf(response));
+    return (await response.json()) as PasskeyAssertionOptions;
+  },
+  /**
+   * Posts a passkey's assertion: it opens a session on the relay door, or re-authenticates the current one
+   * (ADR 0242 §4). A 401 is an assertion that did not verify, the caller's to show: it does not go to `/login`.
+   */
+  signInWithPasskey: async (credential: Record<string, unknown>): Promise<void> => {
+    if (IS_MOCK) {
+      await request<void>("/auth/passkey", { method: "POST", body: JSON.stringify({ credential }) });
+      return;
+    }
+    const response = await fetch(`${API_BASE}/auth/passkey`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ credential }),
+      cache: "no-store",
+    });
+    if (!response.ok) throw new ApiError(response.status, await problemOf(response));
+  },
   /**
    * The organisations the caller can see, by slug, one page at a time (ADR 0206). `q` is the server's
    * filter (slug, name or a former slug, substring); `slug` is the exact address, a former one included.
@@ -1137,6 +1297,18 @@ export const api = {
     }),
   endSession: (id: string) => request<void>(`/me/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
   endOtherSessions: () => request<EndedSessions>("/me/sessions/end-others", { method: "POST" }),
+  /** The installation's VAPID public key: a browser's `applicationServerKey` (ADR 0194 §1). 404 `web_push_off` without one. */
+  vapidPublicKey: () => request<VapidPublicKey>("/push/vapid-public-key"),
+  /** My devices for Web Push: never an endpoint's path or a key. */
+  myPushSubscriptions: () => request<PushSubscriptionList>("/me/push-subscriptions"),
+  /** Registers this browser's subscription, or confirms it (posted again at every load). */
+  registerPushSubscription: (body: PushSubscriptionCreate) =>
+    request<PushSubscriptionDevice>("/me/push-subscriptions", { method: "POST", body: JSON.stringify(body) }),
+  deletePushSubscription: (id: string) =>
+    request<void>(`/me/push-subscriptions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** Asks for one message of kind `test`, once a minute at most. */
+  testPushSubscription: (id: string) =>
+    request<void>(`/me/push-subscriptions/${encodeURIComponent(id)}/test`, { method: "POST" }),
   templates: () => request<TemplateSummary[]>("/templates"),
   connectorTypes: () => request<ConnectorType[]>("/connectors/types"),
   platformModelsPage: (params: PageParams = {}) => request<GatewayModelPage>(`/platform/models${pageQuery(params)}`),
@@ -1302,6 +1474,30 @@ export const api = {
    * credential of an outpost's side, so none is ever here.
    */
   outposts: (org: string) => request<OutpostList>(`/orgs/${org}/outposts`),
+  /** The caller's order of notice channels in an organisation (S89-71, ADR 0246 §4): the platform's default until they write one. */
+  myNoticeChannels: (org: string) =>
+    request<NoticeChannels>(`/me/notice-channels?org=${encodeURIComponent(org)}`),
+  /** Writes the whole order: distinct channels, first to try first, possibly none. */
+  putMyNoticeChannels: (body: NoticeChannelsPut) =>
+    request<NoticeChannels>("/me/notice-channels", { method: "PUT", body: JSON.stringify(body) }),
+  /** The caller's own runners, one per organisation at most (ADR 0262 §1, S89-54): names and counts, never a credential. */
+  myRunners: () => request<PersonalRunnerList>("/me/runners"),
+  /** The caller's event rules in an organisation, in the order they are tried (S89-66, ADR 0271 §9). */
+  myEventRules: (org: string) => request<EventRuleList>(`/me/event-rules?org=${encodeURIComponent(org)}`),
+  /** Writes a rule. `task` and `start` take `from: "me"` only: the API answers 422 otherwise. */
+  createMyEventRule: (body: EventRuleCreate) =>
+    request<EventRule>("/me/event-rules", { method: "POST", body: JSON.stringify(body) }),
+  deleteMyEventRule: (id: string) => request<void>(`/me/event-rules/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** What a `propose` rule filed (S89-67, ADR 0271 §11): the fields its pointers took, never the event's text. */
+  myEventProposal: (id: string) => request<EventProposal>(`/me/event-proposals/${encodeURIComponent(id)}`),
+  /** Only this session confirms, authenticated within ten minutes: a 401 `step_up_required` goes back through the IdP. */
+  confirmMyEventProposal: (id: string) =>
+    request<EventProposal>(`/me/event-proposals/${encodeURIComponent(id)}/confirm`, { method: "POST" }),
+  refuseMyEventProposal: (id: string, reason: string) =>
+    request<EventProposal>(`/me/event-proposals/${encodeURIComponent(id)}/refuse`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
   createOutpost: (org: string, body: OutpostCreate) =>
     request<Outpost>(`/orgs/${org}/outposts`, { method: "POST", body: JSON.stringify(body) }),
   outpost: (org: string, slug: string) => request<Outpost>(`/orgs/${org}/outposts/${slug}`),
@@ -1641,10 +1837,40 @@ export const api = {
    * `meta.has_more` stays true when the cap stopped the reading: the page must say so.
    */
   // A method, not an arrow: it reads the pages through `this.workItems`, the one a test stubs.
-  allWorkItems(id: string, cap: number = WORK_ITEMS_CAP): Promise<WorkItemPage> {
-    return allWorkItems((params) => this.workItems(id, params), cap);
+  allWorkItems(
+    id: string,
+    cap: number = WORK_ITEMS_CAP,
+    filter?: Record<string, string>,
+  ): Promise<WorkItemPage> {
+    return allWorkItems((params) => this.workItems(id, { ...filter, ...params }), cap);
   },
   workItem: (id: string) => request<WorkItemDto>(`/work-items/${id}`),
+  /** What the caller holds and what is offered to them, across their projects (ADR 0247 §11), newest change first. */
+  myWorkItems: (params?: Record<string, string>) =>
+    request<WorkItemPage>(`/me/work-items${query(params)}`),
+  /** The gestures on a work item's responsible person (ADR 0247 §4): the API judges each, `accept` needs the person's own fresh session. */
+  claimWorkItem: (id: string) =>
+    request<WorkItemDto>(`/work-items/${encodeURIComponent(id)}/responsible/claim`, { method: "POST" }),
+  offerWorkItem: (id: string, body: WorkItemOffer) =>
+    request<WorkItemDto>(`/work-items/${encodeURIComponent(id)}/responsible/offer`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  acceptWorkItem: (id: string) =>
+    request<WorkItemDto>(`/work-items/${encodeURIComponent(id)}/responsible/accept`, { method: "POST" }),
+  refuseWorkItem: (id: string, reason?: string) =>
+    request<WorkItemDto>(`/work-items/${encodeURIComponent(id)}/responsible/refuse`, {
+      method: "POST",
+      body: JSON.stringify(reason ? { reason } : {}),
+    }),
+  releaseWorkItem: (id: string, reason?: string) =>
+    request<WorkItemDto>(`/work-items/${encodeURIComponent(id)}/responsible/release`, {
+      method: "POST",
+      body: JSON.stringify(reason ? { reason } : {}),
+    }),
+  /** One entry per change of holder, oldest first (ADR 0247 §5). */
+  workItemResponsibility: (id: string, params?: Record<string, string>) =>
+    request<WorkItemResponsibilityPage>(`/work-items/${encodeURIComponent(id)}/responsibility${query(params)}`),
   /** `PATCH /work-items/{id}`: the fields that change, `null` removing one (its repository: ADR 0124). */
   updateWorkItem: (id: string, fields: Record<string, unknown>) =>
     request<WorkItemDto>(`/work-items/${id}`, { method: "PATCH", body: JSON.stringify({ fields }) }),

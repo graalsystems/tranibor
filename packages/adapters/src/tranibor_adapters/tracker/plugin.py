@@ -34,6 +34,7 @@ from tranibor_core.domain import Comment, NewItem, TrackerStateMapping, WorkItem
 from tranibor_core.plugins import TRACKER_PROFILE
 
 from ..errors import UpstreamError
+from .assignees import from_plugin
 from .ticket_fields import TRACKER_FIELD, answers, named_person, tracker_block
 
 log = structlog.get_logger(__name__)
@@ -133,6 +134,8 @@ class PluginTracker:
             for c in found.get("comments") or []
         ]
         raw_fields = {str(k): v for k, v in dict(found.get("fields") or {}).items() if k != TRACKER_FIELD}
+        # A forge's server (a Forgejo one) names its assignees' ids and their instance (ADR 0247 §8).
+        assignee_ids, assignee_forge = from_plugin(found, self.server)
         return WorkItemData(
             key=key,
             title=found["title"],
@@ -142,6 +145,8 @@ class PluginTracker:
             labels=list(found.get("labels") or []),
             item_type=found.get("item_type"),
             assignees=list(found.get("assignees") or []),
+            assignee_ids=assignee_ids,
+            assignee_forge=assignee_forge,
             author=found.get("author"),
             created_at=found.get("created_at"),
             updated_at=found.get("updated_at"),

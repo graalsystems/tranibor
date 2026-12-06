@@ -197,6 +197,10 @@ async def run_worker(queues: list[str]) -> None:
     settings = get_settings()
     # Before anything connects: no fakes in staging and prod (S80-03).
     settings.refuse_fakes_in_production()
+    # A person's model subscription is never a platform process's (ADR 0264).
+    from tranibor_core.subscription_credentials import refuse_in_environment
+
+    refuse_in_environment("orchestrator's workers")
     # Before the first session: the pool's wait is set when the engine is built (#2331).
     pool = await fit_the_pool(queues, settings)
     # An organisation's payloads under its own data key, read through the deployment's key wrapper

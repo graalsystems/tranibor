@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
+from tranibor_core.production import is_production
 from tranibor_core.redaction import remember_secret
 
 from ..config import get_settings
@@ -88,7 +89,7 @@ def check_declaration(kind: str, base_url: str | None) -> str | None:
 
 def refuse_direct(kind: str) -> None:
     """The `direct` provider hands out the key it was given: no key per run, no cap (ADR 0109)."""
-    if kind == "direct" and get_settings().env in {"staging", "prod"}:
+    if kind == "direct" and is_production(get_settings().env):
         raise provider_conflict(
             "direct_refused",
             "a `direct` provider is refused in this environment: it measures no cost and enforces no cap. "

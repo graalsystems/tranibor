@@ -105,3 +105,11 @@ cannot tell *which person* an agent acted for, and the record cannot show the ch
   refused at creation, with the reason.
 - Not decided here: SPIFFE as the actor's identity (ADR 0021 stays proposed); delegation across
   organisations.
+
+## Amendment, 2026-11-29: a new initiator kind, the subscriber (ADR 0271)
+
+The kinds of §2 gain `subscriber:<email>`: work a person's task subscription (ADR 0137) or own rule started while that person was not signed in at the door (an assistant task's schedule, poll or event, an event rule's `task` or `start`; ADR 0271 §12). `run_now` keeps `person:<email>`. It is written once at birth, like every initiator, and copied onto each run; `services/initiator.py` `KINDS` gains it. Whom such a run acts for is ADR 0097's, as amended by ADR 0271.
+
+## Amendment, 2026-11-29: the exchange's subject is the run's on-behalf subject (ADR 0248)
+
+In §3 the subject of the token exchange is the run's `on_behalf_of`, recorded at stage start and written `responsible:<user_id>`, `initiator:<user_id>` or `delegation:<id>` (ADR 0248 §1). For a `subscriber:<email>` initiator it is that person under a valid ADR 0137 delegation, or nobody, whoever holds the work item; the subject token is then the delegation's sealed offline token (ADR 0137 §3, `identity_exchange.subject_token(secret_name=…)`), never a sign-in of theirs, and the delegation's read-only bound holds. For any other run it is the work item's responsible person who accepted it under ADR 0247 §2 (a fan-out child's own holder), else the person who signed in and started it, as §3 said, each drawn from that person's own sealed sign-in. Everything else in §3 holds: the exchange happens at call time, for one call, and its token is never stored, logged or returned to the run; a subject that is not a person, or a refused exchange, is a tool error, never a fallback to the service credential. §2 is unchanged: `initiated_by` is still written once, at birth.

@@ -53,6 +53,15 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
+  # The desktop app's end-to-end test (pnpm, S89-49): test tooling, never shipped.
+  - package-ecosystem: npm
+    directory: /apps/desktop/e2e
+    schedule:
+      interval: weekly
+    groups:
+      desktop-e2e:
+        patterns: ["*"]
+
   # The editor extension (pnpm, ADR 0155). `@types/vscode` is pinned to the oldest editor the manifest
   # accepts (`engines.vscode`): a newer one would type APIs that editor does not have.
   - package-ecosystem: npm

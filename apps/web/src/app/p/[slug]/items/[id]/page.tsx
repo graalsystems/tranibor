@@ -49,6 +49,7 @@ import { NextStepBanner } from "@/components/ticket/next-step-banner";
 import { TargetRepository } from "@/components/ticket/target-repository";
 import { LongText, RequestCard } from "@/components/ticket/request-card";
 import { RequestAssignee } from "@/components/ticket/request-assignee";
+import { ResponsibleRow } from "@/components/ticket/responsible";
 import { DecisionDraftCard } from "@/components/ticket/decision-draft";
 import { runOutcome } from "@/components/ticket/run-outcome";
 import { keyNames, useLiveRefresh } from "@/lib/live";
@@ -384,6 +385,8 @@ export default function WorkItemPage({
           className="self-start"
         >
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+            {/* Who carries it, and the gestures of ADR 0247 §11. */}
+            <ResponsibleRow slug={slug} item={data} />
             {/* The work item's own columns (ADR 0129 §6): shown whatever its workflow declares. */}
             {data.size && (
               <>

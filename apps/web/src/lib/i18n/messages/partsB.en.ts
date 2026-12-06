@@ -105,18 +105,23 @@ export const partsB = {
   "partsB.membersList.col.active": "Status",
   "partsB.membersList.active": "Active",
   "partsB.membersList.invited": "Invited",
-  "partsB.membersList.invitedTitle": "Has never signed in: the invitation is not used yet",
+  "partsB.membersList.invitedTitle":
+    "Has never signed in: the invitation is not used yet",
   "partsB.membersList.never": "Never",
   "partsB.membersList.projectsOnly": "Projects only ({n})",
   "partsB.membersList.search": "Search by name, e-mail or ID",
   "partsB.membersList.invite": "Invite a member",
   "partsB.memberInvite.title": "Invite a member",
-  "partsB.memberInvite.intro": "Give a person a role on the whole organisation or on one of its projects. They join by signing in with this e-mail address; until their first sign-in, the members' list shows them as Invited.",
-  "partsB.memberInvite.forbidden": "Inviting members of {org} is for its administrators.",
+  "partsB.memberInvite.intro":
+    "Give a person a role on the whole organisation or on one of its projects. They join by signing in with this e-mail address; until their first sign-in, the members' list shows them as Invited.",
+  "partsB.memberInvite.forbidden":
+    "Inviting members of {org} is for its administrators.",
   "partsB.memberInvite.back": "Back to the members",
   "partsB.memberProfile.remove": "Remove from the organisation",
-  "partsB.memberProfile.removeQuestion": "Remove {email} from {org}? Their organisation role goes; their project roles stay until they are removed on each project.",
-  "partsB.memberProfile.removeSelfQuestion": "Remove yourself from {org}? You lose your organisation role at once.",
+  "partsB.memberProfile.removeQuestion":
+    "Remove {email} from {org}? Their organisation role goes; their project roles stay until they are removed on each project.",
+  "partsB.memberProfile.removeSelfQuestion":
+    "Remove yourself from {org}? You lose your organisation role at once.",
   "partsB.markdownView.source": "Source {n}",
   "partsB.markdownView.copyCode": "Copy code",
   "partsB.markdownView.codeCopied": "Copied",
@@ -224,7 +229,8 @@ export const partsB = {
   "partsB.modelCatalogue.providerOf": "Provider of {model}",
   "partsB.modelCatalogue.orgGateway": "organisation's gateway",
   "partsB.modelCatalogue.nowRunsThrough": "{model} now runs through {provider}",
-  "partsB.modelCatalogue.backOnGateway": "{model} back on the organisation's gateway",
+  "partsB.modelCatalogue.backOnGateway":
+    "{model} back on the organisation's gateway",
   "partsB.modelCatalogue.inputPrice": "Input price of {model}",
   "partsB.modelCatalogue.outputPrice": "Output price of {model}",
   "partsB.modelCatalogue.in": "in",

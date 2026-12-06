@@ -25,6 +25,7 @@ from tranibor_contracts import (
     coerce_value,
 )
 from tranibor_contracts.open_lists import STORED
+from tranibor_core.subscription_stop import disowned
 
 from . import run_dir, safe_files
 from .dod import merge_evidence
@@ -123,7 +124,9 @@ def load_result(
             ),
             raw=raw,
         )
-    return ResultLoad(parsed, raw=raw)
+    # Only the runner says a run's subscription stopped it (ADR 0264 §8): an agent's own result never does,
+    # on a gateway run or on a subscription run, for an ACP agent, a hosted agent or a prompt step alike.
+    return ResultLoad(disowned(parsed), raw=raw)
 
 
 def _drop_empty_facts(payload: dict[str, Any]) -> None:

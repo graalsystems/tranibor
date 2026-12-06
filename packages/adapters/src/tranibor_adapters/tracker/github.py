@@ -18,6 +18,7 @@ from tranibor_core.domain import Comment, NewItem, TrackerStateMapping, WorkItem
 
 from ..errors import ConfigurationError
 from ..github.client import GitHubClient
+from .assignees import github_instance, ids_of
 from .fields import COST, RISK, RUN, SIZE, current_name, present_name
 from .github_events import parse_github_event
 from .start_rules import label_searches
@@ -169,6 +170,9 @@ class GitHubTracker:
             size=_parse_size(issue.get("labels", [])),
             risk=_parse_risk(issue.get("labels", [])),
             assignees=[a["login"] for a in issue.get("assignees", [])],
+            # The assignees' numeric ids, which a member's verified link may name (ADR 0247 §8).
+            assignee_ids=ids_of(issue.get("assignees")),
+            assignee_forge=github_instance(getattr(self.client, "base_url", None)),
             author=(issue.get("user") or {}).get("login"),
             reopened_at=await self._reopened_at(number, issue),
             comments=[

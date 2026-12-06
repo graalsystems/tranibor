@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Work items, their runs and run events, human requests, events and findings."""
+"""Work items, their runs and run events, human requests, events and findings; who holds a work item, and
+the history of who held it (ADR 0247)."""
 
 from __future__ import annotations
 
@@ -8,6 +9,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -17,10 +19,41 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..base import Base, Json, PkMixin, TimestampMixin, uuid7
+from ..base import Base, Json, PkMixin, TimestampMixin, utcnow, uuid7
+
+#: How a work item is held (ADR 0247 §2): `offered` names a person and gives nothing; `accepted` is set by
+#: the person themself, from their own session. Nobody holds it: the four columns are null together.
+RESPONSIBLE_STATES = ("offered", "accepted")
+#: The door or the gesture that named the holder (ADR 0247 §4, §7, §8): `door` for the console, REST, MCP
+#: and a personal space at birth; `launch` and `event` for a confirmed launch or event proposal; `trigger`
+#: for an HTTP trigger's pointer; `tracker` for a forge assignee with a proven link; then the gestures.
+RESPONSIBLE_SOURCES = ("door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event")
+#: What one row of `work_item_responsibility` records (ADR 0247 §4, §6, §7): a gesture of the table of §4,
+#: or `birth` when a door names the holder as the work item is created. Not a database check: the history
+#: is not served yet (S89-76), and a later gesture is a new value, not a migration.
+RESPONSIBILITY_GESTURES = ("birth", "claim", "handover", "assign", "accept", "refuse", "release")
+#: The credentials of a person's own session (`PERSON_CREDENTIALS` of `decision_session.py`): the only ones
+#: an acceptance is made through (ADR 0247 §2).
+PERSON_SESSION_CREDENTIALS = ("cookie", "frame", "surface")
+#: The audit action of each gesture (ADR 0247 §5): `workitem.responsible.<gesture>`.
+RESPONSIBILITY_AUDIT_ACTIONS = {
+    gesture: f"workitem.responsible.{gesture}" for gesture in RESPONSIBILITY_GESTURES
+}
+
+
+def _one_of(column: str, values: tuple[str, ...]) -> str:
+    """A check that `column` is null or one of `values`."""
+    return f"{column} IN ({', '.join(repr(value) for value in values)})"
+
+
+#: A run's credential source (ADR 0264 §1, `RunCredential`).
+RUN_CREDENTIALS = ("gateway", "subscription")
+#: Where a run executed (ADR 0262 §7): the platform, or a named outpost.
+EXECUTED_AT_CHECK = "executed_at = 'platform' OR (executed_at LIKE 'outpost:%' AND length(executed_at) > 8)"
 
 
 class WorkItem(Base, PkMixin, TimestampMixin):
@@ -28,6 +61,14 @@ class WorkItem(Base, PkMixin, TimestampMixin):
     __table_args__ = (
         UniqueConstraint("project_id", "tracker_key", name="project_tracker_key"),
         Index("ix_work_items_project_state", "project_id", "state"),
+        CheckConstraint(
+            "(responsible_user_id IS NULL) = (responsible_state IS NULL)"
+            " AND (responsible_user_id IS NULL) = (responsible_since IS NULL)"
+            " AND (responsible_user_id IS NULL) = (responsible_source IS NULL)",
+            name="responsible_named",
+        ),
+        CheckConstraint(_one_of("responsible_state", RESPONSIBLE_STATES), name="responsible_state"),
+        CheckConstraint(_one_of("responsible_source", RESPONSIBLE_SOURCES), name="responsible_source"),
     )
 
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
@@ -84,13 +125,79 @@ class WorkItem(Base, PkMixin, TimestampMixin):
     budget_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
     #: Written by a demonstration history import (ADR 0216), never by a run: nothing measured it.
     imported: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: Who holds the work item (ADR 0247 §1), beside its initiator and never instead of it: a person, or
+    #: nobody (`None`, every work item born before S89-75). `initiated_by`, `reporter` and `created_by` stay
+    #: what the door wrote. A person who holds a work item is not deleted (`RESTRICT`): a gesture releases it.
+    responsible_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
+    #: `offered` or `accepted` (`RESPONSIBLE_STATES`); null exactly when nobody holds it.
+    responsible_state: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: Since when the holder holds it in that state.
+    responsible_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: The door or the gesture that named the holder (`RESPONSIBLE_SOURCES`).
+    responsible_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
     runs: Mapped[list[Run]] = relationship(back_populates="work_item", cascade="all, delete-orphan")
 
 
+class WorkItemResponsibility(Base, PkMixin):
+    """One change of a work item's holder (ADR 0247 §5): from whom, to whom, the state and the source it
+    gave, the gesture, the reason, who made it and through which credential (`via`: `cookie`, `frame`,
+    `surface`, a token's kind, or `system` for a door or a membership change), and when. A row that gives
+    `accepted` was made by the person who holds the item after it, from their own session (ADR 0247 §2).
+
+    Only ever added to, on PostgreSQL: the API's role holds a policy to read and one to insert, under forced
+    row-level security keyed on the project as `work_items` is, and a row's project must be its work item's;
+    `UPDATE` and `TRUNCATE` are revoked from every role, the table's owner included, and a trigger refuses an
+    update or a delete whatever the policies say. A work item's or a project's deletion takes its rows with
+    it (their foreign keys' cascade, which the trigger lets through)."""
+
+    __tablename__ = "work_item_responsibility"
+    __table_args__ = (
+        CheckConstraint("(to_user_id IS NULL) = (state IS NULL)", name="named_state"),
+        CheckConstraint("(to_user_id IS NULL) = (source IS NULL)", name="named_source"),
+        CheckConstraint(_one_of("state", RESPONSIBLE_STATES), name="state"),
+        CheckConstraint(_one_of("source", RESPONSIBLE_SOURCES), name="source"),
+        CheckConstraint(
+            "coalesce(state, '') <> 'accepted' OR (by_user_id IS NOT NULL AND by_user_id = to_user_id"
+            f" AND {_one_of('via', PERSON_SESSION_CREDENTIALS)})",
+            name="accepted_by_self",
+        ),
+        Index("ix_work_item_responsibility_item_at", "work_item_id", "at"),
+    )
+
+    work_item_id: Mapped[str] = mapped_column(ForeignKey("work_items.id", ondelete="CASCADE"))
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    #: The holder before the change; `None` when nobody held it.
+    from_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    #: The holder after the change; `None` when nobody holds it (a refusal, a release).
+    to_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    #: The state the change gave (`RESPONSIBLE_STATES`); null exactly when nobody holds it after the change.
+    state: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: One of `RESPONSIBILITY_GESTURES`.
+    gesture: Mapped[str] = mapped_column(String(16))
+    #: The source the change gave the holder (`RESPONSIBLE_SOURCES`); null when nobody holds it after it.
+    source: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: Why, in the words of whoever made the change: never in the event (ADR 0247 §5).
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Who made the change; `None` for the system (a door, a membership change).
+    by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    via: Mapped[str] = mapped_column(String(32))
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), default=utcnow, nullable=False
+    )
+
+
 class Run(Base, PkMixin, TimestampMixin):
     __tablename__ = "runs"
-    __table_args__ = (Index("ix_runs_project_status", "project_id", "status"),)
+    __table_args__ = (
+        Index("ix_runs_project_status", "project_id", "status"),
+        CheckConstraint(EXECUTED_AT_CHECK, name="executed_at"),
+        CheckConstraint(_one_of("credential", RUN_CREDENTIALS), name="credential"),
+    )
 
     # A run's identifier is NOT a UUID: it is deterministic and readable,
     # `<ticket>-<transition>-<attempt>` (activities/stage.py), and it is what makes
@@ -142,6 +249,22 @@ class Run(Base, PkMixin, TimestampMixin):
     inputs_from: Mapped[list[str] | None] = mapped_column(Json, nullable=True)
     #: Written by a demonstration history import (ADR 0216), never by a run: nothing measured it.
     imported: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: Where placement put the run before its model and its money (ADR 0262 §7): `platform`, or
+    #: `outpost:<id>` for its work owner's runner. A recorded fact, not an assurance level. `None` for a run
+    #: placed before S89-18, and for a step placement does not judge (a job, a decision).
+    executed_at: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    #: The run's credential source (ADR 0264 §1, `RUN_CREDENTIALS`): never in `StageInput`.
+    credential: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: Whose run this is (ADR 0262 §8, ADR 0248 §1): the owner of the personal space it belongs to, else the
+    #: work item's accepted responsible person, never its initiator; `None` when nobody holds it. It says
+    #: whose run it is, not where it executes (`executed_at`). A snapshot beside the chain.
+    work_owner_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    #: For whom the run acts (ADR 0248 §1): `initiator:<user_id>` (a person who started the work, ADR 0097
+    #: §1), and in phase C `responsible:<user_id>` or `delegation:<id>`; `None` when nobody stands behind
+    #: it. A snapshot beside the chain, never a credential.
+    on_behalf_of: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     work_item: Mapped[WorkItem] = relationship(back_populates="runs")
     events: Mapped[list[RunEvent]] = relationship(back_populates="run", cascade="all, delete-orphan")

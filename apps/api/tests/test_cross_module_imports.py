@@ -26,13 +26,27 @@ ALLOWED_SOURCES = frozenset(
         "test_a2a_replicas_and_limits",
         "test_action_relay",
         "test_agent_hosted_sessions",
+        "test_agent_monthly_cap",
         "test_agent_realtime",
         "test_agent_release_channels",
         "test_agent_sessions",
+        # S89-66, S89-67, S89-77, S89-87: the event rules, proposals and chat triggers share the chat door's
+        # and the rules' helpers.
+        "test_assistant_task_events",
         "test_broker",
         "test_broker_result_bounds",
         "test_budget_alerts",
         "test_catalogue_provenance_migration",
+        "test_chat_door",
+        "test_contract_conformance",
+        # S89-36, S89-37: the runner-placed turn tests reuse the platform conversation tests' helpers.
+        "test_conversation_actions",
+        "test_conversation_follow",
+        "test_conversation_launches",
+        "test_conversation_runner_tokens",
+        "test_device_pairing",
+        "test_event_proposals",
+        "test_event_rules",
         "test_hosted_sources",
         "test_human_task",
         "test_knowledge_distillation_passes",
@@ -51,11 +65,14 @@ ALLOWED_SOURCES = frozenset(
         "test_plugin_sources",
         "test_plugin_tracker",
         "test_remote_agents",
+        "test_restricted_outputs",
         "test_run_transcript",
         "test_skill_catalogue",
         "test_skills_from_git",
+        "test_triggers",
         "test_web_fetch_tool",
         "test_web_search_tool",
+        "test_work_item_responsible_at_birth",
     }
 )
 

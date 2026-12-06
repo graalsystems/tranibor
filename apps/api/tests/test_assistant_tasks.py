@@ -86,7 +86,8 @@ async def test_each_subscriber_runs_at_their_own_local_hour_once(
     runs = await _runs()
     assert sorted(o for _, o in runs) == ["bogota@northwind.dev", "paris@northwind.dev"]
     paris_run = (await _runs("paris@northwind.dev"))[0][0]
-    assert paris_run.initiated_by == "person:paris@northwind.dev"
+    # A schedule is the person's standing subscription, never the person at the door (ADR 0271 §12, S89-59).
+    assert paris_run.initiated_by == "subscriber:paris@northwind.dev"
     assert paris_run.documents["task"]["task"] == "morning_brief"
     assert paris_run.documents["labels"] == ["task:investment-assistant:morning_brief"]
     assert paris_run.state == "brief" and paris_run.tracker_key.endswith("20300107T0630Z")
@@ -153,6 +154,7 @@ async def test_a_poll_starts_one_run_per_object_and_never_the_same_object_twice(
     started = await _pass(at(9, 0))
     assert list(started.values()) == ["poll:e1"], "e2 does not meet `when`"
     assert [i.documents["task"]["object"] for i, _ in await _runs()] == ["e1"]
+    assert [i.initiated_by for i, _ in await _runs()] == ["subscriber:poller@northwind.dev"], "not the person"
 
     # The next window: e1 is still there (not started again), e3 is new, e2 now meets the condition.
     markets.structured["get_quote"] = {
@@ -243,7 +245,8 @@ async def test_a_delegated_task_is_subscribed_but_its_scheduled_run_is_refused(
     # On demand, the session's identity: no delegation is needed.
     ran = await person.post(f"{TASKS}/delegated_brief/run")
     assert ran.status_code == 201, ran.text
-    assert len(await _runs()) == 1
+    ((item, _),) = await _runs()
+    assert item.initiated_by == "person:delegate@northwind.dev", "a click is the person at the door"
 
 
 # ───────────────────────── inbox and delivery ─────────────────────────

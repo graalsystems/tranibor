@@ -36,6 +36,11 @@ jobs:
       contracts: ${{ steps.filter.outputs.contracts }}
       docker: ${{ steps.filter.outputs.docker }}
       local-install: ${{ steps.filter.outputs.local-install }}
+      relay-e2e: ${{ steps.filter.outputs.relay-e2e }}
+      scenario-one: ${{ steps.filter.outputs.scenario-one }}
+      personal-install: ${{ steps.filter.outputs.personal-install }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+      desktop-e2e: ${{ steps.filter.outputs.desktop-e2e }}
       hosted-build: ${{ steps.filter.outputs.hosted-build }}
       hosted-cosign: ${{ steps.filter.outputs.hosted-cosign }}
       hosted-admission: ${{ steps.filter.outputs.hosted-admission }}
@@ -62,6 +67,8 @@ jobs:
               - 'apps/orchestrator/**'
               - 'tools/**'
               - 'tests/**'
+              # The personal bundle (ADR 0242), which `tests/deploy` reads.
+              - 'deploy/**'
               - 'examples/**'
               - 'pyproject.toml'
               - 'uv.lock'
@@ -76,6 +83,32 @@ jobs:
             android:
               - 'apps/android/**'
               - 'packages/contracts/openapi.yaml'
+            # The desktop app (ADR 0243 section 6): its supervision logic and its tests, read against the status schema.
+            desktop:
+              - 'apps/desktop/**'
+              - 'packages/contracts/schemas/local-status.schema.json'
+              - 'packages/contracts/schemas/outpost-personal-enrol.schema.json'
+              - 'packages/contracts/schemas/outpost-policy.schema.json'
+            # The same, and what the Linux end-to-end test starts under the app (S89-49): the CLI, the runner, the
+            # stack's images and the check that builds them.
+            desktop-e2e:
+              - 'apps/desktop/**'
+              - 'packages/contracts/schemas/local-status.schema.json'
+              - 'packages/contracts/schemas/outpost-personal-enrol.schema.json'
+              - 'packages/contracts/schemas/outpost-policy.schema.json'
+              - 'deploy/personal/**'
+              - 'docker/**'
+              - 'packages/cli/**'
+              - 'packages/outpost/**'
+              - 'packages/runner/**'
+              - 'apps/api/**'
+              - 'apps/orchestrator/**'
+              - 'apps/web/**'
+              - 'tools/personal_install_check.py'
+              - 'tools/cli_binary/**'
+              - '.github/workflows/ci.yml'
+              - 'pyproject.toml'
+              - 'uv.lock'
             charts:
               - 'charts/**'
               - 'infra/**'
@@ -117,6 +150,50 @@ jobs:
               - 'apps/web/src/app/login/**'
               - 'apps/web/package.json'
               - 'apps/web/next.config.mjs'
+              - 'pyproject.toml'
+              - 'uv.lock'
+            # A phone through a relay, over a certificate its edge obtained from a test CA (S89-43).
+            relay-e2e:
+              - 'packages/sni-relay/**'
+              - 'packages/contracts/relay.yaml'
+              - 'packages/contracts/src/tranibor_contracts/relay.py'
+              - 'packages/contracts/schemas/relay-*.json'
+              - 'deploy/personal/**'
+              - 'docker/relay.Dockerfile'
+              - 'tests/relay/**'
+            # Scenario 1 end to end: a phone through the relay, a request done on the person's own subscription,
+            # the canary found nowhere on the platform side (S89-47): everything it walks through.
+            scenario-one:
+              - 'tests/relay/**'
+              - 'tests/e2e/test_subscription_never_reaches_platform.py'
+              - 'apps/web/e2e-relay/**'
+              - 'apps/web/playwright.relay.config.ts'
+              - 'apps/web/src/**'
+              - 'packages/sni-relay/**'
+              - 'packages/cli/**'
+              - 'packages/outpost/**'
+              - 'packages/runner/**'
+              - 'apps/api/**'
+              - 'apps/orchestrator/**'
+              - 'deploy/personal/**'
+              - 'docker/**'
+              - 'tools/personal_install_check.py'
+              - '.github/workflows/ci.yml'
+              - 'pyproject.toml'
+              - 'uv.lock'
+            # The personal installation, from `tranibor local init` to a finished work item (S89-32): the
+            # bundle, the CLI that starts it, the runner and what it launches, the driver and this job.
+            personal-install:
+              - 'deploy/personal/**'
+              - 'docker/**'
+              - 'packages/cli/**'
+              - 'packages/outpost/**'
+              - 'packages/runner/**'
+              - 'packages/core/src/tranibor_core/owner_ticket.py'
+              - 'apps/api/**'
+              - 'apps/orchestrator/**'
+              - 'tools/personal_install_check.py'
+              - '.github/workflows/ci.yml'
               - 'pyproject.toml'
               - 'uv.lock'
             # What a hosted zip becomes an image through (S41-13): the builder, the template, the
@@ -254,6 +331,11 @@ jobs:
               - 'packages/cli/**'
               - 'packages/core/**'
               - 'packages/contracts/**'
+              # The outpost's binary (S89-26): the daemon, the runner and what they import.
+              - 'packages/outpost/**'
+              - 'packages/runner/**'
+              - 'packages/adapters/**'
+              - 'packages/tools-mcp/**'
               - 'tools/cli_binary/**'
               - 'uv.lock'
               - '.github/workflows/ci.yml'
@@ -296,6 +378,27 @@ jobs:
         run: uv run mypy packages/*/src apps/api/src apps/orchestrator/src plugins/*/src tools
       - name: tests and coverage
         run: uv run pytest -n 4 --cov --cov-report=xml -q
+      - name: the subscription canary (S89-33)
+        # `tests/e2e` is out of the suite above (`norecursedirs`: the milestone scenarios need a cluster), so
+        # this module is named. It runs in process (sqlite, the Temporal test server, a loopback API): a
+        # person's token goes through a whole run and is found in no store of the platform. Its one test of
+        # a running bundle is the nightly's (it skips here by design), and no other test may skip.
+        # `shell: bash` is `-eo pipefail`: without it the pipe into `tee` hides a red pytest.
+        shell: bash
+        run: |
+          uv run pytest tests/e2e/test_subscription_never_reaches_platform.py -m e2e -q -rs \
+            --deselect tests/e2e/test_subscription_never_reaches_platform.py::test_the_bundle_holds_no_canary \
+            | tee pytest.out
+          ! grep -qi skipped pytest.out
+      - name: the subscription canary of a conversation turn (S89-40)
+        # The suite above already plays `tests/subscription`; it is named once more, by path, so that no test
+        # of it can skip unseen (a missing kit or fixture would turn the canary into a pass that looked at
+        # nothing). The real `serve-turn` against the real API, in process; the same step as S89-33's, under
+        # `shell: bash` (`-eo pipefail`) for the same reason.
+        shell: bash
+        run: |
+          uv run pytest tests/subscription -q -rs -p no:cacheprovider | tee pytest-turn.out
+          ! grep -qi skipped pytest-turn.out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: coverage, path: coverage.xml, if-no-files-found: ignore }
@@ -328,7 +431,7 @@ jobs:
       # only showed up there — webhooks that routed nothing, `POST /orgs` returning 500, and a
       # project role that became an organisation role (2026-09-29).
       - name: API suite on PostgreSQL
-        run: uv run pytest apps/api/tests -n 4 -q
+        run: uv run pytest apps/api/tests tests/subscription -n 4 -q
         env:
           TRANIBOR_TEST_SUITE_ON_POSTGRES: "1"
       # The orchestrator's suite, on the same PostgreSQL. The orchestrator is the component that
@@ -478,17 +581,21 @@ jobs:
       - run: helm lint charts/tranibor --set tranibor-orchestrator.runner.skipOperatorCheck=true
       # The outpost's chart (S65-16) renders nothing without a policy: linted on its complete example.
       - run: helm lint charts/tranibor-outpost -f charts/tranibor-outpost/values/example.yaml
+      # The relay's chart (S89-44) refuses to render without a domain, a retention and an image:
+      # linted on its complete example.
+      - run: helm lint charts/tranibor-relay -f charts/tranibor-relay/values/example.yaml
       - name: render the four environments (local = the bundled dependencies)
         run: |
           for env in local dev staging prod; do
             helm template tranibor charts/tranibor -f charts/tranibor/values/$env.yaml --set tranibor-orchestrator.runner.skipOperatorCheck=true > /tmp/$env.yaml
           done
           helm template outpost charts/tranibor-outpost -f charts/tranibor-outpost/values/example.yaml > /tmp/outpost.yaml
+          helm template relay charts/tranibor-relay -f charts/tranibor-relay/values/example.yaml > /tmp/relay.yaml
       - name: kubeconform
         run: |
           curl -sSLo kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
           tar xf kubeconform.tar.gz
-          ./kubeconform -strict -ignore-missing-schemas -summary /tmp/prod.yaml /tmp/outpost.yaml
+          ./kubeconform -strict -ignore-missing-schemas -summary /tmp/prod.yaml /tmp/outpost.yaml /tmp/relay.yaml
       # The provider profiles (S87-10): the `python` job has no kubeconform and skips that test; here it
       # runs, and a skip is a failure.
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -567,6 +674,10 @@ jobs:
           # The daemon an outpost's operator runs in their own network (ADR 0147, S65-15).
           - image: outpost
             file: docker/outpost.Dockerfile
+          # The relay a personal installation dials out to, and the agent it runs to dial it (ADR 0244,
+          # S89-44, S89-43): built and scanned here, and published by the release.
+          - image: relay
+            file: docker/relay.Dockerfile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -685,6 +796,161 @@ jobs:
       - name: tear down
         if: always()
         run: docker compose down -v --remove-orphans
+
+  relay-e2e:
+    # A phone reaches an installation through a relay it cannot read, over a certificate the installation's
+    # own edge obtained by ACME TLS-ALPN-01 from a test CA (ADR 0244, S89-43): the relay in the test's
+    # process, the relay's own image as the installation's agent, the bundle's own `Caddyfile.relay` in
+    # Caddy at the bundle's digest, Pebble and its test DNS. A skip is a failure: this job exists to run it.
+    needs: changes
+    if: >-
+      needs.changes.outputs.relay-e2e == 'true'
+      || github.ref == 'refs/heads/main'
+      || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TRANIBOR_RELAY_E2E: "1"
+      TRANIBOR_RELAY_E2E_IMAGE: tranibor-relay:e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with: { enable-cache: true }
+      - run: uv sync --frozen
+      - name: the relay's image, which holds the agent
+        run: docker build -f docker/relay.Dockerfile -t "$TRANIBOR_RELAY_E2E_IMAGE" .
+      - name: a phone through the relay
+        run: |
+          uv run pytest tests/relay -rs 2>&1 | tee pytest.out
+          test "${PIPESTATUS[0]}" -eq 0
+          ! grep -qi skipped pytest.out
+      - name: leftovers of the test
+        if: always()
+        run: docker ps -a --filter name=relay-e2e --format '{{.Names}} {{.Status}}'
+  scenario-one:
+    # Scenario 1, the single proof (S89-47): a phone (Chromium, 390x844, a virtual authenticator) through the
+    # relay and the certificate the installation's edge obtained from Pebble, a request filed from it, run by
+    # the person's own runner on a canary subscription with a fake ACP agent, its brief and its deliverable
+    # approved with a passkey, the canary found in no store of the platform side (`tests/relay/test_scenario_one.py`).
+    # A skip is a failure: this job exists to run it.
+    #
+    # Two steps. The phone's browser alone, behind stubs, runs whenever the job does. The whole scenario drives
+    # the bundle and so shares `personal-install`'s requirements (images built here and named by digest, the
+    # containerd store, the starter in the core's lock: S89-31): it runs when the repository variable
+    # PERSONAL_INSTALL_READY is `true`, as that job does (ADR 0099: the gate moves with it, and `ci-ok` accepts a
+    # skipped step and not a failed one).
+    needs: changes
+    if: >-
+      needs.changes.outputs.scenario-one == 'true'
+      || github.ref == 'refs/heads/main'
+      || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      TRANIBOR_RELAY_E2E_IMAGE: tranibor-relay:e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with: { enable-cache: true }
+      - run: uv sync --frozen --all-packages
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: { package_json_file: apps/web/package.json }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: apps/web/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/web
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: the relay's image, which holds the agent
+        run: docker build -f docker/relay.Dockerfile -t "$TRANIBOR_RELAY_E2E_IMAGE" .
+      - name: the phone's browser through the relay, behind stubs
+        env: { TRANIBOR_SCENARIO_ONE_BROWSER: "1" }
+        run: |
+          uv run pytest tests/relay/test_scenario_one.py -k passkey -rs 2>&1 | tee pytest-browser.out
+          test "${PIPESTATUS[0]}" -eq 0
+          ! grep -qi skipped pytest-browser.out
+      - name: an engine that keeps the images' manifest digests
+        if: vars.PERSONAL_INSTALL_READY == 'true'
+        run: |
+          echo '{"features": {"containerd-snapshotter": true}}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info --format '{{ .DriverStatus }}'
+      - name: build the images, name them by digest
+        if: vars.PERSONAL_INSTALL_READY == 'true'
+        run: |
+          version=$(uv run python -c 'import tranibor_cli; print(tranibor_cli.__version__)')
+          uv run python tools/personal_install_check.py images --version "$version"
+          uv run python tools/personal_install_check.py manifest --version "$version"
+      - name: scenario 1, the phone to a finished work item, the canary at home
+        if: vars.PERSONAL_INSTALL_READY == 'true'
+        env:
+          TRANIBOR_SCENARIO_ONE: "1"
+          TRANIBOR_SCENARIO_ONE_BROWSER: "1"
+          TRANIBOR_SCENARIO_ONE_CLI: uv run tranibor
+        run: |
+          uv run pytest tests/relay/test_scenario_one.py -rs 2>&1 | tee pytest-scenario.out
+          test "${PIPESTATUS[0]}" -eq 0
+          ! grep -qi skipped pytest-scenario.out
+      - name: logs of the installation and of the phone
+        if: failure()
+        run: |
+          docker ps -a --format '{{.Names}} {{.Status}}'
+          for name in $(docker ps -aq); do echo "--- $name"; docker logs --tail 40 "$name" 2>&1 || true; done
+      - name: tear down
+        if: always()
+        run: |
+          docker ps -aq --filter name=relay-e2e | xargs -r docker rm -f
+          docker compose -p tranibor-personal down -v --remove-orphans || true
+  personal-install:
+    # The personal installation on a clean Linux runner (S89-32): the four images built from this tree and
+    # named by digest in the CLI's release manifest, `tranibor local init` and `up` (the stack, then the
+    # runner), a scripted ACP agent standing in for the vendor's adapter, a fake subscription on standard
+    # input, an owner ticket, a request in the owner's personal space, the brief and the deliverable approved
+    # by the one person, the item `done`. Nightly, the same on the published release (`nightly.yml`).
+    #
+    # Only `docker inspect` of the stack is searched for the fake token here: the proof that a subscription
+    # credential reaches no log, row or object is S89-33's.
+    #
+    # The job is red while the core's lock carries no `personal-assistant` (S89-31, PP-01 and `requests`;
+    # the API serves `/downloads/outpost/` since S89-26b): it is a requirement of `ci-ok`, which accepts a
+    # skipped job and not a failed one, so it does not run until the repository variable
+    # PERSONAL_INSTALL_READY is `true`. Set it when the lock carries the starter (ADR 0099: the gate moves with it).
+    needs: changes
+    if: >-
+      vars.PERSONAL_INSTALL_READY == 'true'
+      && (needs.changes.outputs.personal-install == 'true'
+      || github.ref == 'refs/heads/main'
+      || github.event_name == 'merge_group')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TRANIBOR_DATA_DIR: ${{ github.workspace }}/../personal-data
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --frozen --all-packages
+      - name: an engine that keeps the images' manifest digests
+        # Compose starts `image:tag@sha256:<manifest digest>`, which the classic image store does not know
+        # for an image built here: the containerd store does.
+        run: |
+          echo '{"features": {"containerd-snapshotter": true}}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info --format '{{ .DriverStatus }}'
+      - name: build the images, name them by digest
+        run: |
+          version=$(uv run python -c 'import tranibor_cli; print(tranibor_cli.__version__)')
+          uv run python tools/personal_install_check.py images --version "$version"
+          uv run python tools/personal_install_check.py manifest --version "$version"
+      - name: the owner's request, from init to done
+        run: uv run python tools/personal_install_check.py run --tranibor "uv run tranibor" --data-dir "$TRANIBOR_DATA_DIR" --stage-timeout 600
+      - name: logs of the installation
+        if: failure()
+        run: |
+          uv run tranibor local logs --data-dir "$TRANIBOR_DATA_DIR" || true
+          tail -n 200 "$TRANIBOR_DATA_DIR"/runner/runner.log || true
+      - name: tear down
+        if: always()
+        run: uv run tranibor local down --data-dir "$TRANIBOR_DATA_DIR" || true
 
   hosted-build:
     # A real rootless BuildKit builds the reference zip with the platform's template (S41-13,
@@ -1076,6 +1342,209 @@ jobs:
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3@sha256:e1b35e12a8c6fa8901f060459cfb6b2fc4c484d3afbe3b029733a3bbfab07055 \
             detect --source /repo --config /repo/.gitleaks.toml --log-opts=HEAD --redact --verbose --exit-code 1 --no-banner
 
+  desktop:
+    # The desktop app's supervision logic (ADR 0243 section 6) with a fake CLI sidecar, on the three systems it
+    # ships for (section 10). The library needs no WebView, so the tests run on a bare runner; the window shell
+    # (`--features app`) is built by the release (S89-50) and driven by the end-to-end test (S89-49).
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run: { working-directory: apps/desktop/src-tauri }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - name: placeholder sidecars, which tauri-build wants to find (a build is not a launch)
+        # `tauri.conf.json` declares `externalBin` and `binaries/` is not committed: without the files the build
+        # script panics. Empty files named for the host's target triple are enough to build or check the shell.
+        shell: bash
+        run: |
+          triple="$(rustc -vV | sed -n 's/^host: //p')"
+          ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
+          mkdir -p binaries
+          touch "binaries/tranibor-$triple$ext" "binaries/tranibor-outpost-$triple$ext"
+      - name: the WebView libraries `--features app` links against (Tauri 2 prerequisites)
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev libssl-dev pkg-config
+      - name: the window shell (main.rs) type-checks
+        # `cargo test` does not build `main.rs`; this does, on the three systems. It is a type check, not a
+        # launch: the real run is S89-49.
+        run: cargo check --locked --features app
+      # macOS: the shell is built and the Rust tests above have run on it, and that is all. It is not driven:
+      # the WebView there is WKWebView, which has no WebDriver `tauri-driver` can use, and the runners
+      # offer none. The status row says so; nothing here pretends a launch happened.
+      - name: the window shell is built on macOS (not driven)
+        if: runner.os == 'macOS'
+        run: cargo build --locked --features app
+
+  desktop-e2e-linux:
+    # The desktop app driven through its real windows (S89-49, ADR 0243 section 10) by `tauri-driver` and WebKitGTK,
+    # under a virtual display and a session bus (the single-instance and deep-link plugins need one), on a real
+    # container engine: from a bare machine to a signed-in console and a work item that the app's own runner
+    # takes up. The stack's images are built from this tree and named by digest in the CLI's manifest BEFORE the
+    # CLI binary is built (it carries that manifest), and the API image serves the very runner binary that sits
+    # beside the app as its sidecar (`up --runner-binary` checks the file against the stack's manifest).
+    #
+    # Like `personal-install`, which it repeats from a window instead of a shell, it needs the starter's lock
+    # (S89-31) and a runner manifest served by the stack: it does not run until the repository variable
+    # PERSONAL_INSTALL_READY is `true` (ADR 0099: the gate accepts a skipped job and not a failed one).
+    needs: changes
+    if: >-
+      vars.PERSONAL_INSTALL_READY == 'true'
+      && (needs.changes.outputs.desktop-e2e == 'true'
+      || github.ref == 'refs/heads/main'
+      || github.event_name == 'merge_group')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DESKTOP_E2E_MODE: real
+      TRANIBOR_DATA_DIR: ${{ github.workspace }}/../desktop-data
+      DESKTOP_E2E_APP: ${{ github.workspace }}/apps/desktop/src-tauri/target/debug/tranibor-desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --frozen --all-packages
+      - run: rustup toolchain install stable --profile minimal
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: { package_json_file: apps/desktop/e2e/package.json }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: apps/desktop/e2e/pnpm-lock.yaml }
+      - name: WebKitGTK, its WebDriver, a display and a session bus
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev webkit2gtk-driver libxdo-dev libssl-dev libayatana-appindicator3-dev \
+            librsvg2-dev build-essential xvfb dbus-x11
+      - name: tauri-driver and the Tauri CLI, at the versions the lockfile's Tauri is
+        run: |
+          cargo install tauri-driver --locked --version 2.2.0
+          cargo install tauri-cli --locked --version 2.13.0
+      - name: an engine that keeps the images' manifest digests
+        run: |
+          echo '{"features": {"containerd-snapshotter": true}}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info --format '{{ .DriverStatus }}'
+      - name: the runner binary the app carries (manylinux_2_28, Nuitka), and the manifest the stack serves for it
+        run: |
+          python3 tools/cli_binary/build.py --manylinux --target outpost
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' packages/outpost/pyproject.toml)"
+          python3 tools/cli_binary/release.py dist/outpost --version "$version" --kind outpost --partial
+      - name: the stack's images, with that runner in the API image, named by digest in the CLI's manifest
+        run: |
+          version=$(uv run python -c 'import tranibor_cli; print(tranibor_cli.__version__)')
+          uv run python tools/personal_install_check.py images --version "$version" --outpost-dir dist/outpost
+          uv run python tools/personal_install_check.py manifest --version "$version"
+      - name: the CLI binary the app carries (it holds that manifest)
+        run: |
+          python3 tools/cli_binary/build.py --manylinux
+      - name: the app, with both binaries as its sidecars
+        working-directory: apps/desktop/src-tauri
+        run: |
+          mkdir -p binaries
+          cp ../../../dist/cli/tranibor-linux-x86_64 binaries/tranibor-x86_64-unknown-linux-gnu
+          cp ../../../dist/outpost/tranibor-outpost-linux-x86_64 binaries/tranibor-outpost-x86_64-unknown-linux-gnu
+          cargo tauri build --debug --no-bundle
+      - name: the scripted agent that stands in for the vendor's adapter
+        run: |
+          uv run python -c "import sys; sys.path.insert(0, 'tools'); from pathlib import Path; import personal_install_check as c; c.agent_shim(Path(sys.argv[1]))" "$RUNNER_TEMP/agent"
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/desktop/e2e
+      - run: pnpm typecheck
+        working-directory: apps/desktop/e2e
+      - name: first launch to a signed-in console and a work item, through the app's windows
+        working-directory: apps/desktop/e2e
+        run: |
+          PATH="$RUNNER_TEMP/agent:$PATH" xvfb-run -a dbus-run-session -- pnpm test
+      - name: logs of the installation
+        if: failure()
+        run: |
+          dist/cli/tranibor-linux-x86_64 local logs --data-dir "$TRANIBOR_DATA_DIR" || true
+          tail -n 200 "$TRANIBOR_DATA_DIR"/runner/runner.log || true
+      - name: what was on the screen
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-e2e-linux
+          path: apps/desktop/e2e/artifacts
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: tear down
+        if: always()
+        run: dist/cli/tranibor-linux-x86_64 local down --data-dir "$TRANIBOR_DATA_DIR" || true
+
+  desktop-e2e-windows:
+    # The app's windows on Windows (S89-49): WebView2 and `msedgedriver` under `tauri-driver`, with a FAKE CLI
+    # beside the app (`examples/tranibor_fake_cli.rs`: the supervisor's own status fixtures, a console stub on a
+    # loopback port). Windows runners have no container engine a Linux stack could use, so this proves the UI
+    # (the welcome window, the console window and what it may not do, the link, Connect Claude) and not the
+    # stack: that is `desktop-e2e-linux`.
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true' || github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      DESKTOP_E2E_MODE: fake
+      DESKTOP_E2E_APP: ${{ github.workspace }}\apps\desktop\src-tauri\target\debug\tranibor-desktop.exe
+      DESKTOP_E2E_NATIVE_DRIVER: ${{ github.workspace }}\msedgedriver\msedgedriver.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: { package_json_file: apps/desktop/e2e/package.json }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: apps/desktop/e2e/pnpm-lock.yaml }
+      - run: |
+          cargo install tauri-driver --locked --version 2.2.0
+          cargo install tauri-cli --locked --version 2.13.0
+      - name: msedgedriver, of the WebView2 runtime this machine has
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $version = (Get-ItemProperty $key).pv
+          Write-Host "WebView2 runtime $version"
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile edgedriver.zip
+          Expand-Archive edgedriver.zip -DestinationPath msedgedriver
+          & .\msedgedriver\msedgedriver.exe --version
+      - name: the fake CLI, as both sidecars, and the app
+        working-directory: apps/desktop/src-tauri
+        shell: pwsh
+        run: |
+          cargo build --locked --example tranibor_fake_cli
+          New-Item -ItemType Directory -Force binaries | Out-Null
+          Copy-Item target\debug\examples\tranibor_fake_cli.exe binaries\tranibor-x86_64-pc-windows-msvc.exe
+          Copy-Item target\debug\examples\tranibor_fake_cli.exe binaries\tranibor-outpost-x86_64-pc-windows-msvc.exe
+          cargo tauri build --debug --no-bundle
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/desktop/e2e
+      - run: pnpm typecheck
+        working-directory: apps/desktop/e2e
+      - name: the stub console behaves as the door does with a ticket
+        run: pnpm test:support
+        working-directory: apps/desktop/e2e
+      - name: first launch, the console, the links and Connect Claude, through the app's windows
+        working-directory: apps/desktop/e2e
+        run: pnpm test
+      - name: what was on the screen
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-e2e-windows
+          path: apps/desktop/e2e/artifacts
+          if-no-files-found: ignore
+          retention-days: 3
+
   dco:
     # Every commit certifies the Developer Certificate of Origin (`DCO` file) with a
     # `Signed-off-by` line. This job exists because a certificate nobody checks is
@@ -1318,7 +1787,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.cli-binary == 'true' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1334,6 +1803,15 @@ jobs:
         run: |
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' packages/cli/pyproject.toml)"
           python3 tools/cli_binary/smoke.py dist/cli/tranibor-linux-x86_64 --expect-version "$version" \
+            --container debian:bookworm-slim
+      # The outpost's native binary (S89-26), the daemon and the runner in one file, built and smoke-tested the
+      # same way: a dependency of the server that slipped into its closure is seen here, not on the tag.
+      - name: build the outpost (manylinux_2_28, Nuitka)
+        run: python3 tools/cli_binary/build.py --manylinux --target outpost
+      - name: smoke test the outpost, where no Python is available
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' packages/outpost/pyproject.toml)"
+          python3 tools/cli_binary/smoke.py dist/outpost/tranibor-outpost-linux-x86_64 --expect-version "$version" \
             --container debian:bookworm-slim
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1357,7 +1835,7 @@ jobs:
     # 2026-10-05, the hosted runners stopped acquiring jobs, `python` came back
     # `abandoned`, and a PR's gate was green without a single Python test having run. Whatever
     # GitHub invents tomorrow will close the gate too: we enumerate what passes, not what breaks.
-    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, charts, conformance-backends, images, local-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, cli-binary, secrets, dco, english]
+    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, desktop, desktop-e2e-linux, desktop-e2e-windows, charts, conformance-backends, images, local-install, relay-e2e, scenario-one, personal-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, cli-binary, secrets, dco, english]
     if: always()
     runs-on: ubuntu-latest
     steps:

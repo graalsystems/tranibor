@@ -50,6 +50,8 @@ export function OutpostView({ org, slug }: { org: string; slug: string }) {
     queryKey: ["outpost-instances", org, slug],
     queryFn: () => api.outpostInstances(org, slug),
     refetchInterval: waiting ? WAITING_MS : false,
+    // A person's own runner answers 403 `personal_outpost` here: its owner's machines are not read from this page.
+    enabled: outpost.data?.personal === false,
   });
   // The list says what the deployment would refuse (S65-24): read once, and shared with the list's page.
   const deployment = useQuery({
@@ -76,6 +78,15 @@ export function OutpostView({ org, slug }: { org: string; slug: string }) {
         <>
           <Standing outpost={current} />
           <Summary org={org} outpost={current} onChange={refresh} />
+          {current.personal && (
+            <div data-testid="outpost-personal">
+              <Alert tone="neutral" title={t("admin.outpost.personalTitle")}>
+                {t("admin.outpost.personal")}
+              </Alert>
+            </div>
+          )}
+          {!current.personal && (
+          <>
           <ReadState
             lecture={instances}
             quoi={t("admin.outpost.readingInstances")}
@@ -110,6 +121,8 @@ export function OutpostView({ org, slug }: { org: string; slug: string }) {
           <OpenTokens org={org} slug={slug} />
           <KeysToPin outpost={current} />
           <OutpostCalls org={org} slug={slug} />
+          </>
+          )}
         </>
       )}
     </div>

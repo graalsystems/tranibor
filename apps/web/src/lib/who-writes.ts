@@ -27,13 +27,19 @@ export function trackerName(type: string): string {
   return TRACKER_NAMES[type] ?? type;
 }
 
-function text(config: Record<string, unknown> | undefined, key: string): string | null {
+function text(
+  config: Record<string, unknown> | undefined,
+  key: string,
+): string | null {
   const value = config?.[key];
   return typeof value === "string" && value ? value : null;
 }
 
 /** The account a tracker connector writes under; `null` for the internal tracker, which writes nowhere. */
-export function trackerAccount(type: string, config?: Record<string, unknown>): string | null {
+export function trackerAccount(
+  type: string,
+  config?: Record<string, unknown>,
+): string | null {
   switch (type) {
     case "internal":
       return null;
@@ -52,7 +58,9 @@ export function trackerAccount(type: string, config?: Record<string, unknown>): 
     case "plugin": {
       const plugin = text(config, "plugin");
       const server = text(config, "server");
-      return plugin && server ? tl("lib.whoWrites.pluginServer", { plugin, server }) : tl("lib.whoWrites.pluginsServer");
+      return plugin && server
+        ? tl("lib.whoWrites.pluginServer", { plugin, server })
+        : tl("lib.whoWrites.pluginsServer");
     }
     default:
       return tl("lib.whoWrites.credential");
@@ -63,18 +71,25 @@ export function trackerAccount(type: string, config?: Record<string, unknown>): 
 export function viaInWords(via: TrackerWrite): string {
   return tl("lib.whoWrites.via", {
     tracker: trackerName(via.type),
-    account: via.account ?? trackerAccount(via.type) ?? tl("lib.whoWrites.platform"),
+    account:
+      via.account ?? trackerAccount(via.type) ?? tl("lib.whoWrites.platform"),
   });
 }
 
 /** The account a run's tool connector calls as. */
 export function toolAccount(connector: ToolConnector): string {
   if (connector.account) return connector.account;
-  return tl(connector.auth_scheme === "bearer" ? "lib.whoWrites.key" : "lib.whoWrites.credential");
+  return tl(
+    connector.auth_scheme === "bearer"
+      ? "lib.whoWrites.key"
+      : "lib.whoWrites.credential",
+  );
 }
 
 /** Who started a work item or a run, `<kind>:<subject>` (ADR 0077), in words. */
-export function initiatorInWords(initiatedBy: string | null | undefined): string | null {
+export function initiatorInWords(
+  initiatedBy: string | null | undefined,
+): string | null {
   if (!initiatedBy) return null;
   const [kind, ...rest] = initiatedBy.split(":");
   const subject = rest.join(":");
@@ -87,17 +102,24 @@ export function initiatorInWords(initiatedBy: string | null | undefined): string
       return tl("lib.whoWrites.initiator.a2a", { subject });
     case "machine":
       // An application's account (ADR 0131): `<slug>.<project id>@machines.tranibor.invalid`.
-      return tl("lib.whoWrites.initiator.machine", { name: subject.split("@")[0]!.split(".")[0]! });
+      return tl("lib.whoWrites.initiator.machine", {
+        name: subject.split("@")[0]!.split(".")[0]!,
+      });
     case "schedule":
       return tl("lib.whoWrites.initiator.schedule", { subject });
     case "tracker":
-      return tl("lib.whoWrites.initiator.tracker", { tracker: trackerName(subject) });
+      return tl("lib.whoWrites.initiator.tracker", {
+        tracker: trackerName(subject),
+      });
     case "work_item":
       return tl("lib.whoWrites.initiator.workItem", { subject });
     case "finding":
       return tl("lib.whoWrites.initiator.finding", { subject });
     case "trial":
       return tl("lib.whoWrites.initiator.trial", { subject });
+    case "subscriber":
+      // A person's standing subscription or own rule, while they were away (ADR 0271 §12): not the person.
+      return tl("lib.whoWrites.initiator.subscriber", { subject });
     default:
       return initiatedBy;
   }
@@ -107,14 +129,26 @@ export function initiatorInWords(initiatedBy: string | null | undefined): string
 function personInWords(person: unknown): string | null {
   if (!person || typeof person !== "object") return null;
   const found = person as Record<string, unknown>;
-  const name = typeof found.display_name === "string" && found.display_name ? found.display_name : null;
-  const email = typeof found.email === "string" && found.email ? found.email : null;
+  const name =
+    typeof found.display_name === "string" && found.display_name
+      ? found.display_name
+      : null;
+  const email =
+    typeof found.email === "string" && found.email ? found.email : null;
   if (name && email) return `${name} (${email})`;
-  return name ?? email ?? (typeof found.account_id === "string" && found.account_id ? found.account_id : null);
+  return (
+    name ??
+    email ??
+    (typeof found.account_id === "string" && found.account_id
+      ? found.account_id
+      : null)
+  );
 }
 
 /** Who filed the ticket and who created it, as the tracker said (`fields.tracker`, S51-04); `null` when absent. */
-export function filedBy(fields?: Record<string, unknown> | null): { reporter: string | null; creator: string | null } | null {
+export function filedBy(
+  fields?: Record<string, unknown> | null,
+): { reporter: string | null; creator: string | null } | null {
   const tracker = fields?.tracker;
   if (!tracker || typeof tracker !== "object") return null;
   const block = tracker as Record<string, unknown>;

@@ -31,12 +31,14 @@ from tranibor_contracts import (
     StageResult,
     artifact_digest,
 )
+from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.permissions import CapabilityDecision, CapabilityRequest
 from tranibor_contracts.wire import ACCESS_KEYS, both_headers, former_header, header, read_header
 from tranibor_core import PolicyEngine, matches_any, telemetry, utcnow
 from tranibor_core.permissions import Decision
 from tranibor_core.run_closure import run_is_closed
 from tranibor_core.run_journal import platform_written
+from tranibor_core.subscription_stop import disowned
 from tranibor_core.workspace import is_read_only_scope
 
 from ..catalogue import call as call_catalogue_tool
@@ -312,6 +314,10 @@ async def post_result(id: str, body: StageResult, session: Db, claims: RunAuth) 
     if body.findings:
         # A type the work item's workflow does not declare is refused before anything is written (ADR 0217).
         refuse_undeclared(await workflow_of(session, item), body.findings)
+    if run.credential != RunCredential.SUBSCRIPTION:
+        # Only a run on its person's subscription ends signed out or at its plan's limit (ADR 0264 §8): any
+        # other run's result loses either reason, which would park its stage for a person, never retried.
+        body = disowned(body)
     payload = body.model_dump(mode="json", by_alias=True)
     await session.refresh(run, with_for_update={"key_share": True})
     if run_is_closed(run):
@@ -757,7 +763,7 @@ async def get_knowledge(id: str, session: Db, claims: OpenRunAuth, page: Paginat
     from ..knowledge.serving import KnowledgeRefusedError, deliver
 
     run, item, project = await _run_and_item(session, id)
-    on_behalf = OnBehalf(session, project.org_id, project.id, item.initiated_by)
+    on_behalf = OnBehalf.for_run(session, project.org_id, run, item)
     delivered: list[dict[str, Any]] = []
     served = [
         ref for ref in (run.stage_input or {}).get("knowledge", []) if ref.get("mode", "files") == "files"
@@ -789,7 +795,7 @@ async def search_knowledge(
     from ..knowledge.on_behalf import OnBehalf
 
     run, item, project = await _run_and_item(session, id)
-    on_behalf = OnBehalf(session, project.org_id, project.id, item.initiated_by)
+    on_behalf = OnBehalf.for_run(session, project.org_id, run, item)
     slugs = [
         str(ref.get("slug"))
         for ref in (run.stage_input or {}).get("knowledge", [])
@@ -860,7 +866,7 @@ async def read_knowledge(
         if body.knowledge_base in named
         else None
     )
-    on_behalf = OnBehalf(session, project.org_id, project.id, item.initiated_by)
+    on_behalf = OnBehalf.for_run(session, project.org_id, run, item)
     if base is None or await on_behalf.refusal(base, project.slug) is not None:
         raise not_found("Knowledge base of the run", body.knowledge_base)
     document = (
@@ -1425,7 +1431,8 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             )
         # The provisional line goes with this transaction, which holds the call's own line (if any).
         await slot.settle(session)
-        await check_after_spend(session, run.id)
+        if _spends_the_organisation_s_money(run, 0.0 if refused_by_network else price_usd):
+            await check_after_spend(session, run.id)
         served = canonical_json(result_body)
         await persist_event(
             session,
@@ -1487,6 +1494,17 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
         # shape with its door (ADR 0122 §2).
         "result_max_bytes": bound,
     }
+
+
+def _spends_the_organisation_s_money(run: Run, booked_usd: float) -> bool:
+    """Whether a tool call's booking runs the budget checks (S29-04, S27-09).
+
+    A run on its work owner's own subscription (ADR 0264 §7) runs them only for a call it booked USD for:
+    its free calls (a tool at 0, or a call refused before it left, which books no line whatever its
+    operation's price) spent nothing of the organisation's, and raise no alert and suspend no agent, where
+    the agent's gateway runs may have left it past its monthly cap. A run on the gateway runs them for every
+    call, as before."""
+    return booked_usd > 0 or run.credential != RunCredential.SUBSCRIPTION.value
 
 
 def _bounded_web(run: Run, result_body: Any) -> Any:

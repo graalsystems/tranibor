@@ -37,6 +37,8 @@ organisations must assume **a member of one will try to read another**.
 | an MCP gateway widening what an agent may do, or an agent reaching it | the organisation's gateway is consumed, never run by Tranibor: it holds the upstream credential, Tranibor holds a sealed gateway credential and signs a 60-second ES256 assertion per call; the internal-hosts rule refuses an endpoint inside the cluster; its host is denied to runs and refused for the runners family; a connector's approvals, result bounds and injection guard are unchanged; mode `required` refuses direct connectors before any action exists (ADR 0105) | `services/mcp_gateway.py`, `services/mcp_gateway_identity.py`, `tests/licences/test_mcp_gateway_boundary.py` |
 | lying about evidence | the runner **runs** the tests and overwrites declared evidence; gates read the diff, not the prose | `dod.py`, `result.py`, `gates/` |
 | reading another organisation | PostgreSQL row-level security, **fail-closed**: every session declares the organisations it may see, an undeclared session sees nothing | `db/session.py`, `deps.py`, migrations `b2d4f6a8c0e1` and `c3e5a7f9b1d4` |
+| a second person in one person's own installation | the posture is recorded once in the `installation` row at the first start; when it says `personal`, the trigger `tranibor_sole_member()` refuses a membership for a second person whoever writes it (a route, a sign-in, the bootstrap, a raw `INSERT` from any row-level security scope), a machine account excepted, and `tranibor_sole_member_flip()` on `users` refuses to turn a machine account holding a membership into that second person (both lock the `installation` row before they read, so a membership and a flip written at once are put in a line); the bootstrap records the posture before its first membership, so `tranibor-admin orgs bootstrap` on a database the API never started is governed too; and the API refuses to start on a posture mismatch, two persons or two bootstrap addresses ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md)) | `personal_installation.py`, `bootstrap.py`, migrations `8a00629d828e` and `42cc5be65e2b`, `apps/api/tests/test_personal_single_member_postgres.py` |
+| one person approving their own agents' proposals without being there | separation of duties is gone on purpose in one person's own installation, and only there: when the `installation` row says `personal` and exactly one person holds a membership (counted across the installation, whatever scope the request is in), that person, in their own session (never a token, an MCP client, a machine account or a run), meets alone what a rule asks of other people: the separation of duties of a governed action and of an agent release, an approver group and a human step addressed to a group (which an owner-ticket session does not carry), an exclusion of ADR 0196 §2 and an approver count above one, never the rank. Every decision that person takes needs a fresh authentication, the rule's `step_up_minutes` or 10 minutes when it names none, whether or not the rule asked anything of another person: an approval, a rejection, a settlement, every release vote and the answer to any step, one addressed to nobody included (a stale one gets the usual 401 `step_up_required`); when the rule did ask, the decision entry, the release vote, the settlement, the answered request and their audit rows carry `sole_member: true` and what the rule asked (`rule_asked`), fields the contract names as optional and an answer carries only when they are set. Outside the posture, or with two persons, every case keeps today's refusal and message ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md) §3) | `personal_installation.py` (`sole_member`, `decides_alone`), `services/actions.py`, `services/agent_releases.py`, `services/human_assignee.py` (`step_verdict`), `apps/api/tests/test_sole_member_decides.py` |
 | reading another organisation's audit trail | `audit_log` carries an organisation and is under the same policy; `GET /audit` additionally restricts to the organisations where the caller really holds `audit:read` — being a member is not enough. Platform-level rows (`org_id IS NULL`: logins, API tokens) are returned only when that right covers every organisation of the instance | `routers/admin.py`, `audit.py`, migration `c3e5a7f9b1d4` |
 | changing or erasing the audit trail after the fact | on PostgreSQL the log is a hash chain per organisation (and one for the platform's entries) that the database links at every insert, whoever writes; `UPDATE` and `TRUNCATE` are revoked from the API's role and refused by a trigger, and an entry is deleted only by its organisation's own deletion; `tranibor-admin audit verify` reports the first altered, missing, forked or unlinked entry, and checkpoints signed with a key kept outside the database see a rewrite of the whole chain; an opt-in export ships every chain to a SIEM with the hashes the receiver verifies ([ADR 0182](adr/0182-the-audit-log-is-a-hash-chain-the-database-keeps.md), [ADR 0207](adr/0207-the-audit-chains-are-shipped-to-a-siem-from-a-durable-cursor.md); [below](#the-audit-log-as-evidence)) | migration `e2a4c6b8d0f3`, `audit_chain.py`, `admin_cli.py`, `apps/api/tests/test_audit_chain_postgres.py`, `apps/api/tests/test_audit_chain.py`, `audit_export/`, `apps/api/tests/test_audit_export.py` |
 | a governed action running without a kept approval, or an approval never run | its workflow starts only after the approval commits, a relay in every API replica starts an action left `approved` (every `TRANIBOR_ACTION_RELAY_INTERVAL_S`, 30 s by default; two API processes relaying it still run it once, S40-23j), and the workflow's first activity runs nothing for an action that is not `approved` (a failed commit, a hand-made start, a finished action); an audit row and an event commit with the change they record, or not at all ([ADR 0085](adr/0085-the-approved-row-is-the-outbox-of-a-governed-action.md)) | `db/session.py`, `services/action_relay.py`, `activities/actions.py` |
@@ -46,6 +48,10 @@ organisations must assume **a member of one will try to read another**.
 | keeping a role the identity provider withdrew | at each IdP sign-in, the organisation roles the IdP granted (`memberships.source = idp`) and no longer maps are removed and audited (`member.revoke`); the last `org_admin` is kept, with a warning. A tenant's sign-in revokes in its own organisation only. Roles granted by people stay, and are never converted. Rows that existed before this release are manual, so roles withdrawn at the IdP before the upgrade are not revoked. Bearer tokens and open sessions keep their roles until that sign-in (finding filed) (ADR 0100) | `routers/auth.py`, `db/models.py`, `apps/api/tests/test_idp_membership_revocation.py` |
 | logging in without an identity | OIDC with mandatory discovery (issuer checked, 503 otherwise, never cached), PKCE, a `nonce` and a signed single-use `state`; the ID token's `iss`, `aud`, `nonce` and `sub` (equal to userinfo's) are checked; the console identity is bound to the provider's `sub`, and an e-mail only links an unbound account the provider does not call unverified (ADR 0100); development login off by default and refused in staging/prod | `routers/auth.py`, `config.py` |
 | a page on another site acting with your console session | Origin guard on cookie-authenticated mutations: the `Origin` must be the console's or a listed CORS origin (compared lower-cased, without `:443`/`:80`), `null` is refused, an empty `Origin` counts as absent, only an `Authorization: Bearer` header exempts the request (any other scheme still falls back to the cookie), a cross-site or same-site fetch without `Origin` is refused; `SameSite=Lax` cookies; explicit CORS methods and headers, never `*` | `origin_guard.py`, `apps/api/tests/test_request_edge.py` |
+| signing in to a personal installation from its relay, or as its owner without the owner key | a personal installation ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md)) has no identity provider and no password: `/auth/login` and `/auth/callback` answer 404 there, and so do SAML's `/saml/{org}/metadata`, `/saml/{org}/login` and `/saml/{org}/acs`, a provider configured or not. The owner signs in on the computer with a ticket the owner key signs (`tranibor local open`: Ed25519, audience `tranibor-owner`, valid 60 seconds at most, carried in the URL's fragment), which `POST /auth/owner` checks against the public half (`TRANIBOR_OWNER_PUBLIC_KEY_FILE`; set and unreadable, the API does not start) and takes once (its `jti` under a unique constraint in `owner_tickets`, so on every replica); a ticket replayed, expired, too long, for another audience or signed by another key gets one 401 that does not say which. The door is `X-Tranibor-Door`, which the edge writes from the listener a request came through, never the `Host` a relay client chooses: a request without exactly one door is refused 421 (the probes excepted), the owner route answers 404 on the relay door and outside the posture, and the relay door gets 404 on `/outposts` and `/api/v1/internal`. Each door has its own session cookie, `tranibor_session` without `Secure` on loopback and `__Host-tranibor_session` with `Secure` through the relay, whose signed claims name the door: it is read on that door only, and the origin guard watches both (the loopback origin is `TRANIBOR_LOOPBACK_URL`) | `owner_sign_in.py`, `doors.py`, `routers/saml.py`, `packages/core/src/tranibor_core/owner_ticket.py`, `apps/api/tests/test_owner_sign_in.py`, `apps/web/src/lib/owner-sign-in.ts` |
+| a phone signing in to a personal installation without its owner's computer, or with a pairing link someone else saw | a phone is paired from the computer only ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md) §4): `POST /me/device-pairings` answers 404 on the relay door and outside the posture, 401 to anything but the console's cookie (an API token, a surface's bearer), 401 `step_up_required` to a sign-in older than 10 minutes (answered by a new owner ticket, `tranibor local open`), asked before the installation's state, then 409 while the public URL is no https relay host. A new pairing revokes the person's earlier ones no phone has exchanged yet (status `revoked`, counted in the `device.pairing.create` audit row), so one link at most opens anything at a time. It writes a device authorization of the device flow's table, of its own kind `browser`, already approved, valid 5 minutes, with the creating sign-in's authentication time; its 256-bit code is answered once, in the fragment of `https://<relay host>/pair#<code>` (shown as a QR code, never as text), and only its SHA-256 is kept. `POST /auth/device/session` exchanges it on the relay door only (404 on loopback and outside the posture) by one conditional update (`approved` and unexpired to `consumed`): a second or late exchange, an unknown code and the loser of two at once get one 401 that does not say which. The session it opens is a recorded browser session (channel `pairing`, the phone's `User-Agent` as its name, its address), with the relay door's `__Host-` cookie and the creating sign-in's `auth_time`, never fresher; it is listed and ended under My account and audited `device.paired`. The device flow's poll and approval page never see a pairing, so its code is never a surface's bearer | `routers/device_sign_in.py`, `apps/api/tests/test_device_pairing.py`, `apps/web/src/app/pair/page.tsx`, `apps/web/src/app/account/devices/page.tsx` |
+| a passkey signing in someone else, a cloned or replayed authenticator, a passkey answered for another site, or a stale sign-in approving through the relay | a personal installation's passkeys ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md) §4) are WebAuthn credentials whose RP ID is the relay's hostname: the host of `TRANIBOR_PUBLIC_URL` when it is https and names a host (an IP address is no RP ID); without one no passkey is offered, every passkey route answers 404 and `/auth/methods` does not name `passkey`. Registration (`POST /me/passkeys/options`, `POST /me/passkeys`) and sign-in (`POST /auth/passkey/options`, `POST /auth/passkey`) answer on the relay door only (404 on loopback, whose origin is not the RP ID's) and every passkey route 404 outside the posture; a passkey is registered from the installation's one person's own console session (401 to an API token, a surface's bearer or anyone else's session), authenticated less than 10 minutes ago, checked at the options and again at the registration: a passkey signs in afresh from anywhere and outlives the session that made it, so a stale session (a phone left unlocked, a cookie taken) gets 401 `step_up_required` and registers none. User verification is required at registration and at each assertion, and a passkey is discoverable, so a sign-in names no account. Each challenge is 256 bits, kept as its SHA-256 in `passkey_challenges` (forced RLS, platform scope only), valid 5 minutes and taken once by one conditional `DELETE`, by a ceremony that then does not verify too; a registration's is issued to one session and taken by that session only. py_webauthn checks the client data's type, challenge and origin (the relay's `https://host[:port]`), the RP ID's hash, the flags, the attestation and the signature; the API also refuses a `crossOrigin` ceremony, a credential id other than the one attested, an assertion without a user handle (a discoverable sign-in names no account otherwise) or with one other than the passkey's person, a passkey registered for another RP ID and a passkey of anyone but the one person, and writes the new signature counter by a conditional `UPDATE` that must go past the stored one (an authenticator without a counter stays at 0), so a cloned authenticator's counter and two assertions racing on one value are refused (the race is staged deterministically on SQLite and PostgreSQL, and run concurrently on PostgreSQL). A refused assertion gets one 401 that does not say why, audited `passkey.refused`; a refused registration one 422, audited `passkey.registration_refused`. A verified assertion opens a recorded session (channel `passkey`, the relay door's `__Host-` cookie, `auth_time` now) that names the passkey, or, with the cookie of a session of the same person that still holds (neither ended nor expired), re-authenticates that session and records the passkey on it (`user_sessions.reauth_passkey_id`): either is fresh for `approval_freshness_s`, a gesture's `step_up_minutes` and the sole member's decisions, and a `step_up_required` asked on the relay door names `POST /api/v1/auth/passkey` (on the loopback door, `tranibor local open`): the console follows the first to the sign-in page's passkey confirmation and shows the second, a command run on the computer, never sending either to the identity provider's route, which a personal installation does not have. Deleting a passkey takes a session authenticated less than 10 minutes ago too, and ends every session it opened or last re-authenticated, the request's own included, audited `passkey.delete`. Only what verifies an assertion is kept: the credential id, the COSE public key, the counter and the RP ID | `passkeys.py`, `routers/passkeys.py`, `freshness.py`, `apps/api/tests/test_passkeys.py`, `apps/api/tests/kits/webauthn_authenticator.py`, `apps/web/src/app/account/passkeys/page.tsx`, `apps/web/src/lib/passkeys.ts`, `apps/web/src/lib/api.ts`, `apps/web/tests/passkeys.test.tsx` |
+| a machine enrolled into a person's runner on a hosted deployment by someone else, or a session of the enrolment used for anything more | the daemon enrols through the device flow ([ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10, [ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §2): `POST /auth/device` of kind `runner` must name its organisation and the fingerprint of the key the daemon made (422 otherwise, and 422 for a fingerprint on another kind; 404 where personal runners are off, and 404 on a personal installation, on either door, whose runner enrols with an owner ticket on its loopback door, so that a code started through the relay never enrols it). `/device` shows the person the machine's name and that fingerprint, to compare with what their machine printed; approving needs their own console session, membership of that organisation (and its identity provider, ADR 0108), then a sign-in less than 5 minutes old (401 `step_up_required`). The session the poll opens is of kind `runner`: 10 minutes from the poll, never renewed by use, carrying the approved fingerprint and organisation. Whatever route it presents its bearer to answers 403 `runner_session` at the principal's resolution, by the operation the router matched, but `createMyRunnerEnrolment` and `approveMyRunnerInstance`; it is not a person's credential for a decision (`credential` `runner`). It issues one enrolment token, in its organisation only (403, decided by a conditional update), approves only the instance that token enrolled (403) and only with the approved fingerprint, which the door must have recorded for that instance (409 `fingerprint_mismatch`); the approval ends it (`revoked_at`) and is audited `outpost.approve` with `via` `device_flow`. Nothing else enrols or approves a machine of a person's runner: an API token or a developer tool's session (`cli`, `editor`), whose `/device` page shows no fingerprint and asks for no fresh sign-in, meets 403 `enrolment_requires_session` on `createMyRunnerEnrolment` and 403 `approval_requires_session` on `approveMyRunnerInstance`. The daemon keeps its credential in memory only. A code can still be phished, as a phone's can: the fingerprint comparison is the person's, and `/me/runners` lists and revokes each machine | `routers/device_sign_in.py`, `routers/me_runners.py`, `deps.refuse_outside_the_runner_routes`, `apps/api/tests/test_device_runner_enrolment.py`, `packages/outpost/src/tranibor_outpost/personal.py`, `packages/outpost/tests/test_personal_enrol.py` |
 | a token of the run's API presented from outside the cluster | the run's API (`/api/v1/internal/*`: what a runner, a hosted session's pod, the per-run egress proxy and the outbound relay call, each with its own token) is guarded by the name a request arrives under ([ADR 0144](adr/0144-the-run-s-api-answers-only-where-runs-are.md)). With `TRANIBOR_INTERNAL_API_GUARD=enforce`, a request under a declared public hostname of the API (`Host`, or any `X-Forwarded-Host` entry, which the console's relay writes) gets the 404 of an unknown route before any token is read, unless the hostname is a run door (`TRANIBOR_RUN_DOOR_HOSTS`), which the chart routes to `/api/v1/internal` and nothing else; the in-cluster Service is served as before. `warn`, the default of the code and the chart, refuses nothing and logs `internal_api.would_refuse`; the shipped `staging` and `prod` presets set `enforce` (S80-03b); `enforce` is never applied to the address runs are sent to | `internal_api_guard.py`, `apps/api/tests/test_internal_api_guard.py`, `charts/tranibor/charts/api/templates/httproute.yaml`, `tests/charts/test_run_door.py` |
 | an outside agent driving a workflow, or deciding in a person's place | the A2A door (ADR 0078) serves only the workflows that opted in (`a2a:`), to a token with the `a2a` scope (a `*` token is refused, and an `a2a` token is refused by the REST API); the caller acts with its person's rights, a resent message is the same work item (id derived from organisation, client and `messageId`), a waiting decision is answered `input-required` with the console's `decision_url` and a reply to a task is refused; every call is audited (`a2a.call`), rate-limited per token, counted in the daily write budget shared with the MCP door, and a message is capped (20 parts, 100,000 characters; file parts within the project's `a2a.max_file_bytes`, 10 MiB by default, each and together, in a media type the skill lists, never fetched by `uri`, stored as input artefacts before the work item exists and audited as `workitem.input_file`; the body the door reads is bounded by the organisation's largest project limit) | `a2a/door.py`, `mcp/appelant.py`, `apps/api/tests/test_a2a_inbound.py` |
 | an application acting under a person's name, or outliving its purpose | a machine account (ADR 0131) belongs to one project and is a `kind: machine` principal, which every gate asking for a person refuses; its tokens open the A2A door only, are bound to the project and expire within 365 days; it has no group, so no approval rule can name it, and the door takes no decision; the OAuth path refuses it; removing it ends its tokens at once | what the application does with a token it holds: a stolen token acts within the project's opted-in workflows until it is revoked or expires |
@@ -605,12 +611,40 @@ project's memory is not sent to a remote agent.
 A work item records who started it, `<kind>:<subject>`, written once by the door it came through and
 never by an agent ([ADR 0077](adr/0077-delegated-identity-between-steps.md) §2): `person:<email>`
 (console, REST, API token), `mcp:<email>`, `a2a:<client>`, `schedule:<name>`, `work_item:<key>` (a
-fan-out child), `tracker:<kind>`, `finding:<id>`, `eval`, `demo`, `trial:<email>`, or `system`. At stage
-start the orchestrator copies it onto the run and records `inputs_from`: the runs that produced the
-latest revision of each artefact the step reads (declared inputs, and the spec or plan its prompt
-embeds); a document a person edited since is not credited to the run that wrote it. `GET
-/runs/{id}/access` shows the result as `chain`: the initiator, then each run with its agent and
-version, earliest first, walked within the work item. A run recorded before S40-22 has no `chain`.
+fan-out child), `tracker:<kind>`, `finding:<id>`, `eval`, `demo`, `trial:<email>`, `subscriber:<email>`
+(a person's standing task or rule, run while they were away: it acts for that person only under the
+task's valid standing delegation,
+[ADR 0271](adr/0271-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12), or
+`system`. At stage start the orchestrator copies it onto the run and records `inputs_from`: the runs
+that produced the latest revision of each artefact the step reads (declared inputs, and the spec or plan
+its prompt embeds); a document a person edited since is not credited to the run that wrote it. `GET
+/runs/{id}/access` shows the result as `chain`: the initiator, then each run with its agent and version,
+earliest first, walked within the work item. A run recorded before S40-22 has no `chain`.
+
+Beside its initiator, never instead of it, a work item may name a **responsible person**, the one who
+carries it ([ADR 0247](adr/0247-a-work-item-has-a-responsible-person.md) §1): `WorkItem.responsible` gives
+their id, e-mail and display name, whether the item is only `offered` to them or `accepted` by them, since
+when, and the door or the gesture that named them (`source`). A page of work items reads its holders in one
+query; a holder the caller cannot see is served by id alone, and a redacted entry names nobody. Every change
+of holder is kept in `work_item_responsibility`, under forced row-level security keyed on the project as
+`work_items` is, where the API's role may read and insert and holds no policy to update or delete; a row must
+name a work item of its own project. The database keeps it as written, as it keeps the audit chain: `UPDATE`
+and `TRUNCATE` are revoked from every role, the table's owner included, and a trigger refuses an update or a
+delete even to an owner that lifted the forced row-level security, letting through only the cascade of a work
+item's or a project's deletion. Checks keep a holder whole (named with its state, date and source, or not at
+all) and an acceptance the person's own: a row that gives `accepted` was made by the person who holds the item
+after it, through a person session (`cookie`, `frame` or `surface`), never through a token or by the system
+(`apps/api/tests/test_work_item_responsible.py`). Nothing changes `initiated_by`, and the responsible person
+changes no run. Claiming, handing over, accepting and releasing come with S89-76, each audited
+`workitem.responsible.<gesture>` and emitting `tranibor.workitem.responsible_changed`. A tracker only ever
+**offers** ([ADR 0247](adr/0247-a-work-item-has-a-responsible-person.md) §8): a GitHub, GitLab or Forgejo
+assignee whose numeric id a **verified** linked account of the same provider and instance names (a login is
+never compared, a declared link offers nothing) is offered the item, source `tracker`, if they may hold it (a
+person with `item:control` in the project who reads the item; in a personal space, nobody), with a history row
+`via: system`, its audit row and its event. A later change of assignee moves or withdraws only the tracker's
+own offer; when someone accepted the item or another door offered it, the change is journaled
+(`received_events` outcome `responsible_not_applied`) and not applied. Nothing is written back to the tracker
+(`apps/api/tests/test_tracker_assignee_responsible.py`).
 
 A step reads an earlier step's artefact only through its declared inputs: `GET
 /internal/runs/{id}/inputs/{name}` answers 404 for any other name, and leaves no read receipt. Not yet
@@ -1027,6 +1061,41 @@ answered for the first check that fails, in the contract's order (`apps/api/src/
   organisation and never works under the all-organisations scope. The outposts' tables are under forced
   row-level security that also requires the session to name the outpost: whatever is not this outpost's
   answers 404, never 403 (`apps/api/tests/test_outpost_rendezvous_postgres.py`).
+- *Another person's runner.* A person's runner is an outpost one person owns
+  ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §1-2). Its instances, enrolment
+  tokens and calls are under a second, restrictive policy: they exist for its owner's sessions, for the
+  door and under the platform scope, and for no other person, its organisation's administrators included
+  (`apps/api/tests/test_personal_outposts_postgres.py`). The door is known by a marker its own code sets in
+  each of its sessions, `app.current_door = 'outposts'` (`mark_the_door`, `outposts/door.py`, whether the API
+  serves it or it is served alone), never by the absence of a person: a session that names the outpost and
+  neither a person nor the door sees none of those rows.
+  Only its owner enrols and approves its machines (`/me/runners`); every administrator route that reaches
+  its instances, tokens or calls answers 403 `personal_outpost`, since an administrator's machine enrolled
+  there would receive that person's runs (`apps/api/tests/test_personal_outposts.py`).
+- *A run offered to a person's runner* (door protocol 2,
+  [ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §3-5). An offer is a row of
+  `outpost_runs`, under the same two policies as the runner's other rows, and two RESTRICTIVE `WITH CHECK`
+  policies on what each may write: an offer is placed under the platform's scope only
+  (`outpost_runs_insert_platform`), and moves under the platform's scope, in the door's marked session, or in
+  its owner's session to `lost` only (`outpost_runs_update_writers`); a trigger (`outpost_runs_frozen`)
+  freezes what it names after its placement for every session, among it what the claim's run token will
+  name (`token_subject`, `project_slug`, `work_item_key`) and its id. It is offered only to the runner of the
+  run's work owner (`offer_run` refuses `not_work_owner` otherwise), in the runner's organisation: a stage's
+  run of that person's personal space or of a project whose run recorded them as its work owner (the item's accepted responsible person, ADR 0248 §4); a conversation's turn of a
+  conversation that person opened. It is claimed once, by one machine, with `FOR UPDATE SKIP LOCKED` and a
+  compare-and-set on a row no machine ever claimed, and never handed over
+  again; only then does the door mint the run token (valid the run's maximum minutes plus 15), seal it with
+  the assignment to the claiming machine's key under the run's id and sign the envelope with its own key
+  (`x-run-signature`): the row never holds the token. An offer carries no secret: a subscription credential
+  or a visible secret in its environment is refused where it is placed, as is any variable but
+  `TRANIBOR_ENV` and a proxy on the runner's loopback (`env_not_allowed`), and in phase A it is a
+  subscription run, never a gateway one. A lease that lapses, or a revocation, loses the offer; the platform then closes
+  the run through [ADR 0143](adr/0143-a-run-that-ended-stays-ended.md)'s closure (its sweep, the executor's
+  status read, or the revocation itself), and the run's API answers the late process 409 `run_closed`. The
+  door marks an offer lost and does not close the run: it cannot see a personal space's run, and the window
+  between the two is the sweep's interval at most. Where personal runners are on, the door holds the
+  run-token key; a door served alone without it does not start in staging, prod or the personal posture.
+  An organisation's outpost still announces no `runs` (`apps/api/tests/test_outpost_door_runs.py`).
 
 **What is at rest.** A call's row holds references and digests. Its arguments wait for their claim
 sealed under the deployment's key wrapper (`TRANIBOR_SECRETS_KEKS`, ADR 0103), with the private half of
@@ -1154,6 +1223,129 @@ what the person who runs an outpost is told is in [Running an outpost](outpost-o
   door's contract and against a scripted stand-in for the other, and together end to end (S65-19): in
   one process, and on a test cluster where the outpost chart's NetworkPolicy drops a connection
   opened from the platform's namespace towards the outpost's.
+
+## A person's subscription on their own runner ([ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md))
+
+A person's Claude subscription is used only by the vendor's CLI on that person's own runner; the platform
+never holds it. The platform refuses its shapes wherever they would reach it
+(`packages/core/src/tranibor_core/subscription_credentials.py`, `apps/api/src/tranibor_api/subscription_ingress.py`).
+The runner keeps it on its side (`packages/runner/src/tranibor_runner/subscription.py`), for a run its
+personal outpost's daemon started with `TRANIBOR_RUN_CREDENTIAL=subscription`, the provider in
+`TRANIBOR_RUN_PROVIDER` and the token in the runner's environment (`CLAUDE_CODE_OAUTH_TOKEN`):
+
+- **Only at an outpost.** Without `TRANIBOR_RUN_PLACE=outpost:<id>` the run stops before anything of it starts,
+  with exit code 75 (`SUBSCRIPTION_OFF_RUNNER`) and `run.failed` at the phase `credential`.
+- **No gateway.** The agent gets no model listener, and none of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
+  `ANTHROPIC_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `GEMINI_API_KEY` and `GOOGLE_GEMINI_BASE_URL`,
+  even when the runner's own environment has them: an API key would silently outrank the subscription. A gateway
+  key the step may carry is handed to nothing.
+- **Scrubbed by exact value.** The runner's one client to the platform (events, result, the tool server's calls
+  and the tool bridge, questions, scope changes, the ticket, knowledge, the git and egress tokens) takes the
+  token's exact value (as it is, and as JSON and a URL write it) and every subscription shape out of each URL
+  and body before it is sent, whichever transport or proxy carries it. So does the runner's MCP listener
+  (`loopback/mcp.py`), which forwards the agent's calls to the servers the step names, the project's memory
+  server among them, when the agent is in its own container or is a hosted one: every forwarded URL and body,
+  and the headers the agent chose (its session id). The run journals `subscription.token_redacted` with a
+  count, never a value.
+- **Never uploaded.** A deliverable of `.tranibor/outputs/` that holds the value or a shape, in its bytes or its
+  name, is not sent: scrubbed, it would reach the platform altered, and the digest the platform checks would
+  refuse it for a reason that says nothing of the token. The run journals `outputs.refused` (the file, the
+  shapes, whether the exact value was there) and a `done` result fails with `subscription_credential_in_output`.
+- **Never pushed.** A push is refused before `git push` when its commits (messages and patches, a merge read
+  against its first parent, so that what only a merge's resolution added is read too) or the whole difference
+  since the run began hold the value or a shape. Both are read from the objects as they are: `git push` ignores
+  replace refs, and so does this read. The work stays in the runner's local commits and the result fails with
+  `subscription_credential_in_diff`.
+
+- **Kept on the runner, handed to the vendor's CLI only** (S89-22). The person gives what `claude setup-token`
+  printed to `tranibor-outpost personal login claude`, which reads it from standard input only (an argument
+  or an option is refused, an environment variable is not read), checks its shape and keeps it in the OS
+  keychain (through the optional `keyring`) or in `<state dir>/secrets/anthropic.token`, mode 0600; a file
+  open to others is not used (`packages/outpost/src/tranibor_outpost/secrets.py`). `doctor` reports its
+  presence and where it is kept, never its value; the daemon's log masks it. The daemon announces `anthropic`
+  only while a usable token is there, and the environment it builds for a run's runner carries
+  `CLAUDE_CODE_OAUTH_TOKEN` only for a run whose credential is `subscription` with the provider `anthropic`;
+  neither the offer's environment nor the daemon's own can put it there. Nor can either put anything beside
+  it that would reach the vendor's CLI: the runner's environment starts from a fixed `PATH` and the daemon's
+  `LANG`, and takes from the offer only the names `tranibor_core.offer_environment` lists (`TRANIBOR_ENV`, a
+  proxy on the runner's own loopback, loopback hosts around it). `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`,
+  `NODE_TLS_REJECT_UNAUTHORIZED`, `NODE_OPTIONS`, `LD_PRELOAD`, a `PATH` or a proxy elsewhere, which would
+  let a platform component end the CLI's TLS or run beside it, are refused by `offer_run`
+  (`env_not_allowed`) and dropped by the daemon, whose log names them and never their values
+  (`packages/outpost/tests/test_vendor_secrets.py`, `apps/api/tests/test_outpost_door_runs.py`). A token
+  typed on the command line by mistake is refused without being printed back. In the runner, nothing it starts
+  inherits the token (`agent_base_environment`: not the project's checks, not its own version control, not a
+  gateway run's agent, whatever the step's launch environment says); only the agent of a subscription run
+  gets it, by name. That agent, the process holding the token, starts from an allowlist, not from the
+  runner's environment (`vendor_cli_base` in `subscription.py`): `PATH`, `LANG` and the `LC_*` variables that
+  hold a locale's name, `TERM`, `HTTPS_PROXY` and `HTTP_PROXY` on the runner's own loopback with the loopback
+  hosts of `NO_PROXY` (the rules of `offer_environment`), and `TMPDIR` set to the runner's own temporary
+  directory; then what the runner declares for the run (its home, its model, its configuration directory, its
+  tool client, its git, its token). Nothing of the step's launch, which the platform writes, reaches it
+  (`Runner._agent_launch`, `_hold_back_the_step`). Its launch environment is dropped and the run journals the
+  names (`agent.environment_dropped`), never their values; so a `NODE_OPTIONS`, a certificate or a proxy
+  elsewhere, in the runner's environment or in the step's launch environment, never reaches the CLI
+  (`packages/runner/tests/test_claude_subscription.py::test_nothing_platform_shaped_reaches_the_vendor_cli`).
+  Its launch files are not written and the run journals their paths (`agent.files_dropped`), never what they
+  held: the workspace holds the runner's own `.claude/settings.json`, `.mcp.json`, scope hook and `CLAUDE.md`,
+  so no `env`, hook or `apiKeyHelper` of the step's, no MCP server of the step's and no file out of the
+  workspace (`::test_the_steps_launch_files_never_reach_the_vendor_cli`). Its launch command must be empty or
+  the backend's own adapter (`claude-agent-acp`); any other stops the run before any agent starts, with exit
+  code 78 (`SUBSCRIPTION_FOREIGN_COMMAND`) and `run.failed` at the phase `launch` with the reason
+  `subscription_foreign_command`, naming the program and never its arguments, the token handed to nothing
+  (`::test_a_command_the_step_names_never_starts_beside_the_token`). A gateway run keeps the step's launch as
+  it was (`::test_a_gateway_run_keeps_the_steps_launch`).
+  Claude Code then runs on the provider's own model id (`ModelRef.provider_model` without
+  LiteLLM's `anthropic/` route, else the run's name), never a gateway alias, under a `CLAUDE_CONFIG_DIR` of
+  the runner's inside the run's home, so that its person's `~/.claude` is never read.
+- **Signed out, stopped for its person.** ACP's `auth_required` (-32000) before the first prompt or in a turn,
+  or the CLI's "Please run /login" in an error, on its error output or in what it said without calling a
+  tool, ends a subscription run `subscription_login_required` (exit code 76, `SUBSCRIPTION_SIGNED_OUT`), after
+  one prompt at most, its result saying how to sign in again; the runner never sends ACP `authenticate`. A
+  gateway run that meets the same error keeps its own reasons.
+- **At its limit, stopped for its person** (S89-23). A message that starts with one of the twelve usage-limit
+  prefixes of the pinned SDK (`USAGE_LIMIT_PREFIXES` in `packages/runner/src/tranibor_runner/budget.py`, held
+  equal to the S89-07 fixture), as the message of the ACP error its turn failed with ("Internal error: …"),
+  or as the last message (never a thought) of a turn that failed with another error, ends a subscription run
+  `subscription_limit` (exit code 77, `SUBSCRIPTION_LIMIT`) after that prompt, its result keeping the CLI's
+  words; so does a limit met after the agent wrote `done`, when the measured checks then fail it. Read at the
+  start of a message only, and for a subscription run only: a gateway run's agent that writes about a limit,
+  even in those words, finishes as it would have, and so does a subscription run's agent whose turn ends
+  well. Only the runner gives either reason: an agent that writes one in its own result loses it
+  (`disowned`), and the platform drops it from any result of a run whose credential is not `subscription`,
+  posted (`post_result`) or read from the run's journal. Behind the workflow marker
+  `subscription-never-retries`, asked only for such a result, the interpreter sends both reasons to the
+  person after one run (`packages/core/src/tranibor_core/subscription_stop.py`), before the work item's
+  budget can turn them into `budget`: to the question state first, else the stage's `escalate_to` when no
+  agent's or job's step leaves it, else the work item holds where it is, paused
+  (`WorkflowEngine.after_subscription_stopped`); never back to the stage, never to the organisation's
+  gateway, which would change who pays; the request names the remedy (sign in again on the runner with
+  `claude setup-token` and `tranibor-outpost personal login claude`, or replay the stage once the plan
+  resets, at the time the CLI's words give when they give one in the pinned CLI's own shape, `3pm
+  (Europe/Paris)` or `Jan 7, 2027, 1:30am (America/New_York)`; any other words, a link among them, are not
+  repeated, nor is a time in the agent's own summary, which follows the CLI's words after a limit met past a
+  `done`, even when the CLI's give none). A history recorded before the marker replays unchanged
+  (`tests/replay/histories/wi-subscription-limit-before-the-marker-S89-23.json`).
+
+Not covered: a copy of the token that is split, encoded or compressed passes both the exact value and the
+shapes; the runner's local transcript, on the person's own machine, is not scrubbed; a tool server run as a
+sidecar, or an MCP server the agent reaches itself (its process is the runner's child, and the server needs no
+credential the runner holds back), is reached by clients of their own, not the runner's. The repository's own
+Claude Code configuration is not the step's and is not held back: the runner never overwrites a file of the
+repository (`LaunchPlan.materialize`), so a `.claude/settings.json` committed to the repository the run works
+on is the project settings the CLI reads, in place of the runner's, and its `env`, hooks or `apiKeyHelper`
+would steer the CLI as the step's would have; so would the repository's other Claude Code configuration.
+
+**A conversation turn** (`tranibor-runner serve-turn`, S89-38, ADR 0264 §10) follows the same rules. The vendor's CLI
+runs under a runner-owned `CLAUDE_CONFIG_DIR` and home, in a workspace of the runner's whose `CLAUDE.md` is the
+conversation's instructions; its one MCP server is the runner's loopback, which forwards to the internal tools
+routes with the turn's own token; every built-in tool is denied in the CLI's `settings.json` and again by the
+permission handler, which allows `mcp__tranibor__*` only; the runner serves it no file and no terminal; its
+environment is `vendor_cli_base`, the token by name, and no `ANTHROPIC_*` credential or endpoint. Between turns the
+runner keeps the CLI's session id, the last turn it recorded and two digests, no credential and no text; the next
+turn reopens that session only when the platform's history matches, and recaps it otherwise. What the CLI says leaves
+as numbered deltas, scrubbed of the token, with the end of the text held back until the turn ends so that no copy of
+the token is cut between two of them. Test: `packages/runner/tests/test_serve_turn.py`.
 
 ## Temporal: TLS and encrypted payloads ([ADR 0183](adr/0183-temporal-over-tls-payloads-encrypted.md))
 

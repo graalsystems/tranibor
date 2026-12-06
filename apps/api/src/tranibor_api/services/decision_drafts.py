@@ -30,7 +30,7 @@ from tranibor_core import utcnow
 from ..db.models import HumanRequest, Organization, Project, WorkItem
 from ..knowledge.marked import readable_ids
 from ..rbac import Permission, Principal
-from .human_assignee import assignee_of_the_request, assignees_of_requests, decider_verdict, sla_passed
+from .human_assignee import assignee_of_the_request, assignees_of_requests, sla_passed, step_verdict
 from .personal_spaces import listed
 
 #: What a draft may propose, by the request's kind (the decision route's own rules, `post_decision`).
@@ -64,11 +64,15 @@ async def may_answer(
     session: AsyncSession, principal: Principal, item: WorkItem, project: Project, org: str, row: HumanRequest
 ) -> str:
     """`ok` (the person answers it themselves), `override` (an organisation administrator the step is not
-    addressed to) or `refused` — the decision route's verdict, rank included."""
+    addressed to) or `refused` — the decision route's verdict, rank included. A personal installation's one
+    person answers a step addressed to a group themselves (ADR 0242 §3)."""
     if not principal.can(Permission.ITEM_DECIDE, org, project.slug):
         return "refused"
     assignee = await assignee_of_the_request(session, item, row)
-    return decider_verdict(principal, org, assignee, after_sla=sla_passed(row))
+    verdict, _ = await step_verdict(
+        session, principal, org, project.org_id, assignee, after_sla=sla_passed(row)
+    )
+    return verdict
 
 
 async def own_requests(
@@ -116,11 +120,15 @@ async def own_requests(
             and principal.can(Permission.ITEM_DECIDE, own.org, own.project.slug)
         ]
         assignees = await assignees_of_requests(session, [(own.item, own.request) for own in candidates])
-        answerable = [
-            own
-            for own, assignee in zip(candidates, assignees, strict=True)
-            if decider_verdict(principal, own.org, assignee, after_sla=sla_passed(own.request)) == "ok"
-        ]
+        # `step_verdict`, as `may_answer`: a personal installation's one person answers a step addressed to
+        # a group themselves (ADR 0242 §3); it reads the database only for such a step.
+        answerable: list[OwnRequest] = []
+        for own, assignee in zip(candidates, assignees, strict=True):
+            verdict, _ = await step_verdict(
+                session, principal, own.org, own.project.org_id, assignee, after_sla=sla_passed(own.request)
+            )
+            if verdict == "ok":
+                answerable.append(own)
         seen: set[str] = set()
         for oid in sorted({own.project.org_id for own in answerable}):
             items = [own.item for own in answerable if own.project.org_id == oid]

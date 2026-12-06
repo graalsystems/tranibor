@@ -46,8 +46,8 @@ from tranibor_core import (
     telemetry,
     utcnow,
 )
-from tranibor_core.effort import BUDGET_FACTORS
 from tranibor_core.memory_bindings import merge_context_packs
+from tranibor_core.placement import Placement, provider_hosts
 from tranibor_core.redaction import REDACTED
 from tranibor_core.workspace import write_paths_for
 
@@ -82,6 +82,7 @@ from .images import named_image
 from .injection_guard import guard_against_injection
 from .job import NO_MODEL, prepare_job
 from .outcome import collect_spend, record_run_outcome
+from .placement import hold_the_holder, place_run, record_placement, subscription_resolver
 from .plan import StagePlan
 from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget, remote_call
 from .repositories import fix, target_of, target_or_none
@@ -107,9 +108,12 @@ from .stage_playbook import _body_with_its_reporter, _render_playbook_text  # no
 from .stage_refusals import (
     _admettre,
     _daily_budget,
-    _refuse_on_budget,
+    _key_budget,
+    _refuse_on_budget,  # noqa: F401 - the tests import it from here
     _require_llm_guard,
-    _reservation,
+    _reservation_floor,  # noqa: F401 - the tests import it from here
+    _reserved_budget,
+    _run_id,
     _stage_cap,
 )
 from .stage_tools import (
@@ -123,7 +127,7 @@ from .stage_tools import (
     _mcp_servers,
     _memory_bindings,
     _skill_exists,
-    production_indicator_sources,  # noqa: F401 - the tests import it from here
+    production_indicator_sources,
 )
 
 __all__ = [
@@ -143,6 +147,7 @@ __all__ = [
     "cancel_run",
     "collect_spend",
     "prepare_stage",
+    "production_indicator_sources",
     "record_run_outcome",
     "runner_environment",
     "runtime_class",
@@ -158,7 +163,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
     """Resolves the model, reserves the key's cap, builds the context pack and the `StageInput`.
 
     One activity for all the preparation: the `run_id` makes it replayable. The gateway key is
-    minted by `start_run`, for the run's Secret only (#523).
+    minted by `start_run`, for the run's Secret only (#523). A run placed on its work owner's own
+    subscription reserves nothing and gets no key (ADR 0264 §3).
     """
     plan = StagePlan(**plan_data)
     settings = get_settings()
@@ -189,10 +195,9 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         # applied) sets model, backend, limits and budget, and its instructions replace the
         # playbook. A revoked, suspended or expired agent does not start.
         # A trial (S32-03) runs a draft version, unpublished, in the agent's place: no daily budget
-        # of a registry agent applies to it, its own cap does (below).
+        # of a registry agent applies to it, its own cap does (below). The agent's daily budget is asked
+        # once the run is placed (below).
         agent = _trial_agent(plan) or await _plan_agent(session, bundle, plan)
-        if agent is not None and plan.trial_spec is None:
-            await _daily_budget(session, bundle, agent)
         # ADR 0070: an agent that needs a host its project or the organisation does not allow does
         # not start — before any key is reserved or minted. What the organisation opened for its
         # runners (S39-22d) joins the run as implied hosts; every deny list still wins.
@@ -221,6 +226,25 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             a2a_runtime(agent),
             _hosted_call(agent, builds),
         )
+        backend = plan.backend or bundle.config.agent.default_backend
+        # Placement first, before the model and the money (ADR 0262 §7): where the run executes, on which
+        # credential, for whom; refused, never downgraded, when its work owner's runner cannot take it, a deny
+        # list that covers its provider's host included (ADR 0264 §9).
+        placement = await place_run(
+            session,
+            bundle,
+            item,
+            backend=backend,
+            remote=remote_runtime is not None,
+            hosted=hosted is not None,
+            environment=settings.env,
+            # The run's deny list: the instance's, the organisation's ceiling and the project's.
+            deny=run_network(bundle, None, settings).deny,
+        )
+        # An agent's daily and monthly budgets are what its runs spend on the organisation's gateway: a run
+        # on its work owner's own subscription spends none of it, and no USD cap bounds it (ADR 0264 §7).
+        if agent is not None and plan.trial_spec is None and not placement.subscription:
+            await _daily_budget(session, bundle, agent)
         # Before any budget is reserved: a remote agent the project cannot reach, or whose
         # credential is gone, never gets a reservation or a pod (ADR 0062).
         await check_remote_agent(
@@ -232,15 +256,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         )
         # Before any budget is reserved: an image the operator did not name never reaches a pod.
         agent_image = named_image(settings, "agent", code_runtime.image) if code_runtime else None
-        # The organisation's model catalogue (ADR 0060): a model it disabled after the agent was
-        # published stops the stage here, before any key is minted.
-        resolver = ModelResolver(
-            # The gateway the key is minted on (ADR 0109): a connector's, else the deployment's.
-            gateway_url=getattr(bundle, "gateway_url", None) or settings.gateway_url,
-            gateway_models=await _gateway_catalogue(bundle),
-            catalogue=await load_policy(session, bundle.project.org_id),
-        )
-        backend = plan.backend or bundle.config.agent.default_backend
+        resolver = await _model_resolver(session, bundle, settings, placement)
         if remote_runtime is not None:
             # A remote agent brings its own model: nothing to resolve, no model catalogue to consult
             # (S39-07), no gateway key (ADR 0062).
@@ -248,9 +264,11 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             resolved = None
             budget, reserved_usd = remote_budget(remote_runtime, plan.max_minutes)
         else:
-            # A runtime fixes its backend: the cross-backend review swaps only coding agents.
+            # A runtime fixes its backend: the cross-backend review swaps only coding agents. A run on a
+            # person's subscription is their vendor's CLI, which no review swaps.
             if (
                 not _fixed_backend(agent)
+                and not placement.subscription
                 and plan.role == str(StageRole.REVIEW)
                 and engine.cross_backend_review()
             ):
@@ -273,19 +291,36 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                 max_minutes=budget.max_minutes,
             )
             reserved_usd = min(reserved_usd, plan.trial_budget_usd)
-        reservation = await _reservation(
-            session, bundle, item, run_id, agent, reserved_usd, trial=plan.trial_spec is not None
-        )
-        # A remote agent's declared cost must fit under every cap (a free one always starts); any
-        # other run needs the floor, and its budget becomes what is left.
-        if remote_runtime is not None and reservation.usd < reserved_usd:
-            return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
-        if remote_runtime is None and resolved is not None:
-            if reservation.below(_reservation_floor(settings.min_run_reservation_usd, resolved)):
-                return await _refuse_on_budget(session, bundle, item, run_id, plan, reservation)
-            budget = Budget(usd=reservation.usd, max_turns=budget.max_turns, max_minutes=budget.max_minutes)
+        # A run on its work owner's own subscription (ADR 0264 §3, §7): the organisation pays nothing for
+        # it, so nothing is reserved, no USD cap is asked (the work item's, the project's day, the
+        # organisation's month) and `start_run` mints no key. Its budget keeps the stage's figure the
+        # contract requires (`usd > 0`), from which nothing reserves or mints: its turns and minutes are what
+        # bound it.
+        if not placement.subscription:
+            reserved = await _reserved_budget(
+                session,
+                bundle,
+                item,
+                plan,
+                agent,
+                budget,
+                reserved_usd,
+                remote=remote_runtime is not None,
+                resolved=resolved,
+            )
+            if not isinstance(reserved, Budget):
+                return reserved
+            budget = reserved
 
-        await _admettre(bundle, item, run_id, plan, backend, reserved_usd)
+        await _admettre(
+            bundle,
+            item,
+            run_id,
+            plan,
+            backend,
+            0.0 if placement.subscription else reserved_usd,
+            credential=placement.credential.value,
+        )
 
         # The key itself is minted by `start_run`, which hands it to the run's Secret: no row and
         # no Temporal payload ever holds it (#523). Its cap is reserved here, where the budget
@@ -293,14 +328,14 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         # into the key's. Replayable: the row is found again by its run (ADR 0008).
         # A remote agent mints none, but the reservation row is what holds its declared cost against
         # the ticket and the day, and `release_run_key` closes it like any other.
-        await reserve_key(
-            session, bundle, run_id, _key_budget(budget, reserved_usd, remote=remote_runtime is not None)
-        )
+        if not placement.subscription:
+            await reserve_key(
+                session, bundle, run_id, _key_budget(budget, reserved_usd, remote=remote_runtime is not None)
+            )
 
         resolved_memories, context_pack = await _memories_and_pack(
             session, bundle, item, plan, agent, remote=remote_runtime is not None
         )
-        memory_scope = resolved_memories.legacy_scope or "none"
         await guard_against_injection(session, bundle, item, run_id, plan, context_pack, agent)
         # A task run of an assistant's installation (ADR 0137) renders its `config` and its subscriber's
         # `preferences`, never the publication samples (#1784).
@@ -402,7 +437,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                     switched_on=tool_scripts_on_for(bundle.org_tool_scripts, settings),
                 ),
             ),
-            memory_scope=memory_scope,
+            memory_scope=resolved_memories.legacy_scope or "none",
             memories=resolved_memories.memories,
             # The container of a hosted agent reads no file of the runner's: skills would be lost on it.
             skills=[]
@@ -421,6 +456,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                     # reaches its target's host, never another repository's (ADR 0124).
                     with_repo=repo is not None,
                     repo_url=repo.url if repo is not None else None,
+                    # A run on its person's subscription reaches its provider itself (ADR 0264 §9).
+                    provider_hosts=provider_hosts(placement.credential, placement.provider),
                 ),
                 write_paths=allowed_paths,
                 rule_levels=rule_levels_of(bundle, agent),
@@ -462,24 +499,28 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         run.playbook_checksum = stage_input.playbook.ref
         # A trial is no agent's run: it counts in no registry agent's metrics (S32-03).
         registre = agent is not None and plan.trial_spec is None
-        run.agent_slug = agent.agent.slug if registre else None
-        run.agent_version = agent.version if registre else None
+        run.agent_slug, run.agent_version = (agent.agent.slug, agent.version) if registre else (None, None)
         run.allowed_paths = allowed_paths
         run.started_at = utcnow()
         if existing is None:
             session.add(run)
+        # The holder placement read is still the item's, and stays so until this commits.
+        await hold_the_holder(session, bundle, item, placement)
         await session.flush()
         await _journal_run_notes(session, run_id, resolved_memories.skipped, bundle.project, agent)
         # What this run's prompt carries from the earlier steps, under the fingerprint of the
         # embedded revision (S25-04). Replayable: an existing receipt is not rewritten (ADR 0008).
-        # From the same reads, `_record_chain` writes the run's chain on the row (ADR 0077 §2).
+        # From the same reads, `_record_chain` writes the run's chain on the row (ADR 0077 §2), and its
+        # placement beside it (ADR 0262 §7).
         await record(
             session,
             org_id=bundle.project.org_id,
             work_item_id=item.id,
             run_id=run_id,
             stage=plan.role,
-            outputs=await _record_chain(session, run, item, list(plan.inputs or []), playbook_prompt),
+            outputs=await _record_chain(
+                session, run, item, list(plan.inputs or []), playbook_prompt, placement
+            ),
             genre=READ,
         )
         await persist_event(
@@ -544,12 +585,6 @@ def _workspace_and_target(bundle: Any, item: Any, agent: Any) -> tuple[str, Any]
     return workspace, target_of(bundle, item) if workspace != "none" else target_or_none(bundle, item)
 
 
-def _reservation_floor(floor_usd: float, resolved: Any) -> float:
-    """ADR 0255 §5: a stage asked to think harder needs a larger floor, and is refused before it starts
-    rather than run at a lower effort without saying so."""
-    return floor_usd * BUDGET_FACTORS.get(resolved.effort.applied, 1.0)
-
-
 def _stage_budget(engine: Any, plan: StagePlan, item: Any, resolved: Any) -> Budget:
     """The stage's budget: the role's, tightened by what the actor says of turns and minutes."""
     budget: Budget = engine.budget_for(plan.role, item.size, turns_factor=resolved.turns_factor)
@@ -558,6 +593,21 @@ def _stage_budget(engine: Any, plan: StagePlan, item: Any, resolved: Any) -> Bud
     if plan.max_minutes:
         budget = Budget(usd=budget.usd, max_turns=budget.max_turns, max_minutes=plan.max_minutes)
     return budget
+
+
+async def _model_resolver(session: Any, bundle: Any, settings: Any, placement: Placement) -> ModelResolver:
+    """The organisation's model catalogue (ADR 0060): a model it disabled after the agent was published
+    stops the stage, before any key is minted. A subscription run's model is the provider's own id, and no
+    gateway is asked (ADR 0264 §3)."""
+    catalogue = await load_policy(session, bundle.project.org_id)
+    if placement.subscription:
+        return subscription_resolver(placement, catalogue)
+    return ModelResolver(
+        # The gateway the key is minted on (ADR 0109): a connector's, else the deployment's.
+        gateway_url=getattr(bundle, "gateway_url", None) or settings.gateway_url,
+        gateway_models=await _gateway_catalogue(bundle),
+        catalogue=catalogue,
+    )
 
 
 def _resolve_model(resolver: ModelResolver, plan: StagePlan, bundle: Any, item: Any, backend: str) -> Any:
@@ -589,11 +639,6 @@ async def _resolve_on_enabled_backend(
     return _resolve_model(resolver, plan, bundle, item, backend)
 
 
-def _run_id(plan: StagePlan) -> str:
-    """Deterministic identifier: replaying the activity does not create a second run."""
-    return f"{plan.work_item_id}-{plan.transition_id}-{plan.attempt}"
-
-
 async def _ref_and_shown_prompt(
     session: Any, item: Any, plan: StagePlan, agent: Any, run_id: str, prompt: str
 ) -> tuple[str, str]:
@@ -614,15 +659,6 @@ def _playbook_ref(plan: StagePlan, agent: Any, prompt: str) -> str:
     return f"{source}@sha256:{digest}"
 
 
-def _key_budget(budget: Budget, reserved_usd: float, *, remote: bool) -> Budget:
-    """What the reservation row holds: the run's budget, or a remote agent's declared cost."""
-    if not remote:
-        return budget
-    return Budget.model_construct(
-        usd=reserved_usd, max_turns=budget.max_turns, max_minutes=budget.max_minutes
-    )
-
-
 async def _memories_and_pack(
     session: Any, bundle: Any, item: Any, plan: StagePlan, agent: Any, *, remote: bool
 ) -> tuple[ResolvedMemories, ContextPack]:
@@ -635,9 +671,13 @@ async def _memories_and_pack(
     return resolved, await _context_pack(bundle, item, plan, resolved, await org_memory(session, bundle))
 
 
-async def _record_chain(session: Any, run: Run, item: Any, inputs: list[str], prompt: str) -> dict[str, Any]:
+async def _record_chain(
+    session: Any, run: Run, item: Any, inputs: list[str], prompt: str, placement: Placement
+) -> dict[str, Any]:
     """The run's chain (ADR 0077 §2), from what the platform holds, never from the agent: who started
-    the work item, and the runs that produced what this step reads. Returns what the prompt embeds."""
+    the work item, and the runs that produced what this step reads; beside it, where the run was placed and
+    for whom (ADR 0262 §7). Returns what the prompt embeds."""
+    await record_placement(session, run, placement)
     embedded = read_by_the_prompt(item.documents or {}, inputs, prompt)
     run.initiated_by = item.initiated_by
     run.inputs_from = await producing_runs(session, item.id, [*inputs, *embedded], embedded, reader=run.id)

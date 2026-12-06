@@ -169,6 +169,8 @@ class TriggerConfig(Strict):
             workflow: incident-triage    # optional; the project's routing otherwise
             when: { /state: ["1", "2"] } # optional: other payloads are acknowledged and ignored
             auth: signature              # optional: an HMAC of the body instead of the bearer token
+            responsible: ada@example.org # optional: a member the work item is offered to (ADR 0247 §7)
+            connector: slack-main        # optional: fed by a chat connector's events, no URL (ADR 0271 §15)
 
     `when` (S56-05) maps a pointer to the text, or one of the texts, it must hold; every pointer must
     match. `auth: signature` (S56-04) takes `X-Tranibor-Signature: sha256=<HMAC-SHA256 of the body>`
@@ -185,6 +187,20 @@ class TriggerConfig(Strict):
     workflow: str | None = None
     when: dict[str, str | list[str]] = Field(default_factory=dict)
     auth: Literal["token", "signature"] = "token"
+    #: A member's e-mail: the work item is born offered to them (ADR 0247 §7), never accepted.
+    responsible: str | None = Field(default=None, min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
+    #: The name of the organisation's `chat` connector whose verified events feed this trigger (ADR 0271 §15):
+    #: no URL and no token, and each work item is offered to the member the event's proven account names.
+    connector: Slug | None = None
+
+    @model_validator(mode="after")
+    def _chat_bound(self) -> TriggerConfig:
+        if self.connector is not None and (self.responsible is not None or self.auth != "token"):
+            raise ValueError(
+                f"trigger `{self.name}`: a trigger bound to a chat connector is offered to the member the "
+                "event names and has no token or signature, so `responsible` and `auth` do not apply"
+            )
+        return self
 
     @field_validator("when")
     @classmethod

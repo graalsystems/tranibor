@@ -503,7 +503,7 @@ async def _create_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[st
         "start": bool(arguments.get("start", True)),
     }
     # An absent field keeps the schema's default: `None` is not one for all of them.
-    keys = ("body", "size", "risk", "workflow", "labels", "fields")
+    keys = ("body", "size", "risk", "workflow", "labels", "fields", "responsible")
     fields.update({key: arguments[key] for key in keys if arguments.get(key) is not None})
     try:
         requested = WorkItemCreate(**fields)
@@ -1830,6 +1830,12 @@ def core_tools(ctx: Context) -> list[Tool]:
                     "fields": {
                         "type": "object",
                         "description": "Its fields, as the workflow's `metadata.inputs` describes them.",
+                    },
+                    "responsible": {
+                        "type": "string",
+                        "description": "Who is offered the work item: `me`, or a member's e-mail. Offered "
+                        "only, never accepted: the person accepts in their own session. An address that "
+                        "names nobody who may hold it is refused.",
                     },
                 },
                 "required": [*required_project, "title"],

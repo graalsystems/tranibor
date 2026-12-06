@@ -136,7 +136,7 @@ async def _knowledge_of_agent(session: Any, bundle: Any, agent: Any, item: Any) 
     from tranibor_api.knowledge.serving import KnowledgeRefusedError, pin
     from tranibor_core.restricted import mark
 
-    on_behalf = OnBehalf(session, bundle.project.org_id, bundle.project.id, item.initiated_by)
+    on_behalf = OnBehalf.for_item(session, bundle.project.org_id, item)
     try:
         refs = await pin(
             session,

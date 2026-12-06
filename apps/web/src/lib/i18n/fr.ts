@@ -122,6 +122,7 @@ export const fr: Messages = {
   "ask.stepRunning": "en cours", // lang: fr-ok
   "ask.sources": "Sources", // lang: fr-ok
   "ask.sourceN": "Source n° {n}", // lang: fr-ok
+  "ask.placement.runner": "Tourne sur votre runner, avec votre abonnement Claude. Aucun montant en dollars : rien n'est facturé à votre organisation.", // lang: fr-ok
   "ask.source.whats_waiting": "Ce qui vous attend", // lang: fr-ok
   "ask.source.decisions_waiting": "Décisions qui vous attendent", // lang: fr-ok
   "ask.source.tickets_found": "Tickets trouvés", // lang: fr-ok
@@ -150,6 +151,17 @@ export const fr: Messages = {
   "ask.error.model_without_vision": "L'assistant ne peut pas voir les images dans cette discussion. Envoyez le message sans l'image.", // lang: fr-ok
   "ask.error.network_lost": "La connexion a été perdue. Vérifiez votre réseau et renvoyez la question.", // lang: fr-ok
   "ask.error.tool_failed": "Cette recherche a échoué, ou une source n'a pas pu être lue. La réponse peut être incomplète : dites-le si cela compte, ou réessayez.", // lang: fr-ok
+  "ask.error.runner_offline": "Votre runner ne répond pas : aucune de vos machines n'a pris cette question. Démarrez le runner sur votre ordinateur, puis renvoyez la question. Rien n'a été conservé.", // lang: fr-ok
+  "ask.error.runner_lost": "Votre runner a cessé de répondre pendant qu'il écrivait cette réponse, qui a été abandonnée. Vérifiez que votre ordinateur est allumé et que le runner tourne, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.runner_exited": "Le programme de votre runner s'est arrêté avant d'avoir une réponse. Renvoyez la question ; si cela continue, regardez le journal du runner.", // lang: fr-ok
+  "ask.error.runner_not_offered": "Cette question n'a pas pu être confiée à votre runner, qui n'est pas prêt à la prendre. Vérifiez le runner dans vos réglages, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.runner_unsupported": "Votre runner ne peut pas répondre à cette question : il ne gère pas une fonction de cette discussion. Mettez à jour le runner sur votre ordinateur, puis réessayez.", // lang: fr-ok
+  "ask.error.timeout": "La réponse a pris trop de temps et a été arrêtée. Renvoyez la question, ou demandez quelque chose de plus petit.", // lang: fr-ok
+  "ask.error.not_ready": "L'assistant n'était pas prêt à répondre. Patientez un instant, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.agent_error": "L'assistant a échoué ou n'a rien répondu. Renvoyez la question ; si cela continue, regardez le journal du runner.", // lang: fr-ok
+  "ask.error.lease_lost": "Cette réponse a été abandonnée parce que la question avait déjà été close avant son arrivée. Renvoyez la question.", // lang: fr-ok
+  "ask.error.subscription_limited": "Votre forfait Claude a atteint sa limite d'usage : il n'y a pas eu de réponse. Attendez la réinitialisation de la limite, puis renvoyez la question. Elle n'a été envoyée nulle part ailleurs.", // lang: fr-ok
+  "ask.error.subscription_unauthorized": "Votre abonnement Claude est déconnecté sur votre runner. Reconnectez-vous à Claude sur votre ordinateur avec `tranibor-outpost personal login claude`, puis renvoyez la question.", // lang: fr-ok
   "ask.error.no_access": "Vous n'avez pas accès à cette discussion ni à l'une de ses sources. Demandez à son propriétaire ou à un administrateur.", // lang: fr-ok
   "ask.error.not_found": "Cette discussion est introuvable ou n'est plus disponible. Revenez à vos discussions et démarrez-en une nouvelle.", // lang: fr-ok
   "ask.error.unknown": "Un problème est survenu et la réponse n'a pas pu aboutir. Réessayez ; si cela continue, prévenez un administrateur.", // lang: fr-ok
@@ -495,6 +507,7 @@ export const fr: Messages = {
   "ask.home.source.governed_action": "À approuver", // lang: fr-ok
   "ask.home.source.conversation_action": "Changement à confirmer", // lang: fr-ok
   "ask.home.source.launch": "Démarrage à confirmer", // lang: fr-ok
+  "ask.home.source.event_proposal": "Événement à confirmer", // lang: fr-ok
   "ask.home.since": "En attente {when}", // lang: fr-ok
   "ask.suggest.waiting": "Qu'est-ce qui attend mon accord ?", // lang: fr-ok
   "ask.suggest.project_changed": "Qu'est-ce qui a changé dans {project} cette semaine ?", // lang: fr-ok
@@ -745,8 +758,12 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.activity.agent",
   "shell.activity.assistant",
   "shell.common.organisation",
+  "shell.notifications.title",
   "shell.common.sessions",
   "shell.common.workflow",
+  "shell.eventRules.action",
+  "shell.eventRules.installation",
+  "shell.eventRules.workflow",
   "shell.device.code",
   "shell.home.eyebrow",
   "shell.knowledge.base",
@@ -781,6 +798,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "workflow.panels.actorAgent",
   "workflow.panels.transition",
   "workflow.panels.transitionId",
+  "workflow.responsible.heldBy",
   "workflow.settings.description",
   "workflow.settings.title",
   "workflow.stepPanel.kindAgent",

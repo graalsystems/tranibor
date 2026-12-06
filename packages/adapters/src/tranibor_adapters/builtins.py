@@ -14,6 +14,8 @@ import ssl
 from collections.abc import Callable
 from typing import Any
 
+from tranibor_core.production import is_production
+
 import tranibor_adapters as _package
 
 from .errors import AdapterError, ConfigurationError
@@ -171,7 +173,7 @@ def _direct_gateway(cfg: dict[str, Any]) -> Any:
     from .gateway.direct import DirectGateway  # a lazy import, like the others'
 
     environment = _env("TRANIBOR_ENV", "dev")
-    if environment in {"staging", "prod"}:
+    if is_production(environment):
         raise ConfigurationError(
             f"connector `gateway: direct` refused in {environment}: this gateway measures no "
             "cost and applies no ceiling. Use `litellm`, which issues a virtual key capped per run."
@@ -365,7 +367,7 @@ def _demo_desk(family: str, *, refuse_in_production: bool) -> Any:
         from .fakes.hr import FAKES_BY_FAMILY, Desk
 
         environment = _env("TRANIBOR_ENV", "dev")
-        if refuse_in_production and environment in {"staging", "prod"}:
+        if refuse_in_production and is_production(environment):
             raise ConfigurationError(
                 f"connector `{family}: demo` refused in {environment}: an in-memory fake, which "
                 "each process holds for itself: a demonstration, not a company system."
@@ -679,6 +681,27 @@ def _register_runtimes() -> None:
     register("runtime", "local_docker", _SHIPPED_SPECS[("runtime", "local_docker")])(
         lambda cfg: LocalDockerExecutor(network=cfg.get("network", "choregos_default"))
     )
+    # A person's own runner (ADR 0262 §6): the platform replaces this factory with the one that supplies the
+    # door's runs lane.
+    register("runtime", "outpost")(_outpost_run_executor)
+
+
+#: Why the adapters alone build no outpost executor.
+_RUNS_LANE_ONLY_PLATFORM = (
+    "the `outpost` executor offers a run through the outposts' door, whose runs lane only the platform "
+    "holds: its factory is the platform's (`tranibor_api.adapter_wiring.attach_outposts`)"
+)
+
+
+def _outpost_run_executor(cfg: dict[str, Any]) -> Any:
+    """The outpost executor over the port the platform injects (`offers`). A stored configuration cannot
+    supply one: there is nothing to build it with otherwise, under fakes or not."""
+    from .executor.outpost_runs import OutpostRunExecutor, RunOffers
+
+    offers = cfg.get("offers")
+    if not isinstance(offers, RunOffers):
+        raise AdapterError(_RUNS_LANE_ONLY_PLATFORM)
+    return OutpostRunExecutor(offers)
 
 
 def _register_memory_and_gateways() -> None:
@@ -760,6 +783,8 @@ def _register_documents_and_identity() -> None:
     register("network_policy", "cilium", _SHIPPED_SPECS[("network_policy", "cilium")])(_cilium)
     register("web_server", "nginx", _SHIPPED_SPECS[("web_server", "nginx")])(_nginx)
     _register_forge_accounts()
+    _register_chat_accounts()
+    _register_chat_doors()
 
 
 def _register_forge_accounts() -> None:
@@ -770,6 +795,28 @@ def _register_forge_accounts() -> None:
         type_name = connector_type(provider)
         register(KIND, type_name, _SHIPPED_SPECS[(KIND, type_name)])(
             lambda cfg, provider=provider: forge_accounts(provider, cfg)  # type: ignore[misc]
+        )
+
+
+def _register_chat_accounts() -> None:
+    """A chat tool's OAuth client (ADR 0245 §4): the factory builds the adapter that proves an account."""
+    from .chat_accounts import KIND, PROVIDERS, chat_accounts, connector_type
+
+    for provider in PROVIDERS:
+        type_name = connector_type(provider)
+        register(KIND, type_name, _SHIPPED_SPECS[(KIND, type_name)])(
+            lambda cfg, provider=provider: chat_accounts(provider, cfg)  # type: ignore[misc]
+        )
+
+
+def _register_chat_doors() -> None:
+    """What receives a chat tool's deliveries (ADR 0271 §4): the factory builds the verifier."""
+    from .chat.connector import KIND, SOURCES, chat_door, connector_type
+
+    for source in SOURCES:
+        type_name = connector_type(source)
+        register(KIND, type_name, _SHIPPED_SPECS[(KIND, type_name)])(
+            lambda cfg, source=source: chat_door(source, cfg)  # type: ignore[misc]
         )
 
 

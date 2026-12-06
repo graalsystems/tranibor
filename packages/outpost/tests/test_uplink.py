@@ -21,8 +21,14 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from tranibor_contracts import schemas_dir
-from tranibor_contracts.enums import OutpostDoorCode, OutpostRefusalCode
-from tranibor_contracts.outpost import NONCE_HEADER, SIGNATURE_HEADER
+from tranibor_contracts.enums import OfferKind, OutpostDoorCode, OutpostRefusalCode
+from tranibor_contracts.outpost import (
+    MAX_SEALED_RUN_BYTES,
+    NONCE_HEADER,
+    SIGNATURE_HEADER,
+    OutpostRunner,
+    max_poll_answer_bytes,
+)
 from tranibor_outpost import identity as identities
 from tranibor_outpost import uplink
 from tranibor_outpost.fakes import FakeDoor
@@ -265,6 +271,41 @@ async def test_an_answer_above_its_bound_is_not_read(tmp_path: Path) -> None:
             wait_s=0, capacity=0, endpoints=[], running=[]
         )
     await http.aclose()
+
+
+async def test_a_runners_answer_is_bound_by_its_room_for_runs_too(tmp_path: Path) -> None:
+    """A runner asks for no call and for runs: the offers the door may hand it count in what it reads."""
+    own = identities.create(tmp_path / "identity")
+    offers = [
+        {
+            "id": f"run-{n}",
+            "kind": "stage_run",
+            "sealed": "A" * (MAX_SEALED_RUN_BYTES - 1024),
+            "signature": "s",
+        }
+        for n in range(2)
+    ]
+    answer = {
+        "protocol": {"current": 2, "minimum": 1},
+        "server_time": "2026-12-01T00:00:00Z",
+        "runs": offers,
+        "cancel_runs": [],
+    }
+    content = json.dumps(answer).encode()
+    assert len(content) > max_poll_answer_bytes(0), "heavier than an answer that hands no offer"
+    http = uplink.client(transport=httpx.MockTransport(lambda _: httpx.Response(200, content=content)))
+    runner = OutpostRunner(
+        version="0.30.1",
+        modes=["docker"],
+        subscriptions=[],
+        offer_kinds=[OfferKind.STAGE_RUN],
+        run_capacity=2,
+    )
+    read = await uplink.Uplink("https://outposts.example.com", own, http, instance_id="i").poll(
+        wait_s=0, capacity=0, endpoints=[], running=[], protocol=2, capabilities=["runs"], runner=runner
+    )
+    await http.aclose()
+    assert [offer.id for offer in read.runs] == ["run-0", "run-1"]
 
 
 async def test_a_redirect_is_not_followed(tmp_path: Path) -> None:

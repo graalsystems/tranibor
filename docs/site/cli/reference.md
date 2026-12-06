@@ -676,6 +676,21 @@ Options:
 
 Work items
 
+### `tranibor items accept`
+
+```text
+Usage: tranibor items accept [OPTIONS] {item_id}
+
+  Accept a work item offered to you (from your own session, recently signed
+  in).
+
+Arguments:
+  item_id <str>  [required]
+
+Options:
+  --help  Show this message and exit.
+```
+
 ### `tranibor items action`
 
 ```text
@@ -734,6 +749,20 @@ Options:
   --help  Show this message and exit.
 ```
 
+### `tranibor items claim`
+
+```text
+Usage: tranibor items claim [OPTIONS] {item_id}
+
+  Take charge of a work item nobody holds.
+
+Arguments:
+  item_id <str>  [required]
+
+Options:
+  --help  Show this message and exit.
+```
+
 ### `tranibor items create`
 
 ```text
@@ -787,6 +816,17 @@ Options:
   --help         Show this message and exit.
 ```
 
+### `tranibor items mine`
+
+```text
+Usage: tranibor items mine [OPTIONS]
+
+  What I hold and what is offered to me, the latest change first.
+
+Options:
+  --help  Show this message and exit.
+```
+
 ### `tranibor items reject`
 
 ```text
@@ -797,6 +837,21 @@ Arguments:
 
 Options:
   --reason <str>  [required]
+  --help          Show this message and exit.
+```
+
+### `tranibor items release`
+
+```text
+Usage: tranibor items release [OPTIONS] {item_id}
+
+  Let go of a work item you hold or are offered.
+
+Arguments:
+  item_id <str>  [required]
+
+Options:
+  --reason <str>  why, kept in its history
   --help          Show this message and exit.
 ```
 
@@ -889,6 +944,241 @@ Options:
   --no-motion           no spinner and no travelling token (also
                         TRANIBOR_NO_MOTION, and NO_COLOR)
   --help                Show this message and exit.
+```
+
+## `tranibor local`
+
+Run Tranibor on this computer: one person's own installation, started with Docker or Podman.
+
+### `tranibor local backup`
+
+```text
+Usage: tranibor local backup [OPTIONS]
+
+  Save the database and the object store (never a secret): a manifest first, a
+  completion marker last.
+
+Options:
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --to <path>        Where to write it (default: `backup_dir`, else
+                     <data>/backups).
+  --nightly          For a timer: do nothing when a complete backup is under
+                     20 hours old.
+  --prove            Then restore its database into a scratch one and find a
+                     finished work item.
+  --schedule         Print what runs this every night; nothing is made or
+                     installed.
+  --help             Show this message and exit.
+```
+
+### `tranibor local doctor`
+
+```text
+Usage: tranibor local doctor [OPTIONS]
+
+  Check the engine, the data directory, the secrets and the release source;
+  exits 1 on a failed check.
+
+  An old backup, or one on the data's own disk, is shown as a failed
+  `backup.*` check and is a warning: it does not change the exit code.
+
+Options:
+  --json             Print the document `local-status.schema.json` describes.
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --help             Show this message and exit.
+```
+
+### `tranibor local down`
+
+```text
+Usage: tranibor local down [OPTIONS]
+
+  Stop the stack. Its volumes (database, object store) stay; `down` never
+  removes data.
+
+Options:
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --help             Show this message and exit.
+```
+
+### `tranibor local init`
+
+```text
+Usage: tranibor local init [OPTIONS]
+
+  Write the data directory: secrets.env (mode 0600), the owner key pair. Never
+  overwrites what exists.
+
+Options:
+  --data-dir <path>   The data directory (default: $TRANIBOR_DATA_DIR, else
+                      the OS's own place).
+  --email <str>       The owner's address (asked when omitted).
+  --port <int range>  The console's loopback port.  [default: 8700;
+                      1024<=x<=65535]
+  --help              Show this message and exit.
+```
+
+### `tranibor local logs`
+
+```text
+Usage: tranibor local logs [OPTIONS] [service]
+
+  The stack's logs.
+
+Arguments:
+  service <str>  One service (default: all).
+
+Options:
+  -f, --follow
+  --tail <int>       Lines per service.  [default: 200]
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --help             Show this message and exit.
+```
+
+### `tranibor local open`
+
+```text
+Usage: tranibor local open [OPTIONS]
+
+  Sign an owner ticket (60 seconds, single use) and open the console on the
+  loopback door.
+
+Options:
+  --print-url        Print the URL instead of opening a browser.
+  --json             Print the document `local-status.schema.json` describes.
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --help             Show this message and exit.
+```
+
+## `tranibor local relay`
+
+Reach this installation from your phone, through a relay that passes TLS through unread.
+
+### `tranibor local relay disable`
+
+```text
+Usage: tranibor local relay disable [OPTIONS]
+
+  Stop the relay agent and the relay door, forget the agent's key, and go back
+  to the loopback URL.
+
+Options:
+  --data-dir <path>  The data directory.
+  --timeout <float>  Seconds to wait for the stack.  [default: 300.0]
+  --help             Show this message and exit.
+```
+
+### `tranibor local relay enable`
+
+```text
+Usage: tranibor local relay enable [OPTIONS]
+
+  Pair this installation with a relay and set its public URL to the name the
+  relay draws for it.
+
+Options:
+  --relay <str>      The relay's own host, https://<host>. No default: a relay
+                     is named, never assumed.  [env var: TRANIBOR_RELAY_URL]
+  --data-dir <path>  The data directory.
+  --timeout <float>  Seconds to wait for the stack.  [default: 300.0]
+  --help             Show this message and exit.
+```
+
+### `tranibor local relay status`
+
+```text
+Usage: tranibor local relay status [OPTIONS]
+
+  Whether this installation is paired with a relay, under which name, or
+  waiting for the owner's code.
+
+Options:
+  --data-dir <path>  The data directory.
+  --json             Print the `relay` object of the status document.
+  --help             Show this message and exit.
+```
+
+### `tranibor local restore`
+
+```text
+Usage: tranibor local restore [OPTIONS] [stamp]
+
+  Put a backup back, replacing the database and the object store. Needs the
+  same secrets.env.
+
+Arguments:
+  stamp <str>  A backup's name (default: the newest complete one).
+
+Options:
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --to <path>        The backups' directory.
+  --list             List the backups and exit.
+  --yes              Replace this installation's data with the backup's.
+  --help             Show this message and exit.
+```
+
+## `tranibor local runner`
+
+The personal runner beside the stack.
+
+### `tranibor local runner login`
+
+```text
+Usage: tranibor local runner login [OPTIONS] [VENDOR]
+
+  Sign the runner in to a vendor: the runner reads the token from STANDARD
+  INPUT, this command never.
+
+  Run `claude setup-token`, then paste what it prints when asked. There is no
+  option for the token.
+
+Arguments:
+  VENDOR <str>  The vendor: `claude`.
+
+Options:
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --help             Show this message and exit.
+```
+
+### `tranibor local status`
+
+```text
+Usage: tranibor local status [OPTIONS]
+
+  The stack, its services and the runner.
+
+Options:
+  --json             Print the document `local-status.schema.json` describes.
+  --data-dir <path>  The data directory (default: $TRANIBOR_DATA_DIR, else the
+                     OS's own place).
+  --help             Show this message and exit.
+```
+
+### `tranibor local up`
+
+```text
+Usage: tranibor local up [OPTIONS]
+
+  Start this CLI's own bundle, wait until it is healthy, then enrol and start
+  the runner.
+
+Options:
+  --data-dir <path>       The data directory (default: $TRANIBOR_DATA_DIR,
+                          else the OS's own place).
+  --timeout <float>       Seconds to wait for the stack to be healthy.
+                          [default: 300.0]
+  --runner-binary <path>  A runner binary to use instead of the stack's
+                          download (same manifest check).
+  --no-runner             Start the stack only: fetch, enrol and start no
+                          runner.
+  --help                  Show this message and exit.
 ```
 
 ### `tranibor login`

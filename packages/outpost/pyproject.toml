@@ -21,6 +21,11 @@ dependencies = [
     "typer>=0.15",
 ]
 
+[project.optional-dependencies]
+# The OS keychain (macOS Keychain, Secret Service) for a person's vendor token (ADR 0264 §4). Without it,
+# or without a backend on the machine, the token is kept in a file only the daemon reads (`secrets.py`).
+keychain = ["keyring>=25.0"]
+
 [project.scripts]
 tranibor-outpost = "tranibor_outpost.cli:main"
 # The former name, for the window of ADR 0226 R5.

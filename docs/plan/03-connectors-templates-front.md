@@ -11,7 +11,7 @@
 | `runtime` (executor) | **Tekton PipelineRun**, K8s Job | Azure Container Apps Jobs, ACI | Section 2.3 |
 | `memory` | **Ecphoria** | pgvector (fallback) | Section 4 |
 | `gateway` | **LiteLLM** | — | Section 4 |
-| `notify` | **Slack** | Teams, email | Slack Blocks with *Approve / Send back* buttons → `POST /decisions` |
+| `notify` | **Slack** | Teams, email | Slack Blocks with a link that opens the item (no decision button: ADR 0246) |
 
 Each connector: `config` (JSON schema per type), `secret_ref` (External Secrets reference), `test()` (connection, permissions), periodic `health()`, quotas and backoff (GitHub 429: one queue per installation).
 

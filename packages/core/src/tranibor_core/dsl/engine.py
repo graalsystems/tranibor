@@ -360,6 +360,29 @@ class WorkflowEngine:
         )
         return Decision(target, escalated=True, reason=f"stage cap: {detail}" if detail else "stage cap")
 
+    def after_subscription_stopped(self, transition: Transition, reason: str) -> Decision:
+        """A run its person's own subscription stopped, signed out or at its usage limit, goes to that person,
+        **never** to a retry (ADR 0264 §8): `on_question`, where a person is asked, else the retry policy's
+        `escalate_to`, else the state the stage started from. The question state comes first, as for a
+        budget: an `escalate_to` that names an agent's state would run the stage again by another name. So it
+        is taken only when no step a runner executes (an agent's or a job's) leaves that state: nothing would
+        refuse that run, as a reservation refuses a run over budget, and it would start at once, on the same
+        sign-out or the same limit. Otherwise the work item holds where it is (`transition.from_`)."""
+        retry = transition.on_fail or transition.on_changes_requested
+        escalation = retry.escalate_to if retry else None
+        if escalation is not None and self._runs_by_itself(escalation):
+            escalation = None
+        target = self._default_state("on_question") or escalation or transition.from_
+        return Decision(target, escalated=True, reason=reason)
+
+    def _runs_by_itself(self, state: str) -> bool:
+        """Whether a step a runner executes, an agent's or a job's, leaves `state`: a work item there starts
+        it with nobody asked."""
+        return any(
+            self.agent_of(step) is not None or self.job_of(step) is not None
+            for step in self.wf.transitions_from(state)
+        )
+
     def after_human(self, transition: Transition, approved: bool, reason: str = "") -> Decision:
         if approved:
             return Decision(transition.to, reason=reason or "human decision: approved")

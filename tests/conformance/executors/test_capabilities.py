@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from tranibor_adapters import available, build
 from tranibor_adapters.base import EXECUTOR_CAPABILITIES
+from tranibor_adapters.fakes.outpost_runs import FakeRunOffers
 
 pytestmark = pytest.mark.conformance
 
@@ -26,6 +27,8 @@ pytestmark = pytest.mark.conformance
 #: sandbox made from the template, never a used one), proved by the executor's own tests.
 #: `separate_agent` neither (ADR 0146 §9): a property of `start` too, the agent's own container in the
 #: run's pod; an executor without it refuses a run under `container` (`test_agent_isolation_refusal.py`).
+#: `claim` neither (ADR 0262 §4): the run's token is minted when the place that runs it claims it, so
+#: `start_run` mints none (`apps/orchestrator/tests/test_start_run_on_outpost.py`).
 EXPECTED_METHOD = {"renew": "renew", "suspend": "suspend", "resume": "resume"}
 
 # Building an executor outside a cluster: without `token`, the Kubernetes client goes and reads
@@ -38,6 +41,8 @@ CONFIGS = {
     "aca": {"subscription_id": "s", "resource_group": "g", "environment_id": "e"},
     "agent_sandbox": KUBE,
     "fake": {},
+    # The door's runs lane is the platform's: the adapters build the executor over a port they are handed.
+    "outpost": {"offers": FakeRunOffers()},
 }
 
 
@@ -48,9 +53,21 @@ def _executors() -> list[str]:
 def test_the_vocabulary_stays_closed() -> None:
     """A capability invented on the fly means nothing to the caller."""
     assert (
-        frozenset({"queue", "renew", "suspend", "resume", "snapshot", "separate_agent"})
+        frozenset({"queue", "renew", "suspend", "resume", "snapshot", "separate_agent", "claim"})
         == EXECUTOR_CAPABILITIES
     )
+
+
+def test_only_the_outpost_executor_claims(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A FACT, not a rule: `claim` means the orchestrator mints no token at the start (ADR 0262 §4). An
+    executor that announced it and started a pod would start its runner without a token."""
+    monkeypatch.delenv("TRANIBOR_FAKES", raising=False)
+    claiming = [
+        name
+        for name in _executors()
+        if "claim" in getattr(build("runtime", name, CONFIGS.get(name, {})), "capabilities", frozenset())
+    ]
+    assert claiming == ["outpost"], f"{claiming} announce `claim`: re-read docs/adr/0262 §4 and §6"
 
 
 @pytest.mark.parametrize("name", _executors())

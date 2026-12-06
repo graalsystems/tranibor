@@ -70,6 +70,7 @@ from .conversation_follow import NOTE_PREFIX, is_note
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
 from .conversation_phrases import note_phrase, notice_phrase
+from .conversation_placement import on_a_runner, placement_of
 from .conversation_report import parse_report, report_link_of
 from .conversation_search import days_left
 from .conversation_search import feed as feed_search
@@ -247,13 +248,11 @@ async def _turn(
     # `incomplete` or `suspended` since the opening refuses the turn), then what is refused first.
     await apply_installation(session, record)
     refuse_if_not_allowed(record, now)  # before anything is written: no key, no model call
-    resumed = is_idle(record, now) or record.status == "idle"
-    if resumed:
-        idle_for = int((now - last_activity(record)).total_seconds())
-        record.status = "open"
-        await journal(session, record, "conversation.resumed", {"idle_seconds": idle_for})
+    resumed = await _reopen(session, record, now)
     # The turn is activity: the deadline `respond` reads moves before it, and again when the turn ends.
     record.expires_at = now + timedelta(minutes=record.idle_close_minutes or DEFAULT_IDLE_CLOSE_MINUTES)
+    if on_a_runner(record):  # never the gateway: the turn is offered to its owner's runner (S89-37)
+        return await _runner_turn(session, record, project, text, on_delta, replace_last)
     cap = record.max_usd if record.max_usd is not None else DEFAULT_SESSION_USD
     left = round(cap - record.cost_usd, 6)
     if left < DEFAULT_FLOOR_USD:
@@ -386,6 +385,76 @@ async def _turn(
     return answer
 
 
+async def _reopen(session: AsyncSession, record: AgentSessionRecord, now: datetime) -> bool:
+    """An idle conversation is open again for this turn; whether it was one."""
+    resumed = is_idle(record, now) or record.status == "idle"
+    if resumed:
+        idle_for = int((now - last_activity(record)).total_seconds())
+        record.status = "open"
+        await journal(session, record, "conversation.resumed", {"idle_seconds": idle_for})
+    return resumed
+
+
+async def _runner_turn(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    text: str,
+    on_delta: OnDelta | None,
+    replace_last: bool,
+) -> AgentResponse:
+    """A turn of a conversation placed on its owner's runner (S89-37, `runner_turns`): claimed as any turn is,
+    offered to the runner, followed from its deltas, booked by the runner's answer. No budget is reserved, no
+    key is minted, no gateway is asked and no model titles the conversation."""
+    from . import runner_turns
+
+    number = await claim_turn(session, record)
+    try:
+        record.context = {**(record.context or {}), runner_turns.PENDING: {"turn": number, "message": text}}
+        cut_last_exchange(record, asked=replace_last)
+        await journal(session, record, "turn.started", {"turn": number, "placement": "personal_runner"})
+        await release_connection(session)
+    except BaseException:
+        await _end_lease(session, record)
+        raise
+    first = not record.messages or all(m.get("role") == "system" for m in record.messages)
+    began, cancelled = time.monotonic(), False
+    answer: AgentResponse | None = None
+    try:
+        answer = await runner_turns.run_turn(session, record, project, number, on_delta)
+    except asyncio.CancelledError:
+        cancelled = True
+        asyncio.current_task().uncancel()  # type: ignore[union-attr]
+    except BaseException:
+        await _end_lease(session, record)  # a turn that failed here does not hold the conversation
+        raise
+    await runner_turns.settle(session, record, number)
+    if cancelled:
+        await journal(session, record, "turn.cancelled", {"turn": number})
+        answer = AgentResponse(
+            id=f"resp_{uuid4().hex}",
+            session_id=record.id,
+            status="failed",
+            error=AgentResponseError(code="cancelled", message="the turn was cancelled"),
+        )
+    assert answer is not None
+    answer = answer.model_copy(update={"model": record.model})
+    if first and answer.status == "completed" and record.title is None:
+        record.title = derive_title(text)
+    usage = AgentTurnUsage(
+        model=record.model,
+        tool_calls=answer.usage.tool_calls,
+        duration_s=round(time.monotonic() - began, 1),
+    )
+    await journal(session, record, JOURNAL_USAGE, usage.model_dump())
+    stamped = utcnow()
+    record.last_activity_at = stamped
+    record.retention_until = retention_until(record, stamped)
+    record.expires_at = stamped + timedelta(minutes=record.idle_close_minutes or DEFAULT_IDLE_CLOSE_MINUTES)
+    await release_connection(session)
+    return answer
+
+
 async def _end_lease(session: AsyncSession, record: AgentSessionRecord) -> None:
     """The turn no longer holds the conversation; committed, so the next turn (or a rollback of this
     request) does not keep it locked."""
@@ -515,6 +584,7 @@ def summary_of(record: AgentSessionRecord) -> ConversationSummary:
         cost_usd=record.cost_usd,
         max_usd=record.max_usd,
         effort=record.effort,
+        placement=placement_of(record),
         created_at=record.created_at,
         last_activity_at=last_activity(record),
         pinned=record.pinned,

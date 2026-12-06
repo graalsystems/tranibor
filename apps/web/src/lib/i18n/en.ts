@@ -121,6 +121,7 @@ export const en = {
   "ask.stepRunning": "in progress",
   "ask.sources": "Sources",
   "ask.sourceN": "Source {n}",
+  "ask.placement.runner": "Runs on your runner, on your Claude subscription. No dollar figure: nothing is billed to your organisation.",
   "ask.source.whats_waiting": "What waits for you",
   "ask.source.decisions_waiting": "Decisions waiting for you",
   "ask.source.tickets_found": "Tickets found",
@@ -165,6 +166,28 @@ export const en = {
     "The connection was lost. Check your network and send the question again.",
   "ask.error.tool_failed":
     "This lookup failed, or a source could not be read. The answer may be incomplete: say so if it matters, or try again.",
+  "ask.error.runner_offline":
+    "Your runner is not answering: no machine of yours took this question. Start the runner on your computer, then send the question again. Nothing was kept.",
+  "ask.error.runner_lost":
+    "Your runner stopped answering while it was writing this answer, so it was dropped. Check that your computer is on and the runner is running, then send the question again.",
+  "ask.error.runner_exited":
+    "The program on your runner stopped before it had an answer. Send the question again; if it keeps happening, look at the runner's log.",
+  "ask.error.runner_not_offered":
+    "This question could not be handed to your runner, which is not ready to take it. Check the runner in your settings, then send the question again.",
+  "ask.error.runner_unsupported":
+    "Your runner cannot answer this question: it lacks a feature this conversation uses. Update the runner on your computer, then try again.",
+  "ask.error.timeout":
+    "The answer took too long and was stopped. Send the question again, or ask for something smaller.",
+  "ask.error.not_ready":
+    "The assistant was not ready to answer. Wait a moment, then send the question again.",
+  "ask.error.agent_error":
+    "The assistant failed or came back with no answer. Send the question again; if it keeps happening, look at the runner's log.",
+  "ask.error.lease_lost":
+    "This answer was dropped because the question had already been ended before it arrived. Send the question again.",
+  "ask.error.subscription_limited":
+    "Your Claude plan has reached its usage limit, so there was no answer. Wait for the limit to reset, then send the question again. It was not sent anywhere else.",
+  "ask.error.subscription_unauthorized":
+    "Your Claude subscription is signed out on your runner. Sign in to Claude again on your computer with `tranibor-outpost personal login claude`, then send the question again.",
   "ask.error.no_access":
     "You do not have access to this discussion or to something it uses. Ask its owner or an administrator.",
   "ask.error.not_found":
@@ -509,6 +532,7 @@ export const en = {
   "ask.home.source.governed_action": "To approve",
   "ask.home.source.conversation_action": "Change to confirm",
   "ask.home.source.launch": "Start to confirm",
+  "ask.home.source.event_proposal": "Event to confirm",
   "ask.home.since": "Waiting {when}",
   "ask.suggest.waiting": "What is waiting for my OK?",
   "ask.suggest.project_changed": "What changed in {project} this week?",

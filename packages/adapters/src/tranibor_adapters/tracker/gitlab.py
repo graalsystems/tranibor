@@ -20,6 +20,7 @@ from tranibor_core.domain import Comment, NewItem, TrackerStateMapping, WorkItem
 
 from ..errors import ConfigurationError
 from ..http import RestClient
+from .assignees import forge_instance, ids_of
 from .fields import RISK, SIZE, current_name
 from .gitlab_events import parse_gitlab_event
 from .gitlab_instance import check_instance
@@ -87,6 +88,10 @@ class GitLabTracker:
             size=_as_enum(Size, metadata.get(SIZE), upper=True),
             risk=_as_enum(Risk, metadata.get(RISK)),
             assignees=[a.get("username", "") for a in issue.get("assignees", [])],
+            # The assignees' numeric ids on this instance, which a member's verified link may name
+            # (ADR 0247 §8).
+            assignee_ids=ids_of(issue.get("assignees")),
+            assignee_forge=forge_instance("gitlab", getattr(self.client, "base_url", None)),
             author=(issue.get("author") or {}).get("username"),
             comments=[
                 Comment(

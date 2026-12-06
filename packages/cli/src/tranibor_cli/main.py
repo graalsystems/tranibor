@@ -35,6 +35,8 @@ from .cluster_check import cluster_app
 from .decide import decide_app
 from .device_login import DeviceSignInError
 from .knowledge import knowledge_app
+from .local import local_app
+from .my_work import register as register_my_work
 from .neutral_names import change_request_of
 from .outposts import outposts_app
 from .plugins import plugin_app
@@ -65,9 +67,11 @@ app.add_typer(orgs_app, name="orgs")
 app.add_typer(tokens_app, name="tokens")
 app.add_typer(machines_app, name="machines")
 app.add_typer(outposts_app, name="outposts")
+app.add_typer(local_app, name="local")
 app.add_typer(admin_app, name="admin")
 app.add_typer(projects_app, name="projects")
 app.add_typer(items_app, name="items")
+register_my_work(items_app)
 app.add_typer(runs_app, name="runs")
 app.add_typer(trains_app, name="trains")
 app.add_typer(findings_app, name="findings")
