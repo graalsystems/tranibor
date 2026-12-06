@@ -37,9 +37,12 @@ from . import chat_intake
 
 log = get_logger("tranibor.chat_socket")
 
-#: The envelope is already acknowledged when the intake runs: a delivery that fails is tried again here, since
-#: the intake claims the event id only in a transaction that ends well.
+#: The envelope is already acknowledged when the intake runs: a delivery that fails (too slow, a database
+#: error, a pool timeout, a commit that fails) is tried again here, since the intake claims the event id only
+#: in a transaction that ends well. Slack will not redeliver it.
 ATTEMPTS: Final = 3
+#: The pause before the next attempt, times the attempt number.
+RETRY_PAUSE_S: Final = 0.5
 #: A message of the socket is an event, not a file.
 MAX_MESSAGE = 256 * 1024
 
@@ -67,9 +70,26 @@ class Sink:
                 async with session_scope(orgs=[self.org_slug]) as session:
                     await chat_intake.intake(session, self.org_id, event)
                 return
-            except TimeoutError:
-                log.warning("chat socket intake too slow", connector=self.connector, attempt=attempt)
+            except Exception as failure:  # not CancelledError: a stop is a stop
+                log.warning(
+                    "chat socket intake failed",
+                    connector=self.connector,
+                    attempt=attempt,
+                    error=type(failure).__name__,
+                )
+                if attempt < ATTEMPTS:
+                    await asyncio.sleep(RETRY_PAUSE_S * attempt)
         log.warning("chat socket event lost", connector=self.connector)
+        # The loss is visible in the journal, not only in the log (once a minute per connector, no event id).
+        try:
+            async with session_scope(orgs=[self.org_slug]) as session:
+                await chat_intake.journal_once_a_minute(
+                    session, self.org_id, self.connector, self.source, "refused", "intake_failed"
+                )
+        except Exception as failure:
+            log.warning(
+                "chat socket loss not journaled", connector=self.connector, error=type(failure).__name__
+            )
 
     async def ignored(self) -> None:
         async with session_scope(orgs=[self.org_slug]) as session:

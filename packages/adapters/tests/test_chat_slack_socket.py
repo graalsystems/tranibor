@@ -13,6 +13,7 @@ from typing import Any
 import httpx
 import pytest
 from tranibor_adapters.chat import slack_socket as sock
+from tranibor_adapters.errors import ConfigurationError
 from tranibor_contracts import ChatEvent
 
 INSTANCE = "https://slack.com/T0NORTH"
@@ -156,18 +157,92 @@ async def test_a_disconnect_reconnects_and_a_failure_backs_off_until_a_hello() -
     log: list[str] = []
     sleeps: list[float] = []
     hello = '{"type":"hello"}'
-    wires = [Wire(log), Wire(log), Wire(log, hello, '{"type":"disconnect"}'), Wire(log, event_envelope())]
+    # An envelope after the disconnect frame on the same connection is not read: Slack is moving us elsewhere.
+    wires = [
+        Wire(log),
+        Wire(log),
+        Wire(log, hello, '{"type":"disconnect"}', event_envelope("late")),
+        Wire(log, event_envelope()),
+    ]
     sink = Sink(log)
     await drive(wires, sink, sleeps=sleeps)
     assert len(sink.events) == 1  # the connection after the disconnect still delivers
-    # two connections without a hello: 1 s then 2 s (jitter pinned at its minimum: half), then a hello resets.
-    assert sleeps[:4] == [0.5, 1.0, 0.0, 0.5]
+    assert [json.loads(s)["envelope_id"] for w in wires for s in w.sent] == ["e1"]  # "late" was never read
+    # two connections without a hello: 1 s then 2 s (jitter pinned at its minimum: half), then a hello resets
+    # to the floor of a connection that worked (never zero).
+    assert sleeps[:4] == [0.5, 1.0, sock.RECONNECT_FLOOR_S, 0.5]
     assert max(sleeps) <= sock.BACKOFF_CAP_S
 
 
 async def test_the_delay_is_bounded_and_does_not_overflow() -> None:
-    assert sock.delay_after(0) == 0.0
+    assert sock.RECONNECT_FLOOR_S <= sock.delay_after(0) <= sock.RECONNECT_FLOOR_S + sock.RECONNECT_SPREAD_S
+    assert sock.delay_after(0, lambda: 0.0) > 0.0
     assert sock.delay_after(10_000, lambda: 1.0) == sock.BACKOFF_CAP_S
+
+
+async def test_a_connection_that_says_hello_and_ends_at_once_is_not_reopened_in_a_tight_loop() -> None:
+    log: list[str] = []
+    sleeps: list[float] = []
+    hello = '{"type":"hello"}'
+    wires = [Wire(log, hello, '{"type":"disconnect"}') for _ in range(6)]
+    await drive(wires, Sink(log), sleeps=sleeps, ticks=80)
+    assert len(sleeps) >= 6 and all(pause >= sock.RECONNECT_FLOOR_S for pause in sleeps[:6]), sleeps
+
+
+async def test_a_permanent_auth_error_waits_ten_minutes_and_retry_after_is_honoured() -> None:
+    log: list[str] = []
+    for code, retry_after, at_least in (("invalid_auth", 0.0, 600.0), ("ratelimited", 30.0, 30.0)):
+        sleeps: list[float] = []
+
+        async def refusing(token: str, code: str = code, retry_after: float = retry_after) -> str:
+            raise sock.SocketUnavailableError(code, retry_after=retry_after)
+
+        await drive([], Sink(log), opener=refusing, sleeps=sleeps, ticks=10)
+        assert sleeps and all(pause >= at_least for pause in sleeps), (code, sleeps)
+    # a transient code with no Retry-After waits only the backoff
+    sleeps = []
+
+    async def transient(token: str) -> str:
+        raise sock.SocketUnavailableError("internal_error")
+
+    await drive([], Sink(log), opener=transient, sleeps=sleeps, ticks=10)
+    assert sleeps and max(sleeps) < 600.0
+
+
+async def test_the_loop_refuses_an_instance_that_is_not_a_workspace() -> None:
+    sink = Sink([])
+
+    @asynccontextmanager
+    async def never(address: str) -> AsyncIterator[Wire]:
+        raise AssertionError("no connection for a connector bound to no workspace")
+        yield Wire([])
+
+    async def open_one(token: str) -> str:
+        raise AssertionError("no address asked for it either")
+
+    with pytest.raises(ConfigurationError):
+        await sock.serve(
+            app_token=TOKEN, connector="c", instance="https://example.com/T1", sink=sink, connect=never,
+            opener=open_one,
+        )  # fmt: skip
+
+
+async def test_slacks_retry_attempt_reaches_the_normaliser(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[int] = []
+    real = sock.slack.normalise
+
+    def spy(payload: Any, **kwargs: Any) -> Any:
+        seen.append(kwargs["retry_num"])
+        return real(payload, **kwargs)
+
+    monkeypatch.setattr(sock.slack, "normalise", spy)
+    log: list[str] = []
+    retried = json.loads(event_envelope("r"))
+    retried["retry_attempt"] = 2
+    bad = json.loads(event_envelope("b"))
+    bad["retry_attempt"] = True  # a bool is not a count
+    await drive([Wire(log, json.dumps(retried), json.dumps(bad), event_envelope("n"))], Sink(log))
+    assert seen == [2, 0, 0]
 
 
 @pytest.mark.parametrize(

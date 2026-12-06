@@ -45,6 +45,10 @@ BACKOFF_BASE_S: Final = 1.0
 BACKOFF_CAP_S: Final = 60.0
 PERMANENT_BACKOFF_S: Final = 600.0
 OPEN_TIMEOUT_S: Final = 10.0
+#: What a connection that said `hello` and then ended waits before the next one: a floor, spread over
+#: this much (`FLOOR + rng() * SPREAD`), so a connection that closes at once is not reopened in a tight loop.
+RECONNECT_FLOOR_S: Final = 0.5
+RECONNECT_SPREAD_S: Final = 1.0
 
 
 class SocketClosedError(AdapterError):
@@ -130,9 +134,10 @@ def _seconds(value: str | None) -> float:
 
 
 def delay_after(failures: int, rng: Callable[[], float] = random.random) -> float:
-    """Exponential from one second to one minute, spread so that replicas do not reconnect in step."""
+    """Exponential from one second to one minute, spread so that replicas do not reconnect in step. After a
+    connection that worked, a short floor with the same spread (never zero)."""
     if failures <= 0:
-        return 0.0
+        return RECONNECT_FLOOR_S + RECONNECT_SPREAD_S * rng()
     return float(min(BACKOFF_CAP_S, BACKOFF_BASE_S * 2 ** min(failures - 1, 16)) * (0.5 + rng() / 2))
 
 

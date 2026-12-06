@@ -21,7 +21,7 @@ from sqlalchemy import select
 from tranibor_adapters.chat import slack_socket
 
 from .conftest import login  # noqa: F401 - the suite's fixtures
-from .test_chat_door import BOT, INSTANCE, ORG, TEAM, _by, _link, _member, _rows
+from .kits.chat_door import BOT, INSTANCE, ORG, TEAM, _by, _link, _member, _rows
 
 APP_TOKEN = "xapp-1-A0APP-123-secretsecretsecret"  # shape of Slack's, not a credential
 
@@ -292,6 +292,108 @@ async def test_the_supervisor_holds_a_connection_only_for_a_connector_in_socket_
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+
+
+async def test_the_supervisor_replaces_a_connection_when_the_token_changes_and_closes_it_back_in_events_mode(
+    client: AsyncClient, ready: dict[str, str]
+) -> None:
+    """A new app-level token replaces the connection (the old one is closed, a new one is opened with the new
+    token); a connector switched back to `events` loses its connection and gets no new one."""
+    from tranibor_api.services import chat_socket
+
+    opened: list[str] = []
+    closed: list[str] = []
+
+    async def spy_opener(token: str) -> str:
+        opened.append(token)
+        return f"wss://wss-primary.slack.com/link/?ticket={token}"
+
+    @asynccontextmanager
+    async def idle(address: str) -> AsyncIterator[Any]:
+        class Held(Wire):
+            async def recv(self) -> str:
+                if self.incoming:
+                    return self.incoming.pop(0)
+                try:
+                    await asyncio.sleep(3600)
+                finally:
+                    closed.append(address.rsplit("=", 1)[1])
+                raise AssertionError("unreachable")
+
+        yield Held([], json.dumps({"type": "hello"}))
+
+    async def until(condition: Any) -> None:
+        for _ in range(300):
+            if condition():
+                return
+            await asyncio.sleep(0.02)
+        raise AssertionError(f"not reached: opened={opened} closed={closed}")
+
+    task = asyncio.create_task(
+        chat_socket.supervise(
+            _settings(chat_socket=True, chat_socket_scan_s=0.05), connect=idle, opener=spy_opener
+        )
+    )
+    await until(lambda: opened == [APP_TOKEN])
+    rotated = "xapp-1-A0APP-123-rotatedrotatedrotated"
+    patched = await client.patch(
+        f"{ORG}/connectors/slack-main", json={"secret_values": {"app_token": rotated}}
+    )
+    assert patched.status_code == 200, patched.text
+    await until(lambda: opened == [APP_TOKEN, rotated] and closed == [APP_TOKEN])
+    back = await client.patch(
+        f"{ORG}/connectors/slack-main",
+        json={
+            "config": {"team_id": TEAM, "mode": "events"},
+            "secret_values": {"signing_secret": "s" * 24},
+            "allow_egress": True,
+        },
+    )
+    assert back.status_code == 200, back.text
+    await until(lambda: closed == [APP_TOKEN, rotated])
+    await asyncio.sleep(0.3)  # several scans: nothing opens for a connector in `events` mode
+    assert opened == [APP_TOKEN, rotated]
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+async def test_a_failing_intake_is_tried_again_and_a_lost_event_is_journaled(
+    ready: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The envelope is acknowledged already, so the sink tries again on ANY failure (a database error, not
+    only a timeout): the second attempt routes the event once. When every attempt fails nothing escapes the
+    sink, no event is routed, and the loss is a `refused` row (`intake_failed`) in the journal."""
+    from sqlalchemy.exc import OperationalError
+    from tranibor_api.services import chat_intake, chat_socket
+
+    monkeypatch.setattr(chat_socket, "RETRY_PAUSE_S", 0.0)
+    real = chat_intake.intake
+    calls: list[str] = []
+    failures = {"left": 1}
+
+    async def flaky(session: Any, org_id: str, event: Any) -> str:
+        calls.append(event.event_id)
+        if failures["left"] > 0:
+            failures["left"] -= 1
+            raise OperationalError("insert", {}, Exception("connection reset"))
+        return await real(session, org_id, event)
+
+    monkeypatch.setattr(chat_intake, "intake", flaky)
+    hello = json.dumps({"type": "hello"})
+    await _run(await _sink(), [Wire([], hello, envelope("env-1", "EvR"))])
+    rows = await _rows()
+    assert calls == ["EvR", "EvR"]  # a timeout is not the only failure that is tried again
+    assert len(_by(rows, "no_rule")) == 1 and not _by(rows, "refused")
+    # Every attempt fails: no exception out of the sink, no routed row, one journaled loss.
+    calls.clear()
+    failures["left"] = 99
+    await _run(await _sink(), [Wire([], hello, envelope("env-2", "EvL"))])
+    rows = await _rows()
+    assert calls == ["EvL"] * chat_socket.ATTEMPTS
+    assert len(_by(rows, "no_rule")) == 1  # still only the first event's
+    assert [r.reason for r in _by(rows, "refused")] == ["intake_failed"]
+    assert all(r.event_id is None for r in _by(rows, "refused"))
 
 
 async def test_off_starts_no_loop_and_on_starts_one(
