@@ -3,7 +3,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Cpu } from "lucide-react";
-import { useId, useRef, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { Popover } from "@/components/popover";
 import { ApiError } from "@/lib/api";
 import { assistantsApi, type ConversationModel, type ConversationModelList } from "@/lib/assistants-api";
@@ -155,6 +155,18 @@ function ModelChoices({
 }) {
   const id = useId();
   const items = useRef<Array<HTMLButtonElement | null>>([]);
+  // A choice no longer listed (a model withdrawn, an alias chosen by name) checks nothing: the first item, the
+  // default, is then the Tab stop and takes the focus, so the keyboard can always go back to the default.
+  const at = choices.findIndex((choice) => choice.value === value);
+  const start = at < 0 ? 0 : at;
+  const opening = useRef(start);
+
+  // On open, the focus goes to the model in force (or the default), so the arrows work at once. The popover
+  // focuses its own wrapper in its effect, which runs after this one: the next frame comes after both.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => items.current[opening.current]?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     const last = choices.length - 1;
@@ -189,8 +201,9 @@ function ModelChoices({
             aria-checked={checked}
             aria-labelledby={key}
             aria-describedby={choice.hint ? `${key}-hint` : undefined}
-            // One stop for Tab: the model in force; the arrows reach the others.
-            tabIndex={checked ? 0 : -1}
+            // One stop for Tab: the model in force, or the default when the choice is not listed; the arrows
+            // reach the others.
+            tabIndex={index === start ? 0 : -1}
             className={cn(
               "flex w-full items-start gap-2.5 rounded px-2 py-1.5 text-left hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none",
               checked && "bg-surface-muted",

@@ -181,6 +181,27 @@ describe("the model chip in the thread's composer (S63-92)", () => {
     expect(await screen.findByTestId("model-chip")).toHaveAccessibleName("Model: local/mistral");
   });
 
+  it("lets the keyboard reach the default when the chosen model left the list", async () => {
+    mocks.conversationModels.mockResolvedValue({ items: [haiku, sonnet], default: sonnet.name });
+    mocks.updateConversation.mockResolvedValue(thread);
+    wrap(<AskThread id="c1" conversation={{ ...thread, model: "platform/strong" } as never} />);
+    fireEvent.click(await screen.findByTestId("model-chip"));
+    const items = within(screen.getByRole("menu")).getAllByRole("menuitemradio");
+    // Nothing is checked, yet one item is the Tab stop: the default, first.
+    expect(items.map((i) => i.getAttribute("aria-checked"))).toEqual(["false", "false", "false"]);
+    expect(items.map((i) => i.tabIndex)).toEqual([0, -1, -1]);
+    // And it takes the focus on open, so the arrows and Enter work at once.
+    await waitFor(() => expect(items[0]).toHaveFocus());
+    fireEvent.keyDown(items[0]!, { key: "Enter" });
+    await waitFor(() => expect(mocks.updateConversation).toHaveBeenCalledExactlyOnceWith("c1", { model: null }));
+  });
+
+  it("puts the focus on the model in force when the menu opens", async () => {
+    wrap(<AskThread id="c1" conversation={{ ...thread, model: "platform/claude-haiku" } as never} />);
+    fireEvent.click(await screen.findByTestId("model-chip"));
+    await waitFor(() => expect(screen.getByRole("menuitemradio", { name: "Claude Haiku" })).toHaveFocus());
+  });
+
   it("reads the default and the profiles in French", async () => {
     window.localStorage.setItem(LOCALE_KEY, "fr");
     wrap(<AskThread id="c1" conversation={thread as never} />);
