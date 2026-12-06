@@ -148,6 +148,7 @@ def goose_gateway_env(base_url: str) -> dict[str, str]:
 class GooseBackend(Backend):
     name: ClassVar[str] = "goose"
     skills_dir: ClassVar[str | None] = ".goose/skills"
+    waits_for_mcp_at_start: ClassVar[bool] = True
     capabilities: ClassVar[frozenset[str]] = frozenset({"acp", "mcp"})
 
     def launch_plan(self, stage_input: StageInput, workspace: Path) -> LaunchPlan:
