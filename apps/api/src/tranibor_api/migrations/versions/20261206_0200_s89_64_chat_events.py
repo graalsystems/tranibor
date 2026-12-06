@@ -5,7 +5,7 @@ One row per addressee of a verified delivery, or one per delivery refused, ignor
 outcome, never the payload. Forced RLS of the organisation.
 
 Revision ID: 7c3d9e1a5b64
-Revises: 5b1c8e2f7a40
+Revises: 7c3e9a15d2b8
 Create Date: 2026-12-05 11:00:00+00:00
 """
 
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "7c3d9e1a5b64"
-down_revision: str | None = "5b1c8e2f7a40"
+down_revision: str | None = "7c3e9a15d2b8"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

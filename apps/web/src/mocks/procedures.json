@@ -824,6 +824,71 @@
     "origin": "shipped"
   },
   {
+    "id": "connector.chat.slack",
+    "title": "Let Slack deliver mentions and messages to their members",
+    "version": 1,
+    "audience": "org_admin",
+    "applies_to": {
+      "connector": "chat/slack"
+    },
+    "link": null,
+    "reviewed": "2026-12-05",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- A Slack workspace owner, or a person who may create a Slack application for it.\n- Your members have linked their Slack account first (**My account**, **Linked accounts**): an event reaches a\n  member only through a link they proved by signing in with Slack.\n- The platform hears Slack at `https://tranibor.example.com/api/v1/webhooks/chat/acme/<the connector's name>`. It answers within three seconds, keeps what it decided about\n  each event (never its text) and starts nothing by itself: what an event does is each member's own rule."
+      },
+      {
+        "key": "at",
+        "title": "At Slack",
+        "markdown": "1. **api.slack.com/apps**, your application, **Event Subscriptions**: **Request URL** `https://tranibor.example.com/api/v1/webhooks/chat/acme/<the connector's name>`; Slack\n   asks the platform for a challenge and the platform answers it once the request is signed.\n2. **Subscribe to bot events**: `app_mention` and `message.im`.\n3. **Basic Information**: copy the **Signing Secret**. Your team id is under **About this workspace** (`T...`)."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "The application needs the bot scopes `app_mentions:read` and `im:history`, and no user scope. The platform reads\nwho wrote and who was mentioned (their Slack ids), never the history of a channel."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "1. Administration, **Connectors**, **Declare**: capability **Chat events**, type **Slack events**.\n2. `team_id`: the team id. `signing_secret`: the Signing Secret, in the password field.\n3. Tick **open the hosts in the egress allowlist** (or open `slack.com` yourself)."
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "Mention the application in a channel, or write to it. In the connector's journal the event shows as `no_rule`\nuntil its member has a rule; nothing else is stored of it."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- Slack says the request URL did not answer: the signing secret is wrong, or the platform is not reachable at that\n  address (a personal installation has no public address: use `socket` mode).\n- A delivery is refused (401): the signature, the timestamp (five minutes either way) or the team is not the\n  connector's.\n- An event is `unmatched`: nobody proved that Slack account in this organisation."
+      }
+    ],
+    "values": {},
+    "egress": [
+      "slack.com"
+    ],
+    "fields": {
+      "team_id": "the Slack team id (T0123...) this connector is bound to",
+      "mode": "`events` (Slack posts to the platform; the default) or `socket`",
+      "signing_secret": "the Slack application's Signing Secret, typed once",
+      "bot_token": "the application's bot token, only to send a member a notice; optional",
+      "app_token": "the application's app-level token, only in `socket` mode"
+    },
+    "vendor_docs": [
+      {
+        "title": "Verifying requests from Slack",
+        "url": "https://docs.slack.dev/authentication/verifying-requests-from-slack/"
+      },
+      {
+        "title": "Events API",
+        "url": "https://docs.slack.dev/apis/events-api/"
+      }
+    ],
+    "origin": "shipped"
+  },
+  {
     "id": "connector.chat_account.entra-oidc",
     "title": "Let members link their Microsoft Entra account",
     "version": 1,

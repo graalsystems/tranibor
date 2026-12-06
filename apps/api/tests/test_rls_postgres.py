@@ -1117,6 +1117,8 @@ async def test_push_subscriptions_and_their_deliveries_are_the_persons_own(
         assert len((await session.execute(select(PushSubscription))).scalars().all()) == 2
     async with session_scope() as session:
         assert (await session.execute(select(PushSubscription))).scalars().all() == []
+
+
 async def test_chat_events_are_isolated(two_organisations: dict[str, str]) -> None:
     """The chat door's journal (S89-64): org `a` reads none of `b`'s rows, writes none into it, and a
     session without a scope sees nothing."""
