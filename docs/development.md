@@ -968,6 +968,17 @@ Product code never opens an unscoped session, so this hides nothing; `test_rls_p
 real fail-closed behaviour. Three defects only showed there (webhooks routing nothing, `POST /orgs`
 answering 500, a project role becoming an organisation role).
 
+## A test that hangs
+
+`TRANIBOR_TEST_TIMEOUT_S=<seconds>` arms a limit per test (`tranibor_testkit.hang_watch`, registered by the
+root `conftest.py`): past it, the test's id and the stacks of every thread of its process are printed, and
+the process exits. Under pytest-xdist the run goes on, and the summary says which test the worker crashed
+on. Unset, nothing is armed. The nightly's `core-without-plugins` job sets it to 600 (#2801):
+
+```sh
+TRANIBOR_TEST_TIMEOUT_S=600 uv run pytest -n 4 -q --durations=30
+```
+
 ## Setting a project's namespace quota from an extension
 
 Each project gets its namespaces and a `ResourceQuota`. The default is 32 CPU, 96 Gi, 40 pods; an

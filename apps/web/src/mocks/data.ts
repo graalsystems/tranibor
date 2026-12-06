@@ -1932,6 +1932,9 @@ export const agents: Agent[] = [
             { scope: "project", slug: "shared", mode: "write" },
           ],
           network: { domains: ["pypi.org", "api.github.com"], per_host_per_minute: 10 },
+          // The version's own guardrails (they hold in every project; the project's access adds to them).
+          permissions: { deny: ["shell(rm -rf*)"], ask: ["mcp:*/create_account"], default: "ask" },
+          content: { injection: "block", pii: { mode: "mask", types: ["email"] } },
         },
         checksum: "sha256:9c1d0f4e2b7a6c3d5e8f1a2b3c4d5e6f",
         created_by: "lea@acme.dev",
