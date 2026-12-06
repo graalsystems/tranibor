@@ -52,11 +52,17 @@ async def _on_demand_tasks(session: AsyncSession, row: AssistantInstallation) ->
     ]
 
 
-def comes_back(declared: dict[str, Any] | None) -> str:
-    """Where a task's result comes back, as the agent tells the person (S63-94, ADR 0239): in this same
-    discussion when the task delivers there, else in the person's inbox (`deliver` defaults to it)."""
+def back_to(declared: dict[str, Any] | None) -> str:
+    """Where a task's result comes back (S63-94, ADR 0239): `conversation` when the task delivers into the
+    discussion it was started from, else `inbox` (`deliver` defaults to it)."""
     deliver = (declared or {}).get("deliver") or ["inbox"]
-    return "in this same discussion" if "conversation" in deliver else "in the person's inbox"
+    return "conversation" if "conversation" in deliver else "inbox"
+
+
+def comes_back(declared: dict[str, Any] | None) -> str:
+    """Where a task's result comes back, as the agent tells the person: in this same discussion when the
+    task delivers there, else in the person's inbox."""
+    return "in this same discussion" if back_to(declared) == "conversation" else "in the person's inbox"
 
 
 def in_words(declared: dict[str, Any], inputs: dict[str, Any]) -> str:
@@ -191,7 +197,14 @@ async def _propose(
         kind="launch",
         arguments={"inputs": inputs},
         summary=in_words(declared, inputs),
-        target={"task": task, "installation": row.slug},
+        # What the card says (`action_preview`): the task's description and where its result comes back,
+        # kept with the proposal so the preview stays a pure function of the stored row.
+        target={
+            "task": task,
+            "installation": row.slug,
+            "description": " ".join(str(declared.get("description") or "").split()),
+            "back": back_to(declared),
+        },
     )
     marked = carry_mark(record, action)
     session.add(action)

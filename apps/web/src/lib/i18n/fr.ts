@@ -520,9 +520,13 @@ export const fr: Messages = {
   "ask.phrase.label.saved_as": "Enregistré comme", // lang: fr-ok
   "ask.phrase.label.text": "Texte", // lang: fr-ok
   "ask.phrase.label.what_would_change": "Ce qui changerait", // lang: fr-ok
+  "ask.phrase.label.question": "Question", // lang: fr-ok
   "ask.phrase.value.you": "Vous", // lang: fr-ok
   "ask.phrase.value.work_item_happens": "Un ticket est créé dans {where} et sa première étape démarre. Vous en êtes le demandeur.", // lang: fr-ok
   "ask.phrase.value.launch_happens": "Un ticket est créé à votre nom et sa première étape démarre.", // lang: fr-ok
+  "ask.phrase.value.task_happens": "Elle s'exécute en arrière-plan.", // lang: fr-ok
+  "ask.phrase.value.task_happens_here": "Elle s'exécute en arrière-plan ; son résultat revient dans cette discussion.", // lang: fr-ok
+  "ask.phrase.value.task_happens_inbox": "Elle s'exécute en arrière-plan ; son résultat arrive dans votre boîte de réception.", // lang: fr-ok
   "ask.phrase.value.does.pause": "Mettre en pause", // lang: fr-ok
   "ask.phrase.value.does.resume": "Reprendre", // lang: fr-ok
   "ask.phrase.value.does.rerun_stage": "Relancer l'étape", // lang: fr-ok
@@ -531,6 +535,7 @@ export const fr: Messages = {
   "ask.phrase.title.create_request_in": "Créer une demande dans {where}", // lang: fr-ok
   "ask.phrase.title.create_request": "Créer une demande", // lang: fr-ok
   "ask.phrase.title.start_workflow": "Démarrer {workflow} dans {project}", // lang: fr-ok
+  "ask.phrase.title.start_task": "Lancer une tâche en arrière-plan", // lang: fr-ok
   "ask.phrase.warning.restricted_content": "Peut contenir du contenu de {names}. Le nouveau ticket sera marqué restreint.", // lang: fr-ok
   "ask.phrase.warning.restricted_mark": "Rédigé après la lecture de contenu restreint.", // lang: fr-ok
   "ask.phrase.warning.approval_in_console": "Une personne habilitée l'approuve dans la console avant qu'il s'exécute.", // lang: fr-ok

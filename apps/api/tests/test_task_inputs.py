@@ -76,11 +76,18 @@ TASKS_BLOCK = """tasks:
     deliver: [inbox, conversation]
     max_cost_usd: 0.5
   - name: ask_confirmed
+    description: Research a question in the background.
     workflow: workflows/research-question.yaml
     triggers: [{ kind: on_demand }]
     delegation: none
     confirm: proposal
     deliver: [inbox, conversation]
+  - name: ask_confirmed_inbox
+    workflow: workflows/research-question.yaml
+    triggers: [{ kind: on_demand }]
+    delegation: none
+    confirm: proposal
+    deliver: [inbox]
   - name: ask_plain
     workflow: workflows/research-question.yaml
     triggers: [{ kind: on_demand }]
@@ -301,7 +308,7 @@ async def test_what_a_person_reads_of_a_task_is_plain_words_and_the_report_comes
 
     from .kits.conversations import _record
 
-    _, conversation = await _setup(client, app)
+    mine, conversation = await _setup(client, app)
     async with session_scope(orgs="*") as session:
         record = await session.get(AgentSessionRecord, conversation)
         assert record is not None
@@ -317,9 +324,30 @@ async def test_what_a_person_reads_of_a_task_is_plain_words_and_the_report_comes
     proposed = await _call(conversation, {"task": "ask_confirmed", "inputs": INPUTS})
     assert "comes back in this same discussion" in proposed and "inbox" not in proposed, proposed
     (action,) = await _actions(conversation)
-    assert action.summary == "Start a background task: Is the sector overheated?", action.summary
+    assert action.summary == "Research a question in the background: Is the sector overheated?", (
+        action.summary
+    )
     assert "`" not in action.summary and "ask_confirmed" not in action.summary
     assert "investment-assistant" not in action.summary, "no code name on the card"
+
+    # The card the person confirms is the PREVIEW the console shows, not the summary (proposal-card.tsx).
+    await _call(conversation, {"task": "ask_confirmed_inbox", "inputs": INPUTS})
+    listed = await mine.get(f"{ME}/conversations/{conversation}/actions")
+    assert listed.status_code == 200, listed.text
+    cards = {a["need"]: a["preview"] for a in listed.json()["items"]}
+    here, inbox = cards["ask_confirmed"], cards["ask_confirmed_inbox"]
+    assert here["title"] == "Research a question in the background." and here["title_phrase"] is None
+    assert inbox["title_phrase"] == {"key": "title.start_task", "params": {}}
+    assert [(line["label"], line["value"]) for line in here["lines"]] == [
+        ("Question", "Is the sector overheated?"),
+        ("What happens", "It runs in the background; its result comes back in this discussion."),
+    ]
+    assert here["lines"][1]["value_phrase"] == {"key": "value.task_happens_here", "params": {}}
+    assert inbox["lines"][1]["value_phrase"] == {"key": "value.task_happens_inbox", "params": {}}
+    for card in (here, inbox):
+        shown = " ".join([card["title"], *(f"{x['label']} {x['value']}" for x in card["lines"])]).lower()
+        for never in ("focus", "card: acme", "workflow", "project", "ticket is created", "title", "a.pdf"):
+            assert never not in shown, f"{never!r} on the card: {shown}"
 
     item = next(i for i, _ in await _runs() if i.fields == INPUTS)
     await _produce(item.id, report=REPORT)

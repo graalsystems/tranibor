@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from tranibor_api.db.models import ConversationAction
-from tranibor_api.schemas.conversation_actions import ActionPreview
+from tranibor_api.schemas.conversation_actions import ActionPreview, Phrase
 from tranibor_api.services.action_preview import humanise, preview_of, receipt_of
 
 from .kits.assistant_install import offline  # noqa: F401
@@ -127,6 +127,47 @@ def test_a_bound_launch_reads_as_a_start_with_its_inputs() -> None:
     lines = {line.label: line.value for line in preview.lines}
     assert lines["Title"] == "NDA for Acme" and lines["Due date"] == "2026-12-24" and lines["Urgent"] == "Yes"
     assert_plain(preview)
+
+
+def test_a_task_launch_reads_as_its_description_its_question_and_where_it_comes_back() -> None:
+    """S63-94: a research proposed from a discussion read "Start a workflow in a project", an empty Title, a
+    raw Focus line holding the captured card, and "A ticket is created in your name": none of it is true."""
+    inputs = {"question": "Is the sector overheated?", "focus": "Card: ACME, 12% up", "files": ["f-1"]}
+
+    def task(**target: Any) -> ConversationAction:
+        return _row(
+            need="research",
+            operation="start",
+            kind="launch",
+            arguments={"inputs": inputs},
+            summary="Research a question in the background: Is the sector overheated?",
+            target={"task": "research", "installation": "ask", **target},
+        )
+
+    def lines(preview: ActionPreview) -> dict[str, str]:
+        return {line.label: line.value for line in preview.lines}
+
+    here = preview_of(task(description="Research a question in the background.", back="conversation"))
+    assert here.title == "Research a question in the background." and here.title_phrase is None
+    assert lines(here) == {
+        "Question": "Is the sector overheated?",
+        "What happens": "It runs in the background; its result comes back in this discussion.",
+    }
+    assert [(line.label_key, line.value_phrase) for line in here.lines] == [
+        ("label.question", None),
+        ("label.what_happens", Phrase(key="value.task_happens_here")),
+    ]
+    shown = " ".join(words(here)).lower()
+    for never in ("focus", "card", "workflow", "project", "ticket", "title", "`", "f-1"):
+        assert never not in shown, f"{never!r} on the card: {shown}"
+    assert_plain(here)
+
+    inbox = preview_of(task(back="inbox"))
+    assert (inbox.title, inbox.title_phrase) == ("Start a background task", Phrase(key="title.start_task"))
+    assert lines(inbox)["What happens"] == "It runs in the background; its result comes back in your inbox."
+    older = preview_of(task())
+    assert lines(older)["What happens"] == "It runs in the background.", "a proposal stored before S63-94"
+    assert "focus" not in " ".join(words(older)).lower()
 
 
 def test_a_work_item_proposal_carries_a_form_and_its_restricted_warning() -> None:

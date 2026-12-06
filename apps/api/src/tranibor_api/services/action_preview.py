@@ -14,9 +14,10 @@ the receipt's `phrase`), additively: the web renders them through its catalogue 
 falls back on the English text for a key it does not know. A phrase is never made of the person's words: those
 are parameters or lines of their own. The keys are a contract, kept stable (`PHRASES`).
 
-Pure functions of the stored row: no query, no write. The kinds are the five the console proposes:
+Pure functions of the stored row: no query, no write. The kinds are the six the console proposes:
 
 - `launch` of a bound start (`need` is the launch's name, `operation` `start`);
+- `launch` of an assistant's task (`target.task`, S63-94): its description, its question, where it comes back;
 - `launch` of `propose_work_item` (reserved need `tranibor`, operation `create_work_item`, with a form);
 - `write` of `propose_item_action` (operation `item_action`) and of `save_to_ticket` (`save_to_ticket`);
 - `write` of a connector's operation, with the source's own preview when it serves one (`diff`).
@@ -57,9 +58,13 @@ PHRASES: Final = (
     "label.saved_as",
     "label.text",
     "label.what_would_change",
+    "label.question",
     "value.you",
     "value.work_item_happens",
     "value.launch_happens",
+    "value.task_happens",
+    "value.task_happens_here",
+    "value.task_happens_inbox",
     "value.does.pause",
     "value.does.resume",
     "value.does.rerun_stage",
@@ -68,6 +73,7 @@ PHRASES: Final = (
     "title.create_request_in",
     "title.create_request",
     "title.start_workflow",
+    "title.start_task",
     "warning.restricted_content",
     "warning.restricted_mark",
     "warning.approval_in_console",
@@ -269,6 +275,37 @@ def _bound_launch(action: ConversationAction) -> ActionPreview:
     )
 
 
+_TASK_HAPPENS = {
+    "conversation": (
+        "value.task_happens_here",
+        "It runs in the background; its result comes back in this discussion.",
+    ),
+    "inbox": ("value.task_happens_inbox", "It runs in the background; its result comes back in your inbox."),
+}
+
+
+def _task_launch(action: ConversationAction) -> ActionPreview:
+    """An assistant's task started from a discussion (`run_task` with `confirm: proposal`, S63-94): the task's
+    description, the question it was given and where its result comes back. No workflow, no project, no
+    ticket: the person never reads the task's code name nor its other inputs (a captured card, file ids)."""
+    target, arguments = _target(action), dict(action.arguments or {})
+    description = str(target.get("description") or "").strip()
+    inputs = arguments.get("inputs")
+    question = say(inputs.get("question")) if isinstance(inputs, dict) else ""
+    key, happens = _TASK_HAPPENS.get(
+        str(target.get("back") or ""), ("value.task_happens", "It runs in the background.")
+    )
+    return ActionPreview(
+        title=_clip(description, TEXT_SHOWN) if description else "Start a background task",
+        title_phrase=None if description else ph("title.start_task"),
+        lines=[
+            *([_line("question", "Question", question)] if question else []),
+            _line("what_happens", "What happens", happens, ph(key)),
+        ],
+        warnings=[],
+    )
+
+
 def _write(action: ConversationAction) -> ActionPreview:
     """A connector's write: the arguments as lines, then what the source says it would change."""
     diff = dict(action.diff or {})
@@ -298,6 +335,8 @@ def _preview(action: ConversationAction) -> ActionPreview:
         return _item_action(action)
     if action.need == PLATFORM_NEED and action.operation == SAVE:
         return _save(action)
+    if action.kind == "launch" and _target(action).get("task"):
+        return _task_launch(action)
     if action.kind == "launch":
         return _bound_launch(action)
     return _write(action)
