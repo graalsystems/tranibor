@@ -367,7 +367,7 @@ class ConversationModel(Dto):
 
     #: What `model` names on a conversation, a message or `PATCH`.
     name: str
-    #: The catalogue's display name, else the name in words.
+    #: The catalogue's display name, else the name in words (a tier alias: the model it calls).
     label: str
     #: One line for a person: the catalogue's note, else what `profile` says.
     description: str | None = None

@@ -6,7 +6,9 @@ ADR 0060): the catalogue's enabled entries for the usage `agent`, plus, in `open
 lists that the catalogue does not mention; less what is not a chat model that calls tools (an embedding, a
 decision or a realtime model would fail the turn), and less what the permission rules of the discussion's
 levels refuse (the organisation's ceiling, the project's policy, the assistant version's `permissions`,
-ADR 0257). A model outside that list is refused `422 model_not_choosable` when it is chosen.
+ADR 0257). A model outside that list is refused `422 model_not_choosable` when it is chosen. The list shows
+neither the `aux` tier's alias (side jobs) nor two names on one upstream model, and a tier alias reads as the
+model it calls; a name it does not show is still chosen by name.
 
 The choice is kept on the conversation (`model_choice`, null: the version's) and resolved at once into what
 the turns call (`model`, which the turn's key is minted for, the gateway is called with and the ledger books);
@@ -68,6 +70,49 @@ class _Candidate:
     facts: dict[str, Any]
     notes: str
     tiers: list[str]
+    #: An administrator wrote a display name of its own (not the name again).
+    named: bool = False
+
+    @property
+    def upstream(self) -> str:
+        return str(self.facts.get("upstream_model") or "")
+
+
+def _tier_word(c: _Candidate) -> str | None:
+    """The tier a name is an alias of, its last segment being a tier's word (the product's own aliases,
+    `platform/strong` and the others of `tranibor_core.models.PLATFORM_PROFILES`); `None` for a model's own
+    name."""
+    from tranibor_core.models import TIERS
+
+    word = c.name.rsplit("/", 1)[-1]
+    return word if word in TIERS else None
+
+
+def _side_job_only(c: _Candidate) -> bool:
+    """The `aux` tier's alias (ADR 0060 §5): the platform's side jobs' model, not one a person chats with.
+    A model's own name the organisation points its `aux` tier at, an alias it also gives a chat tier, or one
+    with a display name of its own, is not left out."""
+    return _tier_word(c) == "aux" and not c.named and not set(c.tiers) & {"cheap", "standard", "strong"}
+
+
+def _alias_label(c: _Candidate) -> str:
+    """A tier alias with no display name of its own reads as the model it calls (`platform/standard` on
+    `anthropic/claude-sonnet-5` reads `Claude Sonnet 5`), never as the tier's word."""
+    if not c.named and c.upstream and _tier_word(c) is not None:
+        return label_of(c.upstream, None)
+    return c.label
+
+
+def _one_per_upstream(candidates: list[_Candidate], default: str | None) -> list[_Candidate]:
+    """Two names that call the same upstream model are one choice: the version's default if it is one of
+    them, else the one an administrator named, else the first by name. The others stay choosable by name."""
+    groups: dict[str, list[_Candidate]] = {}
+    for c in candidates:
+        groups.setdefault(c.upstream or f"\0{c.name}", []).append(c)
+    kept = {
+        min(group, key=lambda c: (c.name != default, not c.named, c.name)).name for group in groups.values()
+    }
+    return [c for c in candidates if c.name in kept]
 
 
 def not_choosable(name: str, why: str) -> ApiError:
@@ -86,8 +131,14 @@ def label_of(name: str, display_name: str | None) -> str:
     (`platform/claude-sonnet` reads `Claude Sonnet`)."""
     if display_name and display_name != name:
         return display_name
-    words = re.split(r"[-_\s]+", name.rsplit("/", 1)[-1])
-    return " ".join(w if any(c.isdigit() for c in w) or w.isupper() else w.capitalize() for w in words if w)
+    words = [w for w in re.split(r"[-_\s]+", name.rsplit("/", 1)[-1]) if w]
+    out: list[str] = []
+    for w in words:
+        if w.isdigit() and out and out[-1].replace(".", "").isdigit():
+            out[-1] += f".{w}"  # a version: `claude-haiku-4-5` reads `Claude Haiku 4.5`
+        else:
+            out.append(w if any(c.isdigit() for c in w) or w.isupper() else w.capitalize())
+    return " ".join(out)
 
 
 def profile_of(name: str, tiers: list[str], upstream: str = "") -> Profile | None:
@@ -148,14 +199,16 @@ async def _candidates(session: AsyncSession, organisation: Organization) -> list
             continue
         if not _chat_with_tools(facts):
             continue
+        display = row.display_name if row is not None else None
         out.append(
             _Candidate(
                 name=name,
-                label=label_of(name, row.display_name if row is not None else None),
+                label=label_of(name, display),
                 provider=str(facts.get("provider") or ""),
                 facts=facts,
                 notes=(row.notes or "").strip() if row is not None else "",
                 tiers=[t for t in TIERS if _tier_model(t, tiers) == name],
+                named=bool(display) and display != name,
             )
         )
     return out
@@ -189,15 +242,16 @@ async def choosable(
         candidates = [c for c in candidates if model_refusal(levels, c.name) is None]
         if project is not None and spec is not None:
             default = await _version_model(session, record, project, spec)
+    candidates = [c for c in candidates if c.name == default or not _side_job_only(c)]
     items = []
-    for c in candidates:
-        profile = profile_of(c.name, c.tiers, str(c.facts.get("upstream_model") or ""))
+    for c in _one_per_upstream(candidates, default):
+        profile = profile_of(c.name, c.tiers, c.upstream)
         line = c.notes.splitlines()[0][:200] if c.notes else None
         description = line or (DESCRIPTIONS[profile] if profile else None)
         items.append(
             ConversationModel(
                 name=c.name,
-                label=c.label,
+                label=_alias_label(c),
                 description=description,
                 profile=profile,
                 provider=c.provider,

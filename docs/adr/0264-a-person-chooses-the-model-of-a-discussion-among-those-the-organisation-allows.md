@@ -30,10 +30,15 @@ at any level; nothing lets a person pick among what is allowed.
    lists in `open` mode), restricted to chat models that call tools (a turn calls tools; an embedding, decision
    or realtime model would fail it), and, for a discussion, to what the permission rules of its levels allow
    (the organisation's ceiling, the project's policy, the assistant version's `permissions`, ADR 0257). Each
-   entry has a label (the catalogue's display name, else the name in words), one line (the catalogue's note,
+   entry has a label (the catalogue's display name, else the name in words; a tier alias of the product,
+   `platform/standard` and the like, with no display name of its own reads as the upstream model it calls,
+   never as the tier's word), one line (the catalogue's note,
    else its profile's sentence), a profile `fast`, `balanced` or `most_capable` (the organisation's tier
    `cheap`/`aux`, `standard`, `strong`, else read from the family's name, else none) and what it can do
-   (`vision`, `reasoning`). With a discussion, `default` names the version's model.
+   (`vision`, `reasoning`). With a discussion, `default` names the version's model. The `aux` tier's alias
+   (the platform's side jobs, ADR 0060 §5) is not listed, and names that call the same upstream model are
+   listed once (the version's default if it is one of them, else the one an administrator named, else the
+   first by name); the others are still chosen by name.
 3. **Anything else is refused `422` with the code `model_not_choosable`**, before anything is written or
    called, the reason in the detail (the catalogue, or the rule that refused it). The same resolver as the
    version's model (catalogue policy, gateway listing) resolves the choice; a name without a `/` is resolved as

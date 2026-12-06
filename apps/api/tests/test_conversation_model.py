@@ -52,7 +52,7 @@ async def test_the_choosable_models_have_a_label_a_line_and_what_they_can_do(
     assert sorted(by_name) == ["platform/cheap", "platform/standard", "platform/strong"], (
         "the embedding model calls no tool: a turn could not use it"
     )
-    assert by_name["platform/strong"]["label"] == "Strong"
+    assert by_name["platform/strong"]["label"] == "Claude Opus 5", "a tier alias reads as the model it calls"
     assert [by_name[n]["profile"] for n in ("platform/cheap", "platform/standard", "platform/strong")] == [
         "fast",
         "balanced",
@@ -65,6 +65,69 @@ async def test_the_choosable_models_have_a_label_a_line_and_what_they_can_do(
     with_one = (await client.get(MODELS, params={"conversation": conversation})).json()
     assert with_one["default"] == "platform/standard", "the version names no model: the standard profile"
     assert [m["name"] for m in with_one["items"] if m["default"]] == ["platform/standard"]
+
+
+#: Shaped as the dev organisation's catalogue (`open` mode, upstream names changed): the product's own tier
+#: aliases, two pairs of them on one upstream model each, and the `platform/claude-*` models.
+DEV_LIKE = {
+    "platform/aux": "openai/house-cheap",
+    "platform/cheap": "openai/house-cheap",
+    "platform/standard": "openai/house-standard",
+    "platform/strong": "openai/house-standard",
+    "platform/claude-haiku": "anthropic/claude-haiku-4-5",
+    "platform/claude-sonnet": "anthropic/claude-sonnet-4-5",
+    "platform/claude-opus": "anthropic/claude-opus-4-1",
+}
+
+
+@pytest.mark.parametrize("version_model", [None, "platform/strong"])
+async def test_the_tier_aliases_read_as_their_model_once_each_and_the_side_job_one_is_left_out(
+    client: AsyncClient, admin: str, upstream: Upstream, version_model: str | None
+) -> None:
+    """The product's tier aliases are not shown by the tier's word: `platform/aux` (the side jobs' tier, ADR
+    0060 §5) is left out, two names on one upstream model are one choice (the version's default when it is
+    one of them, so it is still marked), and an alias reads as the model it calls. Another name on the same
+    model is still chosen by name."""
+    from tranibor_core.domain import GatewayModel
+
+    upstream.gateway.models = [
+        GatewayModel(model_name=name, litellm_model=model, provider=model.split("/")[0])
+        for name, model in DEV_LIKE.items()
+    ]
+    await _agent(client, **({"model": version_model} if version_model else {}))
+    conversation = await _open("northwind", admin)
+    body = (await client.get(MODELS, params={"conversation": conversation})).json()
+    items = body["items"]
+    labels = sorted(m["label"] for m in items)
+    assert "Aux" not in labels and not {"Cheap", "Standard", "Strong"} & set(labels), labels
+    assert "platform/aux" not in [m["name"] for m in items], "the side jobs' tier is not a chat"
+    upstreams = [DEV_LIKE[m["name"]] for m in items]
+    assert len(upstreams) == len(set(upstreams)), f"two choices call one model: {items}"
+    default = version_model or "platform/standard"
+    assert body["default"] == default
+    assert [m["name"] for m in items if m["default"]] == [default], "the default's alias is the one kept"
+    by_name = {m["name"]: m for m in items}
+    assert by_name[default]["label"] == "House Standard"
+    assert by_name["platform/cheap"]["label"] == "House Cheap"
+    assert by_name["platform/claude-haiku"]["label"] == "Claude Haiku", "a model's own name reads as itself"
+    assert len(items) == 5, labels
+    other = "platform/standard" if default == "platform/strong" else "platform/strong"
+    chosen = await client.patch(f"{ME}/{conversation}", json={"model": other})
+    assert chosen.status_code == 200, "the name left out of the list for its twin is still allowed"
+
+
+def test_two_names_on_one_model_keep_the_one_an_administrator_named() -> None:
+    from tranibor_api.services.conversation_models import _Candidate, _one_per_upstream, label_of
+
+    def candidate(name: str, named: bool = False) -> _Candidate:
+        facts = {"upstream_model": "openai/gpt-5.2"}
+        return _Candidate(name, name, "openai", facts, "", [], named=named)
+
+    pair = [candidate("platform/a"), candidate("platform/b", named=True), candidate("platform/c")]
+    assert [c.name for c in _one_per_upstream(pair, None)] == ["platform/b"]
+    assert [c.name for c in _one_per_upstream(pair, "platform/c")] == ["platform/c"]
+    assert [c.name for c in _one_per_upstream(pair[::2], None)] == ["platform/a"]
+    assert label_of("anthropic/claude-haiku-4-5", None) == "Claude Haiku 4.5"
 
 
 async def test_a_conversation_keeps_its_model_and_goes_back_to_the_versions(
