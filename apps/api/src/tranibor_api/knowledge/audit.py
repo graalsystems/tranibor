@@ -51,7 +51,7 @@ from .grounding import _any_same, figures, sentences
 from .index import is_indexed
 from .minhash import THRESHOLD, near_duplicates
 
-logger = get_logger("choregos.knowledge.audit")
+logger = get_logger("tranibor.knowledge.audit")
 
 #: The distillation parts table holds the audit's answers under this index.
 AUDIT_INDEX = -2
