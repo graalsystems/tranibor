@@ -6843,10 +6843,11 @@ export type ReceivedEvent = {
   summary: string;
 };
 
-/** A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. */
+/** A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. A trigger fed by a chat connector (ADR 0267 section 15) names it in `connector` and has no `url`. */
 export type Trigger = {
   name: string;
-  url: string;
+  url?: string | null;
+  connector?: string | null;
   workflow?: string | null;
   title: string;
   key?: string | null;

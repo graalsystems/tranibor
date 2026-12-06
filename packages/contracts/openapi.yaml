@@ -15500,11 +15500,12 @@ components:
         summary: { type: string, description: "Built from typed fields only: key, label, from → to, PR number, conclusion." }
     Trigger:
       type: object
-      description: A project's HTTP trigger (S56-01, ADR 0113); its token is never listed.
-      required: [name, url, title, has_token]
+      description: A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. A trigger fed by a chat connector (ADR 0267 section 15) names it in `connector` and has no `url`.
+      required: [name, title, has_token]
       properties:
         name: { type: string }
-        url: { type: string }
+        url: { type: [string, "null"] }
+        connector: { type: [string, "null"] }
         workflow: { type: [string, "null"] }
         title: { type: string }
         key: { type: [string, "null"] }
