@@ -208,6 +208,47 @@ def test_a_large_image_is_bounded_and_a_gif_keeps_its_first_frame() -> None:
     assert isinstance(pixel, tuple) and pixel[1] > 150 and pixel[2] < 50, pixel
 
 
+def test_a_large_16_bit_grey_png_is_kept_with_its_greys() -> None:
+    """A 6300×4000 16-bit grey PNG was refused as not decoding: Pillow's `reduce`, which `thumbnail` calls
+    past twice `MAX_EDGE`, refuses the mode. It is now made 8-bit first, by its high byte (a conversion would
+    clip every grey above 255 of 65535 to white)."""
+    from tranibor_api.services import discussion_images
+
+    out = io.BytesIO()
+    Image.new("I;16", (6300, 4000), 32768).save(out, format="PNG")
+    assert Image.open(io.BytesIO(out.getvalue())).mode == "I;16"
+    kept = discussion_images.reencode("scan.png", out.getvalue())
+    assert (kept.mime, kept.width, kept.height) == ("image/jpeg", discussion_images.MAX_EDGE, 996)
+    grey = Image.open(io.BytesIO(kept.data)).convert("L").getpixel((10, 10))
+    assert isinstance(grey, int) and abs(grey - 128) <= 2, grey
+
+
+async def test_a_webp_past_its_own_ceiling_is_refused_before_it_is_decoded(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """Pillow decodes a WebP whole, with nothing like a JPEG's `draft`: a 7700×5100 WebP (a camera's size,
+    70 KB) took about 600 MiB at its peak. A WebP may have `MAX_WEBP_PIXELS`; a JPEG or PNG keeps
+    `MAX_PIXELS`."""
+    from tranibor_api.services import discussion_images
+
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    camera = _image("WEBP", (7700, 5100))
+    assert len(camera) < discussion_images.MAX_WEBP_PIXELS // 100
+    refused = await _upload(client, conversation, "camera.webp", camera)
+    assert refused.status_code == 422, refused.text
+    assert "7700×5100" in refused.text and "16,000,000" in refused.text and "JPEG" in refused.text
+    edge = 4000
+    kept = discussion_images.reencode(
+        "edge.webp", _image("WEBP", (edge, discussion_images.MAX_WEBP_PIXELS // edge))
+    )
+    assert kept.width == discussion_images.MAX_EDGE
+    assert (
+        discussion_images.reencode("camera.jpg", _image("JPEG", (7700, 5100))).width
+        == discussion_images.MAX_EDGE
+    )
+
+
 def test_a_jpeg_comment_and_every_other_metadata_are_dropped() -> None:
     """Pillow writes a JPEG's comment, XMP and colour profile back by default: the kept image is a new one."""
     from tranibor_api.services import discussion_images
@@ -256,8 +297,15 @@ kind, path = sys.argv[1], sys.argv[2]
 out = io.BytesIO()
 if kind == "jpeg":  # 39 Mpx, a few hundred KiB: a photo at full size
     Image.new("RGB", (7700, 5100), (90, 140, 200)).save(out, "JPEG", quality=80)
-else:  # 39.7 Mpx in about a hundred KiB
+elif kind == "png":  # 39.7 Mpx in about a hundred KiB
     Image.new("RGB", (6300, 6300), (90, 140, 200)).save(out, "PNG")
+elif kind == "rgba":  # the same, something showing through
+    Image.new("RGBA", (6300, 6300), (90, 140, 200, 128)).save(out, "PNG")
+elif kind == "grey16":
+    Image.new("I;16", (6300, 6300), 30000).save(out, "PNG")
+else:  # a WebP at its ceiling, 16 Mpx, opaque or not
+    mode, colour = ("RGB", (90, 140, 200)) if kind == "webp" else ("RGBA", (90, 140, 200, 128))
+    Image.new(mode, (4900, 3264), colour).save(out, "WEBP")
 open(path, "wb").write(out.getvalue())
 """
 _MEASURE = """
@@ -271,11 +319,17 @@ print((resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) // 1024)
 """
 
 
-@pytest.mark.parametrize(("kind", "bound"), [("jpeg", 150), ("png", 300)])
+@pytest.mark.parametrize(
+    ("kind", "bound"),
+    [("jpeg", 150), ("png", 300), ("rgba", 450), ("grey16", 300), ("webp", 350), ("webp-rgba", 350)],
+)
 def test_a_large_image_is_decoded_without_copies_at_full_size(kind: str, bound: int, tmp_path: Path) -> None:
     """A 39 Mpx JPEG of 600 KiB took 500 MiB more at its peak, a 6300×6300 PNG 520 MiB: a JPEG is now decoded
-    already scaled down (`draft`), and nothing else is copied at full size. Measured in a fresh process (the
-    peak resident memory only grows)."""
+    already scaled down (`draft`), and an opaque PNG copied once at full size. Measured on Pillow 13 (what
+    ADR 0237 and S63-93b's row state): JPEG about 60 MiB, opaque PNG about 220, transparent PNG about 370
+    (Pillow scales RGBA premultiplied: one more copy), 16-bit grey PNG about 190, a WebP at `MAX_WEBP_PIXELS`
+    about 250 (opaque) and 275 (transparent). Measured in a fresh process (the peak resident memory only
+    grows)."""
     path = tmp_path / f"big.{kind}"
     subprocess.run([sys.executable, "-c", _MAKE, kind, str(path)], check=True, timeout=120)
     grown = subprocess.run(

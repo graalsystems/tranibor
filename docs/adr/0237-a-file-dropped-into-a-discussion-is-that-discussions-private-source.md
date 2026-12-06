@@ -66,7 +66,8 @@ Point 1 said "no images and no vision". The product owner's review of the Ask sc
 
 - A discussion also takes **PNG, JPEG, WebP and GIF** (its first frame), under the same 10 MiB and in the same
   20-file cap. The **first bytes** decide the format (`services/discussion_images.sniffed`); the header's size is
-  read before any pixel is decoded and an image over **40 million pixels** is refused (a decompression bomb).
+  read before any pixel is decoded and an image over **40 million pixels** is refused (a decompression bomb),
+  a **WebP over 16 million** (Pillow decodes a WebP whole, with nothing like a JPEG's scaled decode).
   What is kept is a **re-encoding** of the decoded pixels into a new image, turned upright, at most **1568
   pixels** a side (the long edge Anthropic recommends), as **JPEG** (quality 85), or as **PNG** when something
   shows through it, and at most **3.5 MB** (under Bedrock's 3.75 MB and, in base64, Anthropic's 5 MB per image:
@@ -74,9 +75,11 @@ Point 1 said "no images and no vision". The product owner's review of the Ask sc
   no JPEG comment, no XMP, no colour profile, no PNG text) and nothing of the original file.
   Pillow, already a dependency (ADR 0162's photos), decodes it in a thread of the API process: unlike a
   converter it parses no document format, and the pixel bound is checked first. **One image is decoded at a time
-  per process**, and a JPEG is decoded already scaled down (Pillow's `draft`, 1/2 to 1/8): a 39 Mpx JPEG takes
-  tens of MiB at its peak, a 40 Mpx PNG about 200 MiB, once, whatever the number of uploads at the same time,
-  under the API's 1 GiB limit. *Revised 2026-12-06 (S63-93b, a review after #2693): it said 2048 pixels, PNG
+  per process**, and a JPEG is decoded already scaled down (Pillow's `draft`, 1/2 to 1/8). Measured on Pillow
+  13, the peak growth of one decode: a 39 Mpx JPEG about 60 MiB, a 40 Mpx opaque PNG about 220, a 40 Mpx
+  transparent PNG about 370 (Pillow scales RGBA premultiplied, one more copy), a 16 Mpx WebP about 250-275;
+  once per process, whatever the number of uploads at the same time. A whole API replica's memory under
+  uploads is not measured. *Revised 2026-12-06 (S63-93b, a review after #2693): it said 2048 pixels, PNG
   unless the file was a JPEG, and nothing on decodes at the same time.*
 - An image is **not converted and not indexed**: it has no passage to cite. It stays in the person's
   "Discussion files" base, under the same owner grant, row-level policy, erasure and retention as the other

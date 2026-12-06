@@ -3,13 +3,14 @@
 
 A person gives a discussion a PNG, a JPEG, a WebP or a GIF (its first frame). The first bytes decide what it
 is (`sniffed`), never the name alone; the header's size is read before any pixel is decoded, so an image that
-would decode to more than `MAX_PIXELS` (a decompression bomb) is refused without spending the memory. One
-image is decoded at a time in a process (`reencoded`), and a JPEG is decoded already scaled down (`draft`), so
-a few uploads at once cannot take an API replica past its memory. What is kept is a re-encoding of the decoded
-pixels into a new image: turned upright, at most `MAX_EDGE` pixels a side, as JPEG, or as PNG when it has
-transparency, under `MAX_KEPT_BYTES` (what a model provider takes for one image), with no metadata at all (no
-EXIF, so no phone's GPS position, no comment, no XMP, no colour profile, no text chunk) and nothing of the
-original file.
+would decode to more than `MAX_PIXELS` (a decompression bomb) is refused without spending the memory, and a
+WebP, which Pillow decodes whole, past `MAX_WEBP_PIXELS`. One image is decoded at a time in a process
+(`reencoded`), and a JPEG is decoded already scaled down (`draft`), so a few uploads at once hold the memory
+of one decode, not of several (at most about 370 MiB, a 40 Mpx transparent PNG). What is kept is a
+re-encoding of the decoded pixels into a new image: turned upright, at most `MAX_EDGE` pixels a side, as JPEG,
+or as PNG when it has transparency, under `MAX_KEPT_BYTES` (what a model provider takes for one image), with
+no metadata at all (no EXIF, so no phone's GPS position, no comment, no XMP, no colour profile, no text chunk)
+and nothing of the original file.
 
 A turn gives the model the image as an OpenAI-compatible `image_url` part, a data URL of those bytes, only
 when the conversation's model reads images (`supports_vision` in the organisation's catalogue, as the gateway
@@ -41,6 +42,13 @@ from ..errors import ApiError
 IMAGE_EXTENSIONS: Final = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WEBP", ".gif": "GIF"}
 #: The most pixels an image may decode to: past it, it is a decompression bomb or not a picture to discuss.
 MAX_PIXELS: Final = 40_000_000
+#: The most pixels a WebP may have: Pillow decodes one whole, in three copies of four bytes a pixel (its
+#: decoder's canvas, the frame it hands over, the image), with nothing like a JPEG's `draft`. A 40 Mpx WebP
+#: took about 610 MiB at its peak; at 16 Mpx it takes about a third of that.
+MAX_WEBP_PIXELS: Final = 16_000_000
+#: The modes Pillow scales down as they are: any other is converted first (a palette, scaled by nearest
+#: neighbour otherwise; a 16-bit grey, which Pillow's `reduce` refuses).
+_SCALED_AS_IS: Final = ("L", "LA", "RGB", "RGBA", "CMYK")
 #: The longest side of what is kept and sent to the model: the long edge Anthropic recommends; more costs
 #: tokens and shows the model nothing new (the provider scales it down anyway).
 MAX_EDGE: Final = 1568
@@ -147,6 +155,11 @@ def _decoded(name: str, data: bytes, announced: str) -> tuple[Image.Image, bool]
                     raise ImageRefusedError(
                         f"`{name}` would decode to {width}×{height} pixels, more than {MAX_PIXELS:,}"
                     )
+                if announced == "WEBP" and width * height > MAX_WEBP_PIXELS:
+                    raise ImageRefusedError(
+                        f"`{name}` is a WebP of {width}×{height} pixels, more than the {MAX_WEBP_PIXELS:,} a "
+                        "WebP may have (it is decoded whole): send it smaller, or as a JPEG"
+                    )
                 image.seek(0)  # a GIF or an animated WebP: its first frame
                 if announced == "JPEG":
                     # Decoded at 1/2 to 1/8 of its size, never smaller than `MAX_EDGE` a side.
@@ -155,9 +168,13 @@ def _decoded(name: str, data: bytes, announced: str) -> tuple[Image.Image, bool]
                 orientation = image.getexif().get(ExifTags.Base.Orientation, 1)
                 alpha = image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info
                 mode = "RGBA" if alpha else "RGB"
-                # Scaled down first, converted after: no second copy at full size (but a palette's, whose
-                # scaling would be by nearest neighbour).
-                scaled = image.convert(mode) if image.mode in ("P", "PA", "1") else image
+                source: Image.Image = image
+                if source.mode == "I;16":
+                    # A 16-bit grey (a PNG): its high byte, as Pillow's conversion would clip it to white.
+                    source = source.point(lambda v: v / 256).convert("L")
+                # Scaled down first, converted after: no second copy at full size (but for a mode Pillow
+                # does not scale as it is: `_SCALED_AS_IS`).
+                scaled = source if source.mode in _SCALED_AS_IS else source.convert(mode)
                 scaled.thumbnail((MAX_EDGE, MAX_EDGE), Image.Resampling.LANCZOS)
                 pixels = Image.new(mode, scaled.size)
                 pixels.paste(scaled if scaled.mode == mode else scaled.convert(mode))
