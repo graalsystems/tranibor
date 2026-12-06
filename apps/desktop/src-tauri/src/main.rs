@@ -20,7 +20,8 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tranibor_desktop::connect_claude::{self, Refusal};
-use tranibor_desktop::deeplink::{self, Link};
+use tranibor_desktop::deeplink;
+use tranibor_desktop::guard;
 use tranibor_desktop::navigation::{self, Navigation};
 use tranibor_desktop::settings::Settings;
 use tranibor_desktop::sidecar::CommandSidecar;
@@ -63,13 +64,31 @@ fn show_status(shell: &Shell, status: &tranibor_desktop::status::LocalStatus) {
 }
 
 /// Opens the console on the single-use URL `open --print-url` printed; the URL is used once and dropped.
+/// A console window that is already there is destroyed first and waited for: a label is free again only once the
+/// window is gone, and the ticket is already spent, so a failed build is shown rather than dropped.
 fn open_console(app: &AppHandle, url: String) {
     if let Some(window) = app.get_webview_window(CONSOLE) {
-        let _ = window.close();
+        let _ = window.destroy();
+        for _ in 0..50 {
+            if app.get_webview_window(CONSOLE).is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
-    let Some(origin) = navigation::console_origin(&url) else { return };
-    let Ok(external) = url.parse() else { return };
-    let outcome = WebviewWindowBuilder::new(app, CONSOLE, WebviewUrl::External(external))
+    let built = build_console(app, &url);
+    drop(url);
+    if built.is_err() {
+        // Nothing of the URL or of the error text: the error could repeat the address.
+        let shell = app.state::<Arc<Shell>>();
+        show_problem(&shell, "The console window could not be opened. Choose Open the console again.");
+    }
+}
+
+fn build_console(app: &AppHandle, url: &str) -> Result<(), ()> {
+    let origin = navigation::console_origin(url).ok_or(())?;
+    let external = url.parse().map_err(|_| ())?;
+    WebviewWindowBuilder::new(app, CONSOLE, WebviewUrl::External(external))
         .title("Tranibor")
         .inner_size(1280.0, 860.0)
         .on_navigation(move |target| match navigation::decide(&origin, target.as_str()) {
@@ -80,9 +99,9 @@ fn open_console(app: &AppHandle, url: String) {
             }
             Navigation::Refuse => false,
         })
-        .build();
-    drop(url);
-    let _ = outcome;
+        .build()
+        .map(|_| ())
+        .map_err(|_| ())
 }
 
 /// The system browser, for an `http(s)` address `navigation::decide` already sorted out. No shell string is built.
@@ -161,11 +180,7 @@ fn watch(app: AppHandle) {
 }
 
 fn own_window(window: &WebviewWindow, label: &str) -> Result<(), String> {
-    if window.label() == label {
-        Ok(())
-    } else {
-        Err("this command is not for this window".into())
-    }
+    guard::own_window(window.label(), label)
 }
 
 #[tauri::command]
@@ -197,11 +212,8 @@ fn submit_claude_token(window: WebviewWindow, token: String) -> Result<(), Strin
 
 #[tauri::command]
 fn close_window(window: WebviewWindow) -> Result<(), String> {
-    if window.label() == WELCOME || window.label() == CONNECT_CLAUDE {
-        window.close().map_err(|error| error.to_string())
-    } else {
-        Err("this command is not for this window".into())
-    }
+    guard::one_of_own_windows(window.label(), &[WELCOME, CONNECT_CLAUDE])?;
+    window.close().map_err(|error| error.to_string())
 }
 
 fn quit(app: &AppHandle) {
@@ -308,11 +320,19 @@ fn main() {
             // The only link that does anything: exactly `tranibor://connect-claude`. Nothing else is looked at,
             // stored or written down.
             let linked = app.handle().clone();
+            let on_link = linked.clone();
             app.deep_link().on_open_url(move |event| {
-                if event.urls().iter().any(|url| deeplink::parse(url.as_str()) == Some(Link::ConnectClaude)) {
-                    show_connect_claude(&linked);
+                if deeplink::asks_for_connect_claude(event.urls().iter().map(|url| url.as_str())) {
+                    show_connect_claude(&on_link);
                 }
             });
+            // A link that started the app (Linux and Windows pass it in argv): the plugin read it and emitted its
+            // event during its own setup, before the listener above existed. Ask for it.
+            if let Ok(Some(urls)) = app.deep_link().get_current() {
+                if deeplink::asks_for_connect_claude(urls.iter().map(|url| url.as_str())) {
+                    show_connect_claude(&linked);
+                }
+            }
             #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
             {
                 let _ = app.deep_link().register_all();

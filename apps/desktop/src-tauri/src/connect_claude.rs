@@ -29,7 +29,7 @@ pub fn command(windows: bool) -> (Program, Vec<String>) {
 }
 
 /// Overwrites the bytes in place with volatile writes, so the compiler cannot drop the stores.
-fn zeroise(bytes: &mut [u8]) {
+pub(crate) fn zeroise(bytes: &mut [u8]) {
     for byte in bytes.iter_mut() {
         // SAFETY: `byte` is a valid, aligned, exclusive reference.
         unsafe { std::ptr::write_volatile(byte, 0) };
@@ -59,4 +59,17 @@ fn send<S: Sidecar>(sidecar: &S, windows: bool, bytes: &[u8]) -> Result<(), Refu
     }
     // The runner says "nothing was kept: <why>" and never repeats what it was given.
     Err(Refusal::NotKept(done.stderr.lines().last().unwrap_or("").trim().to_owned()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::zeroise;
+
+    #[test]
+    fn zeroise_overwrites_every_byte_in_place() {
+        let mut buffer = b"sk-ant-oat01-canary".to_vec();
+        zeroise(&mut buffer);
+        assert_eq!(buffer.len(), 19);
+        assert!(buffer.iter().all(|byte| *byte == 0));
+    }
 }

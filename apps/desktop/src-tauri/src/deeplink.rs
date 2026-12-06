@@ -14,3 +14,14 @@ pub enum Link {
 pub fn parse(link: &str) -> Option<Link> {
     (link == "tranibor://connect-claude").then_some(Link::ConnectClaude)
 }
+
+/// True when any of the links is exactly the one that opens Connect Claude. The single filter both ways a link
+/// arrives go through: the running app's `on_open_url`, and the links the app was started with (`get_current`: on
+/// Linux and Windows the plugin reads them from argv before any listener exists, so the event is lost).
+pub fn asks_for_connect_claude<I, S>(links: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    links.into_iter().any(|link| parse(link.as_ref()) == Some(Link::ConnectClaude))
+}

@@ -103,6 +103,8 @@ fn the_console_window_stays_on_the_loopback_origin() {
         "http://localhost:8700/",
         "http://127.0.0.1.evil.example/",
         "http://127.0.0.1:8700@evil.example/",
+        "http://user:pw@127.0.0.1:8700/",
+        "http://user@127.0.0.1:8700/x",
         "https://example.org/docs",
     ] {
         assert_eq!(decide(&console, elsewhere), Navigation::OpenInBrowser, "{elsewhere}");

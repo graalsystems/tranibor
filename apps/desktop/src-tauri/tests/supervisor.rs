@@ -166,6 +166,35 @@ fn a_runner_that_cannot_start_is_not_hammered_until_the_person_retries() {
 }
 
 #[test]
+fn a_healthy_look_starts_the_count_of_failed_restarts_again() {
+    // "Three times in a row" means in a row: two failures, a runner that came back by itself, then one more
+    // failure must not give up.
+    let cli = FakeCli::default()
+        .on("status", ok("status_runner_stopped"))
+        .on("status", ok("status_runner_stopped"))
+        .on("status", ok("status_runner_stopped"))
+        .on("status", ok("status_runner_stopped"))
+        .on("status", ok("status_running"))
+        .on("status", ok("status_runner_stopped"))
+        .on("up", said(1, "", "error: no runner binary\n"));
+    let mut supervisor = supervisor(&cli, false);
+    for _ in 0..RESTARTS_IN_A_ROW - 1 {
+        assert!(matches!(supervisor.tick().unwrap().restart, Some(Restart::Failed(_))));
+    }
+    assert_eq!(supervisor.tick().unwrap().restart, None, "the runner is running again");
+    let before = cli.arguments_of("up").len();
+    // Two failures before the recovery and two after: four in all, but never three in a row.
+    for _ in 0..RESTARTS_IN_A_ROW - 1 {
+        assert!(matches!(supervisor.tick().unwrap().restart, Some(Restart::Failed(_))), "not GaveUp");
+    }
+    assert_eq!(
+        cli.arguments_of("up").len() as u32,
+        before as u32 + RESTARTS_IN_A_ROW - 1,
+        "`up` was called again"
+    );
+}
+
+#[test]
 fn a_runner_that_was_never_enrolled_is_left_to_the_person() {
     let cli = FakeCli::default().on("status", ok("status_runner_not_enrolled"));
     let tick = Supervisor::new(&cli, false, None, None).tick().unwrap();

@@ -6,12 +6,14 @@
 //! - [`status`]: the one document the app reads, `local-status.schema.json`, through its sidecars only;
 //! - [`navigation`]: where the console window may go (the loopback origin, nothing else);
 //! - [`deeplink`]: the one link of the `tranibor` scheme that does anything;
+//! - [`guard`]: a command answers only to the windows it is for;
 //! - [`connect_claude`]: the token goes to the runner's standard input and nowhere else.
 //!
 //! `main.rs` (feature `app`) only wires these to windows.
 
 pub mod connect_claude;
 pub mod deeplink;
+pub mod guard;
 pub mod navigation;
 pub mod settings;
 pub mod sidecar;
