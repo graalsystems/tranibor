@@ -38,7 +38,7 @@ import yaml
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select, text
 
-from .conftest import login, without_postgres
+from .conftest import SUITE_ON_POSTGRES, login, without_postgres
 
 ROOT = Path(__file__).resolve().parents[3]
 REAL_OFFLINE = ROOT / "plugins" / "offline"
@@ -60,7 +60,10 @@ UNMET = ">=99.0.0"
 #: The runner's values, as the seed writes them down.
 RUNNER = {"placement": "required", "credential": ["subscription"]}
 #: SQLite commits when the outermost savepoint is released: a refusal after the installation keeps it there.
+#: With `TRANIBOR_TEST_SUITE_ON_POSTGRES` the `app` fixture is PostgreSQL itself: the refusal is rolled back
+#: there, so nothing is expected to fail.
 ON_SQLITE_THE_INSTALL_IS_COMMITTED = pytest.mark.xfail(
+    not SUITE_ON_POSTGRES,
     strict=True,
     reason="on SQLite, releasing the outermost savepoint commits the transaction (docs/load-testing.md, "
     "#2284): the installation's savepoints are kept. The posture runs on PostgreSQL only.",

@@ -20,12 +20,13 @@ from sqlalchemy import JSON, ColumnElement, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import EventType
 from tranibor_core import utcnow
+from tranibor_core.placement import outpost_of
 from tranibor_core.run_closure import OPEN_RUN_STATUSES, run_is_closed
 from tranibor_core.run_stop import stopped_by_a_person, stopped_result
 from tranibor_core.temporal_connection import organisation_scope
 
 from ..audit import record
-from ..db.models import Organization, OutpostRun, Project, Run, WorkItem
+from ..db.models import Organization, Project, Run, WorkItem
 from ..db.session import after_commit, in_platform_scope
 from ..errors import ApiError, conflict, forbidden, not_found
 from ..logging import get_logger
@@ -207,11 +208,11 @@ async def cancel_previous_holders_runs(
             logger.info("run already ended", run_id=run.id, work_item=item.id)
             continue
         stopped.append(run.id)
-        async with in_platform_scope(session):
-            outpost_id = (
-                await session.execute(select(OutpostRun.outpost_id).where(OutpostRun.id == run.id))
-            ).scalar_one_or_none()
-            if outpost_id is not None:
+        # The runner the run was placed on is named by the run itself: `outpost_runs` is visible only to a
+        # session that names its outpost, so looking the offer up by id first found nothing on PostgreSQL.
+        outpost_id = outpost_of(run.executed_at)
+        if outpost_id is not None:
+            async with in_platform_scope(session):
                 await withdraw(session, outpost_id, run.id)
     return stopped
 

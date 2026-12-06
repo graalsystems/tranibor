@@ -569,15 +569,18 @@ async def test_who_may_hold_the_item_is_checked_beyond_item_control(
         row.closed_at = None
 
     # A personal space: only its owner's own gesture names a holder there.
-    async with session_scope() as session:
+    async with session_scope(orgs="*") as session:
         space = await session.get(Project, project["id"])
         assert space is not None
         space.kind, space.owner_user_id = "personal", dev
     await _deliver(client, "assigned", "d-5", mine)
+    # Row-level security shows a personal space to its owner only (PostgreSQL): read it as the owner.
+    await login(client, "dev@northwind.dev")
     assert (await _item(client, project))["responsible"] is None, (
         "nobody is offered an item of a personal space"
     )
-    async with session_scope() as session:
+    await login(client, ADMIN)
+    async with session_scope(orgs="*") as session:
         space = await session.get(Project, project["id"])
         assert space is not None
         space.kind, space.owner_user_id = "team", None
