@@ -101,6 +101,30 @@ async def test_a_file_is_uploaded_listed_and_deleted(
     assert (await client.delete(f"{ME}/{conversation}/files/{file['id']}")).status_code == 404
 
 
+async def test_an_upload_answers_its_own_files_in_the_order_sent(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """S63-93b: the 201 lists the files of this upload, one per file sent and in the order sent (a file the
+    discussion already holds answers as that file), not the discussion's files: the contract tells a client to
+    match by position, since an image's stored name may differ from the name sent."""
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    first = (await _upload(client, conversation, "plan.md", BUDGET)).json()["items"][0]
+    sent = await client.post(
+        f"{ME}/{conversation}/files",
+        files=[("file", ("rota.md", OTHER, "text/plain")), ("file", ("plan-again.md", BUDGET, "text/plain"))],
+    )
+    assert sent.status_code == 201, sent.text
+    items = sent.json()["items"]
+    assert [f["filename"] for f in items] == ["rota.md", "plan.md"]
+    assert items[1]["id"] == first["id"]
+    listed = (await client.get(f"{ME}/{conversation}/files")).json()["items"]
+    assert [f["filename"] for f in listed] == ["plan.md", "rota.md"], "the discussion's files, oldest first"
+
+
 async def test_a_zip_bomb_and_a_mismatched_magic_are_refused(
     client: AsyncClient,
     admin: str,
