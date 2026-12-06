@@ -156,8 +156,9 @@ def is_job_step(run: Run) -> bool:
     return run.backend == "job" and isinstance((run.stage_input or {}).get("job"), dict)
 
 
-async def _selection_of_run(session: AsyncSession, run: Run) -> dict[str, list[str]]:
-    """{connector: patterns} that the run's agent version names; nothing without a registry agent."""
+async def _selection_of_run(session: AsyncSession, run: Run, org_id: str) -> dict[str, list[str]]:
+    """{connector: patterns} that the run's agent version names; nothing without a registry agent. A slug
+    is unique per organisation only: the lookup is scoped to the run's."""
     if is_job_step(run):
         job = (run.stage_input or {})["job"]
         # A job (ADR 0056) names its operations in the workflow (`tools:`), reviewed with it; the
@@ -171,7 +172,11 @@ async def _selection_of_run(session: AsyncSession, run: Run) -> dict[str, list[s
         await session.execute(
             select(AgentVersion.spec)
             .join(Agent, Agent.id == AgentVersion.agent_id)
-            .where(Agent.slug == run.agent_slug, AgentVersion.version == run.agent_version)
+            .where(
+                Agent.org_id == org_id,
+                Agent.slug == run.agent_slug,
+                AgentVersion.version == run.agent_version,
+            )
         )
     ).scalar_one_or_none()
     # As for the gate (S18-06): a server named without a pattern opens NOTHING; everything is `*`,
@@ -228,12 +233,12 @@ def profile_entries_of_spec(spec: dict[str, Any] | None) -> list[ProfileEntry]:
 async def broker_tools(
     session: AsyncSession, run: Run, project: Project, report: ProfileReport | None = None
 ) -> dict[str, BrokerTool]:
-    selection = await _selection_of_run(session, run)
-    entries = [] if is_job_step(run) else await _profile_entries_of_run(session, run)
+    selection = await _selection_of_run(session, run, project.org_id)
+    entries = [] if is_job_step(run) else await _profile_entries_of_run(session, run, project.org_id)
     return await tools_of_selection(session, selection, project, profiles=entries, report=report)
 
 
-async def _profile_entries_of_run(session: AsyncSession, run: Run) -> list[ProfileEntry]:
+async def _profile_entries_of_run(session: AsyncSession, run: Run, org_id: str) -> list[ProfileEntry]:
     if not run.agent_slug or not run.agent_version:
         return []
     from ..db.models import Agent
@@ -242,7 +247,11 @@ async def _profile_entries_of_run(session: AsyncSession, run: Run) -> list[Profi
         await session.execute(
             select(AgentVersion.spec)
             .join(Agent, Agent.id == AgentVersion.agent_id)
-            .where(Agent.slug == run.agent_slug, AgentVersion.version == run.agent_version)
+            .where(
+                Agent.org_id == org_id,
+                Agent.slug == run.agent_slug,
+                AgentVersion.version == run.agent_version,
+            )
         )
     ).scalar_one_or_none()
     return profile_entries_of_spec(spec)
