@@ -42,6 +42,7 @@ from ..services.assistant_conversations import require_audience
 from ..services.conversation_assistant import with_assistant
 from ..services.conversation_feedback import feedback_dto, give_feedback
 from ..services.conversation_follow import append_notes
+from ..services.conversation_placement import on_a_runner
 from ..services.conversation_scope import scope_filter
 from ..services.conversation_search import matching
 from ..services.conversation_signals import with_signals
@@ -55,7 +56,14 @@ from ..services.conversations import (
 )
 from ..services.discussion_files import attachment_note, own_ready_ids, with_attachments
 from ..services.my_conversations import mine
-from ..services.turn_follow import TurnRun, is_running, position_after, run_of, start_turn
+from ..services.turn_follow import (
+    TurnRun,
+    follow_runner_turn,
+    is_running,
+    position_after,
+    run_of,
+    start_turn,
+)
 
 router = APIRouter(tags=["agents"])
 
@@ -273,6 +281,9 @@ async def follow_my_conversation_turn(
     if run is not None:
         return EventSourceResponse(run.follow(after))
     lease = aware(record.turn_lease_until)
+    if lease is not None and lease > utcnow() and on_a_runner(record):
+        # The runner's deltas are journaled while its turn runs: any replica follows it from there (S89-37).
+        return EventSourceResponse(follow_runner_turn(conversation_id, after))
     if lease is not None and lease > utcnow():
         raise conflict(
             f"the turn of conversation {conversation_id} runs on another replica: not followable here",

@@ -5,7 +5,10 @@ The pod's runner speaks with the token its workflow minted for it, whose subject
 `session-{id}`: a run's token, or another session's, is refused here. The tools routes also take the
 `turn-{id}-{n}` token of a conversation placed on its owner's personal runner (S89-35, ADR 0262 §11), for
 that turn only: placed so, the turn's own number, under its live lease, before it is answered (the answer
-ends the lease); otherwise 409 `lease_lost`. No other route takes it. The runner takes its stage
+ends the lease); otherwise 409 `lease_lost`. Three routes of the pod take it besides the tools routes,
+for that turn only and as the contract says (S89-37, `services.runner_turns`): `turns/next` reads the turn,
+`turns/{turn_id}/deltas` streams its answer, `turns/{turn_id}` posts its result; no other route does. The
+runner takes its stage
 input (no key, no token in it), the next turn, posts the container's answer, and relays the
 container's tool calls, which go through the courtier as a prompt session's do.
 
@@ -43,6 +46,8 @@ from ..schemas.agent_sessions import (
     AgentSessionToolCall,
     AgentSessionTools,
     AgentSessionTurn,
+    AgentSessionTurnDeltas,
+    AgentSessionTurnDeltasRecorded,
     AgentSessionTurnResult,
 )
 from ..security import verify_run_token
@@ -50,6 +55,7 @@ from ..services.agent_hosted_sessions import POLL_S, answer_turn, next_turn, ses
 from ..services.agent_session_sockets import record_out, socket_frames, write
 from ..services.conversation_placement import on_a_runner
 from ..services.conversation_toolset import TurnToolset
+from ..services.runner_turns import book_result, record_deltas, turn_input
 
 router = APIRouter(tags=["internal"], prefix="/internal")
 
@@ -197,10 +203,16 @@ async def get_session_input(id: str, session: Db, record: SessionPod) -> dict[st
 async def get_next_turn(
     id: str,
     session: Db,
-    record: SessionPod,
+    record: ToolsCaller,
+    authorization: Annotated[str | None, Header()] = None,
     wait: Annotated[float, Query(ge=0, le=MAX_WAIT_S)] = 0.0,
 ) -> Any:
-    """The oldest turn waiting for the pod; with `wait`, up to that many seconds for one to come."""
+    """The oldest turn waiting for the pod; with `wait`, up to that many seconds for one to come. With a
+    conversation's turn token, the turn that token was minted for (S89-37, ADR 0262 §11), which is there
+    already: no wait."""
+    number = _turn_of(authorization)
+    if number is not None:
+        return await _read_runner_turn(session, record, number)
     if record.status != "open":
         raise _gone(record)
     org_id = record.org_id
@@ -221,18 +233,75 @@ async def get_next_turn(
         await asyncio.sleep(POLL_S)
 
 
+async def _read_runner_turn(
+    session: AsyncSession, record: AgentSessionRecord, number: int
+) -> AgentSessionTurn:
+    """A conversation's turn, as its runner reads it: instructions, the platform's history, the person's
+    message, the bounds. The turn's own tool cap is the policy's, 0 for none."""
+    from tranibor_core.policy import PolicyEngine
+
+    from ..services.definitions import effective_policy
+
+    project = await _project(session, record)
+    cap = PolicyEngine(await effective_policy(session, project.id)).max_tool_calls_per_run()
+    return await turn_input(session, record, number, cap=cap)
+
+
+def _own_turn(turn_id: str, authorization: str | None) -> int | None:
+    """The number of the turn a turn token speaks for, once `turn_id` is that turn's: a turn token names its
+    own turn only (403 for any other id); a pod's token names none (`None`)."""
+    number = _turn_of(authorization)
+    if number is not None and _claims(authorization).run_id != turn_id:
+        raise forbidden("this token belongs to another turn")
+    return number
+
+
 @router.post(
     "/agent-sessions/{id}/turns/{turn_id}",
     operation_id="postAgentSessionTurnResult",
 )
 async def post_turn_result(
-    id: str, turn_id: str, body: AgentSessionTurnResult, session: Db, record: SessionPod
+    id: str,
+    turn_id: str,
+    body: AgentSessionTurnResult,
+    session: Db,
+    record: ToolsCaller,
+    authorization: Annotated[str | None, Header()] = None,
 ) -> dict[str, str]:
-    """The container's answer to a turn. A second post of the same turn changes nothing."""
+    """The container's answer to a turn. A second post of the same turn changes nothing. A conversation's
+    runner posts its turn's here with its turn token: the history, the ledger line at 0 and the end of the
+    lease are booked once, under the row's lock; a second post is 409 `lease_lost`."""
+    number = _own_turn(turn_id, authorization)
+    if number is not None:
+        await book_result(session, record, number, body)
+        return {"status": "recorded", "turn_id": turn_id}
     if record.status != "open":
         raise _gone(record)
     recorded = await answer_turn(session, record, turn_id, body)
     return {"status": "recorded" if recorded else "already_recorded", "turn_id": turn_id}
+
+
+@router.post(
+    "/agent-sessions/{id}/turns/{turn_id}/deltas",
+    response_model=AgentSessionTurnDeltasRecorded,
+    operation_id="postAgentSessionTurnDeltas",
+    responses={409: {"description": "`lease_lost` or `delta_out_of_order`"}},
+)
+async def post_turn_deltas(
+    id: str,
+    turn_id: str,
+    body: AgentSessionTurnDeltas,
+    session: Db,
+    record: ToolsCaller,
+    authorization: Annotated[str | None, Header()] = None,
+) -> AgentSessionTurnDeltasRecorded:
+    """The answer of a runner's turn as it comes (S89-37): numbered per turn, each number journaled once,
+    followed by the person's request as a turn the gateway streams, pruned at the result. A pod's token is
+    refused: only the runner of a conversation's turn streams one."""
+    number = _own_turn(turn_id, authorization)
+    if number is None:
+        raise forbidden("only a conversation's turn token streams a turn")
+    return AgentSessionTurnDeltasRecorded(last_n=await record_deltas(session, record, number, body.chunks))
 
 
 @router.get(

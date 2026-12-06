@@ -269,9 +269,22 @@ the posture, `personal_runner`, which reads the same `sandbox.personal_runner` a
 model gateway: its model is the provider's own id (ADR 0264 §3), and a title, a key and a reservation are not
 made. A hosted, a voice or a JSON agent has no conversation there, and the refusal names the field
 (`runtime.kind`, `runtime.response_format`, `sandbox.personal_runner.credential`); it is never given to the
-platform. A conversation opened before the column was there reads as `platform`. Its turns are offered to the
-runner by S89-37; until then a turn of such a conversation answers 409 `runner_turn_not_served`, and is not
-run on a gateway instead.
+platform. A conversation opened before the column was there reads as `platform`.
+
+A turn of such a conversation is never run on a gateway (S89-37, ADR 0262 §11). The platform takes the turn as
+any turn (one at a time, one number), keeps the person's message on the conversation until the turn is
+answered, and places one `conversation_turn` offer on its owner's runner, which one of their machines claims
+and runs with Claude Code on their subscription. The runner reads the turn (`turns/next`), streams what the
+CLI says in numbered batches (`turns/{turn_id}/deltas`), and posts the answer (`turns/{turn_id}`), all with
+the token minted at its claim, which speaks for that turn only and until its lease ends. The person is handed
+each delta as it lands, whichever replica holds their request (the deltas are journaled until the answer, then
+pruned: the history keeps the answer). The history is booked once, with the answer, and the ledger gets one
+line of kind `subscription` at 0: no key, no reservation, no model title. A turn that cannot be served says
+why, in its response: `runner_offline` (no runner, a revoked one, or no machine claimed the offer within a
+minute), `runner_lost` (the machine stopped answering: its lease lapsed or it was revoked), `runner_exited`
+(its process ended without an answer), `cancelled`, or the reason the runner gives (`subscription_unauthorized`,
+`subscription_limited`, `max_turns`, `timeout`). The person's message of a failed turn is not kept, and an
+answer the runner posts after the platform gave up is refused (409 `lease_lost`).
 
 The personal space is listed nowhere (ADR 0134): the console has no page for it yet, so the seeded starter is
 not shown to its owner.

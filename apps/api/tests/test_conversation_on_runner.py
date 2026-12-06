@@ -8,8 +8,8 @@ calls no gateway: its model is the provider's own id (ADR 0264 §3). A hosted, a
 refused with the field that says so, never given to the platform; a row with no value reads as `platform`.
 
 A conversation opens through the service (`open_conversation`), as `test_conversations.py` does. What its
-turns do on a runner is S89-37's: here a turn of a runner-placed conversation is refused rather than run on
-the gateway.
+turns do on a runner (S89-37, `services.runner_turns`) is the second half of this file: a turn is offered to
+the owner's runner, streamed from the deltas the runner posts, and booked by its answer, with no gateway.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from tranibor_api.errors import ApiError
 
-from .kits.conversations import ME, _events, _open, _record, _say
+from .kits.conversations import ME, _events, _open, _record
 from .test_agent_hosted_sessions import REF, registry  # noqa: F401
 from .test_agent_sessions import ORG, _agent, _key_rows, _ledger, upstream  # noqa: F401
 
@@ -329,28 +329,6 @@ async def test_the_database_holds_the_two_placements_and_nothing_else(
             await session.flush()
 
 
-async def test_a_turn_of_a_conversation_on_a_runner_is_never_run_on_the_gateway(
-    client: AsyncClient,
-    admin: str,
-    project: dict[str, Any],
-    upstream: Any,  # noqa: F811
-    gateway_asked: list[str],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Until S89-37 offers it to the runner, a turn is refused as what it is (409), and neither a key nor a
-    reservation nor a model call is made: the conversation is not downgraded to the platform."""
-    await _agent(client)
-    was = _personal(monkeypatch)
-    conversation = await _open("northwind", admin)
-    _left(monkeypatch, was)
-    upstream.model.say("never said")
-    answer = await _say(client, conversation, "Hello")
-    assert answer.status_code == 409, answer.text
-    assert answer.json()["code"] == "runner_turn_not_served"
-    assert gateway_asked == [] and upstream.gateway.keys == {} and upstream.urls == []
-    assert (await _record(conversation)).turns == 0
-
-
 @pytest.mark.parametrize(("status", "expected"), [("active", "personal_runner"), ("pending", "platform")])
 async def test_preferred_places_on_a_runner_only_when_it_is_online_and_active(
     client: AsyncClient,
@@ -411,3 +389,565 @@ async def test_an_agents_own_model_is_resolved_to_the_providers_id(
         )
         assert ids[slug] == expected, (profile, ids[slug], expected)
     assert ids["tiered"] != ids["tiered2"]
+
+
+# ───────────────────────────── the turns (S89-37) ─────────────────────────────
+#
+# The runner is played by a real machine of the door's runs lane (`kits.outpost_runs`): it enrols, is
+# approved,
+# polls, is handed the sealed offer, opens it and speaks the turn routes with the run token the claim minted.
+# What is not real: the CLI behind `serve-turn`, which these tests replace with posts.
+
+INTERNAL = "/api/v1/internal/agent-sessions"
+OFFER_ID = "turn-{conversation}-{number}"
+
+
+@pytest.fixture
+def runner_door(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The outposts' door and personal runners on, as the runs lane's suites switch them on, and the waits of
+    the turn short."""
+    from tranibor_api.services import runner_turns, turn_follow
+
+    from .kits import outpost_daemon as daemon_kit
+    from .kits import outposts as outposts_kit
+
+    daemon_kit.key_wrapper(monkeypatch)
+    door = outposts_kit.switch_on(monkeypatch)
+    outposts_kit.configure(monkeypatch, personal_runners="on")
+    monkeypatch.setattr(runner_turns, "POLL_S", 0.02)
+    monkeypatch.setattr(turn_follow, "FOLLOW_POLL_S", 0.02)
+    return door
+
+
+@pytest.fixture
+async def runner_http(app: Any) -> Any:
+    """The runner's own client: no person's cookie, only the token its claim minted."""
+    from httpx import ASGITransport
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+        yield http
+
+
+async def _principal(email: str) -> Any:
+    from tranibor_api.db.models import User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.rbac import Principal, Role
+
+    async with session_scope(orgs="*") as session:
+        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
+        return Principal(user_id=user.id, email=email, org_roles={"northwind": Role.ORG_ADMIN})
+
+
+async def _on_a_runner(client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, str]:
+    """A machine of the signed-in person, approved, and a conversation of theirs placed on their runner."""
+    from .kits import outpost_runs as runs_kit
+
+    await _agent(client)
+    daemon = await runs_kit.runner_daemon(client)
+    was = _personal(monkeypatch)
+    conversation = await _open("northwind", admin)
+    _left(monkeypatch, was)
+    assert (await _record(conversation)).placement == "personal_runner"
+    return daemon, conversation
+
+
+async def _claimed(daemon: Any, client: AsyncClient, **poll: Any) -> list[dict[str, Any]]:
+    """The offers the machine is handed at its polls, opened: waits (a turn is placed by the request that
+    runs it) until one arrives."""
+    import asyncio
+
+    from .kits import outpost_runs as runs_kit
+
+    for _ in range(300):
+        answer = await runs_kit.handed(daemon, client, **poll)
+        if answer.get("runs"):
+            return [runs_kit.opened(daemon, offer) for offer in answer["runs"]]
+        await asyncio.sleep(0.02)
+    raise AssertionError("no turn was offered to the runner")
+
+
+def _bearer(offer: dict[str, Any]) -> dict[str, str]:
+    return {"Authorization": f"Bearer {offer['run_token']}"}
+
+
+async def _journal(conversation: str, type_: str | None = None) -> list[dict[str, Any]]:
+    from tranibor_api.db.models import AgentSessionEvent
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        query = select(AgentSessionEvent).where(AgentSessionEvent.session_id == conversation)
+        if type_ is not None:
+            query = query.where(AgentSessionEvent.type == type_)
+        rows = (await session.execute(query.order_by(AgentSessionEvent.seq))).scalars()
+        return [{"type": r.type, **dict(r.payload)} for r in rows]
+
+
+async def _delta(http: AsyncClient, offer: dict[str, Any], turn: int, n: int, text: str) -> Any:
+    return await _deltas(http, offer, (n, text))
+
+
+async def _deltas(http: AsyncClient, offer: dict[str, Any], *chunks: tuple[int, str]) -> Any:
+    return await http.post(
+        f"{INTERNAL}/{offer['conversation_id']}/turns/{offer['turn_id']}/deltas",
+        json={"chunks": [{"n": n, "text": text} for n, text in chunks]},
+        headers=_bearer(offer),
+    )
+
+
+async def _result(http: AsyncClient, offer: dict[str, Any], turn: int, **body: Any) -> Any:
+    return await http.post(
+        f"{INTERNAL}/{offer['conversation_id']}/turns/{offer['turn_id']}",
+        json={"status": "answered", **body},
+        headers=_bearer(offer),
+    )
+
+
+async def _read(http: AsyncClient, offer: dict[str, Any]) -> Any:
+    return await http.get(f"{INTERNAL}/{offer['conversation_id']}/turns/next", headers=_bearer(offer))
+
+
+async def _next(stream: Any) -> dict[str, str]:
+    import asyncio
+
+    return await asyncio.wait_for(anext(stream), timeout=10)
+
+
+def _data(event: dict[str, str]) -> dict[str, Any]:
+    import json
+
+    return dict(json.loads(event["data"]))
+
+
+async def _final(run: Any) -> dict[str, Any]:
+    """The last event of a started turn, once it ended."""
+    import asyncio
+
+    assert run.task is not None
+    await asyncio.wait_for(asyncio.shield(run.task), timeout=15)
+    name, data = run.events[-1]
+    import json
+
+    return {"event": name, **json.loads(data)}
+
+
+async def test_a_turn_is_offered_once_streamed_from_its_deltas_and_booked_without_a_gateway(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    gateway_asked: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """One `conversation_turn` offer per turn, claimed by the owner's machine, which reads the turn with the
+    token its claim minted and posts deltas, then the answer. The person's request is handed each delta as it
+    lands (not when the answer does), the deltas leave the journal at the answer, the history is booked once,
+    the ledger gets one line of kind `subscription` at 0, and no gateway, key, reservation, model call or
+    model
+    title is anywhere. A second post of the answer, or a late delta, is `lease_lost`."""
+    from tranibor_api.services.turn_follow import follow_runner_turn, start_turn
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    run = start_turn(await _principal(admin), conversation, "Hello there")
+    sender = run.follow()
+    assert (await _next(sender))["event"] == "response.created"
+
+    (offer,) = await _claimed(daemon, client)
+    assert offer["kind"] == "conversation_turn" and offer["id"] == f"turn-{conversation}-1"
+    assert (offer["conversation_id"], offer["turn_id"], offer["run_id"]) == (
+        conversation,
+        offer["id"],
+        None,
+    )
+    assert (offer["credential"], offer["provider"]) == ("subscription", "anthropic")
+    assert offer["run_token"], "minted at the claim"
+    from .kits import outpost_runs as runs_kit
+
+    assert (await runs_kit.handed(daemon, client, runs_running=[offer["id"]]))["runs"] == [], (
+        "one offer a turn"
+    )
+
+    told = await _read(runner_http, offer)
+    assert told.status_code == 200, told.text
+    turn = told.json()
+    assert (turn["turn_id"], turn["number"], turn["input"], turn["history"]) == (
+        offer["id"],
+        1,
+        "Hello there",
+        [],
+    )
+    assert turn["answered_turns"] == 0 and turn["limits"]["builtin_web_tools"] is False
+    assert turn["instructions_sha256"] and "key" not in turn and "token" not in turn, (
+        "nothing of the platform's"
+    )
+    assert (await _record(conversation)).model.startswith("claude-"), "the provider's own id"
+
+    assert (await _delta(runner_http, offer, 1, 1, "Hel")).status_code == 200
+    assert json_delta(await _next(sender)) == "Hel", "handed to the request when it lands"
+    assert (await _delta(runner_http, offer, 1, 2, "lo ")).status_code == 200
+    assert (await _delta(runner_http, offer, 1, 2, "lo ")).status_code == 200, "a retried post"
+    assert [d["text"] for d in await _journal(conversation, "turn.delta")] == ["Hel", "lo "]
+    assert json_delta(await _next(sender)) == "lo "
+    # Another replica follows the same turn from the journal alone, and misses nothing.
+    elsewhere = follow_runner_turn(conversation, poll_s=0.02)
+    assert (await _next(elsewhere))["event"] == "response.created"
+    assert [json_delta(await _next(elsewhere)) for _ in range(2)] == ["Hel", "lo "]
+
+    assert (await _delta(runner_http, offer, 1, 3, "there")).status_code == 200
+    answered = await _result(runner_http, offer, 1, text="Hello there", turns=1, tool_calls=0)
+    assert answered.status_code == 200 and answered.json()["status"] == "recorded", answered.text
+    last = await _final(run)
+    assert last["event"] == "response.completed" and last["output_text"] == "Hello there"
+    assert last["model"] == (await _record(conversation)).model
+    rest = [e async for e in elsewhere]
+    assert rest[-1]["event"] == "response.completed" and _data(rest[-1])["output_text"] == "Hello there"
+    sent = [json_delta(e) async for e in sender if e["event"].endswith(".delta")]
+    assert sent == ["there"], "the rest of the answer, once, whether the journal still held its delta or not"
+
+    record = await _record(conversation)
+    assert [m["content"] for m in record.messages if m["role"] in ("user", "assistant")] == [
+        "Hello there",
+        "Hello there",
+    ]
+    assert record.turns == 1 and record.responses == 1 and record.turn_lease_until is None
+    assert record.title == "Hello there" and "runner_turn" not in (record.context or {})
+    assert await _journal(conversation, "turn.delta") == [], "pruned at the answer"
+    lines = await _ledger()
+    assert [(c.kind, c.cost_usd, c.session_id) for c in lines] == [("subscription", 0.0, conversation)]
+    assert lines[0].model.endswith("(subscription)") and lines[0].tokens_in == lines[0].tokens_out == 0
+    assert gateway_asked == [] and upstream.gateway.keys == {} and upstream.urls == []
+    assert await _key_rows() == [], "no key, no reservation"
+
+    again = await _result(runner_http, offer, 1, text="twice")
+    assert again.status_code == 409 and again.json()["code"] == "lease_lost"
+    assert (await _delta(runner_http, offer, 1, 4, "late")).status_code == 409
+    assert len(await _ledger()) == 1 and len((await _record(conversation)).messages) == len(record.messages)
+
+
+def json_delta(event: dict[str, str]) -> str:
+    return str(_data(event)["delta"])
+
+
+async def test_the_next_turn_is_told_the_history_the_first_one_booked(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """Turn 2 is its own offer, under its own token, and reads the exchange of turn 1 as the platform keeps
+    it (the person's words and the answer, never the instructions' system message twice)."""
+    from tranibor_api.services.turn_follow import start_turn
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    principal = await _principal(admin)
+    first = start_turn(principal, conversation, "One")
+    (one,) = await _claimed(daemon, client)
+    assert (await _result(runner_http, one, 1, text="Uno")).status_code == 200
+    assert (await _final(first))["event"] == "response.completed"
+
+    second = start_turn(principal, conversation, "Two")
+    (two,) = await _claimed(daemon, client)
+    assert two["id"] == f"turn-{conversation}-2" and two["run_token"] != one["run_token"]
+    turn = (await _read(runner_http, two)).json()
+    assert (turn["number"], turn["input"], turn["answered_turns"]) == (2, "Two", 1)
+    assert [(m["role"], m["text"]) for m in turn["history"]] == [("user", "One"), ("assistant", "Uno")]
+    assert turn["instructions"], "the agent's instructions, rendered"
+    stale = await _read(runner_http, one)
+    assert stale.status_code == 409 and stale.json()["code"] == "lease_lost", "turn 1's token speaks no more"
+    assert (await _result(runner_http, two, 2, text="Dos")).status_code == 200
+    assert (await _final(second))["output_text"] == "Dos"
+
+
+@pytest.mark.parametrize("runner", ["none", "offline"])
+async def test_a_turn_nobody_claims_fails_runner_offline_and_keeps_the_history(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner: str,
+) -> None:
+    """No runner at all, or a runner no machine of which takes the offer within its bound: the turn fails
+    `runner_offline` (the response says so, the offer is `expired`), the person's message is not kept, the
+    lease is let go, nothing is booked, and nobody ever asked a gateway."""
+    from tranibor_api.services.turn_follow import start_turn
+
+    from .kits import outpost_runs as runs_kit
+
+    if runner == "offline":
+        await _agent(client)
+        await runs_kit.runner_daemon(client)
+        was = _personal(monkeypatch)
+        conversation = await _open("northwind", admin)
+        _left(monkeypatch, was)
+    else:
+        await _agent(client)
+        await _space(admin)
+        await _runner_policy(placement="required")
+        conversation = await _open("northwind", admin)
+    run = start_turn(await _principal(admin), conversation, "Anyone there?")
+    if runner == "offline":
+        import asyncio
+        from datetime import timedelta
+
+        from tranibor_api.services import outpost_runs
+        from tranibor_core import utcnow
+
+        owner = (await _record(conversation)).user_id
+        for _ in range(300):  # the offer exists once the request placed it
+            try:
+                await runs_kit.offer_row(f"turn-{conversation}-1", owner)
+                break
+            except AssertionError:
+                await asyncio.sleep(0.02)
+        # Its queue bound is frozen at the placement (a trigger says so): time is what passes.
+        monkeypatch.setattr(outpost_runs, "utcnow", lambda: utcnow() + timedelta(minutes=5))
+    last = await _final(run)
+    assert last["event"] == "response.failed" and last["error"]["code"] == "runner_offline", last
+    assert "/me/runners" in last["error"]["message"] or "minute" in last["error"]["message"]
+    record = await _record(conversation)
+    assert record.messages is None or [m for m in record.messages if m["role"] != "system"] == []
+    assert record.turn_lease_until is None and record.turns == 1
+    assert await _ledger() == [] and await _key_rows() == []
+    assert await _journal(conversation, "turn.delta") == []
+    if runner == "offline":
+        row = await runs_kit.offer_row(f"turn-{conversation}-1", record.user_id)
+        assert row.state == "expired"
+
+
+async def test_a_lapsed_lease_fails_runner_lost_and_the_late_answer_books_nothing(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """The machine claimed the offer, posted a delta, then stopped polling: its lease lapses and the turn
+    fails `runner_lost`; the half answer is pruned and not kept; the answer the machine posts later, with a
+    token that has not expired, is `lease_lost` and books no history and no ledger line."""
+    from datetime import timedelta
+
+    from tranibor_api.services.turn_follow import start_turn
+    from tranibor_core import utcnow
+
+    from .kits import outpost_runs as runs_kit
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    run = start_turn(await _principal(admin), conversation, "Long one")
+    (offer,) = await _claimed(daemon, client)
+    assert (await _delta(runner_http, offer, 1, 1, "half an ans")).status_code == 200
+    owner = (await _record(conversation)).user_id
+    await runs_kit.change_offer(offer["id"], owner, lease_until=utcnow() - timedelta(seconds=1))
+
+    last = await _final(run)
+    assert last["event"] == "response.failed" and last["error"]["code"] == "runner_lost", last
+    record = await _record(conversation)
+    assert [m for m in record.messages or [] if m["role"] != "system"] == []
+    assert record.turn_lease_until is None
+    assert await _journal(conversation, "turn.delta") == []
+    late = await _result(runner_http, offer, 1, text="half an answer, finished")
+    assert late.status_code == 409 and late.json()["code"] == "lease_lost"
+    assert (await _delta(runner_http, offer, 1, 2, "x")).status_code == 409
+    assert await _ledger() == []
+    assert [m for m in (await _record(conversation)).messages or [] if m["role"] != "system"] == []
+
+
+async def test_a_cancel_withdraws_the_offer_and_the_machine_is_told_to_stop(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """The person stops the turn: the offer is withdrawn, the machine that runs it finds it in `cancel_runs`
+    at its next poll, the turn ends `cancelled` and is not kept, and the machine's late answer is refused."""
+    from tranibor_api.services.conversation_turns import cancel_turn
+    from tranibor_api.services.turn_follow import start_turn
+
+    from .kits import outpost_runs as runs_kit
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    run = start_turn(await _principal(admin), conversation, "Stop me")
+    (offer,) = await _claimed(daemon, client)
+    assert (await _delta(runner_http, offer, 1, 1, "partly")).status_code == 200
+    assert await cancel_turn(conversation)
+
+    told = await runs_kit.handed(daemon, client, runs_running=[offer["id"]])
+    assert offer["id"] in told["cancel_runs"], "the daemon stops its child"
+    last = await _final(run)
+    assert last["event"] == "response.failed" and last["error"]["code"] == "cancelled", last
+    record = await _record(conversation)
+    assert record.turn_lease_until is None
+    assert [m for m in record.messages or [] if m["role"] != "system"] == []
+    assert (await _result(runner_http, offer, 1, text="too late")).status_code == 409
+    assert await _journal(conversation, "turn.delta") == []
+    assert "turn.cancelled" in await _events(conversation)
+
+
+async def test_a_turn_that_failed_on_the_runner_says_why_and_is_not_kept_but_is_booked_at_zero(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """The CLI was signed out: the runner's result says `subscription_unauthorized`; the response carries that
+    reason and its words, the person's message is not kept, the conversation is free again, and the line at 0
+    is booked (the vendor was reached)."""
+    from tranibor_api.services.turn_follow import start_turn
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    run = start_turn(await _principal(admin), conversation, "Hi")
+    (offer,) = await _claimed(daemon, client)
+    posted = await _result(
+        runner_http,
+        offer,
+        1,
+        status="subscription_unauthorized",
+        error="Claude is signed out on this machine: run `tranibor-outpost personal login claude`",
+    )
+    assert posted.status_code == 200, posted.text
+    last = await _final(run)
+    assert last["event"] == "response.failed"
+    assert last["error"]["code"] == "subscription_unauthorized" and "login claude" in last["error"]["message"]
+    record = await _record(conversation)
+    assert [m for m in record.messages or [] if m["role"] != "system"] == []
+    assert record.turn_lease_until is None and record.responses == 1
+    assert [c.kind for c in await _ledger()] == ["subscription"]
+
+
+async def test_the_turn_routes_take_a_turn_token_for_its_conversation_only(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """Another conversation's turn token and no token at all are refused on the three routes the contract
+    gives a runner, a turn nobody serves is `lease_lost`, and a pod's token streams no turn."""
+    from tranibor_api.security import mint_run_token
+
+    _, conversation = await _on_a_runner(client, admin, monkeypatch)
+
+    def token(subject: str) -> dict[str, str]:
+        minted = mint_run_token(
+            subject, project_slug="personal", work_item_key=f"conversation:{conversation}", ttl_minutes=5
+        )
+        return {"Authorization": f"Bearer {minted}"}
+
+    turn_id = f"turn-{conversation}-1"
+    for method, path, body in (
+        ("GET", "turns/next", None),
+        ("POST", f"turns/{turn_id}/deltas", {"chunks": [{"n": 1, "text": "x"}]}),
+        ("POST", f"turns/{turn_id}", {"status": "answered", "text": "x"}),
+    ):
+        url = f"{INTERNAL}/{conversation}/{path}"
+        for subject in ("turn-someone-else-1", f"turn-{conversation}-2"):
+            refused = await runner_http.request(method, url, json=body, headers=token(subject))
+            assert refused.status_code in (403, 409), (method, path, subject, refused.text)
+        other = await runner_http.request(method, url, json=body, headers=token("turn-someone-else-1"))
+        assert other.status_code == 403, "another conversation's turn token"
+        nobody = await runner_http.request(method, url, json=body)
+        assert nobody.status_code == 401
+        idle = await runner_http.request(method, url, json=body, headers=token(turn_id))
+        assert idle.status_code == 409 and idle.json()["code"] == "lease_lost", "no turn is running"
+    # A pod's token streams no turn, and posts no runner's result.
+    pod = await runner_http.post(
+        f"{INTERNAL}/{conversation}/turns/{turn_id}/deltas",
+        json={"chunks": [{"n": 1, "text": "x"}]},
+        headers=token(f"session-{conversation}"),
+    )
+    assert pod.status_code == 403, pod.text
+
+
+async def test_the_events_route_follows_a_runner_turn_from_the_journal_on_another_replica(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """The turn runs where this process does not remember it (`run_of` finds none): the events route no longer
+    answers `turn_on_another_replica` for a runner's turn, it follows the journal and ends with the answer."""
+    import asyncio
+
+    from tranibor_api.services import turn_follow
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    run = turn_follow.start_turn(await _principal(admin), conversation, "Over there")
+    (offer,) = await _claimed(daemon, client)
+    assert (await _delta(runner_http, offer, 1, 1, "far ")).status_code == 200
+    turn_follow._RUNS.clear()  # another replica holds the request that waits
+    attached = asyncio.ensure_future(client.get(f"{ME}/{conversation}/events"))
+    await asyncio.sleep(0.2)
+    assert (await _delta(runner_http, offer, 1, 2, "away")).status_code == 200
+    assert (await _result(runner_http, offer, 1, text="far away")).status_code == 200
+    answer = await asyncio.wait_for(attached, timeout=15)
+    assert answer.status_code == 200, answer.text
+    from .test_conversation_follow import _events as parsed
+
+    events = parsed(answer.text)
+    assert events[0][1] == "response.created"
+    assert [e[2]["delta"] for e in events if e[1].endswith(".delta")][:1] == ["far "]
+    assert events[-1][1] == "response.completed" and events[-1][2]["output_text"] == "far away"
+    await asyncio.wait_for(asyncio.shield(run.task), timeout=15)  # type: ignore[arg-type]
+
+
+async def test_deltas_come_in_numbered_batches_a_retry_changes_nothing_and_a_hole_is_refused(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """`postAgentSessionTurnDeltas` as the contract says it: a batch is journaled in order and `last_n` says
+    where the journal is; a batch posted again (or overlapping) changes nothing and answers the same `last_n`;
+    a number that leaves a hole after `last_n` is 409 `delta_out_of_order` and none of that batch is kept."""
+    from tranibor_api.services.turn_follow import start_turn
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    run = start_turn(await _principal(admin), conversation, "Batches")
+    (offer,) = await _claimed(daemon, client)
+
+    first = await _deltas(runner_http, offer, (1, "a "), (2, "b "), (3, "c "))
+    assert first.status_code == 200 and first.json() == {"last_n": 3}, first.text
+    again = await _deltas(runner_http, offer, (2, "b "), (3, "c "), (4, "d"))
+    assert again.json() == {"last_n": 4}, "the overlap is a retry, only the new one is journaled"
+    assert (await _deltas(runner_http, offer, (1, "a "))).json() == {"last_n": 4}
+    assert [(d["n"], d["text"]) for d in await _journal(conversation, "turn.delta")] == [
+        (1, "a "),
+        (2, "b "),
+        (3, "c "),
+        (4, "d"),
+    ]
+    hole = await _deltas(runner_http, offer, (5, "e"), (7, "g"))
+    assert hole.status_code == 409 and hole.json()["code"] == "delta_out_of_order", hole.text
+    assert (await _deltas(runner_http, offer, (5, "e"))).json() == {"last_n": 5}, (
+        "nothing of the refused batch"
+    )
+    too_many = await runner_http.post(
+        f"{INTERNAL}/{conversation}/turns/{offer['turn_id']}/deltas",
+        json={"chunks": [{"n": n, "text": "x"} for n in range(6, 71)]},
+        headers=_bearer(offer),
+    )
+    assert too_many.status_code == 422, "at most 64 chunks of 8192 characters a batch"
+    assert (await _result(runner_http, offer, 1, text="a b c de")).status_code == 200
+    assert (await _final(run))["output_text"] == "a b c de"
+    assert (await _deltas(runner_http, offer, (6, "late"))).status_code == 409

@@ -10,13 +10,8 @@ PREFIX = "/api/v1"
 
 # Contract-first (ADR 0001): operations the contract declares before the API serves them. Each entry
 # names the story that implements it; an entry the API does serve must be removed from here.
-CONTRACT_ONLY: dict[str, str] = {
-    # S89-08 (ADR 0262 §11): a runner-placed turn's answer, streamed from its deltas.
-    "postAgentSessionTurnDeltas": "S89-37",
-}
-CONTRACT_ONLY_PATHS: set[str] = {
-    "/internal/agent-sessions/{id}/turns/{turn_id}/deltas",
-}
+CONTRACT_ONLY: dict[str, str] = {}
+CONTRACT_ONLY_PATHS: set[str] = set()
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
 #: operation the API already serves, before the API honours it. Until the story named serves it, the API

@@ -21,8 +21,8 @@ A `required` conversation is not refused for want of a runner (none, revoked or 
 `runner_offline`, when its first turn is offered; a run's placement refuses it earlier.
 
 Opening a runner-placed conversation asks no gateway and resolves its model to the provider's own id
-(`SubscriptionResolver`, ADR 0264 §3). Its turns are S89-37's: until then `refuse_platform_turn` stops one
-rather than send it to the gateway.
+(`SubscriptionResolver`, ADR 0264 §3). Its turns are offered to the owner's runner (`runner_turns`, S89-37),
+never run on the platform's gateway.
 """
 
 from __future__ import annotations
@@ -140,16 +140,3 @@ async def resolve_model(session: AsyncSession, project: Project, spec: Any) -> R
         return resolver.resolve(spec.model or "profile:by_size", project=config, effort=spec.effort)
     except ModelResolutionError as refusal:
         raise unprocessable(str(refusal), [{"loc": ["agent", "model"], "msg": str(refusal)}]) from refusal
-
-
-def refuse_platform_turn(record: AgentSessionRecord) -> None:
-    """A turn of a runner-placed conversation is offered to its owner's runner (S89-37), never run on the
-    platform's gateway: until that story, it is refused as what it is."""
-    if on_a_runner(record):
-        raise ApiError(
-            409,
-            "Not served yet",
-            f"conversation {record.id} runs on its owner's runner, and a turn is not offered to a runner "
-            "yet: it is never run on the platform's gateway instead",
-            extra={"code": "runner_turn_not_served"},
-        )

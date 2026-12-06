@@ -1,0 +1,607 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A turn of a conversation placed on its owner's runner: offered, followed from its deltas, booked without a
+gateway (S89-37, ADR 0262 §11, ADR 0264 §10).
+
+The platform's loop (`agent_sessions.respond`) is not run. The turn, as `conversations._turn` takes it:
+
+- claims the conversation's turn as any turn does (`claim_turn`: the number, the lease, one turn at a time)
+  and keeps the person's message in the row's `context` (`runner_turn`): the history is booked only with the
+  answer, so a turn that fails leaves what the person read;
+- places ONE `conversation_turn` offer under `turn-{conversation}-{n}` on the owner's runner
+  (`outpost_runs.offer_run`), which the daemon claims and hands to `serve-turn`, and waits. Nothing is
+  reserved, no key is minted, no gateway is asked, and no model is asked to title the conversation;
+- follows the turn from what the runner posts: its deltas are journaled (`turn.delta`, numbered, idempotent
+  by number) and handed to the client as the platform's own deltas are, in order; they are pruned from the
+  journal when the turn ends, since the history keeps the answer;
+- ends when the runner posts the answer, or when it cannot: an offer nobody claimed within its bound fails
+  `runner_offline`, one whose lease lapsed or whose instance was revoked fails `runner_lost`, one that ended
+  without an answer fails `runner_exited`, a cancel withdraws it (the daemon stops the child).
+
+The three routes the runner speaks are the contract's (S89-08, ADR 0262 §11), under its turn token, in
+`routers/agent_session_pods.py`: `turns/next` (the turn: `AgentSessionTurn`), `turns/{turn_id}/deltas`
+(numbered batches) and `turns/{turn_id}` (the result); what they do is here. The result route
+books the history once, the subscription's ledger line (kind `subscription`, at 0, ADR 0264 §7) and the end of
+the lease, under the row's lock, in the same transaction; a second post, a post after the platform gave up
+(`runner_lost`, a cancel) and a post of an earlier turn each meet 409 `lease_lost`, whatever the runner holds.
+
+Where this does not reach: what the turn's tools do is `conversation_toolset`'s (S89-36); a turn token is
+only as strong as `agent_session_pods._check_turn_lease`; the history is not compressed (the runner's CLI is
+told what fits, `serve_turn.RECAP_CHARS`).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import time
+from collections.abc import Awaitable
+from typing import Any, Final
+from uuid import uuid4
+
+import structlog
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts.enums import OfferKind, RunCredential
+from tranibor_core import utcnow
+from tranibor_core.domain import aware
+from tranibor_core.hosted import turn_run_id
+from tranibor_core.placement import SUBSCRIPTION_KIND
+
+from ..config import get_settings
+from ..db.models import AgentSessionEvent, AgentSessionRecord, Outpost, Project
+from ..db.session import ALL_ORGS, release_connection
+from ..errors import ApiError
+from ..schemas.agent_sessions import (
+    AgentOutputMessage,
+    AgentOutputText,
+    AgentResponse,
+    AgentResponseError,
+    AgentResponseUsage,
+    AgentSessionHistoryMessage,
+    AgentSessionTurn,
+    AgentSessionTurnDelta,
+    AgentSessionTurnLimits,
+    AgentSessionTurnResult,
+)
+from . import outpost_runs
+from .conversation_follow import is_note
+from .conversation_placement import PROVIDER
+from .conversation_turns import clear_cancel_request, is_quoted
+from .model_stream import OnDelta
+
+log = structlog.get_logger()
+
+
+#: The key of the row's `context` that holds the turn the runner is serving: `{"turn", "message"}`, and, once
+#: it is answered or given up, `"result"`.
+PENDING: Final = "runner_turn"
+#: The journal's event of a delta the runner posted: `{"turn", "n", "text"}`. Pruned when the turn ends.
+DELTA: Final = "turn.delta"
+#: How long an offer waits for a machine to claim it. Past it the runner is offline for this turn.
+CLAIM_MINUTES: Final = 1
+#: How long the claimed machine may serve a turn at most (the offer's `max_minutes`).
+TURN_MINUTES: Final = 10
+#: How often the turn looks at what the runner posted, in seconds.
+POLL_S: Final = 0.4
+#: How long the turn waits for an answer after its offer ended, in seconds: the runner posts its answer
+#: before it exits, so this is only a margin for the request to land.
+ENDED_GRACE_S: Final = 3.0
+#: Where the runner runs the CLI: the docker mode's, which is the personal runner's default (ADR 0262 §10).
+ISOLATION: Final = "container"
+
+OFFLINE: Final = "runner_offline"
+LOST: Final = "runner_lost"
+EXITED: Final = "runner_exited"
+NOT_OFFERED: Final = "runner_not_offered"
+CANCELLED: Final = "cancelled"
+TIMEOUT: Final = "timeout"
+
+
+# ───────────────────────── what the runner is told ─────────────────────────
+
+
+def _instructions_of(record: AgentSessionRecord) -> str:
+    """The rendered instructions: the conversation's first message when it is the system's own."""
+    said = record.messages or []
+    if not said or said[0].get("role") != "system" or is_note(said[0]):
+        return ""
+    return str(said[0].get("content") or "")
+
+
+def history_of(record: AgentSessionRecord) -> list[dict[str, str]]:
+    """What the runner is told of the conversation: the person's words and the answers, in order. A system
+    message (the instructions, a note, a summary), the tool traffic and a quoted report are not the
+    conversation's words."""
+    return [
+        {"role": str(m["role"]), "content": str(m.get("content") or "")}
+        for m in record.messages or []
+        if m.get("role") in ("user", "assistant")
+        and m.get("content")
+        and not m.get("tool_calls")
+        and not is_quoted(m)
+    ]
+
+
+async def turn_input(
+    session: AsyncSession, record: AgentSessionRecord, number: int, *, cap: int
+) -> AgentSessionTurn:
+    """`GET turns/next` with a turn token: the turn as the contract's `AgentSessionTurn` says it, for the turn
+    the token names. The platform's history is the source of truth: the person's words and the answers, the
+    last 200, with the instructions' digest and how many turns were answered before this one."""
+    pending = serving(record, number)
+    said = history_of(record)
+    instructions = _instructions_of(record)
+    return AgentSessionTurn(
+        turn_id=turn_run_id(record.id, number),
+        input=str(pending.get("message") or ""),
+        protocol="responses",
+        number=number,
+        instructions=instructions,
+        instructions_sha256=hashlib.sha256(instructions.encode()).hexdigest(),
+        history=[AgentSessionHistoryMessage(role=m["role"], text=m["content"]) for m in said[-200:]],
+        answered_turns=sum(1 for m in said if m["role"] == "assistant"),
+        limits=AgentSessionTurnLimits(max_tool_calls=cap, max_minutes=TURN_MINUTES, builtin_web_tools=False),
+    )
+
+
+def api_url() -> str:
+    """Where the runner calls back: the internal API, as the workers tell a run."""
+    settings = get_settings()
+    base = (settings.internal_api_url or settings.api_url).rstrip("/").removesuffix("/api/v1/internal")
+    return f"{base}/api/v1/internal"
+
+
+# ───────────────────────── what the runner posts ─────────────────────────
+
+
+class TurnOverError(ApiError):
+    """The turn no longer speaks for the conversation: 409 `lease_lost`."""
+
+    def __init__(self, record: AgentSessionRecord, why: str) -> None:
+        super().__init__(
+            409,
+            "Lease lost",
+            f"this turn of conversation {record.id} no longer speaks for it: {why}",
+            extra={"code": "lease_lost"},
+        )
+
+
+async def _locked(session: AsyncSession, conversation_id: str) -> AgentSessionRecord:
+    return (
+        await session.execute(
+            select(AgentSessionRecord)
+            .where(AgentSessionRecord.id == conversation_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+
+
+def serving(row: AgentSessionRecord, number: int) -> dict[str, Any]:
+    """The pending turn of the row as it is now, or `TurnOverError`: the turn is the current one, its lease is
+    live, and nothing answered it yet."""
+    pending = (row.context or {}).get(PENDING)
+    lease = aware(row.turn_lease_until)
+    if (
+        not isinstance(pending, dict)
+        or pending.get("turn") != number
+        or number != row.turns
+        or "result" in pending
+        or lease is None
+        or lease <= utcnow()
+    ):
+        raise TurnOverError(row, "it is answered, over, or its lease has lapsed")
+    return pending
+
+
+async def record_deltas(
+    session: AsyncSession, record: AgentSessionRecord, number: int, chunks: list[AgentSessionTurnDelta]
+) -> int:
+    """A batch of the turn's deltas, numbered from 1: each number is journaled once (a number already there is
+    a retry and changes nothing), a number that leaves a hole after the last journaled is 409
+    `delta_out_of_order` and nothing of the batch is kept. Returns the last number the journal holds. The row
+    is locked, so a post cannot interleave with the answer that prunes the deltas."""
+    from .agent_sessions import journal
+
+    row = await _locked(session, record.id)
+    serving(row, number)
+    latest = (
+        await session.execute(
+            select(AgentSessionEvent.payload)
+            .where(AgentSessionEvent.session_id == row.id, AgentSessionEvent.type == DELTA)
+            .order_by(AgentSessionEvent.seq.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    last = int(latest["n"]) if latest is not None and latest.get("turn") == number else 0
+    fresh: list[AgentSessionTurnDelta] = []
+    for chunk in chunks:
+        if chunk.n <= last + len(fresh):
+            continue
+        if chunk.n != last + len(fresh) + 1:
+            raise ApiError(
+                409,
+                "Delta out of order",
+                f"delta {chunk.n} of turn {number} leaves a hole after {last + len(fresh)}",
+                extra={"code": "delta_out_of_order"},
+            )
+        fresh.append(chunk)
+    for chunk in fresh:
+        await journal(session, row, DELTA, {"turn": number, "n": chunk.n, "text": chunk.text})
+    await release_connection(session)
+    return last + len(fresh)
+
+
+async def _prune(session: AsyncSession, conversation_id: str) -> None:
+    await session.execute(
+        delete(AgentSessionEvent).where(
+            AgentSessionEvent.session_id == conversation_id, AgentSessionEvent.type == DELTA
+        )
+    )
+
+
+def _answer_of(row: AgentSessionRecord, response_id: str, body: AgentSessionTurnResult) -> AgentResponse:
+    text = body.text if body.status == "answered" else ""
+    error = None
+    if body.status != "answered":
+        code = "agent_error" if body.status == "failed" else body.status
+        error = AgentResponseError(code=code, message=(body.error or code)[:500])
+    return AgentResponse(
+        id=response_id,
+        session_id=row.id,
+        status="completed" if error is None else "failed",
+        output=[AgentOutputMessage(content=[AgentOutputText(text=text)])] if text else [],
+        output_text=text,
+        usage=AgentResponseUsage(turns=body.turns, tool_calls=body.tool_calls),
+        error=error,
+    )
+
+
+async def _close(
+    session: AsyncSession,
+    row: AgentSessionRecord,
+    number: int,
+    pending: dict[str, Any],
+    answer: AgentResponse,
+) -> None:
+    """What both ends of a turn do under the lock: the response in the journal and left in the row for the
+    waiting request, the deltas pruned, the lease ended."""
+    from .agent_sessions import journal
+
+    row.responses += 1
+    row.context = {
+        **(row.context or {}),
+        PENDING: {**pending, "result": {"response": answer.model_dump(mode="json")}},
+    }
+    await journal(
+        session,
+        row,
+        f"response.{answer.status}",
+        {
+            "response_id": answer.id,
+            "text": answer.output_text[:2000],
+            **({"error": answer.error.model_dump()} if answer.error else {}),
+        },
+    )
+    await journal(
+        session, row, "turn.ended", {"turn": number, "cost_usd": 0.0, "placement": "personal_runner"}
+    )
+    await _prune(session, row.id)
+    row.turn_lease_until = None
+    await clear_cancel_request(session, row.id)
+    await release_connection(session)
+
+
+async def book_result(
+    session: AsyncSession, record: AgentSessionRecord, number: int, body: AgentSessionTurnResult
+) -> None:
+    """The runner's answer, booked once under the row's lock: the history (the person's message and the
+    answer, when it answered), the response's line in the journal, a ledger line of kind `subscription` at 0
+    (the vendor bills the person, the platform measures nothing, ADR 0264 §7), the deltas pruned, the lease
+    ended. What the waiting turn reads back is left in the row's `context`."""
+    from .conversation_search import feed
+    from .costs import record_cost
+
+    row = await _locked(session, record.id)
+    pending = serving(row, number)
+    answer = _answer_of(row, f"resp_{uuid4().hex}", body)
+    message = str(pending.get("message") or "")
+    if answer.status == "completed":
+        row.messages = [
+            *(row.messages or []),
+            {"role": "user", "content": message},
+            {"role": "assistant", "content": answer.output_text},
+        ]
+        feed(row, message, answer)
+    entry = await record_cost(
+        session,
+        project_id=row.project_id,
+        work_item_id=None,
+        run_id=None,
+        provider=PROVIDER.value,
+        model=f"{row.model} (subscription)",
+        kind=SUBSCRIPTION_KIND,
+        backend="prompt",
+        stage_role=None,
+        size=None,
+        tokens_in=0,
+        tokens_out=0,
+        tokens_cached=0,
+        cost_usd=0.0,
+        fx_rate=get_settings().fx_usd_eur,
+    )
+    entry.session_id = row.id
+    entry.installation_id, entry.user_id = row.installation_id, row.user_id
+    entry.agent_slug, entry.agent_version = row.agent_slug, row.agent_version
+    await _close(session, row, number, pending, answer)
+
+
+async def end_without_answer(
+    session: AsyncSession, record: AgentSessionRecord, number: int, code: str, message: str
+) -> AgentResponse | None:
+    """The platform gives the turn up (no machine, a lost lease, a cancel, the time): the person's message
+    is not kept, the deltas are pruned, the lease ended, and the runner's late post meets `lease_lost`.
+    `None` when the runner's answer landed first (the caller reads that one)."""
+    row = await _locked(session, record.id)
+    try:
+        pending = serving(row, number)
+    except TurnOverError:
+        await release_connection(session)
+        return None
+    answer = AgentResponse(
+        id=f"resp_{uuid4().hex}",
+        session_id=row.id,
+        status="failed",
+        error=AgentResponseError(code=code, message=message[:500]),
+    )
+    await _close(session, row, number, pending, answer)
+    return answer
+
+
+# ───────────────────────── the turn, as the person's request lives it ─────────────────────────
+
+
+class _FailedError(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code, self.message = code, message
+
+
+async def _offer(session: AsyncSession, record: AgentSessionRecord, project: Project, number: int) -> Outpost:
+    """Places the turn's offer on the owner's runner. A refusal is a failed turn with the reason's name."""
+    from ..db import session as db_session
+
+    runner = (
+        await session.execute(
+            select(Outpost).where(Outpost.org_id == record.org_id, Outpost.owner_user_id == record.user_id)
+        )
+    ).scalar_one_or_none()
+    if runner is None or runner.status == "revoked":
+        raise _FailedError(
+            OFFLINE,
+            "the conversation's owner has no runner that can take a turn: enrol or approve one in "
+            "/me/runners",
+        )
+    offer_id = turn_run_id(record.id, number)
+    async with db_session.session_scope(orgs=ALL_ORGS) as platform:
+        placed = await platform.get(Outpost, runner.id)
+        assert placed is not None
+        try:
+            await outpost_runs.offer_run(
+                platform,
+                placed,
+                offer_id=offer_id,
+                work_owner_user_id=str(record.user_id),
+                project_id=project.id,
+                project_slug=project.slug,
+                work_item_key=f"conversation:{record.id}",
+                api_url=api_url(),
+                credential=RunCredential.SUBSCRIPTION,
+                provider=PROVIDER,
+                isolation=ISOLATION,
+                max_minutes=TURN_MINUTES,
+                kind=OfferKind.CONVERSATION_TURN,
+                conversation_id=record.id,
+                token_subject=offer_id,
+                queue_minutes=CLAIM_MINUTES,
+            )
+        except outpost_runs.NotOffered as refused:
+            code = OFFLINE if refused.reason == outpost_runs.REVOKED else NOT_OFFERED
+            raise _FailedError(code, str(refused)) from None
+    return runner
+
+
+async def _looked(
+    session: AsyncSession, record: AgentSessionRecord, number: int, after: int
+) -> tuple[list[tuple[int, str]], dict[str, Any] | None]:
+    """The new deltas of the turn, in order, and the answer once it is left on the row. One short look: the
+    connection is let go before the caller sleeps."""
+    rows = (
+        await session.execute(
+            select(AgentSessionEvent.payload)
+            .where(AgentSessionEvent.session_id == record.id, AgentSessionEvent.type == DELTA)
+            .order_by(AgentSessionEvent.seq)
+        )
+    ).scalars()
+    deltas = sorted(
+        (int(p["n"]), str(p["text"])) for p in rows if p.get("turn") == number and int(p["n"]) > after
+    )
+    context = (
+        await session.execute(
+            select(AgentSessionRecord.context)
+            .where(AgentSessionRecord.id == record.id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    pending = (context or {}).get(PENDING)
+    result = pending.get("result") if isinstance(pending, dict) and pending.get("turn") == number else None
+    await release_connection(session)
+    return deltas, result
+
+
+async def _gone(runner: Outpost, offer_id: str) -> tuple[str, str] | None:
+    """Why the offer will not be answered, or `None` while it may be: the offer as the platform reads it
+    (`outpost_runs.status` lets a lapsed lease lose it and an unclaimed bound expire it)."""
+    from ..db import session as db_session
+
+    async with db_session.session_scope(orgs=ALL_ORGS) as platform:
+        seen = await outpost_runs.status(platform, runner.id, offer_id)
+    if seen is None:
+        return LOST, "the offer is gone"
+    state = seen.state
+    if state is outpost_runs.OutpostRunState.EXPIRED:
+        return OFFLINE, (
+            f"no machine of your runner took the turn within {CLAIM_MINUTES} minute: it is offline, "
+            "asleep or busy"
+        )
+    if state is outpost_runs.OutpostRunState.LOST:
+        return LOST, (
+            "the runner stopped answering while it served the turn (its lease lapsed, or its machine was "
+            "revoked)"
+        )
+    if state is outpost_runs.OutpostRunState.CANCELLED:
+        return CANCELLED, "the turn was withdrawn"
+    if state is outpost_runs.OutpostRunState.ENDED:
+        return EXITED, f"the runner's process ended (exit code {seen.exit_code}) without an answer"
+    return None
+
+
+async def _withdraw(outpost_id: str, offer_id: str) -> None:
+    from ..db import session as db_session
+
+    try:
+        async with db_session.session_scope(orgs=ALL_ORGS) as platform:
+            await outpost_runs.withdraw(platform, outpost_id, offer_id)
+    except Exception as failure:  # the lease lapses by itself
+        log.warning("runner_turn.not_withdrawn", offer=offer_id, error=type(failure).__name__)
+
+
+async def _landed(session: AsyncSession, record: AgentSessionRecord, number: int) -> AgentResponse:
+    """The runner's answer landed between the look and the decision to give up: it is the turn's."""
+    _, result = await _looked(session, record, number, 10**9)
+    assert result is not None, "a turn that is not answered by the platform's own end was answered"
+    return AgentResponse.model_validate(result["response"])
+
+
+async def _finishing[T](work: Awaitable[T]) -> T:
+    """Runs a piece of work on the request's session to its end even when the turn is cancelled meanwhile
+    (the cancel is raised again once it is done): a cancel that lands inside a statement would leave the
+    session unusable for the cleanup that follows it."""
+    task = asyncio.ensure_future(work)
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await asyncio.wait({task})
+        raise
+
+
+async def _look(
+    session: AsyncSession, record: AgentSessionRecord, number: int, after: int
+) -> tuple[list[tuple[int, str]], dict[str, Any] | None]:
+    from .conversation_turns import cancel_if_requested
+
+    await cancel_if_requested(session, record)  # a cancel another replica asked for ends the turn here
+    return await _looked(session, record, number, after)
+
+
+async def _withdraw_unknown(record: AgentSessionRecord, offer_id: str) -> None:
+    """Withdraws the offer of a turn cancelled while it was being placed, whose runner is not known yet."""
+    from ..db import session as db_session
+
+    async with db_session.session_scope(orgs=ALL_ORGS) as platform:
+        outpost_id = (
+            await platform.execute(
+                select(Outpost.id).where(
+                    Outpost.org_id == record.org_id, Outpost.owner_user_id == record.user_id
+                )
+            )
+        ).scalar_one_or_none()
+    if outpost_id is not None:
+        await _withdraw(outpost_id, offer_id)
+
+
+async def run_turn(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    number: int,
+    on_delta: OnDelta | None,
+    *,
+    poll_s: float | None = None,
+) -> AgentResponse:
+    """From the placed turn to its answer: offers it, follows it, and returns what the runner answered or why
+    nobody did. The turn's number, lease and pending message are already committed. A cancel (the task
+    cancelled, or the flag another replica set) withdraws the offer, ends the turn and is raised again."""
+    streamed, last = "", 0
+    offer_id = turn_run_id(record.id, number)
+    began = time.monotonic()
+    ended_at: float | None = None
+    runner: Outpost | None = None
+    try:
+        try:
+            runner = await _finishing(_offer(session, record, project, number))
+        except _FailedError as failed:
+            return await end_without_answer(
+                session, record, number, failed.code, failed.message
+            ) or await _landed(session, record, number)
+        while True:
+            await asyncio.sleep(POLL_S if poll_s is None else poll_s)
+            deltas, result = await _finishing(_look(session, record, number, last))
+            for n, text in deltas:
+                last, streamed = n, streamed + text
+                if on_delta is not None:
+                    await on_delta(text)
+            if result is not None:
+                answer = AgentResponse.model_validate(result["response"])
+                rest = answer.output_text[len(streamed) :]
+                if on_delta is not None and answer.output_text.startswith(streamed) and rest:
+                    await on_delta(rest)  # what the answer pruned before this look read it
+                return answer
+            gone = await _gone(runner, offer_id)
+            if gone is None and time.monotonic() - began > (TURN_MINUTES + 1) * 60:
+                gone = (TIMEOUT, f"the turn took more than {TURN_MINUTES} minutes")
+            if gone is None:
+                continue
+            if gone[0] == EXITED:
+                ended_at = ended_at or time.monotonic()
+                if time.monotonic() - ended_at < ENDED_GRACE_S:
+                    continue
+            return await end_without_answer(session, record, number, *gone) or await _landed(
+                session, record, number
+            )
+    except asyncio.CancelledError:
+        await _withdraw(runner.id, offer_id) if runner is not None else await _withdraw_unknown(
+            record, offer_id
+        )
+        await end_without_answer(session, record, number, CANCELLED, "the turn was cancelled")
+        raise
+
+
+async def settle(session: AsyncSession, record: AgentSessionRecord, number: int) -> None:
+    """The turn was read by the person's request: its pending record leaves the row, and the request's copy of
+    the row is what the answer left (the history, the count)."""
+    row = await _locked(session, record.id)
+    context = dict(row.context or {})
+    pending = context.get(PENDING)
+    if isinstance(pending, dict) and pending.get("turn") == number:
+        del context[PENDING]
+        row.context = context
+    await release_connection(session)
+    await session.refresh(record)
+
+
+__all__ = [
+    "CLAIM_MINUTES",
+    "DELTA",
+    "LOST",
+    "OFFLINE",
+    "PENDING",
+    "TurnOverError",
+    "book_result",
+    "end_without_answer",
+    "record_deltas",
+    "run_turn",
+    "serving",
+    "settle",
+    "turn_input",
+]

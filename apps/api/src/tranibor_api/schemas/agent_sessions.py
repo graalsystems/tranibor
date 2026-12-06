@@ -9,7 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 from tranibor_contracts import Effort
 
-from .base import Dto, PageMeta
+from .base import Dto, PageMeta, absent
 
 SLUG = r"^[a-z0-9][a-z0-9-]{0,62}$"
 
@@ -453,13 +453,38 @@ class ConversationCandidateAccept(Dto):
 # ───────────── a hosted session's pod, on the internal API (S41-11) ─────────────
 
 
+class AgentSessionHistoryMessage(Dto):
+    """One message of a conversation's history, as a runner-placed turn carries it: what was said, without the
+    system message and the tool traffic."""
+
+    role: Literal["user", "assistant"]
+    text: str = Field(max_length=200_000)
+
+
+class AgentSessionTurnLimits(Dto):
+    """What bounds a runner-placed turn, which no USD budget does (ADR 0264 §7)."""
+
+    #: The platform's tool calls the turn may make; 0 is the policy's "no ceiling".
+    max_tool_calls: int = Field(ge=0)
+    max_minutes: int = Field(ge=1)
+    builtin_web_tools: bool
+
+
 class AgentSessionTurn(Dto):
-    """A response the person asked for, waiting for the session's pod."""
+    """A response the person asked for, waiting for the session's pod; or the turn of a conversation placed on
+    its owner's runner, read by that runner with the turn's token (ADR 0262 §11), which also carries `number`,
+    the instructions and their digest, the history, `answered_turns` and `limits`. No key, no token."""
 
     turn_id: str
     input: str
     #: How the pod sends it to the container: `POST /responses` or `POST /invocations`.
     protocol: Literal["responses", "invocations"]
+    number: int | None = Field(default=None, ge=1, exclude_if=absent)
+    instructions: str | None = Field(default=None, max_length=200_000, exclude_if=absent)
+    instructions_sha256: str | None = Field(default=None, pattern="^[0-9a-f]{64}$", exclude_if=absent)
+    history: list[AgentSessionHistoryMessage] | None = Field(default=None, max_length=200, exclude_if=absent)
+    answered_turns: int | None = Field(default=None, ge=0, exclude_if=absent)
+    limits: AgentSessionTurnLimits | None = Field(default=None, exclude_if=absent)
 
 
 class AgentSessionPodEvent(Dto):
@@ -470,16 +495,51 @@ class AgentSessionPodEvent(Dto):
 
 
 class AgentSessionTurnResult(Dto):
-    """How the container answered a turn; posted once per turn, a second post changes nothing."""
+    """How the container answered a turn, or how a personal runner did (ADR 0262 §11); posted once per turn.
+    A runner's turn may also end `cancelled`, `subscription_limited` or `subscription_unauthorized`: the last
+    two go to the person and are never retried, nor sent to the organisation's gateway (ADR 0264 §8)."""
 
-    #: `answered`, or why it did not: `failed`, `not_ready`, `timeout`, `max_turns`, `budget_exceeded`.
-    status: Literal["answered", "failed", "not_ready", "timeout", "max_turns", "budget_exceeded"]
+    #: `answered`, or why it did not: `failed`, `not_ready`, `timeout`, `max_turns`, `budget_exceeded`, and
+    #: for a runner `cancelled`, `subscription_limited`, `subscription_unauthorized`.
+    status: Literal[
+        "answered",
+        "failed",
+        "not_ready",
+        "timeout",
+        "max_turns",
+        "budget_exceeded",
+        "cancelled",
+        "subscription_limited",
+        "subscription_unauthorized",
+    ]
     text: str = Field(default="", max_length=200_000)
     error: str | None = Field(default=None, max_length=4000)
     response_id: str | None = Field(default=None, max_length=200)
     turns: int = Field(default=0, ge=0)
     tool_calls: int = Field(default=0, ge=0)
     events: list[AgentSessionPodEvent] = Field(default_factory=list, max_length=200)
+    #: How a personal runner joined the conversation for this turn; absent for a hosted session's turn.
+    continuity: Literal["warm", "loaded", "recap", "new"] | None = None
+    #: The version of the ACP adapter that ran the vendor CLI for a personal runner's turn.
+    adapter_version: str | None = Field(default=None, max_length=64)
+
+
+class AgentSessionTurnDelta(Dto):
+    """A piece of a runner-placed turn's answer, numbered from 1 for the turn (ADR 0262 §11)."""
+
+    n: int = Field(ge=1)
+    text: str = Field(max_length=8192)
+
+
+class AgentSessionTurnDeltas(Dto):
+    """A batch of a runner-placed turn's deltas, in order."""
+
+    chunks: list[AgentSessionTurnDelta] = Field(min_length=1, max_length=64)
+
+
+class AgentSessionTurnDeltasRecorded(Dto):
+    #: The last delta number the journal holds for the turn: the runner numbers the next one after it.
+    last_n: int = Field(ge=0)
 
 
 #: The largest text frame a hosted session's socket relays, either way (as a voice session's).

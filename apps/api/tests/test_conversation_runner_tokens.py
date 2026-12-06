@@ -122,22 +122,22 @@ async def test_a_turn_token_is_no_pods_token(
     registry: Any,  # noqa: F811
     runner_http: AsyncClient,
 ) -> None:
-    """Even live, a turn token opens the tools routes only: not the pod's input, its turns, its answers or its
-    socket."""
+    """Even live, a turn token opens the tools routes and its own turn's three (S89-37: `turns/next`, the
+    result and the deltas of the turn it names): not the pod's input, another turn's answer, or its socket."""
     conversation = await _conversation(client, admin)
     await _turn_state(conversation, turns=1)
     headers = _turn_token(conversation, 1)
 
     assert (await runner_http.get(f"{INTERNAL}/{conversation}/tools", headers=headers)).status_code == 200
-    for method, route in (
-        ("GET", "input"),
-        ("GET", "turns/next"),
-        ("POST", "turns/t1"),
-        ("GET", "socket/next"),
-        ("POST", "socket/out"),
+    for method, route, body in (
+        ("GET", "input", {}),
+        ("POST", "turns/t1", {"status": "answered"}),
+        ("POST", "turns/t1/deltas", {"chunks": [{"n": 1, "text": "x"}]}),
+        ("GET", "socket/next", {}),
+        ("POST", "socket/out", {}),
     ):
         refused = await runner_http.request(
-            method, f"{INTERNAL}/{conversation}/{route}", headers=headers, json={}
+            method, f"{INTERNAL}/{conversation}/{route}", headers=headers, json=body
         )
         assert refused.status_code == 403, f"{method} {route}: {refused.status_code} {refused.text}"
 
