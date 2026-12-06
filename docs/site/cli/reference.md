@@ -395,8 +395,9 @@ Options:
   -c, --conversation <str>  continue this conversation (its id)
   --continue                continue the assistant's most recent conversation
   --about <str>             what the discussion is about: a work item's key
-                            (REC-12) or a project (`org:project`); reuses the
-                            most recent open discussion about it, or opens one
+                            (REC-12 or `org:REC-12`) or a project
+                            (`org:project`); reuses the most recent open
+                            discussion about it, or opens one
   --model <str>             the discussion's model from this turn on, one the
                             organisation allows (`default` goes back to the
                             assistant's); kept for the turns after

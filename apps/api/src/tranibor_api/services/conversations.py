@@ -70,6 +70,7 @@ from .conversation_follow import NOTE_PREFIX, is_note
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
 from .conversation_models import still_choosable
+from .conversation_phrases import note_phrase, notice_phrase
 from .conversation_report import parse_report, report_link_of
 from .conversation_search import days_left
 from .conversation_search import feed as feed_search
@@ -232,7 +233,10 @@ async def _turn(
     from .budgets import DEFAULT_FLOOR_USD
 
     if record.kind != "conversation" or record.status not in ("open", "idle"):
-        raise conflict(f"conversation {record.id} is {record.status} ({record.reason}): open a new one")
+        raise conflict(
+            f"conversation {record.id} is {record.status} ({record.reason}): open a new one",
+            extra={"code": "conversation_closed"},
+        )
     project = await session.get(Project, record.project_id)
     if project is None:
         raise not_found("Project", record.project_id)
@@ -300,7 +304,7 @@ async def _turn(
             ttl_s=TURN_KEY_TTL_S,
             run_id=f"turn:{record.id}:{number}",
         )
-        # S63-85: Retry and Edit cut the last exchange only now that the turn is admitted, in the
+        # S63-95: Retry and Edit cut the last exchange only now that the turn is admitted, in the
         # transaction that commits its claim: a refused or failed turn keeps what the person read.
         cut_last_exchange(record, asked=replace_last)
         await release_connection(session)  # the number, the lease and the key's row, and the locks, end here
@@ -534,7 +538,8 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
     quoted: str | None = None
     for m in [*(record.archived_messages or []), *(record.messages or [])]:
         if is_note(m):
-            said.append(ConversationMessage(role="note", content=str(m["content"])[len(NOTE_PREFIX) :]))
+            text = str(m["content"])[len(NOTE_PREFIX) :]
+            said.append(ConversationMessage(role="note", content=text, phrase=note_phrase(text)))
             continue
         if m.get("role") not in ("user", "assistant") or not m.get("content"):
             continue
@@ -544,7 +549,14 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
         link = report_link_of(m)
         report = parse_report(quoted, link, read_at) if quoted is not None and link else None
         quoted = None
-        said.append(ConversationMessage(role=m["role"], content=str(m["content"]), report=report))
+        said.append(
+            ConversationMessage(
+                role=m["role"],
+                content=str(m["content"]),
+                report=report,
+                phrase=notice_phrase(str(m["content"])) if link else None,
+            )
+        )
     lease = aware(record.turn_lease_until)
     return Conversation(
         **summary_of(record).model_dump(),
