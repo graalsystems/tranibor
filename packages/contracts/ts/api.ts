@@ -8133,6 +8133,7 @@ export interface Operations {
   eraseAssistantSubject: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/erasure"; body: SubjectErasureRequest; response: SubjectErasure };
   eraseMyAssistantData: { method: "DELETE"; path: "/me/assistants/{org}/{slug}"; body: never; response: UserErasure };
   estimateKnowledgeDistillation: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/distill/estimate"; body: never; response: KnowledgeDistillEstimate };
+  exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };
   exportGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/export"; body: never; response: void };
   exportKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/export"; body: never; response: void };
   exportMemory: { method: "GET"; path: "/projects/{id}/memory/export"; body: never; response: void };

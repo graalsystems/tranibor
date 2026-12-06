@@ -1,0 +1,280 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tranibor.dev/schemas/agent-export.schema.json",
+  "title": "AgentExport",
+  "description": "An agent's definition as the platform enforces it, for a person to read and keep (ADR 0249). Computed, never written: with a project, by the function GET /orgs/{org}/agents/{slug}/access and a run's tool listing share; without one, from the stored version, every component that depends on a project listed in `unresolved`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "exported_at", "platform_version", "project", "unresolved", "identity", "purpose", "model", "can", "cannot", "reads", "bounds", "release", "autonomy"],
+  "properties": {
+    "apiVersion": { "const": "tranibor/v1" },
+    "kind": { "const": "AgentExport" },
+    "exported_at": { "type": "string", "format": "date-time", "description": "When it was computed: the organisation's rules may change, so two exports of one version may differ" },
+    "platform_version": { "type": "string", "minLength": 1, "description": "The platform's version that computed it" },
+    "project": { "type": ["string", "null"], "description": "The project's slug the export is resolved in; null for the version alone" },
+    "unresolved": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/component" },
+      "description": "The components that depend on a project and were not resolved (every one of them when `project` is null)"
+    },
+    "identity": { "$ref": "#/$defs/identity" },
+    "purpose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "instructions"],
+      "properties": {
+        "description": { "type": "string" },
+        "instructions": { "type": "string", "description": "The version's instructions in full (ADR 0249 §2): whoever may read the version may read them" }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requested", "resolved", "origin"],
+      "properties": {
+        "requested": { "type": ["string", "null"], "description": "A model or `profile:<tier>`; null when the version names none" },
+        "resolved": { "type": ["string", "null"], "description": "The model it resolves to in the project; null when unresolved or not resolvable" },
+        "origin": { "$ref": "#/$defs/origin" }
+      }
+    },
+    "can": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/tool" },
+      "description": "Every tool a run is offered, by source"
+    },
+    "cannot": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/notOffered" },
+      "description": "What the agent will not be offered, with the reason (ADR 0249 §2): every operation of the connectors it reaches that it is not offered, and the tools its project opens that its version leaves out. Computed, never declared: it replaces a `forbidden_tools` list"
+    },
+    "reads": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["knowledge", "skills", "memories", "workspace", "network"],
+      "properties": {
+        "knowledge": { "type": "array", "items": { "$ref": "#/$defs/named" } },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["slug", "version"],
+            "properties": {
+              "slug": { "type": "string" },
+              "version": { "type": ["integer", "null"], "minimum": 1, "description": "null: the latest, read at run time" }
+            }
+          }
+        },
+        "memories": { "type": "array", "items": { "$ref": "#/$defs/named" } },
+        "workspace": { "type": ["string", "null"], "enum": ["none", "read", "write", null], "description": "null when unresolved" },
+        "network": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["domains", "per_host_per_minute"],
+          "properties": {
+            "domains": { "type": ["array", "null"], "items": { "type": "string" }, "description": "The hosts a run may reach; [] for none; null when it is the project's list and unresolved" },
+            "per_host_per_minute": { "type": ["integer", "null"], "minimum": 1 }
+          }
+        }
+      }
+    },
+    "bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["limits", "budget", "runtime"],
+      "properties": {
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max_turns", "max_minutes"],
+          "properties": {
+            "max_turns": { "type": ["integer", "null"], "minimum": 1 },
+            "max_minutes": { "type": ["integer", "null"], "minimum": 1 }
+          }
+        },
+        "budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["run_usd", "daily_usd", "monthly_usd"],
+          "description": "What happens at each ceiling: a run's key is minted at what is left and a refusal stops the step (ADR 0047); the monthly ceiling suspends the agent",
+          "properties": {
+            "run_usd": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+            "daily_usd": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+            "monthly_usd": { "type": ["number", "null"], "exclusiveMinimum": 0 }
+          }
+        },
+        "runtime": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "isolation"],
+          "properties": {
+            "kind": { "type": "string", "enum": ["acp", "code", "a2a", "prompt", "voice", "hosted"] },
+            "isolation": { "type": ["string", "null"], "description": "How a run of it is isolated in the project's deployment (`container`, `process`, `remote`); null when unresolved" }
+          }
+        }
+      }
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["on_publish", "evals"],
+      "properties": {
+        "on_publish": { "type": "string", "enum": ["stable", "candidate", "none"] },
+        "gates": { "type": "object", "description": "The release policy's gates, as the version stores them" },
+        "evals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "live"],
+            "properties": { "name": { "type": "string" }, "live": { "type": "boolean" } }
+          }
+        }
+      }
+    },
+    "autonomy": { "$ref": "#/$defs/autonomy" }
+  },
+  "$defs": {
+    "component": { "type": "string", "enum": ["instructions", "model", "tools", "knowledge", "memory", "network", "workspace", "runtime"] },
+    "origin": {
+      "type": "string",
+      "enum": ["agent", "project", "organisation", "plugin", "frame", "unresolved"],
+      "description": "`agent`: the version names it; `project`: the version leaves it to the project; `organisation`: an organisation rule; `plugin`: a plugin's or a connector type's floor; `frame`: the platform's own, every run has it"
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug", "display_name", "version", "digest", "scope", "responsible", "may_stop", "provenance"],
+      "properties": {
+        "slug": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" },
+        "display_name": { "type": "string" },
+        "version": { "type": "integer", "minimum": 1 },
+        "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "The version's digest" },
+        "scope": { "type": "string", "enum": ["platform", "org", "project", "personal"] },
+        "responsible": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["email"],
+          "properties": { "email": { "type": "string" } },
+          "description": "The responsible person (ADR 0252); null for a platform agent or an orphaned personal agent"
+        },
+        "may_stop": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string" },
+          "description": "The roles that hold the right to stop it (ADR 0252 §5), computed, never declared"
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "type": "string", "enum": ["authored", "plugin", "fork"] },
+            "ref": { "type": "string", "description": "`plugin:<plugin>/<slug>@<v>`, or the fork's upstream `<slug>@<v>`" },
+            "plugin_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "The plugin's content digest (ADR 0093)" },
+            "source": { "type": "string", "description": "The plugin source it was installed from" }
+          }
+        }
+      }
+    },
+    "named": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "origin"],
+      "properties": {
+        "name": { "type": "string", "description": "A knowledge base's slug, or a memory binding as `scope:slug`" },
+        "origin": { "$ref": "#/$defs/origin" },
+        "mode": { "type": ["string", "null"], "enum": ["read", "write", null] }
+      }
+    },
+    "levelled": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "schema"],
+      "properties": {
+        "level": { "type": "string", "enum": ["plugin", "organisation", "project", "agent"] },
+        "schema": { "type": "object", "description": "A JSON Schema over the call's arguments (ADR 0128 for `arguments`, ADR 0250 for `approval_when`)" },
+        "inert": { "type": "boolean", "description": "An approval condition at a level where the operation already needs a person for every call (ADR 0250 §6)" }
+      }
+    },
+    "approvers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "group", "min", "separation_of_duties", "step_up_minutes"],
+      "properties": {
+        "role": { "type": "string", "enum": ["contributor", "approver", "project_owner", "org_admin"] },
+        "group": { "type": ["string", "null"], "description": "The identity-provider group an approver must also belong to" },
+        "min": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "separation_of_duties": { "type": "boolean" },
+        "step_up_minutes": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "source", "origin", "access", "policy"],
+      "properties": {
+        "name": { "type": "string" },
+        "source": { "type": "string", "enum": ["frame", "catalogue", "extension", "connector", "web"] },
+        "connector": { "type": "string", "description": "The connector, for a tool of `connector` source" },
+        "origin": { "$ref": "#/$defs/origin" },
+        "access": { "type": "string", "enum": ["read", "write", "unknown"], "description": "`unknown` counts as a write (ADR 0249 §3)" },
+        "effects": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["destructive", "external", "exports_data"] },
+          "description": "What the write does beyond `access` (ADR 0253)"
+        },
+        "policy": {
+          "type": "string",
+          "enum": ["allowed", "approval", "conditional"],
+          "description": "`conditional`: a person is needed for the calls an `approval_when` matches (ADR 0250)"
+        },
+        "approvers": { "oneOf": [{ "$ref": "#/$defs/approvers" }, { "type": "null" }] },
+        "arguments": { "type": "array", "items": { "$ref": "#/$defs/levelled" }, "description": "The argument constraints per level, all of which a call must satisfy (ADR 0128)" },
+        "approval_when": { "type": "array", "items": { "$ref": "#/$defs/levelled" }, "description": "The approval conditions per level, any of which needs a person (ADR 0250)" }
+      }
+    },
+    "notOffered": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "source", "reason"],
+      "properties": {
+        "name": { "type": "string" },
+        "source": { "type": "string", "enum": ["catalogue", "extension", "connector", "web"] },
+        "connector": { "type": "string" },
+        "reason": {
+          "type": "string",
+          "enum": ["forbidden_by_organisation", "forbidden_by_project", "not_named_by_version", "undeclared_by_plugin", "closed_by_drift", "not_opened_by_project"],
+          "description": "Why a run is not offered it"
+        },
+        "detail": { "type": "string" }
+      }
+    },
+    "autonomy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "label", "reasons", "started_by"],
+      "description": "A summary of `can`, computed, never declared (ADR 0249 §3). The table is the truth.",
+      "properties": {
+        "level": { "type": ["integer", "null"], "minimum": 0, "maximum": 3, "description": "null when tools are unresolved" },
+        "label": { "type": ["string", "null"], "enum": ["advisory", "supervised", "bounded", "self_initiated", null] },
+        "reasons": { "type": "array", "items": { "type": "string" }, "description": "The tools and settings that set the level" },
+        "started_by": {
+          "type": "array",
+          "description": "What starts a run of it in the project: a run is never started by the agent itself",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "name"],
+            "properties": {
+              "kind": { "type": "string", "enum": ["workflow", "trigger", "schedule", "person"] },
+              "name": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
