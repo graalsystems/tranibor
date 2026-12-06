@@ -5162,9 +5162,19 @@ paths:
         Gives files to a discussion (S63-69, ADR 0237). Each file is at most 10 MiB and a discussion holds at most
         20 (409 beyond; 413 for a file too large; 422 when the bytes do not match the extension, are a zip bomb or
         hold no text). An image (S63-93: PNG, JPEG, WebP, GIF's first frame) is recognised by its first bytes,
-        refused when it would decode to more than 40 million pixels (422), and kept re-encoded, at most 2048 pixels
-        a side and without metadata; it is not indexed, and a turn whose message attaches it shows it to the model,
-        or is refused (422) when the model does not read images. The bytes are checked, converted in a child process and indexed into the person's private
+        refused when it would decode to more than 40 million pixels, and a WebP of more than 16 million pixels
+        too (S63-93b: a WebP is decoded whole); it is kept re-encoded (S63-93b), upright, at most 1568 pixels a
+        side and without any metadata: a transparent image as PNG, an opaque PNG as PNG when it fits (a
+        screenshot), any other image as JPEG quality 85, re-encoded smaller until it is at most 3.5 MB. The
+        stored `filename` of an image ends with the extension of the format it was kept in, `.png` or `.jpg`, and
+        may therefore differ from the name sent: `sticker.webp` kept as a JPEG is listed as `sticker.jpg`,
+        `really-a-png.jpg` holding a PNG as `really-a-png.png` (an extension that already names the kept format
+        stays, `photo.jpeg`). An image refused is a 422 whose `code` says why: `image_unrecognised` (empty, or the
+        first bytes are not those of a PNG, JPEG, WebP or GIF), `image_unreadable` (it does not decode),
+        `image_too_large` (more than 40 million pixels) or `image_webp_too_large` (a WebP of more than 16
+        million pixels). An image is not indexed, and a turn whose message attaches it shows it to the model, or
+        is refused (422, code `model_without_vision`) when the model does not read images. The bytes are
+        checked, converted in a child process and indexed into the person's private
         base "Discussion files" before the answer; the same bytes twice are one file. A turn is told the name,
         title and outline of the files named in `files` of its message, never their bytes; it reads them through
         the knowledge tools, as cited passages limited to this discussion. Only the conversation's owner (404
@@ -5183,7 +5193,7 @@ paths:
                   maxItems: 20
                   items: { type: string, format: binary }
       responses:
-        "201": { description: The discussion's files after the upload, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFileList" } } } }
+        "201": { description: "The files of this upload, one per file sent and in the order sent (a file whose bytes the discussion already holds answers as that file); match them by position, not by `filename`, which an image may change", content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFileList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -8290,7 +8300,7 @@ components:
               line: { type: integer }
               column: { type: [integer, "null"] }
         retry_after: { type: integer }
-        code: { type: string, description: "A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance`, `approval_requires_session`" }
+        code: { type: string, description: "A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance`, `approval_requires_session`; on the 422 of an image refused by `uploadMyConversationFiles` (S63-93b), `image_unrecognised`, `image_unreadable`, `image_too_large` or `image_webp_too_large`; on the 422 of a message that attaches an image for a model that does not read images (S63-93), `model_without_vision`" }
         latest_version: { type: integer, description: "On `stale_base` and `no_change`: the agent's latest version" }
         latest_revision: { type: string, description: "On `stale_base` from `updateProject`: the project's current `config_revision`" }
         latest_author: { type: [string, "null"], description: "On `stale_base`: who published the latest version" }
@@ -10145,7 +10155,7 @@ components:
           type: [array, "null"]
           maxItems: 20
           items: { type: string }
-          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`); with `replace_last` and no `files`, the images of the replaced message are kept."
+          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); with `replace_last` and no `files`, the images of the replaced message are kept."
     ConversationFeedbackCreate:
       type: object
       description: "A thumb on one answer of a session (S63-17, ADR 0140)."
@@ -13478,7 +13488,7 @@ components:
       required: [id, filename, size, created_at, state]
       properties:
         id: { type: string }
-        filename: { type: string }
+        filename: { type: string, description: "The file's name; for an image (S63-93b), with the extension of the format it was kept in (`.png` or `.jpg`), which may differ from the name sent." }
         size: { type: integer }
         created_at: { type: string, format: date-time }
         state: { type: string, enum: [ready, failed] }
