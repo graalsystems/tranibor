@@ -5074,6 +5074,41 @@ paths:
         "204": { description: Removed }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/event-rules:
+    get:
+      tags: [session]
+      operationId: listMyEventRules
+      description: "The caller's rules in an organisation, in the order they are tried (S89-66, ADR 0267 §9). Owner-only, and read in the person's own session: an API token is a 403 `decision_requires_session`."
+      parameters:
+        - { name: org, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EventRuleList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [session]
+      operationId: createMyEventRule
+      description: "Writes a rule: what an event addressed to the caller does (`notify`, `propose`, `task` or `start`), under an hourly cap. Only in the person's own session (403 `decision_requires_session` for a token). `task` and `start` are for the person's own events: `from: anyone` with either is a 422, as a target that does not fit its action and a person's fifty-first rule. Audited."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EventRuleCreate" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/EventRule" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/event-rules/{rule_id}:
+    parameters:
+      - { name: rule_id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [session]
+      operationId: deleteMyEventRule
+      description: The caller deletes one of their own rules, in their own session. 404 for another person's. Audited.
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /auth/linked-accounts/callback:
     get:
       tags: [session]
@@ -14796,6 +14831,55 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Delegation" } }
+    EventRuleCreate:
+      type: object
+      required: [org, name, action]
+      additionalProperties: false
+      properties:
+        org: { type: string }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        connectors: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 64 }, description: "the chat connectors it matches; empty matches any" }
+        kinds: { type: array, maxItems: 5, items: { type: string, enum: [mention, direct_message, shortcut, assigned, comment_mention] } }
+        from: { type: string, enum: [me, anyone], default: me, description: "`me`: the person's own gesture; `anyone`: also what someone else wrote, and then only `notify` or `propose`" }
+        where:
+          type: object
+          additionalProperties: false
+          properties:
+            channels: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 64 } }
+            databases: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 64 } }
+        contains: { type: [string, "null"], minLength: 1, maxLength: 200 }
+        action: { type: string, enum: [notify, propose, task, start] }
+        limit_per_hour: { type: integer, minimum: 1, maximum: 60, default: 10 }
+        target: { type: object, additionalProperties: true, description: "`task`: installation and task; `start`: workflow; `propose`: project, workflow; `notify`: nothing" }
+        enabled: { type: boolean, default: true }
+        position: { type: [integer, "null"], minimum: 0, maximum: 10000, description: "the place in the person's order; omitted, last" }
+    EventRule:
+      type: object
+      required: [id, org, name, position, action, limit_per_hour, from, created_at]
+      properties:
+        id: { type: string }
+        org: { type: string }
+        name: { type: string }
+        position: { type: integer }
+        enabled: { type: boolean }
+        connectors: { type: array, items: { type: string } }
+        kinds: { type: array, items: { type: string } }
+        from: { type: string, enum: [me, anyone] }
+        where:
+          type: object
+          properties:
+            channels: { type: array, items: { type: string } }
+            databases: { type: array, items: { type: string } }
+        contains: { type: [string, "null"] }
+        action: { type: string, enum: [notify, propose, task, start] }
+        limit_per_hour: { type: integer }
+        target: { type: object, additionalProperties: true }
+        created_at: { type: string, format: date-time }
+    EventRuleList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/EventRule" } }
     ChatDoorAck:
       type: object
       required: [status]

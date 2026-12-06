@@ -6265,6 +6265,56 @@ export type DelegationList = {
   items: Array<Delegation>;
 };
 
+export type EventRuleCreate = {
+  org: string;
+  name: string;
+  /** the chat connectors it matches; empty matches any */
+  connectors?: Array<string>;
+  kinds?: Array<"mention" | "direct_message" | "shortcut" | "assigned" | "comment_mention">;
+  /** `me`: the person's own gesture; `anyone`: also what someone else wrote, and then only `notify` or `propose` */
+  from?: "me" | "anyone";
+  where?: {
+    channels?: Array<string>;
+    databases?: Array<string>;
+  };
+  contains?: string | null;
+  action: "notify" | "propose" | "task" | "start";
+  limit_per_hour?: number;
+  /** `task`: installation and task; `start`: workflow; `propose`: project, workflow; `notify`: nothing */
+  target?: {
+    [key: string]: unknown;
+  };
+  enabled?: boolean;
+  /** the place in the person's order; omitted, last */
+  position?: number | null;
+};
+
+export type EventRule = {
+  id: string;
+  org: string;
+  name: string;
+  position: number;
+  enabled?: boolean;
+  connectors?: Array<string>;
+  kinds?: Array<string>;
+  from: "me" | "anyone";
+  where?: {
+    channels?: Array<string>;
+    databases?: Array<string>;
+  };
+  contains?: string | null;
+  action: "notify" | "propose" | "task" | "start";
+  limit_per_hour: number;
+  target?: {
+    [key: string]: unknown;
+  };
+  created_at: string;
+};
+
+export type EventRuleList = {
+  items: Array<EventRule>;
+};
+
 export type ChatDoorAck = {
   status: "accepted" | "duplicate" | "ignored";
 };
@@ -8330,6 +8380,7 @@ export interface Operations {
   createMachineToken: { method: "POST"; path: "/projects/{id}/machine-accounts/{slug}/tokens"; body: MachineTokenCreate; response: ApiTokenCreated };
   createMyDelegation: { method: "POST"; path: "/me/delegations"; body: DelegationCreate; response: Delegation };
   createMyDevicePairing: { method: "POST"; path: "/me/device-pairings"; body: never; response: DevicePairing };
+  createMyEventRule: { method: "POST"; path: "/me/event-rules"; body: EventRuleCreate; response: EventRule };
   createMyRunnerEnrolment: { method: "POST"; path: "/me/runners/{org}/enrolments"; body: OutpostEnrolmentCreate; response: OutpostEnrolmentCreated };
   createMyToken: { method: "POST"; path: "/me/tokens"; body: ApiTokenCreate; response: ApiTokenCreated };
   createOrg: { method: "POST"; path: "/orgs"; body: OrgCreate; response: Org };
@@ -8368,6 +8419,7 @@ export interface Operations {
   deleteMyAvatar: { method: "DELETE"; path: "/me/avatar"; body: never; response: void };
   deleteMyConversation: { method: "DELETE"; path: "/me/conversations/{conversation_id}"; body: never; response: void };
   deleteMyConversationFile: { method: "DELETE"; path: "/me/conversations/{conversation_id}/files/{file_id}"; body: never; response: void };
+  deleteMyEventRule: { method: "DELETE"; path: "/me/event-rules/{rule_id}"; body: never; response: void };
   deleteMyLinkedAccount: { method: "DELETE"; path: "/me/linked-accounts/{account_id}"; body: never; response: void };
   deleteMyPasskey: { method: "DELETE"; path: "/me/passkeys/{id}"; body: never; response: void };
   deleteMyPushSubscription: { method: "DELETE"; path: "/me/push-subscriptions/{id}"; body: never; response: void };
@@ -8666,6 +8718,7 @@ export interface Operations {
   listMyConversationJobs: { method: "GET"; path: "/me/conversations/{conversation_id}/jobs"; body: never; response: ConversationJobList };
   listMyConversations: { method: "GET"; path: "/me/conversations"; body: never; response: ConversationPage };
   listMyDelegations: { method: "GET"; path: "/me/delegations"; body: never; response: DelegationList };
+  listMyEventRules: { method: "GET"; path: "/me/event-rules"; body: never; response: EventRuleList };
   listMyInbox: { method: "GET"; path: "/me/inbox"; body: never; response: InboxList };
   listMyLinkedAccounts: { method: "GET"; path: "/me/linked-accounts"; body: never; response: MyLinkedAccounts };
   listMyPasskeys: { method: "GET"; path: "/me/passkeys"; body: never; response: PasskeyList };
