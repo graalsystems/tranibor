@@ -107,9 +107,12 @@ async def test_sources_name_the_bound_connector_and_what_a_conversation_can_call
     ops = {o["name"]: o["available"] for o in (await _needs(reader))["news"]["operations"]}
     assert ops == {"search_news": True, "get_article": False}
 
-    # S63-89: a connector kept to selected projects is still reached through the binding from a space it is
-    # not turned on for (ADR 0133 amendment).
+    # A connector kept to selected projects after the need was bound is not reachable from a space it is not
+    # turned on for: the binding was made while it was open, so it lifts nothing (S63-89, ADR 0133 amendment).
     await _set_connector("news-feed", availability="selected_projects")
+    assert (await _needs(reader))["news"]["connector"]["reachable"] is False
+    # The administrator binds it again while it is restricted: the binding lifts the restriction.
+    assert (await _bind(client, "news", "news-feed")).status_code == 200
     assert (await _needs(reader))["news"]["connector"]["reachable"] is True
 
 

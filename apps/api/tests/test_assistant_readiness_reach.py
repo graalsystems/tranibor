@@ -6,11 +6,13 @@ Each guard has its test:
   the connector type's own floor (`connectors.human_floor`) counts as the organisation's policy does;
 - the same on an optional need is a warning, and the installation stays `ready`;
 - a `selected_projects` connector the audience members' personal spaces were never turned on for is no
-  warning at all: a bound need reaches its connector whatever its availability (S63-89, ADR 0133 amendment),
-  so `need_unreachable` is no longer produced. That the turn is offered the tools is
-  `test_discussion_tools`'. A write governed in the console under the connector's identity still is one
-  (`test_discussion_tools`), and the people it names are read in the platform scope: on PostgreSQL, under
-  RLS, an administrator sees every member's space, not only their own (#2744);
+  warning when the administrator bound the need while it was restricted (`lifts_availability`, S63-89, ADR
+  0133 amendment; that the turn is offered the tools is `test_discussion_tools`'). Restricted after the
+  binding, it is a warning (`need_unreachable`) naming the people, or counting those with no space yet, and
+  it never holds the installation back: `incomplete` would refuse every new conversation. A write governed in
+  the console under the connector's identity is one whatever the binding (`test_discussion_tools`), and the
+  people it names are read in the platform scope: on PostgreSQL, under RLS, an administrator sees every
+  member's space, not only their own (#2744);
 - the audience is recognised under a namespaced group (`tranibor:<org>:<group>`) as under its bare name.
 """
 
@@ -142,28 +144,56 @@ async def test_a_closed_optional_operation_is_a_warning(
     assert ("need_closed", "bank_accounts") in _kinds(body["warnings"])
 
 
-async def test_a_selected_projects_connector_the_audience_never_turned_on_is_no_warning(
+async def test_a_restriction_set_after_the_binding_is_a_warning_that_never_blocks(
     client: AsyncClient,
     org: str,
     offline: Path,  # noqa: F811
 ) -> None:
+    """The need was bound while its connector was open to every project, so the binding lifts nothing: once
+    the connector is restricted, the readiness names who it leaves out, never holding the installation back,
+    until the administrator binds the need again while it is restricted (`lifts_availability`)."""
     from sqlalchemy import select
-    from tranibor_api.db.models import Organization, User
+    from tranibor_api.db.models import Organization, OrgConnector, User
+    from tranibor_api.db.models.connectors import OrgConnectorProject
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.personal_spaces import personal_space
 
     await _member(client, "reader@northwind.dev", ["investors"])
     await _ready_install(client, audience_groups=["investors"])
+    assert (await _readiness(client))["warnings"] == []
+
     await _set_connector("news-feed", availability="selected_projects")
     body = await _readiness(client)
-    assert (body["status"], body["items"], body["warnings"]) == ("ready", [], []), "a member with no space"
+    assert body["status"] == "ready" and body["items"] == []
+    (warning,) = body["warnings"]
+    assert (warning["kind"], warning["need"]) == ("need_unreachable", "news")
+    assert "1 member(s) of the audience have no personal space yet" in warning["message"]
 
+    # Once the person has a space, the warning names them until the connector is turned on for it.
     async with session_scope() as session:
         organisation = (await session.execute(select(Organization))).scalar_one()
         user = (await session.execute(select(User).where(User.email == "reader@northwind.dev"))).scalar_one()
-        await personal_space(session, organisation, user)
+        space = await personal_space(session, organisation, user)
+        space_id, org_id = space.id, organisation.id
+    (warning,) = (await _readiness(client))["warnings"]
+    assert "reader@northwind.dev" in warning["message"] and "no personal space" not in warning["message"]
+
+    async with session_scope() as session:
+        connector = (
+            await session.execute(select(OrgConnector).where(OrgConnector.name == "news-feed"))
+        ).scalar_one()
+        link = OrgConnectorProject(org_id=org_id, connector_id=connector.id, project_id=space_id)
+        session.add(link)
     body = await _readiness(client)
-    assert (body["status"], body["items"], body["warnings"]) == ("ready", [], []), "a space never turned on"
+    assert body["status"] == "ready" and body["warnings"] == []
+
+    # Turned off again, then the administrator binds the need while it is restricted: the binding lifts it.
+    async with session_scope() as session:
+        for row in (await session.execute(select(OrgConnectorProject))).scalars():
+            await session.delete(row)
+    assert (await _readiness(client))["warnings"] != []
+    assert (await _bind(client, "news", "news-feed")).status_code == 200
+    assert (await _readiness(client))["warnings"] == []
 
 
 def test_the_audience_is_read_under_a_namespaced_group_as_under_its_bare_name() -> None:

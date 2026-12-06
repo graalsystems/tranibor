@@ -7,14 +7,18 @@ names the model reads.
 A conversation without an installation, and every `mcp_servers` entry that names no bound need, go the plain
 way (`agent_sessions.session_tools`). A need that is unbound or disabled offers no tool.
 
-A bound need reaches its connector whatever the connector's availability (S63-89, #2671): a discussion runs
-in the person's personal space, which no administrator selects on a `selected_projects` connector, and the
-binding is the gesture that gives the connector to the installation (its tasks call it the same way). The
-organisation's operation policy and the binding's identity mode still apply. Only an administrator's binding
-lifts `selected_projects` (`assistants.bind`). A write governed in the console under the connector's own
-identity is the exception: it becomes an action of the person's space, which `actions.propose` and
-`effects._decided` judge against that space, so `governed_proposable` reads the connector's availability
-(`through_binding=False`) and the readiness names what it leaves out (`assistant_reach.unproposable_item`).
+A discussion runs in the person's personal space, and so does a step of one of the installation's tasks
+(`assistant_tasks`, the subscriber's space). No administrator selects that space on a `selected_projects`
+connector (ADR 0074), so before S63-89 both lost a need bound to such a connector (#2671). A binding an
+administrator made or confirmed while the connector was `selected_projects` (`lifts_availability`, set by
+`assistants.bind`, where only SET_AVAILABILITY binds such a connector) now reaches it from both, whatever
+the projects it is turned on for. Any other binding follows the connector's availability: one made while the
+connector was open to every project is cut off when an administrator restricts it later, and the readiness
+says so (`assistant_reach.unlifted_item`). The organisation's operation policy and the binding's identity
+mode still apply. A write governed in the console under the connector's own identity is never lifted: it
+becomes an action of the person's space, which `actions.propose` and `effects._decided` judge against that
+space, so `governed_proposable` reads the connector's availability (`through_binding=False`) and the
+readiness names what it leaves out (`assistant_reach.unproposable_item`).
 
 A step of one of the installation's tasks (S63-13) runs the same agent: `task_need_tools` gives it the same
 `<need>__<operation>` read tools, so the instructions name the same tools in a conversation and in a task."""
@@ -59,7 +63,8 @@ async def _reached_needs(
 ) -> tuple[set[str], Reached]:
     """The entries of `selection` that name a bound need, and for each ENABLED one its binding and every tool
     (read or write) the agent's grants reach through the connector the need is bound to. `through_binding`
-    False: the connector's `selected_projects` availability is read against `project` (module docstring)."""
+    False, or a binding that does not lift it: the connector's `selected_projects` availability is read
+    against `project` (module docstring)."""
     bindings = await _bindings(session, installation_id)
     needs = {name: grants for name, grants in selection.items() if name in bindings}
     reached: Reached = []
@@ -67,10 +72,11 @@ async def _reached_needs(
         binding, connector = bindings[need]
         if not binding.enabled:
             continue
-        # S63-89: the binding reaches its connector from the installation's discussions, as it does from
-        # its tasks (`assistant_tasks`), even when the connector is `selected_projects` and the person's
-        # personal space was never selected: an assistant converses in that space.
-        bound = frozenset({connector}) if through_binding else frozenset()
+        # S63-89: a binding an administrator made while the connector was `selected_projects` reaches it
+        # from the installation's discussions and tasks, both run in a personal space no administrator
+        # selected. Any other binding follows the connector's availability (ADR 0074).
+        lifted = through_binding and binding.lifts_availability
+        bound = frozenset({connector}) if lifted else frozenset()
         tools = await tools_of_selection(session, {connector: grants}, project, bound=bound)
         reached.append(
             (need, binding, [replace(t, name=f"{need}{SEPARATOR}{t.operation.name}") for t in tools.values()])
@@ -108,8 +114,9 @@ async def task_need_tools(
     session: AsyncSession, installation_id: str, spec: dict[str, Any], project: Project
 ) -> tuple[dict[str, Any], dict[str, BrokerTool]]:
     """A task step's stored agent spec without the servers that name a bound need, and the read tools those
-    needs reach: what a conversation of the same installation is offered (`need_tools`). A task reads; a
-    write it needs is a proposal the person confirms in a conversation (ADR 0137 point 3)."""
+    needs reach: what a conversation of the same installation is offered (`need_tools`), the same lift of
+    `selected_projects` included (module docstring). A task reads; a write it needs is a proposal the person
+    confirms in a conversation (ADR 0137 point 3)."""
     needs, reached = await _reached_needs(session, installation_id, selection_of_spec(spec), project)
     if not needs:
         return spec, {}

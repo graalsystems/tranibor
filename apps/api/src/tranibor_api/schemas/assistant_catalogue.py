@@ -36,8 +36,9 @@ class AssistantNeedConnector(Dto):
     type: str
     #: The binding is switched on.
     enabled: bool
-    #: The person's conversations can reach it: since S63-89 a bound connector always is, the binding
-    #: reaching it from the person's own space whatever its availability (ADR 0133 amendment).
+    #: The person's conversations can reach it: the connector serves every project, it is turned on for
+    #: the person's own space, where their conversations run, or an administrator bound it while it was
+    #: `selected_projects`, which lifts the restriction for the installation (S63-89, ADR 0133 amendment).
     reachable: bool
     #: The person may open the connector's page (a member of the organisation reads its connectors).
     link: bool

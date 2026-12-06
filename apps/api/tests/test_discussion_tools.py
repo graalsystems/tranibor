@@ -10,7 +10,8 @@ failed (the tools the model is sent at a turn, and the readiness an administrato
 - Ask's manifest never declared `knowledge: [{reach: person}]` (S63-71 shipped the platform side only), and
   the administrators' page said `searched_by_ask` for every base anyway;
 - a discussion runs in the person's personal space, which no administrator ever selects on a
-  `selected_projects` connector: the broker dropped a bound need's connector there (#2671);
+  `selected_projects` connector: the broker dropped a bound need's connector there (#2671), as it did for the
+  installation's task steps, which run in the subscriber's personal space (`test_task_need_reach`);
 - `web_search` is refused for a personal space when the backend does not declare it reuses no query (the
   space has no policy of its own), with nothing saying so.
 
@@ -156,7 +157,9 @@ async def test_a_need_bound_to_a_selected_projects_connector_is_offered_in_a_dis
 
     offered = _offered(upstream)
     # The personal space the discussion runs in is not among the connectors' selected projects: the binding
-    # is what reaches them, as it does for the installation's tasks.
+    # the administrator made while they were restricted is what reaches them (`lifts_availability`); a task
+    # step of the installation, in the subscriber's personal space, is lifted the same way
+    # (`test_task_need_reach`).
     assert {"market_data__get_quote", "market_data__get_history", "news__search_news"} <= offered, offered
     assert not any(n.startswith(("brokerage__", "bank_accounts__", "orders__")) for n in offered), (
         "an optional need left unbound offers nothing"
@@ -362,6 +365,60 @@ async def test_only_an_administrator_binds_a_need_to_a_selected_projects_connect
     )
     assert off.status_code == 200, "an optional need switched off reaches nothing: the owners' to do"
     assert (await _bind(client, "news", "restricted-feed")).status_code == 200, "the administrator binds it"
+
+
+async def test_a_restriction_set_after_an_owner_s_binding_is_not_lifted_by_it(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, sources: Any
+) -> None:
+    """An owner group's member binds a need to a connector open to every project, which is theirs to do; the
+    administrator then restricts the connector to selected projects. The owner's binding does not lift that
+    restriction: the discussion is offered none of the need's tools and the readiness says why, until the
+    administrator binds the need again (which records the lift, `lifts_availability`)."""
+    owners = "investment-owners"
+    await _member(client, READER, [AUDIENCE])
+    await _member(client, MEMBER, [owners])
+    await _plugin(client)
+    for name in ("news-feed", "markets"):
+        await _served(client, name)
+    installed = await _install(client, audience_groups=[AUDIENCE], owner_groups=[owners])
+    assert installed.status_code == 201, installed.text
+    owner = await _as(app, MEMBER)
+    assert (await _bind(owner, "news", "news-feed")).status_code == 200
+    assert (await _bind(owner, "market_data", "markets")).json()["status"] == "ready"
+
+    restricted = await client.patch(f"{ORG}/connectors/markets", json={"availability": "selected_projects"})
+    assert restricted.status_code == 200, restricted.text
+
+    reader = await _as(app, READER)
+    opened = await reader.post(OPEN_INVESTMENT, json={})
+    assert opened.status_code == 201, opened.text
+    upstream.model.say("No quote.")
+    turn = await reader.post(f"{ME}/conversations/{opened.json()['id']}/messages", json={"input": "Quote?"})
+    assert turn.status_code == 200, turn.text
+    offered = _offered(upstream)
+    assert "news__search_news" in offered, offered
+    assert not any(n.startswith("market_data__") for n in offered), (
+        "the administrator's restriction holds against a binding made before it"
+    )
+
+    readiness = await _readiness(client, "investment-assistant")
+    assert (readiness["status"], readiness["items"]) == ("ready", []), "a warning never holds it back"
+    (warning,) = readiness["warnings"]
+    assert (warning["kind"], warning["need"], warning["fix_by"]) == (
+        "need_unreachable",
+        "market_data",
+        "org_admin",
+    )
+    assert "was restricted to selected projects after the need `market_data` was bound" in warning["message"]
+    assert f"not turned on for the personal space of {READER}" in warning["message"], warning["message"]
+
+    # The administrator confirms the binding while the connector is restricted: it now lifts it.
+    assert (await _bind(client, "market_data", "markets")).status_code == 200
+    assert (await _readiness(client, "investment-assistant"))["warnings"] == []
+    upstream.model.say("Still no quote.")
+    again = await reader.post(f"{ME}/conversations/{opened.json()['id']}/messages", json={"input": "Now?"})
+    assert again.status_code == 200, again.text
+    assert "market_data__get_quote" in _offered(upstream, 1), _offered(upstream, 1)
 
 
 # ───────────────────────────── the house assistant: knowledge and web ─────────────────────────────

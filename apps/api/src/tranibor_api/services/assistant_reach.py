@@ -9,13 +9,15 @@ discussion's personal space never carries. The broker drops all three from a con
 the same for every person, so it is a readiness item and the installation is not `ready`. For an optional
 need, it is a warning.
 
-Reach is not a reason for a need's reads and inline writes: a bound need reaches its connector whatever the
-connector's availability (`conversation_needs`), so a `selected_projects` connector the person's personal
-space was never turned on for still serves the installation's discussions. It stays one for a write governed
-in the console under the connector's own identity: that write becomes an action of the person's space,
-judged against that space when proposed and when run, so a discussion proposes it only where the connector
-is turned on for the person's space (`conversation_actions.governed_proposable`). `unproposable_item` is the
-warning (`need_unreachable`) that names the audience members it leaves out.
+Reach is not a reason for a need's reads and inline writes when an administrator bound the need while its
+connector was `selected_projects` (`lifts_availability`, `conversation_needs`): the binding then reaches the
+connector from the installation's discussions and tasks, whatever the personal spaces it is turned on for.
+A binding that does not lift it (an administrator restricted the connector after it was bound) follows the
+connector's availability, and `unlifted_item` is the warning (`need_unreachable`) that names the audience
+members it leaves out. Reach stays a reason for a write governed in the console under the connector's own
+identity, lifted or not: that write becomes an action of the person's space, judged against that space when
+proposed and when run, so a discussion proposes it only where the connector is turned on for the person's
+space (`conversation_actions.governed_proposable`). `unproposable_item` is that warning.
 
 The audience's personal spaces are read in the platform scope (`in_platform_scope`): RLS shows a personal
 space to its owner alone (ADR 0134), so an administrator's request would see only their own and count everyone
@@ -153,14 +155,9 @@ def governed_by_service(binding: AssistantToolBinding, tool: dict[str, Any]) -> 
     return tool.get("access") == "write" and binding.approval == "console" and binding.identity == "service"
 
 
-async def unproposable_item(
-    session: AsyncSession, row: AssistantInstallation, need: str, connector: OrgConnector
-) -> AssistantReadinessItem | None:
-    """A warning when the `selected_projects` connector of a write need governed under the connector's own
-    identity is not turned on for an audience member's personal space, or when some members have no space
-    yet: their discussions do not propose the need's writes. `None`: every discussion proposes them."""
-    if connector.availability != SELECTED_PROJECTS:
-        return None
+async def _left_out(session: AsyncSession, row: AssistantInstallation, connector: OrgConnector) -> list[str]:
+    """What a `selected_projects` connector leaves out of the audience: the members whose personal space it
+    is not turned on for, named, and those who have no space yet, counted. Empty: it reaches every space."""
     people = await _audience_spaces(session, row)
     # The organisation's scope is enough here: `org_connector_projects` is isolated per organisation, not per
     # space, so the administrator's request sees the rows of every member's space.
@@ -176,8 +173,6 @@ async def unproposable_item(
     )
     lacking = sorted(user.email for user, space in people.values() if space is not None and space not in on)
     spaceless = sum(1 for _, space in people.values() if space is None)
-    if not lacking and not spaceless:
-        return None
     parts = []
     if lacking:
         named = ", ".join(lacking[:NAMED]) + (
@@ -186,6 +181,49 @@ async def unproposable_item(
         parts.append(f"it is not turned on for the personal space of {named}")
     if spaceless:
         parts.append(f"{spaceless} member(s) of the audience have no personal space yet")
+    return parts
+
+
+async def unlifted_item(
+    session: AsyncSession,
+    row: AssistantInstallation,
+    binding: AssistantToolBinding,
+    connector: OrgConnector,
+) -> AssistantReadinessItem | None:
+    """A warning when an enabled need is bound to a `selected_projects` connector by a binding that does not
+    lift the restriction (`lifts_availability`): an administrator restricted the connector after an owner,
+    or the administrator while it was open, bound it. Its discussions and tasks reach the connector only from
+    the personal spaces it is turned on for. `None`: the binding lifts it, or it reaches every space."""
+    if connector.availability != SELECTED_PROJECTS or not binding.enabled or binding.lifts_availability:
+        return None
+    parts = await _left_out(session, row, connector)
+    if not parts:
+        return None
+    return AssistantReadinessItem(
+        kind="need_unreachable",
+        need=binding.need,
+        message=(
+            f"`{connector.name}` was restricted to selected projects after the need `{binding.need}` was "
+            f"bound, so the binding does not reach it: {'; '.join(parts)}. Those discussions and tasks are "
+            "offered none of the need's tools: an administrator binds the need again to give the connector "
+            "to the installation, turns it on for each person's space, or makes it available to all projects"
+        ),
+        fix_by="org_admin",
+        groups=[],
+    )
+
+
+async def unproposable_item(
+    session: AsyncSession, row: AssistantInstallation, need: str, connector: OrgConnector
+) -> AssistantReadinessItem | None:
+    """A warning when the `selected_projects` connector of a write need governed under the connector's own
+    identity is not turned on for an audience member's personal space, or when some members have no space
+    yet: their discussions do not propose the need's writes. `None`: every discussion proposes them."""
+    if connector.availability != SELECTED_PROJECTS:
+        return None
+    parts = await _left_out(session, row, connector)
+    if not parts:
+        return None
     return AssistantReadinessItem(
         kind="need_unreachable",
         need=need,

@@ -435,9 +435,10 @@ async def readiness_warnings(
     session: AsyncSession, row: AssistantInstallation
 ) -> list[AssistantReadinessItem]:
     """What does not hold the installation back but leaves its discussions without a tool its assistant
-    declares (S63-89): an optional need's closed operations and the console writes a discussion does not
-    propose (`assistant_reach`), the web its agent names and the knowledge the house assistant does not reach
-    (`assistant_discussion_warnings`). Warnings never change the status."""
+    declares (S63-89): an optional need's closed operations, a `selected_projects` connector a binding does
+    not lift, and the console writes a discussion does not propose (`assistant_reach`), the web its agent
+    names and the knowledge the house assistant does not reach (`assistant_discussion_warnings`). Warnings
+    never change the status."""
     document = await manifest(session, row)
     if document is None:
         return []
@@ -452,7 +453,10 @@ async def readiness_warnings(
             closed = await assistant_reach.closed_operations(session, connector, tool)
             if closed:
                 warnings.append(assistant_reach.closed_item(need, connector, closed))
-        if assistant_reach.governed_by_service(binding, tool):
+        unlifted = await assistant_reach.unlifted_item(session, row, binding, connector)
+        if unlifted is not None:
+            warnings.append(unlifted)  # it covers every tool of the need, a governed write included
+        elif assistant_reach.governed_by_service(binding, tool):
             unproposable = await assistant_reach.unproposable_item(session, row, need, connector)
             if unproposable is not None:
                 warnings.append(unproposable)
@@ -680,10 +684,12 @@ async def bind(
     approval = _approval_of_binding(tool, body.approval, need)
     if not body.enabled and tool.get("required", True):
         raise unprocessable(f"`{need}` is a required need: it cannot be switched off")
-    if body.enabled and connector.availability == SELECTED_PROJECTS:
-        # S63-89: the binding reaches its connector from every discussion of the audience, whatever the
-        # projects it is turned on for (`conversation_needs`). Lifting `selected_projects` is the
-        # administrator's gesture (SET_AVAILABILITY, ADR 0074), not the owner groups'.
+    lifts = body.enabled and connector.availability == SELECTED_PROJECTS
+    if lifts:
+        # S63-89: the binding reaches its connector from every discussion and task of the installation,
+        # whatever the projects it is turned on for (`conversation_needs`). Lifting `selected_projects` is the
+        # administrator's gesture (SET_AVAILABILITY, ADR 0074), not the owner groups'; the binding records it
+        # (`lifts_availability`), so a restriction set after an owner's binding is not lifted by it.
         decision = decide(principal, org, CatalogueAction.SET_AVAILABILITY)
         if not decision.allowed:
             raise forbidden(
@@ -712,6 +718,7 @@ async def bind(
     binding.identity = str(tool["identity"])
     binding.approval = approval
     binding.enabled = body.enabled
+    binding.lifts_availability = lifts
     await session.flush()
     await refresh(session, row)
     await record(session, principal, "assistant.bind", org_id=org_id, target_type="assistant",
