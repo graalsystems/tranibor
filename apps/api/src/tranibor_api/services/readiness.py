@@ -12,6 +12,7 @@ same list as the console.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -1076,11 +1077,13 @@ PROBE_TIMEOUT = 5.0
 #: Where a test sends the probe instead of the network.
 PROBE_TRANSPORT: httpx.AsyncBaseTransport | None = None
 _reach: tuple[float, str, WebhookReachFact] | None = None
+_reach_lock = asyncio.Lock()
 
 
 def forget_webhook_probe() -> None:
-    global _reach  # noqa: PLW0603 - one cached answer per process, like the store's
+    global _reach, _reach_lock  # noqa: PLW0603 - one cached answer per process, like the store's
     _reach = None
+    _reach_lock = asyncio.Lock()
 
 
 def relay_host(public_url: str, environment: str | None) -> str | None:
@@ -1096,30 +1099,53 @@ def relay_host(public_url: str, environment: str | None) -> str | None:
 
 async def probe_webhook_reach(host: str) -> WebhookReachFact:
     """Asks the installation, through its relay hostname, whether a webhook path reaches this API and the
-    run's API does not; the answer is cached for `PROBE_TTL` seconds."""
+    run's API does not; the answer is cached for `PROBE_TTL` seconds.
+
+    The four requests run together under one deadline (`PROBE_TIMEOUT`), and concurrent callers on a cold
+    or expired cache share one probe: a relay that hangs costs a readiness load five seconds, once."""
     global _reach  # noqa: PLW0603 - one cached answer per process
-    if _reach is not None and _reach[1] == host and time.monotonic() - _reach[0] < PROBE_TTL:
-        return _reach[2]
+
+    def fresh() -> WebhookReachFact | None:
+        if _reach is not None and _reach[1] == host and time.monotonic() - _reach[0] < PROBE_TTL:
+            return _reach[2]
+        return None
+
+    if (known := fresh()) is not None:
+        return known
+    async with _reach_lock:
+        if (known := fresh()) is not None:
+            return known
+        fact = await _ask_relay(host)
+        _reach = (time.monotonic(), host, fact)
+        return fact
+
+
+async def _ask_relay(host: str) -> WebhookReachFact:
     base = f"https://{host}"
     try:
-        async with httpx.AsyncClient(
-            timeout=PROBE_TIMEOUT, follow_redirects=False, transport=PROBE_TRANSPORT
-        ) as http:
-            hook = await http.post(base + WEBHOOK_PROBE_PATH, content=b"{}")
-            internal = [await http.request(m, base + path, content=b"{}") for m, path in INTERNAL_PROBES]
+        async with (
+            asyncio.timeout(PROBE_TIMEOUT),
+            httpx.AsyncClient(
+                timeout=PROBE_TIMEOUT, follow_redirects=False, transport=PROBE_TRANSPORT
+            ) as http,
+        ):
+            hook, *internal = await asyncio.gather(
+                http.post(base + WEBHOOK_PROBE_PATH, content=b"{}"),
+                *(http.request(m, base + path, content=b"{}") for m, path in INTERNAL_PROBES),
+            )
         reached = hook.status_code == 404 and hook.headers.get("content-type", "").startswith(
             "application/problem+json"
         )
-        fact = WebhookReachFact(
+        return WebhookReachFact(
             host,
             reached=reached,
             internal_open=any(r.status_code != 404 for r in internal),
             error=None if reached else f"it answered {hook.status_code}, not this API",
         )
+    except TimeoutError:
+        return WebhookReachFact(host, error=f"no answer within {PROBE_TIMEOUT:g} s")
     except httpx.HTTPError as failure:
-        fact = WebhookReachFact(host, error=f"{type(failure).__name__}: {str(failure)[:120]}")
-    _reach = (time.monotonic(), host, fact)
-    return fact
+        return WebhookReachFact(host, error=f"{type(failure).__name__}: {str(failure)[:120]}")
 
 
 def runtime_fact(connectors: dict[str, ConnectorFact], policy: Any) -> RuntimeFact | None:

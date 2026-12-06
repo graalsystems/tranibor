@@ -252,6 +252,34 @@ async def test_the_readiness_item_says_whether_a_delivery_would_arrive(
     assert readiness.item_webhook_reach(_facts(door))[0].state == "todo"
 
 
+async def test_a_hanging_relay_costs_one_bounded_probe_shared_by_concurrent_loads(
+    installation: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import asyncio
+
+    from tranibor_api.services import readiness
+
+    calls = 0
+
+    async def hang(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(30)
+        return httpx.Response(404)
+
+    monkeypatch.setattr(readiness, "PROBE_TIMEOUT", 0.3)
+    readiness.PROBE_TRANSPORT = _Fn(hang)
+    started = asyncio.get_running_loop().time()
+    facts = await asyncio.gather(*(readiness.probe_webhook_reach(HOST) for _ in range(5)))
+    elapsed = asyncio.get_running_loop().time() - started
+    assert elapsed < 1.0, f"the probe is not bounded as a whole: {elapsed:.1f} s"
+    assert calls == len(readiness.INTERNAL_PROBES) + 1, "concurrent loads each launched their own probe"
+    assert all(not f.reached and "no answer" in (f.error or "") for f in facts)
+    # The answer is cached: a later load does not probe again.
+    await readiness.probe_webhook_reach(HOST)
+    assert calls == len(readiness.INTERNAL_PROBES) + 1
+
+
 async def test_the_readiness_of_a_project_carries_the_item_only_for_a_personal_relay_host(
     installation: Any, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:

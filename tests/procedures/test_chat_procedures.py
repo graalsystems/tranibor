@@ -48,4 +48,9 @@ def test_the_slack_door_procedure_walks_socket_mode_through() -> None:
     assert "connections:write" in _section(body, "Permissions")
     fails = _section(body, "When it fails")
     assert "webhooks-reachable" in body and "relay" in body.lower()
-    assert "socket" in fails.lower()
+    bullets = [line for line in fails.splitlines() if line.startswith("- ")]
+    hears_nothing = [b for b in bullets if b.startswith("- `socket` mode hears nothing")]
+    assert len(hears_nothing) == 1, "the 'socket hears nothing' failure has no bullet of its own"
+    gone = _section(body, "When it fails").split("- `socket` mode hears nothing", 1)[1].split("\n- ", 1)[0]
+    for claim in ("app_token", "connections:write", "invalid_auth", "missing_scope", "ten minutes"):
+        assert claim in gone.replace("\n  ", " "), claim
