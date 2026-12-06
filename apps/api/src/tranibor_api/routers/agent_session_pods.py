@@ -48,8 +48,8 @@ from ..schemas.agent_sessions import (
 from ..security import verify_run_token
 from ..services.agent_hosted_sessions import POLL_S, answer_turn, next_turn, session_run_id
 from ..services.agent_session_sockets import record_out, socket_frames, write
-from ..services.agent_sessions import answer_session_tool, session_tools
 from ..services.conversation_placement import on_a_runner
+from ..services.conversation_toolset import TurnToolset
 
 router = APIRouter(tags=["internal"], prefix="/internal")
 
@@ -171,6 +171,15 @@ async def _spec(session: AsyncSession, record: AgentSessionRecord, project: Proj
     return (await resolve_agent(session, record.org_id, project.id, served)).spec
 
 
+async def _toolset(session: AsyncSession, record: AgentSessionRecord, project: Project) -> TurnToolset:
+    """What the session may call: a conversation's turn toolset (the one `respond` offers its model, S89-36),
+    a hosted session's connector tools (it has no conversation of its own)."""
+    from ..services.conversation_toolset import turn_toolset
+
+    spec = await _spec(session, record, project)
+    return await turn_toolset(session, record, spec, project, list(record.messages or []))
+
+
 @router.get("/agent-sessions/{id}/input", operation_id="getAgentSessionInput")
 async def get_session_input(id: str, session: Db, record: SessionPod) -> dict[str, Any]:
     """The stage input the pod's workflow wrote: what the runner and the container are told."""
@@ -285,8 +294,8 @@ async def post_socket_frames(
 async def list_session_tools(id: str, session: Db, record: ToolsCaller) -> AgentSessionTools:
     """The read tools the agent's `mcp_servers` grant in the project, as MCP announces them."""
     project = await _project(session, record)
-    tools = await session_tools(session, await _spec(session, record, project), project)
-    return AgentSessionTools(tools=[tool.announcement() for tool in tools.values()])
+    toolset = await _toolset(session, record, project)
+    return AgentSessionTools(tools=toolset.announcements())
 
 
 @router.post(
@@ -308,19 +317,19 @@ async def call_tool(
     if record.status != "open":
         raise _gone(record)
     project = await _project(session, record)
-    tools = await session_tools(session, await _spec(session, record, project), project)
-    if name not in tools:
+    toolset = await _toolset(session, record, project)
+    if not toolset.serves(name):
         raise not_found("Tool of the session", name)
     # The connector is awaited with no connection of this request held (#1376): the broker commits
     # what was read above before the call leaves, and the call is booked after it, in a transaction
     # of its own under the token's scope (`answer_session_tool`).
     allow_release_during_calls(session)
     turn = _turn_of(authorization)
-    answer = await answer_session_tool(
+    answer = await toolset.answer(
         session,
         record,
         project,
-        tools[name],
+        name,
         body.arguments,
         still_speaks=None if turn is None else _turn_still_speaks(record, turn),
     )

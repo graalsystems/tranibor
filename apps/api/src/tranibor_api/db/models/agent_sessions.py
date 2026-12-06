@@ -121,6 +121,9 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     #: subscription, ADR 0264 §10). Null on a conversation opened before it was recorded, and on a session
     #: that is not a conversation: both read as `platform` (`conversation_placement.placement_of`).
     placement: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: The conversation's `tool_calls` when its current turn was taken (`claim_turn`): the turn's own calls
+    #: are the running total past it, which a turn reaching its tools over HTTP counts its cap on (S89-36).
+    turn_tool_calls_base: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class AgentSessionEvent(Base, PkMixin):

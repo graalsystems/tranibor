@@ -1688,6 +1688,13 @@
     "type": "String(length=16)"
    },
    {
+    "default": "0",
+    "name": "turn_tool_calls_base",
+    "nullable": false,
+    "server_default": "'0'",
+    "type": "Integer()"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,

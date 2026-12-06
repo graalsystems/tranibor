@@ -38,7 +38,7 @@ from tranibor_core.context_breakdown import EVENT as CONTEXT_BREAKDOWN
 from tranibor_core.context_breakdown import ContextMeter
 from tranibor_core.domain import aware
 from tranibor_core.permissions import model_refusal
-from tranibor_core.prompt_loop import LoopOutcome, LoopRequest, LoopTool, run_loop
+from tranibor_core.prompt_loop import LoopOutcome, LoopRequest, run_loop
 from tranibor_core.tool_answer import render_text
 
 from ..config import get_settings
@@ -81,7 +81,6 @@ if TYPE_CHECKING:
     from ..rbac import Principal
     from ..schemas import AgentSpec
     from .broker import BrokerTool
-    from .conversation_extras import ConversationExtras
 
 log = get_logger(__name__)
 
@@ -606,20 +605,11 @@ async def respond(
     # for the model's answer to be kept: the first call commits it, and releases the budget's lock.
     allow_release_during_calls(session)
     key = await _gateway_key(session, record, turn_key)
-    from .conversation_needs import identities_of, need_tools
+    from .conversation_toolset import turn_toolset
 
-    plain_spec, from_needs = await need_tools(session, record, spec, project)
-    tools = {**await session_tools(session, plain_spec, project), **from_needs}
     messages = list(record.messages or [])
-    from .conversation_extras import conversation_extras
-
-    extras = await conversation_extras(session, record, messages)
-    from .conversation_actions import offered_writes
-
-    extras.actions = await offered_writes(session, record, spec, project)
-    from .conversation_web import offered as offered_web
-
-    extras.web = await offered_web(session, record, spec, project)
+    toolset = await turn_toolset(session, record, spec, project, messages)
+    tools, extras = toolset.tools, toolset.extras
     for text in inputs:
         messages.append({"role": "user", "content": text})
         await journal(session, record, "input.text", {"text": text[:2000]})
@@ -671,12 +661,10 @@ async def respond(
             raise _ModelRefused(answer.status_code, "the model answered something that is not a completion")
         return parsed
 
-    identities = await identities_of(session, record, spec)
-
     # S63-52: a conversation shows its work (steps, numbered sources, proposals) and journals it as labels.
     observer = observing(record, session, extras, emit, wants, connector_tools=tools)
 
-    dispatch = _dispatcher(session, record, project, tools, extras, identities)
+    dispatch = _dispatcher(session, record, project, toolset)
 
     async def call_tool(name: str, arguments: dict[str, Any]) -> str:
         await cancel_if_requested(session, record)
@@ -710,11 +698,7 @@ async def respond(
                     response_format=getattr(runtime, "response_format", "text"),
                 ),
                 messages,
-                [
-                    LoopTool(t.name, str(t.announcement().get("description") or ""), tool_parameters(t))
-                    for t in tools.values()
-                ]
-                + extras.loop_tools,
+                toolset.loop_tools,
                 complete,
                 call_tool,
                 on_event=on_event,
@@ -741,23 +725,12 @@ async def respond(
 
 
 def _dispatcher(
-    session: AsyncSession,
-    record: AgentSessionRecord,
-    project: Project,
-    tools: dict[str, Any],
-    extras: ConversationExtras,
-    identities: Mapping[str, str],
+    session: AsyncSession, record: AgentSessionRecord, project: Project, toolset: Any
 ) -> Callable[..., Awaitable[str]]:
-    """One tool call of the turn: the conversation's own tools, else the session's."""
+    """One tool call of the turn: the toolset's, as the model reads it back."""
 
     async def dispatch(name: str, arguments: dict[str, Any], *, turn_calls: int) -> str:
-        if extras.serves(name):
-            from .conversation_booking import call_extra
-
-            return await call_extra(session, record, project, extras, name, arguments, turn_calls=turn_calls)
-        return await call_session_tool(
-            session, record, project, tools[name], arguments, identities, turn_calls
-        )
+        return str(await toolset.call(session, record, project, name, arguments, turn_calls=turn_calls))
 
     return dispatch
 
