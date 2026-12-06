@@ -25,14 +25,20 @@ from tranibor_core.run_stop import stopped_by_a_person, stopped_result
 from tranibor_core.temporal_connection import organisation_scope
 
 from ..audit import record
-from ..db.models import Organization, Project, Run, WorkItem
-from ..db.session import after_commit
+from ..db.models import Organization, OutpostRun, Project, Run, WorkItem
+from ..db.session import after_commit, in_platform_scope
 from ..errors import ApiError, conflict, forbidden, not_found
 from ..logging import get_logger
 from ..rbac import Permission, Principal
 from .events import persist_event
 
 logger = get_logger("choregos.run_cancel")
+
+#: Who a stop says made it when no person did: a membership change that released an item (ADR 0247 §6).
+SYSTEM_STOP = "the platform"
+#: The previous holder's runs are stopped with one of these reasons (ADR 0248 §8).
+HANDED_OVER = "handed_over"
+RELEASED = "released"
 
 #: The run statuses a stop can still interrupt: an open run's (ADR 0143 §1).
 IN_FLIGHT = tuple(sorted(OPEN_RUN_STATUSES))
@@ -89,7 +95,7 @@ async def cancel_agent_run(session: AsyncSession, principal: Principal, run: Run
 
 async def _write_the_stop(
     session: AsyncSession,
-    principal: Principal,
+    principal: Principal | None,
     project: Project,
     run: Run,
     reason: str,
@@ -101,7 +107,9 @@ async def _write_the_stop(
     if run_is_closed(run):  # one definition of an ended run, the orchestrator's too (ADR 0143 §1)
         raise conflict(how_it_ended(run), extra={"code": "run_already_ended"})
 
-    written = stopped_result(principal.email, reason).model_dump(mode="json", by_alias=True)
+    written = stopped_result(principal.email if principal else SYSTEM_STOP, reason).model_dump(
+        mode="json", by_alias=True
+    )
     claimed = await session.execute(
         update(Run)
         .where(Run.id == run.id, without_a_result(), Run.status.in_(IN_FLIGHT))
@@ -135,7 +143,7 @@ async def _write_the_stop(
         run_id=run.id,
         stage=run.stage_role,
         status="cancelled",
-        by=principal.email,
+        by=principal.email if principal else SYSTEM_STOP,
     )
     _cancel_on_the_executor_once_committed(session, project.id, run.id, project.org_id)
     return run
@@ -156,6 +164,56 @@ def _cancel_on_the_executor_once_committed(
             )
 
     after_commit(session, start)
+
+
+async def cancel_previous_holders_runs(
+    session: AsyncSession, actor: Principal | None, item: WorkItem, previous_user_id: str, *, reason: str
+) -> list[str]:
+    """The item's holder changed or let go (ADR 0247 §4, §6): stop every run in flight whose work owner or
+    subject is the previous holder, through the one stop path (ADR 0248 §8), `reason` `handed_over` or
+    `released`. The right is the gesture's, decided before; `actor` is who made it, `None` for a membership
+    change. A claimed run's offer is withdrawn too, so that its machine finds the run in `cancel_runs` at its
+    next poll; from the close the run's API answers 409 `run_closed` and a late result `already_recorded`
+    (ADR 0143). A run that ended meanwhile keeps how it ended. Returns the ids stopped."""
+    from .outpost_runs import withdraw
+
+    subjects = (f"responsible:{previous_user_id}", f"initiator:{previous_user_id}")
+    runs = (
+        (
+            await session.execute(
+                select(Run)
+                .where(
+                    Run.work_item_id == item.id,
+                    Run.status.in_(IN_FLIGHT),
+                    without_a_result(),
+                    or_(Run.work_owner_user_id == previous_user_id, Run.on_behalf_of.in_(subjects)),
+                )
+                .order_by(Run.created_at)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    stopped: list[str] = []
+    for run in runs:
+        project = await session.get(Project, run.project_id)
+        if project is None:
+            continue
+        try:
+            await _write_the_stop(session, actor, project, run, reason, channel="responsibility")
+        except ApiError as refused:
+            if refused.status_code != 409:
+                raise
+            logger.info("run already ended", run_id=run.id, work_item=item.id)
+            continue
+        stopped.append(run.id)
+        async with in_platform_scope(session):
+            outpost_id = (
+                await session.execute(select(OutpostRun.outpost_id).where(OutpostRun.id == run.id))
+            ).scalar_one_or_none()
+            if outpost_id is not None:
+                await withdraw(session, outpost_id, run.id)
+    return stopped
 
 
 async def cancel_current_runs(

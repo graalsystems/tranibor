@@ -43,6 +43,7 @@ from ..freshness import require_fresh_authentication
 from ..knowledge.marked import readable
 from ..rbac import Permission, Principal
 from .events import persist_event
+from .run_cancel import HANDED_OVER, RELEASED, cancel_previous_holders_runs
 
 log = structlog.get_logger(__name__)
 
@@ -58,6 +59,13 @@ _HOLDER_COLUMNS: Final = (
     "responsible_since",
     "responsible_source",
 )
+#: The gestures that take the item from its holder, and the reason their runs are stopped for (ADR 0248 §8).
+#: A refusal is the offered person's: they hold nothing yet that runs.
+_CANCELS: Final = {
+    "handover": HANDED_OVER,
+    "assign": HANDED_OVER,
+    "release": RELEASED,
+}
 #: How often a release re-reads a work item whose holder changed under it before it gives up.
 _RELEASE_ATTEMPTS: Final = 3
 
@@ -244,6 +252,8 @@ async def _write(  # noqa: PLR0913 - one change of holder, fact by fact
         state=state,
         responsible_source=source,
     )
+    if before is not None and before["user_id"] != to and gesture in _CANCELS:
+        await cancel_previous_holders_runs(session, actor, item, before["user_id"], reason=_CANCELS[gesture])
     return True
 
 

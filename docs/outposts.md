@@ -264,6 +264,11 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
   of it), a conversation's turn of a conversation they opened. On
   PostgreSQL only the platform places an offer, its owner's session moves one only to `lost`, and what an
   offer names is frozen once it is placed.
+- **A hand-over ends what runs for the previous holder.** When the work item is handed over, assigned to
+  someone else, released, or its holder leaves the project, every open run whose work owner or subject is the
+  previous holder is stopped through the one stop path, claimed ones included (reason `handed_over` or
+  `released`, ADR 0248 §8): its offer is withdrawn, the machine finds the run in `cancel_runs` at its next poll,
+  a late result is answered `already_recorded` and any other late call 409 `run_closed`.
 - **An offer is claimed once.** A run placed on a person's runner is an offer (`outpost_runs`). A poll of
   protocol 2 from one of its machines, which announces `runs` and says what it takes (`runner`: its modes,
   the providers whose sign-in it holds, the offer kinds it knows, its capacity), is handed offers it can

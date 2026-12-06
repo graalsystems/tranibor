@@ -417,10 +417,16 @@ async def test_removing_a_member_releases_what_they_held(
     await as_user(client, GRACE)
     await _gesture(client, kept, CLAIM)
     await _close(done)
+    ada = await _user_id(ADA)
+    await _a_run_of_the_item(held, project, "run-of-a-leaver", owner=ada, on_behalf_of=f"responsible:{ada}")
 
     await as_user(client, ADMIN)
     removed = await client.delete(f"{ORG}/members/{await _user_id(ADA)}")
     assert removed.status_code == 204, removed.text
+    status, result = await _run_row("run-of-a-leaver")
+    assert status == "cancelled" and result["summary"].endswith("released"), (
+        "a leaver's run is stopped (ADR 0248 §8)"
+    )
     assert await _holder(client, held) is None and await _holder(client, offered) is None
     assert (await _holder(client, kept) or {})["email"] == GRACE, "someone else's item stays theirs"
     assert (await _holder(client, done) or {})["user_id"] == await _user_id(ADA), (
@@ -760,3 +766,143 @@ async def test_removing_a_project_membership_releases_only_that_projects_items(
     assert gone.status_code == 204, gone.text
     assert await _holder(client, here) is None
     assert (await _holder(client, there) or {})["email"] == ADA, "another project's item is not released"
+
+
+async def _a_run_of_the_item(
+    item: str,
+    project: dict[str, Any],
+    run_id: str,
+    *,
+    owner: str | None,
+    on_behalf_of: str | None = None,
+    executed_at: str | None = None,
+) -> Any:
+    """A run in flight for the work item, as placement left it (ADR 0248 §1): its work owner and subject."""
+    from tranibor_api.db.models import Run, WorkItem
+    from tranibor_api.db.session import session_scope
+
+    from .kits.outpost_runs import PersonalRun
+
+    async with session_scope(orgs="*") as session:
+        row = await session.get(WorkItem, item)
+        assert row is not None
+        session.add(
+            Run(
+                id=run_id,
+                work_item_id=item,
+                project_id=project["id"],
+                stage_role="implement",
+                transition_id="t-implement",
+                attempt=1,
+                status="running",
+                stage_input={},
+                allowed_paths=[],
+                work_owner_user_id=owner,
+                on_behalf_of=on_behalf_of,
+                executed_at=executed_at,
+                credential="subscription" if executed_at else None,
+            )
+        )
+        await session.flush()
+        return PersonalRun(
+            id=run_id,
+            project_id=str(project["id"]),
+            project_slug=str(project["slug"]),
+            work_item_key=str(row.tracker_key),
+            owner_id=owner or "",
+        )
+
+
+async def _run_row(run_id: str) -> tuple[str, Any]:
+    from tranibor_api.db.models import Run
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        run = await session.get(Run, run_id)
+        assert run is not None
+        return run.status, run.result
+
+
+@pytest.fixture
+def door(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Outposts and personal runners on, before the app is built (ask for it before `client`)."""
+    from .kits import outpost_daemon as daemon_kit
+    from .kits import outposts as kit
+
+    daemon_kit.key_wrapper(monkeypatch)
+    kit.switch_on(monkeypatch)
+    kit.configure(monkeypatch, personal_runners="on")
+
+
+async def test_a_hand_over_cancels_the_previous_holders_runs_claimed_ones_included(
+    door: None, client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """Ada holds the item; one of her runs is claimed by her machine and another runs on the platform for her.
+    Handing the item over stops both through the one stop path, her machine is told at its next poll, and the
+    late result of the claimed one changes nothing. A run of someone else, and one that ended, are left alone
+    (ADR 0248 §8)."""
+    from tranibor_api.temporal import FakeTemporal, get_temporal
+
+    from .kits import outpost_runs as runs_kit
+
+    await _team(client)
+    item = await _born(client, project)
+    await as_user(client, ADA)
+    assert (await _gesture(client, item, CLAIM)).status_code == 200
+    ada, grace = await _user_id(ADA), await _user_id(GRACE)
+    daemon = await runs_kit.runner_daemon(client)
+
+    runner = await runs_kit.runner_of(ada)
+    claimed = await _a_run_of_the_item(
+        item,
+        project,
+        "run-claimed",
+        owner=ada,
+        on_behalf_of=f"responsible:{ada}",
+        executed_at=f"outpost:{runner.id}",
+    )
+    await _a_run_of_the_item(item, project, "run-platform", owner=None, on_behalf_of=f"responsible:{ada}")
+    await _a_run_of_the_item(item, project, "run-graces", owner=grace, on_behalf_of=f"responsible:{grace}")
+    await _a_run_of_the_item(item, project, "run-nobodys", owner=None)
+    await runs_kit.offer(claimed)
+    (element,) = (await runs_kit.handed(daemon, client))["runs"]
+    token = runs_kit.opened(daemon, element)["run_token"]
+
+    handed = await _gesture(client, item, OFFER, {"to": GRACE, "reason": "I am away"})
+    assert handed.status_code == 200, handed.text
+
+    for stopped in ("run-claimed", "run-platform"):
+        status, result = await _run_row(stopped)
+        assert status == "cancelled", stopped
+        assert result["reason"] == "stopped_by_person" and "handed_over" in result["summary"], stopped
+    assert [(await _run_row(kept))[0] for kept in ("run-graces", "run-nobodys")] == ["running", "running"]
+    audited = await _audit(client, "run.cancel")
+    assert sorted((a["reason"], a["channel"]) for a in audited) == [("handed_over", "responsibility")] * 2
+    fake = get_temporal()
+    assert isinstance(fake, FakeTemporal)
+    assert {"run-cancel-run-claimed", "run-cancel-run-platform"} <= set(fake.started)
+
+    answer = await runs_kit.handed(daemon, client, runs_running=["run-claimed"])
+    assert answer["cancel_runs"] == ["run-claimed"], "the machine is told to stop the claimed run"
+    late = await client.post(
+        "/api/v1/internal/runs/run-claimed/result",
+        json={"schema": "tranibor/StageResult/v1", "status": "done", "summary": "finished anyway"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert late.status_code == 200 and late.json()["status"] == "already_recorded", late.text
+    assert (await _run_row("run-claimed"))[0] == "cancelled"
+
+
+async def test_a_release_cancels_the_releasers_runs_with_its_own_reason(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    await _team(client)
+    item = await _born(client, project)
+    await as_user(client, ADA)
+    await _gesture(client, item, CLAIM)
+    ada = await _user_id(ADA)
+    await _a_run_of_the_item(item, project, "run-released", owner=None, on_behalf_of=f"responsible:{ada}")
+    released = await _gesture(client, item, RELEASE, {"reason": "not mine"})
+    assert released.status_code == 200, released.text
+    assert (await _run_row("run-released"))[0] == "cancelled"
+    assert [a["reason"] for a in await _audit(client, "run.cancel")] == ["released"]
