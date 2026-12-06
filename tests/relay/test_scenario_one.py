@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -162,12 +163,20 @@ REQUIRED_STORES = (
 )
 
 
+#: A run of hex digits of even length, as a bytea is dumped (after its `\\x`).
+HEX_TOKEN = re.compile(rb"(?:[0-9a-fA-F]{2}){16,}")
+
+
 def assert_clean(canary: str, stores: Iterable[tuple[str, str, bytes]]) -> dict[str, int]:
     """Search every `(kind, name, bytes)` for the canary in every form; fail on a hit, and on a kind of store
     that was read empty or never read. The bytes searched, by kind."""
     hunt = hunting().Hunt(canary)
     for kind, name, data in stores:
         hunt.search_decoded(kind, name, data)
+        # `pg_dumpall` writes a bytea column (Temporal's payloads) as `\\x<hex>`: search the hex's bytes too.
+        for token in HEX_TOKEN.finditer(data):
+            with contextlib.suppress(ValueError):
+                hunt.search_decoded(kind, f"{name} (hex)", bytes.fromhex(token.group().decode()))
     assert hunt.found == [], f"the canary is on the platform side: {hunt.found}"
     missing = [kind for kind in REQUIRED_STORES if not hunt.stores.get(kind)]
     assert not missing, f"the hunt read nothing of {missing}: a clean answer from nothing proves nothing"
@@ -592,6 +601,9 @@ def test_a_canary_has_the_vendors_shape_and_its_forms_differ() -> None:
 
 def test_the_hunt_finds_the_canary_in_each_kind_of_store_and_refuses_to_pass_on_nothing() -> None:
     canary = a_canary()
+    assert REQUIRED_STORES == (
+        "docker-inspect", "docker-logs", "database", "object-store", "data-directory", "relay-side",
+    )  # fmt: skip
     clean = [(kind, "a", b"nothing of the person's here") for kind in REQUIRED_STORES]
     assert set(assert_clean(canary, clean)) == set(REQUIRED_STORES)
     for kind in REQUIRED_STORES:
@@ -605,8 +617,40 @@ def test_the_hunt_finds_the_canary_in_each_kind_of_store_and_refuses_to_pass_on_
         without = [entry for entry in clean if entry[0] != kind]
         with pytest.raises(AssertionError, match="read nothing"):
             assert_clean(canary, without)
+    # A bytea column, as `pg_dumpall` writes it, of the clear value and of JSON holding it as base64.
+    for payload in (
+        canary.encode(),
+        json.dumps({"data": base64.b64encode(canary.encode()).decode()}).encode(),
+    ):
+        dump = b"COPY history_node (data) FROM stdin;\n\\\\x" + payload.hex().encode() + b"\n\\.\n"
+        with pytest.raises(AssertionError, match="on the platform side"):
+            assert_clean(canary, [*clean, ("database", "pg_dumpall", dump)])
     # A near miss is not the canary.
     assert assert_clean(canary, [*clean, ("database", "near", canary[:-1].encode())])
+
+
+class _Runs:
+    def __init__(self, status: int, items: list[dict[str, object]]) -> None:
+        self.answer = (status, {"items": items})
+
+    def get(self, path: str) -> tuple[int, object]:
+        return self.answer
+
+
+def test_the_runs_check_demands_the_owners_runner_and_subscription_on_every_run() -> None:
+    mine = check()
+    good = {"executed_at": "outpost:abc", "credential": "subscription"}
+    assert mine.check_runs(_Runs(200, [good, good]), "i") == 2  # type: ignore[arg-type]
+    for bad in (
+        {"executed_at": "platform", "credential": "subscription"},
+        {"executed_at": "outpost:abc", "credential": "platform"},
+        {"executed_at": None, "credential": "subscription"},
+    ):
+        with pytest.raises(mine.CheckError):
+            mine.check_runs(_Runs(200, [good, bad]), "i")  # type: ignore[arg-type]
+    for empty in (_Runs(200, []), _Runs(500, [good])):
+        with pytest.raises(mine.CheckError):
+            mine.check_runs(empty, "i")  # type: ignore[arg-type]
 
 
 def test_the_agents_script_reads_the_token_from_its_environment_and_keeps_the_workflows_outputs() -> None:

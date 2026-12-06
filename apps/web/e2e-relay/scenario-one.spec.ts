@@ -82,7 +82,11 @@ test("a phone files a request, approves its brief and its deliverable with a pas
     // Either the platform asks for the passkey (a stale sign-in), or the decision goes through at once (the
     // passkey's confirmation of the first approval is still fresh).
     const asked = await Promise.race([
-      page.waitForURL(/\/login\?reauth=passkey/, { timeout: 30_000 }).then(() => true),
+      // A timeout here means "not asked", not a failure: the other branch may take minutes (the runner works).
+      page.waitForURL(/\/login\?reauth=passkey/, { timeout: 30_000 }).then(
+        () => true,
+        () => new Promise<boolean>(() => {}),
+      ),
       waitForState(page, item.id, next).then(() => false),
     ]);
     if (asked) {
