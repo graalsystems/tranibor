@@ -3849,6 +3849,29 @@ triggers:
 which nobody holds, and the call's outcome, in the answer and in the project's received events, is
 `responsible_not_offered`.
 
+#### A trigger fed by a chat event
+
+A trigger may name a `chat` connector of the organisation instead of being called over HTTP
+([ADR 0267](adr/0267-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §15):
+
+```yaml
+triggers:
+  - name: chat-review
+    connector: slack-main        # no URL, no token; `responsible` and `auth` do not apply
+    title: "Review requested in {/where/channel}"
+    fields: { portfolio: /where/channel }   # the event's content: text, permalink, kind, source, where, ts
+    workflow: review
+    when: { /kind: [mention, direct_message] }
+```
+
+A verified event addressed to a member whose chat account they proved opens a work item in the project and offers
+it to that member: it is never accepted for them, and nothing acts for them until they accept it. It happens only
+when the member's own event rules did nothing with the event. A member who may not hold the item (not a member of
+the project, no `item:control`) is offered nothing and no item is opened; an account nobody proved opens nothing.
+The event's people (author, mentioned accounts) are not in what the trigger maps. The member's event journal says
+`routed` (reason `trigger`) or `refused` (`cannot_hold`, `trigger_refused`); the project's received events say what
+the trigger decided.
+
 Mint the trigger's token (shown once; minting again revokes the old one; needs `connector:write`),
 then give the URL and the token to the other system:
 

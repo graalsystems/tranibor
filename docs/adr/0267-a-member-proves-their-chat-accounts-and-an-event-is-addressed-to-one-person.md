@@ -249,6 +249,31 @@ legal reading is owed before it is offered (ADR 0248).
     installation's sole member (ADR 0242 §3). Held by
     `packages/adapters/tests/test_slack_notifier.py::test_a_notice_has_no_button_that_needs_interactivity`.
 
+15. **A project's trigger may be fed by a chat connector, and offers its work item to the member the proven account
+    names** (S89-87). `TriggerConfig.connector` names an organisation `chat` connector; the trigger then has no URL
+    and no token (a token for it is refused 422, its webhook path answers 404, and `responsible` and `auth:
+    signature` do not combine with it). The chat door's intake asks a trigger only after the addressee's own rules
+    did nothing (`no_rule`): a rule that acts has decided, and one routed event does at most one thing (9). The
+    account that counts is the one the door already addressed (8): the author of a direct message, a mention of the
+    app or a shortcut, each member a message mentions; never an e-mail or a name read in the payload. For each such
+    member the first trigger bound to that connector whose `when` holds, in the order of the organisation's shared
+    projects (their slug), then of the declaration, opens a work item in the project's internal tracker through
+    `triggers.fire`, initiator `trigger:<name>`, and the item is born `offered` to that member
+    ([ADR 0247](0247-a-work-item-has-a-responsible-person.md) §7), never `accepted`: it acts for nobody until they
+    accept it in their session. A member who may not hold it (not a member, no `item:control` in the project, not
+    a person) is offered nothing and **nothing is opened**: a chat event never makes an item nobody holds. A
+    personal space is never searched. What the trigger maps is the event's content only (`text`, `permalink`,
+    `kind`, `source`, `connector`, `where`, `ts`): the actor's and the addressed ids are not in its payload, so a
+    title, a label or a field cannot carry the vendor id of anybody. The journal row of the addressee is `routed`
+    with the reason `trigger` (or the firing's outcome, `already_open` or `reopened`, for a trigger with a `key`
+    whose item exists), or `refused` with `cannot_hold` or `trigger_refused`; the work item's own trail is the
+    project's `received_events` row (`trigger.chat`), which names the trigger and the outcome, never the text. An
+    event someone else wrote may open such an item (10 is about what a person's rule spends: a trigger spends the
+    project's runs, which its administrators declared, and the member only decides whether to accept). Held by
+    `apps/api/tests/test_triggers_from_chat.py`
+    (`::test_a_chat_event_opens_an_item_offered_to_the_member_the_proven_account_names`,
+    `::test_a_member_who_may_not_hold_the_item_is_offered_nothing_and_nothing_opens`).
+
 ## What is refused, and what is only recorded
 
 The vendor's sign-in proves who holds an account; the vendor's signature proves a delivery came from the vendor.
@@ -341,6 +366,14 @@ Recorded, and not prevented:
   Socket Mode what Slack sends while a connection is open (6). Catching up after a sleep is not decided, and no story
   of phase B delivers it; an event a vendor stops retrying is lost, and the person is not told ("Recorded, and not
   prevented"). The verdict of ADR 0244's rejected store-and-forward, "connectors poll", is read the same way.
+
+- **ADR 0267 §3 and §8 (this record)**: "A proven link ... routes an event ... to the member who proved it, and does
+  nothing else", and "An author or a mentioned person no link names gets nothing". A project's trigger bound to the
+  connector (15) is a second thing an addressed event may do, offering a work item that the member accepts or
+  refuses; it never gives an event to a person no link names, and never acts for the member.
+- **[ADR 0113](0113-a-workflow-starts-from-a-trigger.md) §1 and §2**: "a trigger is an HTTP door ... opened by its own
+  token". A trigger may instead name a chat connector (15): its door is the chat door, its caller the vendor's
+  verified signature, and the mapping, the outcomes and `received_events` are the HTTP trigger's.
 
 ## Unchanged, on purpose
 

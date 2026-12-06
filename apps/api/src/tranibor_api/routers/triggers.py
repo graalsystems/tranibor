@@ -27,7 +27,7 @@ from ..config import get_settings
 from ..db.models import Organization, Project
 from ..db.org_aliases import organisation_by_slug_or_alias
 from ..deps import Db, Pagination, PlatformDb, ProjectCtx
-from ..errors import PROBLEM_JSON, not_found, unauthorized
+from ..errors import PROBLEM_JSON, not_found, unauthorized, unprocessable
 from ..keyset import matches, position_page
 from ..rbac import SYSTEM, Permission
 from ..schemas import TriggerAck, TriggerDto, TriggerPage, TriggerTokenDto
@@ -116,8 +116,13 @@ async def rotate_trigger_token(ctx: ProjectCtx, name: Name, session: Db) -> Trig
     """Mints the trigger's token, shown once; the previous one stops working. Whoever may change the
     project's connectors may: a token is how another system writes into the project."""
     ctx.require(Permission.CONNECTOR_WRITE)
-    if triggers.declared(ctx.project, name) is None:
+    declared = triggers.declared(ctx.project, name)
+    if declared is None:
         raise not_found("Trigger", name)
+    if declared.connector is not None:
+        raise unprocessable(
+            f"trigger `{name}` is fed by chat connector `{declared.connector}`: no URL, no token"
+        )
     token = await triggers.rotate_token(session, ctx.project, name, ctx.principal.email)
     await record(
         session,
@@ -215,7 +220,7 @@ async def trigger_webhook(
     target = await _project(session, org, project)
     trigger = triggers.declared(target, name) if target is not None else None
     row = await triggers.token_row(session, target, name) if target is not None else None
-    if target is None or trigger is None or row is None:
+    if target is None or trigger is None or row is None or trigger.connector is not None:
         raise not_found("Trigger", f"{org}/{project}/{name}")
     body = await request.body()
     if trigger.auth == "signature":

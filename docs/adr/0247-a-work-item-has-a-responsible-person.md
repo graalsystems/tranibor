@@ -308,17 +308,15 @@ runner, whose subscription. Until it lands, the responsible person changes no ru
   handed over.
 - An offered person who never answers holds the item until they refuse, a project owner reassigns it or they
   leave the project.
-- Stories S89-75 to S89-80 and S89-83 build it; the chat trigger of S89-87 is not decided here. This record proves
+- Stories S89-75 to S89-80 and S89-83 build it; the chat trigger of S89-87 is decided by ADR 0267 §15. This record proves
   nothing; each guarantee above names the test that will hold it.
 
 ## Not decided here
 
 - Writing the responsible person back to the tracker as its assignee, and which side wins when both change.
 - Mapping Jira and Azure Boards assignees, which waits for their linked providers.
-- A trigger fed by a chat event (S89-87): which account counts (the event's author or a person it mentions), how
-  the trigger's use is journaled in `chat_events`, and what an event someone else wrote may open (ADR 0267 §10).
-  ADR 0267 §3 (a proven link addresses "and does nothing else") and §8 to §9 (an event reaches its addressee's
-  own rules only) leave no room for it as written, so S89-87 owes amendments of ADR 0267 §3 and §8 and of
-  [ADR 0113](0113-a-workflow-starts-from-a-trigger.md) before a chat event offers anything.
+- A trigger fed by a chat event (S89-87) is decided by [ADR 0267](0267-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md)
+  §15: the account that counts is the one the chat door addressed, the item is born `offered` and an event someone
+  else wrote may open it; a member who may not hold it is offered nothing and nothing opens.
 - What an `accepted` holder changes for a run, and whether a person's subscription may serve a shared project:
   ADR 0248 and the legal reading it owes.

@@ -27,22 +27,23 @@ import json
 import re
 import secrets
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import TriggerConfig
+from tranibor_contracts import ChatEvent, TriggerConfig
 from tranibor_contracts.project import TRIGGER_PLACEHOLDER
 from tranibor_core import utcnow
 
 from ..db.models import Project, TriggerToken, WebhookDelivery, WorkItem
 from ..errors import ApiError, conflict
-from ..rbac import Principal
+from ..rbac import SYSTEM, Principal
 from ..schemas import WorkItemCreate
 from . import received_events
 from .definitions import project_config, work_item_workflow, workflow_model
-from .responsibility import trigger_holder
+from .initiator import initiator
+from .responsibility import offered_to_member, trigger_holder
 
 #: A token reads as one in a log or a secret scanner.
 TOKEN_PREFIX = "chtrg_"  # noqa: S105 - a prefix, not a secret
@@ -54,6 +55,10 @@ MAX_LABEL = 100
 
 class TriggerRefusedError(ApiError):
     """The payload does not make a work item: a missing key, an external tracker (422 or 409)."""
+
+
+class CannotHoldError(TriggerRefusedError):
+    """The member a chat event names may not hold the item (ADR 0247 section 3): nothing is opened."""
 
 
 def mint_token() -> str:
@@ -297,7 +302,7 @@ def _summary(
     return " · ".join(parts)
 
 
-async def fire(
+async def fire(  # noqa: PLR0913 - one call, one firing: its context is what it takes
     session: AsyncSession,
     project: Project,
     trigger: TriggerConfig,
@@ -307,16 +312,20 @@ async def fire(
     principal: Principal,
     initiated_by: str,
     event_type: str,
+    offered_to: str | None = None,
 ) -> Firing:
     """Maps the payload and opens (and starts) its work item, once per delivery and per key.
 
     Everything that may be refused happens inside a savepoint: a refusal leaves no work item and no
     dedup row (the corrected call goes through), and its `received_events` row is written in the
-    caller's transaction, which then commits."""
+    caller's transaction, which then commits. `offered_to` is the member a chat event names (the pointer
+    `responsible` is for the HTTP door): when they may not hold the item nothing is opened."""
     org_id, project_id = project.org_id, project.id
     try:
         async with session.begin_nested():
-            firing = await _open(session, project, trigger, payload, delivery_id, principal, initiated_by)
+            firing = await _open(
+                session, project, trigger, payload, delivery_id, principal, initiated_by, offered_to
+            )
     except IntegrityError:
         # Two replicas took the same delivery, or the same key, at once: the other one has it.
         return Firing("duplicate")
@@ -349,6 +358,7 @@ async def _open(
     delivery_id: str,
     principal: Principal,
     initiated_by: str,
+    offered_to: str | None = None,
 ) -> Firing:
     from .recurrence import restart_work_item
     from .tickets import create_work_item, internal_work_item_key, tracker_is_internal
@@ -382,7 +392,16 @@ async def _open(
             ):
                 return Firing("reopened", existing)
             return Firing("already_open", existing)
-    birth = await trigger_holder(session, project, trigger.responsible)
+    if offered_to is not None:
+        birth, condition = await offered_to_member(session, project, offered_to)
+        if birth is None:
+            raise CannotHoldError(
+                422,
+                "Unprocessable payload",
+                f"trigger `{trigger.name}`: the member the event names cannot hold the item ({condition})",
+            )
+    else:
+        birth = await trigger_holder(session, project, trigger.responsible)
     item = await create_work_item(
         session,
         principal,
@@ -400,7 +419,61 @@ async def _open(
         initiated_by=initiated_by,
         birth=birth,
     )
-    if trigger.responsible and birth is None:
+    if offered_to is None and trigger.responsible and birth is None:
         # The address names nobody who may hold the item: it is opened, nobody holds it (ADR 0247 §7).
         return Firing("responsible_not_offered", item)
     return Firing("created_work_item", item)
+
+
+# ─────────────────────────── A verified chat event (S89-87, ADR 0267 section 15) ───────────────────────────
+
+#: The members of a ChatEvent a trigger may map: its content, never its people (the actor's and the addressed
+#: ids are vendor ids of accounts the platform may not be able to name).
+CHAT_PAYLOAD: Final = ("text", "permalink", "kind", "source", "connector", "where", "ts")
+
+
+def chat_payload(event: ChatEvent) -> dict[str, Any]:
+    document = event.model_dump(mode="json")
+    return {name: document.get(name) for name in CHAT_PAYLOAD}
+
+
+async def from_chat(
+    session: AsyncSession, org_id: str, event: ChatEvent, user_id: str
+) -> tuple[str, str | None]:
+    """What the triggers bound to the event's connector make of an event addressed to `user_id`, whose own
+    rules did nothing: `(outcome, reason)` for the journal, `("routed", ...)` when one opened (or found) its
+    work item, offered to that member; `("refused", code)` when a trigger matched and could not; `("no_rule",
+    None)` when none matched. The first trigger that matches in the order of the organisation's projects
+    (slug), then of their declaration, acts: one routed event does at most one thing. Personal spaces are
+    never searched."""
+    payload = chat_payload(event)
+    refusal: str | None = None
+    projects = (
+        await session.execute(
+            select(Project).where(Project.org_id == org_id, Project.kind != "personal").order_by(Project.slug)
+        )
+    ).scalars()
+    for project in projects:
+        for trigger in project_config(project).triggers:
+            if trigger.connector != event.connector or not matches(trigger, payload):
+                continue
+            firing = await fire(
+                session,
+                project,
+                trigger,
+                payload,
+                delivery_id=f"chat:{event.connector}:{event.event_id}:{user_id}"[:200],
+                principal=SYSTEM,
+                initiated_by=initiator("trigger", trigger.name),
+                event_type="trigger.chat",
+                offered_to=user_id,
+            )
+            if firing.outcome == "duplicate":
+                continue
+            if firing.outcome == "refused":
+                refusal = refusal or (
+                    "cannot_hold" if isinstance(firing.refusal, CannotHoldError) else "trigger_refused"
+                )
+                continue
+            return "routed", "trigger" if firing.outcome == "created_work_item" else firing.outcome
+    return ("refused", refusal) if refusal else ("no_rule", None)

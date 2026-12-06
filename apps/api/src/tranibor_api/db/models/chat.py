@@ -20,7 +20,8 @@ class ChatEventRecord(Base, PkMixin):
     `user_id` is the member the event was addressed to, through a verified link; `NULL` for `unmatched`,
     `duplicate`, `refused` and `ignored`, and once the member is erased. `rule_id` names the rule that acted
     (S89-66; no foreign key, a deleted rule stays named). `outcome`: `routed`, `no_rule`, `unmatched`,
-    `duplicate`, `refused`, `throttled` or `ignored`; `reason` is a code, set for a refusal only."""
+    `duplicate`, `refused`, `throttled` or `ignored`; `reason` is a code: set for a refusal, and `trigger`
+    (or `already_open`, `reopened`) for an event a project's chat trigger took (S89-87)."""
 
     __tablename__ = "chat_events"
     __table_args__ = (Index("ix_chat_events_org_user_received", "org_id", "user_id", "received_at"),)

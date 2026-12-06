@@ -26,7 +26,7 @@ from tranibor_contracts import ChatEvent
 from tranibor_core import utcnow
 
 from ..db.models import ChatEventRecord, LinkedAccount, WebhookDelivery
-from . import event_rules
+from . import event_rules, triggers
 from .linked_accounts import is_member
 
 #: Slack answers within three seconds or retries (ADR 0267 §5). What the transaction holds is local; past this
@@ -162,6 +162,11 @@ async def route(session: AsyncSession, org_id: str, event: ChatEvent) -> str:
             )  # fmt: skip
             continue
         decision = await event_rules.decide(session, org_id, event, member, now=utcnow())
+        if decision.outcome == "no_rule":
+            # The person's own rules did nothing: a project's trigger bound to this connector may offer them
+            # work (S89-87, ADR 0267 section 15). Their rule, when it acts, has decided.
+            outcome, reason = await triggers.from_chat(session, org_id, event, member)
+            decision = Decision(outcome, None, reason)
         journal(
             session, org_id, event.connector, event.source, decision.outcome,
             event_id=event.event_id, kind=event.kind, user_id=member, rule_id=decision.rule_id,

@@ -170,7 +170,7 @@ class TriggerConfig(Strict):
             when: { /state: ["1", "2"] } # optional: other payloads are acknowledged and ignored
             auth: signature              # optional: an HMAC of the body instead of the bearer token
             responsible: ada@example.org # optional: a member the work item is offered to (ADR 0247 §7)
-            connector: slack-main        # optional: fed by a chat connector's verified events, no URL (ADR 0267 §15)
+            connector: slack-main        # optional: fed by a chat connector's events, no URL (ADR 0267 §15)
 
     `when` (S56-05) maps a pointer to the text, or one of the texts, it must hold; every pointer must
     match. `auth: signature` (S56-04) takes `X-Tranibor-Signature: sha256=<HMAC-SHA256 of the body>`

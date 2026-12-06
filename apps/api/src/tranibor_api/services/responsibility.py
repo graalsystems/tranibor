@@ -588,6 +588,19 @@ async def trigger_holder(session: AsyncSession, project: Project, address: str |
     return Birth(found.id, "offered", "trigger")
 
 
+async def offered_to_member(
+    session: AsyncSession, project: Project, user_id: str
+) -> tuple[Birth | None, str | None]:
+    """A chat trigger's work item, offered to the member a verified event named (ADR 0267 section 15): their
+    `Birth` (`offered`, source `trigger`), or the first condition that says they may not hold it (the codes of
+    `why_not_hold`). Never `accepted`, and never an item nobody holds: the caller opens nothing otherwise."""
+    await _lock_memberships(session, user_id, project.org_id)
+    condition = await why_not_hold(session, project, None, user_id)
+    if condition is not None:
+        return None, condition
+    return Birth(user_id, "offered", "trigger"), None
+
+
 async def record_birth(
     session: AsyncSession, principal: Principal | None, project: Project, item: WorkItem, birth: Birth
 ) -> None:
