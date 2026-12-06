@@ -11,9 +11,10 @@ installation only through their `--json` (`packages/contracts/schemas/local-stat
 | `src-tauri/src/deeplink.rs` | exactly `tranibor://connect-claude` opens Connect Claude; anything else is ignored |
 | `src-tauri/src/connect_claude.rs` | the token goes to the runner's standard input only |
 | `src-tauri/src/updater.rs` | what the updater trusts: a manifest signed by the updater's own key, a signed artifact, nothing older than `migrated-by`, a yes from the person |
+| `src-tauri/src/runner_only.rs` | the mode for a hosted deployment: enrol (`personal enrol --json`), policy, `run` supervised, `doctor --json`; no stack, no `tranibor`, refused on Windows |
 | `src-tauri/src/main.rs` | the windows, the tray and the link (built with `--features app`) |
-| `src-tauri/capabilities/` | the two windows the app ships; none names the console window |
-| `ui/` | the two pages the app bundles (content security policy `default-src 'self'`) |
+| `src-tauri/capabilities/` | the windows the app ships; none names the console window |
+| `ui/` | the pages the app bundles (content security policy `default-src 'self'`) |
 
 ```sh
 cd apps/desktop/src-tauri

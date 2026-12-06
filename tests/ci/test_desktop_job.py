@@ -24,6 +24,8 @@ def test_the_job_runs_on_the_app_and_on_the_schema_it_reads() -> None:
     assert set(filters["desktop"]) >= {
         "apps/desktop/**",
         "packages/contracts/schemas/local-status.schema.json",
+        "packages/contracts/schemas/outpost-personal-enrol.schema.json",
+        "packages/contracts/schemas/outpost-policy.schema.json",
     }
     job = _workflow()["jobs"]["desktop"]
     assert job["if"] == "needs.changes.outputs.desktop == 'true'"

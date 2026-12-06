@@ -87,6 +87,8 @@ jobs:
             desktop:
               - 'apps/desktop/**'
               - 'packages/contracts/schemas/local-status.schema.json'
+              - 'packages/contracts/schemas/outpost-personal-enrol.schema.json'
+              - 'packages/contracts/schemas/outpost-policy.schema.json'
             # The same, and what the Linux end-to-end test starts under the app (S89-49): the CLI, the runner, the
             # stack's images and the check that builds them.
             desktop-e2e:

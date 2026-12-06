@@ -346,6 +346,18 @@ platform's address must be https (plain http only on the loopback); it exits 2 o
 enrolment stopped (refused, expired, or a door answer that echoed another fingerprint, in which case nothing
 was approved).
 
+With `--json` it prints no prose: one JSON document per line, each a document of
+[`outpost-personal-enrol.schema.json`](../packages/contracts/schemas/outpost-personal-enrol.schema.json). A
+`pending` line comes first, as soon as the platform has issued the codes (`user_code`, `verification_uri`,
+`verification_uri_complete`, `expires_in` and this machine's `fingerprint`), then an `enrolled` line when the
+instance is active (`control_plane` and `door_keys`, which a policy pins, `instance_id`, `organisation`,
+`outpost`, `new_keys`). A failed enrolment prints no `enrolled` line. The desktop app reads this
+([S89-88](plan/status/S89.md), [ADR 0243](adr/0243-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md) §6):
+its "Join a hosted deployment" window shows the code and the fingerprint, opens the verification page in the
+system browser, writes the policy from the `enrolled` line only (docker mode, no endpoint), runs
+`tranibor-outpost run` supervised and reads `doctor --json` for the Claude sign-in. That mode starts no stack
+and no `tranibor` program, and is not offered on Windows.
+
 | Option | Environment | Default | What |
 | :-- | :-- | :-- | :-- |
 | `--policy` | `TRANIBOR_OUTPOST_POLICY` | `/etc/choregos-outpost/policy.yaml` | the policy file |

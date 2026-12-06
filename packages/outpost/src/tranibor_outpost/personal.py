@@ -93,6 +93,18 @@ class _Approved(_Answer):
 
 
 @dataclass(frozen=True)
+class Pending:
+    """What the person needs to approve: the codes the platform issued and this machine's own fingerprint. The
+    device code, which polls for the session, is not part of it."""
+
+    user_code: str
+    verification_uri: str
+    verification_uri_complete: str
+    expires_in: int
+    fingerprint: str
+
+
+@dataclass(frozen=True)
 class Wiring:
     """What the enrolment reaches out with: the platform's client, a maker of the door's client (for the
     origin the platform names; the enrolment closes it), where the person reads what to do, and the clock."""
@@ -102,6 +114,9 @@ class Wiring:
     say: Callable[[str], None]
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
     clock: Callable[[], float] = time.monotonic
+    #: Called once, when the codes are issued and before the wait: a program that shows them itself (the
+    #: desktop app, `personal enrol --json`) reads them here instead of from `say`.
+    pending: Callable[[Pending], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -240,6 +255,16 @@ async def enrol(
     except identity.IdentityError as error:
         raise EnrolmentError(str(error)) from error
     codes = await _start(wiring.http, origin, org, own.fingerprint, client_name)
+    if wiring.pending is not None:
+        wiring.pending(
+            Pending(
+                user_code=codes.user_code,
+                verification_uri=codes.verification_uri,
+                verification_uri_complete=codes.verification_uri_complete,
+                expires_in=codes.expires_in,
+                fingerprint=own.fingerprint,
+            )
+        )
     say = wiring.say
     say(f"To enrol this machine as your personal runner in {org}, open:")
     say("")
@@ -327,4 +352,4 @@ async def _enrol_with(
     )
 
 
-__all__ = ["Enrolled", "EnrolmentError", "Wiring", "enrol", "platform_origin"]
+__all__ = ["Enrolled", "EnrolmentError", "Pending", "Wiring", "enrol", "platform_origin"]

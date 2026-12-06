@@ -16,6 +16,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -28,6 +29,7 @@ use tranibor_desktop::connect_claude::{self, Refusal};
 use tranibor_desktop::deeplink;
 use tranibor_desktop::guard;
 use tranibor_desktop::navigation::{self, Navigation};
+use tranibor_desktop::runner_only::{self, Claude, RunnerOnly, Target, Tick};
 use tranibor_desktop::settings::Settings;
 use tranibor_desktop::sidecar::CommandSidecar;
 use tranibor_desktop::supervisor::{stop_on_quit, tray_lines, Failure, Restart, Supervisor};
@@ -36,6 +38,7 @@ use tranibor_desktop::updater::{self, Installer, Offer, Source, Verdict};
 const CONSOLE: &str = "console";
 const WELCOME: &str = "welcome";
 const CONNECT_CLAUDE: &str = "connect-claude";
+const HOSTED: &str = "hosted";
 const POLL: Duration = Duration::from_secs(15);
 
 struct Shell {
@@ -46,6 +49,23 @@ struct Shell {
     items: Items,
     /// What the last look found: the next click on the update item installs it.
     offer: Mutex<Option<Offer>>,
+    /// The runner-only mode (a hosted deployment, no stack); `None` on Windows, which has no native runner.
+    hosted: Mutex<Option<RunnerOnly<CommandSidecar>>>,
+    /// What the hosted window shows, read by its page through `hosted_state`.
+    hosted_view: Mutex<HostedView>,
+    /// Set once a runner is enrolled here: the app then never starts the `tranibor` sidecar.
+    hosted_active: AtomicBool,
+}
+
+/// What the native hosted window shows: the codes of the device flow, the fingerprint to compare, and where it is.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+struct HostedView {
+    phase: String,
+    user_code: String,
+    address: String,
+    fingerprint: String,
+    message: String,
+    claude: String,
 }
 
 struct Items {
@@ -170,6 +190,20 @@ fn watch(app: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(POLL);
         let shell = app.state::<Arc<Shell>>();
+        if shell.hosted_active.load(Ordering::SeqCst) {
+            // The runner-only mode: the runner is looked at; `tranibor` is never started.
+            let tick = shell.hosted.lock().expect("hosted").as_mut().map(|mode| mode.tick());
+            match tick {
+                Some(Tick::GaveUp) => show_problem(&shell, "The runner does not start. Choose Retry."),
+                Some(Tick::Failed(reason)) => show_problem(&shell, &reason),
+                Some(Tick::Revoked) => {
+                    show_problem(&shell, "The platform revoked this runner: join the deployment again.")
+                }
+                _ => {}
+            }
+            refresh_hosted(&shell);
+            continue;
+        }
         let tick = shell.supervisor.lock().expect("supervisor").tick();
         match tick {
             Ok(tick) => {
@@ -186,6 +220,102 @@ fn watch(app: AppHandle) {
             Err(failure) => show_problem(&shell, &failure.explain()),
         }
     });
+}
+
+fn set_view(shell: &Shell, view: HostedView) {
+    *shell.hosted_view.lock().expect("view") = view;
+}
+
+fn claude_words(claude: Claude) -> &'static str {
+    match claude {
+        Claude::Connected => "connected",
+        Claude::NotConnected => "not connected",
+        Claude::Broken => "needs attention",
+    }
+}
+
+/// `doctor --json`: whether Claude is connected, shown in the hosted window and the tray.
+fn refresh_hosted(shell: &Shell) {
+    let health = match shell.hosted.lock().expect("hosted").as_ref() {
+        Some(mode) => mode.health(),
+        None => return,
+    };
+    let mut view = shell.hosted_view.lock().expect("view");
+    match health {
+        Ok(health) => {
+            view.claude = claude_words(health.claude).to_owned();
+            let _ = shell.items.relay.set_text(format!("Claude: {}", view.claude));
+            if let Some(problem) = health.problems.first() {
+                let _ = shell.items.problem.set_text(problem);
+            }
+        }
+        Err(failure) => view.message = failure.explain(),
+    }
+}
+
+/// The device flow, then the policy, then `run`. Runs on its own thread: the person takes minutes to approve.
+fn join(app: AppHandle, target: Target) {
+    let shell = app.state::<Arc<Shell>>();
+    let mut guard = shell.hosted.lock().expect("hosted");
+    let Some(mode) = guard.as_mut() else { return };
+    set_view(
+        &shell,
+        HostedView {
+            phase: "waiting".into(),
+            message: "Contacting the platform...".into(),
+            ..Default::default()
+        },
+    );
+    let enrolled = mode.enrol(&target, |pending| {
+        set_view(
+            &shell,
+            HostedView {
+                phase: "waiting".into(),
+                user_code: pending.user_code.clone(),
+                address: pending.verification_uri_complete.clone(),
+                fingerprint: pending.fingerprint.clone(),
+                ..Default::default()
+            },
+        );
+        // Checked to be the platform's own origin by `runner_only`; the person signs in afresh there.
+        open_in_browser(&pending.verification_uri_complete);
+    });
+    let started = enrolled.and_then(|enrolled| mode.write_policy(&enrolled)).and_then(|()| mode.start());
+    drop(guard);
+    match started {
+        Ok(()) => {
+            shell.hosted_active.store(true, Ordering::SeqCst);
+            set_view(&shell, HostedView { phase: "running".into(), ..Default::default() });
+            let _ = shell.items.runner.set_text("Runner: running");
+            refresh_hosted(&shell);
+        }
+        Err(failure) => set_view(
+            &shell,
+            HostedView { phase: "failed".into(), message: failure.explain(), ..Default::default() },
+        ),
+    }
+}
+
+fn show_hosted(app: &AppHandle) {
+    show_own_window(app, HOSTED, "hosted.html", "Join a hosted deployment", (520.0, 520.0));
+}
+
+#[tauri::command]
+fn join_hosted(window: WebviewWindow, url: String, org: String) -> Result<(), String> {
+    own_window(&window, HOSTED)?;
+    let target = Target::parse(&url, &org).map_err(|refusal| refusal.explain().to_owned())?;
+    let app = window.app_handle().clone();
+    if app.state::<Arc<Shell>>().hosted.lock().expect("hosted").is_none() {
+        return Err(runner_only::Refusal::Windows.explain().to_owned());
+    }
+    std::thread::spawn(move || join(app, target));
+    Ok(())
+}
+
+#[tauri::command]
+fn hosted_state(window: WebviewWindow) -> Result<HostedView, String> {
+    own_window(&window, HOSTED)?;
+    Ok(window.app_handle().state::<Arc<Shell>>().hosted_view.lock().expect("view").clone())
 }
 
 fn own_window(window: &WebviewWindow, label: &str) -> Result<(), String> {
@@ -211,7 +341,20 @@ fn submit_owner_email(window: WebviewWindow, email: String) -> Result<(), String
 fn submit_claude_token(window: WebviewWindow, token: String) -> Result<(), String> {
     own_window(&window, CONNECT_CLAUDE)?;
     let shell = window.app_handle().state::<Arc<Shell>>();
-    connect_claude::connect(&shell.sidecar, windows(), token).map_err(|refusal| match refusal {
+    // A hosted runner keeps its sign-in in its own state; the token goes to that runner's standard input.
+    let connected = if shell.hosted_active.load(Ordering::SeqCst) {
+        let guard = shell.hosted.lock().expect("hosted");
+        match guard.as_ref() {
+            Some(mode) => mode.connect_claude(token),
+            None => Err(Refusal::NotStarted("no runner".into())),
+        }
+    } else {
+        connect_claude::connect(&shell.sidecar, windows(), token)
+    };
+    if connected.is_ok() && shell.hosted_active.load(Ordering::SeqCst) {
+        refresh_hosted(&shell);
+    }
+    connected.map_err(|refusal| match refusal {
         Refusal::Empty => "Paste the token first.".to_owned(),
         Refusal::NotStarted(_) => "The runner could not be started.".to_owned(),
         Refusal::NotKept(said) if said.is_empty() => "Nothing was kept.".to_owned(),
@@ -221,7 +364,7 @@ fn submit_claude_token(window: WebviewWindow, token: String) -> Result<(), Strin
 
 #[tauri::command]
 fn close_window(window: WebviewWindow) -> Result<(), String> {
-    guard::one_of_own_windows(window.label(), &[WELCOME, CONNECT_CLAUDE])?;
+    guard::one_of_own_windows(window.label(), &[WELCOME, CONNECT_CLAUDE, HOSTED])?;
     window.close().map_err(|error| error.to_string())
 }
 
@@ -337,6 +480,14 @@ fn quit(app: &AppHandle) {
     let handle = app.clone();
     std::thread::spawn(move || {
         let shell = handle.state::<Arc<Shell>>();
+        if shell.hosted_active.load(Ordering::SeqCst) {
+            // No stack here: the runner is the only thing the app started, and it ends with the app.
+            if let Some(mode) = shell.hosted.lock().expect("hosted").as_mut() {
+                mode.stop();
+            }
+            handle.exit(0);
+            return;
+        }
         let stop = shell.settings.lock().expect("settings").stop_stack_on_quit;
         if let Err(failure) = stop_on_quit(&shell.sidecar, None, stop) {
             show_problem(&shell, &failure.explain());
@@ -353,7 +504,13 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|_app, _arguments, _directory| {}))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![submit_owner_email, submit_claude_token, close_window])
+        .invoke_handler(tauri::generate_handler![
+            submit_owner_email,
+            submit_claude_token,
+            close_window,
+            join_hosted,
+            hosted_state
+        ])
         .setup(move |app| {
             let settings_path = app.path().app_data_dir()?.join("settings.json");
             let settings = Settings::load(&settings_path);
@@ -368,6 +525,8 @@ fn main() {
                 update: MenuItem::with_id(&handle, "update", CHECK_FOR_UPDATES, true, None::<&str>)?,
             };
             let open = MenuItem::with_id(&handle, "open", "Open the console", true, None::<&str>)?;
+            let join =
+                MenuItem::with_id(&handle, "join", "Join a hosted deployment...", !windows(), None::<&str>)?;
             let connect = MenuItem::with_id(&handle, "connect", "Connect Claude...", true, None::<&str>)?;
             let retry = MenuItem::with_id(&handle, "retry", "Retry", true, None::<&str>)?;
             let stop = CheckMenuItem::with_id(
@@ -389,6 +548,7 @@ fn main() {
                     &items.problem,
                     &line,
                     &open,
+                    &join,
                     &connect,
                     &retry,
                     &items.update,
@@ -397,6 +557,14 @@ fn main() {
                 ],
             )?;
 
+            // The runner-only mode keeps its own folder under the app's data directory; it is refused on Windows.
+            let hosted = RunnerOnly::new(
+                sidecar.clone(),
+                app.path().app_data_dir()?.join(runner_only::FOLDER),
+                windows(),
+            )
+            .ok();
+            let enrolled_here = hosted.as_ref().is_some_and(|mode| mode.is_enrolled());
             app.manage(Arc::new(Shell {
                 supervisor: Mutex::new(Supervisor::new(
                     sidecar.clone(),
@@ -409,6 +577,9 @@ fn main() {
                 settings_path,
                 items,
                 offer: Mutex::new(None),
+                hosted: Mutex::new(hosted),
+                hosted_view: Mutex::new(HostedView::default()),
+                hosted_active: AtomicBool::new(enrolled_here),
             }));
 
             let stop_item = stop.clone();
@@ -429,8 +600,19 @@ fn main() {
                         });
                     }
                     "connect" => show_connect_claude(app),
-                    "retry" => launch(app.clone(), None),
                     "update" => update_clicked(app.clone()),
+                    "join" => show_hosted(app),
+                    "retry" => {
+                        let shell = app.state::<Arc<Shell>>();
+                        if shell.hosted_active.load(Ordering::SeqCst) {
+                            if let Some(mode) = shell.hosted.lock().expect("hosted").as_mut() {
+                                mode.retry();
+                                let _ = mode.start();
+                            }
+                        } else {
+                            launch(app.clone(), None);
+                        }
+                    }
                     "stop" => {
                         let shell = app.state::<Arc<Shell>>();
                         let mut settings = shell.settings.lock().expect("settings");
@@ -463,7 +645,18 @@ fn main() {
                 let _ = app.deep_link().register_all();
             }
 
-            launch(handle.clone(), None);
+            // A runner enrolled here is resumed with no stack; otherwise the local installation starts as before.
+            if enrolled_here {
+                let shell = handle.state::<Arc<Shell>>();
+                let started = shell.hosted.lock().expect("hosted").as_mut().map(|mode| mode.start());
+                if let Some(Err(failure)) = started {
+                    show_problem(&shell, &failure.explain());
+                }
+                set_view(&shell, HostedView { phase: "running".into(), ..Default::default() });
+                let _ = shell.items.runner.set_text("Runner: running");
+            } else {
+                launch(handle.clone(), None);
+            }
             watch(handle);
             Ok(())
         })

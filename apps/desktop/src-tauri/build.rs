@@ -1,7 +1,8 @@
 // The app's own commands get one permission each (`allow-<command>`), so that a capability file can name them
 // and nothing else (ADR 0243 section 7). The library alone needs no build step.
 #[cfg(feature = "app")]
-const COMMANDS: &[&str] = &["submit_owner_email", "submit_claude_token", "close_window"];
+const COMMANDS: &[&str] =
+    &["submit_owner_email", "submit_claude_token", "close_window", "join_hosted", "hosted_state"];
 
 fn main() {
     #[cfg(feature = "app")]

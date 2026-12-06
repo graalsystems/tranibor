@@ -1,0 +1,14 @@
+{
+  "control_plane": "https://door.tranibor.example.com",
+  "door_keys": [
+    "11CZ4YEm-fT0kGZQxXwQrO0cJmEYUaFr0nDT_xd1nc0"
+  ],
+  "endpoints": {},
+  "audit": {
+    "file": "/home/person/.local/share/dev.tranibor.desktop/runner-only/audit.jsonl"
+  },
+  "runs": {
+    "enabled": true,
+    "mode": "docker"
+  }
+}

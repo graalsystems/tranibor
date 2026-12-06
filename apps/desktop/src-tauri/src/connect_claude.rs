@@ -40,17 +40,29 @@ pub(crate) fn zeroise(bytes: &mut [u8]) {
 /// Writes `token` to the runner's standard input as it is (a pipe: the runner reads to its end), then zeroises
 /// the Rust buffer whatever happened. The child's pipe is closed by `Sidecar::run`.
 pub fn connect<S: Sidecar>(sidecar: &S, windows: bool, token: String) -> Result<(), Refusal> {
+    connect_with(sidecar, windows, &[], token)
+}
+
+/// The same, for a runner whose state lives where the app says (`runner_only`): `global` are the options of
+/// `tranibor-outpost` itself (`--policy`, `--state-dir`), put before the command. They never hold the token.
+pub fn connect_with<S: Sidecar>(
+    sidecar: &S,
+    windows: bool,
+    global: &[String],
+    token: String,
+) -> Result<(), Refusal> {
     let mut bytes = token.into_bytes();
-    let outcome = send(sidecar, windows, &bytes);
+    let outcome = send(sidecar, windows, global, &bytes);
     zeroise(&mut bytes);
     outcome
 }
 
-fn send<S: Sidecar>(sidecar: &S, windows: bool, bytes: &[u8]) -> Result<(), Refusal> {
+fn send<S: Sidecar>(sidecar: &S, windows: bool, global: &[String], bytes: &[u8]) -> Result<(), Refusal> {
     if bytes.iter().all(u8::is_ascii_whitespace) {
         return Err(Refusal::Empty);
     }
-    let (program, args) = command(windows);
+    let (program, words) = command(windows);
+    let args: Vec<String> = global.iter().cloned().chain(words).collect();
     let done = sidecar
         .run(program, &args, Some(bytes))
         .map_err(|error| Refusal::NotStarted(error.kind().to_string()))?;

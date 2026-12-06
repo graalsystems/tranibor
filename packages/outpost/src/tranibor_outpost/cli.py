@@ -12,7 +12,8 @@
   them as it reads it (`secrets.py`, `runhost_docker.py`, `journal.take_lock`, ADR 0264 §4).
 - `personal enrol --url <platform> --org <org>` enrols this machine as the person's own runner on a hosted
   deployment, through the device flow: the person approves it on the console's `/device` page, and no
-  session token is kept (`personal.py`, ADR 0248 §10).
+  session token is kept (`personal.py`, ADR 0248 §10). With `--json` it prints one document per line of
+  `outpost-personal-enrol.schema.json` (`pending`, then `enrolled`) and no prose: the desktop app's reading.
 
 Exit codes of `run`: 0 stopped on request; 2 it could not start (the policy, the identity, the
 files); 3 the door no longer serves this daemon's protocol (upgrade it); 4 the instance or its
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import json
 import os
 import platform
 import signal
@@ -32,6 +34,7 @@ import socket
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
@@ -525,6 +528,13 @@ def personal_enrol(
         bool,
         typer.Option("--no-facts", help="Send no fact about this machine (its host name, its platform)."),
     ] = False,
+    as_json: Annotated[
+        bool,
+        typer.Option(
+            "--json",
+            help="Print one JSON document per line (outpost-personal-enrol.schema.json) and no prose.",
+        ),
+    ] = False,
 ) -> None:
     """Enrol this machine as your own runner: you approve it on the console's device page."""
     settings: Settings = context.obj
@@ -533,10 +543,19 @@ def personal_enrol(
     except runner_enrolment.EnrolmentError as error:
         raise _fail(str(error), CANNOT_START) from error
 
+    def event(document: dict[str, object]) -> None:
+        typer.echo(json.dumps(document, separators=(",", ":")))
+
+    def pending(codes: runner_enrolment.Pending) -> None:
+        event({"event": "pending", **asdict(codes)})
+
     async def go() -> runner_enrolment.Enrolled:
         async with _http(settings, origin) as http:
             wiring = runner_enrolment.Wiring(
-                http=http, door_http=lambda control_plane: _http(settings, control_plane), say=_say
+                http=http,
+                door_http=lambda control_plane: _http(settings, control_plane),
+                say=(lambda _: None) if as_json else _say,
+                pending=pending if as_json else None,
             )
             return await runner_enrolment.enrol(
                 origin,
@@ -551,6 +570,9 @@ def personal_enrol(
         enrolled = asyncio.run(go())
     except runner_enrolment.EnrolmentError as error:
         raise _fail(str(error)) from error
+    if as_json:
+        event({"event": "enrolled", **asdict(enrolled)})
+        return
     _say("")
     _say(
         f"Approved: instance {enrolled.instance_id} of your runner "

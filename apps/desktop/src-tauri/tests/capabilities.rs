@@ -10,11 +10,16 @@ use tranibor_desktop::navigation::{console_origin, decide, Navigation};
 const CONSOLE_WINDOW: &str = "console";
 
 /// The windows the app ships itself, each with its own page bundled in the app.
-const OWN_WINDOWS: [&str; 2] = ["connect-claude", "welcome"];
+const OWN_WINDOWS: [&str; 3] = ["connect-claude", "hosted", "welcome"];
 
 /// The closed list: the app's own commands (`build.rs`), and nothing of a plugin.
-const PERMISSIONS: [&str; 3] =
-    ["allow-submit-owner-email", "allow-submit-claude-token", "allow-close-window"];
+const PERMISSIONS: [&str; 5] = [
+    "allow-submit-owner-email",
+    "allow-submit-claude-token",
+    "allow-close-window",
+    "allow-join-hosted",
+    "allow-hosted-state",
+];
 
 fn capability_files() -> Vec<(String, Value)> {
     let directory = format!("{}/capabilities", env!("CARGO_MANIFEST_DIR"));
@@ -84,7 +89,7 @@ fn the_configuration_declares_no_window_and_no_remote_capability() {
 
 #[test]
 fn the_bundled_pages_load_nothing_remote() {
-    for page in ["welcome.html", "connect-claude.html"] {
+    for page in ["welcome.html", "connect-claude.html", "hosted.html"] {
         let path = format!("{}/../ui/{page}", env!("CARGO_MANIFEST_DIR"));
         let html = fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
         assert!(!html.contains("http://") && !html.contains("https://"), "{page} names a remote address");
