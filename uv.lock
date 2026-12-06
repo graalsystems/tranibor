@@ -2690,7 +2690,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-sni-relay"
-version = "0.30.10"
+version = "0.30.11"
 source = { editable = "packages/sni-relay" }
 dependencies = [
     { name = "cryptography" },
