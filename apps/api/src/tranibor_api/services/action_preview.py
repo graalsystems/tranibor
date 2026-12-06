@@ -76,6 +76,8 @@ PHRASES: Final = (
     "value.task_happens",
     "value.task_happens_here",
     "value.task_happens_inbox",
+    "value.yes",
+    "value.no",
     "value.does.pause",
     "value.does.resume",
     "value.does.rerun_stage",
@@ -148,8 +150,17 @@ def say(value: Any) -> str:
 
 
 def _lines(pairs: dict[str, Any], *, limit: int = LINES_MAX) -> list[ActionLine]:
-    found = [ActionLine(label=humanise(str(k)), value=t) for k, v in pairs.items() if (t := say(v))]
+    found = [
+        ActionLine(label=humanise(str(k)), value=t, value_phrase=_yes_no(v))
+        for k, v in pairs.items()
+        if (t := say(v))
+    ]
     return found[:limit]
+
+
+def _yes_no(value: Any) -> Phrase | None:
+    """The phrase of a yes/no value (S63-110), so a French reader does not read English `Yes`."""
+    return ph("value.yes" if value else "value.no") if isinstance(value, bool) else None
 
 
 def _target(action: ConversationAction) -> dict[str, Any]:
@@ -349,9 +360,10 @@ _TASK_HAPPENS = {
 
 
 def _task_launch(action: ConversationAction) -> ActionPreview:
-    """An assistant's task started from a discussion (`run_task` with `confirm: proposal`, S63-94): the task's
-    description, the question it was given and where its result comes back. No workflow, no project, no
-    ticket: the person never reads the task's code name nor its other inputs (a captured card, file ids)."""
+    """An assistant's task started from a discussion (`run_task` with `confirm: proposal`; S63-94, keyed as
+    S63-110 asked): the task's description, the question it was given and where its result comes back. No
+    workflow, no project, no ticket: the person never reads the task's code name nor its other inputs (a
+    captured card, file ids)."""
     target, arguments = _target(action), dict(action.arguments or {})
     description = str(target.get("description") or "").strip()
     inputs = arguments.get("inputs")
@@ -403,7 +415,7 @@ def _preview(action: ConversationAction) -> ActionPreview:
         return _create_project(action)
     if action.need == PLATFORM_NEED and action.operation == COPY_WORKFLOW:
         return _copy_workflow(action)
-    if action.kind == "launch" and _target(action).get("task"):
+    if action.kind == "launch" and _target(action).get("task") and not _target(action).get("workflow"):
         return _task_launch(action)
     if action.kind == "launch":
         return _bound_launch(action)

@@ -39,6 +39,7 @@ from ..db.models import (
 from ..knowledge.marked import readable_ids
 from ..rbac import Permission, Principal
 from .conversation_origin import bound_project_id, narrowed
+from .conversation_phrases import humanise_state, note_text
 from .tickets import work_item_dto
 
 FOLLOWED = "followed"
@@ -199,27 +200,19 @@ async def flags_of(
     return found
 
 
-async def append_notes(session: AsyncSession, principal: Principal, record: AgentSessionRecord) -> int:
-    """One note per followed item that moved since the discussion last saw it; how many were appended."""
-    # Locked and re-read: two reads at once must give one note, and a turn that claims the row meanwhile must
-    # not find its messages overwritten by a stale list (the pattern of `claim_turn`).
-    row = (
-        await session.execute(
-            select(AgentSessionRecord)
-            .where(AgentSessionRecord.id == record.id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one()
+async def _moved(
+    session: AsyncSession, principal: Principal, row: AgentSessionRecord
+) -> tuple[list[dict[str, str]], dict[str, Any]] | None:
+    """The notes owed for `row` and the `followed` map to keep, or `None` when nothing moved."""
     lease = aware(row.turn_lease_until)
     if lease is not None and lease > utcnow():
-        return 0
+        return None
     reader = await narrowed(session, principal, row)
     if reader is None:  # the bound project is gone: nothing is readable
-        return 0
+        return None
     watched, contexts = await _watched(session, [row]), await _contexts(session, [row])
     seen = await _readable(session, reader, [row], set(_known(watched, contexts, row)))
-    followed = contexts.get(row.id, {})
+    followed = dict(contexts.get(row.id, {}))
     notes: list[dict[str, str]] = []
     dirty = False
     for item_id in _known(watched, contexts, row):
@@ -229,19 +222,41 @@ async def append_notes(session: AsyncSession, principal: Principal, record: Agen
         before = followed.get(item_id)
         if before is not None and before.get("seen_state") != now.snapshot:
             dto = await work_item_dto(session, now.item, now.project)
-            where = dto.state_display or dto.state
+            # A state that declares no display name reads as words, not as its key (`waiting_legal`).
+            where = (
+                humanise_state(dto.state) if dto.state_display in (None, "", dto.state) else dto.state_display
+            )
             notes.append(
                 {
                     "role": "system",
-                    "content": f"{NOTE_PREFIX}{now.item.tracker_key} moved to {where}"
-                    + (" [Open]" if now.waiting else ""),
+                    "content": NOTE_PREFIX + note_text(now.item.tracker_key, where, now.waiting),
                 }
             )
         if before is None or before.get("seen_state") != now.snapshot:
             followed[item_id] = {"key": now.item.tracker_key, "seen_state": now.snapshot}
             dirty = True
-    if not dirty:
+    return (notes, followed) if dirty else None
+
+
+async def append_notes(session: AsyncSession, principal: Principal, record: AgentSessionRecord) -> int:
+    """One note per followed item that moved since the discussion last saw it; how many were appended."""
+    # Compared first without a lock (S63-110): a read with nothing new, the usual one, takes no row lock.
+    if await _moved(session, principal, record) is None:
         return 0
+    # Something changed: locked and re-read, so two reads at once give one note and a turn that claims the
+    # row meanwhile does not find its messages overwritten by a stale list (the pattern of `claim_turn`).
+    row = (
+        await session.execute(
+            select(AgentSessionRecord)
+            .where(AgentSessionRecord.id == record.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    owed = await _moved(session, principal, row)
+    if owed is None:
+        return 0
+    notes, followed = owed
     row.messages = [*(row.messages or []), *notes]
     row.context = {**(row.context or {}), FOLLOWED: followed}
     await session.flush()

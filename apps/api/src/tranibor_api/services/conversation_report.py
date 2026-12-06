@@ -15,17 +15,11 @@ from datetime import datetime
 from typing import Any
 
 from ..schemas.agent_sessions import AgentSource, ConversationReport
+from .conversation_phrases import notice_phrase
 
 #: The fence around the untrusted lines; no line of the text can imitate it (the delivery defangs them).
 UNTRUSTED_OPEN = "<<<UNTRUSTED REPORT TEXT"
 UNTRUSTED_CLOSE = "UNTRUSTED REPORT TEXT>>>"
-#: The readable notice the delivery writes (S63-94: plain words, never the task's code name). `_NOTICE` also
-#: reads the notice journaled before that change ("The task `research` ended: …"), so an older discussion
-#: still shows its report card.
-NOTICE_DONE = "The background work you started from this discussion is done"
-_NOTICE = re.compile(
-    rf"^(?:{re.escape(NOTICE_DONE)}|The task `[^`]+` ended): \[[^\]]+\]\((?P<link>[^)\s]+)\)\.?$"
-)
 _SOURCE = re.compile(r"^\[?(\d{1,3})[\].)]\s*(.+)$")
 _URL = re.compile(r"https?://[^\s)>\]]+")
 _LINKED_TITLE = re.compile(r"^\[([^\]]+)\]\([^)]*\)")
@@ -35,8 +29,8 @@ def report_link_of(notice: dict[str, Any]) -> str | None:
     """The report's link when `notice` is the assistant message the delivery wrote when a task ended."""
     if notice.get("role") != "assistant":
         return None
-    found = _NOTICE.match(str(notice.get("content") or "").strip())
-    return found.group("link") if found else None
+    found = notice_phrase(str(notice.get("content") or ""))
+    return found.params["link"] if found else None
 
 
 def parse_report(quoted: str, link: str, read_at: datetime) -> ConversationReport:

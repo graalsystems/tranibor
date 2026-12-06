@@ -433,6 +433,18 @@ def test_about_a_project_names_its_organisation(platform: Platform, contract: An
     }
 
 
+def test_about_a_qualified_key_names_a_work_item_of_that_organisation(
+    platform: Platform, contract: Any
+) -> None:
+    """S63-110: `org:KEY` is a work item (a tracker key is upper case), not a project named `REC-12`."""
+    platform.router.get(f"{V1}/me/conversations").mock(return_value=_page(contract))
+    result = _run("why?", "--about", "acme:REC-12")
+    assert result.exit_code == 0, result.output
+    assert json.loads(platform.opened.calls.last.request.content) == {
+        "scope": {"kind": "work_item", "ref": "acme:REC-12"}
+    }
+
+
 def test_about_reuses_the_open_discussion_with_that_scope(platform: Platform, contract: Any) -> None:
     platform.router.get(f"{V1}/me/conversations").mock(
         return_value=_page(

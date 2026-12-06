@@ -170,6 +170,38 @@ def test_a_task_launch_reads_as_its_description_its_question_and_where_it_comes_
     assert "focus" not in " ".join(words(older)).lower()
 
 
+def test_a_task_launch_reads_as_a_task_run_and_is_keyed() -> None:
+    """S63-110: a task of an installation has no workflow and no project; the card must not say it does. Its
+    title and what happens are keyed, and (S63-94) it never names the task or the assistant by code."""
+    action = _row(
+        need="research",
+        operation="start",
+        kind="launch",
+        arguments={"inputs": {"topic": "Suppliers"}},
+        target={"task": "research", "installation": "ask-research"},
+    )
+    preview = preview_of(action)
+    assert preview.title == "Start a background task"
+    assert "workflow" not in preview.title.lower() and "project" not in preview.title.lower()
+    assert "research" not in preview.title and "`" not in preview.title, "no code name"
+    assert preview.title_phrase is not None
+    assert preview.title_phrase.key == "title.start_task" and preview.title_phrase.params == {}
+    happens = next(line for line in preview.lines if line.label == "What happens")
+    assert happens.value_phrase is not None and happens.value_phrase.key == "value.task_happens"
+
+
+def test_a_boolean_input_is_keyed_as_yes_or_no() -> None:
+    action = _row(
+        kind="launch",
+        arguments={"inputs": {"urgent": True, "confidential": False}},
+        target={"project": "legal", "workflow": "contract-review"},
+    )
+    lines = {line.label: line for line in preview_of(action).lines}
+    yes, no = lines["Urgent"].value_phrase, lines["Confidential"].value_phrase
+    assert yes is not None and yes.key == "value.yes"
+    assert no is not None and no.key == "value.no"
+
+
 def test_a_work_item_proposal_carries_a_form_and_its_restricted_warning() -> None:
     action = _row(
         operation="create_work_item",

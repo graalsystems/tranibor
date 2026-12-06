@@ -285,7 +285,8 @@ async def _read(ctx: Context, record: AgentSessionRecord) -> dict[str, Any]:
 # -- tools -----------------------------------------------------------------------------------------------
 
 ABOUT_DESCRIPTION = (
-    "What a NEW discussion is about: a work item's key (`REC-12`) or a project as `org:project`. Only what "
+    "What a NEW discussion is about: a work item's key (`REC-12`, or `org:REC-12` when the key exists in two "
+    "of your organisations) or a project as `org:project`. Only what "
     "you may read can be named; a token bound to a project can name that project and its work items only. "
     "Ignored when `conversation_id` continues an existing one."
 )
