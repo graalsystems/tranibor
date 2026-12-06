@@ -60,7 +60,7 @@ from tranibor_core.run_closure import OPEN_RUN_STATUSES, close_run
 from tranibor_core.subscription_credentials import SUBSCRIPTION_VARIABLES, shapes_in
 
 from ..config import get_settings
-from ..db.models import AgentSessionRecord, Outpost, OutpostRun, Project, Run
+from ..db.models import AgentSessionRecord, Outpost, OutpostRun, Project, Run, WorkItem
 from ..db.session import in_outpost_scope
 from ..logging import get_logger
 
@@ -279,6 +279,19 @@ def _refuse_other_variables(env: Mapping[str, str]) -> None:
         )
 
 
+async def _still_holds(session: AsyncSession, work_item_id: str, owner: str) -> bool:
+    """The person is still the item's accepted holder, read under `FOR SHARE`: a hand-over committing next
+    waits, then cancels the run this offer makes (ADR 0248 §8)."""
+    row = (
+        await session.execute(
+            select(WorkItem.responsible_user_id, WorkItem.responsible_state)
+            .where(WorkItem.id == work_item_id)
+            .with_for_update(read=True)
+        )
+    ).one_or_none()
+    return row is not None and row.responsible_user_id == owner and row.responsible_state == "accepted"
+
+
 async def _refuse_another_persons_work(
     session: AsyncSession,
     outpost: Outpost,
@@ -307,9 +320,9 @@ async def _refuse_another_persons_work(
         project = await session.get(Project, project_id)
         placed = (
             await session.execute(
-                select(Run.project_id, Run.work_owner_user_id, Run.executed_at, Run.credential).where(
-                    Run.id == offer_id
-                )
+                select(
+                    Run.project_id, Run.work_owner_user_id, Run.executed_at, Run.credential, Run.work_item_id
+                ).where(Run.id == offer_id)
             )
         ).one_or_none()
         # A personal space is its owner's. Any other project's run is the runner owner's only when the run
@@ -339,6 +352,15 @@ async def _refuse_another_persons_work(
             )
         if project.slug != project_slug:
             raise NotOffered(INVALID, "the offer's project slug is not its project's")
+        if (
+            placed is not None
+            and project.owner_user_id != owner
+            and not await _still_holds(session, placed.work_item_id, owner)
+        ):
+            raise NotOffered(
+                NOT_WORK_OWNER,
+                f"{elsewhere}: the work item changed hands since the run was placed (ADR 0248 §8)",
+            )
         if placed is None or placed.project_id != project_id:
             raise NotOffered(NOT_WORK_OWNER, f"{elsewhere}: the run is not of its owner's project")
         return

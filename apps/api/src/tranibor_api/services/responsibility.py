@@ -252,7 +252,7 @@ async def _write(  # noqa: PLR0913 - one change of holder, fact by fact
         state=state,
         responsible_source=source,
     )
-    if before is not None and before["user_id"] != to and gesture in _CANCELS:
+    if before is not None and gesture in _CANCELS:
         await cancel_previous_holders_runs(session, actor, item, before["user_id"], reason=_CANCELS[gesture])
     return True
 

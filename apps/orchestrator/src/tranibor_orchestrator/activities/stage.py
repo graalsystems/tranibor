@@ -82,7 +82,7 @@ from .images import named_image
 from .injection_guard import guard_against_injection
 from .job import NO_MODEL, prepare_job
 from .outcome import collect_spend, record_run_outcome
-from .placement import place_run, record_placement, subscription_resolver
+from .placement import hold_the_holder, place_run, record_placement, subscription_resolver
 from .plan import StagePlan
 from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget, remote_call
 from .repositories import fix, target_of, target_or_none
@@ -499,12 +499,13 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         run.playbook_checksum = stage_input.playbook.ref
         # A trial is no agent's run: it counts in no registry agent's metrics (S32-03).
         registre = agent is not None and plan.trial_spec is None
-        run.agent_slug = agent.agent.slug if registre else None
-        run.agent_version = agent.version if registre else None
+        run.agent_slug, run.agent_version = (agent.agent.slug, agent.version) if registre else (None, None)
         run.allowed_paths = allowed_paths
         run.started_at = utcnow()
         if existing is None:
             session.add(run)
+        # The holder placement read is still the item's, and stays so until this commits.
+        await hold_the_holder(session, bundle, item, placement)
         await session.flush()
         await _journal_run_notes(session, run_id, resolved_memories.skipped, bundle.project, agent)
         # What this run's prompt carries from the earlier steps, under the fingerprint of the

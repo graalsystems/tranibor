@@ -208,6 +208,7 @@ async def a_team_run(
     start; `executed_at` and `credential` are what placement recorded (unset: not placed)."""
     from tranibor_api.db.models import Organization, Project, Run, User, WorkItem
     from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
 
     number = next(_NUMBERS)
     async with session_scope(orgs="*") as session:
@@ -218,15 +219,25 @@ async def a_team_run(
         project = Project(org_id=organisation.id, slug=f"billing-api-{number}", name="Billing API")
         session.add(project)
         await session.flush()
-        item = WorkItem(project_id=project.id, tracker_key=f"billing#{number}", title="Fix", state="open")
-        session.add(item)
-        await session.flush()
-        run_id = f"{project.slug}-{number}-t-implement-1"
         owner = (
             (await session.execute(select(User.id).where(User.email == work_owner))).scalar_one()
             if work_owner
             else None
         )
+        # The work owner is the item's accepted holder, as placement read it (ADR 0248 §4).
+        item = WorkItem(
+            project_id=project.id,
+            tracker_key=f"billing#{number}",
+            title="Fix",
+            state="open",
+            responsible_user_id=owner,
+            responsible_state="accepted" if owner else None,
+            responsible_since=utcnow() if owner else None,
+            responsible_source="claim" if owner else None,
+        )
+        session.add(item)
+        await session.flush()
+        run_id = f"{project.slug}-{number}-t-implement-1"
         session.add(
             Run(
                 id=run_id,

@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 from tranibor_contracts.enums import RunCredential, SubscriptionProvider
 
 from .conftest import login
@@ -283,3 +284,31 @@ def test_the_platform_builds_the_executor_over_its_port(monkeypatch: pytest.Monk
     attach_outposts()
     built = build("runtime", "outpost", {"offers": "a stored connector's field"})
     assert isinstance(built, OutpostRunExecutor) and isinstance(built.offers, DatabaseRunOffers)
+
+
+async def test_a_run_placed_for_a_holder_who_since_handed_the_item_over_is_not_offered(
+    client: AsyncClient, org: str
+) -> None:
+    """The window of a hand-over (ADR 0248 §8): the run was placed for Ada while she held the item, and the
+    item changed hands before the offer. Her runner is not offered it, though the run still names her."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import outpost_runs
+
+    await login(client, ADA)
+    await runs_kit.runner_daemon(client)
+    await login(client, BOB)
+    ada = (await runs_kit.a_run_of(ADA)).owner_id
+    bob = (await runs_kit.a_run_of(BOB)).owner_id
+    adas_runner = await runs_kit.runner_of(ada)
+    at_adas = {"executed_at": f"outpost:{adas_runner.id}", "credential": "subscription"}
+    run = await runs_kit.a_team_run(ADA, work_owner=ADA, **at_adas)
+    async with session_scope(orgs="*") as session:
+        item = (
+            await session.execute(select(WorkItem).where(WorkItem.tracker_key == run.work_item_key))
+        ).scalar_one()
+        item.responsible_user_id = bob
+
+    with pytest.raises(outpost_runs.NotOffered) as refusal:
+        await runs_kit.offer(run)
+    assert refusal.value.reason == outpost_runs.NOT_WORK_OWNER and "changed hands" in str(refusal.value)

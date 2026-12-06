@@ -351,3 +351,43 @@ async def test_a_personal_spaces_own_run_needs_no_switch(setup: Fixture) -> None
     await _switch(setup, None)
     run = await _prepared(setup)
     assert (run.executed_at, run.credential) == (f"outpost:{ids['ada_runner']}", "subscription")
+
+
+async def test_an_item_handed_over_while_its_run_is_placed_places_no_run_for_the_previous_holder(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The window between the placement and the run's row (ADR 0248 §8): Ada held the item when the run was
+    placed, and Bob holds it when the row is about to be written. The stage is retried, not run: no run for
+    Ada is left behind, and the retry places the run for Bob."""
+    from temporalio.exceptions import ApplicationError
+    from tranibor_orchestrator.activities import stage
+    from tranibor_orchestrator.activities.placement import HOLDER_CHANGED_TYPE
+
+    ids = await _scene(
+        setup,
+        personal=False,
+        ada_runner=None,
+        bob_runner="online",
+        personal_runner=PREFERRED,
+        llm_security_analyzer=False,
+    )
+    await _holds(setup.work_item_id, ids["ada"])
+    real = stage.place_run
+    handed = False
+
+    async def placed_then_handed_over(*args: Any, **kwargs: Any) -> Any:
+        nonlocal handed
+        placement = await real(*args, **kwargs)
+        if not handed:
+            handed = True
+            await _holds(setup.work_item_id, ids["bob"])
+        return placement
+
+    monkeypatch.setattr(stage, "place_run", placed_then_handed_over)
+    with pytest.raises(ApplicationError) as changed:
+        await _prepare(project_id=setup.project_id, work_item_id=setup.work_item_id)
+    assert changed.value.type == HOLDER_CHANGED_TYPE and not changed.value.non_retryable
+    await _no_run(setup)
+
+    retried = await _prepared(setup)
+    assert retried.work_owner_user_id == ids["bob"] and retried.on_behalf_of == f"responsible:{ids['bob']}"

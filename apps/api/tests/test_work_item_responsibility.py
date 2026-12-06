@@ -906,3 +906,78 @@ async def test_a_release_cancels_the_releasers_runs_with_its_own_reason(
     assert released.status_code == 200, released.text
     assert (await _run_row("run-released"))[0] == "cancelled"
     assert [a["reason"] for a in await _audit(client, "run.cancel")] == ["released"]
+
+
+async def test_an_assignment_cancels_the_previous_holders_runs(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """The `assign` gesture (a project owner or administrator takes the item from Ada) stops her runs like a
+    hand-over does, with the reason `handed_over` (ADR 0248 §8)."""
+    await _team(client)
+    item = await _born(client, project)
+    await as_user(client, ADA)
+    await _gesture(client, item, CLAIM)
+    ada = await _user_id(ADA)
+    await _a_run_of_the_item(item, project, "run-assigned-away", owner=ada, on_behalf_of=f"responsible:{ada}")
+    await as_user(client, ADMIN)
+    assigned = await _gesture(client, item, OFFER, {"to": GRACE, "reason": "Ada is on leave"})
+    assert assigned.status_code == 200, assigned.text
+    assert (await _history(client, item))[-1]["gesture"] == "assign"
+    assert (await _run_row("run-assigned-away"))[0] == "cancelled"
+    assert [a["reason"] for a in await _audit(client, "run.cancel")] == ["handed_over"]
+
+
+async def test_the_cancel_matches_the_previous_holder_by_owner_or_by_either_subject(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """A run is the previous holder's by its work owner alone, by a `responsible:` subject alone or by an
+    `initiator:` subject alone; a run of nobody's, or of the new holder, is left running."""
+    await _team(client)
+    item = await _born(client, project)
+    await as_user(client, ADA)
+    await _gesture(client, item, CLAIM)
+    ada, grace = await _user_id(ADA), await _user_id(GRACE)
+    await _a_run_of_the_item(item, project, "run-owner-only", owner=ada)
+    await _a_run_of_the_item(
+        item, project, "run-responsible-only", owner=None, on_behalf_of=f"responsible:{ada}"
+    )
+    await _a_run_of_the_item(item, project, "run-initiator-only", owner=None, on_behalf_of=f"initiator:{ada}")
+    await _a_run_of_the_item(item, project, "run-of-the-next", owner=grace, on_behalf_of=f"initiator:{grace}")
+    await _a_run_of_the_item(item, project, "run-of-nobody", owner=None, on_behalf_of=None)
+    handed = await _gesture(client, item, OFFER, {"to": GRACE, "reason": "I am away"})
+    assert handed.status_code == 200, handed.text
+    stopped = ("run-owner-only", "run-responsible-only", "run-initiator-only")
+    assert [(await _run_row(run))[0] for run in stopped] == ["cancelled"] * 3
+    assert [(await _run_row(run))[0] for run in ("run-of-the-next", "run-of-nobody")] == ["running"] * 2
+
+
+async def test_an_assignment_to_the_same_holder_cancels_nothing(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    await _team(client)
+    item = await _born(client, project)
+    await as_user(client, ADA)
+    await _gesture(client, item, CLAIM)
+    ada = await _user_id(ADA)
+    await _a_run_of_the_item(item, project, "run-stays", owner=ada, on_behalf_of=f"responsible:{ada}")
+    await as_user(client, ADMIN)
+    again = await _gesture(client, item, OFFER, {"to": ADA, "reason": "again"})
+    assert again.status_code in (200, 409), again.text  # idempotent or refused; the run is never stopped
+    assert (await _run_row("run-stays"))[0] == "running"
+    assert await _audit(client, "run.cancel") == []
+
+
+async def test_a_refusal_cancels_nothing(client: AsyncClient, admin: str, project: dict[str, Any]) -> None:
+    """The person offered the item holds nothing yet that runs: refusing stops no run (ADR 0248 §8)."""
+    await _team(client)
+    item = await _born(client, project)
+    ada = await _user_id(ADA)
+    await _gesture(client, item, OFFER, {"to": ADA, "reason": "yours"})
+    await _a_run_of_the_item(
+        item, project, "run-of-the-offered", owner=ada, on_behalf_of=f"responsible:{ada}"
+    )
+    await as_user(client, ADA)
+    refused = await _gesture(client, item, REFUSE, {"reason": "no time"})
+    assert refused.status_code == 200, refused.text
+    assert (await _run_row("run-of-the-offered"))[0] == "running"
+    assert await _audit(client, "run.cancel") == []

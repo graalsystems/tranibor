@@ -33,7 +33,9 @@ from dataclasses import replace
 from typing import Any
 
 import structlog
+from sqlalchemy import select
 from temporalio.exceptions import ApplicationError
+from tranibor_api.db.models import WorkItem
 from tranibor_api.services.run_placement import (
     accepted_holder,
     acting_for,
@@ -68,6 +70,8 @@ logger = structlog.get_logger("tranibor.placement")
 REFUSED_TYPE = "AgentUnavailable"
 #: What `agent.backend` and `run.backend` say for a job step (ADR 0056): there is no agent backend.
 JOB_BACKEND = "job"
+#: The item changed hands while its run was being placed; retried, the run is placed for the new holder.
+HOLDER_CHANGED_TYPE = "WorkItemChangedHands"
 
 
 def work_owner(project: Any) -> str | None:
@@ -177,6 +181,28 @@ async def place_run(
     return placed
 
 
+async def hold_the_holder(session: Any, bundle: Any, item: Any, placement: Placement) -> None:
+    """Keep the item's holder what the placement read until this activity's transaction commits (ADR 0248 §8).
+    A hand-over's write waits for the `FOR SHARE` taken here, then sweeps the runs in flight and finds this
+    one; one committed first is seen here, and the stage is retried to be placed for the new holder. So no run
+    outlives the hand-over on the previous holder's runner. A personal space has one owner: not checked."""
+    if placement.work_owner_user_id is None or getattr(bundle.project, "kind", None) == "personal":
+        return
+    row = (
+        await session.execute(
+            select(WorkItem.responsible_user_id, WorkItem.responsible_state)
+            .where(WorkItem.id == item.id)
+            .with_for_update(read=True)
+        )
+    ).one()
+    if row.responsible_user_id != placement.work_owner_user_id or row.responsible_state != "accepted":
+        raise ApplicationError(
+            f"work item {item.tracker_key} changed hands while its run was being placed",
+            type=HOLDER_CHANGED_TYPE,
+            non_retryable=False,
+        )
+
+
 def subscription_resolver(placement: Placement, catalogue: ModelPolicy | None) -> SubscriptionResolver:
     """The model resolver of a subscription run: the provider's own ids, no gateway asked (ADR 0264 §3)."""
     return SubscriptionResolver(placement.provider or SubscriptionProvider.ANTHROPIC, catalogue=catalogue)
@@ -225,7 +251,9 @@ def start_facts(
 
 __all__ = [
     "JOB_BACKEND",
+    "HOLDER_CHANGED_TYPE",
     "REFUSED_TYPE",
+    "hold_the_holder",
     "place_run",
     "placed_mode",
     "placed_on_a_runner",
