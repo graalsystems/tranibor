@@ -21,7 +21,7 @@ vi.mock("@/lib/assistants-api", async (importOriginal) => {
 });
 
 /** ADR 0236 §6: the words an end user never reads on an Ask surface. */
-export const BANNED_EN = ["installations?", "agents?", "slugs?", "models?", "turns?", "tokens?", "USD", "needs?", "operations?", "bindings?", "launch(?:es|ed|ing)?", "scopes?", "workflow versions?", "raw JSON", "JSON"];
+export const BANNED_EN = ["installations?", "agents?", "work items?", "slugs?", "models?", "turns?", "tokens?", "USD", "needs?", "operations?", "bindings?", "launch(?:es|ed|ing)?", "scopes?", "workflow versions?", "raw JSON", "JSON"];
 export const BANNED_FR = ["installations?", "agents?", "slugs?", "modèles?", "tours?", "jetons?", "tokens?", "USD", "besoins?", "opérations?", "liaisons?", "lancements?", "périmètres?", "versions? de workflow", "JSON"]; // lang: fr-ok
 
 /**
@@ -54,6 +54,13 @@ describe("banned words on the Ask surfaces", () => {
         const text = read.replace(/\{\w+\}/g, "");
         expect(found(words, text), `${key}: ${value}`).toEqual([]);
       }
+    }
+  });
+
+  it("counts the tickets an answer reached as tickets, in English and in French (S63-94)", () => {
+    for (const catalogue of [en, fr]) {
+      expect(catalogue["ask.reachWorkItems"]).toBe("{n} tickets");
+      expect(catalogue["ask.reachWorkItemsOne"]).toBe("1 ticket");
     }
   });
 

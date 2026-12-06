@@ -150,6 +150,12 @@ export function McpDetailDrawer({
             {t("assistants.mcp.unnecessary")}
           </p>
         )}
+        {/* The day the catalogue's recorder last saw the hosted server answer an unauthenticated `initialize`. */}
+        {entry.probed_at && (
+          <p className="text-xs text-ink-muted" data-testid="mcp-probed-at">
+            {t("assistants.mcp.detail.probedOn", { date: entry.probed_at })}
+          </p>
+        )}
         <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2 text-xs">
           {rows.map(([label, value]) => (
             <div key={label} className="contents">

@@ -125,6 +125,9 @@ async def test_the_switch_starts_the_research_run_and_the_list_shows_its_progres
     assert owner == PERSON and item.initiated_by == f"person:{PERSON}"
     assert item.fields["question"] == QUESTION["question"]
     assert "restricted" not in item.fields, "no file, nothing restricted"
+    # S63-94 (ADR 0235 §3 and ADR 0239 §2 as amended): a discussion about everything has no card, so its
+    # research has no focus input; the question alone says what it is about.
+    assert "focus" not in item.fields, "no focus card for a discussion about everything"
     assert item.documents["task"]["conversation_id"] == conversation
 
     (job,) = await _jobs(mine, conversation)

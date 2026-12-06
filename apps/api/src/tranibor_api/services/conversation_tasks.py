@@ -5,7 +5,8 @@ An installation whose manifest declares tasks with an `on_demand` trigger offers
 `run_task(task)`, whose `task` is one of those names. Calling it starts the task the way the person's click
 does (`assistant_tasks.run_now`): the work item is in the person's personal space, they are its initiator, the
 session's identity applies and NO delegation is used, the budget check and the installation's readiness are
-the click's. The agent is told the work item's key, never more: the result lands in the person's inbox.
+the click's. The agent is told the work item's key, never more: the result comes back where the task
+delivers it (this discussion for a task that delivers to `conversation`, ADR 0239; the inbox otherwise).
 
 S63-75 (ADR 0239): the call may carry `inputs` (a question, the focus card the person's turn captured, file
 references), checked against the task workflow's `metadata.inputs`. A task declaring `confirm: proposal` is
@@ -36,19 +37,41 @@ from ..errors import ApiError
 from ..rbac import Principal
 from . import assistant_tasks, assistants
 from .agent_sessions import journal
-from .conversation_web import carry_mark
+from .conversation_web import MARKED_SUMMARY, carry_mark
 from .org_groups import groups_of
 
 TOOL = "run_task"
 
 
-async def _on_demand_tasks(session: AsyncSession, row: AssistantInstallation) -> list[str]:
+async def _on_demand_tasks(session: AsyncSession, row: AssistantInstallation) -> list[dict[str, Any]]:
     document = await assistants.manifest(session, row)
-    found: list[str] = []
-    for declared in (document or {}).get("tasks") or []:
-        if isinstance(declared, dict) and assistant_tasks.trigger_declaration(declared, "on_demand"):
-            found.append(str(declared["name"]))
-    return found
+    return [
+        declared
+        for declared in (document or {}).get("tasks") or []
+        if isinstance(declared, dict) and assistant_tasks.trigger_declaration(declared, "on_demand")
+    ]
+
+
+def back_to(declared: dict[str, Any] | None) -> str:
+    """Where a task's result comes back (S63-94, ADR 0239): `conversation` when the task delivers into the
+    discussion it was started from, else `inbox` (`deliver` defaults to it)."""
+    deliver = (declared or {}).get("deliver") or ["inbox"]
+    return "conversation" if "conversation" in deliver else "inbox"
+
+
+def comes_back(declared: dict[str, Any] | None) -> str:
+    """Where a task's result comes back, as the agent tells the person: in this same discussion when the
+    task delivers there, else in the person's inbox."""
+    return "in this same discussion" if back_to(declared) == "conversation" else "in the person's inbox"
+
+
+def in_words(declared: dict[str, Any], inputs: dict[str, Any]) -> str:
+    """What a proposed task does, in the words a person reads on the card (S63-94): its declared description
+    and the question it was given, never the task's or the assistant's code name."""
+    what = " ".join(str(declared.get("description") or "").split()) or "Start a background task"
+    question = " ".join(str(inputs.get("question") or "").split())
+    text = f"{what.rstrip('.')}: {question}" if question else what
+    return text if len(text) <= 300 else text[:299] + "…"
 
 
 async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str, LoopTool]:
@@ -56,12 +79,15 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
     if not record.installation_id or not record.user_id:
         return {}
     row = await session.get(AssistantInstallation, record.installation_id)
-    names = sorted(await _on_demand_tasks(session, row)) if row is not None else []
-    if not names:
+    tasks = sorted(await _on_demand_tasks(session, row), key=lambda t: str(t["name"])) if row else []
+    if not tasks:
         return {}
+    names = [str(t["name"]) for t in tasks]
     description = (
-        "Start one of the assistant's tasks for the person now. It runs in the background and its result "
-        "arrives in the person's inbox; nothing else is returned. Tasks: " + ", ".join(names)
+        "Start one of the assistant's tasks for the person. It runs in the background; when it ends, its "
+        "result comes back where the task says, never in this call. Tasks: "
+        + "; ".join(f"{t['name']} (its result comes back {comes_back(t)})" for t in tasks)
+        + ". To the person, say what the task does in plain words, never its name."
     )
     parameters = {
         "type": "object",
@@ -69,8 +95,9 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
             "task": {"type": "string", "enum": names},
             "inputs": {
                 "type": "object",
-                "description": "The task's inputs (a question, the focus card text, file references), as its "
-                "workflow declares them; omit when it declares none.",
+                "description": "The task's inputs (a question, the text of the card about the ticket or "
+                "project this discussion is about, file references), as its workflow declares them; omit "
+                "when it declares none.",
             },
         },
         "required": ["task"],
@@ -140,8 +167,9 @@ async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dic
     except ApiError as refused:
         return f"task not started: {refused.detail}"
     return (
-        f"The task `{task}` was started (work item {item.tracker_key}). Its result will arrive in the "
-        "person's inbox; tell them so, and do not start it again for the same request."
+        f"The task `{task}` was started ({item.tracker_key}). Its result will come back "
+        f"{comes_back(declared)}; tell the person so in plain words, and do not start it again for the same "
+        "request."
     )
 
 
@@ -168,20 +196,31 @@ async def _propose(
         operation="start",
         kind="launch",
         arguments={"inputs": inputs},
-        summary=f"run the task `{task}` of `{row.slug}`",
-        target={"task": task, "installation": row.slug},
+        summary=in_words(declared, inputs),
+        # What the card says (`action_preview`): the task's description and where its result comes back,
+        # kept with the proposal so the preview stays a pure function of the stored row.
+        target={
+            "task": task,
+            "installation": row.slug,
+            "description": " ".join(str(declared.get("description") or "").split()),
+            "back": back_to(declared),
+        },
     )
     marked = carry_mark(record, action)
     session.add(action)
     await session.flush()
+    # The journal keeps labels, never content (ADR 0235 §5): the task's description, never the person's
+    # question, which the stored proposal and its card carry.
+    labelled = in_words(declared, {}) + (MARKED_SUMMARY if marked else "")
     await journal(
         session,
         record,
         "action.proposed",
-        {"action_id": action.id, "need": task, "operation": "start", "summary": action.summary, **marked},
+        {"action_id": action.id, "need": task, "operation": "start", "summary": labelled, **marked},
     )
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. NOTHING "
-        "was started. Tell the person what you propose and that they confirm or refuse it in the console; "
-        "do not call the tool again for the same request."
+        "was started. Tell the person what you propose and that they confirm or refuse it on the card shown "
+        f"in this discussion; once confirmed, its result comes back {comes_back(declared)}. Do not call the "
+        "tool again for the same request."
     )

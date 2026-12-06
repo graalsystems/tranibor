@@ -76,7 +76,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add tools/catalogues/mcp/overrides.yaml packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml \
+          git add tools/catalogues/mcp/overrides.yaml tools/catalogues/mcp/probes.lock.yaml packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml \
             apps/web/src/mocks/mcp-catalogue.json tests/fixtures/catalogues/mcp
           git commit -s -m "chore(catalogue): the MCP library refreshed, $version" -m "Recorded by .github/workflows/catalogue-refresh.yml (ADR 0065)."
           git push --force origin "$BRANCH"
