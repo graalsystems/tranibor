@@ -92,7 +92,7 @@ def _no_cli_bundled(what: str = "CLI") -> ApiError:
     )
 
 
-def _broken(detail: str, what: str = "CLI") -> ApiError:
+def broken(detail: str, what: str = "CLI") -> ApiError:
     """The bundle is there but cannot be trusted: say so rather than serve it."""
     slug = what.lower()
     return ApiError(
@@ -128,14 +128,14 @@ def read_manifest(directory: Path, what: str = "CLI") -> tuple[CliManifest, byte
         raise _no_cli_bundled(what)
     raw = path.read_bytes()
     if len(raw) > _MANIFEST_MAX_BYTES:
-        raise _broken(f"the bundled {MANIFEST} is larger than {_MANIFEST_MAX_BYTES} bytes", what)
+        raise broken(f"the bundled {MANIFEST} is larger than {_MANIFEST_MAX_BYTES} bytes", what)
     try:
         manifest = CliManifest.model_validate(json.loads(raw))
     except (ValueError, ValidationError) as exc:
-        raise _broken(f"the bundled {MANIFEST} is invalid ({type(exc).__name__})", what) from None
+        raise broken(f"the bundled {MANIFEST} is invalid ({type(exc).__name__})", what) from None
     names = [entry.name for entry in manifest.files]
     if len(set(names)) != len(names) or {MANIFEST, SUMS} & set(names):
-        raise _broken(f"the bundled {MANIFEST} lists a name twice, or names itself", what)
+        raise broken(f"the bundled {MANIFEST} lists a name twice, or names itself", what)
     return manifest, raw
 
 
@@ -149,11 +149,11 @@ def _listed(manifest: CliManifest, name: str) -> CliFile | None:
     return None
 
 
-def _etag(sha256: str) -> str:
+def etag_of(sha256: str) -> str:
     return f'"sha256-{sha256}"'
 
 
-def _not_modified(request: Request, etag: str) -> bool:
+def not_modified(request: Request, etag: str) -> bool:
     asked = request.headers.get("if-none-match", "")
     return any(candidate.strip() in {etag, "*"} for candidate in asked.split(","))
 
@@ -162,9 +162,9 @@ def _not_modified(request: Request, etag: str) -> bool:
 async def cli_manifest(request: Request) -> Response:
     """The manifest of the bundled CLI, as the build wrote it (its own bytes, its own checksums)."""
     _, raw = read_manifest(cli_dir())
-    etag = _etag(hashlib.sha256(raw).hexdigest())
+    etag = etag_of(hashlib.sha256(raw).hexdigest())
     headers = {"ETag": etag, "Cache-Control": "no-cache"}
-    if _not_modified(request, etag):
+    if not_modified(request, etag):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     return Response(content=raw, media_type="application/json", headers=headers)
 
@@ -195,12 +195,12 @@ async def cli_file(name: str, request: Request) -> Response:
         )
     path = directory / entry.name
     if not path.is_file():
-        raise _broken(f"`{entry.name}` is in the manifest but not in the bundle")
+        raise broken(f"`{entry.name}` is in the manifest but not in the bundle")
     if path.stat().st_size != entry.size:
-        raise _broken(f"`{entry.name}` does not have the size its manifest gives")
-    etag = _etag(entry.sha256)
+        raise broken(f"`{entry.name}` does not have the size its manifest gives")
+    etag = etag_of(entry.sha256)
     headers = {"ETag": etag, "Cache-Control": "no-cache", "X-Checksum-Sha256": entry.sha256}
-    if _not_modified(request, etag):
+    if not_modified(request, etag):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     return FileResponse(
         path,

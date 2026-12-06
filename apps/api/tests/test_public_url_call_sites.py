@@ -54,6 +54,10 @@ INSTANCE = {
         1,
         "the GitHub App is the instance's (one per forge)",
     ),
+    "apps/api/src/tranibor_api/services/web_push.py": (
+        1,
+        "the VAPID `sub` claim: the instance's one contact address, not a link for an organisation",
+    ),
     "apps/api/src/tranibor_api/services/github_app_manifest.py": (2, "the App's url and webhook: registered"),
     "apps/api/src/tranibor_api/services/mcp_gateway_identity.py": (
         1,
