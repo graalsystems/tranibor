@@ -972,7 +972,12 @@ def test_the_long_running_services_come_back_after_a_restart() -> None:
 
 
 #: The bundle's files, by their path in it, as the tests read them at collection.
-BUNDLE_FILES = sorted(p.relative_to(BUNDLE).as_posix() for p in BUNDLE.rglob("*") if p.is_file())
+#: A `__pycache__` is what an import of the bundle's `backup.py` leaves (ignored by git, never shipped).
+BUNDLE_FILES = sorted(
+    p.relative_to(BUNDLE).as_posix()
+    for p in BUNDLE.rglob("*")
+    if p.is_file() and "__pycache__" not in p.parts
+)
 #: Shapes a secret written in a file would have: a subscription token and a provider's key, spelled in
 #: pieces so that no scanner of this repository takes this file for a leak.
 WRITTEN_SECRETS = {
