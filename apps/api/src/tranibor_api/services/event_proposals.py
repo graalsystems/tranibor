@@ -223,15 +223,16 @@ async def _dto(session: AsyncSession, row: EventProposal, now: datetime) -> Even
     )
 
 
-async def _own(session: AsyncSession, principal: Principal, proposal_id: str) -> EventProposal:
-    """The caller's own proposal; another person's is a 404, as an unknown one is."""
-    row = (
-        await session.execute(
-            select(EventProposal).where(
-                EventProposal.id == proposal_id, EventProposal.user_id == principal.user_id
-            )
-        )
-    ).scalar_one_or_none()
+async def _own(
+    session: AsyncSession, principal: Principal, proposal_id: str, *, lock: bool = False
+) -> EventProposal:
+    """The caller's own proposal; another person's is a 404, as an unknown one is. `lock` takes the row for
+    update: a decision reads the status and then acts, so two at once must queue, the second to see the
+    first's outcome (a 409), not to repeat it."""
+    query = select(EventProposal).where(
+        EventProposal.id == proposal_id, EventProposal.user_id == principal.user_id
+    )
+    row = (await session.execute(query.with_for_update() if lock else query)).scalar_one_or_none()
     if row is None:
         raise not_found("Event proposal", proposal_id)
     return row
@@ -251,7 +252,7 @@ async def confirm(session: AsyncSession, principal: Principal, proposal_id: str)
         principal, FRESH_MINUTES, gesture="confirming a proposal made from a chat event"
     )
     now = utcnow()
-    row = await _own(session, principal, proposal_id)
+    row = await _own(session, principal, proposal_id, lock=True)
     if row.status != "proposed":
         raise conflict(f"the proposal was already {row.status}", extra={"code": "proposal_decided"})
     if not _waiting(row, now):
@@ -301,7 +302,7 @@ async def refuse(
 ) -> EventProposalDto:
     """The person says no, and why. A proposal already decided or past its seven days is a 409."""
     now = utcnow()
-    row = await _own(session, principal, proposal_id)
+    row = await _own(session, principal, proposal_id, lock=True)
     if row.status != "proposed":
         raise conflict(f"the proposal was already {row.status}", extra={"code": "proposal_decided"})
     if not _waiting(row, now):

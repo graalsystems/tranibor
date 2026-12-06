@@ -8,6 +8,7 @@ item as the person (`person:<email>`) through the one creation path. A proposal 
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import AsyncIterator
 from datetime import timedelta
@@ -17,6 +18,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select
 from tranibor_core.domain import aware
+from tranibor_testkit.api import SUITE_ON_POSTGRES
 
 from .agent_scopes_kit import add_member, make_project
 from .conftest import login
@@ -36,6 +38,8 @@ from .test_event_rules import (  # noqa: F401
     _write,
 )
 
+#: A row lock queues two requests only on PostgreSQL (`TRANIBOR_TEST_SUITE_ON_POSTGRES=1`): SQLite has none.
+on_postgres = pytest.mark.skipif(not SUITE_ON_POSTGRES, reason="row locks exist on PostgreSQL only")
 PENDING = "/api/v1/me/pending"
 PROPOSALS = "/api/v1/me/event-proposals"
 PROPOSE = {"project": "billing-api", "workflow": "review", "fields": {"portfolio": "/where/channel"}}
@@ -88,6 +92,17 @@ async def _proposals() -> list[Any]:
         return found
 
 
+async def _audit(action: str) -> list[Any]:
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        found = list((await session.execute(select(AuditLog).where(AuditLog.action == action))).scalars())
+        for row in found:
+            session.expunge(row)
+        return found
+
+
 async def _proposed(door: AsyncClient, ann: AsyncClient, **over: Any) -> str:
     """Ann's `propose` rule, a colleague's mention of her, and the id of what waits for her."""
     await _write(
@@ -107,7 +122,7 @@ async def _proposed(door: AsyncClient, ann: AsyncClient, **over: Any) -> str:
 
 
 async def test_a_propose_rule_files_a_proposal_that_waits_in_my_pending_list(
-    door: AsyncClient, people: dict[str, AsyncClient]
+    client: AsyncClient, door: AsyncClient, people: dict[str, AsyncClient]
 ) -> None:
     ann, bob = people["ann"], people["bob"]
     rule = await _write(ann, name="reviews", action="propose", target=PROPOSE, **{"from": "anyone"})
@@ -133,6 +148,8 @@ async def test_a_propose_rule_files_a_proposal_that_waits_in_my_pending_list(
     assert mine["decision"]["path"] == f"/me/event-proposals/{held.id}/confirm"
     assert mine["decision"]["url"].endswith(f"/me/pending?proposal={held.id}")
     assert mine["due_at"] is not None
+    assert [i for i in (await bob.get(PENDING)).json()["items"] if i["kind"] == "event_proposal"] == []
+    await add_member(client, BOB, "contributor", "billing-api")  # he could confirm one, still not hers
     assert [i for i in (await bob.get(PENDING)).json()["items"] if i["kind"] == "event_proposal"] == []
 
     shown = (await ann.get(f"{PROPOSALS}/{held.id}")).json()
@@ -195,6 +212,10 @@ async def test_confirming_files_the_work_item_as_the_person(
     again = await ann.post(f"{PROPOSALS}/{pid}/confirm")
     assert again.status_code == 409 and again.json()["code"] == "proposal_decided"
     assert len(await _items()) == 1, "confirming twice files once"
+    [audit] = await _audit("event_proposal.confirm")
+    assert audit.target_type == "event_proposal" and audit.target_id == pid
+    assert audit.payload["project"] == "billing-api" and audit.payload["work_item"] == item.id
+    assert await _audit("event_proposal.refuse") == []
 
 
 async def test_confirming_rechecks_my_right_in_the_project_at_that_moment(
@@ -280,6 +301,69 @@ async def test_refusing_keeps_the_reason_and_needs_my_session(
     assert [i for i in (await ann.get(PENDING)).json()["items"] if i["kind"] == "event_proposal"] == []
     assert (await ann.post(f"{PROPOSALS}/{pid}/confirm")).status_code == 409
     assert await _items() == []
+    [audit] = await _audit("event_proposal.refuse")
+    assert audit.target_type == "event_proposal" and audit.target_id == pid
+    assert audit.payload["reason"] == "not mine to review"
+    assert await _audit("event_proposal.confirm") == []
+
+    again = await ann.post(f"{PROPOSALS}/{pid}/refuse", json={"reason": "twice"})
+    assert again.status_code == 409 and again.json()["code"] == "proposal_decided"
+    assert (await ann.get(f"{PROPOSALS}/{pid}")).json()["reason"] == "not mine to review"
+    other = await _proposed(door, ann)
+    assert (await ann.post(f"{PROPOSALS}/{other}/confirm")).status_code == 200
+    late = await ann.post(f"{PROPOSALS}/{other}/refuse", json={"reason": "too late"})
+    assert late.status_code == 409 and late.json()["code"] == "proposal_decided"
+
+
+async def test_a_workflow_unpublished_after_the_proposal_cannot_be_confirmed(
+    door: AsyncClient, people: dict[str, AsyncClient]
+) -> None:
+    from sqlalchemy import update
+    from tranibor_api.db.models import WorkflowDef
+    from tranibor_api.db.session import session_scope
+
+    ann = people["ann"]
+    pid = await _proposed(door, ann)
+    async with session_scope(orgs="*") as session:
+        await session.execute(update(WorkflowDef).where(WorkflowDef.name == "review").values(is_active=False))
+    gone = await ann.post(f"{PROPOSALS}/{pid}/confirm")
+    assert gone.status_code == 409 and gone.json()["code"] == "workflow_gone", gone.text
+    assert await _items() == [] and [p.status for p in await _proposals()] == ["proposed"]
+    assert await _audit("event_proposal.confirm") == []
+
+
+@on_postgres
+async def test_two_confirmations_at_once_start_one_work_item(
+    door: AsyncClient, people: dict[str, AsyncClient]
+) -> None:
+    """The status is read and then acted on: without the row lock (PostgreSQL) both read `proposed` and both
+    file a work item, one orphaned. The second waits, sees `confirmed` and gets the 409."""
+    ann = people["ann"]
+    pid = await _proposed(door, ann)
+    answers = await asyncio.gather(*(ann.post(f"{PROPOSALS}/{pid}/confirm") for _ in range(2)))
+    assert sorted(a.status_code for a in answers) == [200, 409], [a.text for a in answers]
+    [lost] = [a for a in answers if a.status_code == 409]
+    assert lost.json()["code"] == "proposal_decided"
+    assert len(await _items()) == 1, "one proposal, one work item"
+    assert len(await _audit("event_proposal.confirm")) == 1
+
+
+@on_postgres
+async def test_a_confirmation_and_a_refusal_at_once_decide_once(
+    door: AsyncClient, people: dict[str, AsyncClient]
+) -> None:
+    ann = people["ann"]
+    pid = await _proposed(door, ann)
+    confirmed, refused = await asyncio.gather(
+        ann.post(f"{PROPOSALS}/{pid}/confirm"), ann.post(f"{PROPOSALS}/{pid}/refuse", json={"reason": "no"})
+    )
+    assert sorted((confirmed.status_code, refused.status_code)) in ([200, 409],), (
+        confirmed.text,
+        refused.text,
+    )
+    [held] = await _proposals()
+    decided = len(await _audit("event_proposal.confirm")) + len(await _audit("event_proposal.refuse"))
+    assert decided == 1 and len(await _items()) == (1 if held.status == "confirmed" else 0)
 
 
 # ───────────────────────────── what a rule may propose ─────────────────────────────
@@ -304,6 +388,30 @@ async def test_a_rule_that_proposes_what_cannot_be_started_files_nothing_and_say
         ("refused", "no_project_right"),
     ]
     assert await _proposals() == [] and await _items() == []
+
+
+async def test_a_personal_space_cannot_be_the_target_of_a_proposal(
+    client: AsyncClient, door: AsyncClient, people: dict[str, AsyncClient]
+) -> None:
+    from sqlalchemy import update
+    from tranibor_api.db.models import Project, User
+    from tranibor_api.db.session import session_scope
+
+    ann = people["ann"]
+    space = await make_project(client, "ann-space")
+    await publish_review(client, space["id"])
+    await add_member(client, ANN, "contributor", "ann-space")
+    async with session_scope(orgs="*") as session:
+        owner = (await session.execute(select(User.id).where(User.email == ANN))).scalar_one()
+        await session.execute(
+            update(Project).where(Project.slug == "ann-space").values(kind="personal", owner_user_id=owner)
+        )
+    await _write(
+        ann, name="mine", action="propose", target={**PROPOSE, "project": "ann-space"}, **{"from": "anyone"}
+    )
+    await _post(door, _mention("Ev-p", "U0ANN"))
+    assert _outcomes(await _rows()) == [("refused", "project_unknown")]
+    assert await _proposals() == []
 
 
 async def test_the_same_event_for_the_same_rule_is_one_proposal_and_a_person_holds_a_bounded_number(
@@ -345,6 +453,13 @@ async def test_a_rule_takes_only_the_events_content_into_a_proposal(people: dict
               "target": {"project": "p", "workflow": "w", "fields": {"a": "/text", "b": "/where/channel"}}},
     )  # fmt: skip
     assert ok.status_code == 201, ok.text
+
+
+async def test_a_field_is_cut_at_two_thousand_characters() -> None:
+    from tranibor_api.services.event_proposals import take
+
+    event = _event().model_copy(update={"text": "x" * 5000})
+    assert len(take(event, {"a": "/text"})["a"]) == 2000
 
 
 async def test_a_pointer_to_nothing_or_to_more_than_a_scalar_takes_nothing() -> None:
