@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from tranibor_api.db.models import ConversationAction
-from tranibor_api.schemas.conversation_actions import ActionPreview
+from tranibor_api.schemas.conversation_actions import ActionPreview, Phrase
 from tranibor_api.services.action_preview import humanise, preview_of, receipt_of
 
 from .kits.assistant_install import offline  # noqa: F401
@@ -129,8 +129,50 @@ def test_a_bound_launch_reads_as_a_start_with_its_inputs() -> None:
     assert_plain(preview)
 
 
+def test_a_task_launch_reads_as_its_description_its_question_and_where_it_comes_back() -> None:
+    """S63-94: a research proposed from a discussion read "Start a workflow in a project", an empty Title, a
+    raw Focus line holding the captured card, and "A ticket is created in your name": none of it is true."""
+    inputs = {"question": "Is the sector overheated?", "focus": "Card: ACME, 12% up", "files": ["f-1"]}
+
+    def task(**target: Any) -> ConversationAction:
+        return _row(
+            need="research",
+            operation="start",
+            kind="launch",
+            arguments={"inputs": inputs},
+            summary="Research a question in the background: Is the sector overheated?",
+            target={"task": "research", "installation": "ask", **target},
+        )
+
+    def lines(preview: ActionPreview) -> dict[str, str]:
+        return {line.label: line.value for line in preview.lines}
+
+    here = preview_of(task(description="Research a question in the background.", back="conversation"))
+    assert here.title == "Research a question in the background." and here.title_phrase is None
+    assert lines(here) == {
+        "Question": "Is the sector overheated?",
+        "What happens": "It runs in the background; its result comes back in this discussion.",
+    }
+    assert [(line.label_key, line.value_phrase) for line in here.lines] == [
+        ("label.question", None),
+        ("label.what_happens", Phrase(key="value.task_happens_here")),
+    ]
+    shown = " ".join(words(here)).lower()
+    for never in ("focus", "card", "workflow", "project", "ticket", "title", "`", "f-1"):
+        assert never not in shown, f"{never!r} on the card: {shown}"
+    assert_plain(here)
+
+    inbox = preview_of(task(back="inbox"))
+    assert (inbox.title, inbox.title_phrase) == ("Start a background task", Phrase(key="title.start_task"))
+    assert lines(inbox)["What happens"] == "It runs in the background; its result comes back in your inbox."
+    older = preview_of(task())
+    assert lines(older)["What happens"] == "It runs in the background.", "a proposal stored before S63-94"
+    assert "focus" not in " ".join(words(older)).lower()
+
+
 def test_a_task_launch_reads_as_a_task_run_and_is_keyed() -> None:
-    """S63-110: a task of an installation has no workflow and no project; the card must not say it does."""
+    """S63-110: a task of an installation has no workflow and no project; the card must not say it does. Its
+    title and what happens are keyed, and (S63-94) it never names the task or the assistant by code."""
     action = _row(
         need="research",
         operation="start",
@@ -139,11 +181,11 @@ def test_a_task_launch_reads_as_a_task_run_and_is_keyed() -> None:
         target={"task": "research", "installation": "ask-research"},
     )
     preview = preview_of(action)
-    assert preview.title == "Run the task `research` of `ask-research`"
+    assert preview.title == "Start a background task"
     assert "workflow" not in preview.title.lower() and "project" not in preview.title.lower()
+    assert "research" not in preview.title and "`" not in preview.title, "no code name"
     assert preview.title_phrase is not None
-    assert preview.title_phrase.key == "title.run_task"
-    assert preview.title_phrase.params == {"task": "research", "installation": "ask-research"}
+    assert preview.title_phrase.key == "title.start_task" and preview.title_phrase.params == {}
     happens = next(line for line in preview.lines if line.label == "What happens")
     assert happens.value_phrase is not None and happens.value_phrase.key == "value.task_happens"
 

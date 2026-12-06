@@ -9952,7 +9952,9 @@ components:
       properties:
         n: { type: integer, minimum: 1 }
         kind: { type: string, enum: [work_item, run, artifact, document, web, file] }
-        title: { type: string }
+        title: { type: string, description: "The source's title in English: the fallback for a client that does not know `title_key`." }
+        title_key: { type: [string, "null"], description: "S63-94: the key of the console's message catalogue that says a title the server words itself (a list read, `ask.source.whats_waiting`) in the person's language; absent on a title that is the thing's own name (a ticket, a page) and on a source journaled before the key existed." }
+        params: { type: [object, "null"], additionalProperties: { type: string }, description: "S63-94: what fills the `{placeholders}` of `title_key`'s message (`project`, `since`)." }
         version: { type: [string, "null"] }
         url: { type: string }
         read_at: { type: string, format: date-time }
