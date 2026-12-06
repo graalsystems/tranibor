@@ -54,6 +54,10 @@ INSTANCE = {
         1,
         "the GitHub App is the instance's (one per forge)",
     ),
+    "apps/api/src/tranibor_api/services/readiness.py": (
+        4,
+        "the relay hostname `webhooks-reachable` probes: the instance's one host",
+    ),
     "apps/api/src/tranibor_api/services/web_push.py": (
         1,
         "the VAPID `sub` claim: the instance's one contact address, not a link for an organisation",
