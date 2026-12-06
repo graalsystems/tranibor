@@ -33,6 +33,7 @@ import json
 import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import quote, urlparse
 
@@ -585,6 +586,31 @@ async def sources_of(session: AsyncSession, conversation_id: str) -> tuple[list[
     return sources, reach
 
 
+def _aware(moment: datetime | None) -> datetime | None:
+    """A time read back from a database that drops the zone (SQLite) is UTC."""
+    if moment is None:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _date_questions(
+    conversation: Conversation, matched: dict[int, dict[str, Any]], asked: list[tuple[str, datetime]]
+) -> None:
+    """`messages[].at` of the person's questions: the time its turn took the text. A question whose answer is
+    on screen takes its own turn's time (a retried or replaced one repeats the same words); the last
+    question, still unanswered, takes the latest row that says the same words. Else null."""
+    for index, message in enumerate(conversation.messages):
+        if message.role != "user":
+            continue
+        turn = matched.get(index + 1)
+        if turn is not None and turn["asked_at"] is not None:
+            message.at = _aware(turn["asked_at"])
+            continue
+        if turn is None and index + 1 >= len(conversation.messages):
+            when = next((ts for text, ts in reversed(asked) if text == message.content[:2000]), None)
+            message.at = _aware(when)
+
+
 async def attach_to_messages(session: AsyncSession, conversation: Conversation) -> Conversation:
     """`messages[].steps[]`, `messages[].sources[]`, `messages[].response` and `messages[].usage`: each
     completed turn's steps, sources, answer number and cost go to the answer that turn gave (matched by its
@@ -592,13 +618,14 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
     takes."""
     rows = (
         await session.execute(
-            select(AgentSessionEvent.type, AgentSessionEvent.payload)
+            select(AgentSessionEvent.type, AgentSessionEvent.payload, AgentSessionEvent.ts)
             .where(
                 AgentSessionEvent.session_id == conversation.id,
                 or_(
                     AgentSessionEvent.type.in_(
                         [
                             "turn.started",
+                            "input.text",
                             JOURNAL_STEP,
                             JOURNAL_SOURCE,
                             JOURNAL_REACH,
@@ -615,9 +642,16 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
     turns: list[dict[str, Any]] = []
     current_turn: dict[str, Any] | None = None
     responses = 0
-    for type_, payload in rows:
-        if type_ == "turn.started":
+    asked: list[tuple[str, datetime]] = []  # every `input.text`, in order: what was said, and when
+    for type_, payload, ts in rows:
+        if type_ == "input.text":
+            asked.append((str((payload or {}).get("text", "")), ts))
+            if current_turn is not None and current_turn["asked_at"] is None:
+                current_turn["asked_at"] = ts
+        elif type_ == "turn.started":
             current_turn = {
+                "asked_at": None,
+                "answered_at": None,
                 "steps": [],
                 "sources": [],
                 "reach": None,
@@ -643,9 +677,11 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
             if type_ == "response.completed" and current_turn is not None:
                 current_turn["text"] = str((payload or {}).get("text", ""))
                 current_turn["response"] = responses
+                current_turn["answered_at"] = ts
     answered = [t for t in turns if t["text"] is not None]
     position = 0
-    for message in conversation.messages:
+    matched: dict[int, dict[str, Any]] = {}
+    for index, message in enumerate(conversation.messages):
         if message.role != "assistant":
             continue
         # A turn the person replaced (Retry, Edit last: S63-54) stays in the journal with no answer on screen:
@@ -663,5 +699,8 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
             message.reach = turn["reach"]
             message.decisions = turn["decisions"]
             message.usage = turn["usage"]
+            message.at = _aware(turn["answered_at"])
             position = found + 1
+            matched[index] = turn
+    _date_questions(conversation, matched, asked)
     return conversation
