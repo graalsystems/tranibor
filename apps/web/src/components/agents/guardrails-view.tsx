@@ -21,10 +21,11 @@ import {
   ReadState,
   Select,
 } from "@/components/ui";
-import { canEdit } from "@/lib/agent-versions";
+import { canEdit, currentVersion, versionOf } from "@/lib/agent-versions";
 import { api } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import type { Agent, AgentAccess, AgentGuardrails } from "@/lib/types";
+import { AgentOwnGuardrails } from "./own-guardrails";
 
 /**
  * The agent's Guardrails tab (OR-1204-01, owner review of 2026-12-04: "where are the guardrails?"). They
@@ -49,20 +50,25 @@ export function GuardrailsCard({
   guardrails,
   access,
   org,
+  addedOnly = false,
 }: {
   guardrails: AgentGuardrails;
   access: AgentAccess;
   org?: string;
+  /** Leave out the version's own (level `agent`): the tab shows them above, project-independent. */
+  addedOnly?: boolean;
 }) {
   const { t } = useMessages();
-  const rules: ShownRule[] = (guardrails.rules ?? []).map((r) => ({
+  const kept = <T extends { level: string }>(rows: T[] | undefined) =>
+    (rows ?? []).filter((r) => !addedOnly || r.level !== "agent");
+  const rules: ShownRule[] = kept(guardrails.rules).map((r) => ({
     effect: r.effect,
     rule: r.rule,
     level: r.level,
     locked: r.locked,
     legacy: r.source === "legacy",
   }));
-  const defaults = (guardrails.defaults ?? [])
+  const defaults = kept(guardrails.defaults)
     .filter((d) => d.level !== "platform")
     .map((d) => ({
       level: d.level as "ceiling" | "project" | "agent",
@@ -77,13 +83,13 @@ export function GuardrailsCard({
       {[
         {
           title: t("agents.guardrails.contentChecks"),
-          rows: guardrails.content ?? [],
+          rows: kept(guardrails.content),
           testid: "guardrails-content",
           named: true,
         },
         {
           title: t("agents.guardrails.limits"),
-          rows: guardrails.limits ?? [],
+          rows: kept(guardrails.limits),
           testid: "guardrails-limits",
           named: false,
         },
@@ -185,13 +191,25 @@ export function AgentGuardrailsTab({
     </Link>
   );
   const here = `/agents/${encodeURIComponent(agent.slug)}`;
+  const shown = version ?? currentVersion(agent);
+  const spec = versionOf(agent, shown)?.spec;
   return (
     <div className="space-y-4" data-testid="agent-guardrails">
-      <Card title={t("agents.guardrails.title")}>
+      <p className="max-w-3xl text-sm text-ink-muted">
+        {t("agents.guardrails.lead")}
+      </p>
+      {spec && (
+        <Card title={t("agents.guardrails.own.title", { version: shown })}>
+          <div className="space-y-3">
+            <p className="max-w-3xl text-sm text-ink-muted">
+              {t("agents.guardrails.own.lead")}
+            </p>
+            <AgentOwnGuardrails spec={spec} />
+          </div>
+        </Card>
+      )}
+      <Card title={t("agents.guardrails.added.title")}>
         <div className="space-y-4">
-          <p className="max-w-3xl text-sm text-ink-muted">
-            {t("agents.guardrails.lead")}
-          </p>
           <Field
             label={t("agents.trial.project")}
             hint={t("agents.guardrails.projectHint")}
@@ -228,6 +246,7 @@ export function AgentGuardrailsTab({
                     guardrails={access.data.guardrails}
                     access={access.data}
                     org={org}
+                    addedOnly
                   />
                 ) : (
                   <p className="text-sm text-ink-muted">
@@ -289,7 +308,10 @@ export function AgentGuardrailsTab({
             testid="where-network"
             title={t("agents.guardrails.where.egress")}
             body={t("agents.guardrails.where.egressBody")}
-            links={link("/admin/egress", t("agents.guardrails.where.egressLink"))}
+            links={link(
+              "/admin/egress",
+              t("agents.guardrails.where.egressLink"),
+            )}
           />
         </ul>
       </Card>
