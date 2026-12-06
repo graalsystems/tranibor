@@ -3279,6 +3279,23 @@ export type ProjectKnowledgeBaseCreate = {
   serving_mode?: "files" | "index";
 };
 
+export type KnowledgeAuditEstimate = {
+  passages: number;
+  pairs: number;
+  /** candidate pairs not judged: past the cap, or never considered as neighbours */
+  left_out: number;
+  calls: number;
+  reused: number;
+  model: string;
+  price_usd?: number | null;
+  /** `embedding` or `words`: where the neighbours come from */
+  mode: string;
+};
+
+export type KnowledgeAuditRequest = {
+  max_usd?: number | null;
+};
+
 export type KnowledgeConflictSide = {
   /** none once the document left the base */
   document_id?: string | null;
@@ -3547,6 +3564,10 @@ export type KnowledgeBase = {
   serving_mode: "files" | "index";
   /** Whether its documents are cut and embedded: always for `index`, by choice for `files` (S88-07) */
   indexed?: boolean;
+  /** the last audit (S88-09): status, pairs, left_out, judged, reused, verdicts, dropped, conflicts, spent_usd, model, mode */
+  audit?: {
+    [key: string]: unknown;
+  } | null;
   status: string;
   document_count?: number;
   documents_by_status?: {
@@ -7283,6 +7304,7 @@ export interface Operations {
   endMySession: { method: "DELETE"; path: "/me/sessions/{id}"; body: never; response: void };
   eraseAssistantSubject: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/erasure"; body: SubjectErasureRequest; response: SubjectErasure };
   eraseMyAssistantData: { method: "DELETE"; path: "/me/assistants/{org}/{slug}"; body: never; response: UserErasure };
+  estimateKnowledgeAudit: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/audit/estimate"; body: never; response: KnowledgeAuditEstimate };
   estimateKnowledgeDistillation: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/distill/estimate"; body: never; response: KnowledgeDistillEstimate };
   exportGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/export"; body: never; response: void };
   exportKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/export"; body: never; response: void };
@@ -7700,6 +7722,7 @@ export interface Operations {
   startAgentTrial: { method: "POST"; path: "/orgs/{org}/agent-trials"; body: AgentTrialCreate; response: AgentTrial };
   startDeviceSignIn: { method: "POST"; path: "/auth/device"; body: DeviceAuthorizationRequest; response: DeviceAuthorization };
   startGitHubAppManifest: { method: "POST"; path: "/platform/github-app/manifest"; body: GitHubAppManifestRequest; response: GitHubAppManifestStart };
+  startKnowledgeAudit: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/audit"; body: KnowledgeAuditRequest; response: KnowledgeBase };
   startMyLinkedAccount: { method: "POST"; path: "/me/linked-accounts/{provider}/start"; body: never; response: LinkedAccountStart };
   stopAgent: { method: "POST"; path: "/orgs/{org}/agents/{slug}/stop"; body: StopRequest; response: AgentStopResult };
   stopAssistant: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/stop"; body: StopRequest; response: AssistantStopResult };

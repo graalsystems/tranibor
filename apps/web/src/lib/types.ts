@@ -328,6 +328,7 @@ export type {
   KnowledgeSearchResult,
   KnowledgeHealth,
   KnowledgeConflict,
+  KnowledgeAuditEstimate,
   KnowledgeConflictPage,
   KnowledgeConflictDecision,
   KnowledgeHealthLine,

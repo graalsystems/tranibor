@@ -4,9 +4,10 @@ it decides a conflict."""
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Annotated, Literal
 
-from fastapi import Query
+from fastapi import Query, status
 from tranibor_core import utcnow
 
 from ...audit import record
@@ -14,10 +15,19 @@ from ...db.models import KnowledgeConflict
 from ...deps import Db, Me
 from ...errors import conflict as conflict_error
 from ...errors import not_found
-from ...knowledge import conflicts
+from ...knowledge import audit, conflicts
 from ...knowledge.access import KnowledgeAction
-from ...schemas.knowledge import KnowledgeConflictDecision, KnowledgeConflictDto, KnowledgeConflictPage
-from ._common import _base, _member, _require
+from ...knowledge.conversion import conversions
+from ...knowledge.index import is_indexed
+from ...schemas.knowledge import (
+    KnowledgeAuditEstimate,
+    KnowledgeAuditRequest,
+    KnowledgeBaseDto,
+    KnowledgeConflictDecision,
+    KnowledgeConflictDto,
+    KnowledgeConflictPage,
+)
+from ._common import _base, _dto, _member, _require
 from ._router import Slug, router
 
 State = Literal["open", "dismissed", "accepted", "resolved"]
@@ -74,3 +84,54 @@ async def decide_knowledge_conflict(
         state=body.state,
     )
     return KnowledgeConflictDto.model_validate(conflicts.as_dict(found))
+
+
+def _auditable(base: object, slug: str) -> None:
+    if not is_indexed(base):
+        raise conflict_error(f"knowledge base `{slug}` is not indexed: index it (`indexed`) to audit it")
+
+
+@router.get(
+    "/orgs/{org}/knowledge/{slug}/audit/estimate",
+    response_model=KnowledgeAuditEstimate,
+    operation_id="estimateKnowledgeAudit",
+)
+async def estimate_knowledge_audit(
+    org: str, slug: Slug, session: Db, principal: Me
+) -> KnowledgeAuditEstimate:
+    """What an audit would judge and cost now, with no model call (S88-09, ADR 0246 §6)."""
+    base = await _base(session, principal, org, slug)
+    _require(principal, org, base, KnowledgeAction.EDIT)
+    _auditable(base, slug)
+    return KnowledgeAuditEstimate.model_validate(await audit.estimate(session, base))
+
+
+@router.post(
+    "/orgs/{org}/knowledge/{slug}/audit",
+    response_model=KnowledgeBaseDto,
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="startKnowledgeAudit",
+)
+async def start_knowledge_audit(
+    org: str, slug: Slug, body: KnowledgeAuditRequest, session: Db, principal: Me
+) -> KnowledgeBaseDto:
+    """Judges the base's pairs in the background and fills its conflict register (S88-09). Curators."""
+    base = await _base(session, principal, org, slug)
+    _require(principal, org, base, KnowledgeAction.EDIT)
+    _auditable(base, slug)
+    if (base.audit or {}).get("status") == "running":
+        raise conflict_error("an audit of this base is running")
+    base.audit = {"status": "running", "requested_by": principal.email, "at": utcnow().isoformat()}
+    await record(
+        session,
+        principal,
+        "knowledge.audit",
+        org_id=base.org_id,
+        target_type="knowledge_base",
+        target_id=base.id,
+        max_usd=body.max_usd,
+    )
+    dto = await _dto(session, principal, org, base)
+    await session.commit()
+    conversions.spawn("audit", partial(audit.run_audit, org, base.id, principal.email, max_usd=body.max_usd))
+    return dto
