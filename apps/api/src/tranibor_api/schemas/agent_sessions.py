@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from tranibor_contracts import Effort
 
 from .base import Dto, PageMeta
+from .conversation_actions import Phrase
 
 SLUG = r"^[a-z0-9][a-z0-9-]{0,62}$"
 
@@ -299,9 +300,19 @@ class ConversationMessage(Dto):
     #: On the notice a finished task posted (S63-78): its report, read from the quoted message the transcript
     #: itself leaves out. Null on every other message.
     report: ConversationReport | None = None
+    #: The discussion's images this message of the person attached (S63-93): ids of `GET …/files`, whose
+    #: `…/files/{id}/content` serves the image.
+    images: list[str] = Field(default_factory=list)
     #: What the turn that gave this answer cost (S63-87): model, tokens, tool calls, money, time; from its
     #: `turn.usage` row, on an answer only; null when the turn did not settle or predates it.
     usage: AgentTurnUsage | None = None
+    #: The server's own sentence on a note (S63-65) or on the notice of a finished task (S63-75) as a stable
+    #: key and parameters (S63-110): the console says it in the person's language, `content` stays English as
+    #: the fallback. Null on every other message.
+    phrase: Phrase | None = None
+    #: When the message was written: a question, when the person sent it; an answer, when it was complete.
+    #: From the journal's rows; null when unknown (a conversation older than its journal).
+    at: datetime | None = None
 
 
 class Conversation(ConversationSummary):
@@ -350,6 +361,9 @@ class ConversationFile(Dto):
     state: Literal["ready", "failed"]
     title: str | None = None
     error: str | None = None
+    #: `image` (S63-93): a PNG, JPEG, WebP or GIF, re-encoded, shown to a model that reads images and served
+    #: at `…/files/{id}/content`; `document` otherwise.
+    kind: Literal["document", "image"] = "document"
 
 
 class ConversationFileList(Dto):

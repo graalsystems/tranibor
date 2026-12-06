@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 
@@ -39,7 +39,7 @@ from ..rbac import Principal
 from . import assistant_tasks, discussion_files
 from .conversation_origin import bound_project_id, writes_allowed
 from .conversation_platform_reads import focus_card
-from .definitions import work_item_workflow, workflow_model
+from .definitions import work_item_workflows, workflow_model
 from .handed_files import is_terminal
 from .personal_spaces import PERSONAL
 
@@ -47,9 +47,10 @@ TASK = "research"
 #: The focus card the workflow accepts (`metadata.inputs.focus.maxLength`).
 FOCUS_CAP = 20_000
 #: How many of the discussion's jobs are listed (the newest). The filter on the discussion is made in SQL
-#: (S63-85): a long-lived discussion's older job is found however many other work items the person made.
+#: (S63-95): a long-lived discussion's older job is found however many other work items the person made.
 JOBS_CAP = 20
-#: How many journal lines of one job are counted.
+#: How many journal lines of EACH job are counted (its newest): a chatty job does not use up another's share
+#: (S63-110).
 EVENTS_CAP = 5_000
 SOURCE_TOOLS = frozenset({"web_fetch", "read_artifact", "knowledge_read"})
 SEARCH_TOOLS = frozenset({"web_search", "knowledge_search"})
@@ -102,7 +103,11 @@ async def start(
     card = await focus_card(session, record)
     if card:
         fields["focus"] = card[:FOCUS_CAP]
-    ready = [f.id for f in await discussion_files.list_files(session, record.id) if f.state == "ready"]
+    ready = [
+        f.id
+        for f in await discussion_files.list_files(session, record.id)
+        if f.state == "ready" and f.kind == "document"  # S63-93: research reads documents, not images
+    ]
     if ready:
         fields["files"] = ready
         fields["restricted"] = True
@@ -126,12 +131,21 @@ async def _counts(session: AsyncSession, item_ids: list[str]) -> dict[str, dict[
     counts = {i: {"steps": 0, "sources_read": 0, "searches": 0} for i in item_ids}
     if not item_ids:
         return counts
-    rows = await session.execute(
-        select(Run.work_item_id, RunEvent.payload)
+    # The cap is per job: a window numbers each job's lines newest first and keeps the first EVENTS_CAP of
+    # each, so one job with a long journal cannot starve the count of another (S63-110).
+    ranked = (
+        select(
+            Run.work_item_id.label("item_id"),
+            RunEvent.payload.label("payload"),
+            func.row_number()
+            .over(partition_by=Run.work_item_id, order_by=(RunEvent.ts.desc(), RunEvent.id.desc()))
+            .label("n"),
+        )
         .join(Run, Run.id == RunEvent.run_id)
         .where(Run.work_item_id.in_(item_ids))
-        .limit(EVENTS_CAP * len(item_ids))
+        .subquery()
     )
+    rows = await session.execute(select(ranked.c.item_id, ranked.c.payload).where(ranked.c.n <= EVENTS_CAP))
     for item_id, payload in rows:
         tool = payload.get("tool") if isinstance(payload, dict) else None
         mine = counts[item_id]
@@ -162,13 +176,14 @@ async def jobs_of(session: AsyncSession, principal: Principal, record: AgentSess
         .all()
     )
     counts = await _counts(session, [i.id for i in items])
+    workflows = await work_item_workflows(session, items)  # one batch, not one call per job
     now = utcnow()
     found: list[Job] = []
     for item in items:
         task = (item.documents or {}).get("task")
         if not isinstance(task, dict):
             continue
-        workflow = workflow_model(await work_item_workflow(session, item))
+        workflow = workflow_model(workflows[item.id])
         declared = workflow.states.get(item.state)
         step = (declared.display if declared is not None and declared.display else None) or item.state
         status = _status(item, is_terminal(workflow, item))

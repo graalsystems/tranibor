@@ -6,8 +6,9 @@ import { useCallback, useState } from "react";
 import { api } from "@/lib/api";
 import { assistantsApi } from "@/lib/assistants-api";
 import { fileRefusal, type AttachmentRule } from "@/lib/attachments";
-import { refusalAtDrop, type FileChip } from "@/lib/discussion-files";
+import { isImageName, namedPaste, refusalAtDrop, type FileChip } from "@/lib/discussion-files";
 import { useMessages } from "@/lib/i18n";
+import { previewOf } from "./discussion-images";
 
 /** The ticket a discussion is about, when its workflow takes files from a person and it is still open (ADR 0201). */
 export interface TicketTarget {
@@ -40,10 +41,11 @@ export function useComposerFiles(conversation: string | null, ticket: TicketTarg
       if (conversation === null) return;
       const refused: string[] = [];
       const accepted: FileChip[] = [];
-      for (const file of given) {
+      // A pasted screenshot comes as `image.png`, or with no name: it gets one that says when (S63-93).
+      for (const file of given.map((f) => namedPaste(f))) {
         const why = refusalAtDrop(file, count + accepted.length);
         if (why) refused.push(t(why.key, why.values));
-        else accepted.push({ key: `f${++counter}`, file, state: "uploading" });
+        else accepted.push({ key: `f${++counter}`, file, state: "uploading", preview: previewOf(file) });
       }
       setNotes(refused);
       if (accepted.length === 0) return;
@@ -62,6 +64,7 @@ export function useComposerFiles(conversation: string | null, ticket: TicketTarg
   const remove = useCallback(
     (chip: FileChip) => {
       setChips((all) => all.filter((c) => c.key !== chip.key));
+      if (chip.preview) URL.revokeObjectURL(chip.preview);
       if (chip.id && conversation !== null) {
         void assistantsApi
           .deleteConversationFile(conversation, chip.id)
@@ -71,6 +74,11 @@ export function useComposerFiles(conversation: string | null, ticket: TicketTarg
     },
     [client, conversation],
   );
+
+  /** A message the API refused before its turn started gives its files back to the box (S63-93). */
+  const restore = useCallback((given: FileChip[]) => {
+    setChips((all) => [...given.filter((c) => !all.some((a) => a.key === c.key)), ...all]);
+  }, []);
 
   /** The message went with the ready files: copy them to the ticket if asked, then empty the chips. */
   const sent = useCallback(async () => {
@@ -104,8 +112,11 @@ export function useComposerFiles(conversation: string | null, ticket: TicketTarg
     add,
     remove,
     sent,
+    restore,
     /** Ids of the files the message is about. */
     readyIds: chips.filter((c) => c.state === "ready" && c.id).map((c) => c.id as string),
+    /** Ids of the images among them (S63-93): shown with the message while it is on its way. */
+    readyImageIds: chips.filter((c) => c.state === "ready" && c.id && isImageName(c.file.name)).map((c) => c.id as string),
     /** True while a file is still on its way: the message waits for it. */
     waiting: chips.some((c) => c.state === "uploading" || c.state === "reading"),
   };

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -69,6 +69,7 @@ from .budgets import lock_budget_scopes
 from .conversation_follow import NOTE_PREFIX, is_note
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
+from .conversation_phrases import note_phrase, notice_phrase
 from .conversation_report import parse_report, report_link_of
 from .conversation_search import days_left
 from .conversation_search import feed as feed_search
@@ -200,10 +201,12 @@ async def converse(
     emit: Emit | None = None,
     wants: frozenset[str] = frozenset(),
     replace_last: bool = False,
+    images: Sequence[str] = (),
 ) -> AgentResponse:
     """One turn, as a task registered by conversation id so `cancel_turn` can reach it. With `on_delta`,
-    the model's text is handed to it chunk by chunk as the gateway streams it."""
-    task = asyncio.ensure_future(_turn(session, record, text, on_delta, emit, wants, replace_last))
+    the model's text is handed to it chunk by chunk as the gateway streams it. `images`: the discussion's
+    images the person's message attaches (S63-93), shown to the model with it."""
+    task = asyncio.ensure_future(_turn(session, record, text, on_delta, emit, wants, replace_last, images))
     register_turn(record.id, task)
     # A cancel may reach another replica: it leaves a flag on the row, which this one polls (S63-23).
     watcher = None if get_settings().is_sqlite else asyncio.ensure_future(watch_cancel(record.id, task))
@@ -223,6 +226,7 @@ async def _turn(
     emit: Emit | None = None,
     wants: frozenset[str] = frozenset(),
     replace_last: bool = False,
+    images: Sequence[str] = (),
 ) -> AgentResponse:
     """Reopen an idle conversation, refuse what is refused, claim the turn, reserve, mint the turn's key,
     run the loop, settle the key."""
@@ -231,7 +235,10 @@ async def _turn(
     from .budgets import DEFAULT_FLOOR_USD
 
     if record.kind != "conversation" or record.status not in ("open", "idle"):
-        raise conflict(f"conversation {record.id} is {record.status} ({record.reason}): open a new one")
+        raise conflict(
+            f"conversation {record.id} is {record.status} ({record.reason}): open a new one",
+            extra={"code": "conversation_closed"},
+        )
     project = await session.get(Project, record.project_id)
     if project is None:
         raise not_found("Project", record.project_id)
@@ -296,7 +303,7 @@ async def _turn(
             ttl_s=TURN_KEY_TTL_S,
             run_id=f"turn:{record.id}:{number}",
         )
-        # S63-85: Retry and Edit cut the last exchange only now that the turn is admitted, in the
+        # S63-95: Retry and Edit cut the last exchange only now that the turn is admitted, in the
         # transaction that commits its claim: a refused or failed turn keeps what the person read.
         cut_last_exchange(record, asked=replace_last)
         await release_connection(session)  # the number, the lease and the key's row, and the locks, end here
@@ -331,7 +338,15 @@ async def _turn(
     began = time.monotonic()
     try:
         answer = await respond(
-            session, record, project, [text], turn_key=str(key.key), on_delta=on_delta, emit=emit, wants=wants
+            session,
+            record,
+            project,
+            [text],
+            turn_key=str(key.key),
+            on_delta=on_delta,
+            emit=emit,
+            wants=wants,
+            images=images,
         )
         answer = answer.model_copy(update={"memory_updated": await memory_written_of(session, record.id)})
         feed_search(record, text, answer)  # S63-55: the person's words and the answer, when it completed
@@ -517,7 +532,8 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
     quoted: str | None = None
     for m in [*(record.archived_messages or []), *(record.messages or [])]:
         if is_note(m):
-            said.append(ConversationMessage(role="note", content=str(m["content"])[len(NOTE_PREFIX) :]))
+            text = str(m["content"])[len(NOTE_PREFIX) :]
+            said.append(ConversationMessage(role="note", content=text, phrase=note_phrase(text)))
             continue
         if m.get("role") not in ("user", "assistant") or not m.get("content"):
             continue
@@ -527,7 +543,15 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
         link = report_link_of(m)
         report = parse_report(quoted, link, read_at) if quoted is not None and link else None
         quoted = None
-        said.append(ConversationMessage(role=m["role"], content=str(m["content"]), report=report))
+        said.append(
+            ConversationMessage(
+                role=m["role"],
+                content=str(m["content"]),
+                report=report,
+                phrase=notice_phrase(str(m["content"])) if link else None,
+                images=[str(i) for i in m.get("images") or []],
+            )
+        )
     lease = aware(record.turn_lease_until)
     return Conversation(
         **summary_of(record).model_dump(),

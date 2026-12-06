@@ -46,6 +46,8 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 export interface TurnView {
   /** What the person just said, shown before the server has it. */
   pending: string | null;
+  /** The images that message attaches (S63-93), shown with it before the server has it. */
+  pendingImages: string[];
   /** True when this turn replaces the last exchange. */
   replacing: boolean;
   text: string;
@@ -62,6 +64,7 @@ export interface TurnView {
 
 const IDLE: TurnView = {
   pending: null,
+  pendingImages: [],
   replacing: false,
   text: "",
   steps: [],
@@ -84,7 +87,8 @@ export function useTurn(
   id: string,
   settings: { detach?: boolean } = {},
 ): TurnView & {
-  send: (text: string, options?: { replaceLast?: boolean; files?: string[] }) => Promise<void>;
+  /** Resolves to false when the turn was refused before it started (nothing was said to the model). */
+  send: (text: string, options?: { replaceLast?: boolean; files?: string[]; images?: string[] }) => Promise<boolean>;
   stop: () => Promise<void>;
   follow: () => Promise<void>;
 } {
@@ -129,18 +133,21 @@ export function useTurn(
   );
 
   const send = useCallback(
-    async (text: string, options: { replaceLast?: boolean; files?: string[] } = {}) => {
-      if (running.current) return;
+    async (text: string, { images = [], ...options }: { replaceLast?: boolean; files?: string[]; images?: string[] } = {}) => {
+      if (running.current) return false;
       running.current = true;
       const controller = new AbortController();
       abort.current = controller;
-      setView({ ...IDLE, pending: text, replacing: !!options.replaceLast, busy: true });
+      setView({ ...IDLE, pending: text, pendingImages: images, replacing: !!options.replaceLast, busy: true });
       try {
         await streamTurn(id, text, handlers({ text: "" }), controller.signal, settings.detach ? { ...options, detach: true } : options);
+        return true;
       } catch (cause) {
         if (!(cause instanceof DOMException && cause.name === "AbortError")) {
           setView((v) => ({ ...v, error: t(askErrorKey(askErrorCodeOf(cause))) }));
         }
+        // An answer the API refused (4xx) never started: the message may be given back to the box.
+        return !(cause instanceof ApiError && cause.status >= 400 && cause.status < 500);
       } finally {
         running.current = false;
         setView((v) => ({ ...IDLE, error: v.error, missing: v.missing }));
