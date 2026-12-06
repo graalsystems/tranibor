@@ -126,7 +126,7 @@ UNCODED_409 = {
     ("agent_sessions.py", "conflict(str(refusal))"),
     ("conversation_candidates.py", "conflict(f'candidate {candidate_id} is already {row.candidat"),
     ("conversation_instructions.py", "ApiError(409, 'Assistant unavailable', f'the instructions of"),
-    # A defence for a stored proposal that no longer validates (S63-103 raises it, S63-110 counts it): not a path.
+    # A defence for a stored proposal that no longer validates (S63-103): not a path.
     ("conversation_project_proposals.py", 'conflict(f"the repositories are refused: {invalid.errors()[0'),
     ("conversation_jobs.py", "conflict('this discussion has no assistant: it has no task t"),
     ("conversations.py", "conflict(f'no turn of conversation {conversation_id} is runn"),
