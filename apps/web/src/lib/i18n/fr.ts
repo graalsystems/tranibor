@@ -150,6 +150,8 @@ export const fr: Messages = {
   "ask.error.model_without_vision": "L'assistant ne peut pas voir les images dans cette discussion. Envoyez le message sans l'image.", // lang: fr-ok
   "ask.error.network_lost": "La connexion a été perdue. Vérifiez votre réseau et renvoyez la question.", // lang: fr-ok
   "ask.error.tool_failed": "Cette recherche a échoué, ou une source n'a pas pu être lue. La réponse peut être incomplète : dites-le si cela compte, ou réessayez.", // lang: fr-ok
+  "ask.error.no_access": "Vous n'avez pas accès à cette discussion ni à l'une de ses sources. Demandez à son propriétaire ou à un administrateur.", // lang: fr-ok
+  "ask.error.not_found": "Cette discussion est introuvable ou n'est plus disponible. Revenez à vos discussions et démarrez-en une nouvelle.", // lang: fr-ok
   "ask.error.unknown": "Un problème est survenu et la réponse n'a pas pu aboutir. Réessayez ; si cela continue, prévenez un administrateur.", // lang: fr-ok
   "ask.prepareMessage": "Prépare ma réponse pour {key}", // lang: fr-ok
   "ask.decisionDraftKept": "Le brouillon n'a pas pu être écarté.", // lang: fr-ok
@@ -386,7 +388,7 @@ export const fr: Messages = {
   "ask.research.placeholder": "Que doit trouver la recherche ?", // lang: fr-ok
   "ask.research.startFailed": "La recherche n'a pas pu démarrer.", // lang: fr-ok
   "ask.research.suggestTitle": "Envie d'aller plus loin ?", // lang: fr-ok
-  "ask.research.suggestBody": "La recherche prend environ 8 minutes, lit le web et vos documents, et rédige un rapport.", // lang: fr-ok
+  "ask.research.suggestBody": "La recherche lit le web et vos documents, et rédige un rapport.", // lang: fr-ok
   "ask.research.suggestStart": "Lancer la recherche", // lang: fr-ok
   "ask.research.suggestLater": "Pas maintenant", // lang: fr-ok
   "ask.research.suggestLaterReason": "Pas maintenant", // lang: fr-ok
