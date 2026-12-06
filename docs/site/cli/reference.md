@@ -1536,7 +1536,8 @@ Options:
   --name <str>             [required]
   --expires-in-days <int>  [default: 90]
   --scope <list[str]>      `*` (REST API and CLI, the default), `mcp:read` /
-                           `mcp:write` (MCP gate), or `a2a` (A2A door)
+                           `mcp:write` / `mcp:admin` (MCP gate; `mcp:admin`
+                           adds the administration tools), or `a2a` (A2A door)
   --project <str>          `org:slug`: limits an MCP or A2A token to one
                            project
   --help                   Show this message and exit.

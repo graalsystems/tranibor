@@ -1974,6 +1974,12 @@ async def announced_tools(ctx: Context) -> list[Tool]:
     visible += [o for o in await _extension_tools(ctx) if ctx.caller.writes or not o.write]
     # The assistants the person may talk to (S63-11): announced only to someone in an audience.
     visible += await assistant_tools(ctx)
+    # The administration tools (ADR 0271): only a person's `mcp:admin` token on the root door, and only
+    # for someone who administers an organisation.
+    from .admin_tools import admin_tools, administered
+
+    if administered(ctx):
+        visible += admin_tools()
     return _within_agent(ctx, visible)
 
 

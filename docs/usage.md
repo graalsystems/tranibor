@@ -4312,6 +4312,23 @@ budgets and the conversation limits, changed on this page; the guardrails, chang
 policy. The model and the guardrails are read where your own conversations run, so they show once you have a
 personal space.
 
+## 7 ter. Administer from an MCP client
+
+An organisation's administrator can run the work of the **Library** and **Administration** pages from their AI
+client: mint a token with `tranibor tokens create --name claude-admin --scope mcp:admin --expires-in-days 30`
+(or tick the administration scope in My account) and connect the client to `/mcp`. The client then lists
+`admin_*` tools: it reads the installed plugins and the versions on offer, the connectors (without secrets),
+the members, the policy ceiling and the organisation's recent audit entries, and it can install, upgrade or
+uninstall a plugin, create or delete a plugin server's instance, set a connector's non-secret configuration,
+set the policy ceiling and change an existing member's role. Each write goes through the same service as the
+console and is audited with the client's name.
+
+What stays yours, in the console: a plugin that brings a server still needs a **second administrator** (the
+client answers `pending_approval` with the link, and nothing is installed until they approve), and a secret's
+value, removing the ceiling, granting `org_admin` and inviting someone new are never done through a client. A
+member who is not an administrator, an agent, a machine account or a token bound to a project does not see
+these tools at all. See [Integrations](integrations.md#administering-from-a-client-mcpadmin) for the list.
+
 ## Known limits, stated rather than discovered
 
 - The engine is still shaped by software in two places (ADR 0012): `StageOutputs` names
