@@ -313,6 +313,7 @@ SCHEMA_FILES = (
     "assistant.schema.json",
     "conversation-evals.schema.json",
     "outpost-policy.schema.json",
+    "outpost-personal-enrol.schema.json",
     "outpost-call.schema.json",
     "outpost-answer.schema.json",
     "outpost-refusal.schema.json",
