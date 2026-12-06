@@ -124,6 +124,20 @@ class _AskedSupply(_CountingSupply):
 async def test_the_listing_does_not_wait_for_the_plugin_sources(client: AsyncClient, admin: str) -> None:
     from tranibor_api.services.plugin_supply import use_plugin_supply
 
+    # The first listing parses every workflow (`_fresh_caches` empties the parse cache): 0.5 to 1.3 s on a
+    # developer machine, past the 5 s bound below in the `python` CI job, under coverage and three other
+    # workers (runs 47515417399, 47578960978, 47579386409). The parse is not what this test measures: it is
+    # done first, with a supply that answers, and the sources' index it read is then forgotten.
+    warm = _AskedSupply()
+    warm.release.set()
+    use_plugin_supply(warm)
+    try:
+        assert (await client.get(BASE)).status_code == 200
+    finally:
+        use_plugin_supply(None)
+    supply_module._shipping_cache.clear()
+    supply_module._shipping_refresh.clear()
+
     supply = _AskedSupply()  # its read is held: a listing that waited for it would time out
     use_plugin_supply(supply)
     try:
