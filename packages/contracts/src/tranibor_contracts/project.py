@@ -169,6 +169,7 @@ class TriggerConfig(Strict):
             workflow: incident-triage    # optional; the project's routing otherwise
             when: { /state: ["1", "2"] } # optional: other payloads are acknowledged and ignored
             auth: signature              # optional: an HMAC of the body instead of the bearer token
+            responsible: ada@example.org # optional: a member the work item is offered to (ADR 0247 §7)
 
     `when` (S56-05) maps a pointer to the text, or one of the texts, it must hold; every pointer must
     match. `auth: signature` (S56-04) takes `X-Tranibor-Signature: sha256=<HMAC-SHA256 of the body>`
@@ -185,6 +186,8 @@ class TriggerConfig(Strict):
     workflow: str | None = None
     when: dict[str, str | list[str]] = Field(default_factory=dict)
     auth: Literal["token", "signature"] = "token"
+    #: A member's e-mail: the work item is born offered to them (ADR 0247 §7), never accepted.
+    responsible: str | None = Field(default=None, min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
 
     @field_validator("when")
     @classmethod
