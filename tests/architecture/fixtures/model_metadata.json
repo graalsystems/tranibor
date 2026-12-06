@@ -1387,6 +1387,13 @@
     "server_default": null
    },
    {
+    "name": "model_choice",
+    "type": "String(length=200)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "default": null,
     "name": "title",
     "nullable": true,

@@ -57,6 +57,14 @@ def ask(
             "or a project (`org:project`); reuses the most recent open discussion about it, or opens one",
         ),
     ] = None,
+    model: Annotated[
+        str | None,
+        typer.Option(
+            "--model",
+            help="the discussion's model from this turn on, one the organisation allows "
+            "(`default` goes back to the assistant's); kept for the turns after",
+        ),
+    ] = None,
     as_json: Annotated[
         bool, typer.Option("--json", help="print one JSON object once the turn ended, nothing while it runs")
     ] = False,
@@ -89,7 +97,7 @@ def ask(
     except (AskError, NoOrganisationError, ApiError) as exc:
         main.fail(str(exc))
         return
-    streamed, final = _turn(api, cid, text, echo=not as_json)
+    streamed, final = _turn(api, cid, text, echo=not as_json, model=model)
     answer = streamed or str((final or {}).get("output_text") or "")
     if not as_json and answer and not streamed:
         sys.stdout.write(answer)
@@ -203,14 +211,35 @@ def _actions(api: Client, cid: str) -> list[dict[str, Any]]:
     return list(api.get(f"/me/conversations/{cid}/actions").get("items") or [])
 
 
-def _turn(api: Client, cid: str, text: str, *, echo: bool) -> tuple[str, dict[str, Any] | None]:
+#: What `--model` says to go back to the assistant version's model.
+DEFAULT_MODEL = "default"
+
+
+def chosen_model(model: str) -> str | None:
+    """What `--model` sends as `model` (S63-92, ADR 0264): the name, or `null` for `--model default`. Shared
+    by `tranibor ask` and `tranibor chat`."""
+    return None if model.strip().lower() == DEFAULT_MODEL else model.strip()
+
+
+def message_body(text: str, model: str | None) -> dict[str, Any]:
+    """The turn's request: with `--model`, the discussion's model from this turn on (S63-92, ADR 0264), `null`
+    for `--model default`; a model the organisation does not allow is refused before the turn starts."""
+    body: dict[str, Any] = {"input": text, "stream": True}
+    if model is not None:
+        body["model"] = chosen_model(model)
+    return body
+
+
+def _turn(
+    api: Client, cid: str, text: str, *, echo: bool, model: str | None = None
+) -> tuple[str, dict[str, Any] | None]:
     """Send the message and follow the turn: each delta written as it comes. Leaving the stream (Ctrl-C)
     cancels the turn on the platform, which books what it spent (S63-04b)."""
     from . import main
 
     chunks: list[str] = []
     final: dict[str, Any] | None = None
-    body = {"input": text, "stream": True}
+    body = message_body(text, model)
     try:
         for event, data in api.stream_events("POST", f"/me/conversations/{cid}/messages", json=body):
             if event == "response.output_text.delta":

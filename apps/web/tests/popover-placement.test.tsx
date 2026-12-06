@@ -102,6 +102,30 @@ describe("Popover placement", () => {
     expect(box().top).toBe(44);
   });
 
+  it("opens below rather than over the console's top bar when the room above ends under it (S63-92)", () => {
+    // The home's box sits in the middle of the page: above its chip, 176 px of the window, 48 of them the top bar.
+    setViewport(1440, 900);
+    const bar = document.createElement("header");
+    bar.setAttribute("data-top-bar", "");
+    document.body.appendChild(bar);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute("role") === "dialog") return rect(0, 0, PANEL.width, PANEL.height);
+      return this.hasAttribute("data-top-bar") ? rect(0, 0, 1440, 48) : rect(100, 150, 20, 20);
+    });
+    try {
+      render(
+        <Popover label="Details" placement="above" trigger={<button type="button">i</button>}>
+          <p>inside</p>
+        </Popover>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "i" }));
+      // Above, it would start at 150 - 4 - 120 = 26 px: inside the window, but under the 48 px bar.
+      expect(box().top).toBe(174);
+    } finally {
+      bar.remove();
+    }
+  });
+
   it("follows the trigger on scroll while open", () => {
     setViewport(1024, 768);
     mockLayout(rect(100, 100, 20, 20));

@@ -484,3 +484,35 @@ def test_about_does_not_combine_with_another_way_to_choose(
     result = _run("x", "--about", "REC-12", *other)
     assert result.exit_code == 1
     assert not platform.opened.called and not platform.sent.called
+
+
+def test_model_sets_the_discussions_model_from_this_turn_on(platform: Platform, contract: Any) -> None:
+    """S63-92, ADR 0264: `--model` rides on the message; `--model default` goes back to the assistant's."""
+    result = _run("Think hard.", "--conversation", CID, "--model", "platform/strong")
+    assert result.exit_code == 0, result.output
+    sent = json.loads(platform.sent.calls.last.request.content)
+    assert sent == {"input": "Think hard.", "stream": True, "model": "platform/strong"}
+    contract("ConversationMessageCreate", sent)
+    result = _run("Back to normal.", "--conversation", CID, "--model", "default")
+    assert result.exit_code == 0, result.output
+    sent = json.loads(platform.sent.calls.last.request.content)
+    assert sent == {"input": "Back to normal.", "stream": True, "model": None}
+    contract("ConversationMessageCreate", sent)
+
+
+def test_a_model_the_organisation_does_not_allow_is_a_red_line(platform: Platform) -> None:
+    detail = "the model `platform/embed` cannot be chosen for this discussion: not allowed"
+    platform.router.post(f"{V1}/me/conversations/{CID}/messages").mock(
+        return_value=Response(
+            422,
+            json={
+                "title": "Model not choosable",
+                "status": 422,
+                "detail": detail,
+                "code": "model_not_choosable",
+            },
+        )
+    )
+    result = _run("hi", "--conversation", CID, "--model", "platform/embed")
+    assert result.exit_code == 1
+    assert "cannot be chosen" in result.output

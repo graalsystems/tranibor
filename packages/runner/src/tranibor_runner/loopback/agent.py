@@ -19,6 +19,14 @@ from tranibor_core.hosted import LOOPBACK_HOST, LOOPBACK_KEY, loopback_url
 from ..egress import PROXY_VARIABLES
 
 
+def relayed_servers(stage_input: StageInput) -> frozenset[str]:
+    """The servers `agent_view` points at the runner's MCP relay (the ones that carry a credential or a
+    scope): what an agent in a container reaches through the relay rather than directly."""
+    return frozenset(
+        name for name, ref in stage_input.tools.mcp.items() if ref.url and (ref.env or ref.scoped)
+    )
+
+
 def agent_view(stage_input: StageInput, ports: tuple[int, int, int], *, model: bool = True) -> StageInput:
     """`stage_input` as the agent may see it. `model=False`: the backend cannot speak to the model
     listener, so its model is left as it is (and the run's key with it)."""
@@ -27,10 +35,9 @@ def agent_view(stage_input: StageInput, ports: tuple[int, int, int], *, model: b
     if model and stage_input.gateway_key:
         update["model"] = stage_input.model.model_copy(update={"base_url": loopback_url(model_port)})
         update["gateway_key"] = LOOPBACK_KEY
+    relayed = relayed_servers(stage_input)
     servers = {
-        name: McpServerRef(url=f"{loopback_url(mcp_port)}/mcp/{name}")
-        if ref.url and (ref.env or ref.scoped)
-        else ref
+        name: McpServerRef(url=f"{loopback_url(mcp_port)}/mcp/{name}") if name in relayed else ref
         for name, ref in stage_input.tools.mcp.items()
     }
     update["tools"] = stage_input.tools.model_copy(update={"mcp": servers})

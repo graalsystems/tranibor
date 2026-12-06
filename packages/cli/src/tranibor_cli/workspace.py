@@ -60,6 +60,7 @@ from textual.widgets.option_list import Option
 from textual.widgets.tree import TreeNode
 
 from . import activity, attachments, decide, fuzzy, money, run_activity, theme
+from .ask import chosen_model
 from .client import ApiError, AsyncClient, Profile
 from .live import _workflow as default_workflow  # the command's own pick: same rule, same words
 from .live_app import LiveFlowPane
@@ -133,13 +134,14 @@ def run(
     *,
     assistant: str | None = None,
     conversation: str | None = None,
+    model: str | None = None,
     colour: bool = True,
 ) -> None:
     """Open the workspace and return when the person quits it."""
     if not colour:
         os.environ["NO_COLOR"] = "1"  # Textual reads it as well: its renderer drops every colour
     api = AsyncClient(profile)
-    Workspace(api, organisation, assistant=assistant, conversation=conversation).run()
+    Workspace(api, organisation, assistant=assistant, conversation=conversation, model=model).run()
 
 
 def smoke(profile: Profile, organisation: str) -> str:
@@ -588,6 +590,7 @@ class Workspace(App[None]):
         *,
         assistant: str | None = None,
         conversation: str | None = None,
+        model: str | None = None,
     ) -> None:
         super().__init__(ansi_color=True)
         self.api = api
@@ -595,6 +598,12 @@ class Workspace(App[None]):
         self.assistant = assistant
         self.conversation_id = conversation
         self.conversation: dict[str, Any] | None = None
+        #: `--model` as typed (S63-92, ADR 0264), `None` when the person did not choose: the discussions
+        #: opened here carry it, and so does the first message of one opened otherwise.
+        self.model = model
+        #: The discussion whose next message carries `--model`: the one resumed (`--conversation`) or opened
+        #: for a named assistant, whose opening cannot carry it.
+        self._model_due = conversation if model is not None else None
         #: What the discussion is about (`{"kind", "ref"}` of a project or a work item), `None` for
         #: everything: it follows the Projects tab's selection (S63-58, ADR 0235).
         self._focus: dict[str, str] | None = None
@@ -1946,15 +1955,26 @@ class Workspace(App[None]):
             found = await self.api.post(
                 f"/me/assistants/{self.organisation}/{self.assistant}/conversations", json=body
             )
+            if self.model is not None:  # this opening takes no model: the first message carries it
+                self._model_due = str(found["id"])
         else:
             asked: dict[str, Any] = {"org": self.organisation}
             if self._focus:
                 asked["about"] = self._focus
             if not self._fresh:
                 asked["reuse"] = "latest_open"
+            if self.model is not None:  # S63-92: on the one opened or reused, `null` for `default`
+                asked["model"] = chosen_model(self.model)
             found = await self.api.post("/me/conversations", json=asked)
         self._fresh = False
         return dict(found)
+
+    def _model_field(self) -> dict[str, Any]:
+        """`--model` on this message, when the discussion's opening did not carry it; sent once."""
+        if self.model is None or self._model_due is None or self._model_due != self.conversation_id:
+            return {}
+        self._model_due = None
+        return {"model": chosen_model(self.model)}
 
     async def ensure_discussion(self) -> None:
         """Open the discussion (or reuse the latest open one) when none is on screen yet."""
@@ -1994,6 +2014,7 @@ class Workspace(App[None]):
                     "stream": True,
                     "events": ["steps", "sources"],
                     **({"files": sent} if sent else {}),
+                    **self._model_field(),
                 },
             ):
                 if event == "response.output_text.delta":
