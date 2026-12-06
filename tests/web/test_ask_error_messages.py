@@ -111,7 +111,6 @@ def test_the_enumeration_finds_the_codes_the_api_names() -> None:
         "turn_limit_reached",
         "turn_running",
         "turn_on_another_replica",
-        "runner_turn_not_served",
     } <= codes
 
 

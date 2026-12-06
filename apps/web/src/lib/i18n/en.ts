@@ -146,8 +146,6 @@ export const en = {
     "An answer is already being written in this discussion. Wait for it to end, or stop it.",
   "ask.error.turn_on_another_replica":
     "This answer is being written by another server, so it cannot be shown live. It will appear here when it is done.",
-  "ask.error.runner_turn_not_served":
-    "This discussion runs on your own runner, which cannot answer it yet. Ask in a discussion that runs on the platform.",
   "ask.error.network_lost":
     "The connection was lost. Check your network and send the question again.",
   "ask.error.tool_failed":

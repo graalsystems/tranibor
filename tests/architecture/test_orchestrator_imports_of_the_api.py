@@ -15,7 +15,8 @@ ORCHESTRATOR_SRC = ROOT / "apps" / "orchestrator" / "src"
 # ADR 0225: +1 (the worker installs the organisations' Temporal data keys), and the ceiling lowered from
 # 152 to the count, which had fallen below it.
 # S91-26: +2 (the content guard reads the passages a run was served and writes its security events).
-CEILING = 150
+# S89-83, S89-68: +1 (placement reads the accepted holder, the notices activity queues for the addressed person).
+CEILING = 151
 
 HTTP_LAYER = (
     "tranibor_api.routers",
