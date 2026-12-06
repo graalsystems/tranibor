@@ -763,6 +763,9 @@ async def bind(
         )
     ).scalar_one_or_none()
     lifts = _lift_of_binding(principal, org, row, connector, binding, enabled=body.enabled)
+    # What the binding lifted before this save, for the audit row: an owner's save that carries an
+    # administrator's lift forward reads `previous_lift: true`, a new lift `false` (`null`: no binding yet).
+    previous_lift = None if binding is None else bool(binding.lifts_availability)
     if body.enabled:
         problems = await binding_problems(session, connector, tool)
         if problems:
@@ -781,8 +784,13 @@ async def bind(
     binding.lifts_availability = lifts
     await session.flush()
     await refresh(session, row)
+    # S63-89: a binding that lifts a `selected_projects` restriction reaches the connector from every
+    # discussion and task of the audience, the effect of SET_AVAILABILITY (audited as
+    # `org.connector.availability`): the row says so, with the connector's availability and the prior lift.
     await record(session, principal, "assistant.bind", org_id=org_id, target_type="assistant",
-                 target_id=row.slug, need=need, connector=connector.name, enabled=body.enabled)  # fmt: skip
+                 target_id=row.slug, need=need, connector=connector.name, enabled=body.enabled,
+                 availability=connector.availability, lifts_availability=lifts,
+                 previous_lift=previous_lift)  # fmt: skip
     return row
 
 

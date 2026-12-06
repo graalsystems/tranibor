@@ -3826,6 +3826,8 @@ export type AskKnowledgeBase = {
 export type AskKnowledge = {
   max_bases_per_search: number;
   bases: Array<AskKnowledgeBase>;
+  /** The slug of the house assistant's installation, whose readiness says why a base is not searched (`knowledge_not_offered`, S63-89); null when Ask is not installed. */
+  ask_installation?: string | null;
 };
 
 /** A role on one knowledge base given to a person, a group or a project. Never serves a run (ADR 0081). */

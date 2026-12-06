@@ -481,6 +481,55 @@ async def test_an_owner_keeps_editing_a_need_the_administrator_bound_to_a_restri
     assert not await _lifts("news")
 
 
+async def _bind_audit() -> list[dict[str, Any]]:
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        rows = (
+            await session.execute(
+                select(AuditLog).where(AuditLog.action == "assistant.bind").order_by(AuditLog.ts, AuditLog.id)
+            )
+        ).scalars()
+        return [dict(row.payload) for row in rows]
+
+
+async def test_the_audit_log_says_which_binding_lifts_a_restriction(
+    client: AsyncClient, org: str, app: Any, plugins: Path
+) -> None:
+    """Lifting a `selected_projects` restriction through a binding has SET_AVAILABILITY's effect, which is
+    audited as `org.connector.availability`: the `assistant.bind` row says whether it lifts, the connector's
+    availability, and what the binding lifted before, so an owner's save carrying an administrator's lift
+    forward is told apart from an ordinary binding (the connector's page lists no lifting binding)."""
+    from .kits.assistant_install import NEWS, _connector
+
+    owners = "investment-owners"
+    await _member(client, MEMBER, [owners])
+    await _plugin(client)
+    await _connector("news-feed", NEWS)
+    await _connector("restricted-feed", NEWS)
+    restricted = await client.patch(
+        f"{ORG}/connectors/restricted-feed", json={"availability": "selected_projects"}
+    )
+    assert restricted.status_code == 200, restricted.text
+    assert (await _install(client, owner_groups=[owners])).status_code == 201
+
+    owner = await _as(app, MEMBER)
+    assert (await _bind(owner, "news", "news-feed")).status_code == 200
+    assert (await _bind(client, "news", "restricted-feed")).status_code == 200
+    saved = await owner.put(
+        f"{ORG}/assistants/investment-assistant/bindings/news", json={"connector": "restricted-feed"}
+    )
+    assert saved.status_code == 200, saved.text
+
+    fields = ("connector", "availability", "lifts_availability", "previous_lift")
+    assert [tuple(row.get(f) for f in fields) for row in await _bind_audit()] == [
+        ("news-feed", "all_projects", False, None),  # an ordinary binding
+        ("restricted-feed", "selected_projects", True, False),  # the administrator's lift
+        ("restricted-feed", "selected_projects", True, True),  # the owner's save carries it forward
+    ]
+
+
 async def test_a_restriction_set_after_an_owner_s_binding_is_not_lifted_by_it(
     client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, sources: Any
 ) -> None:
@@ -670,10 +719,16 @@ async def test_without_the_reach_declaration_no_base_is_said_to_be_searched(
     try:
         await _house(client)
         await _base("handbook", "Refunds are paid within fourteen days of the return.")
-        reach = (await client.get(f"{ORG}/ask/knowledge")).json()["bases"]
-        assert [(b["slug"], b["searched_by_ask"]) for b in reach] == [("handbook", False)], (
+        page = (await client.get(f"{ORG}/ask/knowledge")).json()
+        assert [(b["slug"], b["searched_by_ask"]) for b in page["bases"]] == [("handbook", False)], (
             "the page said Ask searches a base no discussion is offered"
         )
+        # The page links the installation whose readiness names the upgrade (`knowledge_not_offered`).
+        assert page["ask_installation"] == "ask"
+        (warning,) = [
+            w for w in (await _readiness(client, "ask"))["warnings"] if w["kind"] == "knowledge_not_offered"
+        ]
+        assert warning["fix_by"] == "org_admin"
         offered = await _ask_turn(app, upstream)
         assert not offered & {"knowledge_search", "knowledge_get", "knowledge_list"}, offered
     finally:

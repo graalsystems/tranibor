@@ -11739,6 +11739,7 @@ components:
       properties:
         max_bases_per_search: { type: integer }
         bases: { type: array, items: { $ref: "#/components/schemas/AskKnowledgeBase" } }
+        ask_installation: { type: [string, "null"], description: "The slug of the house assistant's installation, whose readiness says why a base is not searched (`knowledge_not_offered`, S63-89); null when Ask is not installed." }
     KnowledgeGrant:
       type: object
       required: [subject_type, subject, role]

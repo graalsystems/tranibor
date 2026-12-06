@@ -484,6 +484,15 @@ export const en = {
     "Permissions are per base, not per document: anyone who can read a base can have any of its documents quoted by Ask. Put sensitive documents in a restricted base.",
   "askReach.limit":
     "Ask searches at most {n} bases per question and says which ones it left out.",
+  "askReach.notSearched":
+    "Ask does not search these bases yet: the installed version of Ask does not read the organisation's knowledge bases. Upgrade the plugin ask; the Ask assistant's page says which version reads them.",
+  "askReach.notInstalled":
+    "Ask does not search these bases: Ask is not installed in this organisation.",
+  "askReach.openReadiness": "Open the Ask assistant's page",
+  "askReach.searched": "Searched by Ask",
+  "askReach.searchedYes": "Searched",
+  "askReach.searchedNo": "Not searched",
+  "askReach.searchedHidden": "Not searched: hidden",
   "askReach.base": "Base",
   "askReach.audience": "Who can read it",
   "askReach.hidden": "Hidden from Ask",

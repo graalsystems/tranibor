@@ -469,6 +469,15 @@ export const fr: Messages = {
     "Les droits sont par base, pas par document : toute personne qui peut lire une base peut voir n'importe lequel de ses documents cités par Ask. Placez les documents sensibles dans une base restreinte.", // lang: fr-ok
   "askReach.limit":
     "Ask cherche dans {n} bases au plus par question et indique celles qu'il a laissées de côté.", // lang: fr-ok
+  "askReach.notSearched":
+    "Ask ne cherche pas encore dans ces bases : la version d'Ask installée ne lit pas les bases de connaissances de l'organisation. Mettez à jour le plugin ask ; la page de l'assistant Ask indique quelle version les lit.", // lang: fr-ok
+  "askReach.notInstalled":
+    "Ask ne cherche pas dans ces bases : Ask n'est pas installé dans cette organisation.", // lang: fr-ok
+  "askReach.openReadiness": "Ouvrir la page de l'assistant Ask", // lang: fr-ok
+  "askReach.searched": "Consultée par Ask", // lang: fr-ok
+  "askReach.searchedYes": "Consultée", // lang: fr-ok
+  "askReach.searchedNo": "Non consultée", // lang: fr-ok
+  "askReach.searchedHidden": "Non consultée : masquée", // lang: fr-ok
   "askReach.base": "Base", // lang: fr-ok
   "askReach.audience": "Qui peut la lire", // lang: fr-ok
   "askReach.hidden": "Masquée pour Ask", // lang: fr-ok

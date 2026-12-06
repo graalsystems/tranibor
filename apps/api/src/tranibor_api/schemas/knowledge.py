@@ -379,3 +379,6 @@ class AskKnowledge(Dto):
 
     max_bases_per_search: int
     bases: list[AskKnowledgeBase]
+    #: the slug of the house assistant's installation, whose readiness says why a base is not searched
+    #: (S63-89); None when Ask is not installed
+    ask_installation: str | None = None

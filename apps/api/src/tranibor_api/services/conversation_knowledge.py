@@ -70,10 +70,11 @@ def declares_person_reach(document: dict[str, Any] | None) -> bool:
     return any(isinstance(item, dict) and item.get("reach") == "person" for item in needs)
 
 
-async def house_assistant_reaches_person(session: AsyncSession, org_id: str) -> bool:
-    """Whether the organisation's house assistant (`ask`, ADR 0236) declares `reach: person`, the one thing
-    that makes it search the bases its person reads (S63-89): without it, "What Ask can read" would say a base
-    is searched when no discussion is offered `knowledge_search` over it."""
+async def house_assistant_reach(session: AsyncSession, org_id: str) -> tuple[str | None, bool]:
+    """The organisation's house assistant (`ask`, ADR 0236): its installation's slug (None when Ask is not
+    installed) and whether it declares `reach: person`, the one thing that makes it search the bases its
+    person reads (S63-89): without it, "What Ask can read" would say a base is searched when no discussion
+    is offered `knowledge_search` over it, and the page links the installation whose readiness says why."""
     from .ask_install import ASSISTANT, PLUGIN
     from .assistants import manifest
 
@@ -95,7 +96,9 @@ async def house_assistant_reaches_person(session: AsyncSession, org_id: str) -> 
         .scalars()
         .first()
     )
-    return row is not None and declares_person_reach(await manifest(session, row))
+    if row is None:
+        return None, False
+    return row.slug, declares_person_reach(await manifest(session, row))
 
 
 def _focus_project(record: AgentSessionRecord) -> str | None:
