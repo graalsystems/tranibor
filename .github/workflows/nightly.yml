@@ -494,7 +494,7 @@ jobs:
     # takes its images' digests from `cosign verify` against the release workflow's identity, nothing built
     # here. The same driver as the pull request's `personal-install` job (`ci.yml`): init, up, a scripted
     # agent on a fake subscription, an owner ticket, a request approved by the one person, the item done.
-    # Held off, like the pull request's job, until S89-26b and S89-31 have landed (PERSONAL_INSTALL_READY): a
+    # Held off, like the pull request's job, until S89-31 has landed (PERSONAL_INSTALL_READY): a
     # known red must not open an issue every night. Only `docker inspect` is searched for the fake token.
     if: >-
       github.repository == 'graalsystems/tranibor' && inputs.job != 'servicenow-live'

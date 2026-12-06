@@ -68,8 +68,8 @@ def test_the_gate_waits_for_it() -> None:
 
 
 def test_a_job_known_to_be_red_does_not_run_until_its_prerequisites_have_landed() -> None:
-    """S89-26b (the API serves `/downloads/outpost/`) and S89-31 (a `personal-assistant` entry in the core's
-    lock) are the two reds the job shows; the repository variable is set when both are in. The gate accepts
+    """S89-31 (a `personal-assistant` entry in the core's lock) is the red the job shows (S89-26b, the API
+    serving `/downloads/outpost/`, has landed); the repository variable is set when it is in. The gate accepts
     a skipped job, so the gate does not wait on a red it knows."""
     assert READY in str(_job(CI)["if"]).replace("\n", " ")
     assert READY in str(_job(NIGHTLY)["if"]).replace("\n", " ")

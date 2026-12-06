@@ -779,10 +779,10 @@ jobs:
     # Only `docker inspect` of the stack is searched for the fake token here: the proof that a subscription
     # credential reaches no log, row or object is S89-33's.
     #
-    # The job is red while the API serves no `/downloads/outpost/` (S89-26b) and the core's lock carries no
-    # `personal-assistant` (S89-31, PP-01 and `requests`): it is a requirement of `ci-ok`, which accepts a
+    # The job is red while the core's lock carries no `personal-assistant` (S89-31, PP-01 and `requests`;
+    # the API serves `/downloads/outpost/` since S89-26b): it is a requirement of `ci-ok`, which accepts a
     # skipped job and not a failed one, so it does not run until the repository variable
-    # PERSONAL_INSTALL_READY is `true`. Set it when both have landed (ADR 0099: the gate moves with it).
+    # PERSONAL_INSTALL_READY is `true`. Set it when the lock carries the starter (ADR 0099: the gate moves with it).
     needs: changes
     if: >-
       vars.PERSONAL_INSTALL_READY == 'true'
