@@ -14,7 +14,8 @@ connector and a real Slack signature. What is proved:
    when a request got past it, at the API;
 3. the readiness item `webhooks-reachable` is `done` when the probe of the relay hostname finds the chat door
    answering and the run's API closed, `todo` when nothing answers there (an agent asleep, no route), and
-   `todo` when the run's API answers; it exists only in the personal posture with an https `public_url`.
+   `todo` when the run's API, the owner's sign-in or the outposts' door answers; it exists only in
+   the personal posture with an https `public_url`.
 
 It does NOT prove: the relay, the agent or TLS (`test_relay_end_to_end.py` carries a real phone through them),
 Slack's own delivery, or that the API container can reach its own relay hostname in the bundle.
@@ -57,6 +58,13 @@ def _matcher(name: str) -> list[str]:
     return line.split()[2:]
 
 
+def _listener_header() -> tuple[str, str] | None:
+    """The listener's `request_header` directive, as the file says it (None when it has none)."""
+    found = [ln.split() for ln in CADDYFILE.read_text().splitlines() if re.match(r"\s*request_header\s", ln)]
+    assert len(found) <= 1, found
+    return (found[0][1], found[0][2]) if found else None
+
+
 class Edge(httpx.AsyncBaseTransport):
     """`Caddyfile.relay` as Caddy answers it: the listener's door header, the 404 handler, the API handler;
     anything else is the console, which this file does not run (a 404 of its own, no problem document)."""
@@ -65,6 +73,7 @@ class Edge(httpx.AsyncBaseTransport):
         self.api = ASGITransport(app=app)
         self.closed = _matcher("loopback_only")
         self.routed = _matcher("api")
+        self.door = _listener_header()
 
     def _matches(self, patterns: list[str], path: str) -> bool:
         return any(fnmatch.fnmatchcase(path.lower(), p.lower()) for p in patterns)
@@ -75,7 +84,8 @@ class Edge(httpx.AsyncBaseTransport):
             return httpx.Response(404)
         if not self._matches(self.routed, path):
             return httpx.Response(404, text="console")
-        request.headers["X-Tranibor-Door"] = "relay"
+        if self.door is not None:
+            request.headers[self.door[0]] = self.door[1]
         return await self.api.handle_async_request(request)
 
 
@@ -171,6 +181,10 @@ async def test_a_signed_delivery_through_the_relay_is_verified_at_the_installati
     assert (await _outcomes()).count("refused") == 1  # the second refusal is collapsed within the minute
 
 
+def test_the_listener_sets_the_relay_door_header_over_the_client_s() -> None:
+    assert _listener_header() == ("X-Tranibor-Door", "relay")
+
+
 async def test_the_run_s_api_the_outposts_and_the_owner_stay_404_through_the_relay(
     installation: Any, phone: AsyncClient
 ) -> None:
@@ -222,6 +236,21 @@ async def test_the_readiness_item_says_whether_a_delivery_would_arrive(
     assert (leaky.reached, leaky.internal_open, leak.state) == (True, True, "todo")
     assert "reachable from the internet" in leak.detail
 
+    # An edge that lets only the outposts' door through (where outposts are enrolled): it answers 401.
+    readiness.forget_webhook_probe()
+
+    async def outposts_only(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/outposts"):
+            # The door's own refusal of an unsigned poll (it is mounted only when TRANIBOR_OUTPOSTS is on,
+            # which this application does not set: a 404 there would hide the leak this case simulates).
+            return httpx.Response(401)
+        return await Edge(installation).handle_async_request(request)
+
+    readiness.PROBE_TRANSPORT = _Fn(outposts_only)
+    door = await readiness.probe_webhook_reach(HOST)
+    assert (door.reached, door.internal_open) == (True, True)
+    assert readiness.item_webhook_reach(_facts(door))[0].state == "todo"
+
 
 async def test_the_readiness_of_a_project_carries_the_item_only_for_a_personal_relay_host(
     installation: Any, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
@@ -233,6 +262,7 @@ async def test_the_readiness_of_a_project_carries_the_item_only_for_a_personal_r
     assert readiness.relay_host(f"https://{HOST}", "prod") is None  # not a personal installation
     assert readiness.relay_host("http://127.0.0.1:3000", "personal") is None  # no relay enabled
     assert readiness.relay_host("", "personal") is None
+    assert readiness.relay_host("http://me.relay.example", "personal") is None  # http, a public name
     assert readiness.item_webhook_reach(_facts(None)) == []
 
     # Through the readiness of the project: the personal posture, the relay host, the probe going to the edge.
@@ -249,6 +279,38 @@ async def test_the_readiness_of_a_project_carries_the_item_only_for_a_personal_r
     alone = await _load(project["id"])
     assert alone.webhook_reach is None
     assert "webhooks-reachable" not in {i.id for i in readiness.evaluate(alone).items}
+
+    # A public name over http: no item either.
+    monkeypatch.setenv("TRANIBOR_PUBLIC_URL", f"http://{HOST}")
+    reset_settings_cache()
+    plain = await _load(project["id"])
+    assert plain.webhook_reach is None
+
+
+async def test_the_probe_is_cached_for_a_minute(installation: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tranibor_api.services import readiness
+
+    calls: list[str] = []
+
+    def count(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(404)
+
+    readiness.PROBE_TRANSPORT = httpx.MockTransport(count)
+    now = [1000.0]
+    monkeypatch.setattr(readiness.time, "monotonic", lambda: now[0])
+    first = await readiness.probe_webhook_reach(HOST)
+    round_size = len(calls)
+    assert round_size == 1 + len(readiness.INTERNAL_PROBES)
+    assert await readiness.probe_webhook_reach(HOST) is first
+    now[0] += readiness.PROBE_TTL - 1
+    await readiness.probe_webhook_reach(HOST)
+    assert len(calls) == round_size  # still cached
+    now[0] += 2
+    await readiness.probe_webhook_reach(HOST)
+    assert len(calls) == 2 * round_size  # expired: a second round
+    await readiness.probe_webhook_reach("other.relay.example")
+    assert len(calls) == 3 * round_size  # another host is not served from the cache
 
 
 async def _load(project_id: str) -> Any:

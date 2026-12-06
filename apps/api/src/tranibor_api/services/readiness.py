@@ -695,9 +695,9 @@ def item_webhook_reach(f: Facts) -> list[ReadinessItem]:
                 "connections",
                 title,
                 "todo",
-                f"`https://{fact.host}` answers something else than 404 on the run's API or the owner's "
-                "sign-in: they are reachable from the internet. Check the relay door of the edge "
-                "(`deploy/personal/Caddyfile.relay`).",
+                f"`https://{fact.host}` answers something else than 404 on the run's API, the owner's "
+                "sign-in or the outposts' door: they are reachable from the internet. "
+                "Check the relay door of the edge (`deploy/personal/Caddyfile.relay`).",
                 fix,
             )
         ]
@@ -1064,9 +1064,13 @@ async def probe_object_store() -> ObjectStoreFact:
 #: A webhook path no organisation owns: this API answers it 404 with a problem document, which the edge
 #: and the console do not.
 WEBHOOK_PROBE_PATH = "/api/v1/webhooks/chat/readiness-probe/readiness-probe"
-#: Real routes of what only the loopback door reaches (`doors.LOOPBACK_ONLY`): the run's API, and the owner's
-#: sign-in. Each answers something else than 404 on the loopback door.
-INTERNAL_PROBES = (("GET", "/api/v1/internal/runs/readiness-probe/input"), ("POST", "/api/v1/auth/owner"))
+#: Real routes of what only the loopback door reaches (`doors.LOOPBACK_ONLY`): the run's API, the owner's
+#: sign-in and the outposts' door. Each answers something else than 404 on the loopback door.
+INTERNAL_PROBES = (
+    ("GET", "/api/v1/internal/runs/readiness-probe/input"),
+    ("POST", "/api/v1/auth/owner"),
+    ("POST", "/outposts/v1/poll"),
+)
 INTERNAL_PROBE_PATH = INTERNAL_PROBES[0][1]
 PROBE_TIMEOUT = 5.0
 #: Where a test sends the probe instead of the network.
