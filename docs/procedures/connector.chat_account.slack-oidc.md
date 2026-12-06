@@ -13,6 +13,8 @@ For an organisation administrator. Procedure `connector.chat_account.slack-oidc`
 - The platform reads the member once, at the link, and keeps neither the access token nor anything else than the
   user id, the team id, the display name and the avatar address.
 - An account can only be proven by signing in: an administrator cannot type one in.
+- A personal installation: you are its only member, so you link your own account. Slack asks for an https redirect:
+  set the installation's relay hostname as its public address first, or the sign-in cannot come back.
 
 ## At Slack
 

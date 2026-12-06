@@ -26,6 +26,8 @@ fields:
   answer, and drops the token: it keeps neither it nor the e-mail address, only the user id, the workspace id,
   the name and the avatar address.
 - An account can only be proven by connecting: an administrator cannot type one in.
+- A personal installation: you are its only member, so you link your own account. The redirect address is the
+  installation's public address: set its relay hostname first if Notion refuses a loopback one.
 
 ## At Notion
 

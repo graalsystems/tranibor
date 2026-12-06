@@ -13,6 +13,9 @@ For an organisation administrator. Procedure `connector.chat_account.entra-oidc`
 - The platform reads the sign-in once, at the link, and keeps neither a token nor anything else than the object
   id, the directory id and the display name.
 - An account can only be proven by signing in: an administrator cannot type one in.
+- A personal installation: you are its only member, so you link your own account. The redirect address is the
+  installation's public address: a relay hostname when one is set, otherwise Microsoft accepts `http://localhost`
+  for a web redirect.
 
 ## At Microsoft Entra
 
