@@ -40,6 +40,7 @@ jobs:
       scenario-one: ${{ steps.filter.outputs.scenario-one }}
       personal-install: ${{ steps.filter.outputs.personal-install }}
       desktop: ${{ steps.filter.outputs.desktop }}
+      desktop-e2e: ${{ steps.filter.outputs.desktop-e2e }}
       hosted-build: ${{ steps.filter.outputs.hosted-build }}
       hosted-cosign: ${{ steps.filter.outputs.hosted-cosign }}
       hosted-admission: ${{ steps.filter.outputs.hosted-admission }}
@@ -86,6 +87,24 @@ jobs:
             desktop:
               - 'apps/desktop/**'
               - 'packages/contracts/schemas/local-status.schema.json'
+            # The same, and what the Linux end-to-end test starts under the app (S89-49): the CLI, the runner, the
+            # stack's images and the check that builds them.
+            desktop-e2e:
+              - 'apps/desktop/**'
+              - 'packages/contracts/schemas/local-status.schema.json'
+              - 'deploy/personal/**'
+              - 'docker/**'
+              - 'packages/cli/**'
+              - 'packages/outpost/**'
+              - 'packages/runner/**'
+              - 'apps/api/**'
+              - 'apps/orchestrator/**'
+              - 'apps/web/**'
+              - 'tools/personal_install_check.py'
+              - 'tools/cli_binary/**'
+              - '.github/workflows/ci.yml'
+              - 'pyproject.toml'
+              - 'uv.lock'
             charts:
               - 'charts/**'
               - 'infra/**'
@@ -1344,9 +1363,171 @@ jobs:
           : > "binaries/tranibor-outpost-${triple}${ext}"
       - name: the window shell (main.rs) type-checks
         # Windows needs no WebKitGTK; this compiles `main.rs`, which `cargo test` does not build. It is a
-        # type check, not a launch: the real run is S89-49.
+        # type check, not a launch: the launch is `desktop-e2e-windows` and `desktop-e2e-linux`, below.
         if: runner.os == 'Windows'
         run: cargo check --locked --features app
+      # macOS: the shell is built and the Rust tests above have run on it, and that is all. It is not driven:
+      # the WebView there is WKWebView, which has no WebDriver `tauri-driver` can use, and the runners
+      # offer none. The status row says so; nothing here pretends a launch happened.
+      - name: the window shell is built on macOS (not driven)
+        if: runner.os == 'macOS'
+        run: cargo build --locked --features app
+
+  desktop-e2e-linux:
+    # The desktop app driven through its real windows (S89-49, ADR 0243 section 10) by `tauri-driver` and WebKitGTK,
+    # under a virtual display and a session bus (the single-instance and deep-link plugins need one), on a real
+    # container engine: from a bare machine to a signed-in console and a work item that the app's own runner
+    # takes up. The stack's images are built from this tree and named by digest in the CLI's manifest BEFORE the
+    # CLI binary is built (it carries that manifest), and the API image serves the very runner binary that sits
+    # beside the app as its sidecar (`up --runner-binary` checks the file against the stack's manifest).
+    #
+    # Like `personal-install`, which it repeats from a window instead of a shell, it needs the starter's lock
+    # (S89-31) and a runner manifest served by the stack: it does not run until the repository variable
+    # PERSONAL_INSTALL_READY is `true` (ADR 0099: the gate accepts a skipped job and not a failed one).
+    needs: changes
+    if: >-
+      vars.PERSONAL_INSTALL_READY == 'true'
+      && (needs.changes.outputs.desktop-e2e == 'true'
+      || github.ref == 'refs/heads/main'
+      || github.event_name == 'merge_group')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DESKTOP_E2E_MODE: real
+      TRANIBOR_DATA_DIR: ${{ github.workspace }}/../desktop-data
+      DESKTOP_E2E_APP: ${{ github.workspace }}/apps/desktop/src-tauri/target/debug/tranibor-desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --frozen --all-packages
+      - run: rustup toolchain install stable --profile minimal
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: { package_json_file: apps/desktop/e2e/package.json }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: apps/desktop/e2e/pnpm-lock.yaml }
+      - name: WebKitGTK, its WebDriver, a display and a session bus
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev webkit2gtk-driver libxdo-dev libssl-dev libayatana-appindicator3-dev \
+            librsvg2-dev build-essential xvfb dbus-x11
+      - name: tauri-driver and the Tauri CLI, at the versions the lockfile's Tauri is
+        run: |
+          cargo install tauri-driver --locked --version 2.2.0
+          cargo install tauri-cli --locked --version 2.13.0
+      - name: an engine that keeps the images' manifest digests
+        run: |
+          echo '{"features": {"containerd-snapshotter": true}}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info --format '{{ .DriverStatus }}'
+      - name: the runner binary the app carries (manylinux_2_28, Nuitka), and the manifest the stack serves for it
+        run: |
+          python3 tools/cli_binary/build.py --manylinux --target outpost
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' packages/outpost/pyproject.toml)"
+          python3 tools/cli_binary/release.py dist/outpost --version "$version" --kind outpost --partial
+      - name: the stack's images, with that runner in the API image, named by digest in the CLI's manifest
+        run: |
+          version=$(uv run python -c 'import tranibor_cli; print(tranibor_cli.__version__)')
+          uv run python tools/personal_install_check.py images --version "$version" --outpost-dir dist/outpost
+          uv run python tools/personal_install_check.py manifest --version "$version"
+      - name: the CLI binary the app carries (it holds that manifest)
+        run: |
+          python3 tools/cli_binary/build.py --manylinux
+      - name: the app, with both binaries as its sidecars
+        working-directory: apps/desktop/src-tauri
+        run: |
+          mkdir -p binaries
+          cp ../../../dist/cli/tranibor-linux-x86_64 binaries/tranibor-x86_64-unknown-linux-gnu
+          cp ../../../dist/outpost/tranibor-outpost-linux-x86_64 binaries/tranibor-outpost-x86_64-unknown-linux-gnu
+          cargo tauri build --debug --no-bundle
+      - name: the scripted agent that stands in for the vendor's adapter
+        run: |
+          uv run python -c "import sys; sys.path.insert(0, 'tools'); from pathlib import Path; import personal_install_check as c; c.agent_shim(Path(sys.argv[1]))" "$RUNNER_TEMP/agent"
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/desktop/e2e
+      - run: pnpm typecheck
+        working-directory: apps/desktop/e2e
+      - name: first launch to a signed-in console and a work item, through the app's windows
+        working-directory: apps/desktop/e2e
+        run: |
+          PATH="$RUNNER_TEMP/agent:$PATH" xvfb-run -a dbus-run-session -- pnpm test
+      - name: logs of the installation
+        if: failure()
+        run: |
+          dist/cli/tranibor-linux-x86_64 local logs --data-dir "$TRANIBOR_DATA_DIR" || true
+          tail -n 200 "$TRANIBOR_DATA_DIR"/runner/runner.log || true
+      - name: what was on the screen
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-e2e-linux
+          path: apps/desktop/e2e/artifacts
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: tear down
+        if: always()
+        run: dist/cli/tranibor-linux-x86_64 local down --data-dir "$TRANIBOR_DATA_DIR" || true
+
+  desktop-e2e-windows:
+    # The app's windows on Windows (S89-49): WebView2 and `msedgedriver` under `tauri-driver`, with a FAKE CLI
+    # beside the app (`examples/tranibor_fake_cli.rs`: the supervisor's own status fixtures, a console stub on a
+    # loopback port). Windows runners have no container engine a Linux stack could use, so this proves the UI
+    # (the welcome window, the console window and what it may not do, the link, Connect Claude) and not the
+    # stack: that is `desktop-e2e-linux`.
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true' || github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      DESKTOP_E2E_MODE: fake
+      DESKTOP_E2E_APP: ${{ github.workspace }}\apps\desktop\src-tauri\target\debug\tranibor-desktop.exe
+      DESKTOP_E2E_NATIVE_DRIVER: ${{ github.workspace }}\msedgedriver\msedgedriver.exe
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: { package_json_file: apps/desktop/e2e/package.json }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: apps/desktop/e2e/pnpm-lock.yaml }
+      - run: |
+          cargo install tauri-driver --locked --version 2.2.0
+          cargo install tauri-cli --locked --version 2.13.0
+      - name: msedgedriver, of the WebView2 runtime this machine has
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $version = (Get-ItemProperty $key).pv
+          Write-Host "WebView2 runtime $version"
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile edgedriver.zip
+          Expand-Archive edgedriver.zip -DestinationPath msedgedriver
+          & .\msedgedriver\msedgedriver.exe --version
+      - name: the fake CLI, as both sidecars, and the app
+        working-directory: apps/desktop/src-tauri
+        shell: pwsh
+        run: |
+          cargo build --locked --example tranibor_fake_cli
+          New-Item -ItemType Directory -Force binaries | Out-Null
+          Copy-Item target\debug\examples\tranibor_fake_cli.exe binaries\tranibor-x86_64-pc-windows-msvc.exe
+          Copy-Item target\debug\examples\tranibor_fake_cli.exe binaries\tranibor-outpost-x86_64-pc-windows-msvc.exe
+          cargo tauri build --debug --no-bundle
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/desktop/e2e
+      - run: pnpm typecheck
+        working-directory: apps/desktop/e2e
+      - name: the stub console behaves as the door does with a ticket
+        run: pnpm test:support
+        working-directory: apps/desktop/e2e
+      - name: first launch, the console, the links and Connect Claude, through the app's windows
+        working-directory: apps/desktop/e2e
+        run: pnpm test
+      - name: what was on the screen
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-e2e-windows
+          path: apps/desktop/e2e/artifacts
+          if-no-files-found: ignore
+          retention-days: 3
 
   dco:
     # Every commit certifies the Developer Certificate of Origin (`DCO` file) with a
@@ -1638,7 +1819,7 @@ jobs:
     # 2026-10-05, the hosted runners stopped acquiring jobs, `python` came back
     # `abandoned`, and a PR's gate was green without a single Python test having run. Whatever
     # GitHub invents tomorrow will close the gate too: we enumerate what passes, not what breaks.
-    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, desktop, charts, conformance-backends, images, local-install, relay-e2e, scenario-one, personal-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, cli-binary, secrets, dco, english]
+    needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, desktop, desktop-e2e-linux, desktop-e2e-windows, charts, conformance-backends, images, local-install, relay-e2e, scenario-one, personal-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, cli-binary, secrets, dco, english]
     if: always()
     runs-on: ubuntu-latest
     steps:

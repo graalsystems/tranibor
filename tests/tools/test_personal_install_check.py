@@ -381,3 +381,16 @@ def test_run_check_names_a_missing_runner_manifest(tmp_path: Path, monkeypatch: 
     )
     with pytest.raises(check.CheckError, match=r"S89-26b"):
         check.run_check(args)
+
+
+def test_the_api_image_can_carry_the_runner_it_serves(tmp_path: Path) -> None:
+    # The desktop app's runner is its own sidecar (S89-49): the stack it starts must serve that very file at
+    # `/downloads/outpost/`, or `tranibor local up --runner-binary` refuses it against the manifest. Only the
+    # image that serves it is given the build context (`docker/api.Dockerfile`'s `outpost` stage).
+    plain = check.build_argv("api", "1.2.3")
+    assert "--build-context" not in plain
+    bundled = check.build_argv("api", "1.2.3", outpost_dir=tmp_path)
+    assert bundled[bundled.index("--build-context") + 1] == f"outpost={tmp_path}"
+    assert "--build-context" in check.build_argv("orchestrator", "1.2.3", outpost_dir=tmp_path)
+    for component in ("web", "outpost", "relay"):
+        assert "--build-context" not in check.build_argv(component, "1.2.3", outpost_dir=tmp_path)

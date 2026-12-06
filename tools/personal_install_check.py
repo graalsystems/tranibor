@@ -116,12 +116,18 @@ def image_ref(component: str, version: str) -> str:
     return f"{PUBLISHING.image_name(component)}:{version}"
 
 
-def build_argv(component: str, version: str) -> list[str]:
-    """`docker build` of one image, under the name and tag the bundle's compose file reads."""
+def build_argv(component: str, version: str, *, outpost_dir: Path | None = None) -> list[str]:
+    """`docker build` of one image, under the name and tag the bundle's compose file reads.
+
+    `outpost_dir`: the runner's binaries and their manifest (`tools/cli_binary/release.py --kind outpost`),
+    which the API image serves at `/downloads/outpost/` (its `outpost` build context, S89-26b). The desktop
+    app's end-to-end test (S89-49) hands the stack its own sidecar this way."""
     dockerfile, target = IMAGES[component]
     argv = ["docker", "build", "-f", dockerfile, "-t", image_ref(component, version)]
     if target:
         argv += ["--target", target]
+    if outpost_dir is not None and dockerfile == "docker/api.Dockerfile":
+        argv += ["--build-context", f"outpost={outpost_dir}"]
     return [*argv, "."]
 
 
@@ -450,6 +456,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     version = commands.add_parser("images", help="build the bundle's five images from this tree")
     version.add_argument("--version", required=True)
+    version.add_argument(
+        "--outpost-dir",
+        type=Path,
+        help="a directory of runner binaries and their manifest, for the API image to serve (S89-49)",
+    )
     manifest = commands.add_parser("manifest", help="write the CLI's release manifest from the built images")
     manifest.add_argument("--version", required=True)
     manifest.add_argument("--output", default=str(MANIFEST))
@@ -466,7 +477,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "images":
             for component in IMAGES:
                 step(f"building the {component} image")
-                if subprocess.run(build_argv(component, args.version), cwd=ROOT, check=False).returncode:  # noqa: S603
+                argv_build = build_argv(component, args.version, outpost_dir=args.outpost_dir)
+                if subprocess.run(argv_build, cwd=ROOT, check=False).returncode:  # noqa: S603
                     raise CheckError(f"the {component} image did not build")
             return 0
         if args.command == "manifest":
