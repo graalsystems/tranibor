@@ -23,7 +23,7 @@ async def sharepoint(
             "name": "sharepoint",
             "kind": "documents",
             "type": "sharepoint",
-            "config": {"tenant_id": "acme", "client_id": "choregos-kb"},
+            "config": {"tenant_id": "acme", "client_id": "tranibor-kb"},
             "secret_refs": {"client_secret": "env:CONNECTOR_KB_GRAPH_SECRET"},
         },
     )
