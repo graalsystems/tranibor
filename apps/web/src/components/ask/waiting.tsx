@@ -23,12 +23,17 @@ export function useWaiting(org: string, enabled = true) {
   });
 }
 
-function since(locale: Locale, at: string): string {
-  const days = Math.round((Date.now() - new Date(at).getTime()) / 86_400_000);
+/**
+ * How long ago `at` was, in the person's language: minutes under an hour ("12 min ago", never "in 0 hours"),
+ * hours under a day, then days. A moment under a minute reads "now".
+ */
+export function since(locale: Locale, at: string, now: number = Date.now()): string {
+  const minutes = Math.floor((now - new Date(at).getTime()) / 60_000);
+  if (minutes < 1) return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(0, "second");
+  if (minutes < 60) return new Intl.RelativeTimeFormat(locale, { style: "short" }).format(-minutes, "minute");
   const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-  if (days >= 1) return format.format(-days, "day");
-  const hours = Math.round((Date.now() - new Date(at).getTime()) / 3_600_000);
-  return format.format(-Math.max(hours, 0), "hour");
+  if (minutes < 1440) return format.format(-Math.floor(minutes / 60), "hour");
+  return format.format(-Math.floor(minutes / 1440), "day");
 }
 
 /** The things that need the person's OK, each opening the place where they answer it; `onChoose` runs when one is chosen. */

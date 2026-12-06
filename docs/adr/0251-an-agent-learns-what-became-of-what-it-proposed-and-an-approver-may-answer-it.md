@@ -1,5 +1,7 @@
 # 0251 — An agent learns what became of what it proposed, and an approver may answer it
 
+> **See also [ADR 0268](0268-a-person-decides-a-batch-of-proposed-actions-in-one-gesture.md)** (2026-12-05, proposed): a batch row may be excluded or edited, an edit under this ADR's §5 (a second approver confirms).
+
 - **Status**: proposed, 2026-12-02, by the product owner's request of that day ("go with your
   recommendations", plan [PLAN-2026-11-29-agent-definition-and-approvals](../plan/PLAN-2026-11-29-agent-definition-and-approvals.md),
   decisions D3 and D4, story S90-02)

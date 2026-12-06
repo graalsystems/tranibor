@@ -77,7 +77,7 @@ from .loopback.agent import agent_view, proxy_environment, without_unenforceable
 from .loopback.connect import ConnectProxy, upstream_proxy
 from .loopback.mcp import McpProxy
 from .loopback.model import ModelProxy
-from .mcp_probe import without_unanswering_servers
+from .mcp_probe import UNAUTHORIZED, without_unanswering_servers
 from .outputs import expected_files, outputs_markdown, store_outputs
 from .prompt import run_prompt
 from .refusal_shims import EVENT as SHIM_REFUSED
@@ -983,10 +983,13 @@ class Runner:
         if not backend.waits_for_mcp_at_start:
             return stage_input
         kept, dead = await without_unanswering_servers(stage_input)
-        if dead:
-            await journal.record(
-                "agent.mcp_withheld", {"servers": sorted(dead), "reason": "no_answer", "detail": dead}
-            )
+        # Two reasons, two events: a server that refuses the credential is not a server that is down.
+        for reason, why in (("no_answer", False), ("unauthorized", True)):
+            named = {n: d for n, d in dead.items() if d.startswith(UNAUTHORIZED) is why}
+            if named:
+                await journal.record(
+                    "agent.mcp_withheld", {"servers": sorted(named), "reason": reason, "detail": named}
+                )
         return kept
 
     def _agent_launch(
