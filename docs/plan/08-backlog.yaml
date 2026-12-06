@@ -5188,6 +5188,14 @@ stories:
     size: S
     depends_on: [S63-43]
     notes: "Found live on dev: asked what waits, Ask announced 500 items and read 50. The door reader whats_waiting cut the newest 500 across every organisation, then filtered to the organisation, so the cap was the total and another organisation's items could push this one's out. The organisation and project are now part of each kind's query (before the cut), the total is exact or flagged total_is_lower_bound, and the answer carries a summary by project display name and kind with a few items of each group (additive, ADR 0168)."
+  - id: S63-94
+    title: "fix(api,plugin): what Ask answers: sources counted, no phantom focus, plain words, the right links"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-45, S63-52, S63-75]
+    notes: "Seen live on dev 2026-12-03 (0.30.3, ask 0.2.1, an organisation discussion): cited reads absent from sources and reach; an organisation card of what waits taken for 'the focus shown'; raw states, tool names and 'inbox' in answers; confirm_url on /conversations instead of /ask. ADRs 0235, 0236, 0239."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

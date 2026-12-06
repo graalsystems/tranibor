@@ -1994,7 +1994,14 @@ export type AgentStep = {
 export type AgentSource = {
   n: number;
   kind: "work_item" | "run" | "artifact" | "document" | "web" | "file";
+  /** The source's title in English: the fallback for a client that does not know `title_key`. */
   title: string;
+  /** S63-94: the key of the console's message catalogue that says a title the server words itself (a list read, `ask.source.whats_waiting`) in the person's language; absent on a title that is the thing's own name (a ticket, a page) and on a source journaled before the key existed. */
+  title_key?: string | null;
+  /** S63-94: what fills the `{placeholders}` of `title_key`'s message (`project`, `since`). */
+  params?: {
+    [key: string]: string;
+  } | null;
   version?: string | null;
   url: string;
   read_at: string;

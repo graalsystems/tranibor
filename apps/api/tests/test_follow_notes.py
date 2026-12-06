@@ -448,7 +448,9 @@ def test_the_phrases_are_read_back_from_the_english_text() -> None:
     }
     assert note_phrase("something else") is None
     link = "/assistants/work/abc"
-    notice = notice_phrase(task_ended_text("research", link))
+    notice = notice_phrase(task_ended_text(link))
     assert notice is not None and notice.key == "notice.task_ended"
-    assert notice.params == {"task": "research", "link": link}
+    assert notice.params == {"link": link}, "S63-94: the task's code name is no parameter of what is read"
+    older = notice_phrase(f"The task `research` ended: [read its report]({link}).")
+    assert older is not None and older.params == {"link": link}, "a notice journaled before reads the same"
     assert notice_phrase("The task is done") is None
