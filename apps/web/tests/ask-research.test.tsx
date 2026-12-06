@@ -302,7 +302,8 @@ describe("the report in the thread", () => {
 });
 
 describe("the notice of a finished task, without a report to show (S63-111)", () => {
-  const phrase = { key: "notice.task_ended", params: { task: "research", link: LINK } };
+  // S63-94: the notice's only parameter is its link; the task is never named to the person.
+  const phrase = { key: "notice.task_ended", params: { link: LINK } };
   const bare = { role: "assistant", content: `The task \`research\` ended: [read its report](${LINK}).`, phrase };
 
   it("is said from the catalogue in French, with its link, and in the server's English when the key is unknown", () => {
@@ -310,7 +311,7 @@ describe("the notice of a finished task, without a report to show (S63-111)", ()
     try {
       wrap(<AskThread id="c1" conversation={{ ...done, messages: [done.messages[0], bare] } as never} />);
       expect(screen.getByRole("link", { name: "lire son rapport" })).toHaveAttribute("href", LINK); // lang: fr-ok
-      expect(screen.getByText(/est terminée/)).toBeInTheDocument(); // lang: fr-ok
+      expect(screen.getByText(/lancé depuis cette discussion est terminé/)).toBeInTheDocument(); // lang: fr-ok
     } finally {
       window.localStorage.removeItem(LOCALE_KEY);
     }
