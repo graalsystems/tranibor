@@ -7,6 +7,7 @@ import { Composer } from "@/components/ask/composer";
 import type { TicketTarget } from "@/components/ask/use-composer-files";
 import { ApiError } from "@/lib/api";
 import { MAX_FILE_BYTES, MAX_FILES, refusalAtDrop } from "@/lib/discussion-files";
+import { LOCALE_KEY } from "@/lib/i18n";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/conversations/c1" }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", me: { memberships: [] } }) }));
@@ -121,6 +122,42 @@ describe("file chips", () => {
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
     expect(onSend).toHaveBeenCalledExactlyOnceWith("hi", { files: [], images: [] });
+  });
+
+  it("say why the API refused an image, from its code, in the reader's language (S63-93b)", async () => {
+    const refused = (code: string) => new ApiError(422, { title: "Unprocessable entity", detail: "`camera.webp` is a WebP of 7700×5100 pixels", code });
+    mocks.uploadConversationFile
+      .mockRejectedValueOnce(refused("image_webp_too_large"))
+      .mockRejectedValueOnce(refused("image_too_large"))
+      .mockRejectedValueOnce(refused("image_unreadable"))
+      .mockRejectedValueOnce(refused("image_unrecognised"))
+      .mockRejectedValueOnce(refused("a_code_this_console_does_not_know"));
+    wrap(<Composer onSend={vi.fn()} files={{ conversation: "c1", ticket: null }} />);
+    drop(file("camera.webp"), file("scan.png"), file("broken.png"), file("fake.gif"), file("other.jpg"));
+    await waitFor(() => expect(screen.getAllByTestId("composer-file-error")).toHaveLength(5));
+    const text = screen.getAllByTestId("composer-file-error").map((p) => p.textContent);
+    expect(text).toEqual([
+      "camera.webp: This WebP image has too many pixels: at most 16 megapixels for a WebP. Make it smaller, or send it as a JPEG.",
+      "scan.png: This image has too many pixels: at most 40 megapixels. Make it smaller and try again.",
+      "broken.png: This image is damaged and could not be opened. Save it again and retry.",
+      "fake.gif: This file is not a PNG, JPEG, WebP or GIF image, whatever its name says. Try another file.",
+      "other.jpg: The upload did not go through. Check your connection and try again.",
+    ]);
+    expect(screen.queryByText(/7700×5100/)).toBeNull();
+  });
+
+  it("word an image refusal in French too", async () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      mocks.uploadConversationFile.mockRejectedValueOnce(new ApiError(422, { title: "Unprocessable entity", code: "image_webp_too_large" }));
+      wrap(<Composer onSend={vi.fn()} files={{ conversation: "c1", ticket: null }} />);
+      drop(file("camera.webp"));
+      expect(await screen.findByTestId("composer-file-error")).toHaveTextContent(
+        "Cette image WebP a trop de pixels : 16 mégapixels au plus pour un WebP. Réduisez-la, ou envoyez-la en JPEG.", // lang: fr-ok
+      );
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+    }
   });
 
   it("take a file back from the discussion when removed", async () => {
