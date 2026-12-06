@@ -437,6 +437,31 @@ async def test_the_same_event_for_the_same_rule_is_one_proposal_and_a_person_hol
     assert len(await _proposals()) == 2
 
 
+async def test_a_permalink_is_cut_at_2048_characters(people: dict[str, AsyncClient]) -> None:
+    await _write(people["ann"], name="reviews", action="propose", target=PROPOSE, **{"from": "anyone"})
+    link = "https://acme.slack.com/archives/C1/p" + "9" * 3000
+    event = _event("Ev-link", kind="mention", actor={"id": "U0OTHER", "instance": _event().instance})
+    assert (await _decide(event.model_copy(update={"permalink": link}))).outcome == "routed"
+    [held] = await _proposals()
+    assert held.permalink == link[:2048] and len(held.permalink) == 2048
+    shown = (await people["ann"].get(f"{PROPOSALS}/{held.id}")).json()
+    assert len(shown["permalink"]) == 2048
+
+
+async def test_a_member_with_the_right_sees_none_of_anothers_proposals_in_pending_and_waiting(
+    door: AsyncClient, people: dict[str, AsyncClient], client: AsyncClient
+) -> None:
+    """On SQLite no RLS backs this: the owner filter of `waiting()` alone keeps Ann's proposal from Bob, who
+    may control items in the same project."""
+    pid = await _proposed(door, people["ann"])
+    await add_member(client, BOB, "contributor", "billing-api")
+    bob = people["bob"]
+    assert [i for i in (await bob.get(PENDING)).json()["items"] if i["kind"] == "event_proposal"] == []
+    assert [i for i in (await bob.get("/api/v1/me/waiting")).json()["items"] if i.get("id") == pid] == []
+    ann_items = (await people["ann"].get(PENDING)).json()["items"]
+    assert [i["id"] for i in ann_items if i["kind"] == "event_proposal"] == [pid]
+
+
 async def test_a_rule_takes_only_the_events_content_into_a_proposal(people: dict[str, AsyncClient]) -> None:
     """The pointers of a rule are checked when it is written: the event's people are never copied."""
     ann = people["ann"]
