@@ -400,6 +400,27 @@ async def _twin(session: Any, base: KnowledgeBase, digest: str) -> str | None:
     return found.scalars().first()  # type: ignore[no-any-return]
 
 
+async def _audit_after(org: str, source_id: str, *, changed: bool) -> None:
+    """Audits the base again when it asks to (S88-14): its stored answers are reused, so only the pairs a
+    change touched are judged, under the audit's budget. A failed audit never fails the sync."""
+    from .audit import run_audit
+    from .index import is_indexed
+
+    if not changed:
+        return
+    async with session_scope(orgs=[org]) as session:
+        source = await session.get(KnowledgeSource, source_id)
+        base = await session.get(KnowledgeBase, source.knowledge_base_id) if source is not None else None
+        wanted = base is not None and base.audit_after_sync and is_indexed(base)
+        base_id = base.id if base is not None else ""
+    if not wanted:
+        return
+    try:
+        await run_audit(org, base_id, "source-sync")
+    except Exception:
+        logger.exception("knowledge.source.audit_failed", org=org, source=source_id)
+
+
 async def _note_truncations(org: str, document_ids: list[str], summary: dict[str, Any]) -> None:
     """Says in the summary which converted documents were cut (S42-09e), like `skipped_reasons`."""
     if not document_ids:
@@ -639,6 +660,7 @@ async def sync_source(
         for document_id in to_convert:
             await convert_document(org, document_id)
         await _note_truncations(org, to_convert, summary)
+        await _audit_after(org, source_id, changed=bool(to_convert or summary.get("deleted")))
     except Exception as exc:
         async with session_scope(orgs=[org]) as session:
             failed = await session.get(KnowledgeSource, source_id)

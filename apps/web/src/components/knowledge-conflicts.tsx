@@ -180,6 +180,20 @@ export function KnowledgeConflictsCard({
                 )}
               </div>
             )}
+            {canEdit && (
+              <label className="flex items-center gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  aria-label="audit after each sync"
+                  checked={Boolean(base.audit_after_sync)}
+                  onChange={(e) =>
+                    void act(() => api.updateKnowledgeBase(org, slug, { audit_after_sync: e.target.checked }))
+                  }
+                />
+                Audit again after each sync that changes the base (only the changed pairs are judged, under the
+                same budget).
+              </label>
+            )}
             {page.data && (
               <p className="text-xs text-ink-muted" data-testid="conflict-counts">
                 {counts.open ?? 0} open · {counts.dismissed ?? 0} dismissed · {counts.accepted ?? 0} accepted ·{" "}

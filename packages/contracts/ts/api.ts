@@ -3381,6 +3381,8 @@ export type KnowledgeBasePatch = {
   serving_mode?: "files" | "index" | null;
   /** A `files` base indexed anyway, for its eval and its audit, and still served as files (S88-07, ADR 0246 §3); an `index` base is always indexed */
   indexed?: boolean | null;
+  /** Audit again after each sync that changed the base, changed pairs only (S88-14) */
+  audit_after_sync?: boolean | null;
   status?: "active" | "archived" | null;
   /** `agent:manage` only, like the rest of the reach (S42-11) */
   restricted?: boolean | null;
@@ -3564,6 +3566,8 @@ export type KnowledgeBase = {
   serving_mode: "files" | "index";
   /** Whether its documents are cut and embedded: always for `index`, by choice for `files` (S88-07) */
   indexed?: boolean;
+  /** audit again after each sync that changed the base (S88-14) */
+  audit_after_sync?: boolean;
   /** the last audit (S88-09): status, pairs, left_out, judged, reused, verdicts, dropped, conflicts, spent_usd, model, mode */
   audit?: {
     [key: string]: unknown;

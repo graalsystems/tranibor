@@ -58,6 +58,8 @@ class KnowledgeBasePatch(Dto):
     serving_mode: ServingMode | None = None
     #: a `files` base indexed anyway, for its eval and its audit; still served as files (S88-07)
     indexed: bool | None = None
+    #: audit again after each sync that changed the base, changed pairs only (S88-14)
+    audit_after_sync: bool | None = None
     status: Literal["active", "archived"] | None = None
     #: `agent:manage` only, like the rest of the reach (S42-11)
     restricted: bool | None = None
@@ -187,6 +189,8 @@ class KnowledgeBaseDto(Dto):
     distillation: dict[str, Any] | None = None
     #: the last audit (S88-09): pairs, verdicts, dropped, conflicts, spend, status
     audit: dict[str, Any] | None = None
+    #: audit again after each sync that changed the base (S88-14)
+    audit_after_sync: bool = False
     #: the project this base was created from (S39-14): its owners curate it and widen its reach
     owner_project: str | None = None
     #: people read it only through a grant; a run is served it only for a person who reads it (ADR 0097)

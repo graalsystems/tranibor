@@ -198,3 +198,61 @@ def test_a_base_too_big_to_judge_whole_keeps_neighbours_and_twins_within_the_cap
     assert pairs[0].priority == 0 and {pairs[0].a.document_id, pairs[0].b.document_id} == {"d0", "d39"}
     whole, none_left = plan_pairs(passages[:5], {}, set(), max_pairs=50, neighbours=2)
     assert len(whole) == 10 and none_left == 0, "a small base is judged whole"
+
+
+async def test_a_sync_that_changed_the_base_audits_it_again_and_one_that_changed_nothing_does_not(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S88-14: a base that asks for it is audited after a sync that changed it; its stored answers are
+    reused, so only the changed pairs are judged; a sync that changed nothing starts no audit."""
+    from tranibor_adapters.fakes.documents import fake_source
+    from tranibor_api.knowledge import audit
+    from tranibor_api.knowledge.sync import sync_source
+
+    from .test_knowledge_sources import _sharepoint
+
+    judge = Labelled()
+    real = audit.run_audit
+    audits: list[dict[str, Any]] = []
+
+    async def counted(org: str, base_id: str, requested_by: str, **kwargs: Any) -> dict[str, Any]:
+        audits.append(await real(org, base_id, requested_by, judge=judge))
+        return audits[-1]
+
+    monkeypatch.setattr(audit, "run_audit", counted)
+    source = await _sharepoint(client, monkeypatch)
+    assert (await client.patch(f"{BASE}/framework", json={"audit_after_sync": True})).json()[
+        "audit_after_sync"
+    ]
+    site = fake_source(source["id"])
+    site.put("a", "a.md", b"# A\n\n## Retention\n\nApplication logs are kept 30 days.\n")
+    site.put("b", "b.md", b"# B\n\n## Retention\n\nApplication logs are kept one year.\n")
+    await sync_source("northwind", source["id"])
+    assert len(audits) == 1 and audits[0]["judged"] == audits[0]["pairs"] == 1
+    await sync_source("northwind", source["id"])
+    assert len(audits) == 1, "nothing changed: no audit"
+    site.put("c", "c.md", b"# C\n\n## Doors\n\nDoors close at night.\n")
+    await sync_source("northwind", source["id"])
+    assert len(audits) == 2 and audits[1]["judged"] == 2 and audits[1]["reused"] == 1
+
+
+async def test_a_base_that_does_not_ask_is_not_audited_after_a_sync(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_adapters.fakes.documents import fake_source
+    from tranibor_api.knowledge import audit
+    from tranibor_api.knowledge.sync import sync_source
+
+    from .test_knowledge_sources import _sharepoint
+
+    called: list[str] = []
+
+    async def counted(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        called.append(args[1])
+        return {}
+
+    monkeypatch.setattr(audit, "run_audit", counted)
+    source = await _sharepoint(client, monkeypatch)
+    fake_source(source["id"]).put("a", "a.md", b"# A\n\nText.\n")
+    await sync_source("northwind", source["id"])
+    assert called == []
