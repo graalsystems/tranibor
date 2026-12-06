@@ -288,7 +288,7 @@ async def confirm(session: AsyncSession, principal: Principal, proposal_id: str)
             workflow=row.workflow,
             fields=dict(row.fields or {}),
         ),
-        birth=confirming(principal, "event"),
+        birth=confirming(principal, "event", project),
     )
     row.status, row.decided_at, row.work_item_id = "confirmed", now, item.id
     await record(

@@ -313,7 +313,7 @@ async def confirm(
             fields=dict(arguments.get("inputs") or {}),
         ),
         canal="assistant",
-        birth=confirming(principal, "launch"),
+        birth=confirming(principal, "launch", project),
     )
     now = utcnow()
     await start_following(session, record, item)

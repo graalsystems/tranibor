@@ -212,6 +212,27 @@ async def test_a_machine_account_is_refused_even_when_it_is_the_one_asking(
     assert "not_a_person" in refused.text
 
 
+async def test_a_principal_that_is_not_a_user_row_is_refused_when_it_says_me(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """An agent or system principal is no person: `me` is `not_a_person` even before `why_not_hold` runs."""
+    import pytest
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.errors import ApiError
+    from tranibor_api.rbac import Principal
+    from tranibor_api.services.responsibility import birth_holder
+
+    async with session_scope(orgs="*") as session:
+        row = await session.get(Project, project["id"])
+        assert row is not None
+        for kind in ("agent", "system"):
+            agent = Principal(user_id=await _user_id(ADMIN), email=ADMIN, kind=kind)
+            with pytest.raises(ApiError) as caught:
+                await birth_holder(session, agent, row, "me")
+            assert "names none" in str(caught.value.detail), "the explicit guard, not `why_not_hold`"
+
+
 # ───────────────────────────── the MCP door ─────────────────────────────
 
 
@@ -277,6 +298,36 @@ async def test_a_launch_confirmed_through_a_legacy_token_is_only_offered(
     assert confirmed.status_code == 200, confirmed.text
     (item,) = await work_items()
     assert await _holder(item.id) == (ADMIN, "offered", "launch"), "a token confirms nothing in person"
+
+
+async def test_a_launch_confirmed_through_a_legacy_token_in_a_personal_space_offers_nothing(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, app: Any
+) -> None:
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+
+    await _bound(client, project, offline)
+    conversation = await _conversation()
+    (action,) = await _propose(client, upstream, conversation)
+    async with session_scope(orgs="*") as session:
+        owner = await _user_id(ADMIN)
+        # one personal space per owner: the one the sign-in made gives way to this one
+        await session.execute(
+            update(Project).where(Project.owner_user_id == owner).values(kind="shared", owner_user_id=None)
+        )
+        await session.execute(
+            update(Project).where(Project.id == project["id"]).values(kind="personal", owner_user_id=owner)
+        )
+    app.dependency_overrides[get_settings] = lambda: Settings(legacy_decision_routes="conversation_actions")
+    try:
+        async with await token_client(app, client) as machine:
+            confirmed = await machine.post(f"{ME}/{conversation}/actions/{action['id']}/confirm")
+    finally:
+        app.dependency_overrides.pop(get_settings, None)
+    assert confirmed.status_code == 200, confirmed.text
+    (item,) = await work_items()
+    assert await _holder(item.id) == (None, None, None), "a personal space offers nothing, whatever the door"
+    assert await _history(item.id) == []
 
 
 async def test_an_event_proposal_confirmed_by_a_person_makes_them_responsible(
@@ -358,6 +409,9 @@ async def test_a_trigger_pointer_that_names_nobody_gives_an_item_nobody_holds(
         assert await _history(ack["work_item_id"]) == []
         outcomes = [r["outcome"] for r in await _received(client, project)]
         assert outcomes == ["responsible_not_offered"], outcomes
+        assert "responsible_not_offered" in str(
+            [r.get("summary") for r in await _received(client, project)]
+        ), "the received-event summary says why nobody was offered"
 
 
 async def test_a_trigger_without_a_pointer_leaves_nobody(client: AsyncClient, admin: str) -> None:
@@ -412,6 +466,19 @@ async def test_a_scheduled_item_in_a_personal_space_offers_nothing(
     assert owner.status_code == 201, owner.text
     assert await _holder(owner.json()["id"]) == (ADMIN, "accepted", "door")
     assert [h[0] for h in await _history(owner.json()["id"])] == ["birth"]
+
+
+async def test_a_trigger_in_a_personal_space_offers_nothing(client: AsyncClient, admin: str) -> None:
+    """The pointer names the owner, who may hold the item; only the personal-space rule stops the offer."""
+    project = await _trigger_in(client, ADMIN)
+    await _personal(client, project, ADMIN)
+    minted = await _trigger_token(client, project, "incident")
+    answer = await _call(client, "incident", minted["token"], SNOW)
+    assert answer.status_code == 202, answer.text
+    ack = answer.json()
+    assert ack["outcome"] == "responsible_not_offered" and ack["work_item_id"], ack
+    assert await _holder(ack["work_item_id"]) == (None, None, None)
+    assert await _history(ack["work_item_id"]) == []
 
 
 async def test_a_personal_space_offers_nobody_but_its_owner(

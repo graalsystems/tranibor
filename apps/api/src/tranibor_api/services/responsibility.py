@@ -522,11 +522,16 @@ class Birth:
     source: str
 
 
-def confirming(principal: Principal, source: str) -> Birth | None:
+def confirming(principal: Principal, source: str, project: Project) -> Birth | None:
     """The person who confirmed a launch or an event proposal carries the work item it started: `accepted`
     from their own person session, `offered` when a token still confirmed (`TRANIBOR_LEGACY_DECISION_ROUTES`).
-    Nobody, for a principal that is not a person."""
+    Nobody, for a principal that is not a person. In a personal space nobody is offered anything, whatever
+    the door: only the owner's own person session holds (`accepted`), a token confirming leaves it unheld."""
     if principal.kind != "user" or not principal.user_id:
+        return None
+    if project.kind == "personal" and not (
+        holds_a_person_session(principal) and principal.user_id == project.owner_user_id
+    ):
         return None
     return Birth(principal.user_id, "accepted" if holds_a_person_session(principal) else "offered", source)
 
