@@ -4,7 +4,7 @@
 import { ArrowUp, FileText, Loader2, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Textarea } from "@/components/ui";
-import { DISCUSSION_ACCEPT, isImageName, type FileChip } from "@/lib/discussion-files";
+import { DISCUSSION_ACCEPT, fileErrorMessage, isImageName, type FileChip } from "@/lib/discussion-files";
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 import { ImageThumb } from "./discussion-images";
@@ -390,13 +390,17 @@ function FileChips({ chips, onRemove }: { chips: FileChip[]; onRemove: (chip: Fi
         );
       })}
     </ul>
-      {failures.map((chip) => (
-        <p key={chip.key} role="alert" className="text-xs text-failed-ink" data-testid="composer-file-error">
-          <span data-verbatim>{chip.file.name}</span>
-          {": "}
-          {t(chip.error === "upload" ? "ask.fileFailedUpload" : "ask.fileFailedRead")}
-        </p>
-      ))}
+      {failures.map((chip) => {
+        // An image the API refused says why, in the catalogue's words (S63-93b).
+        const why = fileErrorMessage(chip.error ?? "upload");
+        return (
+          <p key={chip.key} role="alert" className="text-xs text-failed-ink" data-testid="composer-file-error">
+            <span data-verbatim>{chip.file.name}</span>
+            {": "}
+            {t(why.key, why.values)}
+          </p>
+        );
+      })}
     </div>
   );
 }

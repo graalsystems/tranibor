@@ -234,12 +234,15 @@ async def add_file(
         try:
             image = await discussion_images.reencoded(safe_filename(filename), data)
         except discussion_images.ImageRefusedError as refusal:
-            raise unprocessable(str(refusal)) from refusal
-        accepted = Accepted(
-            extension=PurePosixPath(safe_filename(filename).lower()).suffix,
-            mime=image.mime,
-            filename=safe_filename(filename),
-        )
+            # The code lets the console say why in the person's language (`ask.fileRefused.<code>`).
+            raise ApiError(
+                422,
+                "Unprocessable entity",
+                str(refusal),
+                extra={"code": refusal.code},
+            ) from refusal
+        kept = discussion_images.kept_name(safe_filename(filename), image.mime)
+        accepted = Accepted(extension=PurePosixPath(kept.lower()).suffix, mime=image.mime, filename=kept)
     else:
         try:
             accepted = accept(filename, data)

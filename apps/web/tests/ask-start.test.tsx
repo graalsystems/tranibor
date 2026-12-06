@@ -9,6 +9,7 @@ import { GlobalSearchProvider } from "@/components/search/global-search";
 import { AskThread } from "@/components/ask/ask-thread";
 import { firstName } from "@/components/ask/ask-start";
 import { EVERYTHING } from "@/lib/ask-focus";
+import { ApiError } from "@/lib/api";
 import { handOver, takeHandOver } from "@/lib/ask-handoff";
 import { LOCALE_KEY } from "@/lib/i18n";
 
@@ -161,6 +162,20 @@ describe("the Ask home (S63-90)", () => {
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/new1"));
     expect(opening.openDiscussion).toHaveBeenCalledTimes(1);
     expect(takeHandOver("new1")).toEqual({ text: "Read this", files: ["f1"] });
+  });
+
+  it("says why an image was refused, and does not send it again at the next attempt (S63-93b)", async () => {
+    mocks.uploadConversationFile.mockRejectedValueOnce(new ApiError(422, { title: "Unprocessable entity", code: "image_webp_too_large" }));
+    wrap(<AskPage />);
+    fireEvent.drop(screen.getByTestId("start-composer"), { dataTransfer: { types: ["Files"], files: [new File(["x"], "camera.webp", { type: "image/webp" })] } });
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "What is this?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText(/This WebP image has too many pixels: at most 16 megapixels/)).toBeInTheDocument();
+    expect(screen.queryByText(/upload did not go through/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+    expect(mocks.uploadConversationFile).toHaveBeenCalledTimes(1);
+    expect(nav.push).not.toHaveBeenCalled();
   });
 
   it("sets the chosen effort on the new discussion before the message is handed over", async () => {

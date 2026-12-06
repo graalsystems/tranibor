@@ -70,7 +70,9 @@ Point 1 said "no images and no vision". The product owner's review of the Ask sc
   a **WebP over 16 million** (Pillow decodes a WebP whole, with nothing like a JPEG's scaled decode).
   What is kept is a **re-encoding** of the decoded pixels into a new image, turned upright, at most **1568
   pixels** a side (the long edge Anthropic recommends), as **JPEG** (quality 85), or as **PNG** when something
-  shows through it, and at most **3.5 MB** (under Bedrock's 3.75 MB and, in base64, Anthropic's 5 MB per image:
+  shows through it or when the file was an opaque PNG whose PNG fits (a screenshot's text stays sharp; one that
+  does not fit is a JPEG), named with the extension of what is kept (`shot.png` kept as a JPEG is `shot.jpg`),
+  and at most **3.5 MB** (under Bedrock's 3.75 MB and, in base64, Anthropic's 5 MB per image:
   past it the image is re-encoded smaller until it fits), with **no metadata** (no EXIF, so no phone's position,
   no JPEG comment, no XMP, no colour profile, no PNG text) and nothing of the original file.
   Pillow, already a dependency (ADR 0162's photos), decodes it in a thread of the API process: unlike a
@@ -79,8 +81,10 @@ Point 1 said "no images and no vision". The product owner's review of the Ask sc
   13, the peak growth of one decode: a 39 Mpx JPEG about 60 MiB, a 40 Mpx opaque PNG about 220, a 40 Mpx
   transparent PNG about 370 (Pillow scales RGBA premultiplied, one more copy), a 16 Mpx WebP about 250-275;
   once per process, whatever the number of uploads at the same time. A whole API replica's memory under
-  uploads is not measured. *Revised 2026-12-06 (S63-93b, a review after #2693): it said 2048 pixels, PNG
-  unless the file was a JPEG, and nothing on decodes at the same time.*
+  uploads is not measured. A refused image (not an image, does not decode, too many pixels, a WebP past its
+  ceiling) is a 422 with a stable `code`, which the console words in the person's language. *Revised 2026-12-06 (S63-93b, a review after #2693): it said 2048 pixels, PNG
+  unless the file was a JPEG, and nothing on decodes at the same time; a third review kept an opaque PNG as a
+  PNG, named the kept file for its format and gave a refusal its code.*
 - An image is **not converted and not indexed**: it has no passage to cite. It stays in the person's
   "Discussion files" base, under the same owner grant, row-level policy, erasure and retention as the other
   files; `GET /me/conversations/{id}/files/{file_id}/content` serves it to its owner alone, for a thumbnail.

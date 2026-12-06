@@ -270,6 +270,10 @@ export const fr: Messages = {
   "ask.fileFailed": "Lecture impossible", // lang: fr-ok
   "ask.fileFailedUpload": "L'envoi n'a pas abouti. Vérifiez votre connexion et réessayez.", // lang: fr-ok
   "ask.fileFailedRead": "Le texte de ce fichier n'a pas pu être lu. Essayez un autre fichier.", // lang: fr-ok
+  "ask.fileRefused.image_unrecognised": "Ce fichier n'est pas une image PNG, JPEG, WebP ou GIF, quel que soit son nom. Essayez un autre fichier.", // lang: fr-ok
+  "ask.fileRefused.image_unreadable": "Cette image est endommagée et n'a pas pu être ouverte. Enregistrez-la de nouveau et réessayez.", // lang: fr-ok
+  "ask.fileRefused.image_too_large": "Cette image a trop de pixels : {max} mégapixels au plus. Réduisez-la et réessayez.", // lang: fr-ok
+  "ask.fileRefused.image_webp_too_large": "Cette image WebP a trop de pixels : {max} mégapixels au plus pour un WebP. Réduisez-la, ou envoyez-la en JPEG.", // lang: fr-ok
   "ask.fileRemove": "Retirer {name}", // lang: fr-ok
   "ask.fileWait": "En attente des fichiers…", // lang: fr-ok
   "ask.refuseType": "{name} : ce type de fichier ne peut pas être lu ici. Acceptés : {types} et d'autres.", // lang: fr-ok

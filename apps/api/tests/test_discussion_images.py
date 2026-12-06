@@ -115,17 +115,19 @@ async def test_an_image_is_kept_re_encoded_and_listed_as_one(
 
     await _agent(client)
     conversation = await _open("northwind", admin)
-    for name, data, mime in (
-        ("shot.png", _image("PNG"), "image/jpeg"),
-        ("photo.jpg", _image("JPEG"), "image/jpeg"),
-        ("sticker.webp", _image("WEBP"), "image/jpeg"),
-        ("cutout.png", _transparent("PNG"), "image/png"),
-        ("cutout.webp", _transparent("WEBP"), "image/png"),
+    for name, data, mime, kept in (
+        ("shot.png", _image("PNG"), "image/png", "shot.png"),
+        ("photo.jpg", _image("JPEG"), "image/jpeg", "photo.jpg"),
+        ("photo.jpeg", _image("JPEG", colour=(1, 2, 3)), "image/jpeg", "photo.jpeg"),
+        ("sticker.webp", _image("WEBP"), "image/jpeg", "sticker.jpg"),
+        ("cutout.png", _transparent("PNG"), "image/png", "cutout.png"),
+        ("cutout.webp", _transparent("WEBP"), "image/png", "cutout.png"),
     ):
         sent = await _upload(client, conversation, name, data)
         assert sent.status_code == 201, sent.text
         (file,) = sent.json()["items"]
-        assert (file["filename"], file["state"], file["kind"]) == (name, "ready", "image")
+        # The name says what is kept: a WebP kept as a JPEG is not served as `sticker.webp` (S63-93b).
+        assert (file["filename"], file["state"], file["kind"]) == (kept, "ready", "image")
         served = await client.get(f"{ME}/{conversation}/files/{file['id']}/content")
         assert served.status_code == 200 and served.headers["content-type"] == mime, (name, served.headers)
         assert served.headers["x-content-type-options"] == "nosniff"
@@ -149,18 +151,21 @@ async def test_the_first_bytes_decide_and_a_lie_is_refused(
 
     await _agent(client)
     conversation = await _open("northwind", admin)
-    for name, data in (
-        ("photo.png", b"MZ\x90\x00 an executable named png"),
-        ("photo.jpg", b"%PDF-1.7 a pdf named jpg"),
-        ("photo.gif", b"<svg xmlns='http://www.w3.org/2000/svg'/>"),
-        ("broken.png", b"\x89PNG\r\n\x1a\n" + b"\0" * 64),
-        ("empty.webp", b""),
+    for name, data, code in (
+        ("photo.png", b"MZ\x90\x00 an executable named png", "image_unrecognised"),
+        ("photo.jpg", b"%PDF-1.7 a pdf named jpg", "image_unrecognised"),
+        ("photo.gif", b"<svg xmlns='http://www.w3.org/2000/svg'/>", "image_unrecognised"),
+        ("broken.png", b"\x89PNG\r\n\x1a\n" + b"\0" * 64, "image_unreadable"),
+        ("empty.webp", b"", "image_unrecognised"),
     ):
         refused = await _upload(client, conversation, name, data)
         assert refused.status_code == 422, (name, refused.text)
+        # S63-93b: the console words the refusal from its code (`ask.fileRefused.<code>`).
+        assert refused.json()["code"] == code, (name, refused.text)
     assert await _rows(KnowledgeDocument) == []
     named_wrong = await _upload(client, conversation, "really-a-png.jpg", _image("PNG"))
     assert named_wrong.status_code == 201, "the bytes decide the format, and they are an image"
+    assert named_wrong.json()["items"][0]["filename"] == "really-a-png.png", "named for what it is"
 
 
 async def test_exif_and_its_position_are_stripped_and_the_photo_turned_upright(
@@ -189,6 +194,7 @@ async def test_a_decompression_bomb_is_refused_before_it_is_decoded(
     assert len(bomb) < 2048
     refused = await _upload(client, conversation, "tiny.png", bomb)
     assert refused.status_code == 422 and "pixels" in refused.text, refused.text
+    assert refused.json()["code"] == discussion_images.IMAGE_TOO_LARGE == "image_too_large"
     with pytest.raises(discussion_images.ImageRefusedError, match="more than"):
         discussion_images.reencode("tiny.png", _png_bomb(discussion_images.MAX_PIXELS // 1000 + 1, 1000))
 
@@ -218,7 +224,7 @@ def test_a_large_16_bit_grey_png_is_kept_with_its_greys() -> None:
     Image.new("I;16", (6300, 4000), 32768).save(out, format="PNG")
     assert Image.open(io.BytesIO(out.getvalue())).mode == "I;16"
     kept = discussion_images.reencode("scan.png", out.getvalue())
-    assert (kept.mime, kept.width, kept.height) == ("image/jpeg", discussion_images.MAX_EDGE, 996)
+    assert (kept.mime, kept.width, kept.height) == ("image/png", discussion_images.MAX_EDGE, 996)
     grey = Image.open(io.BytesIO(kept.data)).convert("L").getpixel((10, 10))
     assert isinstance(grey, int) and abs(grey - 128) <= 2, grey
 
@@ -238,6 +244,7 @@ async def test_a_webp_past_its_own_ceiling_is_refused_before_it_is_decoded(
     refused = await _upload(client, conversation, "camera.webp", camera)
     assert refused.status_code == 422, refused.text
     assert "7700×5100" in refused.text and "16,000,000" in refused.text and "JPEG" in refused.text
+    assert refused.json()["code"] == "image_webp_too_large", "the console words it from the code"
     edge = 4000
     kept = discussion_images.reencode(
         "edge.webp", _image("WEBP", (edge, discussion_images.MAX_WEBP_PIXELS // edge))
@@ -290,6 +297,31 @@ def test_a_photo_given_as_webp_is_kept_as_a_jpeg_a_provider_takes() -> None:
     assert Image.open(io.BytesIO(cutout.data)).mode == "RGBA"
 
 
+def test_a_screenshot_stays_a_png_with_its_pixels_unless_it_does_not_fit() -> None:
+    """Reading the text of a screenshot is what images in Ask are for, and JPEG blurs the edges of letters: an
+    opaque PNG was kept as a JPEG of quality 85. It is kept as a PNG, pixel for pixel, when that fits under
+    `MAX_KEPT_BYTES`; a PNG that does not fit (a photo saved as PNG) is a JPEG, named so."""
+    from PIL import ImageDraw
+    from tranibor_api.services import discussion_images
+
+    screen = Image.new("RGB", (1200, 800), (255, 255, 255))
+    draw = ImageDraw.Draw(screen)
+    for line in range(30):
+        draw.text(
+            (20, 20 + 25 * line), f"ERROR 0x{line:04X}: connection refused by host db-{line}", fill=(0, 0, 0)
+        )
+    out = io.BytesIO()
+    screen.save(out, format="PNG")
+    kept = discussion_images.reencode("shot.png", out.getvalue())
+    assert kept.mime == "image/png"
+    assert discussion_images.kept_name("shot.png", kept.mime) == "shot.png"
+    assert Image.open(io.BytesIO(kept.data)).convert("RGB").tobytes() == screen.tobytes(), "pixel for pixel"
+    photo = discussion_images.reencode("photo.png", _noise("RGB", (1568, 1568), "PNG"))
+    assert photo.mime == "image/jpeg" and len(photo.data) <= discussion_images.MAX_KEPT_BYTES
+    assert discussion_images.kept_name("photo.png", photo.mime) == "photo.jpg"
+    assert discussion_images.reencode("photo.jpg", _image("JPEG")).mime == "image/jpeg", "a JPEG stays one"
+
+
 _MAKE = """
 import io, sys
 from PIL import Image
@@ -308,17 +340,27 @@ else:  # a WebP at its ceiling, 16 Mpx, opaque or not
     Image.new(mode, (4900, 3264), colour).save(out, "WEBP")
 open(path, "wb").write(out.getvalue())
 """
+#: The child's own peak resident memory, in KiB: `VmHWM` starts afresh at `exec`. Not `ru_maxrss`, which a
+#: child inherits from its parent across `fork` and `exec` on Linux: after the tests above decoded large
+#: images in the pytest process, a child started at that peak and every decode "grew" by about nothing (the
+#: six cases passed on #2693's code).
 _MEASURE = """
-import resource, sys
+import sys
 from pathlib import Path
 from tranibor_api.services import discussion_images
+
+def peak():
+    with open("/proc/self/status") as status:
+        return next(int(line.split()[1]) for line in status if line.startswith("VmHWM:"))
+
 data = Path(sys.argv[1]).read_bytes()
-before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+before = peak()
 discussion_images.reencode(Path(sys.argv[1]).name, data)
-print((resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) // 1024)
+print(before // 1024, (peak() - before) // 1024)
 """
 
 
+@pytest.mark.skipif(not Path("/proc/self/status").exists(), reason="VmHWM is Linux's")
 @pytest.mark.parametrize(
     ("kind", "bound"),
     [("jpeg", 150), ("png", 300), ("rgba", 450), ("grey16", 300), ("webp", 350), ("webp-rgba", 350)],
@@ -328,14 +370,37 @@ def test_a_large_image_is_decoded_without_copies_at_full_size(kind: str, bound: 
     already scaled down (`draft`), and an opaque PNG copied once at full size. Measured on Pillow 13 (what
     ADR 0237 and S63-93b's row state): JPEG about 60 MiB, opaque PNG about 220, transparent PNG about 370
     (Pillow scales RGBA premultiplied: one more copy), 16-bit grey PNG about 190, a WebP at `MAX_WEBP_PIXELS`
-    about 250 (opaque) and 275 (transparent). Measured in a fresh process (the peak resident memory only
-    grows)."""
+    about 250 (opaque) and 275 (transparent). Measured in a fresh process, by its own high-water mark
+    (`_MEASURE`), so what this process decoded before does not hide it."""
     path = tmp_path / f"big.{kind}"
     subprocess.run([sys.executable, "-c", _MAKE, kind, str(path)], check=True, timeout=120)
-    grown = subprocess.run(
+    _, grown = _measured(path)
+    assert grown < bound, f"{kind}: {grown} MiB more at the peak"
+
+
+def _measured(path: Path) -> tuple[int, int]:
+    """The child's peak before the decode and how much the decode added to it, in MiB."""
+    said = subprocess.run(
         [sys.executable, "-c", _MEASURE, str(path)], check=True, timeout=120, capture_output=True, text=True
     )
-    assert int(grown.stdout.strip()) < bound, f"{kind}: {grown.stdout.strip()} MiB more at the peak"
+    before, grown = (int(word) for word in said.stdout.split())
+    return before, grown
+
+
+@pytest.mark.skipif(not Path("/proc/self/status").exists(), reason="VmHWM is Linux's")
+def test_the_measure_does_not_start_at_the_peak_of_the_process_that_runs_it(tmp_path: Path) -> None:
+    """The bounds above meant nothing after other tests: `ru_maxrss` carries the parent's peak into the child,
+    so a child started by a pytest process that had held 600 MiB read 600 MiB before decoding anything, and a
+    decode of 450 MiB added nothing to it."""
+    path = tmp_path / "small.png"
+    path.write_bytes(_image("PNG"))
+    held = b"\x01" * (600 << 20)  # written, so resident
+    try:
+        before, grown = _measured(path)
+    finally:
+        del held
+    assert before < 300, f"the child starts at {before} MiB: it reads its parent's peak"
+    assert grown < 50, grown
 
 
 async def test_images_are_decoded_one_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -358,7 +423,7 @@ async def test_images_are_decoded_one_at_a_time(monkeypatch: pytest.MonkeyPatch)
 
     monkeypatch.setattr(discussion_images, "_decoded", slow)
     kept = await asyncio.gather(*(discussion_images.reencoded(f"{i}.png", _image("PNG")) for i in range(4)))
-    assert [k.mime for k in kept] == ["image/jpeg"] * 4
+    assert [k.mime for k in kept] == ["image/png"] * 4
     assert most == discussion_images.DECODES_AT_ONCE == 1
 
 
@@ -418,7 +483,7 @@ async def test_a_model_that_reads_images_is_shown_them_as_image_parts(
     kept = (await client.get(f"{ME}/{conversation}/files/{image['id']}/content")).content
     import base64
 
-    assert shown["image_url"]["url"] == "data:image/jpeg;base64," + base64.b64encode(kept).decode()
+    assert shown["image_url"]["url"] == "data:image/png;base64," + base64.b64encode(kept).decode()
     assert "images" not in json.dumps(
         [{k: v for k, v in m.items() if k != "content"} for m in body["messages"]]
     )

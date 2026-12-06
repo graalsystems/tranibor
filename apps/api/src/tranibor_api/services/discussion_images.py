@@ -8,9 +8,10 @@ WebP, which Pillow decodes whole, past `MAX_WEBP_PIXELS`. One image is decoded a
 (`reencoded`), and a JPEG is decoded already scaled down (`draft`), so a few uploads at once hold the memory
 of one decode, not of several (at most about 370 MiB, a 40 Mpx transparent PNG). What is kept is a
 re-encoding of the decoded pixels into a new image: turned upright, at most `MAX_EDGE` pixels a side, as JPEG,
-or as PNG when it has transparency, under `MAX_KEPT_BYTES` (what a model provider takes for one image), with
-no metadata at all (no EXIF, so no phone's GPS position, no comment, no XMP, no colour profile, no text chunk)
-and nothing of the original file.
+or as PNG when it has transparency or was an opaque PNG that fits as one (a screenshot keeps its text sharp),
+under `MAX_KEPT_BYTES` (what a model provider takes for one image), named with the extension of what it is
+(`kept_name`), with no metadata at all (no EXIF, so no phone's GPS position, no comment, no XMP, no colour
+profile, no text chunk) and nothing of the original file. A refusal names why with a code (`IMAGE_REFUSALS`).
 
 A turn gives the model the image as an OpenAI-compatible `image_url` part, a data URL of those bytes, only
 when the conversation's model reads images (`supports_vision` in the organisation's catalogue, as the gateway
@@ -70,8 +71,26 @@ IMAGE_RULE: Final = (
 NO_VISION_TITLE: Final = "Model does not read images"
 
 
+#: Why an image is refused, as the stable `code` of the 422 that says so: the console words each in the
+#: person's language (`ask.fileRefused.<code>`, `apps/web/src/lib/discussion-files.ts`). The first bytes are
+#: not an image's; the file does not decode; it has more than `MAX_PIXELS`; a WebP has more than
+#: `MAX_WEBP_PIXELS`.
+IMAGE_UNRECOGNISED: Final = "image_unrecognised"
+IMAGE_UNREADABLE: Final = "image_unreadable"
+IMAGE_TOO_LARGE: Final = "image_too_large"
+IMAGE_WEBP_TOO_LARGE: Final = "image_webp_too_large"
+IMAGE_REFUSALS: Final = (IMAGE_UNRECOGNISED, IMAGE_UNREADABLE, IMAGE_TOO_LARGE, IMAGE_WEBP_TOO_LARGE)
+#: The extension a kept image's name ends with, by what it was kept as.
+KEPT_EXTENSIONS: Final = {"image/png": ".png", "image/jpeg": ".jpg"}
+
+
 class ImageRefusedError(ValueError):
-    """The upload is not an image a discussion accepts; the message says why."""
+    """The upload is not an image a discussion accepts: `code` (one of `IMAGE_REFUSALS`) says why to a
+    client, the message says it in English, with the file's name and figures."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -80,6 +99,16 @@ class StoredImage:
     data: bytes
     width: int
     height: int
+
+
+def kept_name(filename: str, mime: str) -> str:
+    """`filename` with the extension of what was kept (`shot.png` kept as a JPEG is `shot.jpg`); an extension
+    that already names it stays (`photo.jpeg`)."""
+    path = PurePosixPath(filename)
+    wanted = KEPT_EXTENSIONS[mime]
+    if IMAGE_EXTENSIONS.get(path.suffix.lower()) == IMAGE_EXTENSIONS[wanted]:
+        return filename
+    return f"{path.stem or 'image'}{wanted}"
 
 
 def is_image_name(filename: str) -> bool:
@@ -133,13 +162,15 @@ def reencode(name: str, data: bytes) -> StoredImage:
     """The image as it is kept, or `ImageRefusedError`: unknown first bytes, a file that does not decode, more
     than `MAX_PIXELS` pixels. Synchronous and CPU-bound: the caller runs it in a thread (`reencoded`)."""
     if not data:
-        raise ImageRefusedError(f"`{name}` is empty")
+        raise ImageRefusedError(IMAGE_UNRECOGNISED, f"`{name}` is empty")
     announced = sniffed(data)
     if announced is None:
-        raise ImageRefusedError(f"`{name}` does not start like a PNG, JPEG, WebP or GIF image")
+        raise ImageRefusedError(
+            IMAGE_UNRECOGNISED, f"`{name}` does not start like a PNG, JPEG, WebP or GIF image"
+        )
     with _DECODING:
         pixels, alpha = _decoded(name, data, announced)
-    return _encoded(pixels, alpha)
+    return _encoded(pixels, alpha, lossless=announced == "PNG")
 
 
 def _decoded(name: str, data: bytes, announced: str) -> tuple[Image.Image, bool]:
@@ -153,12 +184,14 @@ def _decoded(name: str, data: bytes, announced: str) -> tuple[Image.Image, bool]
                 width, height = image.size
                 if width <= 0 or height <= 0 or width * height > MAX_PIXELS:
                     raise ImageRefusedError(
-                        f"`{name}` would decode to {width}×{height} pixels, more than {MAX_PIXELS:,}"
+                        IMAGE_TOO_LARGE,
+                        f"`{name}` would decode to {width}×{height} pixels, more than {MAX_PIXELS:,}",
                     )
                 if announced == "WEBP" and width * height > MAX_WEBP_PIXELS:
                     raise ImageRefusedError(
+                        IMAGE_WEBP_TOO_LARGE,
                         f"`{name}` is a WebP of {width}×{height} pixels, more than the {MAX_WEBP_PIXELS:,} a "
-                        "WebP may have (it is decoded whole): send it smaller, or as a JPEG"
+                        "WebP may have (it is decoded whole): send it smaller, or as a JPEG",
                     )
                 image.seek(0)  # a GIF or an animated WebP: its first frame
                 if announced == "JPEG":
@@ -182,9 +215,13 @@ def _decoded(name: str, data: bytes, announced: str) -> tuple[Image.Image, bool]
         raise
     except (Image.DecompressionBombError, Image.DecompressionBombWarning) as bomb:
         # Pillow's own guard, at open: the header already claims far more than `MAX_PIXELS`.
-        raise ImageRefusedError(f"`{name}` would decode to more than {MAX_PIXELS:,} pixels") from bomb
+        raise ImageRefusedError(
+            IMAGE_TOO_LARGE, f"`{name}` would decode to more than {MAX_PIXELS:,} pixels"
+        ) from bomb
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as broken:
-        raise ImageRefusedError(f"`{name}` does not decode as a {announced} image") from broken
+        raise ImageRefusedError(
+            IMAGE_UNREADABLE, f"`{name}` does not decode as a {announced} image"
+        ) from broken
     if orientation in _UPRIGHT:
         pixels = pixels.transpose(_UPRIGHT[orientation])
     if alpha and pixels.getchannel("A").getextrema()[0] == 255:
@@ -193,9 +230,18 @@ def _decoded(name: str, data: bytes, announced: str) -> tuple[Image.Image, bool]
     return pixels, alpha
 
 
-def _encoded(pixels: Image.Image, alpha: bool) -> StoredImage:
-    """An opaque image as JPEG, one with transparency as PNG; smaller and smaller until under
-    `MAX_KEPT_BYTES` (a quarter of the edge less each time: 256 pixels a side always fit)."""
+def _encoded(pixels: Image.Image, alpha: bool, *, lossless: bool = False) -> StoredImage:
+    """An image with transparency as PNG; an opaque PNG (`lossless`: a screenshot, whose text JPEG blurs) as
+    PNG too when that fits under `MAX_KEPT_BYTES` at its size; any other opaque image as JPEG. Smaller and
+    smaller until under `MAX_KEPT_BYTES` (a quarter of the edge less each time: 256 pixels a side always
+    fit)."""
+    if lossless and not alpha:
+        out = io.BytesIO()
+        pixels.save(out, format="PNG", optimize=True)
+        if out.tell() <= MAX_KEPT_BYTES:
+            return StoredImage(
+                mime="image/png", data=out.getvalue(), width=pixels.width, height=pixels.height
+            )
     current = pixels
     while True:
         out = io.BytesIO()
