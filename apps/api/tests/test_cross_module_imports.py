@@ -35,6 +35,11 @@ ALLOWED_SOURCES = frozenset(
         "test_budget_alerts",
         "test_catalogue_provenance_migration",
         "test_contract_conformance",
+        # S89-36, S89-37: the runner-placed turn tests reuse the platform conversation tests' helpers.
+        "test_conversation_actions",
+        "test_conversation_follow",
+        "test_conversation_launches",
+        "test_conversation_runner_tokens",
         "test_device_pairing",
         "test_hosted_sources",
         "test_human_task",
