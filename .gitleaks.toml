@@ -80,4 +80,10 @@ regexes = [
   # Ed25519 test vector (d75a9801…511a, base64url): it signs nothing and the door refuses every request.
   # The nightly scans every branch, so it turned `secrets-all-branches` red (2026-12-01 to 12-04). This value only.
   '''11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo''',
+  # Same branch (ccr-1c818e13-bjmncf, commits 93a1a824 and 0b1e751b): the native runner's test gives a made-up run
+  # token whose parts decode to {"alg":"EdDSA"}.{"sub":"run-native-1"} followed by a run of `S` (no key signed it),
+  # and the Slack adapter's test verifies signatures with the signing secret of Slack's own documentation example.
+  # The nightly scans every branch, so they turned `secrets-all-branches` red (run 47603171367). These two only.
+  '''eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJydW4tbmF0aXZlLTEifQ.''',
+  '''8f742231b10e8888abcd99yyyzzz85a5''',
 ]
