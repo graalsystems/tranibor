@@ -40,3 +40,27 @@ def test_the_console_lists_the_images_the_api_takes() -> None:
     assert block, "DISCUSSION_IMAGE_EXTENSIONS not found"
     listed = set(re.findall(r'"([a-z0-9]+)"', block.group(1)))
     assert listed == {extension.lstrip(".") for extension in IMAGE_EXTENSIONS}
+
+
+def test_every_image_refusal_is_worded_in_english_and_in_french() -> None:
+    """S63-93b: an image the API refuses (the WebP ceiling, a bomb, a file that does not decode) says why to
+    the person, in their language, from the 422's `code`: the console knows every code the API names, each
+    has a sentence in both catalogues, and the limits it quotes are the API's."""
+    from tranibor_api.services import discussion_images
+
+    codes = set(discussion_images.IMAGE_REFUSALS)
+    source = (ROOT / "apps" / "api" / "src" / "tranibor_api" / "services" / "discussion_images.py").read_text(
+        encoding="utf-8"
+    )
+    raised = set(re.findall(r"ImageRefusedError\(\s*(IMAGE_\w+)", source))
+    assert {getattr(discussion_images, name) for name in raised} == codes, "a refusal without its code"
+    block = re.search(r"IMAGE_REFUSAL_CODES = \[(.*?)\] as const", SOURCE, re.S)
+    assert block, "IMAGE_REFUSAL_CODES not found"
+    assert set(re.findall(r'"(\w+)"', block.group(1))) == codes
+    for catalogue in ("en.ts", "fr.ts"):
+        text = (ROOT / "apps" / "web" / "src" / "lib" / "i18n" / catalogue).read_text(encoding="utf-8")
+        assert set(re.findall(r'"ask\.fileRefused\.(\w+)"', text)) == codes, catalogue
+    megapixels = re.search(r"MAX_IMAGE_MEGAPIXELS = (\d+);", SOURCE)
+    webp = re.search(r"MAX_WEBP_MEGAPIXELS = (\d+);", SOURCE)
+    assert megapixels and int(megapixels.group(1)) * 1_000_000 == discussion_images.MAX_PIXELS
+    assert webp and int(webp.group(1)) * 1_000_000 == discussion_images.MAX_WEBP_PIXELS
