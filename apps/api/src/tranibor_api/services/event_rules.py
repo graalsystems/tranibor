@@ -252,6 +252,10 @@ async def decide(
                 continue  # someone else's event never starts work, whatever the table holds
             if not matches(rule, event, own=own):
                 continue
+            # The cap is a count of COMMITTED rows: without a lock two deliveries at once would both read
+            # N-1 and both route. The rule's row serialises deliveries per rule until this transaction (which
+            # also writes the `routed` journal row) commits; PostgreSQL re-reads after the wait.
+            await session.execute(select(EventRule.id).where(EventRule.id == rule.id).with_for_update())
             if await _routed_in_the_last_hour(session, rule, now) >= rule.limit_per_hour:
                 return Decision("throttled", rule.id)
             reason = await _act(session, rule, event, user_id)
@@ -278,39 +282,57 @@ async def _act(session: AsyncSession, rule: EventRule, event: ChatEvent, user_id
             return await _start_item(session, rule, org, user, event, digest)
     except ApiError as failure:
         logger.info("event_rule.refused", rule=rule.id, status=failure.status_code)
+        if rule.action == "task":  # the savepoint is rolled back: say it where the person reads
+            await _tell_the_subscriber(
+                session, rule, user_id, f"the rule `{rule.name}` could not start the task: {failure.detail}"
+            )
         return "start_refused"
+
+
+async def _subscription_of(
+    session: AsyncSession, rule: EventRule, user_id: str, *, enabled_only: bool = True
+) -> tuple[AssistantInstallation | None, Subscription | None]:
+    """The installation a `task` rule names and the person's subscription to its task."""
+    target = rule.target or {}
+    row = (
+        await session.execute(
+            select(AssistantInstallation).where(
+                AssistantInstallation.org_id == rule.org_id,
+                AssistantInstallation.slug == target.get("installation"),
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return None, None
+    query = select(Subscription).where(
+        Subscription.installation_id == row.id,
+        Subscription.user_id == user_id,
+        Subscription.task == target.get("task"),
+    )
+    if enabled_only:
+        query = query.where(Subscription.enabled.is_(True))
+    return row, (await session.execute(query)).scalar_one_or_none()
+
+
+async def _tell_the_subscriber(session: AsyncSession, rule: EventRule, user_id: str, text: str) -> None:
+    """What the person reads of why their rule did nothing: the subscription's `last_refusal`, as for a
+    window or an event of the task's own door."""
+    _, subscription = await _subscription_of(session, rule, user_id, enabled_only=False)
+    if subscription is not None:
+        subscription.last_refusal = text[:500]
 
 
 async def _start_task(
     session: AsyncSession, rule: EventRule, org: Organization, user: User, digest: str
 ) -> str | None:
-    target = rule.target or {}
-    row = (
-        await session.execute(
-            select(AssistantInstallation).where(
-                AssistantInstallation.org_id == org.id,
-                AssistantInstallation.slug == target.get("installation"),
-            )
-        )
-    ).scalar_one_or_none()
-    subscription = (
-        None
-        if row is None
-        else (
-            await session.execute(
-                select(Subscription).where(
-                    Subscription.installation_id == row.id,
-                    Subscription.user_id == user.id,
-                    Subscription.task == target.get("task"),
-                    Subscription.enabled.is_(True),
-                )
-            )
-        ).scalar_one_or_none()
-    )
+    row, subscription = await _subscription_of(session, rule, user.id)
     if row is None or subscription is None:
         return "no_subscription"
     judged = await gate(session, subscription, utcnow())
-    if judged is None or judged.declared is None or judged.refusal is not None:
+    if judged is None or judged.declared is None:
+        return "gate_refused"
+    if judged.refusal is not None:
+        subscription.last_refusal = judged.refusal  # what the person reads, as `task_events` does
         return "gate_refused"
     await start_run(
         session,
@@ -323,6 +345,8 @@ async def _start_task(
         object_key=digest,
         delegation_id=judged.delegation.id if judged.delegation is not None else None,
     )
+    subscription.last_run_at = utcnow()
+    subscription.last_refusal = None
     return None
 
 

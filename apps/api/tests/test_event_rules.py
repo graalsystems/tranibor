@@ -11,6 +11,7 @@ hourly cap bounds a rule; a rule that cannot do what it says starts nothing and 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import AsyncIterator
@@ -22,11 +23,21 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
+from .conftest import without_postgres
+from .kits.assistant_install import ORG
+from .kits.assistant_tasks import (  # noqa: F401
+    TASKS,
+    _installation_id,
+    _subscriber,
+    as_admin,
+    markets,
+    offline,
+)
 from .kits.assistant_tasks import _ready as _install_the_assistant
-from .kits.assistant_tasks import _subscriber, markets, offline  # noqa: F401
 from .test_assistant_task_events import _subscribe
 from .test_chat_door import (
     DOOR,
+    INSTANCE,
     TEAM,
     TEXT,
     _configure,
@@ -38,6 +49,7 @@ from .test_chat_door import (
 RULES = "/api/v1/me/event-rules"
 TASK = {"installation": "investment-assistant", "task": "meeting_prep"}
 SINCE = 1_700_000_000
+INSTALLATION_PATH = f"{ORG}/assistants/investment-assistant"
 
 
 @pytest.fixture(autouse=True)
@@ -259,15 +271,26 @@ async def test_a_third_party_event_cannot_start_work_in_my_name(
 async def test_a_guest_with_my_id_in_a_shared_channel_is_not_me(
     door: AsyncClient, people: dict[str, AsyncClient]
 ) -> None:
-    """An actor whose workspace is not the connector's is someone else, whatever id it carries."""
-    await _subscribe(people["ann"])
-    await _write(people["ann"], action="task", target=TASK)
-    body = json.loads(_dm("Ev-guest"))
+    """An actor whose workspace is not the connector's is someone else, whatever id it carries. Two guards:
+    the door does not address a guest's mention to anyone (`unmatched`), and `decide` itself, given an event
+    that IS addressed to Ann, reads the actor's instance: a guest of the same id is not her gesture."""
+    ann = people["ann"]
+    await _subscribe(ann)
+    await _write(ann, action="task", target=TASK)
+
+    body = json.loads(_mention("Ev-guest", "U0ANN", author="U0ANN"))
     body["event"]["user_team"] = "T0OTHER"
-    raw = json.dumps(body).encode()
-    await door.post(DOOR, content=raw, headers=sign(raw))
-    assert [r.outcome for r in await _rows() if r.outcome != "refused"] in ([], ["no_rule"], ["unmatched"])
+    await _post(door, json.dumps(body).encode())
+    assert _outcomes(await _rows()) == [("unmatched", None)]
+
+    guest = _event(
+        "Ev-guest-2", kind="mention", actor={"id": "U0ANN", "instance": "https://slack.com/T0OTHER"}
+    )
+    unknown = _event("Ev-guest-3", kind="mention", actor={"id": "U0ANN"})
+    for event in (guest, unknown):
+        assert (await _decide(event)).outcome == "no_rule", "Ann's task rule is for Ann's own gestures"
     assert not [i for i in await _items() if i.initiated_by.startswith("subscriber:")]
+    assert (await _decide(_event("Ev-ann"))).outcome == "routed", "the same rule acts on Ann herself"
 
 
 async def test_my_own_message_starts_my_task_as_its_subscriber(
@@ -390,3 +413,270 @@ async def test_a_rule_is_capped_per_hour(
     await _write(people["bob"], limit_per_hour=1)
     await _post(door, _dm("Ev-bob", "U0BOB"))
     assert (await _rows())[-1].outcome == "routed"
+
+
+# ───────────────────────────── what a rule's conditions mean ─────────────────────────────
+
+
+def _event(event_id: str = "Ev-x", **over: Any) -> Any:
+    """A direct message from Ann to the app, as the connector's verifier would have made it."""
+    from tranibor_contracts import ChatEvent
+    from tranibor_core import utcnow
+
+    fields: dict[str, Any] = {
+        "source": "slack",
+        "connector": "slack-main",
+        "instance": INSTANCE,
+        "event_id": event_id,
+        "kind": "direct_message",
+        "actor": {"id": "U0ANN", "instance": INSTANCE},
+        "addressed": [{"id": "U0ANN", "instance": INSTANCE, "why": "author"}],
+        "where": {"channel": "D1"},
+        "text": TEXT,
+        "ts": utcnow(),
+    }
+    return ChatEvent.model_validate({**fields, **over})
+
+
+async def _member(email: str) -> tuple[str, str]:
+    """The organisation's id and the member's."""
+    from tranibor_api.db.models import Organization, User
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        org_id = (await session.execute(select(Organization.id))).scalar_one()
+        user_id = (await session.execute(select(User.id).where(User.email == email))).scalar_one()
+    return org_id, user_id
+
+
+async def _decide(event: Any, email: str = "ann@northwind.dev") -> Any:
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import event_rules
+
+    org_id, user_id = await _member(email)
+    async with session_scope(orgs="*") as session:
+        return await event_rules.decide(session, org_id, event, user_id)
+
+
+async def test_a_from_me_rule_never_acts_on_a_colleagues_event_and_a_from_anyone_rule_does(
+    door: AsyncClient, people: dict[str, AsyncClient]
+) -> None:
+    ann = people["ann"]
+    await _write(ann, name="only mine", action="propose", target={"project": "p", "workflow": "w"})
+    await _post(door, _mention("Ev-from-1", "U0ANN"))
+    [row] = await _rows()
+    assert (row.outcome, row.rule_id) == ("no_rule", None), "a `from: me` rule is for Ann's own gestures"
+
+    anyone = await _write(ann, name="anyone", action="notify", **{"from": "anyone"})
+    await _post(door, _mention("Ev-from-2", "U0ANN"))
+    last = (await _rows())[-1]
+    assert (last.outcome, last.rule_id) == ("routed", anyone["id"])
+
+    await _post(door, _dm("Ev-from-3"))  # Ann's own message: her `from: me` rule is first in her order
+    assert (await _rows())[-1].rule_id != anyone["id"]
+
+
+async def test_a_where_databases_condition_matches_only_those_databases(
+    people: dict[str, AsyncClient],
+) -> None:
+    """Notion's events carry a database: the rule's list is read, an empty one matches anywhere."""
+    from tranibor_api.db.models import EventRule
+    from tranibor_api.services.event_rules import matches
+
+    rule = EventRule(sender="anyone", action="notify", where={"databases": ["DB1"]})
+    inside = _event(kind="comment_mention", where={"page": "P1", "database": "DB1"})
+    elsewhere = _event(kind="comment_mention", where={"page": "P1", "database": "DB2"})
+    nowhere = _event(kind="comment_mention", where={"page": "P1"})
+    assert matches(rule, inside, own=False)
+    assert not matches(rule, elsewhere, own=False)
+    assert not matches(rule, nowhere, own=False)
+    assert matches(EventRule(sender="anyone", action="notify", where={}), elsewhere, own=False)
+
+
+async def test_only_a_verified_account_is_the_person_themselves(
+    client: AsyncClient, app: Any, people: dict[str, AsyncClient]
+) -> None:
+    """Addressing reads verified links only, so this is `decide`'s own filter: a Slack id that Cat has
+    claimed and never proved is not her, and her `task` rule does not take its message for her gesture."""
+    cat = await _subscriber(client, app, "cat@northwind.dev")
+    _, cat_id = await _member("cat@northwind.dev")
+    await _link(cat_id, "U0CAT", verified=False)
+    await _subscribe(cat)
+    await _write(cat, action="task", target=TASK)
+    own = _event(
+        "Ev-unproved",
+        actor={"id": "U0CAT", "instance": INSTANCE},
+        addressed=[{"id": "U0CAT", "instance": INSTANCE, "why": "author"}],
+    )
+    assert (await _decide(own, "cat@northwind.dev")).outcome == "no_rule"
+    assert await _items() == [] or not [i for i in await _items() if (i.documents or {}).get("task")]
+
+
+# ───────────────────────────── what a rule's task needs ─────────────────────────────
+
+
+async def test_a_replay_of_one_event_for_one_rule_is_one_run_and_two_rules_are_two(
+    door: AsyncClient, people: dict[str, AsyncClient]
+) -> None:
+    """Below the door's own dedup on the event id: the rule's action is idempotent per (connector, event,
+    rule), so a journal row lost and an event delivered again starts nothing twice."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import event_rules
+
+    ann = people["ann"]
+    await _subscribe(ann)
+    published = await _write(ann, name="publishes", action="task", target=TASK)
+    await _post(door, _dm("Ev-pub"))  # the task's run publishes `morning-brief` in Ann's space
+    await ann.delete(f"{RULES}/{published['id']}")
+    task_rule = await _write(ann, name="task", action="task", target=TASK)
+    item_rule = await _write(ann, name="item", action="start", target={"workflow": "morning-brief"})
+
+    org_id, user_id = await _member("ann@northwind.dev")
+    event = _event("Ev-replay")
+    for _ in range(2):
+        async with session_scope(orgs="*") as session:
+            rules = {r.id: r for r in await event_rules.rules_of(session, org_id, user_id)}
+            async with event_rules.as_the_member(session, user_id):
+                assert await event_rules._act(session, rules[task_rule["id"]], event, user_id) is None
+                assert await event_rules._act(session, rules[item_rule["id"]], event, user_id) is None
+    mine = [i for i in await _items() if i.initiated_by == "subscriber:ann@northwind.dev"]
+    assert len([i for i in mine if (i.documents or {}).get("task")]) == 2, "the first run and one more"
+    assert len([i for i in mine if not (i.documents or {}).get("task")]) == 1
+
+    # Another rule on the same event is its own run: the rule's id is part of the key.
+    other = await _write(ann, name="task 2", action="task", target=TASK)
+    async with session_scope(orgs="*") as session:
+        rules = {r.id: r for r in await event_rules.rules_of(session, org_id, user_id)}
+        async with event_rules.as_the_member(session, user_id):
+            assert await event_rules._act(session, rules[other["id"]], event, user_id) is None
+    assert len([i for i in await _items() if (i.documents or {}).get("task")]) == 3
+
+
+async def test_a_disabled_subscription_or_a_refusing_gate_starts_nothing_and_the_person_can_read_why(
+    client: AsyncClient, door: AsyncClient, people: dict[str, AsyncClient]
+) -> None:
+    from tranibor_api.db.models import CostLedger
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    ann = people["ann"]
+    await _subscribe(ann)
+    await _write(ann, action="task", target=TASK, limit_per_hour=60)
+    subscription = f"{TASKS}/meeting_prep"
+
+    # A disabled subscription is not one.
+    assert (await ann.put(subscription, json={"kind": "trigger", "enabled": False})).status_code == 200
+    await _post(door, _dm("Ev-off"))
+    assert _outcomes(await _rows()) == [("refused", "no_subscription")]
+    assert not [i for i in await _items() if (i.documents or {}).get("task")]
+    assert (await ann.put(subscription, json={"kind": "trigger", "enabled": True})).status_code == 200
+
+    # A started run says so on the subscription.
+    await _post(door, _dm("Ev-ok"))
+    assert (await _rows())[-1].outcome == "routed"
+    shown = (await ann.get(subscription)).json()
+    assert shown["last_run_at"] is not None and shown["last_refusal"] is None
+
+    # The month is spent: the gate refuses, nothing starts, and the reason is what Ann reads.
+    await as_admin(client)
+    assert (
+        await client.patch(
+            INSTALLATION_PATH, json={"policy_overrides": {"budget": {"per_user_month_usd": 1}}}
+        )
+    ).status_code == 200
+    org_id, user_id = await _member("ann@northwind.dev")
+    async with session_scope(orgs="*") as session:
+        session.add(
+            CostLedger(
+                org_id=org_id,
+                installation_id=await _installation_id(),
+                user_id=user_id,
+                cost_usd=1.5,
+                kind="model",
+                ts=utcnow(),
+            )
+        )
+    await _post(door, _dm("Ev-spent"))
+    assert _outcomes(await _rows())[-1] == ("refused", "gate_refused")
+    assert len([i for i in await _items() if (i.documents or {}).get("task")]) == 1, "the first run only"
+    assert "monthly budget" in (await ann.get(subscription)).json()["last_refusal"]
+
+    # The budget is raised: the rule acts again and the refusal is gone.
+    assert (
+        await client.patch(
+            INSTALLATION_PATH, json={"policy_overrides": {"budget": {"per_user_month_usd": 100}}}
+        )
+    ).status_code == 200
+    await _post(door, _dm("Ev-again"))
+    assert (await _rows())[-1].outcome == "routed"
+    assert (await ann.get(subscription)).json()["last_refusal"] is None
+
+
+async def test_a_start_the_run_refuses_is_said_on_the_subscription(
+    door: AsyncClient, people: dict[str, AsyncClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_api.errors import conflict
+    from tranibor_api.services import event_rules
+
+    ann = people["ann"]
+    await _subscribe(ann)
+    await _write(ann, action="task", target=TASK)
+
+    async def refuses(*_: Any, **__: Any) -> None:
+        raise conflict("the installation is paused")
+
+    monkeypatch.setattr(event_rules, "start_run", refuses)
+    await _post(door, _dm("Ev-paused"))
+    assert _outcomes(await _rows()) == [("refused", "start_refused")]
+    assert "the installation is paused" in (await ann.get(f"{TASKS}/meeting_prep")).json()["last_refusal"]
+
+
+@without_postgres
+async def test_two_deliveries_at_once_cannot_both_take_the_last_place_under_the_cap(pg_app: Any) -> None:
+    """The cap counts committed `routed` rows, so a count alone is a read-then-act race: two deliveries (two
+    event ids) in two transactions would both see none and both route. `decide` takes the rule's row first, so
+    the second waits for the first's journal row and then counts it."""
+    from tranibor_api.db.models import ChatEventRecord, EventRule, Organization, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import chat_intake, event_rules
+
+    async with session_scope(orgs="*") as session:
+        org = Organization(slug="a", name="A")
+        user = User(oidc_sub="dev|ann", email="ann@t.test", display_name="ann")
+        session.add_all([org, user])
+        await session.flush()
+        rule = EventRule(
+            org_id=org.id, user_id=user.id, name="once", sender="anyone", action="notify", limit_per_hour=1
+        )
+        session.add(rule)
+        await session.flush()
+        org_id, user_id, rule_id = org.id, user.id, rule.id
+
+    first_has_routed = asyncio.Event()
+    commit_first = asyncio.Event()
+
+    async def delivery(event_id: str, *, hold: bool) -> str:
+        async with session_scope(orgs=["a"]) as session:
+            decision = await event_rules.decide(session, org_id, _event(event_id), user_id)
+            chat_intake.journal(
+                session, org_id, "slack-main", "slack", decision.outcome,
+                event_id=event_id, user_id=user_id, rule_id=decision.rule_id,
+            )  # fmt: skip
+            if hold:
+                await session.flush()
+                first_has_routed.set()
+                await commit_first.wait()  # the transaction is open, its row not yet visible
+        return decision.outcome
+
+    first = asyncio.create_task(delivery("Ev-race-1", hold=True))
+    await asyncio.wait_for(first_has_routed.wait(), 10)
+    second = asyncio.create_task(delivery("Ev-race-2", hold=False))
+    await asyncio.sleep(1)
+    assert not second.done(), "the second delivery waits for the first one's decision"
+    commit_first.set()
+    assert await asyncio.wait_for(first, 10) == "routed"
+    assert await asyncio.wait_for(second, 10) == "throttled", "and then sees it"
+    async with session_scope(orgs="*") as session:
+        rows = (await session.execute(select(ChatEventRecord.outcome))).scalars().all()
+    assert sorted(rows) == ["routed", "throttled"]
+    assert rule_id
