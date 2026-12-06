@@ -15,6 +15,7 @@ the confirmation is the console's until a developer-surface session exists (ADR 
 from __future__ import annotations
 
 import json
+import re
 import sys
 from typing import Annotated, Any
 
@@ -52,8 +53,8 @@ def ask(
         str | None,
         typer.Option(
             "--about",
-            help="what the discussion is about: a work item's key (REC-12) or a project (`org:project`); "
-            "reuses the most recent open discussion about it, or opens one",
+            help="what the discussion is about: a work item's key (REC-12 or `org:REC-12`) "
+            "or a project (`org:project`); reuses the most recent open discussion about it, or opens one",
         ),
     ] = None,
     as_json: Annotated[
@@ -127,9 +128,15 @@ def _message(message: str | None) -> str:
     return text
 
 
+#: A work item's tracker key (`REC-12`); a project's slug is lower case, so the two never collide (the same
+#: rule as the API's `scope_from_about`).
+_KEY = re.compile(r"[A-Z][A-Z0-9_]*-\d+")
+
+
 def about_scope(about: str) -> tuple[dict[str, str], str | None]:
     """`(scope, organisation)` of `--about`: `org:project` (or `org/project`) names a project and its
-    organisation; anything else is a work item's key (or id), in the organisation the profile gives."""
+    organisation, `org:KEY` (`northwind:REC-12`, an upper-case tracker key) a work item of that organisation;
+    anything else is a work item's key (or id), in the organisation the profile gives."""
     text = about.strip()
     if not text:
         raise AskError("`--about` is empty: give a work item's key (REC-12) or `org:project`")
@@ -137,6 +144,8 @@ def about_scope(about: str) -> tuple[dict[str, str], str | None]:
     if sep:
         if not org or not project:
             raise AskError(f"`--about {text}`: a project is `org:project`")
+        if _KEY.fullmatch(project):
+            return {"kind": "work_item", "ref": f"{org}:{project}"}, org
         return {"kind": "project", "ref": f"{org}:{project}"}, org
     return {"kind": "work_item", "ref": text}, None
 

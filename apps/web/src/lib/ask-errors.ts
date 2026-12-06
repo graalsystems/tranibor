@@ -22,6 +22,8 @@ export const ASK_ERROR_CODES = [
   "turn_limit_reached",
   "turn_running",
   "turn_on_another_replica",
+  "conversation_closed",
+  "nothing_to_replace",
   "model_without_vision",
   // Only this client can tell these two:
   "network_lost",

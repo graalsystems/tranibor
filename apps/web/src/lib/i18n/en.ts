@@ -145,6 +145,10 @@ export const en = {
     "An answer is already being written in this discussion. Wait for it to end, or stop it.",
   "ask.error.turn_on_another_replica":
     "This answer is being written by another server, so it cannot be shown live. It will appear here when it is done.",
+  "ask.error.conversation_closed":
+    "This discussion is closed or has expired, so it takes no more messages. Start a new discussion to go on.",
+  "ask.error.nothing_to_replace":
+    "There is no message of yours left to retry or edit in this discussion. Send a new message instead.",
   "ask.error.model_without_vision":
     "The assistant cannot see images in this discussion. Send the message without the image.",
   "ask.error.network_lost":
@@ -549,6 +553,13 @@ export const en = {
   "ask.phrase.warning.restricted_content": "May contain content from {names}. The new ticket will be marked restricted.",
   "ask.phrase.warning.restricted_mark": "Drafted after reading restricted content.",
   "ask.phrase.warning.approval_in_console": "A person with the right approves it in the console before it runs.",
+  "ask.phrase.title.run_task": "Run the task `{task}` of `{installation}`",
+  "ask.phrase.value.task_happens": "The task starts in your name.",
+  "ask.phrase.value.yes": "Yes",
+  "ask.phrase.value.no": "No",
+  "ask.phrase.note.moved": "{key} moved to {state}",
+  "ask.phrase.note.moved_open": "{key} moved to {state} [Open]",
+  "ask.phrase.notice.task_ended": "The task `{task}` ended: [read its report]({link}).",
   "ask.phrase.receipt.created": "Created {key}",
   "ask.phrase.receipt.created_bare": "Created",
   "ask.phrase.receipt.started": "Started",

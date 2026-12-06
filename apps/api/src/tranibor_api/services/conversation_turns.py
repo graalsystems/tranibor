@@ -125,7 +125,10 @@ def refuse_if_nothing_to_replace(record: AgentSessionRecord) -> None:
     """Retry and Edit (S63-54) need a message of the person left to cut (a compressed one is archived,
     never rewritten): 409 otherwise."""
     if last_user_index(list(record.messages or [])) is None:
-        raise conflict(f"conversation {record.id} has no message of yours left to replace")
+        raise conflict(
+            f"conversation {record.id} has no message of yours left to replace",
+            extra={"code": "nothing_to_replace"},
+        )
 
 
 def cut_last_exchange(record: AgentSessionRecord, *, asked: bool = True) -> None:
@@ -134,7 +137,7 @@ def cut_last_exchange(record: AgentSessionRecord, *, asked: bool = True) -> None
     (it happened and was paid for).
 
     Called by the turn itself, once it is admitted (claimed, key minted) and in the transaction that commits
-    that claim: a turn that is refused or fails before then leaves the exchange where it was (S63-85). The
+    that claim: a turn that is refused or fails before then leaves the exchange where it was (S63-95). The
     caller holds the row's lock (`claim_turn`), so no other turn can interleave.
     Does nothing unless `asked`."""
     if not asked:
@@ -142,7 +145,10 @@ def cut_last_exchange(record: AgentSessionRecord, *, asked: bool = True) -> None
     said = list(record.messages or [])
     last = last_user_index(said)
     if last is None:
-        raise conflict(f"conversation {record.id} has no message of yours left to replace")
+        raise conflict(
+            f"conversation {record.id} has no message of yours left to replace",
+            extra={"code": "nothing_to_replace"},
+        )
     # A note the platform wrote after that message (S63-65) is not part of the exchange: its change was
     # recorded as seen, so dropping it would never announce it again.
     record.messages = [*said[:last], *(m for m in said[last:] if is_note(m))]

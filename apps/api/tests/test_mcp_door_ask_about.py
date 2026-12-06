@@ -79,6 +79,42 @@ async def test_a_discussion_asked_about_a_work_item_is_about_it(
     assert (await _record(asked["conversation_id"])).origin == {"project_id": None, "writes": False}
 
 
+def test_about_reads_org_key_as_a_work_item_and_org_slug_as_a_project() -> None:
+    """S63-110: `northwind:REC-12` is the work item `REC-12` of `northwind` (the qualifier S63-95 gave the
+    REST scope); it used to be read as a project named `REC-12`. A lower-case slug stays a project."""
+    from tranibor_api.services.conversation_scope import scope_from_about
+
+    assert scope_from_about("northwind:REC-12").model_dump() == {
+        "kind": "work_item",
+        "ref": "northwind:REC-12",
+    }
+    assert scope_from_about("northwind/REC-12").model_dump() == {
+        "kind": "work_item",
+        "ref": "northwind:REC-12",
+    }
+    assert scope_from_about("northwind:ledger").model_dump() == {"kind": "project", "ref": "northwind:ledger"}
+    assert scope_from_about("REC-12").model_dump() == {"kind": "work_item", "ref": "REC-12"}
+
+
+async def test_a_discussion_asked_about_a_qualified_key_is_about_that_work_item(
+    client: AsyncClient,
+    installed: str,
+    project: dict[str, Any],
+    upstream: Upstream,
+) -> None:
+    """S63-110, end to end through the door: `about: northwind:BIL-7` opens it about the work item."""
+    item_id = await _item(project["id"], "BIL-7", "Late supplier", waiting=False)
+    upstream.model.say("It is late.")
+    asked = await _call(
+        client,
+        installed,
+        "ask_assistant",
+        {"assistant": ASSISTANT, "message": "Why?", "about": "northwind:BIL-7"},
+    )
+    record = await _record(asked["conversation_id"])
+    assert (record.scope_kind, record.scope_ref) == ("work_item", item_id)
+
+
 async def test_about_a_work_item_nobody_reads_is_not_found(client: AsyncClient, installed: str) -> None:
     refused = await _failure(
         client, installed, "ask_assistant", {"assistant": ASSISTANT, "message": "Why?", "about": "NOPE-1"}

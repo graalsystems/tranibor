@@ -642,4 +642,25 @@ describe("what the discussion follows (S63-65)", () => {
     expect(screen.getAllByText("Assistant")).toHaveLength(1);
     expect(within(note).queryByRole("button")).toBeNull();
   });
+
+  it("says a note from the catalogue in French, and keeps the English when the server sent no phrase (S63-110)", () => {
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      const phrase = { key: "note.moved_open", params: { key: "LEG-88", state: "waiting legal" } };
+      const conversation = {
+        ...said,
+        messages: [
+          ...said.messages,
+          { role: "note", content: "LEG-88 moved to waiting legal [Open]", phrase },
+          { role: "note", content: "A note an older server wrote" },
+        ],
+      };
+      wrap(<AskThread id="c1" conversation={conversation as never} />);
+      const [first, second] = screen.getAllByRole("note");
+      expect(first).toHaveTextContent("LEG-88 est passé à waiting legal [Ouvert]"); // lang: fr-ok
+      expect(second).toHaveTextContent("A note an older server wrote");
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+    }
+  });
 });
