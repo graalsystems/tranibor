@@ -51,6 +51,8 @@ def fakes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Fakes:
         "images": {c: "sha256:" + f"{i:x}" * 64 for i, c in enumerate(COMPONENTS, 1)},
     }
     monkeypatch.setattr(release, "shipped_manifest", lambda: manifest)
+    # The runner beside the stack is `test_local_runner.py`'s: here `up` is about compose and the relay.
+    monkeypatch.setattr("tranibor_cli.local.runner.bring_up", lambda *a, **k: None)
     return found
 
 

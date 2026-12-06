@@ -246,7 +246,7 @@ def stack(
         "shipped_manifest",
         lambda: {
             "version": VERSION,
-            "images": dict.fromkeys(("api", "orchestrator", "web", "outpost"), "sha256:" + "ab" * 32),
+            "images": dict.fromkeys(("api", "orchestrator", "web", "outpost", "relay"), "sha256:" + "ab" * 32),
         },
     )
     monkeypatch.setenv("FAKE_RUNNER_LOG", str(tmp_path / "runner.jsonl"))

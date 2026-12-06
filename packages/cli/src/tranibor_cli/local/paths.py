@@ -110,6 +110,8 @@ class Layout:
     def runner_token(self) -> Path:
         """The one-time enrolment token, for the seconds `enrol --token-file` reads it (then removed)."""
         return self.runner_dir / "enrolment.token"
+
+    @property
     def backups(self) -> Path:
         """Where backups go unless `local.json` names another place: beside the data, so the same disk."""
         return self.root / "backups"
