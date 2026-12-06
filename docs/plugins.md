@@ -511,7 +511,9 @@ discussions and task steps, which run in a personal space that is not among its 
 amendment, S63-89): the binding is the gesture, so only the administrator binds an enabled need to a
 `selected_projects` connector it is not bound to yet (403 for an owner group), and the binding records it
 (`lifts_availability`); an owner saving the same connector again (an approval, the switch of an optional
-need) keeps what is stored. A binding made while the connector was open to every project, or before S63-89,
+need) keeps what is stored. Each `assistant.bind` audit row carries the connector's `availability`,
+`lifts_availability` and the binding's `previous_lift`, so a lift is audited like the availability change it
+amounts to (`org.connector.availability`). A binding made while the connector was open to every project, or before S63-89,
 lifts nothing: the need's discussions and tasks reach the connector only from the spaces it is turned on for,
 and the readiness names the audience members left out (`need_unreachable`, a warning, `rebind: true`) until
 the administrator binds the need again, from the installation page's "Give `X` to the assistant" button
