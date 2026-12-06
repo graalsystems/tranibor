@@ -137,3 +137,17 @@ async def test_a_member_who_can_still_manage_keeps_their_agents(client: AsyncCli
 
     assert await _owner(client, "shop-helper") == ADMIN2
     assert await _transfers(client) == []
+
+
+async def test_a_role_change_that_removes_the_right_hands_the_agents_over(
+    client: AsyncClient, org: str
+) -> None:
+    await add_member(client, ADMIN2, "org_admin")
+    await as_user(client, ADMIN2)
+    assert (await create_agent(client, "triage")).status_code == 201
+
+    await add_member(client, ADMIN2, "contributor")  # the same membership, a lesser role
+
+    assert await _owner(client, "triage") == ADMIN
+    transfer = (await _transfers(client))[0]
+    assert transfer["payload"]["reason"] == "role_changed"

@@ -364,6 +364,7 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
         )
     ).scalar_one_or_none()
     stored = body.role
+    role_changed = False
     if existing is None:
         existing = Membership(
             user_id=user.id,
@@ -373,7 +374,15 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
         )
         session.add(existing)
     else:
+        role_changed = existing.role != str(stored)
         existing.role = str(stored)
+    if role_changed:
+        # A role that no longer lets the person manage the agents they answer for hands them over
+        # (ADR 0252 §3), as a removal does.
+        from ..services.agent_responsible import hand_over
+
+        await session.flush()
+        await hand_over(session, principal, organization, user.id, "role_changed")
     await record(
         session,
         principal,
