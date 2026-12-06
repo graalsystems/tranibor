@@ -125,6 +125,14 @@ class McpProxy:
             )
             return JSONResponse({"error": f"the MCP server `{server}` did not answer"}, 502)
         kept = {k: v for k, v in answer.headers.items() if k.lower() in _RETURNED}
+        if _is_notification(message) and answer.is_success:
+            # A notification has no answer (MCP: the server says 202 and nothing else). A server that
+            # replies 200 with a JSON-RPC body anyway (Ecphoria's `/mcp` does, "method not found" for
+            # `notifications/initialized`) makes goose's MCP client (rmcp 0.6.2) fail the handshake with
+            # "error decoding response body, when send initialized notification", and goose then starts
+            # an OAuth flow nobody can finish: `initialize` never answers (#2838). The relay says what
+            # the protocol says; the agent has nothing to decode.
+            return Response(status_code=202, headers={k: v for k, v in kept.items() if k != "content-type"})
         body = answer.content
         if ref.allowed_tools is not None and message.get("method") == "tools/list":
             body = _only_tools(body, ref.allowed_tools)
@@ -193,6 +201,10 @@ def _credential(env: dict[str, str]) -> dict[str, str]:
         else:
             headers[header] = value
     return headers
+
+
+def _is_notification(message: dict[str, Any]) -> bool:
+    return "method" in message and "id" not in message
 
 
 def _is_batch(content: bytes) -> bool:

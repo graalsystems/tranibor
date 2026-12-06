@@ -25,7 +25,7 @@ from ..schemas.agents import grant_name
 from ..security import hash_api_token
 from .oauth import TokenRefused, issuer_of, validate
 
-MCP_SCOPES = frozenset({"mcp:read", "mcp:write"})
+MCP_SCOPES = frozenset({"mcp:read", "mcp:write", "mcp:admin"})
 #: The A2A door's scope (ADR 0078): one scope, since a task is opened or read, never decided.
 SCOPES_A2A = frozenset({"a2a"})
 

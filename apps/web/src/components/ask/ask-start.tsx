@@ -11,7 +11,16 @@ import { EVERYTHING } from "@/lib/ask-focus";
 import { handOver } from "@/lib/ask-handoff";
 import { assistantsApi } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
-import { DISCUSSION_ACCEPT, isImageName, namedPaste, refusalAtDrop, type FileChip, type FileState } from "@/lib/discussion-files";
+import {
+  DISCUSSION_ACCEPT,
+  fileErrorMessage,
+  fileErrorOf,
+  isImageName,
+  namedPaste,
+  refusalAtDrop,
+  type FileChip,
+  type FileState,
+} from "@/lib/discussion-files";
 import type { Effort } from "@/lib/types";
 import { Textarea } from "@/components/ui";
 import type { ConversationUpdate } from "@tranibor/contracts/api";
@@ -129,15 +138,16 @@ export function AskStart() {
     const done = await Promise.all(
       files.map(async (chip): Promise<StartFile> => {
         if (chip.state === "ready" && chip.id) return chip;
-        if (chip.state === "failed" && chip.error === "read") return chip;
+        // Only an upload that did not go through is tried again: a file the API could not read or refused stays so.
+        if (chip.state === "failed" && chip.error && chip.error !== "upload") return chip;
         patch(chip.key, { state: "uploading", error: undefined });
         try {
           const stored = await assistantsApi.uploadConversationFile(id, chip.file, () => patch(chip.key, { state: "reading" }));
           const next: StartFile = { ...chip, state: stored.state, id: stored.id, error: stored.state === "failed" ? "read" : undefined };
           patch(chip.key, next);
           return next;
-        } catch {
-          const next: StartFile = { ...chip, state: "failed", error: "upload" };
+        } catch (cause) {
+          const next: StartFile = { ...chip, state: "failed", error: fileErrorOf(cause) };
           patch(chip.key, next);
           return next;
         }
@@ -375,7 +385,7 @@ function StartChips({ files, onRemove, disabled }: { files: StartFile[]; onRemov
           </button>
           {chip.state === "failed" && chip.error && (
             <span role="alert" className="basis-full text-failed-ink">
-              {t(chip.error === "upload" ? "ask.fileFailedUpload" : "ask.fileFailedRead")}
+              {t(fileErrorMessage(chip.error).key, fileErrorMessage(chip.error).values)}
             </span>
           )}
         </li>
