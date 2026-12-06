@@ -8,7 +8,9 @@ the gate, cleaning up, and running again at night on the published release.
 
 from __future__ import annotations
 
+import json
 import pathlib
+import re
 from typing import Any
 
 import yaml
@@ -42,7 +44,12 @@ def test_the_job_builds_names_and_drives_the_installation_in_that_order() -> Non
     ]
     assert order == sorted(order), "the manifest names images that were built, before anything starts them"
     assert (ROOT / "tools/personal_install_check.py").exists()
-    assert "containerd-snapshotter" in "\n".join(runs), "compose starts an image by its manifest digest"
+    (daemon,) = [r for r in runs if "/etc/docker/daemon.json" in r]
+    settings = json.loads(re.search(r"echo '(\{.*\})'", daemon).group(1))  # type: ignore[union-attr]
+    assert settings["features"]["containerd-snapshotter"] is True, "compose starts an image by its digest"
+    assert daemon.index("daemon.json") < daemon.index("restart docker"), "the engine restarts to read it"
+    (run,) = [r for r in runs if "personal_install_check.py run" in r]
+    assert '--data-dir "$TRANIBOR_DATA_DIR"' in run and "--tranibor" in run
 
 
 def test_the_job_shows_the_logs_when_it_fails_and_always_tears_down() -> None:
@@ -51,8 +58,25 @@ def test_the_job_shows_the_logs_when_it_fails_and_always_tears_down() -> None:
     assert "local down" in by_condition["always()"]
 
 
+#: What the job needs before it can be green (the notes' S89-32 row): until each has landed the job is
+#: not run, so that a known red is neither a requirement of the gate nor a nightly alert.
+READY = "vars.PERSONAL_INSTALL_READY == 'true'"
+
+
 def test_the_gate_waits_for_it() -> None:
     assert "personal-install" in _load(CI)["jobs"]["ci-ok"]["needs"]
+
+
+def test_a_job_known_to_be_red_does_not_run_until_its_prerequisites_have_landed() -> None:
+    """S89-26b (the API serves `/downloads/outpost/`) and S89-31 (a `personal-assistant` entry in the core's
+    lock) are the two reds the job shows; the repository variable is set when both are in. The gate accepts
+    a skipped job, so the gate does not wait on a red it knows."""
+    assert READY in str(_job(CI)["if"]).replace("\n", " ")
+    assert READY in str(_job(NIGHTLY)["if"]).replace("\n", " ")
+    assert "&&" in str(_job(CI)["if"]), (
+        "the variable is a condition besides the path filter, not another way in"
+    )
+    assert not _job(CI).get("continue-on-error")
 
 
 def test_it_runs_when_the_installation_changes_on_main_and_in_the_merge_queue() -> None:
@@ -77,6 +101,10 @@ def test_it_runs_every_night_on_the_published_release_and_the_alert_reads_it() -
     job = _job(NIGHTLY)
     text = "\n".join(_runs(job))
     assert "gh release download" in text and "personal_install_check.py run" in text
+    (download,) = [r for r in _runs(job) if "gh release download" in r]
+    binary = re.search(r"--pattern (\S+)", download).group(1)  # type: ignore[union-attr]
+    assert f'--tranibor "$RUNNER_TEMP/{binary}"' in text, "the night drives the binary it downloaded"
+    assert '--data-dir "$TRANIBOR_DATA_DIR"' in text
     assert "images --version" not in text, "the night runs what was published, it builds nothing"
     assert any("cosign-installer" in str(s.get("uses", "")) for s in job["steps"]), (
         "the digests come from cosign"

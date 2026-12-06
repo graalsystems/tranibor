@@ -8,12 +8,15 @@ job red (a run placed elsewhere, an item that stops, a token that reaches a cont
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
 import threading
+import urllib.parse
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -34,6 +37,8 @@ check = importlib.util.module_from_spec(_spec)
 sys.modules["personal_install_check"] = check
 _spec.loader.exec_module(check)
 OWNER = "user-1"
+OWNER_EMAIL = "owner@personal.invalid"
+ABSENT = object()
 WORKFLOW = (
     ROOT
     / "apps/api/tests/fixtures/personal-assistant/templates/personal-request/workflows/personal-request.yaml"
@@ -44,10 +49,29 @@ class Door:
     """The routes `drive` calls, with the states of `personal-request`: each approval moves the item on."""
 
     def __init__(
-        self, *, executed_at: str = "outpost:abc", stuck_in: str | None = None, orgs: int = 1
+        self,
+        *,
+        executed_at: str = "outpost:abc",
+        credential: Any = "subscription",
+        stuck_in: str | None = None,
+        orgs: int = 1,
+        runs: list[dict[str, Any]] | None = None,
+        decided_by: Any = OWNER_EMAIL,
+        decision: Any = None,
+        decision_status: int = 202,
+        filing_status: int = 201,
+        set_cookie: bool = True,
     ) -> None:
         self.state = "awaiting_brief_approval"
         self.executed_at = executed_at
+        self.credential = credential
+        self.runs = runs
+        self.decided_by = decided_by
+        # The mark the API writes on a sole member's decision (`personal_installation.decided_alone`).
+        self.decision = {"sole_member": True, "rule_asked": ["group"]} if decision is None else decision
+        self.decision_status = decision_status
+        self.filing_status = filing_status
+        self.set_cookie = set_cookie
         self.stuck_in = stuck_in
         self.orgs = orgs
         self.decisions: list[str | None] = []
@@ -63,21 +87,30 @@ class Door:
             return 401, None
         if path == "/api/v1/me":
             orgs = [{"org": f"org{n}", "role": "owner"} for n in range(self.orgs)]
-            return 200, {"id": OWNER, "memberships": orgs}
+            return 200, {"id": OWNER, "email": OWNER_EMAIL, "memberships": orgs}
         if path == f"/api/v1/projects/org0:{personal_slug(OWNER)}/work-items" and method == "POST":
+            if self.filing_status != 201:
+                return self.filing_status, {"detail": "no"}
             return 201, {"id": "w1", "tracker_key": "PERS-1", "state": "inbox"}
         if path == "/api/v1/work-items/w1":
             return 200, {"id": "w1", "state": self.stuck_in or self.state}
         if path == "/api/v1/work-items/w1/runs":
+            if self.runs is not None:
+                return 200, {"items": self.runs}
             return 200, {
-                "items": [{"id": "r1", "executed_at": self.executed_at, "credential": "subscription"}]
+                "items": [{"id": "r1", "executed_at": self.executed_at, "credential": self.credential}]
             }
         if path == "/api/v1/work-items/w1/decisions":
+            if self.decision_status != 202:
+                return self.decision_status, {"detail": "no"}
             self.decisions.append(body.get("kind"))
             self.state = {"awaiting_brief_approval": "awaiting_acceptance", "awaiting_acceptance": "done"}[
                 self.state
             ]
-            return 202, {"id": "hr", "decided_by": OWNER}
+            answer: dict[str, Any] = {"id": "hr", "decision": self.decision}
+            if self.decided_by is not ABSENT:
+                answer["decided_by"] = self.decided_by
+            return 202, answer
         return 404, None
 
 
@@ -93,7 +126,7 @@ def serve() -> Iterator[Any]:
                 cookie = (self.headers.get("Cookie") or "").removeprefix(f"{check.SESSION_COOKIE}=") or None
                 status, payload = door.answer(self.command, self.path, body, cookie)
                 self.send_response(status)
-                if self.path == "/api/v1/auth/owner" and status == 204:
+                if self.path == "/api/v1/auth/owner" and status == 204 and door.set_cookie:
                     self.send_header("Set-Cookie", f"{check.SESSION_COOKIE}=s; Secure; HttpOnly")
                 data = b"" if payload is None else json.dumps(payload).encode()
                 self.send_header("Content-Length", str(len(data)))
@@ -136,10 +169,26 @@ def test_a_run_placed_off_the_owner_s_runner_fails_the_check(serve: Any) -> None
 
 def test_an_item_that_stops_fails_naming_its_state(serve: Any) -> None:
     ticks = iter(range(100))
-    with pytest.raises(check.CheckError, match="needs_human"):
+    with pytest.raises(check.CheckError, match="went to `needs_human`"):
         check.drive(
             serve(Door(stuck_in="needs_human")), lambda: "t-x", stage_timeout=5, clock=lambda: next(ticks),
             sleep=lambda _s: None,
+        )  # fmt: skip
+
+
+@pytest.mark.parametrize("state", ["needs_human", "abandoned"])
+def test_a_stopped_item_fails_at_once_not_at_the_deadline(serve: Any, state: str) -> None:
+    calls = iter([0.0])  # the deadline is read once; a second read means it went on waiting
+
+    def clock() -> float:
+        try:
+            return next(calls)
+        except StopIteration:
+            raise AssertionError("the wait went on past a state that never ends well") from None
+
+    with pytest.raises(check.CheckError, match=f"went to `{state}`"):
+        check.drive(
+            serve(Door(stuck_in=state)), lambda: "t-x", stage_timeout=5, clock=clock, sleep=lambda _s: None
         )  # fmt: skip
 
 
@@ -150,6 +199,50 @@ def test_an_item_that_never_arrives_times_out(serve: Any) -> None:
             serve(Door(stuck_in="inbox")), lambda: "t-x", stage_timeout=5, clock=lambda: float(next(ticks)),
             sleep=lambda _s: None,
         )  # fmt: skip
+
+
+@pytest.mark.parametrize("credential", ["api_key", None])
+def test_a_run_on_another_credential_fails_the_check(serve: Any, credential: str | None) -> None:
+    with pytest.raises(check.CheckError, match="not on the owner's runner and subscription"):
+        _drive(serve(Door(credential=credential)))
+
+
+def test_an_item_with_no_run_fails_the_check(serve: Any) -> None:
+    with pytest.raises(check.CheckError, match="with 0 runs"):
+        _drive(serve(Door(runs=[])))
+
+
+def test_a_refused_decision_fails_the_check(serve: Any) -> None:
+    with pytest.raises(check.CheckError, match="approval answered 403"):
+        _drive(serve(Door(decision_status=403)))
+
+
+def test_a_refused_filing_fails_the_check(serve: Any) -> None:
+    with pytest.raises(check.CheckError, match="filing the request answered 500"):
+        _drive(serve(Door(filing_status=500)))
+
+
+def test_a_ticket_accepted_without_a_session_fails_the_check(serve: Any) -> None:
+    with pytest.raises(check.CheckError, match="refused the owner's ticket"):
+        _drive(serve(Door(set_cookie=False)))
+
+
+@pytest.mark.parametrize(
+    "decided_by", ["someone@else.invalid", None, ABSENT], ids=["another", "null", "absent"]
+)
+def test_an_approval_not_recorded_for_the_owner_fails_the_check(serve: Any, decided_by: Any) -> None:
+    with pytest.raises(check.CheckError, match="not recorded for the owner"):
+        _drive(serve(Door(decided_by=decided_by)))
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [{}, {"sole_member": False}, {"rule_asked": ["group"]}, "sole_member"],
+    ids=["empty", "false", "no-mark", "not-a-dict"],
+)
+def test_an_approval_without_the_sole_member_mark_fails_the_check(serve: Any, decision: Any) -> None:
+    with pytest.raises(check.CheckError, match="sole member"):
+        _drive(serve(Door(decision=decision)))
 
 
 def test_a_refused_ticket_fails_the_check(serve: Any) -> None:
@@ -165,6 +258,12 @@ def test_two_organisations_are_not_a_personal_installation(serve: Any) -> None:
 def test_the_token_is_found_in_an_inspect_in_each_form_it_may_take() -> None:
     token = check.FAKE_SUBSCRIPTION
     assert check.holders_of(token, json.dumps([{"Env": [f"X={token}"]}]))
+    # A token with characters JSON escapes and a URL quotes: the three forms differ, each is found alone.
+    odd = 'a"b/c+d'
+    assert check.holders_of(odd, "x " + odd + " y")
+    assert check.holders_of(odd, json.dumps({"Env": [f"X={odd}"]}))
+    assert check.holders_of(odd, "https://h/?t=" + urllib.parse.quote(odd, safe=""))
+    assert not check.holders_of(odd, "nothing here")
     assert not check.holders_of(token, json.dumps([{"Env": ["X=sk-ant-oat01-other"]}]))
     assert re.fullmatch(r"sk-ant-oat01-[0-9a-f]{128}", token), "the shape the runner's login accepts"
 
@@ -218,3 +317,67 @@ def test_what_the_agent_writes_meets_the_workflow_s_gates() -> None:
     for transition, patterns in gates.items():
         for output, patterns_of in patterns.items():
             assert all(re.search(p, getattr(outputs, output)) for p in patterns_of), (transition, output)
+
+
+def test_run_check_wires_the_shim_the_token_the_ticket_and_the_inspect(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls: list[dict[str, Any]] = []
+
+    def fake_cli(tranibor: Any, data_dir: Path, *args: str, **kw: Any) -> subprocess.CompletedProcess[str]:
+        calls.append({"tranibor": list(tranibor), "data_dir": data_dir, "args": args, **kw})
+        out = "http://127.0.0.1:8700/#a-ticket\n" if args[:1] == ("open",) else ""
+        return subprocess.CompletedProcess([], 0, out, "")
+
+    seen: dict[str, Any] = {}
+
+    def fake_drive(console: Any, ticket: Any, **kw: Any) -> list[str]:
+        seen.update(ticket=ticket(), timeout=kw["stage_timeout"], base=console.base_url)
+        return ["held"]
+
+    monkeypatch.setenv("TRANIBOR_VERSION", "9.9.9")
+    monkeypatch.setattr(check, "cli", fake_cli)
+    monkeypatch.setattr(check, "drive", fake_drive)
+    monkeypatch.setattr(check, "port_of", lambda _d: 8701)
+    inspected = ["[]"]
+    monkeypatch.setattr(check, "platform_inspect", lambda *_a: inspected[0])
+    data = tmp_path / "data"
+    args = argparse.Namespace(
+        tranibor="uv run tranibor", data_dir=str(data), email="o@x.invalid", port=8702, stage_timeout=7.0
+    )
+
+    assert check.run_check(args) == 0
+
+    assert [c["args"][0] for c in calls] == ["init", "up", "runner", "open"]
+    init, up, login, opened = calls
+    assert all(c["tranibor"] == ["uv", "run", "tranibor"] and c["data_dir"] == data.resolve() for c in calls)
+    assert init["args"][-4:] == ("--email", "o@x.invalid", "--port", "8702")
+    shims = str(tmp_path / "data-agent")
+    for call in (up, login):
+        assert call["env"]["PATH"].split(os.pathsep)[0] == shims, "the scripted adapter is first on the PATH"
+        assert "TRANIBOR_VERSION" not in call["env"], "the CLI resolves the images from its own manifest"
+    assert (tmp_path / "data-agent" / "claude-agent-acp").exists()
+    assert login["args"][:3] == ("runner", "login", "claude")
+    assert login["stdin"] == check.FAKE_SUBSCRIPTION + "\n", "the token goes on standard input"
+    assert check.FAKE_SUBSCRIPTION not in " ".join(a for c in calls for a in c["args"]), "never in argv"
+    assert opened["args"] == ("open", "--print-url")
+    assert seen == {"ticket": "a-ticket", "timeout": 7.0, "base": "http://127.0.0.1:8701"}
+    assert "no `docker inspect`" in capsys.readouterr().out
+
+    inspected[0] = json.dumps([{"Env": ["X=" + check.FAKE_SUBSCRIPTION]}])
+    with pytest.raises(check.CheckError, match="in the `docker inspect`"):
+        check.run_check(args)
+
+
+def test_run_check_names_a_missing_runner_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_cli(_t: Any, _d: Path, *args: str, **_kw: Any) -> subprocess.CompletedProcess[str]:
+        if args[0] == "up":
+            return subprocess.CompletedProcess([], 1, "", "the API serves no runner manifest")
+        return subprocess.CompletedProcess([], 0, "", "")
+
+    monkeypatch.setattr(check, "cli", fake_cli)
+    args = argparse.Namespace(
+        tranibor="t", data_dir=str(tmp_path / "d"), email="o@x.invalid", port=1, stage_timeout=1.0
+    )
+    with pytest.raises(check.CheckError, match=r"S89-26b"):
+        check.run_check(args)

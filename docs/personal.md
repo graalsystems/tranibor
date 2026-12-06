@@ -342,7 +342,10 @@ after 30 days without a visit to the console.
   writes them into the CLI's release manifest by digest, and runs `init`, `up`, a scripted agent on a fake
   subscription, an owner ticket and a request approved twice by the one person, to `done`; `nightly.yml` runs
   the same driver on the published release's binary. It is red while the lock carries no starter (no personal space
-  workflow to file the request in): the job does not hide it.
+  workflow to file the request in) (the API now serves `/downloads/outpost/`, S89-26b). Until that is fixed it
+  does not run (neither in `ci-ok` nor in the nightly alert): set the repository variable
+  `PERSONAL_INSTALL_READY` to `true` when it has landed. It searches `docker inspect` only for the fake token;
+  the full proof is S89-33.
 - The relay listener's isolation rests on the container engine keeping its networks apart: proved with
   Docker and the bundle's Caddy by `tests/deploy/test_personal_edge_networks.py` (skipped where no
   Docker engine answers), which starts the two edges as the bundle places them; not tried under Podman

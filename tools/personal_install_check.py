@@ -21,7 +21,9 @@ console's REST API as the owner, signed in by an owner ticket on the loopback do
    the starter seeds (`personal-request`): the brief is written by the agent, the one person approves it
    alone, the deliverable is written, the person accepts it, the item is `done`.
 4. Held at the end: every run of the item was placed on the owner's runner (`outpost:`) on the subscription;
-   the item is done; the fake token is in no `docker inspect` of the platform's containers.
+   each approval was recorded for the owner (their email) with the sole member's mark; the item is done; the
+   fake token is in no `docker inspect` of the platform's containers. That is the only place the token is
+   searched for here (not logs, rows or the object store): the proof of invariant 1 is S89-33's.
 
 Not here: a real vendor CLI, a real subscription, a model. The check proves the plumbing from the owner's
 ticket to a finished item, on images built from this tree (or on the published release).
@@ -274,13 +276,27 @@ def check_runs(console: Console, item_id: str) -> int:
 
 
 def decide(console: Console, ticket: Callable[[], str], item_id: str, me: Mapping[str, Any]) -> None:
-    """The one person approves, freshly signed in (a sole member's decision needs a recent sign-in)."""
+    """The one person approves, freshly signed in (a sole member's decision needs a recent sign-in), and the
+    decision is recorded for them, marked as a sole member's."""
     sign_in(console, ticket())
     status, body = console.post(f"/api/v1/work-items/{item_id}/decisions", {"kind": "approve"})
     if status != 202:
         raise CheckError(f"the owner's approval answered {status}: {body}")
-    if isinstance(body, dict) and body.get("decided_by") not in (None, me.get("id")):
-        raise CheckError(f"the approval was recorded for {body.get('decided_by')}, not the owner")
+    body = body if isinstance(body, dict) else {}
+    # The API records the decider by email (`HumanRequest.decided_by`), and a missing field is a failure.
+    owner = me.get("email")
+    if not owner or body.get("decided_by") != owner:
+        raise CheckError(
+            f"the approval was recorded for {body.get('decided_by')!r}, not recorded for the owner"
+        )
+    # The mark of a sole member's decision (`personal_installation.decided_alone`): the one person met alone
+    # what the workflow asked of a group.
+    decision = body.get("decision")
+    if not isinstance(decision, dict) or decision.get("sole_member") is not True:
+        raise CheckError(
+            "the approval carries no sole member mark: the one person did not decide alone as this "
+            f"installation's only member ({decision!r})"
+        )
 
 
 def drive(

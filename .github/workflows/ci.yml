@@ -775,11 +775,20 @@ jobs:
     # runner), a scripted ACP agent standing in for the vendor's adapter, a fake subscription on standard
     # input, an owner ticket, a request in the owner's personal space, the brief and the deliverable approved
     # by the one person, the item `done`. Nightly, the same on the published release (`nightly.yml`).
+    #
+    # Only `docker inspect` of the stack is searched for the fake token here: the proof that a subscription
+    # credential reaches no log, row or object is S89-33's.
+    #
+    # The job is red while the API serves no `/downloads/outpost/` (S89-26b) and the core's lock carries no
+    # `personal-assistant` (S89-31, PP-01 and `requests`): it is a requirement of `ci-ok`, which accepts a
+    # skipped job and not a failed one, so it does not run until the repository variable
+    # PERSONAL_INSTALL_READY is `true`. Set it when both have landed (ADR 0099: the gate moves with it).
     needs: changes
     if: >-
-      needs.changes.outputs.personal-install == 'true'
+      vars.PERSONAL_INSTALL_READY == 'true'
+      && (needs.changes.outputs.personal-install == 'true'
       || github.ref == 'refs/heads/main'
-      || github.event_name == 'merge_group'
+      || github.event_name == 'merge_group')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
