@@ -36,11 +36,11 @@ export function AnswerDetails({ usage }: { usage: Usage | null | undefined }) {
         </button>
       }
     >
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs" data-testid="answer-details">
+      <dl className="grid max-w-[min(22rem,calc(100vw-2rem))] grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs" data-testid="answer-details">
         {rows.map(([name, value]) => (
           <div key={name} className="contents">
             <dt className="text-ink-muted">{name}</dt>
-            <dd className="font-mono">{value}</dd>
+            <dd className="break-all font-mono">{value}</dd>
           </div>
         ))}
       </dl>

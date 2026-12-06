@@ -83,6 +83,38 @@ def test_opencode_gives_a_flat_list_and_no_sub_agent() -> None:
     assert nodes[0].tool_calls == 6
 
 
+def test_codex_gives_a_flat_list_on_a_journal_recorded_from_a_live_run() -> None:
+    """S67-12 finish: a RECORDED codex run that was asked to delegate once. It did (its own message says it
+    waited on a sub-agent, on the model calls of turns 3 to 8), yet the journal holds no tool call for the
+    spawn or the waits and no parent id: codex-acp keeps them out of ACP. Nothing names a delegation, so
+    the rule stays empty (never guessed) and the run is its own agent alone."""
+    events = _events("codex-recorded.json", recorded=True)
+    updates = [e["payload"]["update"] for e in events if e["type"] == "session/update"]
+    calls = [u for u in updates if u["sessionUpdate"] == "tool_call"]
+    # What the rule is read from: the run's only calls are the platform's MCP tool and a shell write; no
+    # update carries `_meta` or a parent id, and nothing is titled like a spawn.
+    assert calls[0]["title"] == "Tool: choregos/validate_result"
+    assert len(calls) == 2 and calls[1]["kind"] == "execute"
+    assert not any("_meta" in u or "parent" in json.dumps(u).lower() for u in updates)
+    assert any("sub-agent" in json.dumps(u) for u in updates if u["sessionUpdate"] == "agent_message_chunk")
+    assert RULES["codex"] is None
+    nodes = agent_nodes("codex", events, root_id="run-1")
+    assert [(n.id, n.kind, n.tool_calls) for n in nodes] == [("run-1", "agent", 2)]
+
+
+def test_the_codex_recording_holds_the_mcp_call_that_string_ids_broke() -> None:
+    """The 0.30.7 codex run died at its first MCP tool call (#2752). The recording from 0.30.9 holds that
+    call answered, and the run's result."""
+    events = _events("codex-recorded.json", recorded=True)
+    updates = [e["payload"]["update"] for e in events if e["type"] == "session/update"]
+    call = next(u for u in updates if u["sessionUpdate"] == "tool_call" and "validate_result" in u["title"])
+    answer = next(u for u in updates if u.get("toolCallId") == call["toolCallId"] and "rawOutput" in u)
+    assert answer["status"] == "completed" and answer["rawOutput"]["isError"] is False
+    assert "conforms" in answer["rawOutput"]["content"][0]["text"]
+    result = next(e for e in events if e["type"] == "run.result")["payload"]
+    assert result["status"] == "done" and result["stage_result"]["schema"] == "tranibor/StageResult/v1"
+
+
 def test_a_backend_that_names_a_delegating_tool_but_sends_no_parent_id_is_flat() -> None:
     """The guard: the same journal under a rule without a parent path gives no sub-agent."""
     events = _events("claude-code-subagent.json")
