@@ -1,0 +1,85 @@
+"""The CI job that runs the personal installation to a finished work item (S89-32).
+
+Without it, "a person can install it and get a request done" is a sentence in `docs/personal.md`. These
+checks keep the job from losing what makes it a proof: building the images it runs, naming them by digest
+in the CLI's own manifest, driving the CLI's `init` and `up` and the owner's request, being waited for by
+the gate, cleaning up, and running again at night on the published release.
+"""
+
+from __future__ import annotations
+
+import pathlib
+from typing import Any
+
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+CI = ROOT / ".github" / "workflows" / "ci.yml"
+NIGHTLY = ROOT / ".github" / "workflows" / "nightly.yml"
+
+
+def _load(path: pathlib.Path) -> dict[str, Any]:
+    return dict(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+def _job(path: pathlib.Path) -> dict[str, Any]:
+    return dict(_load(path)["jobs"]["personal-install"])
+
+
+def _runs(job: dict[str, Any]) -> list[str]:
+    return [str(step.get("run", "")) for step in job["steps"]]
+
+
+def test_the_job_builds_names_and_drives_the_installation_in_that_order() -> None:
+    runs = _runs(_job(CI))
+    order = [
+        next(i for i, r in enumerate(runs) if needle in r)
+        for needle in (
+            "personal_install_check.py images",
+            "personal_install_check.py manifest",
+            "personal_install_check.py run",
+        )
+    ]
+    assert order == sorted(order), "the manifest names images that were built, before anything starts them"
+    assert (ROOT / "tools/personal_install_check.py").exists()
+    assert "containerd-snapshotter" in "\n".join(runs), "compose starts an image by its manifest digest"
+
+
+def test_the_job_shows_the_logs_when_it_fails_and_always_tears_down() -> None:
+    by_condition = {str(s.get("if")): str(s.get("run", "")) for s in _job(CI)["steps"]}
+    assert "local logs" in by_condition["failure()"]
+    assert "local down" in by_condition["always()"]
+
+
+def test_the_gate_waits_for_it() -> None:
+    assert "personal-install" in _load(CI)["jobs"]["ci-ok"]["needs"]
+
+
+def test_it_runs_when_the_installation_changes_on_main_and_in_the_merge_queue() -> None:
+    workflow = _load(CI)
+    condition = _job(CI)["if"]
+    assert "needs.changes.outputs.personal-install == 'true'" in condition
+    assert "refs/heads/main" in condition and "merge_group" in condition
+    assert workflow["jobs"]["changes"]["outputs"]["personal-install"]
+    (filter_step,) = [s for s in workflow["jobs"]["changes"]["steps"] if s.get("id") == "filter"]
+    paths = yaml.safe_load(filter_step["with"]["filters"])["personal-install"]
+    for path in (
+        "deploy/personal/**",
+        "packages/cli/**",
+        "packages/runner/**",
+        "tools/personal_install_check.py",
+    ):
+        assert path in paths, path
+
+
+def test_it_runs_every_night_on_the_published_release_and_the_alert_reads_it() -> None:
+    nightly = _load(NIGHTLY)
+    job = _job(NIGHTLY)
+    text = "\n".join(_runs(job))
+    assert "gh release download" in text and "personal_install_check.py run" in text
+    assert "images --version" not in text, "the night runs what was published, it builds nothing"
+    assert any("cosign-installer" in str(s.get("uses", "")) for s in job["steps"]), (
+        "the digests come from cosign"
+    )
+    assert "personal-install" in nightly["jobs"]["alerte"]["needs"]
+    assert not job.get("continue-on-error")

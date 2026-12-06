@@ -338,6 +338,11 @@ after 30 days without a visit to the console.
   migrated schema, and the bucket is a directory in the tests. Nothing schedules the nightly backup by itself
   (S62's desktop app may); the proof is not yet a CI job (S89-32). A restore is not tried across versions, and
   `up` does not yet refuse a downgrade past a migrated schema.
+- The `personal-install` job of `ci.yml` (S89-32, `tools/personal_install_check.py`) builds the four images,
+  writes them into the CLI's release manifest by digest, and runs `init`, `up`, a scripted agent on a fake
+  subscription, an owner ticket and a request approved twice by the one person, to `done`; `nightly.yml` runs
+  the same driver on the published release's binary. It is red while the lock carries no starter (no personal space
+  workflow to file the request in): the job does not hide it.
 - The relay listener's isolation rests on the container engine keeping its networks apart: proved with
   Docker and the bundle's Caddy by `tests/deploy/test_personal_edge_networks.py` (skipped where no
   Docker engine answers), which starts the two edges as the bundle places them; not tried under Podman
