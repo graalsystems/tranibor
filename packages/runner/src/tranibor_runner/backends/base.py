@@ -80,6 +80,9 @@ class Backend:
     #: it serves the OpenAI, Anthropic and Gemini shapes, so a backend that speaks another keeps the
     #: run's key in its container, and the run says so.
     loopback_model: ClassVar[bool] = True
+    #: Whether the agent waits without end at start for an MCP server that does not answer (goose 1.9.0,
+    #: #2757): the runner then probes the servers and leaves out the one that is down.
+    waits_for_mcp_at_start: ClassVar[bool] = False
     #: Whether the backend's own configuration carries the run's reasoning effort (ADR 0255 §4). Inside a
     #: container the loopback listener writes it into the model call whatever the backend; a backend that
     #: is neither carries nothing, and the run says `backend_without_effort`.
