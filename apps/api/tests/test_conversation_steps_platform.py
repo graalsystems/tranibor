@@ -150,7 +150,7 @@ async def test_the_decisions_waiting_for_the_person_are_a_numbered_source_counte
         "platform_get_pending_decision", {"work_item": "REC-13"}
     ).say("REC-13 waits for you [1][2].")
     await as_user(client, PERSON)
-    answer = await client.post(f"{ME}/{conversation}/messages", json={"input": "Qu'est-ce qui m'attend ?"})
+    answer = await client.post(f"{ME}/{conversation}/messages", json={"input": "What decisions wait for me?"})
     assert answer.status_code == 200, answer.text
 
     body = answer.json()
