@@ -2072,6 +2072,8 @@ export type ConversationMessage = {
   report?: ConversationReport | null;
   /** S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle. */
   usage?: AgentTurnUsage | null;
+  /** S63-110: on a `note` (keys `note.moved`, `note.moved_open`; params `key`, `state`) and on the notice a finished task posted (key `notice.task_ended`; params `task`, `link`), the sentence as a stable key and parameters, for the console's catalogue; `content` stays the English fallback. Null elsewhere. */
+  phrase?: Phrase | null;
   /** When the message was written: a question, when the person sent it; an answer, when it was complete. Read from the conversation's journal; null when unknown (a conversation older than its journal, or text the journal no longer holds). */
   at?: string | null;
 };
@@ -6165,7 +6167,7 @@ export type MyConversationOpen = {
   reuse?: "latest_open" | null;
 };
 
-/** The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id or key), and only for them. */
+/** The subject of a discussion (ADR 0230): `ref` is given for a project (its slug) and a work item (its id, its key, or `org:KEY` to name the organisation of a key, e.g. `northwind:REC-12`), and only for them. */
 export type ConversationScope = {
   kind: "organisation" | "project" | "work_item";
   ref?: string | null;
