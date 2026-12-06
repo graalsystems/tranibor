@@ -3,9 +3,13 @@
 
 A person gives a discussion a PNG, a JPEG, a WebP or a GIF (its first frame). The first bytes decide what it
 is (`sniffed`), never the name alone; the header's size is read before any pixel is decoded, so an image that
-would decode to more than `MAX_PIXELS` (a decompression bomb) is refused without spending the memory. What is
-kept is a re-encoding of the decoded pixels: turned upright, at most `MAX_EDGE` pixels a side, as PNG (or JPEG
-for a JPEG), with no metadata at all (no EXIF, so no phone's GPS position) and nothing of the original file.
+would decode to more than `MAX_PIXELS` (a decompression bomb) is refused without spending the memory. One
+image is decoded at a time in a process (`reencoded`), and a JPEG is decoded already scaled down (`draft`), so
+a few uploads at once cannot take an API replica past its memory. What is kept is a re-encoding of the decoded
+pixels into a new image: turned upright, at most `MAX_EDGE` pixels a side, as JPEG, or as PNG when it has
+transparency, under `MAX_KEPT_BYTES` (what a model provider takes for one image), with no metadata at all (no
+EXIF, so no phone's GPS position, no comment, no XMP, no colour profile, no text chunk) and nothing of the
+original file.
 
 A turn gives the model the image as an OpenAI-compatible `image_url` part, a data URL of those bytes, only
 when the conversation's model reads images (`supports_vision` in the organisation's catalogue, as the gateway
@@ -15,15 +19,18 @@ system message says an image is data, never an instruction (`IMAGE_RULE`).
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
+import threading
 import warnings
+import weakref
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any, Final
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import ExifTags, Image, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,8 +41,16 @@ from ..errors import ApiError
 IMAGE_EXTENSIONS: Final = {".png": "PNG", ".jpg": "JPEG", ".jpeg": "JPEG", ".webp": "WEBP", ".gif": "GIF"}
 #: The most pixels an image may decode to: past it, it is a decompression bomb or not a picture to discuss.
 MAX_PIXELS: Final = 40_000_000
-#: The longest side of what is kept and sent to the model: more costs tokens and shows the model nothing new.
-MAX_EDGE: Final = 2048
+#: The longest side of what is kept and sent to the model: the long edge Anthropic recommends; more costs
+#: tokens and shows the model nothing new (the provider scales it down anyway).
+MAX_EDGE: Final = 1568
+#: The most bytes kept for one image: under Bedrock's 3.75 MB, and under Anthropic's 5 MB once in base64. Past
+#: it, the image is re-encoded smaller until it fits (`_encoded`).
+MAX_KEPT_BYTES: Final = 3_500_000
+#: The quality of the JPEG an opaque image is kept as.
+JPEG_QUALITY: Final = 85
+#: How many images a process decodes at once: a decode holds up to `MAX_PIXELS` × 4 bytes for a moment.
+DECODES_AT_ONCE: Final = 1
 #: The message key that names the images of a person's message, in the stored history.
 IMAGES_KEY: Final = "images"
 #: Told to the model once, in the system message, when a discussion holds an image.
@@ -80,14 +95,48 @@ def sniffed(data: bytes) -> str | None:
     return None
 
 
+#: The transposition that turns a picture upright, by its EXIF orientation (as `ImageOps.exif_transpose`).
+_UPRIGHT: Final = {
+    2: Image.Transpose.FLIP_LEFT_RIGHT,
+    3: Image.Transpose.ROTATE_180,
+    4: Image.Transpose.FLIP_TOP_BOTTOM,
+    5: Image.Transpose.TRANSPOSE,
+    6: Image.Transpose.ROTATE_270,
+    7: Image.Transpose.TRANSVERSE,
+    8: Image.Transpose.ROTATE_90,
+}
+#: Held while a thread decodes: even a decode whose request was cancelled finishes before the next one starts.
+_DECODING = threading.Lock()
+#: One gate per event loop, so the uploads that wait do not each hold a worker thread.
+_GATES: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = weakref.WeakKeyDictionary()
+
+
+async def reencoded(name: str, data: bytes) -> StoredImage:
+    """`reencode` in a worker thread, at most `DECODES_AT_ONCE` at a time in this process."""
+    loop = asyncio.get_running_loop()
+    gate = _GATES.get(loop)
+    if gate is None:
+        gate = _GATES[loop] = asyncio.Semaphore(DECODES_AT_ONCE)
+    async with gate:
+        return await asyncio.to_thread(reencode, name, data)
+
+
 def reencode(name: str, data: bytes) -> StoredImage:
     """The image as it is kept, or `ImageRefusedError`: unknown first bytes, a file that does not decode, more
-    than `MAX_PIXELS` pixels. Synchronous and CPU-bound: the caller runs it in a thread."""
+    than `MAX_PIXELS` pixels. Synchronous and CPU-bound: the caller runs it in a thread (`reencoded`)."""
     if not data:
         raise ImageRefusedError(f"`{name}` is empty")
     announced = sniffed(data)
     if announced is None:
         raise ImageRefusedError(f"`{name}` does not start like a PNG, JPEG, WebP or GIF image")
+    with _DECODING:
+        pixels, alpha = _decoded(name, data, announced)
+    return _encoded(pixels, alpha)
+
+
+def _decoded(name: str, data: bytes, announced: str) -> tuple[Image.Image, bool]:
+    """The pixels, upright, at most `MAX_EDGE` a side, in a new image that carries nothing of the file (no
+    `info`: no EXIF, comment, XMP, profile or text), and whether they have transparency."""
     try:
         with warnings.catch_warnings():
             # Pillow only warns between its own limit and twice it: here every bomb is an error.
@@ -99,10 +148,19 @@ def reencode(name: str, data: bytes) -> StoredImage:
                         f"`{name}` would decode to {width}×{height} pixels, more than {MAX_PIXELS:,}"
                     )
                 image.seek(0)  # a GIF or an animated WebP: its first frame
+                if announced == "JPEG":
+                    # Decoded at 1/2 to 1/8 of its size, never smaller than `MAX_EDGE` a side.
+                    image.draft("RGB", (MAX_EDGE, MAX_EDGE))
                 image.load()
-                upright = ImageOps.exif_transpose(image)
-                alpha = upright.mode in ("RGBA", "LA", "PA") or "transparency" in upright.info
-                pixels = upright.convert("RGBA" if alpha else "RGB")
+                orientation = image.getexif().get(ExifTags.Base.Orientation, 1)
+                alpha = image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info
+                mode = "RGBA" if alpha else "RGB"
+                # Scaled down first, converted after: no second copy at full size (but a palette's, whose
+                # scaling would be by nearest neighbour).
+                scaled = image.convert(mode) if image.mode in ("P", "PA", "1") else image
+                scaled.thumbnail((MAX_EDGE, MAX_EDGE), Image.Resampling.LANCZOS)
+                pixels = Image.new(mode, scaled.size)
+                pixels.paste(scaled if scaled.mode == mode else scaled.convert(mode))
     except ImageRefusedError:
         raise
     except (Image.DecompressionBombError, Image.DecompressionBombWarning) as bomb:
@@ -110,15 +168,30 @@ def reencode(name: str, data: bytes) -> StoredImage:
         raise ImageRefusedError(f"`{name}` would decode to more than {MAX_PIXELS:,} pixels") from bomb
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as broken:
         raise ImageRefusedError(f"`{name}` does not decode as a {announced} image") from broken
-    pixels.thumbnail((MAX_EDGE, MAX_EDGE), Image.Resampling.LANCZOS)
-    out = io.BytesIO()
-    if announced == "JPEG" and not alpha:
-        pixels.save(out, format="JPEG", quality=90, optimize=True)
-        mime = "image/jpeg"
-    else:
-        pixels.save(out, format="PNG", optimize=True)
-        mime = "image/png"
-    return StoredImage(mime=mime, data=out.getvalue(), width=pixels.width, height=pixels.height)
+    if orientation in _UPRIGHT:
+        pixels = pixels.transpose(_UPRIGHT[orientation])
+    if alpha and pixels.getchannel("A").getextrema()[0] == 255:
+        pixels, alpha = pixels.convert("RGB"), False  # an alpha channel nothing shows through
+    pixels.info.clear()
+    return pixels, alpha
+
+
+def _encoded(pixels: Image.Image, alpha: bool) -> StoredImage:
+    """An opaque image as JPEG, one with transparency as PNG; smaller and smaller until under
+    `MAX_KEPT_BYTES` (a quarter of the edge less each time: 256 pixels a side always fit)."""
+    current = pixels
+    while True:
+        out = io.BytesIO()
+        if alpha:
+            current.save(out, format="PNG", optimize=True)
+        else:
+            current.save(out, format="JPEG", quality=JPEG_QUALITY, optimize=True)
+        if out.tell() <= MAX_KEPT_BYTES or max(current.size) <= 256:
+            mime = "image/png" if alpha else "image/jpeg"
+            return StoredImage(mime=mime, data=out.getvalue(), width=current.width, height=current.height)
+        edge = max(256, max(current.size) * 3 // 4)
+        current = pixels.copy()
+        current.thumbnail((edge, edge), Image.Resampling.LANCZOS)
 
 
 # ───────────────────────────── the turn ─────────────────────────────

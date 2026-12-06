@@ -5,15 +5,22 @@ before it starts, in plain words."""
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
+import random
 import struct
+import subprocess
+import sys
+import threading
+import time
 import zlib
+from pathlib import Path
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
-from PIL import Image
+from PIL import Image, PngImagePlugin
 from sqlalchemy import select
 
 from .egress_support import as_person
@@ -29,6 +36,23 @@ def _image(
 ) -> bytes:
     out = io.BytesIO()
     Image.new("RGB", size, colour).save(out, format=fmt, **save)
+    return out.getvalue()
+
+
+def _transparent(fmt: str, size: tuple[int, int] = (64, 48)) -> bytes:
+    """An image something shows through: half of it fully transparent."""
+    image = Image.new("RGBA", size, (200, 30, 30, 255))
+    image.paste((0, 0, 0, 0), (0, 0, size[0] // 2, size[1]))
+    out = io.BytesIO()
+    image.save(out, format=fmt)
+    return out.getvalue()
+
+
+def _noise(mode: str, size: tuple[int, int], fmt: str, **save: Any) -> bytes:
+    """A picture JPEG and PNG compress worst: every pixel random (seeded, the same at every run)."""
+    raw = random.Random(93).randbytes(size[0] * size[1] * len(mode))
+    out = io.BytesIO()
+    Image.frombytes(mode, size, raw).save(out, format=fmt, **save)
     return out.getvalue()
 
 
@@ -91,12 +115,14 @@ async def test_an_image_is_kept_re_encoded_and_listed_as_one(
 
     await _agent(client)
     conversation = await _open("northwind", admin)
-    for name, fmt, mime in (
-        ("shot.png", "PNG", "image/png"),
-        ("photo.jpg", "JPEG", "image/jpeg"),
-        ("sticker.webp", "WEBP", "image/png"),
+    for name, data, mime in (
+        ("shot.png", _image("PNG"), "image/jpeg"),
+        ("photo.jpg", _image("JPEG"), "image/jpeg"),
+        ("sticker.webp", _image("WEBP"), "image/jpeg"),
+        ("cutout.png", _transparent("PNG"), "image/png"),
+        ("cutout.webp", _transparent("WEBP"), "image/png"),
     ):
-        sent = await _upload(client, conversation, name, _image(fmt))
+        sent = await _upload(client, conversation, name, data)
         assert sent.status_code == 201, sent.text
         (file,) = sent.json()["items"]
         assert (file["filename"], file["state"], file["kind"]) == (name, "ready", "image")
@@ -171,14 +197,115 @@ def test_a_large_image_is_bounded_and_a_gif_keeps_its_first_frame() -> None:
     from tranibor_api.services import discussion_images
 
     large = discussion_images.reencode("wide.png", _image("PNG", (4000, 1000)))
-    assert (large.width, large.height) == (discussion_images.MAX_EDGE, 512)
+    assert (large.width, large.height) == (discussion_images.MAX_EDGE, discussion_images.MAX_EDGE // 4)
+    assert Image.open(io.BytesIO(large.data)).size == (large.width, large.height)
     frames = [Image.new("RGB", (30, 20), colour) for colour in ((0, 200, 0), (0, 0, 200))]
     out = io.BytesIO()
     frames[0].save(out, format="GIF", save_all=True, append_images=frames[1:], duration=100, loop=0)
     first = discussion_images.reencode("anim.gif", out.getvalue())
-    assert first.mime == "image/png"
+    assert first.mime == "image/jpeg", "an opaque GIF is kept as a JPEG"
     pixel = Image.open(io.BytesIO(first.data)).convert("RGB").getpixel((5, 5))
     assert isinstance(pixel, tuple) and pixel[1] > 150 and pixel[2] < 50, pixel
+
+
+def test_a_jpeg_comment_and_every_other_metadata_are_dropped() -> None:
+    """Pillow writes a JPEG's comment, XMP and colour profile back by default: the kept image is a new one."""
+    from tranibor_api.services import discussion_images
+
+    secret = b"Jane Doe, 12 rue X, Paris"
+    profile = b"\0" * 128 + b"acsp" + b"a colour profile naming its maker"
+    photo = _image("JPEG", comment=secret, xmp=b"<x:xmpmeta>" + secret + b"</x:xmpmeta>", icc_profile=profile)
+    assert secret in photo and Image.open(io.BytesIO(photo)).info["comment"] == secret
+    kept = discussion_images.reencode("photo.jpg", photo)
+    assert secret not in kept.data and b"\xff\xfe" not in kept.data, "no COM segment"
+    assert b"acsp" not in kept.data and b"xmpmeta" not in kept.data
+    reopened = Image.open(io.BytesIO(kept.data))
+    assert {k: v for k, v in reopened.info.items() if k in ("comment", "xmp", "icc_profile", "exif")} == {}
+    text = PngImagePlugin.PngInfo()
+    text.add_text("Author", secret.decode())
+    cutout = Image.open(io.BytesIO(_transparent("PNG")))
+    out = io.BytesIO()
+    cutout.save(out, format="PNG", pnginfo=text, icc_profile=profile)
+    for name, image in (("shot.png", _image("PNG", pnginfo=text)), ("cutout.png", out.getvalue())):
+        assert secret in image
+        kept = discussion_images.reencode(name, image)
+        assert secret not in kept.data and b"acsp" not in kept.data, name
+
+
+def test_a_photo_given_as_webp_is_kept_as_a_jpeg_a_provider_takes() -> None:
+    """A noisy 2048×1536 WebP was kept as a PNG of several MiB, over what Anthropic (5 MB in base64) and
+    Bedrock (3.75 MB) take for one image; the image would then fail every later turn of the discussion."""
+    from tranibor_api.services import discussion_images
+
+    photo = discussion_images.reencode("photo.webp", _noise("RGB", (2048, 1536), "WEBP", quality=95))
+    assert photo.mime == "image/jpeg"
+    assert len(photo.data) <= discussion_images.MAX_KEPT_BYTES < 3_750_000
+    assert len(photo.data) * 4 / 3 < 5_000_000, "under 5 MB once in base64"
+    assert max(photo.width, photo.height) <= discussion_images.MAX_EDGE == 1568
+    cutout = discussion_images.reencode("cutout.png", _noise("RGBA", (1568, 1568), "PNG"))
+    assert cutout.mime == "image/png", "transparency is kept, as a PNG"
+    assert len(cutout.data) <= discussion_images.MAX_KEPT_BYTES, "made smaller until it fits"
+    assert Image.open(io.BytesIO(cutout.data)).size == (cutout.width, cutout.height)
+    assert Image.open(io.BytesIO(cutout.data)).mode == "RGBA"
+
+
+_MAKE = """
+import io, sys
+from PIL import Image
+kind, path = sys.argv[1], sys.argv[2]
+out = io.BytesIO()
+if kind == "jpeg":  # 39 Mpx, a few hundred KiB: a photo at full size
+    Image.new("RGB", (7700, 5100), (90, 140, 200)).save(out, "JPEG", quality=80)
+else:  # 39.7 Mpx in about a hundred KiB
+    Image.new("RGB", (6300, 6300), (90, 140, 200)).save(out, "PNG")
+open(path, "wb").write(out.getvalue())
+"""
+_MEASURE = """
+import resource, sys
+from pathlib import Path
+from tranibor_api.services import discussion_images
+data = Path(sys.argv[1]).read_bytes()
+before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+discussion_images.reencode(Path(sys.argv[1]).name, data)
+print((resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) // 1024)
+"""
+
+
+@pytest.mark.parametrize(("kind", "bound"), [("jpeg", 150), ("png", 300)])
+def test_a_large_image_is_decoded_without_copies_at_full_size(kind: str, bound: int, tmp_path: Path) -> None:
+    """A 39 Mpx JPEG of 600 KiB took 500 MiB more at its peak, a 6300×6300 PNG 520 MiB: a JPEG is now decoded
+    already scaled down (`draft`), and nothing else is copied at full size. Measured in a fresh process (the
+    peak resident memory only grows)."""
+    path = tmp_path / f"big.{kind}"
+    subprocess.run([sys.executable, "-c", _MAKE, kind, str(path)], check=True, timeout=120)
+    grown = subprocess.run(
+        [sys.executable, "-c", _MEASURE, str(path)], check=True, timeout=120, capture_output=True, text=True
+    )
+    assert int(grown.stdout.strip()) < bound, f"{kind}: {grown.stdout.strip()} MiB more at the peak"
+
+
+async def test_images_are_decoded_one_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Three large uploads at once took an API replica 1.5 GiB over its start: decodes now wait their turn."""
+    from tranibor_api.services import discussion_images
+
+    running, most = 0, 0
+    counting = threading.Lock()
+    decode = discussion_images._decoded
+
+    def slow(name: str, data: bytes, announced: str) -> Any:
+        nonlocal running, most
+        with counting:
+            running += 1
+            most = max(most, running)
+        time.sleep(0.05)
+        with counting:
+            running -= 1
+        return decode(name, data, announced)
+
+    monkeypatch.setattr(discussion_images, "_decoded", slow)
+    kept = await asyncio.gather(*(discussion_images.reencoded(f"{i}.png", _image("PNG")) for i in range(4)))
+    assert [k.mime for k in kept] == ["image/jpeg"] * 4
+    assert most == discussion_images.DECODES_AT_ONCE == 1
 
 
 async def test_images_count_in_the_cap_of_files(
@@ -237,7 +364,7 @@ async def test_a_model_that_reads_images_is_shown_them_as_image_parts(
     kept = (await client.get(f"{ME}/{conversation}/files/{image['id']}/content")).content
     import base64
 
-    assert shown["image_url"]["url"] == "data:image/png;base64," + base64.b64encode(kept).decode()
+    assert shown["image_url"]["url"] == "data:image/jpeg;base64," + base64.b64encode(kept).decode()
     assert "images" not in json.dumps(
         [{k: v for k, v in m.items() if k != "content"} for m in body["messages"]]
     )

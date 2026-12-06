@@ -67,10 +67,17 @@ Point 1 said "no images and no vision". The product owner's review of the Ask sc
 - A discussion also takes **PNG, JPEG, WebP and GIF** (its first frame), under the same 10 MiB and in the same
   20-file cap. The **first bytes** decide the format (`services/discussion_images.sniffed`); the header's size is
   read before any pixel is decoded and an image over **40 million pixels** is refused (a decompression bomb).
-  What is kept is a **re-encoding** of the decoded pixels, turned upright, at most **2048 pixels** a side, as PNG
-  (JPEG for a JPEG), with **no metadata** (no EXIF, so no phone's position) and nothing of the original file.
+  What is kept is a **re-encoding** of the decoded pixels into a new image, turned upright, at most **1568
+  pixels** a side (the long edge Anthropic recommends), as **JPEG** (quality 85), or as **PNG** when something
+  shows through it, and at most **3.5 MB** (under Bedrock's 3.75 MB and, in base64, Anthropic's 5 MB per image:
+  past it the image is re-encoded smaller until it fits), with **no metadata** (no EXIF, so no phone's position,
+  no JPEG comment, no XMP, no colour profile, no PNG text) and nothing of the original file.
   Pillow, already a dependency (ADR 0162's photos), decodes it in a thread of the API process: unlike a
-  converter it parses no document format, and the pixel bound is checked first.
+  converter it parses no document format, and the pixel bound is checked first. **One image is decoded at a time
+  per process**, and a JPEG is decoded already scaled down (Pillow's `draft`, 1/2 to 1/8): a 39 Mpx JPEG takes
+  tens of MiB at its peak, a 40 Mpx PNG about 200 MiB, once, whatever the number of uploads at the same time,
+  under the API's 1 GiB limit. *Revised 2026-12-06 (S63-93b, a review after #2693): it said 2048 pixels, PNG
+  unless the file was a JPEG, and nothing on decodes at the same time.*
 - An image is **not converted and not indexed**: it has no passage to cite. It stays in the person's
   "Discussion files" base, under the same owner grant, row-level policy, erasure and retention as the other
   files; `GET /me/conversations/{id}/files/{file_id}/content` serves it to its owner alone, for a thumbnail.

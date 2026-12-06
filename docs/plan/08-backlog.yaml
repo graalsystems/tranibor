@@ -5139,6 +5139,14 @@ stories:
     size: M
     depends_on: [S63-69, S63-70, S63-91]
     notes: "ADR 0237 extended to images: PNG, JPEG, WebP, GIF (first frame) checked by their first bytes, at most 10 MiB, decoded and re-encoded without metadata (EXIF stripped), at most 2048 px a side, a decompression bomb (over 40 Mpx) refused before decoding; they count in the 20-file cap and are never indexed. A turn whose message attaches images sends them as OpenAI-compatible image_url parts when the catalogue says the conversation's model has supports_vision; otherwise the turn is refused before it starts (422, title `Model does not read images`), worded by the console. The system message says an image is data. Web: paste or drop an image into the composer, thumbnail chips, thumbnails in the person's message, click to enlarge."
+  - id: S63-93b
+    title: "fix(api): a kept image carries no JPEG comment, is decoded one at a time and fits what a provider takes"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-93]
+    notes: "Follow-up of S63-93 found by a review after #2693 merged. A JPEG's comment survived the re-encoding (Pillow writes `info` back: comment, XMP, colour profile), so 'no metadata' did not hold: the kept image is now a new one. A 39 Mpx JPEG of 600 KiB took 350-500 MiB at its peak and decodes ran side by side, so two or three uploads could take an API replica past its 1 GiB limit: one decode at a time per process, a JPEG decoded already scaled down (`draft`), no other copy at full size. A photo given as WebP or PNG was kept as a PNG of several MiB, over what Anthropic (5 MB in base64) and Bedrock (3.75 MB) take, failing every later turn: an opaque image is kept as JPEG, a transparent one as PNG, at most 1568 px a side and 3.5 MB, smaller until it fits."
   - id: S63-90b
     title: "fix(web): Ask's row menus above the other rows and whole at the list's end"
     stream: S63
