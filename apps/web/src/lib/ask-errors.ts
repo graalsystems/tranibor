@@ -22,6 +22,7 @@ export const ASK_ERROR_CODES = [
   "turn_limit_reached",
   "turn_running",
   "turn_on_another_replica",
+  "runner_turn_not_served",
   // Only this client can tell these two:
   "network_lost",
   "tool_failed",

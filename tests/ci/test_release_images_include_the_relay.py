@@ -11,7 +11,7 @@ import pathlib
 from typing import Any
 
 import yaml
-from tranibor_core.publishing import IMAGE_COMPONENTS
+from tranibor_core.publishing import IMAGE_COMPONENTS, PUBLISHING
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -50,4 +50,4 @@ def test_the_build_matrix_names_the_relay_s_dockerfile() -> None:
 def test_the_admission_policy_names_the_relay_image() -> None:
     text = (ROOT / "infra" / "policies" / "images.yaml").read_text(encoding="utf-8")
     for component in IMAGE_COMPONENTS:
-        assert f'"ghcr.io/graalsystems/tranibor-{component}*"' in text, component
+        assert f'"{PUBLISHING.image_name(component)}*"' in text, component

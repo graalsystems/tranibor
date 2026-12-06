@@ -131,13 +131,8 @@ NO_CLIENT_YET: dict[str, str] = {
     "is API-only in the core; the enterprise edition's platform route has no console screen either",
     "/orgs/{org}/saml": "the organisation's SAML provider (ADR 0170, D5) is API-only in the core; the "
     "enterprise edition's console section writes it today",
-    # S89-08: a person's own runner (ADR 0262 §2), served by S89-15.
-    "/me/runners": "the console's My runner (S89-54) and `tranibor local status` (S89-29) read it; S89-15 "
-    "serves it",
-    "/me/runners/{org}/enrolments": "`tranibor local up` (S89-29) and My runner (S89-54) create the "
-    "enrolment; S89-15 serves it",
-    "/me/runners/instances/{instance}/approval": "`tranibor local up` (S89-29) and My runner (S89-54) "
-    "approve against the fingerprint; S89-15 serves it",
+    # S89-08: a person's own runner (ADR 0262 §2), served by S89-15; `tranibor local` (S89-29) calls the
+    # listing, the enrolment and the approval, the rest waits for My runner (S89-54).
     "/me/runners/{org}/pause": "My runner (S89-54) pauses it; S89-15 serves it",
     "/me/runners/{org}/resume": "My runner (S89-54) resumes it; S89-15 serves it",
     "/me/runners/{org}/revocation": "My runner (S89-54) revokes it; S89-15 serves it",
