@@ -381,7 +381,8 @@ after 30 days without a visit to the console.
   machine to a signed-in console and a work item on the owner's subscription. It waits for the same variable,
   `PERSONAL_INSTALL_READY`, and is skipped (which `ci-ok` accepts, ADR 0099) until it is `true`: until then that
   work-item proof, with its `executed_at` and credential assertions, has never run. `desktop-e2e-windows` runs
-  against a fake CLI and proves the windows, not the stack.
+  against a fake CLI and proves the windows, not the stack; its one hosted run failed to attach `msedgedriver`
+  to the app's WebView2 in every spec, so it waits for the same variable until a run reads the cause.
 - The relay listener's isolation rests on the container engine keeping its networks apart: proved with
   Docker and the bundle's Caddy by `tests/deploy/test_personal_edge_networks.py` (skipped where no
   Docker engine answers), which starts the two edges as the bundle places them; not tried under Podman

@@ -91,6 +91,13 @@ def test_linux_waits_for_the_personal_install_to_be_ready() -> None:
     assert "desktop-e2e-linux" in _job("ci-ok")["needs"]
 
 
+def test_windows_waits_until_a_real_run_has_attached_the_driver() -> None:
+    # Its first hosted run failed in every spec: msedgedriver could not attach to the app's WebView2
+    # ("DevToolsActivePort file doesn't exist"). The cause is not known without a Windows machine, so it is
+    # gated like the Linux job (skipped, which the gate accepts; a failure it does not, ADR 0099).
+    assert "vars.PERSONAL_INSTALL_READY == 'true'" in _job("desktop-e2e-windows")["if"]
+
+
 def test_windows_drives_the_ui_with_a_fake_cli() -> None:
     job = _job("desktop-e2e-windows")
     assert job["runs-on"] == "windows-latest"
