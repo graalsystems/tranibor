@@ -54,9 +54,17 @@ if verb == "ps":
     print(open(os.environ["FAKE_PS"]).read(), end="")
 if verb == "run" and os.environ.get("FAKE_RUN"):
     # `compose run relay-agent agent pair|forget`: what the agent prints, from a file the test writes.
-    sys.stdout.write(open(os.environ["FAKE_RUN"]).read())
+    # `FAKE_RUN.<n>` (and `.<n>.code`) answers the n-th run instead, when it exists.
+    counter = os.environ["FAKE_LOG"] + ".runs"
+    n = (int(open(counter).read()) if os.path.exists(counter) else 0) + 1
+    open(counter, "w").write(str(n))
+    path, code = os.environ["FAKE_RUN"], os.environ.get("FAKE_RUN_CODE", "0")
+    if os.path.exists(f"{{path}}.{{n}}"):
+        path = f"{{path}}.{{n}}"
+        code = open(path + ".code").read() if os.path.exists(path + ".code") else "0"
+    sys.stdout.write(open(path).read())
     sys.stdout.flush()
-    sys.exit(int(os.environ.get("FAKE_RUN_CODE", "0")))
+    sys.exit(int(code))
 sys.exit(int(os.environ.get("FAKE_UP_CODE", "0")) if verb == "up" else 0)
 """
 

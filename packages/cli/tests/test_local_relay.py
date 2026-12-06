@@ -153,7 +153,14 @@ def test_enable_pairs_in_the_agent_s_container_then_recreates_the_stack_on_the_r
     (pairing,) = runs(fakes)
     argv = pairing["argv"]
     assert argv[argv.index("run") - 2 : argv.index("run") + 1] == ["--profile", "relay", "run"]
-    assert argv[argv.index("run") :] == ["run", "--rm", "--no-deps", "-T", "relay-agent", "agent", "pair"]
+    assert argv[argv.index("run") :] == [
+        *("run", "--rm", "--no-deps", "-T", "--name", "tranibor-relay-pair"),
+        *("relay-agent", "agent", "pair"),
+    ]
+    removals = [c["argv"] for c in fakes.calls("docker") if c["argv"][:2] == ["rm", "-f"]]
+    assert removals == [["rm", "-f", "tranibor-relay-pair"]] * 2, (
+        "the pairing container is removed before and after, so a killed client leaves none polling"
+    )
     assert pairing["env"]["TRANIBOR_RELAY_URL"] == RELAY, "the agent is told the relay, and nothing else is"
 
     settings = json.loads((started / "local.json").read_text())
@@ -217,6 +224,105 @@ def test_a_hostname_that_is_no_installation_s_name_is_refused_not_trusted(
     done = enable(started)
     assert done.exit_code == 1 and "refusing it" in done.output
     assert json.loads((started / "local.json").read_text()).get("relay") is None
+
+
+def test_a_hostname_the_secret_guard_refuses_aborts_before_anything_is_written(
+    started: Path, fakes: Fakes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hostname = f"{ID}.sk-ant-oat01-{'q' * 40}.example.org"
+    code, paired = pairing_events(hostname)
+    agent_says(tmp_path, monkeypatch, code, paired)
+    before = len(fakes.compose_verbs("up"))
+    done = enable(started)
+    assert done.exit_code == 1 and "subscription" in done.output.lower(), done.output
+    assert json.loads((started / "local.json").read_text()).get("relay") is None
+    assert len(fakes.compose_verbs("up")) == before
+
+
+# ───────────────────────────── a pairing that stopped half way ─────────────────────────────
+
+
+def _forgets(fakes: Fakes) -> int:
+    return sum(1 for r in runs(fakes) if r["argv"][-2:] == ["agent", "forget"])
+
+
+def _sequence(tmp_path: Path, *answers: tuple[list[dict[str, Any]], int]) -> Path:
+    """What the n-th `compose run` prints and exits with (`FAKE_RUN.<n>`, see `local_harness`)."""
+    base = tmp_path / "agent-output.jsonl"
+    for n, (events, code) in enumerate(answers, 1):
+        Path(f"{base}.{n}").write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")
+        Path(f"{base}.{n}.code").write_text(str(code), encoding="utf-8")
+    return base
+
+
+def test_a_pairing_that_was_not_followed_by_settings_is_undone_by_disable_then_enable_pairs_again(
+    started: Path, fakes: Fakes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Paired (the key and the enrolment are in the agent's volume), then the hostname is refused before
+    local.json is written. Without a way back the agent would answer `already paired` for ever."""
+    code, paired = pairing_events("evil.example.org")
+    monkeypatch.setenv(
+        "FAKE_RUN", str(_sequence(tmp_path, ([code, paired], 0), ([{"event": "forgotten"}], 0)))
+    )
+    done = enable(started)
+    assert done.exit_code == 1, done.output
+    assert len(runs(fakes)) == 1 and _forgets(fakes) == 0
+    assert json.loads((started / "local.json").read_text()).get("relay") is None
+
+    done = cli("relay", "disable", data=started)
+    assert done.exit_code == 0 and "forgotten" in done.output, done.output
+    assert _forgets(fakes) == 1, "the key the interrupted `enable` left is forgotten"
+
+
+def test_enable_forgets_a_pairing_left_unfinished_and_pairs_again(
+    started: Path, fakes: Fakes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code, paired = pairing_events()
+    already = {"event": "refused", "reason": "already paired: `forget` first"}
+    monkeypatch.setenv(
+        "FAKE_RUN",
+        str(_sequence(tmp_path, ([already], 1), ([{"event": "forgotten"}], 0), ([code, paired], 0))),
+    )
+    done = enable(started)
+    assert done.exit_code == 0, done.output
+    kinds = [r["argv"][-1] for r in runs(fakes)]
+    assert kinds == ["pair", "forget", "pair"]
+    assert json.loads((started / "local.json").read_text())["relay"]["hostname"] == HOSTNAME
+
+
+def test_an_interrupted_enable_still_removes_the_pairing_container(
+    started: Path, fakes: Fakes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent_says(tmp_path, monkeypatch, *pairing_events())
+
+    def interrupted(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("tranibor_cli.local.relay._shown", interrupted)
+    enable(started)
+    removals = [c["argv"] for c in fakes.calls("docker") if c["argv"][:2] == ["rm", "-f"]]
+    assert removals[-1] == ["rm", "-f", "tranibor-relay-pair"], (
+        "the container a killed client left is removed"
+    )
+
+
+def test_a_second_enable_that_is_refused_for_another_reason_does_not_forget(
+    started: Path, fakes: Fakes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(
+        "FAKE_RUN", str(_sequence(tmp_path, ([{"event": "refused", "reason": "the pairing is denied"}], 1)))
+    )
+    assert enable(started).exit_code == 1
+    assert _forgets(fakes) == 0
+
+
+def test_disable_on_an_installation_that_was_never_started_asks_nothing_of_docker(
+    data: Path, fakes: Fakes
+) -> None:
+    assert cli("init", "--email", "owner@example.org", data=data).exit_code == 0
+    done = cli("relay", "disable", data=data)
+    assert done.exit_code == 0 and "nothing to disable" in done.output
+    assert runs(fakes) == []
 
 
 # ───────────────────────────── what `status` and `up` say once paired ─────────────────────────────
@@ -283,7 +389,8 @@ def test_disable_stops_the_agent_forgets_its_key_and_goes_back_to_the_loopback(
     *_, last_up = fakes.compose_verbs("up")
     assert "relay" not in last_up["argv"] and "TRANIBOR_PUBLIC_URL" not in last_up["env"]
     valid(json.loads(cli("status", "--json", data=started).output))
-    assert cli("relay", "disable", data=started).output.startswith("the relay is not enabled")
+    again = cli("relay", "disable", data=started)
+    assert again.output.startswith("the relay is not enabled"), "and a second `disable` is harmless"
 
 
 def test_a_key_that_could_not_be_forgotten_keeps_the_relay_enabled(

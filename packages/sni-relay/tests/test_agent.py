@@ -12,11 +12,13 @@ from __future__ import annotations
 import asyncio
 import json
 import stat
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from tranibor_contracts.relay import PAIRING_INTERVAL_S, RelayCloseCode, RelayProblem
 from tranibor_sni_relay import agent_command
-from tranibor_sni_relay.agent import AgentStoppedError
+from tranibor_sni_relay.agent import AgentStoppedError, RelayAgent, RelayRefusedError
 from tranibor_sni_relay.agent_state import AgentState, AgentStateError, Enrollment
 
 from ._kit import DOMAIN, OWNER, Bench, bench, client_hello, eventually, raw_phone
@@ -164,8 +166,47 @@ async def test_pair_without_a_relay_named_is_refused_and_a_second_pairing_too(
         environ = _environ(kit, tmp_path)
         await _paired(kit, environ, capfd)
         capfd.readouterr()
-        assert await agent_command.pair(environ) == agent_command.FAILED
+        assert await asyncio.wait_for(agent_command.pair(environ), 5) == agent_command.FAILED
         assert "already paired" in capfd.readouterr().out
+
+
+async def test_pair_waits_longer_after_a_poll_the_relay_rate_limited(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    async with bench(tmp_path) as kit:
+        environ = _environ(kit, tmp_path)
+        real_poll = RelayAgent.poll
+        limited = [True, True]
+        waits: list[float] = []
+
+        async def poll(self: RelayAgent, device_code: str) -> object:
+            if limited:
+                limited.pop()
+                raise RelayRefusedError(
+                    RelayProblem(
+                        title="slow down",
+                        status=429,
+                        code="rate_limited",
+                        server_time=datetime.now(UTC),
+                    )
+                )
+            return await real_poll(self, device_code)
+
+        monkeypatch.setattr(RelayAgent, "poll", poll)
+
+        async def owner_then_wait(seconds: float) -> None:
+            waits.append(seconds)
+            for line in capfd.readouterr().out.splitlines():
+                if line.startswith('{"event": "code"'):
+                    kit.relay.registry.approve(json.loads(line)["user_code"], OWNER)
+            kit.clock.advance(PAIRING_INTERVAL_S)
+
+        assert await agent_command.pair(environ, sleep=owner_then_wait) == 0
+        assert waits[:3] == [
+            PAIRING_INTERVAL_S,
+            PAIRING_INTERVAL_S * 2,
+            PAIRING_INTERVAL_S * 3,
+        ], "each 429 lengthens the interval"
 
 
 async def test_pair_says_a_code_the_owner_denied_and_keeps_nothing(
@@ -242,6 +283,94 @@ async def test_serve_forever_raises_on_a_final_close_and_retries_the_others(tmp_
         with pytest.raises(AgentStoppedError) as stopped:
             await asyncio.wait_for(task, 10)
         assert stopped.value.close.code == "unknown_id"
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        RelayCloseCode.UNKNOWN_ID,
+        RelayCloseCode.INVALID_SIGNATURE,
+        RelayCloseCode.PROTOCOL_UNSUPPORTED,
+        RelayCloseCode.REPLACED,
+    ],
+)
+async def test_each_final_close_stops_the_agent_saying_which(tmp_path: Path, code: RelayCloseCode) -> None:
+    """Without the guard the agent would retry for ever against a relay that refuses its signature or its
+    protocol, or that has another session under its id."""
+    async with bench(tmp_path) as kit:
+        agent = kit.agent()
+        relay_id = await kit.pair(agent)
+        task = asyncio.create_task(agent.serve_forever(relay_id, backoff=(0.05,)))
+        try:
+            await asyncio.wait_for(agent.welcomed.wait(), 5)
+            await kit.relay.control.end(relay_id, code)
+            with pytest.raises(AgentStoppedError) as stopped:
+                await asyncio.wait_for(task, 10)
+            assert stopped.value.close.code == code.value
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_the_wait_grows_along_the_backoff_stays_capped_and_starts_over_after_a_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_sleep = asyncio.sleep
+    steps = (111.0, 222.0, 555.0)
+    waits: list[float] = []
+
+    async def recorded(seconds: float) -> None:
+        if seconds == 999:  # the heartbeat's
+            await real_sleep(999)
+        if seconds in steps:  # the other sleeps (the kit's, the relay's) are not the agent's waits
+            waits.append(seconds)
+            await real_sleep(0.005)
+        else:
+            await real_sleep(seconds)
+
+    async with bench(tmp_path) as kit:
+        agent = kit.agent()
+        relay_id = await kit.pair(agent)
+        await kit.relay.suspend(relay_id, "test")  # every hello is refused: no session is welcomed
+        monkeypatch.setattr("tranibor_sni_relay.agent.asyncio.sleep", recorded)
+        task = asyncio.create_task(agent.serve_forever(relay_id, backoff=steps, beat_every_s=999))
+        try:
+            await eventually(lambda: len(waits) >= 6)
+            assert waits[:6] == [111.0, 222.0, 555.0, 555.0, 555.0, 555.0], (
+                "it grows, then stays at the last value"
+            )
+
+            kit.relay.registry.resume(relay_id)
+            await asyncio.wait_for(agent.welcomed.wait(), 5)
+            waits.clear()
+            await kit.relay.suspend(relay_id, "again")  # the welcomed session ends
+            await eventually(lambda: bool(waits))
+            assert waits[0] == 111.0, "a session was welcomed: the wait starts over"
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_the_heartbeat_beats_while_a_session_is_up_and_only_then(tmp_path: Path) -> None:
+    """The bundle's healthcheck reads this beat: it must neither go stale on a healthy session nor go on
+    while none is up."""
+    async with bench(tmp_path) as kit:
+        beats: list[int] = []
+        agent = kit.agent(on_connected=lambda: beats.append(1))
+        relay_id = await kit.pair(agent)
+        task = asyncio.create_task(agent.serve_forever(relay_id, backoff=(30.0,), beat_every_s=0.05))
+        try:
+            await asyncio.wait_for(agent.welcomed.wait(), 5)
+            await eventually(lambda: len(beats) >= 4)  # one welcome, then the loop's own beats
+            await kit.relay.suspend(relay_id, "test")
+            await eventually(lambda: not agent.up)
+            await asyncio.sleep(0.15)
+            settled = len(beats)
+            await asyncio.sleep(0.3)
+            assert len(beats) == settled, "no session is up: nothing beats"
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 async def test_the_agent_drops_the_orders_past_its_bound(tmp_path: Path) -> None:

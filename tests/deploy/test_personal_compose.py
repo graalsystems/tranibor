@@ -797,6 +797,47 @@ def test_the_relay_network_is_internal_and_holds_the_relay_edge_and_the_agent_al
     assert on_relay == {EDGE_RELAY, RELAY_AGENT}, f"on the relay network: {sorted(on_relay)}"
 
 
+LETS_ENCRYPT = "https://acme-v02.api.letsencrypt.org/directory"
+
+
+def test_the_relay_agent_is_hardened_and_reaches_the_relay_door_alone() -> None:
+    """ADR 0244 §3, §6: the agent dials out, listens on nothing, reaches `edge:8443` and nothing of the
+    platform, writes only its own volume, and its healthcheck is the agent's own status."""
+    agent = _services()[RELAY_AGENT]
+    assert agent.get("read_only") is True
+    assert agent.get("cap_drop") == ["ALL"]
+    assert "no-new-privileges:true" in (agent.get("security_opt") or [])
+    assert set(_networks(agent)) == {"relay", "outside"}, "never `platform`: it could reach the API"
+    assert agent["environment"]["TRANIBOR_RELAY_AGENT_TARGET"] == "edge:8443", (
+        "the one place a phone's bytes are spliced to"
+    )
+    assert agent["healthcheck"]["test"] == ["CMD", "tranibor-relay", "agent", "status"]
+    assert agent["command"] == ["agent", "run"]
+    assert not agent.get("ports") and not agent.get("expose")
+    assert agent.get("profiles") == ["relay"]
+
+
+def test_the_relay_edge_is_absent_without_the_relay_profile() -> None:
+    assert _services()[EDGE_RELAY].get("profiles") == ["relay"]
+
+
+def test_the_relay_door_takes_its_certificate_by_tls_alpn_01_from_lets_encrypt_by_default() -> None:
+    """ADR 0244 §5: HTTP-01 is off (the relay carries TLS and nothing else), and the default authority is
+    Let's Encrypt's production directory: the end-to-end test names another through the same variable, so
+    only this test sees the default."""
+    text = (BUNDLE / "Caddyfile.relay").read_text(encoding="utf-8")
+    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    block = re.search(r"issuer acme \{(?P<body>[^{}]*(?:\{[^{}]*\}[^{}]*)*)\}", code)
+    assert block is not None, "the relay door's certificate comes from an `issuer acme` block"
+    body = block.group("body")
+    assert re.search(r"^\s*disable_http_challenge\s*$", body, re.M), "HTTP-01 is off"
+    assert not re.search(r"disable_tlsalpn_challenge", body), "TLS-ALPN-01 is the method"
+    assert re.search(rf"^\s*dir \{{\$TRANIBOR_RELAY_ACME_CA:{re.escape(LETS_ENCRYPT)}\}}\s*$", body, re.M)
+    assert "tls internal" not in code
+    default = _services()[EDGE_RELAY]["environment"]["TRANIBOR_RELAY_ACME_CA"]
+    assert default.endswith(f":-{LETS_ENCRYPT}}}"), "the compose default is Let's Encrypt's production too"
+
+
 def test_the_runs_network_is_the_one_a_runner_s_policy_names_by_default() -> None:
     """A person's runner attaches each run's containers to its policy's `runs.network` (S89-25), by default
     the contract's: the bundle's `runs` network carries that name, so a runner whose policy leaves it out

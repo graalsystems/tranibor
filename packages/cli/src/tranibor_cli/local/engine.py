@@ -65,7 +65,7 @@ def stream(
     on_line: Callable[[str], None],
 ) -> int:
     """One child process whose standard output is read line by line as it arrives (a pairing code must reach
-    the owner before the command ends); its exit code. Killed after `timeout` seconds (124), and 127 when
+    the owner before the command ends); its exit code. Terminated after `timeout` seconds (124), and 127 when
     the program is not there. Standard error goes to the caller's own."""
     try:
         child = subprocess.Popen(  # noqa: S603 - an argument list, no shell
@@ -77,7 +77,7 @@ def stream(
     except FileNotFoundError:
         return 127
     assert child.stdout is not None
-    timer = threading.Timer(timeout, child.kill)
+    timer = threading.Timer(timeout, child.terminate)  # SIGTERM first: Compose then stops its container
     timer.start()
     try:
         for line in child.stdout:
@@ -88,8 +88,12 @@ def stream(
         timer.cancel()
         child.stdout.close()
         if child.poll() is None:
-            child.kill()
-            child.wait()
+            child.terminate()
+            try:
+                child.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
     return 124 if expired and code < 0 else code
 
 

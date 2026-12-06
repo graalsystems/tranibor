@@ -47,6 +47,9 @@ DataDir = Annotated[Path | None, typer.Option("--data-dir", help="The data direc
 
 #: The agent's service of the bundle, and the one command it is run with for a pairing.
 AGENT = "relay-agent"
+#: The pairing container's name: `enable` removes it whatever happened, so that a client killed on a timeout
+#: or an interrupt leaves no container polling the relay (it would write an enrolment nobody expects).
+PAIRING_CONTAINER = "tranibor-relay-pair"
 #: How long `enable` waits for the owner to enter the code: the relay's own limit is ten minutes.
 PAIRING_TIMEOUT_S = 660.0
 #: The hostname `compose` is given while pairing, before the relay drew the real one (only `edge-relay`
@@ -87,7 +90,11 @@ def _events(lines: list[str]) -> list[dict[str, Any]]:
     return found
 
 
-def _agent_argv(engine: Any, layout: Layout, *command: str) -> list[str]:
+def _refusal(lines: list[str]) -> str | None:
+    return next((str(e.get("reason")) for e in reversed(_events(lines)) if e["event"] == "refused"), None)
+
+
+def _agent_argv(engine: Any, layout: Layout, *command: str, name: str | None = None) -> list[str]:
     """`docker compose … run --rm --no-deps -T relay-agent <command>`: the agent's image, its volume, its
     networks, and nothing else of the bundle started."""
     return [
@@ -98,6 +105,7 @@ def _agent_argv(engine: Any, layout: Layout, *command: str) -> list[str]:
         "--rm",
         "--no-deps",
         "-T",
+        *(["--name", name] if name else []),
         AGENT,
         *command,
     ]
@@ -107,6 +115,43 @@ def _pairing_environment(layout: Layout, settings: Settings, engine: Any, url: s
     env = environment(layout, settings, engine)
     env |= {RELAY_ENV: url, "TRANIBOR_RELAY_HOST": PAIRING_HOST}
     return env
+
+
+def _remove_pairing_container(engine: Any, env: dict[str, str]) -> None:
+    run([engine.docker, "rm", "-f", PAIRING_CONTAINER], env=env)
+
+
+def _pair(layout: Layout, engine: Any, env: dict[str, str]) -> tuple[int, list[str], dict[str, Any]]:
+    """One `agent pair` in a named container, removed afterwards whatever became of the client."""
+    lines: list[str] = []
+    paired: dict[str, Any] = {}
+
+    def read(line: str) -> None:
+        lines.append(line)
+        for event in _events([line]):
+            if event["event"] == "code":
+                _shown(layout, event)
+            elif event["event"] == "paired":
+                paired.update(event)
+
+    _remove_pairing_container(engine, env)
+    try:
+        code = stream(
+            _agent_argv(engine, layout, "agent", "pair", name=PAIRING_CONTAINER),
+            env=env,
+            timeout=PAIRING_TIMEOUT_S,
+            on_line=read,
+        )
+    finally:
+        _remove_pairing_container(engine, env)
+        layout.relay_pairing.unlink(missing_ok=True)
+    return code, lines, paired
+
+
+def _forget(layout: Layout, engine: Any, env: dict[str, str]) -> None:
+    done = run(_agent_argv(engine, layout, "agent", "forget"), env=env)
+    if done.returncode != 0:
+        raise LocalError("the agent's key could not be forgotten: see `docker compose` above")
 
 
 def _shown(layout: Layout, event: dict[str, Any]) -> None:
@@ -164,26 +209,15 @@ def enable(
         refuse_values("the variables `tranibor local relay enable` sets", {RELAY_ENV: url})
         engine = find()
         env = _pairing_environment(layout, settings, engine, url)
-        lines: list[str] = []
-        paired: dict[str, Any] = {}
-
-        def read(line: str) -> None:
-            lines.append(line)
-            for event in _events([line]):
-                if event["event"] == "code":
-                    _shown(layout, event)
-                elif event["event"] == "paired":
-                    paired.update(event)
-
-        code = stream(
-            _agent_argv(engine, layout, "agent", "pair"), env=env, timeout=PAIRING_TIMEOUT_S, on_line=read
-        )
-        layout.relay_pairing.unlink(missing_ok=True)
+        code, lines, paired = _pair(layout, engine, env)
+        if code != 0 and _refusal(lines) is not None and "already paired" in str(_refusal(lines)):
+            # A pairing an earlier `enable` made and never finished (interrupted, refused hostname, a
+            # stack that did not come up): the installation is not enabled, so nothing uses that key.
+            typer.echo("an earlier pairing was left unfinished: forgetting it, then pairing again")
+            _forget(layout, engine, env)
+            code, lines, paired = _pair(layout, engine, env)
         if code != 0 or not paired:
-            reason = next(
-                (e.get("reason") for e in reversed(_events(lines)) if e["event"] == "refused"), None
-            )
-            raise LocalError(f"the relay was not paired: {reason or f'the agent exited {code}'}")
+            raise LocalError(f"the relay was not paired: {_refusal(lines) or f'the agent exited {code}'}")
         hostname = str(paired.get("hostname", ""))
         if not HOSTNAME.fullmatch(hostname):
             raise LocalError("the relay answered a hostname that is no installation's name: refusing it")
@@ -222,7 +256,16 @@ def disable(
     try:
         settings = _loaded(layout)
         if not settings.relay_enabled:
-            typer.echo("the relay is not enabled: nothing to disable")
+            # An `enable` that stopped after the pairing leaves a key in the agent's volume and no
+            # settings: forgetting it here is how that state is undone.
+            if layout.release_env.is_file() and layout.compose_file.is_file():
+                engine = find()
+                _forget(layout, engine, environment(layout, settings, engine))
+                typer.echo(
+                    "the relay is not enabled: nothing to disable (a half-finished pairing is forgotten)"
+                )
+            else:
+                typer.echo("the relay is not enabled: nothing to disable")
             return
         _require_started(layout)
         engine = find()
@@ -230,9 +273,7 @@ def disable(
         base = compose_args(engine, layout, settings)
         # The agent first, so that nothing dials the relay while its key is forgotten.
         run([*base, "rm", "--stop", "--force", AGENT, "edge-relay"], env=env, capture=False)
-        done = run(_agent_argv(engine, layout, "agent", "forget"), env=env)
-        if done.returncode != 0:
-            raise LocalError("the agent's key could not be forgotten: see `docker compose` above")
+        _forget(layout, engine, env)
         settings = replace(settings, relay_url=None, relay_hostname=None)
         write_settings(layout, settings)
         _recreate(layout, settings, engine, timeout, _wait)
