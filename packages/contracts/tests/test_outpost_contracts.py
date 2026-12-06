@@ -181,7 +181,11 @@ def test_no_outpost_example_is_left_untested() -> None:
 
 def test_the_outpost_schemas_are_declared_and_shipped() -> None:
     declared = {name for name in contracts.SCHEMA_FILES if name.startswith("outpost-")}
-    assert declared == {schema for _, schema, _ in FILE_EXAMPLES} | {"outpost-policy.schema.json"}
+    # The enrol output is tested by `packages/outpost/tests/test_personal_enrol_json.py` (S89-88).
+    assert declared == {schema for _, schema, _ in FILE_EXAMPLES} | {
+        "outpost-policy.schema.json",
+        "outpost-personal-enrol.schema.json",
+    }
     assert contracts.outpost_door_path().name == "outpost-door.yaml"
     assert contracts.outpost_door_path().parent == contracts.openapi_path().parent
     pyproject = (contracts.contracts_dir() / "pyproject.toml").read_text(encoding="utf-8")
