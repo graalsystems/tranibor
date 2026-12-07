@@ -1,5 +1,13 @@
 package systems.graal.tranibor.net
 
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
@@ -30,6 +38,7 @@ class ApiClient(
     val origin: String,
     private val token: () -> String?,
     private val http: OkHttpClient = defaultHttp(),
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val base: HttpUrl = Instance.apiBase(origin).toHttpUrl()
     private val jsonType = "application/json".toMediaType()
@@ -62,9 +71,11 @@ class ApiClient(
 
     // ───────────── reads ─────────────
 
-    suspend fun orgs(): List<Org> = get("/orgs", ListSerializer(Org.serializer()))
+    suspend fun orgs(): List<Org> = all("/orgs", Org.serializer())
 
-    suspend fun agents(org: String): List<Agent> = get("/orgs/$org/agents", ListSerializer(Agent.serializer()))
+    suspend fun agents(org: String): List<Agent> = all("/orgs/$org/agents", Agent.serializer())
+
+    suspend fun projects(org: String): List<ProjectRef> = all("/orgs/$org/projects", ProjectRef.serializer())
 
     suspend fun agentVersion(org: String, slug: String, version: Int): AgentVersion =
         get("/orgs/$org/agents/$slug/versions/$version", AgentVersion.serializer())
@@ -77,7 +88,7 @@ class ApiClient(
 
     suspend fun activity(org: String): ActivityList = get("/orgs/$org/activity", ActivityList.serializer())
 
-    suspend fun sessions(): List<SurfaceSession> = get("/me/sessions", ListSerializer(SurfaceSession.serializer()))
+    suspend fun sessions(): List<SurfaceSession> = all("/me/sessions", SurfaceSession.serializer())
 
     suspend fun pending(): List<PendingItem> = get("/me/pending?limit=200", PendingList.serializer()).items
 
@@ -162,9 +173,22 @@ class ApiClient(
         response.use {
             if (!it.isSuccessful) throw problem(it)
             val source = it.body?.source() ?: return
+            // The read blocks until the next event: it runs on [io], interruptible so that a cancel ends it, and
+            // each event is handed to [onEvent] on the caller's own dispatcher (the UI's, which must never block).
+            val events = Channel<SseEvent>(Channel.UNLIMITED)
             try {
-                readSse(source, onEvent)
+                coroutineScope {
+                    launch(io) {
+                        try {
+                            runInterruptible { readSse(source) { e -> events.trySend(e) } }
+                        } finally {
+                            events.close()
+                        }
+                    }
+                    for (e in events) onEvent(e)
+                }
             } catch (e: IOException) {
+                currentCoroutineContext().ensureActive() // a cancel interrupts the read: that is not a dropped link
                 throw NetworkException("The connection dropped.", e)
             }
         }
@@ -181,6 +205,21 @@ class ApiClient(
 
     private suspend fun <T> get(path: String, out: KSerializer<T>): T =
         decode(call(authorise(Request.Builder().url(url(path)).get()).build()), out)
+
+    /** Every item of a paged list: follows `next_cursor` while `has_more`, [PAGE_SIZE] at a time, at most [MAX_PAGES] pages. */
+    private suspend fun <T> all(path: String, item: KSerializer<T>): List<T> {
+        val items = mutableListOf<T>()
+        var cursor: String? = null
+        repeat(MAX_PAGES) {
+            val page = url(path).newBuilder().addQueryParameter("limit", PAGE_SIZE.toString())
+                .apply { cursor?.let { addQueryParameter("cursor", it) } }.build()
+            val read = decode(call(authorise(Request.Builder().url(page).get()).build()), Page.serializer(item))
+            items += read.items
+            cursor = read.meta.nextCursor
+            if (!read.meta.hasMore || cursor == null) return items
+        }
+        return items
+    }
 
     private suspend fun <B, T> post(path: String, inp: KSerializer<B>, body: B, out: KSerializer<T>, auth: Boolean = true): T {
         val builder = Request.Builder().url(url(path)).post(ApiJson.encodeToString(inp, body).toRequestBody(jsonType))
@@ -232,6 +271,9 @@ class ApiClient(
         }
 
     companion object {
+        /** The contract's largest `limit`. */
+        const val PAGE_SIZE = 200
+        const val MAX_PAGES = 20
         private val EMPTY: RequestBody = ByteArray(0).toRequestBody(null)
 
         fun defaultHttp(): OkHttpClient = OkHttpClient.Builder()

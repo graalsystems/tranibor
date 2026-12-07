@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -40,7 +42,7 @@ private enum class Tab(val label: String) { Agents("Agents"), Assistants("Assist
 
 private sealed interface Route {
     data class AgentDetail(val slug: String) : Route
-    data class AgentChat(val agent: Agent) : Route
+    data class AgentChat(val agent: Agent, val project: String) : Route
     data class Chat(val id: String, val title: String) : Route
     data object Voice : Route
 }
@@ -82,7 +84,9 @@ private fun Signed(graph: Graph) {
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
+        // Edge to edge (target SDK 35+), `adjustResize` no longer lifts the content above the keyboard: the IME's inset
+        // is applied here, less what the bars' padding already took, or the chat's input sits under the keyboard.
+        Box(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
             if (route == null) {
                 Column2(voiceBanner = voice != null && voice?.phase != systems.graal.tranibor.voice.Phase.Ended, open = { stack += Route.Voice })
                 OrgScoped(graph, org, tab, openAgent = { stack += Route.AgentDetail(it.slug) }, openChat = { id, title -> stack += Route.Chat(id, title) })
@@ -90,10 +94,10 @@ private fun Signed(graph: Graph) {
                 is Route.AgentDetail -> {
                     val o = org
                     if (o != null) Load(graph, key = o to route.slug, fetch = { api -> api.agents(o).first { it.slug == route.slug } }) { agent, _ ->
-                        AgentDetail(graph, o, agent, chat = { stack += Route.AgentChat(agent) }, talk = { stack += Route.Voice })
+                        AgentDetail(graph, o, agent, chat = { project -> stack += Route.AgentChat(agent, project) }, talk = { stack += Route.Voice })
                     }
                 }
-                is Route.AgentChat -> org?.let { AgentChat(graph, it, route.agent.slug, route.agent.project.orEmpty()) }
+                is Route.AgentChat -> org?.let { AgentChat(graph, it, route.agent.slug, route.project) }
                 is Route.Chat -> ConversationChat(graph, route.id)
                 Route.Voice -> VoiceScreen(graph, leave = { stack.removeLastOrNull() })
             }
