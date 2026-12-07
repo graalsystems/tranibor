@@ -609,7 +609,7 @@ async def update(
         row.config = dict(changes["config"])
     if "audience_groups" in changes:
         audience = list(dict.fromkeys(changes["audience_groups"]))
-        if audience != list(row.audience_groups):
+        if set(audience) != set(row.audience_groups):
             await _check_audience_of_lifts(session, org, row, principal)
         row.audience_groups = audience
     if "channel" in changes:
@@ -669,7 +669,9 @@ async def _check_audience_of_lifts(
     An administrator's binding to a `selected_projects` connector lifts the restriction for the
     installation's audience (`lifts_availability`): who that audience is decides who reaches the connector.
     An owner group's member may set the audience (ADR 0133) but not widen a lift (SET_AVAILABILITY, ADR 0074),
-    so while such a binding stands, a change of audience is refused to them."""
+    so while such a binding is stored (switched off or not, its connector restricted or reopened for now,
+    since either comes back with the stored lift), a change of audience is refused to them. The audience is
+    compared as a set: reordering it is not a change."""
     if decide(principal, org, CatalogueAction.SET_AVAILABILITY).allowed:
         return
     lifted = (
@@ -679,9 +681,9 @@ async def _check_audience_of_lifts(
                 .join(AssistantToolBinding, AssistantToolBinding.connector_id == OrgConnector.id)
                 .where(
                     AssistantToolBinding.installation_id == row.id,
-                    AssistantToolBinding.enabled.is_(True),
+                    # Every stored lift counts, switched off or its connector reopened for now: switching the
+                    # need back on, or restricting the connector again, brings the lift back as it was.
                     AssistantToolBinding.lifts_availability.is_(True),
-                    OrgConnector.availability == SELECTED_PROJECTS,
                 )
                 .order_by(OrgConnector.name)
             )

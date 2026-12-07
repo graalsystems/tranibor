@@ -624,6 +624,46 @@ async def test_an_owner_cannot_widen_the_audience_an_administrator_s_lift_reache
     assert opened.status_code == 201, opened.text
 
 
+async def test_an_owner_cannot_widen_the_audience_by_switching_the_lifted_need_off_first(
+    client: AsyncClient, org: str, app: Any, plugins: Path, sources: Any
+) -> None:
+    """The stored lift is what counts, not whether it is on right now: an owner who switches the lifted
+    optional need off, widens the audience, then switches it on again would hand the restricted connector to
+    the wider audience. The same holds while the connector is reopened to every project for a while."""
+    from .kits.assistant_install import _connector
+
+    owners = "investment-owners"
+    await _member(client, MEMBER, [owners])
+    await _plugin(client)
+    for name in ("news-feed", "markets"):
+        await _served(client, name)
+    await _connector("positions", ("list_positions",), identity_modes=["user_consent"])
+    restricted = await client.patch(f"{ORG}/connectors/positions", json={"availability": "selected_projects"})
+    assert restricted.status_code == 200, restricted.text
+    assert (await _install(client, audience_groups=[AUDIENCE], owner_groups=[owners])).status_code == 201
+    await _bind(client, "news", "news-feed")
+    await _bind(client, "market_data", "markets")
+    assert (await _bind(client, "brokerage", "positions")).status_code == 200
+    assert await _lifts("brokerage")
+
+    owner = await _as(app, MEMBER)
+    url = f"{ORG}/assistants/investment-assistant"
+    off = await owner.put(f"{url}/bindings/brokerage", json={"connector": "positions", "enabled": False})
+    assert off.status_code == 200, off.text
+    widened = await owner.patch(url, json={"audience_groups": [AUDIENCE, "somebody-else"]})
+    assert widened.status_code == 403, "a switched-off lift still decides who the audience may be"
+
+    reopened = await client.patch(f"{ORG}/connectors/positions", json={"availability": "all_projects"})
+    assert reopened.status_code == 200, reopened.text
+    widened = await owner.patch(url, json={"audience_groups": [AUDIENCE, "somebody-else"]})
+    assert widened.status_code == 403, (
+        "a lift on a connector reopened for now comes back with the restriction"
+    )
+
+    reordered = await owner.patch(url, json={"audience_groups": [AUDIENCE]})
+    assert reordered.status_code == 200, "the same audience is not a change"
+
+
 # ───────────────────────────── the house assistant: knowledge and web ─────────────────────────────
 
 

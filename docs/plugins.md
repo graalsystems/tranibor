@@ -519,7 +519,7 @@ and the readiness names the audience members left out (`need_unreachable`, a war
 the administrator binds the need again, from the installation page's "Give `X` to the assistant" button
 beside the warning or with `PUT /orgs/{org}/assistants/{slug}/bindings/{need}`. While such a lift stands, a
 change of the installation's audience is the administrator's as well (403 for an owner group), since the audience
-is who the lift reaches. A write approved in the console under the connector's own identity is never lifted: it is an
+is who the lift reaches (a stored lift counts while its need is switched off or its connector reopened). A write approved in the console under the connector's own identity is never lifted: it is an
 action of the person's space, so a discussion proposes it only where the connector is turned on for that
 space, and the readiness names the audience members it leaves out (`need_unreachable`).
 The console draws the installation form from `config_schema`: scalars, choices (`enum`, or a `oneOf`/`anyOf` of
