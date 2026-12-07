@@ -7,8 +7,8 @@ recording: it is built from the ACP schema (`session/update` kinds) and the shap
 (`_meta.claudeCode.toolName`, a `plan` from `TodoWrite`), because the repository holds no recorded claude-code
 journal. It stays honest about that here and in the story's "does not prove".
 
-`claude-code-recorded.json` and `codex-recorded.json` (the core package's fixtures) ARE recordings: runs on a
-dev instance, 2026-12-02 and 2026-12-05 (S67-03 finish, S67-12).
+`claude-code-recorded.json`, `codex-recorded.json` and `goose-recorded.json` (the core package's fixtures) ARE
+recordings: runs on a dev instance, 2026-12-02, 2026-12-05 and 2026-12-07 (S67-03 finish, S67-12).
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ RECORDED = (
     Path(__file__).parents[2] / "core" / "tests" / "fixtures" / "agent_tree" / "claude-code-recorded.json"
 )
 RECORDED_CODEX = RECORDED.with_name("codex-recorded.json")
+RECORDED_GOOSE = RECORDED.with_name("goose-recorded.json")
 
 
 def _journal(name: str) -> list[dict[str, Any]]:
@@ -88,6 +89,24 @@ def test_a_codex_journal_recorded_from_a_live_run_reduces_to_its_steps() -> None
     assert steps[0].title == "Tool: choregos/validate_result"
     assert steps[1].title.startswith("mkdir -p .tranibor && cat > .tranibor/result.json")
     assert reduced.unknown == 0 and reduced.finished() == 2
+    assert all(s.started_at and s.ended_at for s in steps)
+
+
+def test_a_goose_journal_recorded_from_a_live_run_reduces_to_its_steps() -> None:
+    data = json.loads(RECORDED_GOOSE.read_text(encoding="utf-8"))
+    assert data["source"].startswith("RECORDED"), data["source"][:60]
+    reduced = RunSteps.of(data["events"])
+    steps = list(reduced.steps.values())
+    # goose sets no kind: every call is `other`, titled `<Server or builtin>: <Tool>`; the delegation is two
+    # ordinary steps and the sub-agent's own work is absent.
+    assert [(s.kind, s.status, s.title) for s in steps] == [
+        ("other", "completed", "Dynamic Task: Create Task"),
+        ("other", "completed", "Subagent: Execute Task"),
+        ("other", "completed", "Choregos: Search Memory"),
+        ("other", "completed", "Choregos: Validate Result"),
+        ("other", "completed", "Developer: Shell"),
+    ]
+    assert reduced.unknown == 0 and reduced.finished() == 5
     assert all(s.started_at and s.ended_at for s in steps)
 
 
