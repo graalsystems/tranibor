@@ -42,6 +42,7 @@ from .kits.assistant_rights import OPEN as OPEN_INVESTMENT
 from .test_agent_hosted_sessions import REF as HOSTED_REF
 from .test_agent_hosted_sessions import registry  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
+from .test_conversation_runner_tokens import INTERNAL, _turn_state, _turn_token, runner_http  # noqa: F401
 from .test_network_policy_api import CEILING_URL
 
 ASK = Path(__file__).resolve().parents[3] / "plugins" / "ask"
@@ -962,3 +963,70 @@ async def test_no_discussion_of_an_assistant_runs_on_a_hosted_agent(
     assert refused.status_code == 422, refused.text
     assert "has no conversation" in refused.text
     assert sources.calls == []
+
+
+# ───────────────────────────── a discussion placed on its owner's runner (S89) ─────────────────────────────
+
+
+async def _runner_lists(runner_http: AsyncClient, conversation: str) -> set[str]:
+    """What the conversation's owner's runner is offered at its next turn (`sandbox.personal_runner`,
+    placement `personal_runner`): the internal tools route, under the turn's token."""
+    await _turn_state(conversation, placement="personal_runner", turns=2)
+    listed = await runner_http.get(f"{INTERNAL}/{conversation}/tools", headers=_turn_token(conversation, 2))
+    assert listed.status_code == 200, listed.text
+    return {tool["name"] for tool in listed.json()["tools"]}
+
+
+async def test_a_discussion_on_its_owner_s_runner_is_offered_the_bound_needs(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    plugins: Path,
+    upstream: Upstream,
+    sources: Any,
+    runner_http: AsyncClient,
+) -> None:
+    """A turn placed on the person's own runner builds its tools through the same `turn_toolset`
+    (`need_tools`, `offered_writes`, `offered_web`) as the platform's loop: the lifted needs reach it too."""
+    await _investment(client, selected=True)
+    reader = await _as(app, READER)
+    opened = await reader.post(OPEN_INVESTMENT, json={})
+    assert opened.status_code == 201, opened.text
+    upstream.model.say("Ready.")
+    conversation = opened.json()["id"]
+    turn = await reader.post(f"{ME}/conversations/{conversation}/messages", json={"input": "Hello"})
+    assert turn.status_code == 200, turn.text
+
+    listed = await _runner_lists(runner_http, conversation)
+    assert {"market_data__get_quote", "market_data__get_history", "news__search_news"} <= listed, listed
+    assert listed == _offered(upstream), "the runner is offered what the platform's loop offered"
+
+
+async def test_ask_on_its_owner_s_runner_is_offered_the_bases_and_the_web(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    plugins: Path,
+    upstream: Upstream,
+    search: Any,
+    runner_http: AsyncClient,
+) -> None:
+    await _house(client)
+    await _base("handbook", "Refunds are paid within fourteen days of the return.")
+    await _search_connector(client, ZERO)
+    stored = await client.put(CEILING_URL, json={"ceiling": {"web_search": {"mode": "allow"}}})
+    assert stored.status_code == 200, stored.text
+
+    member = await _as(app, MEMBER)
+    opened = await member.post(f"{ME}/conversations", json={"about": {"kind": "organisation"}})
+    assert opened.status_code == 201, opened.text
+    upstream.model.say("Here is what I can read.")
+    conversation = opened.json()["id"]
+    turn = await member.post(
+        f"{ME}/conversations/{conversation}/messages", json={"input": "What can you do?"}
+    )
+    assert turn.status_code == 200, turn.text
+
+    listed = await _runner_lists(runner_http, conversation)
+    assert {"knowledge_search", "knowledge_get", "web_search"} <= listed, listed
+    assert listed == _offered(upstream, len(upstream.model.requests) - 1)
