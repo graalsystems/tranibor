@@ -780,11 +780,12 @@ async def test_a_cancel_withdraws_the_offer_and_the_machine_is_told_to_stop(
     (offer,) = await _claimed(daemon, client)
     assert (await _delta(runner_http, offer, 1, 1, "partly")).status_code == 200
     assert await cancel_turn(conversation)
+    # The turn ends first: on a loaded runner the poll could otherwise come before the cancel is written.
+    last = await _final(run)
+    assert last["event"] == "response.failed" and last["error"]["code"] == "cancelled", last
 
     told = await runs_kit.handed(daemon, client, runs_running=[offer["id"]])
     assert offer["id"] in told["cancel_runs"], "the daemon stops its child"
-    last = await _final(run)
-    assert last["event"] == "response.failed" and last["error"]["code"] == "cancelled", last
     record = await _record(conversation)
     assert record.turn_lease_until is None
     assert [m for m in record.messages or [] if m["role"] != "system"] == []
