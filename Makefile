@@ -420,6 +420,7 @@ evals:  ## Evals of the playbooks and of the catalogue agents
 	$(UV) run python -m tranibor_playbooks.evals.runner --all
 	$(UV) run python -m tranibor_core.agent_catalogue.evals --all
 	$(UV) run python tools/knowledge_audit.py seeded --judge gateway  # S88-12: says so and measures nothing without a gateway key
+	$(UV) run python tools/knowledge_audit.py disputed  # S88-13: a disputed answer cites both documents
 
 .PHONY: clean
 clean:  ## Clean the local artefacts

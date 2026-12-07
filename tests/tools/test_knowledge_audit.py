@@ -78,3 +78,28 @@ def test_the_precision_of_a_labelled_file_ignores_rows_nobody_labelled() -> None
     text = io.StringIO()
     text.write("label,verdict\nconflict,contradiction\nnot,contradiction\n,contradiction\n")
     assert knowledge_audit.precision_of(text.getvalue()) == {"labelled": 2, "conflicts": 1, "precision": 0.5}
+
+
+async def test_an_answer_over_a_disputed_pair_counts_only_when_it_cites_both_documents() -> None:
+    """S88-13's evals case, checked by its citations: an answer naming both files counts, one naming a
+    single side does not; every planted contradiction of the seeded corpus is asked."""
+
+    async def careful(question: str, hits: str) -> str:
+        files = [line.split("**")[1] for line in hits.splitlines() if line.startswith("[")]
+        return f"The sources disagree: {files[0]} and {files[1]} say different things."
+
+    async def hasty(question: str, hits: str) -> str:
+        return "It is " + hits.splitlines()[0].split("**")[1]
+
+    assert await knowledge_audit.disputed(careful) == {"cases": 20, "cites_both": 20, "rate": 1.0}
+    assert (await knowledge_audit.disputed(hasty))["cites_both"] == 0
+
+
+def test_the_disputed_case_measures_nothing_without_a_gateway(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_api.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "gateway_master_key", "")
+    assert knowledge_audit.main(["disputed"]) == 0
+    assert "nothing measured" in capsys.readouterr().out
