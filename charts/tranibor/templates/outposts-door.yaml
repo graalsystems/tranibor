@@ -25,8 +25,8 @@ routes, their rate limit and their source restrictions. Refused here, naming bot
 {{- /* A name listed twice is reported under the last entry below: the routed hostnames, which an
      operator wrote, win over the public URLs, which may only be derived from `global.domain`. */}}
 {{- $taken := dict }}
-{{- range (compact (($api.runDoor | default dict).hostnames | default list)) }}
-{{- $_ := set $taken (lower .) "tranibor-api.runDoor.hostnames (a run door's)" }}
+{{- range (include "tranibor.runDoorHostnames" (dict "root" . "local" ($api.runDoor | default dict).hostnames) | fromJsonArray) }}
+{{- $_ := set $taken (lower .) "tranibor-api.runDoor.hostnames or global.outposts.personalRunners.runDoorHostnames (a run door's)" }}
 {{- end }}
 {{- $_ := set $taken (lower ((urlParse (.Values.global.apiUrl | default (printf "https://api.%s" .Values.global.domain))).hostname | default "")) "global.apiUrl (the API's public URL)" }}
 {{- range (compact ($ingress.hostnames | default list)) }}
@@ -170,8 +170,9 @@ The door's own Deployment (ADR 0148 §8): the API image, started as `python -m t
 which serves the four verbs, two probes, and nothing else of the API (`outposts/alone.py`).
 
 What it holds: the database (its own bounded pool), the door's signing key, and the key a call's
-arguments wait under (`TRANIBOR_SECRETS_KEKS`). What it does not: the session secret, the run-token
-key, the gateway's key, the object store's, the OIDC client's, nor `global.extraEnv` (connector
+arguments wait under (`TRANIBOR_SECRETS_KEKS`), and, only where personal runners are enabled
+(`global.outposts.personalRunners`, S89-86), the run-token key its offers' tokens are minted with.
+What it does not: the session secret, the run-token key (otherwise), the gateway's key, the object store's, the OIDC client's, nor `global.extraEnv` (connector
 secrets live there, and the door reaches no connector). No service account token either.
 
 The sweep that ends leases at outposts nobody polls stays in the API, which runs it in both
@@ -187,6 +188,10 @@ what is left; the pod is given longer than that.
 {{- $pool := $door.pool | default dict }}
 {{- $set := list "TRANIBOR_ENV" "TRANIBOR_EDITION" "TRANIBOR_LOG_LEVEL" "TRANIBOR_FAKES" "TRANIBOR_PORT" "TRANIBOR_DB_POOL_SIZE" "TRANIBOR_DB_MAX_OVERFLOW" "TRANIBOR_DB_POOL_TIMEOUT_S" "TRANIBOR_DATABASE_PASSWORD" "TRANIBOR_DATABASE_URL" "TRANIBOR_SECRETS_KEKS" }}
 {{- $set = concat $set (splitList " " (include "tranibor.outpostsOwnedEnv" "all")) }}
+{{- $personal := include "tranibor.personalRunnerDoors" . | fromJsonArray }}
+{{- if $personal }}
+{{- $set = concat $set (list "TRANIBOR_PERSONAL_RUNNERS" "TRANIBOR_RUN_TOKEN_PRIVATE_KEY") }}
+{{- end }}
 {{- include "tranibor.extraEnvChecked" (dict "entries" ($door.extraEnv | default list) "owned" $set "key" "global.outposts.door.extraEnv" "by" "the chart for the door's Deployment") }}
 apiVersion: apps/v1
 kind: Deployment
@@ -214,7 +219,7 @@ spec:
         # pods that carry it. The door takes requests from the entrance only (`tranibor-outposts-door-net`).
       annotations:
         # A rotation of the signing key, or a new announced key, redeploys the pods.
-        checksum/config: {{ toJson .Values.global.outposts | sha256sum }}
+        checksum/config: {{ toJson (ternary .Values.global.outposts (omit .Values.global.outposts "personalRunners") (not (empty $personal))) | sha256sum }}
     spec:
       # No service account token: the door asks nothing of the cluster.
       automountServiceAccountToken: false
@@ -245,6 +250,13 @@ spec:
             {{- include "tranibor.databaseEnv" . | trim | nindent 12 }}
             {{- include "tranibor.outpostsEnv" . | nindent 12 }}
             {{- include "tranibor.outpostsDoorEnv" . | nindent 12 }}
+            {{- if $personal }}
+            # Personal runners (S89-86): the door mints the run token of each run a person's machine claims
+            # (ADR 0262 §4), with the key the API verifies it with. The door holds that key ONLY then.
+            - { name: TRANIBOR_PERSONAL_RUNNERS, value: "true" }
+            - name: TRANIBOR_RUN_TOKEN_PRIVATE_KEY
+              valueFrom: { secretKeyRef: { name: {{ .Values.global.apiSecretRef }}, key: run-token-private-key } }
+            {{- end }}
             # The key a call's arguments wait under until an instance claims them (ADR 0103): the door
             # opens them to seal them to that instance. Optional, as it is for the API: without it no
             # call can be placed, so there is nothing to open.

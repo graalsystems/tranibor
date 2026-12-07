@@ -24,6 +24,8 @@ export const admin = {
     "The forge could not be reached: an administrator checks the egress allowlist.",
   "admin.forge.linkError.instanceGone":
     "That forge is no longer configured in the organisation.",
+  "admin.forge.linkError.foreignWorkspace":
+    "That account belongs to a workspace the organisation did not allow: ask an administrator.",
   "admin.forge.linkError.instanceUnusable":
     "That forge's configuration cannot be used: ask an administrator.",
   "admin.ask.refused": "Refused",
@@ -76,11 +78,15 @@ export const admin = {
     "Another instance (GitLab, Forgejo, GitHub Enterprise)",
   "admin.accounts.declareNote":
     "The account is looked up on github.com unless another instance is named; the forge gives its numeric id, the only thing ever matched. A declared account is shown as not verified: the member proves it by linking it from My account.",
-  "admin.accounts.purpose": "A linked account tells the platform which account on a code forge belongs to this person. Today it is used for one thing: a /tranibor pause, resume or stop comment on a github.com issue or pull request is honoured with this person's rights.",
-  "admin.accounts.providers": "Supported forges: GitHub (github.com and GitHub Enterprise Server), GitLab (gitlab.com and self-managed) and Forgejo. Links on forges other than github.com are recorded and shown; nothing acts on them yet.",
-  "admin.accounts.privateForges": "Declaring by login reads the forge's public profile, without a token. A forge that hides its profiles (GitHub Enterprise Server in private mode, a GitLab that requires signing in) cannot be read this way: the person links the account themself from My account, by signing in to the forge, once an administrator has configured that forge under Connectors. A forge the platform cannot reach at all, such as one behind a single sign-on proxy, cannot be linked.",
+  "admin.accounts.purpose":
+    "A linked account tells the platform which account on a code forge belongs to this person. Today it is used for one thing: a /tranibor pause, resume or stop comment on a github.com issue or pull request is honoured with this person's rights.",
+  "admin.accounts.providers":
+    "Supported forges: GitHub (github.com and GitHub Enterprise Server), GitLab (gitlab.com and self-managed) and Forgejo. Links on forges other than github.com are recorded and shown; nothing acts on them yet.",
+  "admin.accounts.privateForges":
+    "Declaring by login reads the forge's public profile, without a token. A forge that hides its profiles (GitHub Enterprise Server in private mode, a GitLab that requires signing in) cannot be read this way: the person links the account themself from My account, by signing in to the forge, once an administrator has configured that forge under Connectors. A forge the platform cannot reach at all, such as one behind a single sign-on proxy, cannot be linked.",
   "admin.accounts.declareGesture": "Declare the forge account {login}",
-  "admin.accounts.declareReason": "reading the public profile of {login} to link a member's account",
+  "admin.accounts.declareReason":
+    "reading the public profile of {login} to link a member's account",
   "admin.policyCeiling.notObject": "a ceiling is a JSON object",
   "admin.policyCeiling.notJson": "not JSON",
   "admin.policyCeiling.refused": "refused",
@@ -351,32 +357,25 @@ export const admin = {
   "admin.enrol.step2": "2. On the outpost's machine, before the token expires:",
   "admin.enrol.step3":
     "3. The command prints the fingerprint of the instance's signing key. The instance then appears above as pending: approve it only if the fingerprint shown there is the one that was printed.",
-  "admin.install.title":
-    "Install the daemon",
+  "admin.install.title": "Install the daemon",
   "admin.install.summary":
     "What to download and run in your network, before you create a token",
-  "admin.install.again":
-    "How to install the daemon (for another instance)",
+  "admin.install.again": "How to install the daemon (for another instance)",
   "admin.install.intro":
     "The outpost is the program {program}, run in your own network: it only dials out, to the door below, and opens no port. Install it and give it its policy first; then create an enrolment token, which lives 15 minutes, and hand it to the daemon.",
-  "admin.install.image":
-    "Container image",
-  "admin.install.chart":
-    "Helm chart",
-  "admin.install.chartVersion":
-    "version {version}, the platform's",
+  "admin.install.image": "Container image",
+  "admin.install.chart": "Helm chart",
+  "admin.install.chartVersion": "version {version}, the platform's",
   "admin.install.notARelease":
     "this platform is not a published release: use the version of a release",
   "admin.install.noBinary":
     "These two are what each release publishes, signed. There is no standalone binary or package to download: the daemon runs as this image, under Kubernetes or under Docker.",
-  "admin.install.helmTitle":
-    "On Kubernetes (Helm)",
+  "admin.install.helmTitle": "On Kubernetes (Helm)",
   "admin.install.helmValues":
     "1. Save the chart's values, with this outpost's door and keys, as a file:",
   "admin.install.helmInstall":
     "2. Install the chart. Its enrolment container waits for the token you create below:",
-  "admin.install.dockerTitle":
-    "With Docker, on any machine",
+  "admin.install.dockerTitle": "With Docker, on any machine",
   "admin.install.dockerPolicy":
     "1. Save the policy file as {file} in the directory you run Docker from:",
   "admin.install.dockerRun":
@@ -385,12 +384,10 @@ export const admin = {
     "Then add your MCP servers under endpoints, restart the daemon, and declare a connector at this outpost for each alias.",
   "admin.install.guide":
     "The outpost operator's guide: firewall rule, policy file, upgrades",
-  "admin.enrol.withHelm":
-    "On Kubernetes, the chart installed above:",
+  "admin.enrol.withHelm": "On Kubernetes, the chart installed above:",
   "admin.enrol.withDocker":
     "With Docker, from the directory that holds policy.yaml:",
-  "admin.enrol.installed":
-    "With the daemon already installed on the machine:",
+  "admin.enrol.installed": "With the daemon already installed on the machine:",
   "admin.enrol.done": "Done, hide the token",
   "admin.enrol.cancelQuestion":
     "Cancel this token? It enrols nothing from now on. A token that already enrolled an instance is not cancelled: revoke that instance instead.",
@@ -504,6 +501,8 @@ export const admin = {
   "admin.platform.executor.aca": "An Azure Container Apps job per stage.",
   "admin.platform.executor.localDocker":
     "A container on the worker's own Docker, for the local install.",
+  "admin.platform.executor.outpost":
+    "Personal runner: a person's own machine runs that person's runs, through the outposts' door.",
   "admin.platform.needs.agentSandbox":
     "Needs the kubernetes-sigs/agent-sandbox operator on the cluster.",
   "admin.platform.needs.tekton": "Needs Tekton Pipelines on the cluster.",
@@ -617,13 +616,15 @@ export const admin = {
   "admin.egress.noPort": "Name at least one port.",
   "admin.egress.noFamily": "Choose who calls it.",
   "admin.egress.partial": "Not done for {failed}: {reason}",
-  "admin.egress.requestSent": "Request sent for {hosts}: an administrator decides.",
+  "admin.egress.requestSent":
+    "Request sent for {hosts}: an administrator decides.",
   "admin.egress.ruleTitle": "Rule",
   "admin.egress.readingRule": "the rule",
   "admin.egress.notFound": "This rule does not exist in {org}.",
   "admin.egress.save": "Save",
   "admin.egress.saved": "Saved.",
-  "admin.egress.hostFixed": "The host does not change: another host is another rule.",
+  "admin.egress.hostFixed":
+    "The host does not change: another host is another rule.",
   "admin.egress.closed":
     "This rule is {status}: it opens nothing any more. Opening the host again is a new decision.",
   "admin.egress.openAgain": "Open it again",
@@ -995,11 +996,13 @@ export const admin = {
   "admin.connectors.panel.writes": "Writes",
   "admin.connectors.panel.searchOf": "Search the tools of {name}",
   "admin.connectors.panel.search": "Search tools",
-  "admin.connectors.panel.allBornClosed": "Every tool is closed, as each was born.",
+  "admin.connectors.panel.allBornClosed":
+    "Every tool is closed, as each was born.",
   "admin.connectors.panel.theReads": "the reads ({count})",
   "admin.connectors.panel.allowReads": "Allow the reads ({count})",
   "admin.connectors.panel.theWrites": "the writes ({count})",
-  "admin.connectors.panel.writesOnApproval": "Put the writes on approval ({count})",
+  "admin.connectors.panel.writesOnApproval":
+    "Put the writes on approval ({count})",
   "admin.connectors.panel.selectedTools": "Selected tools",
   "admin.connectors.panel.selected": "Selected: {count}",
   "admin.connectors.panel.theSelected": "the selected tools ({count})",
@@ -1007,8 +1010,10 @@ export const admin = {
   "admin.connectors.panel.putOnApproval": "Put on approval",
   "admin.connectors.panel.forbid": "Forbid",
   "admin.connectors.panel.clear": "Clear",
-  "admin.connectors.panel.outpostOwnRow": "A write at an outpost is set on its own line, with its statements.",
-  "admin.connectors.panel.bulkQuestion": "Set {what} to {policy}? {allows}, in every project they apply to.",
+  "admin.connectors.panel.outpostOwnRow":
+    "A write at an outpost is set on its own line, with its statements.",
+  "admin.connectors.panel.bulkQuestion":
+    "Set {what} to {policy}? {allows}, in every project they apply to.",
   "admin.connectors.panel.bulkConfirm": "Set {count} to {policy}",
   "admin.connectors.panel.noMatch": "No tool matches.",
   "admin.connectors.panel.select": "Select {name}",
@@ -1022,7 +1027,8 @@ export const admin = {
   "admin.connectors.auth.basic": "Basic (account and token)",
   "admin.connectors.auth.oauthClientCredentials": "OAuth, as a service",
   "admin.connectors.auth.oauthPerPerson": "OAuth, each person signs in",
-  "admin.connectors.auth.identityExchange": "Each person's identity (token exchange)",
+  "admin.connectors.auth.identityExchange":
+    "Each person's identity (token exchange)",
   "admin.connectors.auth.gateway": "Through the MCP gateway",
   "admin.connectors.auth.outpost": "At an outpost",
   "admin.connectors.auth.platform": "Run by the platform",
@@ -1036,15 +1042,21 @@ export const admin = {
   "admin.connectors.table.installed": "Installed",
   "admin.connectors.table.discover": "Discover tools",
   "admin.connectors.table.uninstall": "Uninstall",
-  "admin.connectors.table.uninstallOne": "Uninstall {name}? Its tools and their policies go with it, and no agent reaches it any more.",
-  "admin.connectors.table.uninstallMany": "Uninstall these {count} connectors: {name}? Their tools and their policies go with them, and no agent reaches them any more.",
-  "admin.connectors.table.search": "Search by name, type, description or version",
+  "admin.connectors.table.uninstallOne":
+    "Uninstall {name}? Its tools and their policies go with it, and no agent reaches it any more.",
+  "admin.connectors.table.uninstallMany":
+    "Uninstall these {count} connectors: {name}? Their tools and their policies go with them, and no agent reaches them any more.",
+  "admin.connectors.table.search":
+    "Search by name, type, description or version",
   "admin.connectors.table.create": "Add a connector",
-  "admin.connectors.table.empty": "No connector installed yet: add one from the MCP servers library, or declare one.",
-  "admin.connectors.detail.notFound": "No connector {name} in this organisation.",
+  "admin.connectors.table.empty":
+    "No connector installed yet: add one from the MCP servers library, or declare one.",
+  "admin.connectors.detail.notFound":
+    "No connector {name} in this organisation.",
   "admin.connectors.detail.about": "About",
   "admin.connectors.detail.kind": "Kind and type",
-  "admin.connectors.detail.noVersion": "Not known yet: a discovery reads the version the server announces.",
+  "admin.connectors.detail.noVersion":
+    "Not known yet: a discovery reads the version the server announces.",
   "admin.connectors.detail.url": "URL",
   "admin.connectors.detail.noUrl": "None: the platform reaches it another way.",
   "admin.connectors.detail.auth": "Authentication",
@@ -1054,14 +1066,21 @@ export const admin = {
   "admin.connectors.detail.state": "State",
   "admin.connectors.detail.lastCheck": "last checked {date}",
   "admin.connectors.detail.description": "Description",
-  "admin.connectors.detail.descriptionPlaceholder": "What it is for, in one sentence",
+  "admin.connectors.detail.descriptionPlaceholder":
+    "What it is for, in one sentence",
   "admin.connectors.detail.saveDescription": "Save the description",
   "admin.connectors.detail.clearDescription": "Clear it",
   "admin.connectors.detail.noDescription": "No description yet.",
-  "admin.connectors.detail.fromPlugin": "From its plugin. Write your own to replace it.",
-  "admin.connectors.detail.fromServer": "As its server describes itself. Write your own to replace it.",
+  "admin.connectors.detail.fromPlugin":
+    "From its plugin. Write your own to replace it.",
+  "admin.connectors.detail.fromServer":
+    "As its server describes itself. Write your own to replace it.",
   "admin.connectors.detail.editDescription": "Edit description",
   "admin.connectors.detail.uninstallWithPlugin": "Uninstalled with its plugin",
   "admin.connectors.detail.tools": "Tools ({count})",
   "admin.connectors.detail.operations": "Operations ({count})",
+  "admin.outposts.personalTitle": "People's own runners",
+  "admin.outposts.personalNote": "Each is enrolled and approved by its owner in My runner, never here: you can pause or revoke one, and nothing more.",
+  "admin.outpost.personalTitle": "A person's own runner",
+  "admin.outpost.personal": "Its owner enrols and approves its machines. An administrator cannot enrol, approve or read the calls of one: only pause, revoke or delete it.",
 } as const;

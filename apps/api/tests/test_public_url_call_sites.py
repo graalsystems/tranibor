@@ -42,9 +42,25 @@ INSTANCE = {
     ),
     "apps/api/src/tranibor_api/routers/auth.py": (3, "OIDC callbacks and redirect targets (S74-02)"),
     "apps/api/src/tranibor_api/routers/cli_downloads.py": (1, "the install script: one address per instance"),
+    "apps/api/src/tranibor_api/passkeys.py": (
+        1,
+        "the relying party: its ID is the instance's one host (WebAuthn)",
+    ),
+    "apps/api/src/tranibor_api/routers/device_sign_in.py": (
+        1,
+        "the relay base a phone pairs at: the instance's one address",
+    ),
     "apps/api/src/tranibor_api/routers/github_app.py": (
         1,
         "the GitHub App is the instance's (one per forge)",
+    ),
+    "apps/api/src/tranibor_api/services/readiness.py": (
+        4,
+        "the relay hostname `webhooks-reachable` probes: the instance's one host",
+    ),
+    "apps/api/src/tranibor_api/services/web_push.py": (
+        1,
+        "the VAPID `sub` claim: the instance's one contact address, not a link for an organisation",
     ),
     "apps/api/src/tranibor_api/services/github_app_manifest.py": (2, "the App's url and webhook: registered"),
     "apps/api/src/tranibor_api/services/mcp_gateway_identity.py": (

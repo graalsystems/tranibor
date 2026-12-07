@@ -47,6 +47,7 @@ from .artifact import (
     type_of_filename,
     type_of_value,
 )
+from .chat_event import ChatAddressee, ChatEvent, ChatPerson, ChatWhere
 from .decision import ROUTING_QUESTION, ROUTING_STEP, DecisionOutcome, DecisionRecord, DecisionSource
 from .demo_history import (
     DemoAction,
@@ -251,6 +252,7 @@ from .stage import (
     skill_digest,
 )
 from .workflow import (
+    RESPONSIBLE_TEMPLATE,
     RUN_ACTORS,
     STEP_EFFECTS,
     ActionApprovalSpec,
@@ -311,13 +313,23 @@ SCHEMA_FILES = (
     "assistant.schema.json",
     "conversation-evals.schema.json",
     "outpost-policy.schema.json",
+    "outpost-personal-enrol.schema.json",
     "outpost-call.schema.json",
     "outpost-answer.schema.json",
     "outpost-refusal.schema.json",
     "outpost-audit-line.schema.json",
     "outpost-enrolment-request.schema.json",
     "outpost-enrolment-answer.schema.json",
+    "outpost-run.schema.json",
     "demo-history.schema.json",
+    "relay-pairing-request.schema.json",
+    "relay-pairing-answer.schema.json",
+    "relay-hello.schema.json",
+    "relay-open-stream.schema.json",
+    "relay-metadata-line.schema.json",
+    "local-status.schema.json",
+    "chat-event.schema.json",
+    "web-push-payload.schema.json",
     "agent-export.schema.json",
 )
 
@@ -365,6 +377,18 @@ def load_outpost_door() -> dict[str, Any]:
     return data
 
 
+def relay_path() -> Path:
+    """The contract of the relay (ADR 0244): its own document, between the relay server and the
+    installation's relay agent, not part of `openapi.yaml`."""
+    return contracts_dir() / "relay.yaml"
+
+
+def load_relay() -> dict[str, Any]:
+    with relay_path().open(encoding="utf-8") as fh:
+        data: dict[str, Any] = yaml.safe_load(fh)
+    return data
+
+
 __all__ = [
     "A2A_MAX_FILE_BYTES_CEILING",
     "A2A_MAX_FILE_BYTES_DEFAULT",
@@ -402,6 +426,7 @@ __all__ = [
     "OUTPOST_PROTOCOL",
     "REQUEST_SIGNATURE_TYPE",
     "RESERVED_ARTIFACT_NAMES",
+    "RESPONSIBLE_TEMPLATE",
     "ROUTING_QUESTION",
     "ROUTING_STEP",
     "RUN_ACTORS",
@@ -444,6 +469,10 @@ __all__ = [
     "Callbacks",
     "CapabilityDecision",
     "CapabilityRequest",
+    "ChatAddressee",
+    "ChatEvent",
+    "ChatPerson",
+    "ChatWhere",
     "ChoiceQuestion",
     "ChoregosEvent",  # former name, read until 0.32.0 (ADR 0226)
     "ConnectorKind",
@@ -608,6 +637,7 @@ __all__ = [
     "knowledge_digest",
     "load_openapi",
     "load_outpost_door",
+    "load_relay",
     "load_schema",
     "max_poll_answer_bytes",
     "missing_outputs",
@@ -615,6 +645,7 @@ __all__ = [
     "openapi_path",
     "outpost_door_path",
     "parse_rule",
+    "relay_path",
     "request_signature_claims",
     "request_signature_header",
     "resolve_display",

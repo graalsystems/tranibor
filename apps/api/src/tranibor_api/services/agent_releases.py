@@ -25,6 +25,7 @@ from ..errors import ApiError, conflict, forbidden, not_found, unprocessable
 from ..extensions import GestureRequest, check_gesture
 from ..freshness import authentication_age, require_fresh_authentication
 from ..keyset import keyset_page
+from ..personal_installation import decided_alone, decides_alone, require_fresh_alone
 from ..rbac import Permission, Principal
 from ..schemas import (
     AgentChannelStats,
@@ -747,6 +748,23 @@ async def _open_request(  # noqa: PLR0913 - one request row, field by field, key
     return row
 
 
+#: What each vote is called in a step-up's sentence.
+_VOTING = {"approve": "approving", "reject": "rejecting", "cancel": "cancelling"}
+
+
+def _vote_age(principal: Principal, step_up_minutes: int, decision: str, *, alone: bool) -> int | None:
+    """How old the voter's sign-in is, refused (401 `step_up_required`) where the vote asks it fresh.
+
+    An approval asks it of anyone (`step_up_minutes`). A personal installation's sole member deciding alone
+    is asked it for every vote, a rejection and a cancellation included, whether or not the vote waives
+    anything (ADR 0242 §3): freshness is what stands in for the second person."""
+    if alone:
+        return require_fresh_alone(principal, step_up_minutes, gesture=f"{_VOTING[decision]} this release")
+    if decision == "approve":
+        return require_fresh_authentication(principal, step_up_minutes)
+    return authentication_age(principal)
+
+
 async def decide_release(
     session: AsyncSession,
     principal: Principal,
@@ -759,7 +777,13 @@ async def decide_release(
 
     The rules are those of a governed action's decision (ADR 0035): a person in a session, a fresh sign-in
     to approve, neither the requester nor the revision's author when `separation_of_duties`, never twice,
-    and a compare-and-set on the pointer that production moves from."""
+    and a compare-and-set on the pointer that production moves from.
+
+    A personal installation's one person (ADR 0242 §3) approves alone what they asked for or wrote, and
+    their approval is the count when the policy asks for more than one. Every vote that person casts, a
+    rejection and a cancellation included, needs a sign-in no older than the policy's `step_up_minutes`
+    (`require_fresh_alone`), whether or not the policy asked anything of another person; the vote and its
+    audit row carry `sole_member: true` and what the policy asked when it did."""
     policy = policy_of(agent)
     gates = policy.stable
     row = (
@@ -778,16 +802,17 @@ async def decide_release(
     me = principal.email.lower()
     now = utcnow()
     decisions = list(row.decisions or [])
+    required = row.approvals_required
+    met_alone: list[str] = []
+    alone = await decides_alone(session, agent.org_id, principal)
     if body.decision == "cancel":
         if (row.requested_by or "").lower() != me and not is_admin(principal, organisation.slug):
             raise forbidden("only the requester or an org_admin cancels a release request")
-        age: int | None = authentication_age(principal)
-    elif body.decision == "reject":
-        if not (body.reason or "").strip():
-            raise unprocessable("a rejection must say why")
-        age = authentication_age(principal)
-    else:
-        age = require_fresh_authentication(principal, gates.step_up_minutes)
+    elif body.decision == "reject" and not (body.reason or "").strip():
+        raise unprocessable("a rejection must say why")
+    # Before separation of duties: a stale approver is asked to sign in again, not told whose release it is.
+    age = _vote_age(principal, gates.step_up_minutes, body.decision, alone=alone)
+    if body.decision == "approve":
         if gates.separation_of_duties:
             author = (
                 await session.execute(
@@ -797,10 +822,16 @@ async def decide_release(
                 )
             ).scalar_one_or_none()
             if me in {(row.requested_by or "").lower(), (author or "").lower()}:
-                raise unprocessable(
-                    "separation of duties: neither the person who asked for this release nor the author "
-                    "of the revision approves it"
-                )
+                if not alone:
+                    raise unprocessable(
+                        "separation of duties: neither the person who asked for this release nor the author "
+                        "of the revision approves it"
+                    )
+                met_alone.append("separation_of_duties")
+        if required > 1 and alone:
+            # Nobody else will ever approve (ADR 0242 §3): the one person's approval is the count.
+            met_alone.append(f"approvals:{required}")
+            required = 1
         if any(d.get("by", "").lower() == me and d.get("decision") == "approve" for d in decisions):
             raise conflict("you have already approved this release")
         await check_gesture(
@@ -818,16 +849,20 @@ async def decide_release(
                 },
             ),
         )
-    decisions.append(
-        AgentReleaseVote(
-            by=principal.email, decision=body.decision, reason=body.reason, at=now, auth_age_seconds=age
-        ).model_dump(mode="json")
+    vote = AgentReleaseVote(
+        by=principal.email,
+        decision=body.decision,
+        reason=body.reason,
+        at=now,
+        auth_age_seconds=age,
+        **decided_alone(met_alone),
     )
+    decisions.append(vote.model_dump(mode="json"))
     row.decisions = decisions
     approved = {d["by"].lower() for d in decisions if d.get("decision") == "approve"}
     if body.decision != "approve":
         row.status = "rejected" if body.decision == "reject" else "cancelled"
-    elif len(approved) >= row.approvals_required:
+    elif len(approved) >= required:
         await _apply(session, agent, row, principal, now)
     await session.flush()
     await record(
@@ -842,6 +877,7 @@ async def decide_release(
         reason=body.reason,
         status=row.status,
         auth_age_seconds=age,
+        **decided_alone(met_alone),
     )
     return row
 

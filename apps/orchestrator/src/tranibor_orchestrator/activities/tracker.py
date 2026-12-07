@@ -10,11 +10,14 @@ from temporalio import activity
 from tranibor_api.db.models import Deployment, Finding, HumanRequest, Release, Run, WorkItem
 from tranibor_api.logging import get_logger
 from tranibor_api.services import (
+    ForgeAssignees,
     WorkItemBirth,
     came_back_since,
     new_human_request,
     new_work_item,
+    offer_tracker_assignee,
     persist_event,
+    personal_notices,
     record_human_verdict,
     record_terminal_outcome,
     reopen_work_item,
@@ -23,7 +26,7 @@ from tranibor_api.services import (
 from tranibor_api.services.initiator import initiator
 from tranibor_contracts import EventType, HumanActor, HumanRequestKind, StageResult, wire
 from tranibor_contracts.open_lists import STORED
-from tranibor_core import Message, MessageAction, TrackerStateMapping, elapsed_seconds, utcnow
+from tranibor_core import Message, TrackerStateMapping, elapsed_seconds, utcnow
 from tranibor_core.domain import TRACKER_FIELD, TRIAL_STATE
 from tranibor_core.gates import ALREADY_FIXED_GATE
 from tranibor_core.restricted import WITHHELD, is_marked
@@ -349,10 +352,7 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
                     body=WITHHELD if is_marked(item) else item.title,
                     url=f"{console}/p/{bundle.slug}/items/{item.id}",
                     severity="warning",
-                    actions=[
-                        MessageAction(id="approve", label="Approve", style="primary", value=row.id),
-                        MessageAction(id="reject", label="Send back", style="danger", value=row.id),
-                    ],
+                    # A message carries a link, never a decision (ADR 0246, S89-69).
                 ),
             )
         # Deliberately broad: no notifier failure may kill a work item.
@@ -361,6 +361,9 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
             activity.logger.warning(
                 "human request %s created but NOT notified on %s: %s", row.id, channel, exc
             )
+        # The person it is addressed to is told in person (ADR 0246): a row of the outbox written beside the
+        # request, in a savepoint, never sent from here. Its failure never reaches the act.
+        await personal_notices.tell_the_step(session, item=item, row=row)
         await persist_event(
             session,
             EventType.WORKITEM_HUMAN_REQUESTED,
@@ -457,6 +460,14 @@ async def notify(payload: dict[str, Any]) -> dict[str, Any]:
     a courtesy; the request it reminds of lives on without it."""
     async with db() as session:
         bundle = await project_bundle(session, payload["project_id"])
+        # The reminder of a request tells the person it waits for, in person, once (ADR 0246 §1).
+        if payload.get("request_id"):
+            request = await session.get(HumanRequest, payload["request_id"])
+            item = await session.get(WorkItem, request.work_item_id) if request is not None else None
+            if request is not None and item is not None and request.decided_at is None:
+                await personal_notices.tell_the_step(
+                    session, item=item, row=request, kind=personal_notices.HUMAN_STEP_REMINDER
+                )
         channel = payload.get("channel") or notification_target(bundle)
         sent = await send_courtesy(
             bundle.adapters.notify, channel, Message.model_validate(payload["message"])
@@ -728,6 +739,8 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
                         tracker=data.fields.get(TRACKER_FIELD),
                     ),
                 )
+                # Its forge assignee with a proven link is offered it, never given it (ADR 0247 §8).
+                await offer_tracker_assignee(session, bundle.project, item, ForgeAssignees.of_item(data))
                 created.append(key)
             elif item.state == TRIAL_STATE:
                 # Whatever lists a trial's key (the database, a tracker), no interpreter runs on it.

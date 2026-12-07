@@ -275,3 +275,14 @@ describe("a forge the organisation's network keeps closed (OR-1204-17)", () => {
     expect(purpose.textContent).toContain("private mode");
   });
 });
+
+describe("a chat account's label (S89-61)", () => {
+  it("names the tool and its tenant, never a forge's default", async () => {
+    const { instanceLabel } = await import("@/components/accounts/forge");
+    expect(instanceLabel("entra", "https://login.microsoftonline.com/11111111")).toBe(
+      "Microsoft Entra · login.microsoftonline.com/11111111",
+    );
+    expect(instanceLabel("notion", "https://www.notion.so/ws")).toBe("Notion · www.notion.so/ws");
+    expect(instanceLabel("github", "https://github.com")).toBe("GitHub");
+  });
+});

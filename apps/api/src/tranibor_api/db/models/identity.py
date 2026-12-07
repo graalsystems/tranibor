@@ -211,13 +211,30 @@ class UserSession(Base, PkMixin, TimestampMixin):
     ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: What holds it (ADR 0154 §6): `browser` (the cookie above), `cli` or `editor` (a developer surface's
-    #: bearer, issued by the device flow). A surface session also ends after `idle_expires_at`, which each
-    #: use pushes back; `expires_at` is its absolute limit.
+    #: bearer, issued by the device flow), or `runner` (a personal runner's daemon, ADR 0248 §10). A surface
+    #: session also ends after `idle_expires_at`, which each use pushes back (a runner's, never);
+    #: `expires_at` is its absolute limit.
     kind: Mapped[str] = mapped_column(String(16), default="browser", server_default="browser")
     client_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
     #: When the person authenticated at their identity provider, in the sign-in that opened or approved it.
     auth_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     idle_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: The passkey that opened it (ADR 0242 §4): deleting the passkey ends the session.
+    passkey_id: Mapped[str | None] = mapped_column(
+        ForeignKey("passkeys.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    #: The passkey that last re-authenticated it (ADR 0242 §4), whose freshness the session then carries:
+    #: deleting that passkey ends the session too.
+    reauth_passkey_id: Mapped[str | None] = mapped_column(
+        ForeignKey("passkeys.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    #: A `runner` session's grant (ADR 0248 §10): the instance fingerprint the person approved on
+    #: `/device`, the organisation whose runner it enrols into, and the one enrolment token it issued.
+    runner_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    runner_org_id: Mapped[str | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True
+    )
+    runner_enrolment_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
 
 class DeviceAuthorization(Base, PkMixin, TimestampMixin):
@@ -225,8 +242,10 @@ class DeviceAuthorization(Base, PkMixin, TimestampMixin):
 
     Only the hashes of the two codes are kept. `status`: `pending`, `approved` or `denied` by the person at
     the console's `/device` page, then `consumed` once the surface has exchanged its device code for a
-    session: a device code is single-use. Under forced RLS, platform scope only: the surface that polls has
-    no principal, and the person's approval is written by the route in platform scope too."""
+    session: a device code is single-use. A phone's pairing (`client_kind` `browser`, ADR 0242 §4) is written
+    `approved` by the computer, and becomes `revoked` when the person creates a newer one before any phone
+    exchanged it. Under forced RLS, platform scope only: the surface that polls has no principal, and the
+    person's approval is written by the route in platform scope too."""
 
     __tablename__ = "device_authorizations"
 
@@ -236,6 +255,9 @@ class DeviceAuthorization(Base, PkMixin, TimestampMixin):
     client_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
     #: The organisation (slug) whose identity provider must have signed the approver in (ADR 0108).
     org_slug: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    #: A runner's (`client_kind` `runner`, ADR 0248 §10): the fingerprint of the key its daemon made, shown to
+    #: the person on `/device` and carried by the session the approval opens.
+    fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(12), default="pending")
     user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
     #: The approving sign-in's authentication time: what the surface session will carry.
@@ -243,6 +265,19 @@ class DeviceAuthorization(Base, PkMixin, TimestampMixin):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     interval_s: Mapped[int] = mapped_column(Integer, default=5)
     last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class OwnerTicket(Base, PkMixin, TimestampMixin):
+    """An owner ticket taken (ADR 0242 §4): `POST /auth/owner` records its `jti`, unique, in the transaction
+    that opens the session, so that a ticket opens one session whatever the replica that receives it, and the
+    loser of a race is refused. A row is of no use once its ticket has expired, since an expired ticket is
+    refused before its `jti` is read: each exchange deletes those. Under forced RLS, platform scope only: the
+    exchange has no principal yet."""
+
+    __tablename__ = "owner_tickets"
+
+    jti: Mapped[str] = mapped_column(String(128), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class LinkedAccount(Base, PkMixin, TimestampMixin):

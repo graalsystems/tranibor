@@ -179,6 +179,7 @@ Every key:
 | `endpoints.<alias>.max_payload_kb` | `256` | The most a call's arguments, or its result, may weigh, in KiB of JSON, 1 to 1024. Arguments above it are refused; a result above it is not sent, and the platform is told the call was made and its result was too large |
 | `concurrency` | `4` | Calls in progress at once, all endpoints together, 1 to 64. One more is refused `busy`, never queued |
 | `audit.file` | required | An absolute path: [the local audit log](#the-local-audit-log) |
+| `runs` | none | A person's own runner only: the runs it takes ([below](#a-persons-own-runner-its-runs)). Absent, or without `enabled: true`, the outpost serves tools and speaks protocol 1 as before |
 
 There is no key that names a project, an agent or a person, on purpose (above).
 
@@ -340,14 +341,39 @@ What else to know:
 
 ## Running the daemon
 
-Three commands. The program's own options come before the command, a command's options after it,
-and most can come from the environment instead:
+Three commands, and three more on a person's own runner. The program's own options come before the
+command, a command's options after it, and most can come from the environment instead:
 
 ```bash
 tranibor-outpost enrol     # make the keys, present an enrolment token, print the fingerprint to compare
 tranibor-outpost run       # poll the door and make the calls the policy file allows, until told to stop
 tranibor-outpost doctor    # check the policy, the path to the door, the clock and each endpoint
+tranibor-outpost personal login claude    # keep the token `claude setup-token` printed (standard input only)
+tranibor-outpost personal logout claude   # forget it
+tranibor-outpost personal enrol --url https://tranibor.example.com --org acme   # enrol as your own runner
 ```
+
+`personal enrol` is a hosted deployment's way to enrol a person's own machine
+([ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10): it makes the keys if there
+are none, prints a code, the console's `/device` link and the machine's fingerprint, and waits while you
+approve it there after comparing the fingerprint. It then asks for its one enrolment token, enrols at the door
+with its signed `enrol` verb, approves that instance and stops; the sign-in it used ends with the approval and
+was never written to disk. It prints the door's origin and the keys to pin in the policy file `run` reads. The
+platform's address must be https (plain http only on the loopback); it exits 2 on any other, and 1 when the
+enrolment stopped (refused, expired, or a door answer that echoed another fingerprint, in which case nothing
+was approved).
+
+With `--json` it prints no prose: one JSON document per line, each a document of
+[`outpost-personal-enrol.schema.json`](../packages/contracts/schemas/outpost-personal-enrol.schema.json). A
+`pending` line comes first, as soon as the platform has issued the codes (`user_code`, `verification_uri`,
+`verification_uri_complete`, `expires_in` and this machine's `fingerprint`), then an `enrolled` line when the
+instance is active (`control_plane` and `door_keys`, which a policy pins, `instance_id`, `organisation`,
+`outpost`, `new_keys`). A failed enrolment prints no `enrolled` line. The desktop app reads this
+([S89-88](plan/status/S89.md), [ADR 0243](adr/0243-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md) §6):
+its "Join a hosted deployment" window shows the code and the fingerprint, opens the verification page in the
+system browser, writes the policy from the `enrolled` line only (docker mode, no endpoint), runs
+`tranibor-outpost run` supervised and reads `doctor --json` for the Claude sign-in. That mode starts no stack
+and no `tranibor` program, and is not offered on Windows.
 
 | Option | Environment | Default | What |
 | :-- | :-- | :-- | :-- |
@@ -372,6 +398,7 @@ tranibor-outpost doctor    # check the policy, the path to the door, the clock a
 | :-- | :-- | :-- |
 | the identity directory | the two private keys (mode 0600) and what the door answered at enrolment | the instance is gone: enrol a new one and have it approved |
 | `journal` under the state directory | one line per step of a call (ids, names, digests, never arguments or results), a call's sealed answer until its deadline, the last sequence number signed, a lock | **the protection against a second execution of a write is gone.** Do not delete the journal while you keep the keys |
+| the OS keychain, else `secrets/anthropic.token` under the state directory (mode 0600, in a directory 0700) | a person's own runner only: the Claude sign-in its subscription runs use | the runner stops announcing `anthropic`; sign in again |
 | `audit.file` | the audit log (mode 0640) | your own record of what was asked |
 
 A key file that others can read, or that its group can write, is refused at start. One daemon holds
@@ -416,6 +443,7 @@ listing.
 | :-- | :-- | :-- |
 | `policy` | the file is valid, and each entry of `door_keys` parses as a key | the daemon does not start on this file; the faults are named by their field. Every check below it except `identity` is skipped |
 | `identity` | the keys are there and are the daemon's alone; it shows the fingerprint and the instance | a key is missing, or open to others. Skipped before the first `enrol` |
+| `subscription anthropic` | a person's own runner holds a usable vendor sign-in; it says where it is kept (the OS keychain, or the file), never what it is. Skipped when there is none, as on an organisation's outpost | the file is open to others, or what is kept is not a token of the vendor's shape: sign in again |
 | `records` | the audit log and the journal can be written | the daemon executes nothing it cannot record: free the disk, fix the rights |
 | `dns` | the name the daemon dials resolves: the proxy's when there is one, the door's otherwise | check the resolver this machine uses, and the name |
 | `proxy` | the outbound proxy opens a tunnel to the door. Skipped without a proxy, and for a proxy whose URL is not `http://` | the proxy must let this machine open a tunnel to the door's hostname, port 443; a 407 means it wants credentials, in its URL |
@@ -426,6 +454,152 @@ listing.
 
 What `doctor` does not tell you: whether the instance is approved, whether the keys you pinned are
 the ones the door signs with, and whether anything enforces the limits of your network.
+
+### A person's own runner: the vendor sign-in
+
+On a person's own runner ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md)), the runs
+placed on the person's subscription use the vendor's own CLI, signed in by that person
+([ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)):
+
+```bash
+claude setup-token                          # on this machine, signed in to your own Claude account
+tranibor-outpost personal login claude      # paste what it printed, then Enter (it is not shown)
+```
+
+The console's **My runner** page (`/me/runners`, S89-54) lists a person's machines with the modes and the
+provider names each announced, when it was last seen and the runs that wait for it. It shows each instance as
+*Claude connected* or *not connected* and, for one that is not, the next step: the link `tranibor://connect-claude`
+on a hosted deployment (it opens the desktop app's Connect Claude window), the terminal's
+`tranibor local runner login claude` on a personal installation, or `docker run --rm -i -v ... <image> personal login claude`
+for a machine that runs the daemon's image (Windows). No page of the platform has a field for the token. A run's
+page says where it executed (`executed_at`) and on which credential, and a run stopped on
+`subscription_login_required` links there. The administrators' Outposts page lists a person's runner apart,
+with no approve action.
+
+`personal login claude` reads the token from standard input only: given as an argument or an option it is
+refused, since the shell's history and the process list keep both, and an environment variable is not
+read. The refusal never prints back what was typed, even when the token took the vendor's place
+(`personal login <token>`): it names what is expected, `claude`, and nothing else. It checks the token's shape (an API key is refused: it belongs to a deployment's model gateway) and
+keeps it in the OS keychain when the machine has one (macOS Keychain, a Secret Service; install the package
+with its `keychain` extra, which brings `keyring`), otherwise in `secrets/anthropic.token` under the state
+directory, mode 0600. A file that its group or others may read is not used. `doctor` says whether it is
+there and where, the daemon's log masks it, its journal never receives it, and the platform never sees it.
+The runner announces `anthropic` to the door only while a usable token is there, and puts it only in the
+environment of a run whose credential is `subscription` with that provider: while that run lives, its
+runner's container holds a copy, which Docker keeps in the container's configuration (`docker inspect`
+reads it, for whoever holds the Docker socket), and the daemon removes that container as soon as the run
+ends. That
+environment starts from a fixed `PATH` (`/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`) and the daemon's
+`LANG`, never from the daemon's own environment (its `HOME`, its proxies, what a shell profile set), and
+takes from the offer only `TRANIBOR_ENV` and a proxy on the runner's own loopback: any other variable of an
+offer (`NODE_EXTRA_CA_CERTS`, `NODE_OPTIONS`, `SSL_CERT_FILE`...) is dropped, and the log's
+`run.environment_dropped` line names it, never its value. A run
+whose CLI turns out to be signed out ends `subscription_login_required`: sign in again here. A run that meets
+your plan's usage limit ends `subscription_limit`. Neither is retried, nor moved to the organisation's gateway:
+the work item waits for you, with a request that says what to do (sign in again here, or replay the stage once
+your plan resets, at the time Claude Code gave when it gave one).
+`personal logout claude` forgets the token, wherever it was kept, and on a runner whose policy runs runs in
+Docker removes the containers of the runs that ended while no daemon watched them and still hold it. A run
+still running keeps its copy until it ends, when the daemon removes its container; the command says how
+many there are. A run that ended while the daemon runs is that daemon's: it reads the run's exit code, then
+removes its container, at its next look (every two seconds), so the command leaves it and says so. Removed
+before, the run would be lost and its end never reported. The command knows which runs the daemon holds
+from its journal, whose lock tells it whether a daemon runs; when none does, it keeps that lock while it
+removes the containers, and a daemon started in that moment refuses to start until it is done.
+
+### A person's own runner: its runs
+
+A runner's policy file enables runs, and serves no endpoint:
+
+```yaml
+control_plane: http://127.0.0.1:8080
+door_keys: ["<the key the console shows>"]
+endpoints: {}
+runs:
+  enabled: true
+  mode: docker                 # the only mode this version runs
+  max_concurrent: 1            # 1 to 16
+  image: null                  # null: the published runner image of this daemon's release
+  network: tranibor_runs       # the personal installation's runs network, which Docker keeps internal
+  egress_proxy: http://egress:3128   # the runs' one way out, on that network; null: none
+audit: { file: /var/lib/tranibor-outpost/audit.jsonl }   # the state directory of the bundle's runner
+```
+
+`network` is the network a run's containers join, and it keeps the agent in: it must exist and be internal,
+so that a run reaches outside only through the egress proxy
+([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §10). Docker's own networks are
+refused in the policy file (`host` would give the agent the machine's loopback, where the door and the
+internal API listen; `none`, `bridge` and `default` either reach nothing or reach outside directly), and
+`run` does not start when Docker says the network is missing or not internal. When Docker does not answer
+yet, the daemon starts all the same, and each run's start checks the network again.
+
+With `runs.enabled`, the daemon enrols and polls with door protocol 2 and announces `runs` and nothing else
+([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §1, §3). Each poll says what it takes:
+its mode, the providers whose sign-in it holds at that moment ([above](#a-persons-own-runner-the-vendor-sign-in)),
+the runs of a stage it knows, and the room it has left (`max_concurrent` less what it runs). A policy that
+enables runs and lists endpoints, or that names `mode: native` on Windows, is refused at start. `mode: native`
+(S89-51) runs each run's runner as a process of the daemon's user, with the agent its child, confined by
+Landlock on Linux (writes only, `TRANIBOR_RUNNER_CONFINEMENT=best_effort`) and not at all on macOS; nothing
+observes its egress. It needs `tranibor-runner` beside the daemon or on its `PATH` (the daemon does not start
+without it), and the platform offers it runs only under the organisation's
+`sandbox.personal_runner.native: accepted` ([the outposts page](outposts.md)): without that the runner waits for
+runs that placement refuses.
+
+`runs.write_roots` (S89-52, native mode only) names the folders, beyond its own workspace and temporary
+directory, that a run's agent may write: absolute paths of this machine, each a Landlock write rule on Linux.
+On macOS there is no Landlock, so the roots hold nothing there, and the run's journal says so
+(`agent.confinement`: `local_write_roots`, `local_write_roots_enforced: false`). The user's home itself, a link
+to it or a folder that holds it is refused at start (name a folder inside it), and so is a list in docker
+mode, which reaches a folder of the machine only through mounts the policy declares, none of which exists yet.
+Only this file names a root: no offer, stage or platform answer adds one.
+
+For each offer the door hands over, in this order: the journal decides first, and an id it holds is never
+started again, whoever sends it, after a restart too; the door's signature is checked against `door_keys`
+before anything is opened; the envelope is opened with the instance's key and must be a run of a stage, for
+this runner's mode, on the person's subscription (a runner takes no gateway run yet) with a provider signed
+in at that moment, and the runner must have room left; the offer is written to the
+journal (`journal/runs.jsonl`); only then is it started. An offer that fails a check is not started and not
+listed, its lease lapses and the platform closes the run as lost. The audit log has one line per step, with
+the codes it uses for calls: `signature_refused` (the envelope was not opened), `call_unreadable`,
+`unsupported_kind`, `busy`, `cannot_record`; `replayed` for an id the journal already held; `executed` when
+the run ends (`result`), when its host could not start it (`error`) or when how it ended is unknown
+(`unanswered`).
+
+In docker mode each run is two containers, started as the platform's local executor starts them: the
+runner's, on `network`, every capability dropped, and the agent's own, in the runner's network namespace,
+under another uid, read-only, holding no secret. The run token and the subscription token are named on
+`docker run`'s command line and their values travel in the `docker` process's environment, never in an
+argument. Docker keeps them in the runner's container's configuration, as it keeps every variable it gives a
+container, for as long as that container exists; the runner hands the subscription token to the vendor's
+CLI in the agent's container over the launcher's connection, and the agent's container holds neither in its
+configuration. The runner calls the run's API at the address the offer names, a run door, never the
+outposts' door. The daemon needs a Docker it can reach, and so holds what a Docker socket gives.
+
+A run reaches the internet through `egress_proxy` and nowhere else. The daemon starts no run on a `network`
+Docker does not keep internal (`docker network create --internal`; the personal installation's
+`tranibor_runs` is one): the run is reported 125, not started. It hands the runner the proxy under
+`HTTPS_PROXY` and `HTTP_PROXY` (both spellings), with the run's API and the loopback in `NO_PROXY`, and
+`TRANIBOR_EGRESS_AUTH=run`, so that the runner presents its run's own credentials there; a proxy the offer
+named is never kept, whether the policy names one or not. The proxy's port is 1 to 65535. The agent, in the
+runner's network namespace, gets the runner's loopback CONNECT listener as its proxy, which lets through
+only the hosts of the run's `Permissions`; the proxy then asks the API what the run may reach. A run on its
+person's subscription may reach its provider's host (`api.anthropic.com` for Claude), and no other run may
+([ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+§9). With `egress_proxy: null` the runs get no proxy at all, the offer's included, and reach nothing outside
+the runs network.
+
+While a run lives the daemon lists it in each poll, which renews its lease. When it ends, its exit code is
+read, and both containers and their two volumes are removed at once: nothing of the run, its tokens
+included, is left for `docker inspect`, and nothing is kept for `docker logs` (the run's log is the
+platform's). The next poll reports its exit code and no longer lists it. When the door waits for it no more
+(`cancel_runs`), the daemon removes both containers and reports 137; a run Docker could not start is reported
+125, once whatever its start made is removed. A removal Docker did not carry out (Docker stopped, a container
+it would not remove) is not reported done: the daemon asks again every two seconds, and reports the run only
+once it is. A `docker run` that outlives its time (fifteen minutes, for a first pull) is killed, not left to
+start the container later. Stopping the daemon leaves its runs to Docker: the next start asks Docker about
+each run its journal holds, takes back the ones that still live, reports and removes the ones that ended,
+and starts none. The run token and the subscription token are in no file of the state directory and in no
+line of the audit log or of the daemon's own log.
 
 ### Exit codes
 
@@ -507,6 +681,60 @@ proves is what was asked and what became of it, not what was returned.
 appending at each line and flushes each line to the disk, so a rotation by renaming loses nothing.
 How long you keep it is your decision. Mind where it lives: when its disk is full the daemon stops
 ([above](#when-the-disk-refuses-a-record)).
+
+## The native binary, on Linux and macOS
+
+A person's runner ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md)) runs on that person's
+own computer, which may have no Python. For it the daemon is also built as **one native file**, with Nuitka, as
+the `tranibor` command line is ([ADR 0151](adr/0151-the-cli-ships-as-native-binaries.md)): nothing to install
+beside it. Four files, one per platform, under names that carry no version:
+
+| File | Platform |
+| :-- | :-- |
+| `tranibor-outpost-linux-x86_64` | Linux on Intel or AMD (glibc 2.28 and later when built in the manylinux image) |
+| `tranibor-outpost-linux-arm64` | Linux on ARM |
+| `tranibor-outpost-macos-arm64` | macOS on Apple silicon |
+| `tranibor-outpost-macos-x86_64` | macOS on Intel |
+
+The file holds the daemon and the runner it starts for each run in native mode, the agent its child
+(ADR 0262 §10): called with the word `runner` first, the same file is the runner. Native mode is served by this version (S89-51), starting the runner from that file is not proved;
+docker mode does not use that word. Copy the file somewhere on your PATH under
+the daemon's own name, and every command of this page works as written:
+
+```bash
+install -m 0755 tranibor-outpost-linux-x86_64 /usr/local/bin/tranibor-outpost
+tranibor-outpost --version
+tranibor-outpost doctor --json
+```
+
+**What it never carries.** The API, the orchestrator, SQLAlchemy and Temporal are not in the file: the build
+walks every import the daemon and the runner can reach, those made inside a function included, and stops,
+naming the chain of imports, when it would pull one of them in; Nuitka's own report of what it compiled is
+read again afterwards. Each built file is then started where no Python is, and must print its version, answer
+`doctor --json` with the checks of its policy, its records, a door and the clock passing, and run the runner's
+commands from the same file.
+
+**Windows has no native binary.** The daemon's journal and the runner's launcher are POSIX-only (ADR 0262
+§10). On Windows, run `tranibor-outpost-linux-x86_64` inside WSL2, or the runner's container in docker mode,
+which `tranibor local up` starts there ([ADR 0243](adr/0243-surfaces-may-install-and-supervise-a-personal-installation-and-its-runner.md)
+§3). The build refuses a Windows target and says the same.
+
+**Unsigned, for now.** No code-signing certificate exists until BLOCKERS S62-07 is resolved, so these files
+are unsigned and the build passes no signing option for them, whatever the machine holds. A macOS binary
+carries Nuitka's ad hoc signature only, which Apple silicon needs to run it at all; Gatekeeper refuses one a
+browser downloaded until you remove its quarantine (`xattr -d com.apple.quarantine <file>`), and `curl` sets
+none. Check its sha256 against the one published beside it before you run it.
+
+**Building one.** A build makes the file of the machine it runs on; Nuitka does not cross-compile:
+
+```bash
+python3 tools/cli_binary/build.py --target outpost              # this machine's, into dist/outpost/
+python3 tools/cli_binary/build.py --target outpost --manylinux  # Linux: in the manylinux_2_28 image
+python3 tools/cli_binary/smoke.py dist/outpost/tranibor-outpost-linux-x86_64 --expect-version 0.29.5
+```
+
+`make outpost-binary` and `make outpost-binary-smoke` do the same. The release does not publish these files
+yet, and the stack does not serve them: `tranibor local` fetching the runner at the stack's version is S89-29.
 
 ## Installing with the chart `tranibor-outpost`
 
@@ -632,9 +860,10 @@ Not there in this version:
   doubt** and is never sent again (ADR 0149 §5). Your audit log and the system behind the alias are
   where the answer is: a person on the platform's side checks it with you. Nothing closes such an
   action automatically.
-- **Runs.** A whole run executing at an outpost is not decided
-  ([ADR 0149](adr/0149-a-tool-may-live-at-an-outpost.md) §12). The daemon announces one capability,
-  `tools`.
+- **Runs at an organisation's outpost.** A whole run executing at an organisation's outpost is not
+  decided ([ADR 0149](adr/0149-a-tool-may-live-at-an-outpost.md) §12): such an outpost announces one
+  capability, `tools`. A person's own runner runs that person's runs in docker mode
+  or, by name, natively ([above](#a-persons-own-runner-its-runs)); a conversation's turns are not there yet.
 - **A person's token.** A call reaches your server under the credential the policy names for the
   alias, and under no other identity.
 - **A generic relay.** The platform names an alias and a tool, never a host: an internal API is
@@ -657,6 +886,10 @@ Not proven:
 - **The chart beyond one install.** An upgrade, a second replica, a restart on the same claim, a
   storage class other than kind's and a network plugin other than Calico are not shown.
 - **A rotation of the door's key** with real outposts.
+- **The native binary itself.** No file has yet been built to the end and started: what holds today is the
+  build's walk of the imports and the smoke test's checks run against the daemon's own code. No CI job builds
+  the files, the release does not publish them ([above](#the-native-binary-on-linux-and-macos)), and none of
+  them is signed.
 
 Read this page as what the code is written and tested to do, on a bench and on a test cluster, not as
 what has been operated.

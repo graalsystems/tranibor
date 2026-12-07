@@ -323,8 +323,8 @@
           "type": "string",
           "minLength": 3,
           "maxLength": 254,
-          "pattern": "^[^@\\s]+@[^@\\s]+$",
-          "description": "a person who answers the step, by e-mail (ADR 0153); with `group`, the person is asked first and the group may answer once the SLA has passed"
+          "pattern": "^([^@\\s]+@[^@\\s]+|\\{\\{ work_item\\.responsible \\}\\})$",
+          "description": "a person who answers the step, by e-mail (ADR 0153), or `{{ work_item.responsible }}`: the work item's accepted responsible person, resolved when the request is listed or answered (ADR 0247 §9); with `group`, the person is asked first and the group may answer once the SLA has passed"
         },
         "sla_hours": {
           "type": "integer",
@@ -833,7 +833,7 @@
             "minLength": 1,
             "maxLength": 300
           },
-          "description": "who may not decide the action, whatever their rank: e-mail addresses, or in a workflow's action `{{ fields.<name> }}`, rendered when it is proposed; an empty value excludes nobody (ADR 0196)"
+          "description": "who may not decide the action, whatever their rank: e-mail addresses, or in a workflow's action `{{ fields.<name> }}`, rendered when it is proposed; an empty value excludes nobody (ADR 0196); or exactly `{{ work_item.responsible }}`, alone in its entry: whoever holds the work item when the action is proposed and whoever holds it when it is decided (ADR 0247 §10)"
         }
       }
     },

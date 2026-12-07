@@ -67,6 +67,11 @@ describe("the assistants of my audience", () => {
     expect(screen.getByRole("link", { name: "Memory, accounts and tasks" })).toHaveAttribute("href", "/assistants/northwind/invest");
   });
 
+  it("leads to my event rules from the page header (S89-71)", async () => {
+    wrap(<AssistantsList />);
+    expect(await screen.findByRole("link", { name: "Event rules" })).toHaveAttribute("href", "/me/event-rules");
+  });
+
   it("does not offer to converse with an assistant that is not ready, and says when there is none", async () => {
     mocks.myAssistants.mockResolvedValue({ items: [assistant("incomplete")] });
     const first = wrap(<AssistantsList />);
@@ -224,6 +229,56 @@ describe("a conversation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText(en["ask.error.assistant_unavailable"])).toBeInTheDocument();
     expect(screen.queryByText("not in the audience any more")).not.toBeInTheDocument();
+  });
+
+  describe("a conversation placed on the person's runner (S89-41)", () => {
+    const usage = { model: "claude (subscription)", provider_model: "claude", input_tokens: 10, output_tokens: 5, tool_calls: 0, cost_usd: 0, duration_s: 2 };
+    const onRunner = {
+      ...said,
+      placement: "personal_runner",
+      messages: [said.messages[0], { ...said.messages[1], usage }],
+    };
+
+    it("says where it runs, and shows no dollar figure for an answer", async () => {
+      mocks.conversation.mockResolvedValue(onRunner);
+      wrap(<ConversationView id="c1" />);
+      const where = await screen.findByTestId("conversation-placement");
+      expect(where).toHaveTextContent(en["ask.placement.runner"]);
+      expect(where).toHaveTextContent("Runs on your runner, on your Claude subscription");
+      fireEvent.click(await screen.findByRole("button", { name: "Details of this answer" }));
+      const details = screen.getByTestId("answer-details");
+      expect(details).toHaveTextContent("Tools called0");
+      expect(details).not.toHaveTextContent("Cost");
+      expect(details).not.toHaveTextContent("$");
+    });
+
+    it("says nothing of a runner for a conversation on the platform, and keeps its cost", async () => {
+      mocks.conversation.mockResolvedValue({ ...onRunner, placement: "platform", messages: [said.messages[0], { ...said.messages[1], usage: { ...usage, cost_usd: 0.11 } }] });
+      wrap(<ConversationView id="c1" />);
+      fireEvent.click(await screen.findByRole("button", { name: "Details of this answer" }));
+      expect(screen.queryByTestId("conversation-placement")).not.toBeInTheDocument();
+      expect(screen.getByTestId("answer-details")).toHaveTextContent("$0.11");
+    });
+
+    const reasons = ["runner_offline", "runner_lost", "runner_unsupported", "subscription_limited", "subscription_unauthorized", "timeout", "not_ready", "agent_error", "lease_lost"] as const;
+
+    it.each(reasons)("tells a person why a turn failed %s, in its own message", async (code) => {
+      mocks.conversation.mockResolvedValue({ ...onRunner, messages: [] });
+      mocks.streamTurn.mockImplementation(async (_i: string, _t: string, h: { onDone: (a: unknown) => void }) => {
+        h.onDone({ status: "failed", error: { code, message: "English for the logs" } });
+      });
+      wrap(<ConversationView id="c1" />);
+      fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "hi" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      const key = `ask.error.${code}` as keyof typeof en;
+      expect(await screen.findByText(en[key])).toBeInTheDocument();
+      expect(en[key]).not.toBe(en["ask.error.unknown"]);
+      expect(screen.queryByText("English for the logs")).not.toBeInTheDocument();
+    });
+
+    it("has a different message for each reason", () => {
+      expect(new Set(reasons.map((c) => en[`ask.error.${c}` as keyof typeof en])).size).toBe(reasons.length);
+    });
   });
 
   const action = (id: string, extra: Record<string, unknown> = {}) => ({

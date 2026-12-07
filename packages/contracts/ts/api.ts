@@ -167,7 +167,7 @@ export type Problem = {
     column?: number | null;
   }>;
   retry_after?: number;
-  /** A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance`, `approval_requires_session`; on the 422 of an image refused by `uploadMyConversationFiles` (S63-93b), `image_unrecognised`, `image_unreadable`, `image_too_large` or `image_webp_too_large`; on the 422 of a message that attaches an image for a model that does not read images (S63-93), `model_without_vision` */
+  /** A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance` and `approveMyRunnerInstance`, `approval_requires_session`; on the 403 of `createMyRunnerEnrolment`, `enrolment_requires_session`; on the 422 of an image refused by `uploadMyConversationFiles` (S63-93b), `image_unrecognised`, `image_unreadable`, `image_too_large` or `image_webp_too_large`; on the 422 of a message that attaches an image for a model that does not read images (S63-93), `model_without_vision` */
   code?: string;
   /** On `stale_base` and `no_change`: the agent's latest version */
   latest_version?: number;
@@ -231,10 +231,10 @@ export type LinkedAccount = {
   id: string;
   org: string;
   user_id: string;
-  provider: "github" | "gitlab" | "forgejo";
-  /** the forge instance, e.g. https://github.com */
+  provider: "github" | "gitlab" | "forgejo" | "slack" | "entra" | "notion";
+  /** the instance, e.g. https://github.com, or a tenant of a chat tool: https://slack.com/T0123, https://login.microsoftonline.com/<tid>, https://www.notion.so/<workspace> */
   base_url: string;
-  /** the forge's stable numeric user id */
+  /** the forge's stable numeric user id, or the chat tool's user id within its tenant (Slack user id, Entra oid, Notion user id) */
   external_id: string;
   /** display only, never matched */
   login: string;
@@ -266,7 +266,7 @@ export type ForgeInstance = {
   org: string;
   /** the `forge_account` connector's name */
   instance: string;
-  provider: "github" | "gitlab" | "forgejo";
+  provider: "github" | "gitlab" | "forgejo" | "slack" | "entra" | "notion";
   base_url: string;
 };
 
@@ -914,6 +914,59 @@ export type ConnectedAccount = {
   created_at: string;
 };
 
+export type VapidPublicKey = {
+  /** The uncompressed P-256 point, base64url: a browser's `applicationServerKey`. */
+  key: string;
+};
+
+export type PushKeys = {
+  p256dh: string;
+  auth: string;
+};
+
+/** A channel a personal notice may go to (ADR 0246 §4). */
+export type NoticeChannel = "web_push" | "slack" | "email";
+
+export type NoticeChannels = {
+  org: string;
+  /** First to try first; empty tells the person nothing outside the console. */
+  channels: Array<NoticeChannel>;
+  /** True while the person has written no order of their own. */
+  is_default: boolean;
+};
+
+export type NoticeChannelsPut = {
+  org: string;
+  channels: Array<NoticeChannel>;
+};
+
+export type PushSubscriptionCreate = {
+  endpoint: string;
+  keys: PushKeys;
+  device_name: string;
+  /** What the device wants to be told; empty means all. */
+  kinds?: Array<"human_step" | "governed_action" | "conversation_action" | "launch" | "runner_waiting">;
+};
+
+export type PushSubscriptionDevice = {
+  id: string;
+  device_name: string;
+  /** The push service's host; never the endpoint's path. */
+  host: string;
+  kinds: Array<string>;
+  created_at: string;
+  confirmed_at: string;
+  last_success_at?: string | null;
+  last_failure_at?: string | null;
+  last_failure?: string | null;
+  /** Registered from the session this request came with. */
+  current?: boolean;
+};
+
+export type PushSubscriptionList = {
+  items: Array<PushSubscriptionDevice>;
+};
+
 export type ConnectedAccountList = {
   items: Array<ConnectedAccount>;
 };
@@ -1250,7 +1303,19 @@ export type Action = {
   approval?: {
     [key: string]: unknown;
   };
+  /** one entry per person who decided, in order */
   decisions?: Array<{
+    /** who decided (their e-mail) */
+    by?: string;
+    decision?: "approve" | "reject";
+    reason?: string | null;
+    at?: string;
+    /** how old their authentication was, in seconds, when they decided */
+    auth_age_seconds?: number | null;
+    /** present, and true, only when a personal installation's one person decided alone what the rule asked of other people (ADR 0242 §3); absent otherwise */
+    sole_member?: boolean;
+    /** beside `sole_member` only: what the rule asked of other people that the one person met alone (`separation_of_duties`, `group:<name>`, `excluded`, `approvers:<n>`) */
+    rule_asked?: Array<string>;
     [key: string]: unknown;
   }>;
   /** `in_doubt` ends what the platform does by itself, like `succeeded`, `failed` and `rejected`: one of the action's effects was sent and nobody knows whether it was executed (ADR 0149 §5). Nothing replays it and nothing it had done is compensated automatically. Only a person moves it on: they check the system the write was for and settle the action (`settleAction`), which makes it `approved` again, to end `succeeded` or `failed`. The journal says which effect, and what was sent */
@@ -1305,6 +1370,10 @@ export type ActionSettlement = {
   in_doubt: Array<{
     [key: string]: unknown;
   }>;
+  /** present, and true, only when a personal installation's one person settled it alone, meeting what the rule asked of other people (ADR 0242 §3); absent otherwise */
+  sole_member?: boolean;
+  /** beside `sole_member` only: what the rule asked of other people that the one person met alone (`separation_of_duties`, `group:<name>`, `excluded`) */
+  rule_asked?: Array<string>;
 };
 
 export type ReadinessFix = {
@@ -2049,6 +2118,8 @@ export type ConversationSummary = {
   resolved_model?: string | null;
   created_at: string;
   last_activity_at: string;
+  /** Where the conversation's turns run, recorded at its opening for its whole life (ADR 0262 §11): `platform`, or `personal_runner`, each turn offered to the runner of the conversation's owner and to no other, and run by the vendor's CLI on that person's own subscription (ADR 0264 §10). `personal_runner` by default in the personal posture (ADR 0242 §8); a conversation opened before it was recorded is `platform`. */
+  placement?: "platform" | "personal_runner";
   /** S63-55: kept at the top of the person's list */
   pinned?: boolean;
   /** S63-55: an action this conversation proposed waits for the person's Confirm or Cancel */
@@ -2207,11 +2278,38 @@ export type ConversationCandidateAccept = {
   } | null;
 };
 
-/** A response a hosted session's person asked for, waiting for the session's pod (S41-11). */
+/** A response a hosted session's person asked for, waiting for the session's pod (S41-11); or a turn of a conversation placed on its owner's runner, read by that runner with the turn's token (ADR 0262 §11), which also carries the fields a hosted session's turn leaves out: `number`, the instructions and their digest, the history, `answered_turns` and `limits`. Between turns the runner keeps no platform credential: its ACP session id, the last turn it recorded and the instructions' digest only. */
 export type AgentSessionTurn = {
   turn_id: string;
   input: string;
   protocol: "responses" | "invocations";
+  /** the turn's number in the conversation, from 1: the `n` of its token's subject `turn-{conversation}-{n}` */
+  number?: number;
+  /** the system message the platform composed for the turn (the agent's instructions and what the platform supplies, ADR 0141), which the runner writes as the vendor CLI's project memory */
+  instructions?: string;
+  /** the SHA-256 of `instructions`, hex: what the runner keeps between turns to tell whether they changed */
+  instructions_sha256?: string;
+  /** The conversation's messages before this turn, oldest first, at most the last 200: the platform's history is the source of truth. The runner reloads its ACP session (`session/load`) when this history is the one it recorded, and opens a new one primed with a recap of it otherwise. */
+  history?: Array<AgentSessionHistoryMessage>;
+  /** how many turns of the conversation were answered before this one, which the runner compares with the last turn it recorded */
+  answered_turns?: number;
+  limits?: AgentSessionTurnLimits;
+};
+
+/** One message of a conversation's history, as a runner-placed turn carries it (ADR 0262 §11): what was said, without the system message and the tool traffic. */
+export type AgentSessionHistoryMessage = {
+  role: "user" | "assistant";
+  text: string;
+};
+
+/** What bounds a runner-placed turn, which no USD budget does (ADR 0264 §7): the runner enforces each, and the platform's lease ends the turn regardless. */
+export type AgentSessionTurnLimits = {
+  /** the platform's tool calls the turn may make */
+  max_tool_calls: number;
+  /** the turn's wall-clock bound; its token is valid this long plus 5 minutes (ADR 0262 §11) */
+  max_minutes: number;
+  /** whether the vendor CLI's own web tools are allowed; false denies them as every other built-in tool is denied, in the runner-owned settings and by the ACP permission handler (ADR 0264 §10) */
+  builtin_web_tools: boolean;
 };
 
 export type AgentSessionPodEvent = {
@@ -2221,15 +2319,35 @@ export type AgentSessionPodEvent = {
   };
 };
 
-/** How the session's container answered a turn. */
+/** How the session's container answered a turn, or how a personal runner did (ADR 0262 §11). A runner's turn may also end `cancelled` (the person cancelled it and the daemon stopped it), `subscription_limited` (the person's plan is at its limit) or `subscription_unauthorized` (the vendor CLI is signed out): the last two go to the person and are never retried, nor sent to the organisation's gateway (ADR 0264 §8). */
 export type AgentSessionTurnResult = {
-  status: "answered" | "failed" | "not_ready" | "timeout" | "max_turns" | "budget_exceeded";
+  status: "answered" | "failed" | "not_ready" | "timeout" | "max_turns" | "budget_exceeded" | "cancelled" | "subscription_limited" | "subscription_unauthorized";
   text?: string;
   error?: string | null;
   response_id?: string | null;
   turns?: number;
   tool_calls?: number;
   events?: Array<AgentSessionPodEvent>;
+  /** How a personal runner joined the conversation for this turn: `warm` (its ACP session was still open from the turn before), `loaded` (reloaded with `session/load`, the history matching what it recorded), `recap` (a new ACP session primed with a recap of the platform's history, which did not match), `new` (the conversation's first turn). Absent for a hosted session's turn. */
+  continuity?: "warm" | "loaded" | "recap" | "new";
+  /** the version of the ACP adapter that ran the vendor CLI for a personal runner's turn (`claude-agent-acp`, as `backends/versions.lock` pins it) */
+  adapter_version?: string;
+};
+
+/** A piece of a runner-placed turn's answer, numbered from 1 for the turn (ADR 0262 §11). */
+export type AgentSessionTurnDelta = {
+  n: number;
+  text: string;
+};
+
+/** A batch of a runner-placed turn's deltas, in order. */
+export type AgentSessionTurnDeltas = {
+  chunks: Array<AgentSessionTurnDelta>;
+};
+
+export type AgentSessionTurnDeltasRecorded = {
+  /** the last delta number the journal holds for the turn: the runner numbers the next one after it */
+  last_n: number;
 };
 
 /** What a hosted session's caller did on its socket (S41-21): `open`, a text frame `in`, `close`. */
@@ -3089,6 +3207,10 @@ export type AgentRelease = {
     at: string;
     /** how old the person's sign-in was when they decided */
     auth_age_seconds?: number | null;
+    /** present, and true, only when a personal installation's one person approved alone what the policy asked of other people (ADR 0242 §3); absent otherwise */
+    sole_member?: boolean;
+    /** beside `sole_member` only: what the policy asked of other people that the one person met alone (`separation_of_duties`, `approvals:<n>`) */
+    rule_asked?: Array<string>;
   }>;
   requested_by?: string | null;
   requested_at: string;
@@ -4514,7 +4636,7 @@ export type OutpostStatus = "active" | "paused" | "revoked";
 /** `pending`: enrolled with a token and handed nothing until a person approves it against its fingerprint (ADR 0147 §4). */
 export type OutpostInstanceStatus = "pending" | "active" | "revoked";
 
-/** What an outpost may be used for (ADR 0147 §11). `tools` is the one capability of this version. `runs` is reserved: no daemon announces it and no organisation can enable it (ADR 0149 §12). */
+/** What an outpost may be used for (ADR 0147 §11). An organisation's outpost serves `tools` only. `runs` is a person's own outpost's, from door protocol 2 (ADR 0262); the door refuses it until its runs lane is served (S89-16), and no organisation can enable it on its own outposts. */
 export type OutpostCapability = "tools" | "runs";
 
 /** A tool call, or a tool listing (discovery). */
@@ -4567,6 +4689,8 @@ export type Outpost = {
   door_keys: Array<string>;
   created_by: string | null;
   created_at: string;
+  /** a person's own runner (ADR 0262 §1), which its owner enrols and approves through `listMyRunners` and its administrators see apart, with no approve action: true here, false for an organisation's outpost. It names no one (S89-54) */
+  personal: boolean;
 };
 
 export type OutpostList = {
@@ -4691,6 +4815,64 @@ export type OutpostCallRecord = {
 export type OutpostCallPage = {
   items: Array<OutpostCallRecord>;
   meta: PageMeta;
+};
+
+/** A person's own outpost, as its owner sees it (ADR 0262 §1): one per person and organisation, each of their machines an instance. It announces `runs` and nothing else, and is offered its owner's runs only (ADR 0262 §8). */
+export type PersonalRunner = {
+  /** the organisation's slug */
+  org: string;
+  /** the outpost's slug, as the organisation's administrators see it among its outposts (`listOutposts`) */
+  slug: string;
+  /** the person whose runs it runs, by address */
+  owner: string;
+  status: OutpostStatus;
+  /** for a paused runner, who paused it, which is the side that lifts the pause: `owner` by `resumeMyRunner`, `administrator` by `resumeOutpost` (ADR 0262 §2); null otherwise */
+  paused_by: "owner" | "administrator" | null;
+  /** an active instance polled within the poll window */
+  online: boolean;
+  /** the last poll of any of its instances */
+  last_seen_at: string | null;
+  /** pending ones first */
+  instances: Array<PersonalRunnerInstance>;
+  /** the runs offered to it that no instance has claimed yet: each waits for one of its instances to poll, with no token, no key and no reservation held for it (ADR 0262 §6) */
+  runs_waiting: number;
+  created_at: string;
+};
+
+/** One of the owner's machines, running the daemon `tranibor-outpost` with keys made on the spot (ADR 0147 §2): only public data, and what it announced. */
+export type PersonalRunnerInstance = {
+  /** what `approveMyRunnerInstance` takes */
+  id: string;
+  status: OutpostInstanceStatus;
+  /** `SHA256:` and the unpadded base64url SHA-256 of its raw Ed25519 signing key: what the daemon printed at enrolment and its owner compares before approving */
+  fingerprint: string;
+  /** the daemon's own release, as it announced it last */
+  daemon_version: string;
+  /** the door protocol it spoke last: runs are offered from protocol 2 only (ADR 0262 §3) */
+  protocol: number;
+  /** how it said it runs a run, in its last poll (ADR 0262 §10): `docker` (the runner and the agent in separate containers), `native` (a process, under the daemon's local opt-in); empty before its first poll of protocol 2 */
+  modes: Array<"docker" | "native">;
+  /** the providers whose sign-in it holds, as its last poll announced them: names only, never a credential or an account; a provider is announced only while its token is present (ADR 0264 §4) */
+  providers: Array<string>;
+  /** how many runs it said it takes at once */
+  capacity: number;
+  /** the offers it claimed and has not reported ended */
+  runs_running: number;
+  /** what it said of itself at enrolment (a host name, a platform): stored as data, never interpreted */
+  facts: {
+    [key: string]: string;
+  };
+  enrolled_at: string;
+  /** how recent its owner's sign-in must be to approve it, in minutes: older, the approval is a 401 `step_up_required` */
+  approval_step_up_minutes: number;
+  approved_at: string | null;
+  last_seen_at: string | null;
+  /** active, and it polled within the poll window */
+  online: boolean;
+};
+
+export type PersonalRunnerList = {
+  items: Array<PersonalRunner>;
 };
 
 /** The `config` of an organisation connector of type `mcp-outpost` (kind `mcp`, ADR 0149 §1): a tool server that lives at an outpost. It names the outpost and the alias of an endpoint in that outpost's policy file. It has no URL and no secret field: the address and the credential are the outpost's and exist in its file only (ADR 0147 §7), and a declaration that carries either is a 422. */
@@ -5366,6 +5548,8 @@ export type WorkItemCreate = {
   };
   /** The most this work item may spend, in USD. Only tightens the workflow's `budget.ticket_usd` and the policy's ticket budget; wider is 422 (ADR 0047). */
   budget_usd?: number | null;
+  /** Who holds the work item at birth (ADR 0247 §7): `me`, the creator, `accepted` from their own person session and only `offered` from a token; a member's e-mail, `offered` to them; nothing, nobody (the default in a shared project). An address that names nobody who may hold the item is 422 `cannot_hold`, and nothing is created. */
+  responsible?: string | null;
 };
 
 export type WorkItemUpdate = {
@@ -6151,6 +6335,93 @@ export type DelegationList = {
   items: Array<Delegation>;
 };
 
+export type EventRuleCreate = {
+  org: string;
+  name: string;
+  /** the chat connectors it matches; empty matches any */
+  connectors?: Array<string>;
+  kinds?: Array<"mention" | "direct_message" | "shortcut" | "assigned" | "comment_mention">;
+  /** `me`: the person's own gesture; `anyone`: also what someone else wrote, and then only `notify` or `propose` */
+  from?: "me" | "anyone";
+  where?: {
+    channels?: Array<string>;
+    databases?: Array<string>;
+  };
+  contains?: string | null;
+  action: "notify" | "propose" | "task" | "start";
+  limit_per_hour?: number;
+  /** `task`: installation and task; `start`: workflow; `propose`: project, workflow; `notify`: nothing */
+  target?: {
+    [key: string]: unknown;
+  };
+  enabled?: boolean;
+  /** the place in the person's order; omitted, last */
+  position?: number | null;
+};
+
+export type EventRule = {
+  id: string;
+  org: string;
+  name: string;
+  position: number;
+  enabled?: boolean;
+  connectors?: Array<string>;
+  kinds?: Array<string>;
+  from: "me" | "anyone";
+  where?: {
+    channels?: Array<string>;
+    databases?: Array<string>;
+  };
+  contains?: string | null;
+  action: "notify" | "propose" | "task" | "start";
+  limit_per_hour: number;
+  target?: {
+    [key: string]: unknown;
+  };
+  created_at: string;
+};
+
+export type EventRuleList = {
+  items: Array<EventRule>;
+};
+
+export type EventProposal = {
+  id: string;
+  org: string;
+  project_slug: string;
+  workflow: string;
+  /** names the rule, never the event's text */
+  title: string;
+  /** what the rule's JSON pointers took from the event, and nothing else of it */
+  fields: {
+    [key: string]: unknown;
+  };
+  /** the event's own link in the vendor's product */
+  permalink?: string | null;
+  source: "slack" | "teams" | "notion";
+  /** `expired`: still proposed past its seven days */
+  status: "proposed" | "confirmed" | "refused" | "expired";
+  /** the refusal's */
+  reason?: string | null;
+  work_item_id?: string | null;
+  work_item_key?: string | null;
+  created_at: string;
+  expires_at: string;
+  decided_at?: string | null;
+};
+
+export type EventProposalRefusal = {
+  reason: string;
+};
+
+export type ChatDoorAck = {
+  status: "accepted" | "duplicate" | "ignored";
+};
+
+export type ChatChallenge = {
+  challenge: string;
+};
+
 export type TaskEventAck = {
   accepted: boolean;
   outcome: "started" | "duplicate";
@@ -6302,8 +6573,8 @@ export type BrowserSession = {
   id: string;
   /** How the session was opened: `oidc`, `saml`, `dev`... */
   channel: string;
-  /** What holds the session (ADR 0154 §6): `browser` (the console's cookie), `cli` (`tranibor login`), `editor` (an editor extension, ADR 0155). A surface session's credential is a bearer, never a cookie. */
-  kind: "browser" | "cli" | "editor";
+  /** What holds the session (ADR 0154 §6): `browser` (the console's cookie, a phone paired from the computer included, ADR 0242 §4), `cli` (`tranibor login`), `editor` (an editor extension, ADR 0155), `runner` (a personal runner's daemon enrolling through the device flow: a session for the enrolment and approval routes of `/me/runners` only, ADR 0262 §2). A surface session's credential is a bearer, never a cookie. */
+  kind: "browser" | "cli" | "editor" | "runner";
   /** What the surface called itself when it asked for its code (`tranibor 0.30.0 on host`), for the person to recognise it; null for a browser. */
   client_name?: string | null;
   /** When the person authenticated at their identity provider, the sign-in that opened (or approved) the session; null when it is not known. */
@@ -6322,12 +6593,14 @@ export type BrowserSession = {
 };
 
 export type DeviceAuthorizationRequest = {
-  /** What asks: it becomes the session's `kind`. */
-  client_kind: "cli" | "editor";
+  /** What asks: it becomes the session's `kind`. `runner` is a personal runner's daemon (ADR 0262 §2). Never `browser`: a phone's device authorization is created on the computer, already approved (`createMyDevicePairing`, ADR 0242 §4), and is never started here. */
+  client_kind: "cli" | "editor" | "runner";
   /** How the surface names itself, shown to the person before they approve. */
   client_name?: string;
-  /** The organisation whose identity provider must have signed the approver in (ADR 0108). */
+  /** The organisation whose identity provider must have signed the approver in (ADR 0108). Required with `runner`: the organisation whose runner the machine enrols into. */
   org?: string;
+  /** With `runner` only, and required there: the fingerprint of the signing key the daemon made, as it printed it. The person compares it on `/device`, and the runner session approves only the instance whose fingerprint it is (ADR 0248 §10). */
+  fingerprint?: string;
 };
 
 export type DeviceAuthorization = {
@@ -6356,8 +6629,8 @@ export type DeviceToken = {
   token_type: "Bearer";
   /** The id `GET /me/sessions` lists, to end the session. */
   session_id: string;
-  kind: "cli" | "editor";
-  /** Seconds of inactivity after which the session ends; each use renews it. */
+  kind: "cli" | "editor" | "runner";
+  /** For `cli` and `editor`, seconds of inactivity after which the session ends, each use renewing it; for `runner`, the session's absolute lifetime (600), never renewed. */
   expires_in: number;
   /** The approving sign-in's authentication time. */
   auth_time?: string | null;
@@ -6372,9 +6645,12 @@ export type DeviceTokenError = {
 
 export type DeviceRequest = {
   user_code: string;
-  client_kind: "cli" | "editor";
+  /** What asked: a surface (`cli`, `editor`), a personal runner's daemon (`runner`), or a phone's pairing (`browser`), which the computer created already approved (ADR 0242 §4). */
+  client_kind: "cli" | "editor" | "browser" | "runner";
   client_name?: string | null;
   org?: string | null;
+  /** A `runner` request's: the fingerprint of the machine's signing key, to compare with what that machine printed before approving (ADR 0248 §10). `null` for any other kind. */
+  fingerprint?: string | null;
   expires_at: string;
 };
 
@@ -6385,6 +6661,79 @@ export type DeviceDecision = {
 export type EndedSessions = {
   /** How many recorded sessions were ended. */
   ended: number;
+};
+
+/** How a person signs in on the door a request came through (ADR 0242 §4). */
+export type AuthMethods = {
+  /** The installation's posture, recorded at its first start and never converted (ADR 0242 §2, §9). */
+  posture: "organisation" | "personal";
+  /** The door the edge named for the request (ADR 0242 §6): `loopback` (the computer, on `127.0.0.1`) or `relay` (through the relay, ADR 0244). Null outside the personal posture, which has no doors. */
+  door?: "loopback" | "relay" | null;
+  /** The ways to sign in on that door. `identity_provider`: `authLogin`, the organisation posture's only one. `owner`: an owner ticket (`signInAsOwner`), on the loopback door. `device_pairing`: a link created on the computer (`exchangeDevicePairing`), on the relay door. `passkey` (`signInWithPasskey`), on the relay door. */
+  methods: Array<"identity_provider" | "owner" | "device_pairing" | "passkey">;
+};
+
+export type OwnerTicketExchange = {
+  /** The ticket `tranibor local open` signed with the owner key, as the console read it from its URL's fragment (ADR 0242 §4). */
+  ticket: string;
+};
+
+/** A one-time link that pairs a phone with a personal installation (ADR 0242 §4); its code is shown this once. */
+export type DevicePairing = {
+  /** `https://<relay host>/pair#<code>`, to show as a QR code: the code is in the fragment, which no server receives or logs. */
+  url: string;
+  /** 5 minutes after its creation; the pairing is exchanged once before then, or never. */
+  expires_at: string;
+};
+
+export type DevicePairingExchange = {
+  /** The code the pairing link carried in its fragment. */
+  code: string;
+};
+
+/** One of a person's passkeys (WebAuthn, ADR 0242 §4): what tells it apart, never its public key. */
+export type Passkey = {
+  /** What `deleteMyPasskey` takes. */
+  id: string;
+  /** What the person called it when they registered it. */
+  name: string;
+  created_at: string;
+  /** Its last sign-in or re-authentication; null before its first. */
+  last_used_at: string | null;
+};
+
+export type PasskeyList = {
+  items: Array<Passkey>;
+};
+
+export type PasskeyRegistrationOptions = {
+  /** WebAuthn's `PublicKeyCredentialCreationOptionsJSON`: `rp.id` is the relay's hostname, user verification is required, and `excludeCredentials` lists the person's passkeys. */
+  public_key: {
+    [key: string]: unknown;
+  };
+};
+
+export type PasskeyRegistration = {
+  /** What the person calls the passkey (`my phone`), to tell it apart. */
+  name: string;
+  /** WebAuthn's `RegistrationResponseJSON`, as `PublicKeyCredential.toJSON()` gives it. */
+  credential: {
+    [key: string]: unknown;
+  };
+};
+
+export type PasskeyAssertionOptions = {
+  /** WebAuthn's `PublicKeyCredentialRequestOptionsJSON`: `rpId` is the relay's hostname and user verification is required. */
+  public_key: {
+    [key: string]: unknown;
+  };
+};
+
+export type PasskeyAssertion = {
+  /** WebAuthn's `AuthenticationResponseJSON`, as `PublicKeyCredential.toJSON()` gives it. */
+  credential: {
+    [key: string]: unknown;
+  };
 };
 
 export type ApiTokenCreated = ApiToken & {
@@ -6448,12 +6797,81 @@ export type WorkItem = {
   initiated_by?: string | null;
   /** Who filed the work item, as its tracker names them: Jira's reporter (`Name <e-mail>`, the name alone when the site hides the e-mail), the author's login on GitHub or GitLab, the person's e-mail in the console. Personal data: empty in a redacted entry. Null for a work item from before it was recorded. */
   reporter?: string | null;
+  /** Who holds the work item (ADR 0247 §1), beside `initiated_by` and never instead of it: the initiator stays who started it, the responsible person is who carries it. Null when nobody holds it, for every work item born before it was recorded, and in a redacted entry. */
+  responsible?: Responsible | null;
   /** The restricted knowledge bases its runs were served (ADR 0114), only ever added to. Reading the work item, its runs, artefacts and receipts needs reading every one of them; otherwise the detail answers 404 and a list shows it `redacted`. */
   restricted_knowledge?: Array<string>;
   /** True in a list when the caller does not read every base in `restricted_knowledge` (ADR 0114): only `id`, `project_slug`, `tracker_key`, `title`, `state`, `state_display`, `state_outcome`, `workflow_name`, `workflow_version`, `url`, dates and `restricted_knowledge` are filled; everything else is empty. */
   redacted?: boolean;
   created_at?: string;
   closed_at?: string | null;
+};
+
+/** The person who holds a work item (ADR 0247 §1-2). `offered` names them and gives nothing: they are told, and act for nobody, until they accept. `accepted` is set by the person themself, from their own session; nobody accepts for someone else. */
+export type Responsible = {
+  user_id: string;
+  /** Null when the person is not visible to the caller (no longer a member of an organisation the caller sees): their id is served, never another organisation's address. */
+  email: string | null;
+  /** Null when `email` is. */
+  display_name: string | null;
+  state: "offered" | "accepted";
+  /** Since when they hold it in that state. */
+  since: string;
+  /** The door or the gesture that named them: `door` at birth through the console, REST, MCP or a personal space; `launch` and `event` for a confirmed launch or event proposal; `trigger` for an HTTP trigger's pointer; `tracker` for a forge assignee with a proven link; `claim`, `handover` and `assign` for the gestures. */
+  source: "door" | "claim" | "handover" | "assign" | "tracker" | "trigger" | "launch" | "event";
+  /** False when the holder no longer meets the conditions of ADR 0247 §3 (a person who is a member, holds `item:control` in the project and reads the item; in a personal space, its owner): they count as nobody until the item is released or reassigned, and the item page says "held by <person>, who can no longer hold it". Absent where it is not read. */
+  can_hold?: boolean;
+};
+
+/** A person a change of holder names (ADR 0247 §5). */
+export type ResponsibilityPerson = {
+  user_id: string;
+  /** Null when the person is not visible to the caller: their id is served, never another organisation's address. */
+  email: string | null;
+  /** Null when `email` is. */
+  display_name: string | null;
+};
+
+/** One change of a work item's holder (ADR 0247 §5), as the history keeps it: never updated, never deleted but with its work item. */
+export type WorkItemResponsibilityChange = {
+  /** The change's id: the reference of an `item_offered` entry and notice (ADR 0246). */
+  id: string;
+  work_item_id: string;
+  /** The holder before the change; null when nobody held it. */
+  from: ResponsibilityPerson | null;
+  /** The holder after the change; null when nobody holds it (a refusal, a release). */
+  to: ResponsibilityPerson | null;
+  /** The state the change gave; null exactly when nobody holds the item after it. `accepted` is always the holder's own gesture, from their own session (§2). */
+  state: "offered" | "accepted" | null;
+  /** A gesture of §4, or `birth` when a door named the holder as the work item was created (§7, §8). */
+  gesture: "birth" | "claim" | "handover" | "assign" | "accept" | "refuse" | "release";
+  /** The source the change gave the holder (`Responsible.source`); null when nobody holds the item after it. */
+  source: "door" | "claim" | "handover" | "assign" | "tracker" | "trigger" | "launch" | "event" | null;
+  /** Why, in the words of whoever made the change; never in the event. */
+  reason: string | null;
+  /** Who made the change; null for the system (a door, a tracker, a membership change). */
+  by: ResponsibilityPerson | null;
+  /** The credential the change came through: `cookie`, `frame` or `surface` for a person session, a token's kind, or `system`. */
+  via: string;
+  at: string;
+};
+
+export type WorkItemResponsibilityPage = {
+  items: Array<WorkItemResponsibilityChange>;
+  meta: PageMeta;
+};
+
+/** A hand-over or an assignment (ADR 0247 §4): to whom, and why. */
+export type WorkItemOffer = {
+  /** The person offered the work item: a member's e-mail or user id. */
+  to: string;
+  /** Kept in the history and the audit, never in the event (ADR 0247 §5). */
+  reason: string;
+};
+
+/** Why a work item is refused or released (ADR 0247 §4): optional for its holder, asked of anyone else who releases it. */
+export type WorkItemResponsibilityReason = {
+  reason?: string | null;
 };
 
 export type Totals = {
@@ -6491,18 +6909,19 @@ export type ReceivedEvent = {
   source: string;
   event_type: string;
   delivery_id?: string | null;
-  /** `reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1). */
-  outcome: "created_work_item" | "started" | "signalled" | "boarded" | "labels_updated" | "ignored_no_item_key" | "ignored_not_agent_ready" | "already_open" | "refused" | "ignored" | "reopened";
+  /** `reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1). `responsible_not_applied`: the tracker changed the work item's assignee after someone accepted it, or while an offer from elsewhere held it; the change is journaled, not applied, beside the event's own row (ADR 0247 §8). `responsible_not_offered`: a trigger opened the work item and its `responsible` address names nobody who may hold it, so nobody does (ADR 0247 §7). */
+  outcome: "created_work_item" | "started" | "signalled" | "boarded" | "labels_updated" | "ignored_no_item_key" | "ignored_not_agent_ready" | "already_open" | "refused" | "ignored" | "reopened" | "responsible_not_applied" | "responsible_not_offered";
   work_item_key?: string | null;
   work_item_id?: string | null;
   /** Built from typed fields only: key, label, from → to, PR number, conclusion. */
   summary: string;
 };
 
-/** A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. */
+/** A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. A trigger fed by a chat connector (ADR 0273 section 15) names it in `connector` and has no `url`. */
 export type Trigger = {
   name: string;
-  url: string;
+  url?: string | null;
+  connector?: string | null;
   workflow?: string | null;
   title: string;
   key?: string | null;
@@ -6532,7 +6951,8 @@ export type TriggerToken = {
 export type TriggerAck = {
   accepted: boolean;
   duplicate?: boolean;
-  outcome?: "created_work_item" | "already_open" | "ignored" | "reopened" | null;
+  /** `responsible_not_offered`: the work item was opened, and the trigger's `responsible` address names nobody who may hold it, so nobody does (ADR 0247 §7). */
+  outcome?: "created_work_item" | "already_open" | "ignored" | "reopened" | "responsible_not_offered" | null;
   work_item_id?: string | null;
   work_item_key?: string | null;
   workflow?: string | null;
@@ -6781,6 +7201,8 @@ export type HumanRequestAssignee = {
   group?: string | null;
   /** An organisation administrator reassigned the request. */
   reassigned?: boolean;
+  /** The step is addressed to the work item's responsible person (ADR 0247 point 9): `user` is the accepted holder, null while nobody has accepted the work item. */
+  responsible?: boolean;
 };
 
 /** A waiting request readdressed (ADR 0153): a person, a group, or both, and why. */
@@ -6840,6 +7262,10 @@ export type Run = RunSummary & {
   agent_version?: number | null;
   /** The work item's initiator, copied at stage start (ADR 0077). */
   initiated_by?: string | null;
+  /** Where the run executed, as placement recorded it before the model and the money (ADR 0262 §7): `platform`, or `outpost:<id>` for the personal runner of the run's work owner. A recorded fact, not an assurance level (ADR 0149 §12): a runner's facts are declared. Null for a run placed before it was recorded. */
+  executed_at?: string | null;
+  /** The run's credential source (ADR 0264 §1): `gateway` (a key of the organisation's model gateway, every run on the platform's executors), or `subscription` (the work owner's own sign-in, used by the vendor's CLI on their own runner only, with no key minted and nothing reserved). It never enters `StageInput`. Null for a run placed before it was recorded. */
+  credential?: "gateway" | "subscription" | null;
   /** The effort the run was applied with (S91-24); null for a run that began before it was recorded. */
   effort?: "auto" | "low" | "medium" | "high" | "max" | null;
   /** The effort the agent version is configured with (S91-21). The step's own effort is not kept on the run, so this is not always what ran. */
@@ -7275,9 +7701,9 @@ export type AssistantStop = {
 
 /** One thing that waits for the caller (ADR 0154 §4, G8). */
 export type PendingItem = {
-  /** `human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). */
-  kind: "human_step" | "governed_action" | "conversation_action" | "launch";
-  /** the request's, the action's or the proposal's id */
+  /** `human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). `event_proposal`: the start of a workflow the caller's own rule proposed from a chat event, which only their session confirms (ADR 0273 §11). */
+  kind: "human_step" | "governed_action" | "conversation_action" | "launch" | "item_offered" | "event_proposal";
+  /** the request's, the action's or the proposal's id; for `item_offered`, the responsibility history entry's (ADR 0246) */
   id: string;
   /** one line saying what is asked */
   what: string;
@@ -7322,7 +7748,7 @@ export type SuggestionList = {
 export type WaitingItem = {
   /** `decision`: a step or a governed action asked of them. `proposal`: a change or a start an assistant proposed in their discussion. */
   kind: "decision" | "proposal";
-  source: "human_step" | "governed_action" | "conversation_action" | "launch";
+  source: "human_step" | "governed_action" | "conversation_action" | "launch" | "event_proposal";
   id: string;
   what: string;
   where: {
@@ -7733,7 +8159,7 @@ export type RelinkPlan = {
 };
 
 export type ExecutorInfo = {
-  kind: "tekton" | "k8s_job" | "local_docker" | "aca" | "agent_sandbox";
+  kind: "tekton" | "k8s_job" | "local_docker" | "aca" | "agent_sandbox" | "outpost";
   enabled: boolean;
   cluster?: string | null;
   namespace_pattern?: string | null;
@@ -8020,6 +8446,7 @@ export interface Operations {
   reason?: string;
 }; response: void };
   acceptAgentFeedbackCandidate: { method: "POST"; path: "/orgs/{org}/agents/{slug}/feedback-candidates/{candidate_id}/accept"; body: ConversationCandidateAccept; response: ConversationCandidate };
+  acceptWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/accept"; body: never; response: WorkItem };
   acknowledgeBudgetAlert: { method: "POST"; path: "/orgs/{org}/budget-alerts/{alert_id}/acknowledge"; body: never; response: BudgetAlert };
   addMember: { method: "POST"; path: "/orgs/{org}/members"; body: MembershipUpsert; response: Membership };
   addModelCatalogueEntry: { method: "POST"; path: "/orgs/{org}/models"; body: ModelCatalogueEntryCreate; response: ModelCatalogueEntry };
@@ -8031,6 +8458,7 @@ export interface Operations {
   applyAgentImport: { method: "POST"; path: "/orgs/{org}/agent-imports/apply"; body: AgentImportApply; response: Agent };
   applyAgentImportItems: { method: "POST"; path: "/orgs/{org}/agent-imports/apply-items"; body: AgentImportItems; response: AgentImportResult };
   approveMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/approve"; body: McpRequestDecision; response: McpRequest };
+  approveMyRunnerInstance: { method: "POST"; path: "/me/runners/instances/{instance}/approval"; body: OutpostInstanceApprove; response: PersonalRunnerInstance };
   approveOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/approve"; body: EgressDecision; response: EgressRule };
   approveOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/approve"; body: OutpostInstanceApprove; response: OutpostInstance };
   approvePluginInstall: { method: "POST"; path: "/orgs/{org}/plugin-approvals/{approval_id}/approve"; body: never; response: PluginApproval };
@@ -8074,6 +8502,7 @@ export interface Operations {
   checkOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/check"; body: EgressCheck; response: EgressCheckResult };
   checkPluginUpdates: { method: "POST"; path: "/orgs/{org}/plugins/check-updates"; body: never; response: PluginList };
   checkSkillUpdate: { method: "GET"; path: "/orgs/{org}/skills/{slug}/update"; body: never; response: SkillUpdate };
+  claimWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/claim"; body: never; response: WorkItem };
   clearConnectorSecret: { method: "DELETE"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: never; response: Connector };
   clearOrgConnectorSecret: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: never; response: OrgConnector };
   clearOrgModelProviderKey: { method: "DELETE"; path: "/orgs/{org}/providers/{name}/key"; body: never; response: ModelProvider };
@@ -8082,6 +8511,7 @@ export interface Operations {
   completeMyAccountConnection: { method: "GET"; path: "/me/connected-accounts/callback"; body: never; response: void };
   completeMyLinkedAccount: { method: "GET"; path: "/auth/linked-accounts/callback"; body: never; response: void };
   confirmMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/confirm"; body: ConversationActionConfirmation; response: ConversationAction };
+  confirmMyEventProposal: { method: "POST"; path: "/me/event-proposals/{proposal_id}/confirm"; body: never; response: EventProposal };
   connectCatalogueClient: { method: "POST"; path: "/orgs/{org}/agent-catalogue/{slug}/connect"; body: AgentCatalogueConnect; response: AgentCatalogueConnection };
   connectMyAccount: { method: "POST"; path: "/me/connected-accounts/{connector}/connect"; body: never; response: ConnectedAccountConnect };
   convertKnowledgeDocument: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}/convert"; body: never; response: KnowledgeDocument };
@@ -8094,6 +8524,9 @@ export interface Operations {
   createMachineAccount: { method: "POST"; path: "/projects/{id}/machine-accounts"; body: MachineAccountCreate; response: MachineAccount };
   createMachineToken: { method: "POST"; path: "/projects/{id}/machine-accounts/{slug}/tokens"; body: MachineTokenCreate; response: ApiTokenCreated };
   createMyDelegation: { method: "POST"; path: "/me/delegations"; body: DelegationCreate; response: Delegation };
+  createMyDevicePairing: { method: "POST"; path: "/me/device-pairings"; body: never; response: DevicePairing };
+  createMyEventRule: { method: "POST"; path: "/me/event-rules"; body: EventRuleCreate; response: EventRule };
+  createMyRunnerEnrolment: { method: "POST"; path: "/me/runners/{org}/enrolments"; body: OutpostEnrolmentCreate; response: OutpostEnrolmentCreated };
   createMyToken: { method: "POST"; path: "/me/tokens"; body: ApiTokenCreate; response: ApiTokenCreated };
   createOrg: { method: "POST"; path: "/orgs"; body: OrgCreate; response: Org };
   createOrgConnector: { method: "POST"; path: "/orgs/{org}/connectors"; body: OrgConnectorCreate; response: OrgConnector };
@@ -8131,7 +8564,10 @@ export interface Operations {
   deleteMyAvatar: { method: "DELETE"; path: "/me/avatar"; body: never; response: void };
   deleteMyConversation: { method: "DELETE"; path: "/me/conversations/{conversation_id}"; body: never; response: void };
   deleteMyConversationFile: { method: "DELETE"; path: "/me/conversations/{conversation_id}/files/{file_id}"; body: never; response: void };
+  deleteMyEventRule: { method: "DELETE"; path: "/me/event-rules/{rule_id}"; body: never; response: void };
   deleteMyLinkedAccount: { method: "DELETE"; path: "/me/linked-accounts/{account_id}"; body: never; response: void };
+  deleteMyPasskey: { method: "DELETE"; path: "/me/passkeys/{id}"; body: never; response: void };
+  deleteMyPushSubscription: { method: "DELETE"; path: "/me/push-subscriptions/{id}"; body: never; response: void };
   deleteMyTaskSubscription: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: void };
   deleteOrgConnector: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}"; body: never; response: void };
   deleteOrgGroup: { method: "DELETE"; path: "/orgs/{org}/groups/{slug}"; body: never; response: void };
@@ -8183,6 +8619,7 @@ export interface Operations {
   eraseAssistantSubject: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/erasure"; body: SubjectErasureRequest; response: SubjectErasure };
   eraseMyAssistantData: { method: "DELETE"; path: "/me/assistants/{org}/{slug}"; body: never; response: UserErasure };
   estimateKnowledgeDistillation: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/distill/estimate"; body: never; response: KnowledgeDistillEstimate };
+  exchangeDevicePairing: { method: "POST"; path: "/auth/device/session"; body: DevicePairingExchange; response: void };
   exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };
   exportGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/export"; body: never; response: void };
   exportKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/export"; body: never; response: void };
@@ -8216,6 +8653,7 @@ export interface Operations {
   getAssistantInstallationMemory: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/memory/{space}"; body: never; response: MemorySpace };
   getAssistantMadeOf: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/made-of"; body: never; response: AssistantMadeOf };
   getAssistantReadiness: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/readiness"; body: never; response: AssistantReadiness };
+  getAuthMethods: { method: "GET"; path: "/auth/methods"; body: never; response: AuthMethods };
   getDeviceRequest: { method: "GET"; path: "/auth/device/requests/{user_code}"; body: never; response: DeviceRequest };
   getGitHubAppStatus: { method: "GET"; path: "/orgs/{org}/github"; body: never; response: GitHubAppStatus };
   getHostedSource: { method: "GET"; path: "/orgs/{org}/hosted-sources/{sha256}"; body: never; response: HostedSource };
@@ -8235,6 +8673,8 @@ export interface Operations {
   getMyAssistantSubjectMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: MemorySpace };
   getMyConversation: { method: "GET"; path: "/me/conversations/{conversation_id}"; body: never; response: Conversation };
   getMyConversationImage: { method: "GET"; path: "/me/conversations/{conversation_id}/files/{file_id}/content"; body: never; response: void };
+  getMyEventProposal: { method: "GET"; path: "/me/event-proposals/{proposal_id}"; body: never; response: EventProposal };
+  getMyNoticeChannels: { method: "GET"; path: "/me/notice-channels"; body: never; response: NoticeChannels };
   getMyTaskSubscription: { method: "GET"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: TaskSubscription };
   getNamedWorkflow: { method: "GET"; path: "/projects/{id}/workflows/{name}"; body: never; response: WorkflowDef };
   getNetworkActivity: { method: "GET"; path: "/orgs/{org}/network-activity"; body: never; response: NetworkActivity };
@@ -8346,6 +8786,7 @@ export interface Operations {
   getTemplate: { method: "GET"; path: "/templates/{name}"; body: never; response: TemplateDetail };
   getTrainStatus: { method: "GET"; path: "/projects/{id}/trains/{env}"; body: never; response: TrainStatus };
   getUserAvatar: { method: "GET"; path: "/users/{user_id}/avatar"; body: never; response: void };
+  getVapidPublicKey: { method: "GET"; path: "/push/vapid-public-key"; body: never; response: VapidPublicKey };
   getWorkItem: { method: "GET"; path: "/work-items/{id}"; body: never; response: WorkItem };
   getWorkItemArtifact: { method: "GET"; path: "/work-items/{id}/artifacts/{ref}"; body: never; response: Artifact };
   getWorkItemArtifactContent: { method: "GET"; path: "/work-items/{id}/artifacts/{ref}/content"; body: never; response: void };
@@ -8428,13 +8869,18 @@ export interface Operations {
   listMyConversationModels: { method: "GET"; path: "/me/conversations/models"; body: never; response: ConversationModelList };
   listMyConversations: { method: "GET"; path: "/me/conversations"; body: never; response: ConversationPage };
   listMyDelegations: { method: "GET"; path: "/me/delegations"; body: never; response: DelegationList };
+  listMyEventRules: { method: "GET"; path: "/me/event-rules"; body: never; response: EventRuleList };
   listMyInbox: { method: "GET"; path: "/me/inbox"; body: never; response: InboxList };
   listMyLinkedAccounts: { method: "GET"; path: "/me/linked-accounts"; body: never; response: MyLinkedAccounts };
+  listMyPasskeys: { method: "GET"; path: "/me/passkeys"; body: never; response: PasskeyList };
   listMyPending: { method: "GET"; path: "/me/pending"; body: never; response: PendingList };
+  listMyPushSubscriptions: { method: "GET"; path: "/me/push-subscriptions"; body: never; response: PushSubscriptionList };
+  listMyRunners: { method: "GET"; path: "/me/runners"; body: never; response: PersonalRunnerList };
   listMySessions: { method: "GET"; path: "/me/sessions"; body: never; response: BrowserSessionPage };
   listMySuggestions: { method: "GET"; path: "/me/suggestions"; body: never; response: SuggestionList };
   listMyTokens: { method: "GET"; path: "/me/tokens"; body: never; response: ApiTokenPage };
   listMyWaiting: { method: "GET"; path: "/me/waiting"; body: never; response: WaitingList };
+  listMyWorkItems: { method: "GET"; path: "/me/work-items"; body: never; response: WorkItemPage };
   listOrgActions: { method: "GET"; path: "/orgs/{org}/actions"; body: never; response: ActionPage };
   listOrgActivity: { method: "GET"; path: "/orgs/{org}/activity"; body: never; response: ActivityList };
   listOrgAgentCredentials: { method: "GET"; path: "/orgs/{org}/agent-credentials"; body: never; response: AgentCredentialPage };
@@ -8478,6 +8924,7 @@ export interface Operations {
   listTriggers: { method: "GET"; path: "/projects/{id}/triggers"; body: never; response: TriggerPage };
   listUsableModels: { method: "GET"; path: "/orgs/{org}/models/usable"; body: never; response: UsableModelPage };
   listWorkItemArtifacts: { method: "GET"; path: "/work-items/{id}/artifacts"; body: never; response: ArtifactPage };
+  listWorkItemResponsibility: { method: "GET"; path: "/work-items/{id}/responsibility"; body: never; response: WorkItemResponsibilityPage };
   listWorkItems: { method: "GET"; path: "/projects/{id}/work-items"; body: never; response: WorkItemPage };
   listWorkflowAgents: { method: "GET"; path: "/projects/{id}/workflow-agents"; body: never; response: WorkflowAgentPage };
   listWorkflowCatalogue: { method: "GET"; path: "/orgs/{org}/workflow-catalogue"; body: never; response: WorkflowCatalogueEntryPage };
@@ -8487,8 +8934,10 @@ export interface Operations {
   mintMyEmbedToken: { method: "POST"; path: "/me/assistants/{org}/{slug}/embed-token"; body: never; response: EmbedToken };
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
   nextAgentSessionTurn: { method: "GET"; path: "/internal/agent-sessions/{id}/turns/next"; body: never; response: AgentSessionTurn };
+  offerWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/offer"; body: WorkItemOffer; response: WorkItem };
   openMyAssistantConversation: { method: "POST"; path: "/me/assistants/{org}/{slug}/conversations"; body: AssistantConversationOpen; response: Conversation };
   openMyConversation: { method: "POST"; path: "/me/conversations"; body: MyConversationOpen; response: Conversation };
+  pauseMyRunner: { method: "POST"; path: "/me/runners/{org}/pause"; body: never; response: PersonalRunner };
   pauseOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/pause"; body: never; response: Outpost };
   pinProjectAgent: { method: "PUT"; path: "/projects/{id}/agents/{slug}"; body: ProjectAgentPut; response: ProjectAgent };
   pluginWebhook: { method: "POST"; path: "/webhooks/plugins/{org}/{plugin}/{server}"; body: {
@@ -8496,6 +8945,7 @@ export interface Operations {
 }; response: WebhookAck };
   pollDeviceToken: { method: "POST"; path: "/auth/device/token"; body: DeviceTokenRequest; response: DeviceToken };
   postAgentSessionSocketFrames: { method: "POST"; path: "/internal/agent-sessions/{id}/socket/out"; body: AgentSessionSocketOut; response: AgentSessionSocketRecorded };
+  postAgentSessionTurnDeltas: { method: "POST"; path: "/internal/agent-sessions/{id}/turns/{turn_id}/deltas"; body: AgentSessionTurnDeltas; response: AgentSessionTurnDeltasRecorded };
   postAgentSessionTurnResult: { method: "POST"; path: "/internal/agent-sessions/{id}/turns/{turn_id}"; body: AgentSessionTurnResult; response: {
   status: "recorded" | "already_recorded";
   turn_id: string;
@@ -8540,6 +8990,7 @@ export interface Operations {
   putMcpGateway: { method: "PUT"; path: "/orgs/{org}/mcp-gateway"; body: McpGatewayPut; response: McpGatewayState };
   putModelCatalogueSettings: { method: "PUT"; path: "/orgs/{org}/models/settings"; body: ModelCatalogueSettings; response: ModelCatalogueSettings };
   putMyAvatar: { method: "PUT"; path: "/me/avatar"; body: void; response: Avatar };
+  putMyNoticeChannels: { method: "PUT"; path: "/me/notice-channels"; body: NoticeChannelsPut; response: NoticeChannels };
   putMyTaskSubscription: { method: "PUT"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: TaskSubscriptionPut; response: TaskSubscription };
   putNamedWorkflow: { method: "PUT"; path: "/projects/{id}/workflows/{name}"; body: WorkflowPut; response: WorkflowDef };
   putOutboundProxy: { method: "PUT"; path: "/orgs/{org}/outbound-proxy"; body: OutboundProxyPut; response: OutboundProxyState };
@@ -8556,11 +9007,18 @@ export interface Operations {
   readRunKnowledge: { method: "POST"; path: "/internal/runs/{id}/knowledge/read"; body: KnowledgeReadRequest; response: KnowledgeReading };
   readyz: { method: "GET"; path: "/readyz"; body: never; response: void };
   reassignHumanRequest: { method: "POST"; path: "/work-items/{id}/human-requests/{request_id}/assignee"; body: AssigneeChange; response: HumanRequest };
+  receiveChatEvent: { method: "POST"; path: "/webhooks/chat/{org}/{connector}"; body: {
+  [key: string]: unknown;
+}; response: ChatDoorAck | ChatChallenge };
   refreshGitHubInstallations: { method: "POST"; path: "/orgs/{org}/github/refresh"; body: never; response: GitHubAppStatus };
   refuseMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/refuse"; body: McpRequestDecision; response: McpRequest };
   refuseMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/refuse"; body: ConversationActionRefusal; response: ConversationAction };
+  refuseMyEventProposal: { method: "POST"; path: "/me/event-proposals/{proposal_id}/refuse"; body: EventProposalRefusal; response: EventProposal };
   refuseOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/refuse"; body: EgressDecision; response: EgressRule };
+  refuseWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/refuse"; body: WorkItemResponsibilityReason; response: WorkItem };
   registerMcpOAuthClient: { method: "POST"; path: "/orgs/{org}/mcp-servers/oauth-client"; body: McpOAuthClientRequest; response: McpCatalogueUserConsent };
+  registerMyPasskey: { method: "POST"; path: "/me/passkeys"; body: PasskeyRegistration; response: Passkey };
+  registerMyPushSubscription: { method: "POST"; path: "/me/push-subscriptions"; body: PushSubscriptionCreate; response: PushSubscriptionDevice };
   reimportMemory: { method: "POST"; path: "/projects/{id}/memory/reimport"; body: {
   sources?: Array<string>;
 }; response: void };
@@ -8569,6 +9027,7 @@ export interface Operations {
   relaxProjectOperation: { method: "DELETE"; path: "/projects/{id}/operations/{connector}/{operation}"; body: never; response: void };
   releaseAgentVersion: { method: "POST"; path: "/orgs/{org}/agents/{slug}/releases"; body: AgentReleaseCreate; response: AgentRelease };
   releaseOrgAlias: { method: "DELETE"; path: "/orgs/{org}/aliases/{alias}"; body: never; response: void };
+  releaseWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/release"; body: WorkItemResponsibilityReason; response: WorkItem };
   remoteCredentialCallback: { method: "GET"; path: "/remote-credentials/oauth/callback"; body: never; response: void };
   removeMachineAccount: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}"; body: never; response: void };
   removeMember: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}"; body: never; response: void };
@@ -8579,12 +9038,14 @@ export interface Operations {
   restoreAgentVersion: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions/{version}/restore"; body: AgentVersionRestore; response: AgentVersion };
   restoreWorkflowVersion: { method: "POST"; path: "/projects/{id}/workflows/{name}/versions/{version}/restore"; body: never; response: WorkflowDef };
   resumeAssistant: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/resume"; body: never; response: Assistant };
+  resumeMyRunner: { method: "POST"; path: "/me/runners/{org}/resume"; body: never; response: PersonalRunner };
   resumeOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/resume"; body: never; response: Outpost };
   revealAssistantWebhookSecret: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/webhook-secret"; body: WebhookSecretRequest; response: WebhookSecret };
   revealTaskEventKey: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/tasks/{task}/event-key"; body: never; response: TaskEventKey };
   revokeMachineToken: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}/tokens/{token_id}"; body: never; response: void };
   revokeMemberSessions: { method: "POST"; path: "/orgs/{org}/members/{email}/sessions/revocation"; body: SessionRevocation; response: SessionsRevoked };
   revokeMyDelegation: { method: "DELETE"; path: "/me/delegations/{delegation_id}"; body: never; response: void };
+  revokeMyRunner: { method: "POST"; path: "/me/runners/{org}/revocation"; body: never; response: PersonalRunner };
   revokeMyToken: { method: "DELETE"; path: "/me/tokens/{id}"; body: never; response: void };
   revokeOrgEgressRule: { method: "DELETE"; path: "/orgs/{org}/egress/rules/{rule_id}"; body: never; response: EgressRule };
   revokeOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/revoke"; body: never; response: Outpost };
@@ -8624,6 +9085,8 @@ export interface Operations {
   settleAction: { method: "POST"; path: "/projects/{id}/actions/{action_id}/settlement"; body: ActionSettlementRequest; response: Action };
   shareWorkflow: { method: "POST"; path: "/orgs/{org}/workflow-catalogue"; body: WorkflowShare; response: WorkflowCatalogueEntry };
   shredTemporalKeys: { method: "POST"; path: "/orgs/{org}/temporal-keys/shredding"; body: TemporalKeyShredding; response: TemporalKeysShredded };
+  signInAsOwner: { method: "POST"; path: "/auth/owner"; body: OwnerTicketExchange; response: void };
+  signInWithPasskey: { method: "POST"; path: "/auth/passkey"; body: PasskeyAssertion; response: void };
   starAgent: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/star"; body: never; response: AgentSocial };
   startAgentEvaluation: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions/{version}/evaluations"; body: AgentEvaluationCreate; response: AgentEvaluation };
   startAgentTrial: { method: "POST"; path: "/orgs/{org}/agent-trials"; body: AgentTrialCreate; response: AgentTrial };
@@ -8631,6 +9094,8 @@ export interface Operations {
   startGitHubAppManifest: { method: "POST"; path: "/platform/github-app/manifest"; body: GitHubAppManifestRequest; response: GitHubAppManifestStart };
   startMyConversationJob: { method: "POST"; path: "/me/conversations/{conversation_id}/jobs"; body: ConversationJobCreate; response: ConversationJob };
   startMyLinkedAccount: { method: "POST"; path: "/me/linked-accounts/{provider}/start"; body: never; response: LinkedAccountStart };
+  startMyPasskeyRegistration: { method: "POST"; path: "/me/passkeys/options"; body: never; response: PasskeyRegistrationOptions };
+  startPasskeySignIn: { method: "POST"; path: "/auth/passkey/options"; body: never; response: PasskeyAssertionOptions };
   stopAgent: { method: "POST"; path: "/orgs/{org}/agents/{slug}/stop"; body: StopRequest; response: AgentStopResult };
   stopAssistant: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/stop"; body: StopRequest; response: AssistantStopResult };
   stopKnowledgeDistillation: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/distill/stop"; body: never; response: KnowledgeBase };
@@ -8649,6 +9114,7 @@ export interface Operations {
 }; response: WebhookAck };
   testConnector: { method: "POST"; path: "/projects/{id}/connectors/{kind}/test"; body: never; response: ConnectorTestResult };
   testMcpGateway: { method: "POST"; path: "/orgs/{org}/mcp-gateway/test"; body: McpGatewayTestRequest; response: McpGatewayTest };
+  testMyPushSubscription: { method: "POST"; path: "/me/push-subscriptions/{id}/test"; body: never; response: void };
   testOrgModelProvider: { method: "POST"; path: "/orgs/{org}/providers/{name}/test"; body: never; response: ModelProviderTest };
   testOutboundProxy: { method: "POST"; path: "/orgs/{org}/outbound-proxy/test"; body: never; response: OutboundProxyTest };
   testPlatformModelProvider: { method: "POST"; path: "/platform/providers/{name}/test"; body: never; response: ModelProviderTest };

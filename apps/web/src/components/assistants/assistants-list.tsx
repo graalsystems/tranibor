@@ -132,6 +132,9 @@ export function AssistantsList() {
             <Link href="/ask" className={buttonClasses("secondary")}>
               {t("assistants.list.myConversations")}
             </Link>
+            <Link href="/me/event-rules" className={buttonClasses("secondary")}>
+              {t("shell.eventRules.title")}
+            </Link>
             <Link href="/assistants/manage" className={buttonClasses("ghost")}>
               {t("assistants.list.manage")}
             </Link>

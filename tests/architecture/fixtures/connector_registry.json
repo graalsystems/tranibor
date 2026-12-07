@@ -797,6 +797,26 @@
   },
   {
     "capabilities": [
+      "runtime"
+    ],
+    "config_schema": {
+      "properties": {},
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "outpost",
+    "has_check_config": false,
+    "has_egress": false,
+    "has_factory": true,
+    "kind": "runtime",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [],
+    "type": "outpost"
+  },
+  {
+    "capabilities": [
       "memory"
     ],
     "config_schema": {
@@ -1750,7 +1770,7 @@
           "additionalProperties": false,
           "properties": {
             "rule": {
-              "description": "pfrest v2 rule fields: type, interface, ipprotocol, protocol, source, destination, destination_port, descr\u2026",
+              "description": "pfrest v2 rule fields: type, interface, ipprotocol, protocol, source, destination, destination_port, descr…",
               "type": "object"
             }
           },
@@ -1777,7 +1797,7 @@
           "additionalProperties": false,
           "properties": {
             "changes": {
-              "description": "pfrest v2 rule fields: type, interface, ipprotocol, protocol, source, destination, destination_port, descr\u2026",
+              "description": "pfrest v2 rule fields: type, interface, ipprotocol, protocol, source, destination, destination_port, descr…",
               "type": "object"
             },
             "tracker": {
@@ -2257,6 +2277,163 @@
   },
   {
     "capabilities": [
+      "chat_account"
+    ],
+    "config_schema": {
+      "properties": {
+        "allowed_tenants": {
+          "description": "the team ids whose accounts may be linked (T0123...)",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "client_id": {
+          "description": "the application's client id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_id",
+        "allowed_tenants"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Sign in with Slack (members link their account)",
+    "has_check_config": true,
+    "has_egress": true,
+    "has_factory": true,
+    "kind": "chat_account",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "client_secret"
+    ],
+    "type": "slack-oidc"
+  },
+  {
+    "capabilities": [
+      "chat_account"
+    ],
+    "config_schema": {
+      "properties": {
+        "allowed_tenants": {
+          "description": "the directory (tenant) ids whose accounts may be linked (GUIDs)",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "client_id": {
+          "description": "the application's (client) id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_id",
+        "allowed_tenants"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Sign in with Microsoft Entra ID (members link their account)",
+    "has_check_config": true,
+    "has_egress": true,
+    "has_factory": true,
+    "kind": "chat_account",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "client_secret"
+    ],
+    "type": "entra-oidc"
+  },
+  {
+    "capabilities": [
+      "chat_account"
+    ],
+    "config_schema": {
+      "properties": {
+        "allowed_tenants": {
+          "description": "the workspace ids whose accounts may be linked (GUIDs)",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "client_id": {
+          "description": "the integration's OAuth client id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_id",
+        "allowed_tenants"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Connect with Notion (members link their account)",
+    "has_check_config": true,
+    "has_egress": true,
+    "has_factory": true,
+    "kind": "chat_account",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "client_secret"
+    ],
+    "type": "notion-oidc"
+  },
+  {
+    "capabilities": [
+      "chat"
+    ],
+    "config_schema": {
+      "properties": {
+        "mode": {
+          "description": "`events`: Slack posts here; `socket`: the platform opens the socket",
+          "enum": [
+            "events",
+            "socket"
+          ],
+          "type": "string"
+        },
+        "team_id": {
+          "description": "the Slack team id this connector is bound to (T0123...)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "team_id"
+      ],
+      "type": "object"
+    },
+    "deprecated": false,
+    "dev_only": false,
+    "display": "Slack events (a member's mentions and messages reach them)",
+    "has_check_config": true,
+    "has_egress": true,
+    "has_factory": true,
+    "kind": "chat",
+    "operations": [],
+    "pooled_fields": [],
+    "secret_fields": [
+      "signing_secret",
+      "bot_token",
+      "app_token"
+    ],
+    "type": "slack"
+  },
+  {
+    "capabilities": [
       "web_search"
     ],
     "config_schema": {
@@ -2283,7 +2460,7 @@
         },
         "key_rotation": {
           "default": "failover",
-          "description": "with several keys (`api_key.2` \u2026): `failover` uses the first that answers, `round_robin` spreads the calls",
+          "description": "with several keys (`api_key.2` …): `failover` uses the first that answers, `round_robin` spreads the calls",
           "enum": [
             "failover",
             "round_robin"
@@ -2352,7 +2529,7 @@
         },
         "key_rotation": {
           "default": "failover",
-          "description": "with several keys (`api_key.2` \u2026): `failover` uses the first that answers, `round_robin` spreads the calls",
+          "description": "with several keys (`api_key.2` …): `failover` uses the first that answers, `round_robin` spreads the calls",
           "enum": [
             "failover",
             "round_robin"

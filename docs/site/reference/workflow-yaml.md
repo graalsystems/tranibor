@@ -251,7 +251,12 @@ rendered with the work item's fields; `not_before` delays it to a date taken fro
 `min` people), `step_up_minutes` (they must have signed in within that time), `separation_of_duties`
 (the requester cannot approve) and `excluded` (people who may not decide, whatever their rank). A
 `group` may read one field of the work item (`owners-{{ fields.tool }}`) and each `excluded` entry may
-be one (`{{ fields.upn }}`): both are rendered when the action is proposed.
+be one (`{{ fields.upn }}`): both are rendered when the action is proposed. An `excluded` entry may
+also be exactly `{{ work_item.responsible }}`: it excludes whoever holds the work item when the action is
+proposed and whoever holds it when it is decided, so a hand-over never opens the decision to the new holder.
+A human step may be addressed the same way (`user: "{{ work_item.responsible }}"`): the work item's
+accepted responsible person answers it, resolved when the request is listed or answered; an offered person
+answers nothing. Add a `group` to let people answer while nobody has accepted the work item.
 
 ### `spawn`
 

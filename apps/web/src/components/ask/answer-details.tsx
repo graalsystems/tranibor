@@ -13,7 +13,7 @@ type Usage = NonNullable<ConversationMessage["usage"]>;
  * What an answer cost (S63-87), behind a small icon button in the answer's row of actions (S63-91): the model that answered, the tokens in
  * and out, the tools it called, the money and the time of its turn. Nothing when the turn left no record.
  */
-export function AnswerDetails({ usage }: { usage: Usage | null | undefined }) {
+export function AnswerDetails({ usage, onRunner = false }: { usage: Usage | null | undefined; onRunner?: boolean }) {
   const { t, locale } = useMessages();
   if (!usage) return null;
   const number = new Intl.NumberFormat(locale);
@@ -24,7 +24,8 @@ export function AnswerDetails({ usage }: { usage: Usage | null | undefined }) {
     [t("ask.detailsTokensIn"), number.format(usage.input_tokens ?? 0)],
     [t("ask.detailsTokensOut"), number.format(usage.output_tokens ?? 0)],
     [t("ask.detailsTools"), number.format(usage.tool_calls ?? 0)],
-    [t("ask.detailsCost"), usage.cost_usd == null ? t("ask.detailsUnknown") : money.format(usage.cost_usd)],
+    // An answer on the person's runner is paid by their plan, not by the organisation: no dollar figure (S89-41).
+    ...(onRunner ? [] : [[t("ask.detailsCost"), usage.cost_usd == null ? t("ask.detailsUnknown") : money.format(usage.cost_usd)] as [string, string]]),
     [t("ask.detailsDuration"), usage.duration_s == null ? t("ask.detailsUnknown") : t("ask.detailsSeconds", { n: seconds.format(usage.duration_s) })],
   ];
   return (

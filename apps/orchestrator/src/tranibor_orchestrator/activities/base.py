@@ -43,6 +43,7 @@ from tranibor_contracts import (
 from tranibor_core import Message, PolicyEngine
 from tranibor_core.memory_scope import memory_key
 from tranibor_core.policy_ceiling import PolicyCeiling, clamp
+from tranibor_core.project_subscriptions_switch import project_subscriptions_on
 from tranibor_core.tool_scripts_switch import OrgToolScripts, org_tool_scripts
 
 logger = structlog.get_logger("choregos.activities.base")
@@ -87,6 +88,9 @@ class ProjectBundle:
     #: The organisation's choice on tool scripts (S57-05b, ADR 0122 §6): `enabled`, `disabled`, or `None`
     #: to follow the deployment's default. Read with the organisation, so a stage costs no extra query.
     org_tool_scripts: OrgToolScripts | None = None
+    #: The organisation's switch `project_subscriptions` (ADR 0248 §6): may a person's own subscription
+    #: serve a project that is not a personal space. Off by default and not offered yet (ADR 0248 §7).
+    org_project_subscriptions: bool = False
     #: The project's connectors as stored, by kind (`type`, `config`, secret references, sealed values):
     #: what an extension reads to rebuild one of its adapters for another target (the
     #: `software-delivery` plugin's source control, for a repository of another owner, ADR 0124 §5).
@@ -189,6 +193,7 @@ async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
         gateway_url=gateway_url,
         tracker_via=tracker_via_of(connectors),
         org_tool_scripts=org_tool_scripts(org.settings if org else None),
+        org_project_subscriptions=project_subscriptions_on(org.settings if org else None),
         stored_connectors={
             c.kind: {
                 "type": c.type,

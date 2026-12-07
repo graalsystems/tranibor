@@ -219,6 +219,180 @@ and what it can refuse; the walk-through is the procedure
 The commands and the buttons are in [Usage](usage.md#4-write-the-policy); what a revocation changes
 at the door is in [Security](security.md#the-outposts-door).
 
+## A person's own runner
+
+A person's runner is an outpost of the organisation that one person owns
+([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §1-2): one per person and
+organisation, each of their machines an instance, announcing `runs` and nothing else, so no connector
+routes to it. It is served while `TRANIBOR_PERSONAL_RUNNERS` is on: by default in a personal installation
+only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
+
+- **Its owner, and no one else, enrols and approves.** The first enrolment token a person asks for
+  (`POST /api/v1/me/runners/{org}/enrolments`) creates their runner, named `personal-` and twelve
+  hexadecimal characters; no organisation's outpost may take such a name. Each machine enrols with the
+  door's signed `enrol` verb, as any instance does, and stays pending until its owner approves it against
+  the fingerprint its daemon printed (`POST /api/v1/me/runners/instances/{instance}/approval`), in a
+  session with a recent sign-in: an API token does not approve. `GET /api/v1/me/runners` lists the
+  caller's runners and nobody else's.
+- **On a hosted deployment, through the device flow** ([ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md)
+  §10). `tranibor-outpost personal enrol --url <platform> --org <org>` makes the machine's keys and starts a
+  device sign-in of kind `runner` that carries their fingerprint; the person opens the console's `/device`
+  page, compares the fingerprint it shows with the one their machine printed and approves, under a sign-in
+  less than 5 minutes old. The daemon's session opens the enrolment token and the approval above and
+  nothing else (403 `runner_session`), for 10 minutes and one enrolment: one token in that organisation,
+  then the approval of the machine that token enrolled, with the approved fingerprint only (409
+  `fingerprint_mismatch`), and the approval ends it. No administrator and no API token takes part, and the
+  daemon writes no session token to disk. A personal installation keeps its owner ticket on the loopback door:
+  it answers a runner's device sign-in 404, on either door. Nothing else enrols or approves a machine of a
+  person's runner: an API token or a `cli` or `editor` session meets a 403 (`enrolment_requires_session`,
+  `approval_requires_session`).
+- **The administrator sees the outpost and nothing of it.** It is listed among the organisation's
+  outposts, and an administrator may pause, revoke and delete it. Every route that reaches its instances,
+  its enrolment tokens or its calls refuses it (403 `personal_outpost`); on PostgreSQL its rows are hidden
+  from every person but its owner, the administrator included, so its counts read zero to them.
+- **A pause is lifted by the side that made it.** The owner pauses and resumes their runner from
+  `/me/runners`; an administrator's pause is lifted by an administrator only, and takes over the owner's.
+  Either side may revoke it, which is final.
+
+**The runs lane** (door protocol 2, [ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md)
+§3-5) is served to a runner's machines, and to no organisation's outpost:
+
+- **An offer goes to its work owner's runner only.** `offer_run` takes the run's work owner and refuses
+  (`not_work_owner`) unless it is the runner's owner and the work is theirs, in the runner's organisation: a
+  stage's run of their personal space, or of another project of the organisation whose run recorded them as its
+  work owner, the work item's accepted responsible person (its project is required, and the run named must be
+  of it), a conversation's turn of a conversation they opened. On
+  PostgreSQL only the platform places an offer, its owner's session moves one only to `lost`, and what an
+  offer names is frozen once it is placed.
+- **A hand-over ends what runs for the previous holder.** When the work item is handed over, assigned to
+  someone else, released, or its holder leaves the project, every open run whose work owner or subject is the
+  previous holder is stopped through the one stop path, claimed ones included (reason `handed_over` or
+  `released`, ADR 0248 §8): its offer is withdrawn, the machine finds the run in `cancel_runs` at its next poll,
+  a late result is answered `already_recorded` and any other late call 409 `run_closed`.
+- **An offer is claimed once.** A run placed on a person's runner is an offer (`outpost_runs`). A poll of
+  protocol 2 from one of its machines, which announces `runs` and says what it takes (`runner`: its modes,
+  the providers whose sign-in it holds, the offer kinds it knows, its capacity), is handed offers it can
+  run, the oldest first, at most its `run_capacity`. Of two machines one wins, and a claimed offer is never
+  handed over again, to any machine. A daemon of protocol 1 is handed nothing of the lane.
+- **The run token is minted at the claim**, never before: valid the run's maximum minutes plus 15, sealed
+  with the assignment (`outpost-run.schema.json`) to the claiming machine's key under the run's id, and
+  signed by the door (`x-run-signature`). The offer's row never holds it.
+- **The lease.** A poll that lists the run in `runs_running` sets its lease to the offer's `lease_s` from
+  that poll, never past the claim plus the run's maximum minutes; `runs_ended` records the exit code. A run
+  the poll omits keeps the lease it had, and when that lapses (the lid closed, the machine offline) the offer
+  is lost, the machine's next poll carries it in `cancel_runs`, and the platform closes the run through
+  [ADR 0143](adr/0143-a-run-that-ended-stays-ended.md): the platform's sweep within its interval, the outpost
+  executor when it reads the offer, a revocation at once. The run's API then answers 409 `run_closed`.
+- **A withdrawn offer** (the platform stopped waiting) is carried in `cancel_runs` to the machine that runs
+  it. An organisation's outpost announcing `runs` is refused (422 `invalid_request`).
+- **An offer's environment is four names.** The runner gives its environment to the vendor's CLI, which
+  holds the person's subscription token, so an offer carries `TRANIBOR_ENV`, `HTTPS_PROXY` and `HTTP_PROXY`
+  on the runner's own loopback, and `NO_PROXY` naming loopback hosts, and nothing else
+  (`tranibor_core.offer_environment`): `offer_run` refuses any other (`env_not_allowed`), and the daemon
+  drops any other it receives, its log naming the dropped variables and never their values. The runner
+  starts from a fixed `PATH` and the daemon's `LANG`, nothing else of the daemon's own environment.
+
+**The outpost executor** (`outpost`, [ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md)
+§6) places, reads and withdraws these offers (`services/outpost_run_offers.py`, over
+`services/outpost_runs.py`: `offer_run`, `status`, `withdraw`). It declares `queue`, `claim` and
+`separate_agent`, and starts nothing:
+
+- **No token and no key at the start.** `start_run` mints no run token for the executor that takes a run
+  and declares `claim` (behind a `RoutingExecutor`, the one it would choose); the door mints it at the
+  claim, and none crosses a workflow's history. Nor does it mint a gateway key: a runner runs subscription
+  runs only. The run's budget reservation is still held while the offer waits, until S89-19.
+- **Whose runner.** A run of a personal space is offered to its owner's runner, in its organisation, and to
+  no one else's; a shared project's run has no work owner and is refused (`no_work_owner`), and so is a
+  person without a runner (`no_runner`), never retried.
+- **What a runner does not take** (`not_for_a_runner`), refused by placement first where it places the step,
+  and by the executor for any run that reaches it (a job, which is never placed, a run whose policy changed
+  after its placement): a remote agent's step, a hosted agent's container, a job (it calls no
+  model, and its command would run beside the person's sign-in), an agent in an image of its own (an offer
+  carries no image), a policy whose `sandbox.runtime` is `gvisor` or `kata`, and the agent beside the runner
+  (`process`) unless the run was placed natively: every other run is offered as `container`, whatever
+  `TRANIBOR_RUNNER_AGENT_ISOLATION` says, and `TRANIBOR_AGENT_ISOLATION=none-accepted` is never read for it.
+- **Native mode is a named opt-out, twice** (S89-51, [ADR 0222](adr/0222-an-agent-does-not-ship-unisolated-in-production-without-a-named-opt-out.md),
+  ADR 0262 §10). The person writes `runs.mode: native` in the daemon's own policy; the runner then announces
+  `native` at each poll, and the door stores what it announced (`outpost_instances.run_modes`). A run goes to a
+  native runner only under the organisation's `sandbox.personal_runner.native: accepted`: otherwise placement
+  refuses it (`native_not_accepted`; `preferred` keeps it on the platform) and nothing is offered. A run so
+  placed is offered as `process`, logged (`agent_isolation.none_accepted`) and journaled in its
+  `placement.decided` line (`agent_isolation`, with `egress: not observed`); the acceptance is read again at the
+  start, and one withdrawn since is never offered as a process. A runner that runs Docker is placed in Docker
+  whatever the policy says.
+- **Where the runner calls back.** An offer's `api_url` is the run's API at a run door
+  (`TRANIBOR_RUN_DOOR_HOSTS`, [ADR 0144](adr/0144-the-run-s-api-answers-only-where-runs-are.md)), over TLS,
+  or the runner's own loopback, or, in a personal installation, the edge on its `runs` network; `offer_run`
+  refuses anything else (`no_run_door`), the cluster's own address (`http://tranibor-api:8000`) first among
+  them, which a laptop's network may resolve to anyone. The workers judge it on their own settings: the
+  personal bundle gives them the API's list; the chart gives it to the workers only where
+  `global.outposts.personalRunners` is enabled with a run door hostname (S89-86, [deployment](deployment.md#personal-runners-on-a-hosted-deployment)),
+  so a hosted deployment that did not enable it refuses every offer.
+- **What the run says.** Unclaimed, the run is `queued`, "waiting for *owner*'s runner"; claimed, it runs;
+  ended, it follows the exit code; lost, it fails (`runner_lease_lost`) and the run is closed `lost`. A cancel
+  withdraws the offer, and a claimed one reaches its machine in `cancel_runs`. Its log is a pointer to the
+  run's journal (`GET /api/v1/runs/{id}/events`): the platform reads nothing of that machine.
+- **The queue bound.** The offer expires at the run's queue bound (`QUEUE_MAX_MINUTES`, six hours, a
+  `preferred` placement's `prefer_wait_minutes`, or the run's `queue_timeout_minutes`); at that bound the
+  orchestrator withdraws it and closes the run `queue_timeout`, as any queued run, and an offer that expired
+  first closes it the same way. The interpreter gives the wait of a run queued at its start (a retried
+  start says so too) the queue bound on top of its budget (the `await-run-covers-its-queue` marker), and a
+  retried wait goes on counting from its last heartbeat, which also says whether the run had left the queue:
+  a run that had, found `pending` again by a retry, is not counted back into the queue. A work item whose
+  history predates the marker keeps its shorter wait: its budget plus
+  90 minutes, after which the interpreter fails and the run is closed `cancelled`.
+- **Where it runs.** In phase A the executor is a deployment's own (the personal installation's, ADR 0242)
+  or a project's runtime connector. No build path puts it behind a `RoutingExecutor` beside the platform's
+  executor yet: on a deployment whose executor is the platform's, a run placed on a runner is refused at its
+  start (`subscription_needs_personal_runner`), never run there. Routing a hosted deployment's runs between
+  the two waits for personal runners on a hosted deployment (S89-86) and the run door they need.
+
+**Placement** decides which runs go to it (`place_run`,
+`apps/orchestrator/src/tranibor_orchestrator/activities/placement.py`, over the rule
+`tranibor_core.placement`; [ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §7-10,
+[ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+§2). It is the first decision of `prepare_stage` once the step is known, before the model is resolved and
+before anything is reserved, and it reads the policy's `sandbox.personal_runner`:
+
+- **Whose runner.** The work owner's, never the initiator's (a teammate, a token, an automation): the owner
+  of the personal space the run belongs to or, in any other project, the work item's accepted responsible
+  person (ADR 0248 §4). An item nobody accepted has no work owner and no runner takes its run. Such a
+  project places at a runner only where the organisation's switch `project_subscriptions` is on (off by
+  default, not yet offered: the legal reading of ADR 0248 §7 is owed); while it is off `required` refuses
+  (`project_subscriptions_off`) and `preferred` takes the platform.
+- **`required`** takes the work owner's runner or nothing: no runner, a policy whose `credential` leaves
+  out `subscription`, a step a person's machine cannot honour (`sandbox.runtime` `gvisor` or `kata`, an
+  A2A step, a hosted agent, `sandbox.llm_security_analyzer`, a backend that is no vendor's CLI, the
+  `google` provider), a native runner while `sandbox.personal_runner.native` is not `accepted`, or a deny list that covers the provider's host (the instance's, the organisation's
+  ceiling or the project's;
+  [ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md)
+  §9) is refused before any model or money, with the code (`no_work_owner`, `no_personal_runner`,
+  `project_subscriptions_off`, `subscription_not_listed`, `not_for_a_runner`, `native_not_accepted`, `provider_host_denied`) and a sentence the work item's
+  escalation shows; it is never run on the platform instead. A runner that exists but is offline or paused
+  is placed, and the offer waits for one of its machines.
+- **`preferred`** takes the runner when one of its machines polled lately and it can honour the step,
+  waiting `prefer_wait_minutes` at most for a claim; otherwise the platform, on the gateway only
+  (`gateway_not_listed` when the policy lists only the subscription). **`never`** is the platform.
+- **The personal posture** defaults to `required` and `[subscription]` where the policy holds the schema's
+  defaults (`never`, `[gateway]`); every other deployment's default is `never`.
+- **A subscription run's model** is the provider's own id (`platform/standard` is `claude-sonnet-5-5`,
+  `tranibor_core.models.SUBSCRIPTION_MODELS`), resolved without asking the gateway; the organisation's model
+  catalogue still applies.
+- **The record.** The run's row carries `executed_at` (`platform` or `outpost:<id>`), `credential`,
+  `work_owner_user_id` and `on_behalf_of` (`initiator:<user_id>`) beside its chain, and its journal a
+  `placement.decided` line (ADR 0262 §7's `run.placement`), the platform's. `start_run` starts a run
+  where it was placed or not at all: one placed on a runner is refused by the platform's executor (`subscription_needs_personal_runner`), one
+  placed on the platform is never offered to a runner (`placed_on_the_platform`), and a run on a runner is
+  offered in docker mode (the agent in a container of its own) for its recorded work owner.
+`/me/runners` counts the offers that wait for a runner and those each machine runs; what a machine announces
+(its modes, providers and capacity) is said in each poll and not kept, so it reads empty there.
+
+On the machine, the daemon `tranibor-outpost` speaks protocol 2 when its policy enables runs: it verifies
+each offer's signature under its pinned keys, opens it, journals it and only then starts it, in docker mode
+(the runner's container and the agent's own, secrets passed by name), never one offer twice, after a
+restart too; it lists what it runs in each poll and reports each end in the next one
+([the operator's guide](outpost-operator.md#a-persons-own-runner-its-runs)).
+
 ## Rotating the door's key
 
 An outpost makes only the calls signed by a key its policy file pins, and no message of the platform
@@ -232,9 +406,13 @@ gives the operator's.
 
 ## What is not there yet
 
-- **Runs at an outpost.** A whole run executing at an outpost is not decided:
-  [ADR 0149](adr/0149-a-tool-may-live-at-an-outpost.md) §12 lists
-  what would have to be true first. `tools` is the only capability an instance announces.
+- **Runs at an outpost.** A whole run executing at an organisation's outpost is not decided:
+  [ADR 0149](adr/0149-a-tool-may-live-at-an-outpost.md) §12 lists what would have to be true first.
+  A person's own machine running that person's runs is decided (ADR 0262): door protocol 2 carries its
+  runs lane inside the poll (`runs`, announced by a personal outpost's instance only), served as
+  [A person's own runner](#a-persons-own-runner) says; the door serves protocol 2 and still protocol 1. At an
+  organisation's outpost the door refuses an enrolment or a poll that announces `runs` (422
+  `invalid_request`): `tools` is the only capability its instances announce.
 - **A person's identity.** A call reaches the server under the credential the outpost holds for the
   alias. A need that must be called as the person cannot be bound to such a connector.
 - **Two details of the deployment**, said in [Deployment](deployment.md#outposts-adrs-0147-0149):

@@ -212,3 +212,19 @@ Two things have to be separated before deciding.
 - A revocation moves the whole outpost's epoch, so what its other instances had in flight is not taken
   either, and a write among it ends in doubt (ADR 0149 §5). Revoking answers a key that may be stolen. It
   is not how a healthy instance is retired: the outpost is paused first and its calls left to finish.
+
+## Amendment, 2026-11-26: a person's own outpost, enrolled by its owner (ADR 0262)
+
+ADR 0262 §1-2 allows a person's own outpost: `outposts.owner_user_id`, one per person and organisation, each machine an instance, announcing `runs` only and only for that person's runs. For such an outpost the owner, not an administrator, creates it and asks for the enrolment token through `/me/runners`; the approval against the fingerprint, in a session that carries an authentication time, is unchanged, and every administrator route that reaches its instances, enrolments or calls refuses it. An organisation's outpost keeps this text as written, and an outpost is still never a project's.
+
+## Amendment, 2026-11-26: `runs` decided for personal outposts (ADR 0262)
+
+ADR 0262 §3-6 decides `runs` for personal outposts only, from door protocol 2: a lane inside the poll (no new verb), an offer claimed once, the run token minted at the claim and sealed to the claiming instance, and a lapsed lease that closes the run through ADR 0143. An organisation's outpost still announces `tools` only, and `OutpostCreate` still refuses `runs`.
+
+## Amendment, 2026-11-26: a person's own runs on that person's own device (ADR 0262)
+
+ADR 0262 places on a person's machine only that person's own runs (the runs of their personal space and their conversation turns), never a shared project's workflow, so this refusal holds in phase A. It is lifted only in phase C, by ADR 0248, for a step of a request whose responsible person accepted it, in a project that opted in. ADR 0061 §3 stands wherever a run executes.
+
+## Amendment, 2026-11-29: a responsible person's step at their own runner (ADR 0248)
+
+The refusal of "a personal device as an execution place of a shared project's workflow" is lifted for one case: a step of a shared project's work item whose responsible person accepted it under ADR 0247 §2, offered to that person's own personal outpost and to no other, in a project whose `sandbox.personal_runner` opts in, on that person's own subscription where the organisation's switch, off by default and not offered before a recorded legal reading, allows it. The run's rights are made that person's (its restricted reads are judged with them), and in a shared project its owner does not approve what their runner proposed. A personal installation has no shared project, and this refusal is not triggered there (ADR 0242). Every other case stays refused: the initiator's device, another member's, an item only offered, a project that did not opt in. A personal agent still never runs in a project's workflow (ADR 0061 §3).

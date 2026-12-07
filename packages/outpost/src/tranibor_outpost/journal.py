@@ -22,12 +22,24 @@ Where it lives, under the journal directory (`<state dir>/journal`):
   again before its deadline is answered from here. Only the platform can open it. It is deleted
   once the call's deadline has passed: the door takes no answer after it;
 - `lock`: held by the daemon while it runs. Two daemons on one journal would each rewrite what the
-  other recorded, so the second one does not start.
+  other recorded, so the second one does not start. `personal logout` takes it too, without waiting
+  (`take_lock`): while a daemon holds it, the ended runs the journal holds are that daemon's to read and
+  remove (`held_run_ids`); when none does, it is kept while their containers are removed, so that no daemon
+  starts meanwhile and asks after a run whose container is going.
 
 How it is bounded. An entry stands until its call's deadline, or 300 seconds after it was received
 when its envelope was never opened; past that it is dropped, and the file is rewritten without it.
 The one exception is a write that was begun: its id is kept for as long as the journal lives, so
 that no later clock, set back by mistake or on purpose, can have it executed twice.
+
+**Runs** (door protocol 2, ADR 0262 §4; `x-run-lease`, `journal`) have a file of their own beside it,
+`runs.jsonl`, under the same lock: one line per step of an offer (`run_refuse`, `run_take`, `run_start`,
+`run_end`, `run_lose`, `run_report`), folded into one `RunEntry` per offer id. An offer is taken, on disk,
+before it is started: a restarted daemon never starts an id it holds, whatever envelope carries it again;
+what it took and never saw started is not started, and what it started is asked of its host. A line holds
+the offer's id, its kind, the key that signed it and the exit code, never its envelope or its token. An
+offer that is no longer held is kept until its token has lapsed, then `RUN_KEEP_AFTER_S` more, so that a
+replay of its envelope starts nothing even once the run is long over.
 """
 
 from __future__ import annotations
@@ -38,6 +50,7 @@ import fcntl
 import json
 import os
 import re
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
 from pathlib import Path
@@ -47,6 +60,7 @@ from tranibor_contracts.enums import OutpostAnswerOutcome, OutpostRefusalCode
 from tranibor_contracts.outpost import MAX_LEASE_S, OUTPOST_ID_PATTERN
 
 FILE = "journal.jsonl"
+RUNS_FILE = "runs.jsonl"
 ANSWERS = "answers"
 LOCK = "lock"
 #: How long an id is kept when its envelope was not opened, so that its deadline is unknown.
@@ -57,6 +71,11 @@ DROP_AFTER_S = 60.0
 COMPACT_EVERY = 2000
 
 REFUSED, TAKEN, BEGUN, DONE = "refused", "taken", "begun", "done"
+#: The states of an offer: refused; taken (recorded, its start not confirmed); started; ended (its exit code
+#: known); lost (its end unknown: a former process left it and its host no longer has it).
+RUN_REFUSED, RUN_TAKEN, RUN_STARTED, RUN_ENDED, RUN_LOST = "refused", "taken", "started", "ended", "lost"
+#: How long an offer's id is kept once it is no longer held, beyond the lifetime of its token.
+RUN_KEEP_AFTER_S = 7 * 86400.0
 
 
 class JournalError(Exception):
@@ -105,6 +124,68 @@ class Entry:
 _FIELDS = {field.name for field in fields(Entry)}
 
 
+@dataclass
+class RunEntry:
+    """What the journal holds for one offer of the runs lane."""
+
+    id: str
+    state: str
+    #: Until when its token may still be used, in seconds since the epoch: when it was received plus the
+    #: run's maximum minutes and the token's margin; when it was received plus `UNOPENED_KEEP_S` for an
+    #: offer whose envelope did not open or did not read.
+    keep_until: float
+    kind: str | None = None
+    signed_by: str | None = None
+    refusal: str | None = None
+    exit_code: int | None = None
+    #: The door took a poll that reported its end.
+    reported: bool = False
+
+    @property
+    def held(self) -> bool:
+        """Taken or started, and not ended: what this daemon still answers for."""
+        return self.state in (RUN_TAKEN, RUN_STARTED)
+
+    def kept(self, now: float) -> bool:
+        return self.held or now < self.keep_until + RUN_KEEP_AFTER_S
+
+
+_RUN_FIELDS = {field.name for field in fields(RunEntry)}
+_RUN_BORN = {"run_take": RUN_TAKEN, "run_refuse": RUN_REFUSED}
+
+
+def _fold_run(entries: dict[str, RunEntry], record: dict[str, Any]) -> None:
+    """Applies one line of the runs' file to their entries."""
+    operation, run_id = record.get("op"), record.get("id")
+    if not isinstance(run_id, str) or not re.fullmatch(OUTPOST_ID_PATTERN, run_id):
+        raise ValueError("a record without an offer id")
+    known = {
+        name: value for name, value in record.items() if name in _RUN_FIELDS and name not in ("id", "state")
+    }
+    if operation == "run_entry" or operation in _RUN_BORN:
+        state = _RUN_BORN[str(operation)] if operation in _RUN_BORN else str(record["state"])
+        if operation == "run_refuse":
+            known["refusal"] = str(record["refusal"])
+        entries[run_id] = RunEntry(id=run_id, state=state, **known)
+        return
+    entry = entries.get(run_id)
+    if entry is None:
+        if operation == "run_report":
+            return  # reported once it was dropped: nothing is left to mark
+        raise ValueError(f"`{operation}` for an offer that was never taken")
+    if operation == "run_start":
+        entry.state = RUN_STARTED
+    elif operation == "run_end":
+        code = record.get("exit_code")
+        entry.state, entry.exit_code = RUN_ENDED, int(code) if code is not None else None
+    elif operation == "run_lose":
+        entry.state = RUN_LOST
+    elif operation == "run_report":
+        entry.reported = True
+    else:
+        raise ValueError(f"unknown operation `{operation}`")
+
+
 def _fold(entries: dict[str, Entry], record: dict[str, Any]) -> None:
     """Applies one line of the file to the entries."""
     operation, call_id = record.get("op"), record.get("id")
@@ -135,12 +216,43 @@ def _fold(entries: dict[str, Entry], record: dict[str, Any]) -> None:
         raise ValueError(f"unknown operation `{operation}`")
 
 
+def take_lock(directory: Path) -> int | None:
+    """The journal's lock, taken without waiting: its descriptor, which the caller closes to let go of it, or
+    None while another process holds it (a running daemon). `OSError` when the lock cannot be opened."""
+    descriptor = os.open(directory / LOCK, os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(descriptor)
+        return None
+    except OSError:
+        os.close(descriptor)
+        raise
+    return descriptor
+
+
+def held_run_ids(directory: Path) -> frozenset[str]:
+    """The offers the journal holds, taken or started and not ended, read without its lock: what the daemon
+    that holds it still has to ask its host about. Its runs' file is only appended to, or replaced whole, so a
+    reader sees whole lines but perhaps the last: a last line without its newline was not acted on yet (the
+    daemon acts once a line is written), and is left out. `JournalError` when it cannot be read."""
+    runs: dict[str, RunEntry] = {}
+    path = directory / RUNS_FILE
+    try:
+        Journal._replay(path, lambda record: _fold_run(runs, record))
+    except OSError as error:
+        raise JournalError(f"{path}: {error.strerror or error}") from error
+    return frozenset(entry.id for entry in runs.values() if entry.held)
+
+
 class Journal:
     def __init__(self, directory: Path) -> None:
         self.directory = directory
         self.path = directory / FILE
+        self.runs_path = directory / RUNS_FILE
         self._answers = directory / ANSWERS
         self._entries: dict[str, Entry] = {}
+        self._runs: dict[str, RunEntry] = {}
         self._appended = 0
         self._held: int | None = None
         #: Whether the file ended on a record the disk never confirmed when it was read.
@@ -150,15 +262,13 @@ class Journal:
     # ───────────────────────── reading ─────────────────────────
 
     def _take_lock(self) -> None:
-        descriptor = os.open(self.directory / LOCK, os.O_WRONLY | os.O_CREAT, 0o600)
-        try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as error:
-            os.close(descriptor)
+        descriptor = take_lock(self.directory)
+        if descriptor is None:
             raise JournalError(
-                f"{self.directory} is held by another daemon: one instance, one journal. Stop the other "
-                "one, or give this one a state directory and an identity of its own."
-            ) from error
+                f"{self.directory} is held by another daemon, or for a moment by `personal logout`: one "
+                "instance, one journal. Stop the other one, or give this one a state directory and an "
+                "identity of its own."
+            )
         self._held = descriptor
 
     def close(self) -> None:
@@ -173,19 +283,9 @@ class Journal:
         if self._held is None:
             self._take_lock()
         entries: dict[str, Entry] = {}
-        text = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
-        lines = text.split("\n")
-        # A last line without its newline is a record the disk never confirmed: whatever it announced
-        # was not done, since the daemon acts only once a record is written.
-        torn = lines.pop() if lines else ""
-        for number, line in enumerate(lines, start=1):
-            try:
-                _fold(entries, json.loads(line))
-            except (ValueError, KeyError, TypeError) as error:
-                raise JournalError(
-                    f"{self.path}, line {number}: not a journal record ({error}). The journal says which "
-                    "writes were made: it is not guessed at. Restore the file, or enrol a new instance."
-                ) from error
+        torn = self._replay(self.path, lambda record: _fold(entries, record))
+        runs: dict[str, RunEntry] = {}
+        torn_runs = self._replay(self.runs_path, lambda record: _fold_run(runs, record))
         for entry in entries.values():
             entry.held = entry.held and (self._answers / entry.id).exists()
         # An answer no entry holds any more (its call was taken again and refused, or a write of it
@@ -195,24 +295,52 @@ class Journal:
             if holder is None or not holder.held:
                 kept.unlink()
         self._entries = entries
+        self._runs = runs
         if now is not None:
             self._drop(now)
         # Rewritten at once: one line per entry that is kept, and the torn line, if any, is gone.
-        self.torn = bool(torn)
+        self.torn = bool(torn or torn_runs)
         self._rewrite()
 
+    @staticmethod
+    def _replay(path: Path, fold: Callable[[dict[str, Any]], None]) -> str:
+        """Applies every line of `path` with `fold`; returns its torn last line, if any."""
+        text = path.read_text(encoding="utf-8") if path.exists() else ""
+        lines = text.split("\n")
+        # A last line without its newline is a record the disk never confirmed: whatever it announced
+        # was not done, since the daemon acts only once a record is written.
+        torn = lines.pop() if lines else ""
+        for number, line in enumerate(lines, start=1):
+            try:
+                fold(json.loads(line))
+            except (ValueError, KeyError, TypeError) as error:
+                raise JournalError(
+                    f"{path}, line {number}: not a journal record ({error}). The journal says which "
+                    "writes were made and which runs were started: it is not guessed at. Restore the "
+                    "file, or enrol a new instance."
+                ) from error
+        return torn
+
     def _rewrite(self) -> None:
-        """One line per entry, written beside the file and moved over it."""
-        temporary = self.path.with_suffix(".tmp")
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
-            for entry in self._entries.values():
-                file.write(json.dumps({"op": "entry", **asdict(entry)}, separators=(",", ":")) + "\n")
-            file.flush()
-            os.fsync(file.fileno())
-        temporary.replace(self.path)
+        """One line per entry, written beside each file and moved over it. The runs' file is written once
+        there is a run to keep, or once it exists: an outpost of tools never has one."""
+        self._write_lines(self.path, [{"op": "entry", **asdict(entry)} for entry in self._entries.values()])
+        if self._runs or self.runs_path.exists():
+            runs = [{"op": "run_entry", **asdict(run)} for run in self._runs.values()]
+            self._write_lines(self.runs_path, runs)
         self._sync_directory(self.directory)
         self._appended = 0
+
+    @staticmethod
+    def _write_lines(path: Path, records: list[dict[str, Any]]) -> None:
+        temporary = path.with_suffix(".tmp")
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+            for record in records:
+                file.write(json.dumps(record, separators=(",", ":")) + "\n")
+            file.flush()
+            os.fsync(file.fileno())
+        temporary.replace(path)
 
     @staticmethod
     def _sync_directory(directory: Path) -> None:
@@ -259,9 +387,9 @@ class Journal:
 
     # ───────────────────────── writing ─────────────────────────
 
-    def _append(self, record: dict[str, Any]) -> None:
+    def _append(self, record: dict[str, Any], path: Path | None = None) -> None:
         line = json.dumps({"at": datetime.now(UTC).isoformat(), **record}, separators=(",", ":")) + "\n"
-        descriptor = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        descriptor = os.open(path or self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         try:
             os.write(descriptor, line.encode("utf-8"))
             os.fsync(descriptor)
@@ -346,6 +474,77 @@ class Journal:
         except OSError:
             return None
 
+    # ───────────────────────── runs ─────────────────────────
+
+    def run(self, run_id: str, now: float | None = None) -> RunEntry | None:
+        """The entry that decides for this offer id, or None when the id is new, or long forgotten."""
+        entry = self._runs.get(run_id)
+        return entry if entry is not None and (now is None or entry.kept(now)) else None
+
+    def held_runs(self) -> list[RunEntry]:
+        """Offers taken or started and not ended: at start, what a former process left with its host."""
+        return [entry for entry in self._runs.values() if entry.held]
+
+    def unreported_runs(self) -> list[RunEntry]:
+        """Runs that ended and whose end no poll the door took has carried yet."""
+        return [entry for entry in self._runs.values() if entry.state == RUN_ENDED and not entry.reported]
+
+    async def _record_run(self, record: dict[str, Any]) -> None:
+        """Writes a record to the runs' file, then applies it: never the other way round."""
+        async with self._lock:
+            try:
+                await asyncio.to_thread(self._append, record, self.runs_path)
+            except OSError as error:
+                raise JournalError(
+                    f"{self.runs_path}: the record could not be written ({error.strerror or error})"
+                ) from error
+            _fold_run(self._runs, record)
+            self._appended += 1
+
+    def _known_run(self, run_id: str) -> None:
+        if run_id not in self._runs:
+            raise JournalError(
+                f"{self.runs_path}: no offer `{run_id}` was taken: nothing is recorded on top of it"
+            )
+
+    async def refuse_run(
+        self, run_id: str, code: OutpostRefusalCode, *, keep_until: float, **known: Any
+    ) -> None:
+        """The decision not to start an offer: no other envelope under its id is started either."""
+        record = {"op": "run_refuse", "id": run_id, "refusal": code.value, "keep_until": keep_until}
+        await self._record_run(
+            {**record, **{name: value for name, value in known.items() if value is not None}}
+        )
+
+    async def take_run(self, run_id: str, *, keep_until: float, **known: Any) -> None:
+        """The decision to start an offer, on disk before it is started: from here on no envelope under this
+        id is started again, after a restart too."""
+        record = {"op": "run_take", "id": run_id, "keep_until": keep_until}
+        await self._record_run(
+            {**record, **{name: value for name, value in known.items() if value is not None}}
+        )
+
+    async def start_run(self, run_id: str) -> None:
+        """Its host started it, or holds it: what a restart asks its host about."""
+        self._known_run(run_id)
+        await self._record_run({"op": "run_start", "id": run_id})
+
+    async def end_run(self, run_id: str, exit_code: int) -> None:
+        """It ended with this exit code: the next poll reports it."""
+        self._known_run(run_id)
+        await self._record_run({"op": "run_end", "id": run_id, "exit_code": exit_code})
+
+    async def lose_run(self, run_id: str) -> None:
+        """How it ended is unknown: it is not reported, and its lease lapses."""
+        self._known_run(run_id)
+        await self._record_run({"op": "run_lose", "id": run_id})
+
+    async def report_runs(self, run_ids: list[str]) -> None:
+        """The door took a poll that carried these ends."""
+        for run_id in run_ids:
+            if run_id in self._runs:
+                await self._record_run({"op": "run_report", "id": run_id})
+
     # ───────────────────────── bounding ─────────────────────────
 
     def _drop(self, now: float) -> None:
@@ -362,6 +561,8 @@ class Journal:
         ]
         for call_id in lapsed:
             del self._entries[call_id]
+        for run_id in [run_id for run_id, run in self._runs.items() if not run.kept(now)]:
+            del self._runs[run_id]
 
     def _sweep(self, now: float) -> None:
         self._drop(now)

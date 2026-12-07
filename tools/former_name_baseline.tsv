@@ -223,7 +223,6 @@
 5	apps/api/tests/test_hosted_builds.py
 2	apps/api/tests/test_hosted_images.py
 12	apps/api/tests/test_human_actor_group.py
-1	apps/api/tests/test_human_actor_user.py
 1	apps/api/tests/test_human_task.py
 5	apps/api/tests/test_identity_groups_both_prefixes.py
 1	apps/api/tests/test_identity_relink.py
@@ -413,7 +412,7 @@
 2	apps/web/src/lib/remembered-org.ts
 3	apps/web/src/lib/served-theme-server.ts
 3	apps/web/src/lib/stored-names.ts
-87	apps/web/src/mocks/procedures.json
+91	apps/web/src/mocks/procedures.json
 1	apps/web/src/mocks/procedures.ts
 1	apps/web/tests/draft-storage-key.test.ts
 3	apps/web/tests/embed-lib.test.ts
@@ -622,7 +621,7 @@
 3	packages/adapters/src/tranibor_adapters/executor/aca.py
 2	packages/adapters/src/tranibor_adapters/executor/agent_sandbox.py
 6	packages/adapters/src/tranibor_adapters/executor/k8s_job.py
-10	packages/adapters/src/tranibor_adapters/executor/local_docker.py
+9	packages/adapters/src/tranibor_adapters/executor/local_docker.py
 2	packages/adapters/src/tranibor_adapters/executor/tekton.py
 2	packages/adapters/src/tranibor_adapters/fakes/agent_sandbox.py
 1	packages/adapters/src/tranibor_adapters/fakes/forge_accounts.py
@@ -721,13 +720,13 @@
 3	packages/cli/tests/test_outposts.py
 2	packages/cli/tests/test_profile_path.py
 7	packages/cli/tests/test_repository_dir.py
-2	packages/cli/tests/test_run_steps.py
+4	packages/cli/tests/test_run_steps.py
 21	packages/cli/tests/test_self_update.py
 1	packages/cli/tests/test_unreachable_api.py
 1	packages/cli/tests/test_validate_offline.py
 1	packages/cli/tests/test_workflows.py
 40	packages/contracts/openapi.yaml
-9	packages/contracts/outpost-door.yaml
+8	packages/contracts/outpost-door.yaml
 3	packages/contracts/schemas/assistant.schema.json
 2	packages/contracts/schemas/context-pack.schema.json
 2	packages/contracts/schemas/demo-history.schema.json
@@ -812,9 +811,10 @@
 67	packages/core/tests/fixtures/agent_tree/claude-code-recorded.json
 1	packages/core/tests/fixtures/agent_tree/claude-code-subagent.json
 9	packages/core/tests/fixtures/agent_tree/codex-recorded.json
+8	packages/core/tests/fixtures/agent_tree/goose-recorded.json
 58	packages/core/tests/fixtures/agent_tree/opencode-task.json
 1	packages/core/tests/test_access.py
-1	packages/core/tests/test_agent_tree.py
+5	packages/core/tests/test_agent_tree.py
 2	packages/core/tests/test_catalogue_from_plugins.py
 1	packages/core/tests/test_edition.py
 3	packages/core/tests/test_gateway_context_breakdown.py

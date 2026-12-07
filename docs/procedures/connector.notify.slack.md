@@ -25,9 +25,9 @@ For a project owner. Procedure `connector.notify.slack`, version 1, reviewed 202
 
 - Webhook mode needs nothing else: the webhook can post to the one channel you picked.
 - Bot mode needs `chat:write`. Nothing else is read from the workspace.
-- Do not enable Interactivity: Tranibor exposes no Slack interactivity endpoint today, so a message's
-  decision buttons do not post back. The button that opens the item in the console is a plain link and
-  works; decisions are taken in the console.
+- Do not enable Interactivity: Tranibor exposes no Slack interactivity endpoint, so a message carries
+  no decision button. The one button is a plain link that opens the item in the console; decisions are
+  taken in the console.
 
 ## In Tranibor
 

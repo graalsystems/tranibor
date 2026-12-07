@@ -804,7 +804,6 @@ workers read the same setting, and `agent_sandbox` is the default.
 | `aca` | Azure Container Apps job, the agent in a second container of the job (S87-08) | Verified against a real subscription, the agent's container included; runs outside the cluster, so it needs a [run door](#the-runs-api-and-the-run-door) |
 | `local_docker` | A container on the host | Development only |
 | `agent_sandbox` | A claimed sandbox from a warm pool (`kubernetes-sigs/agent-sandbox`) | **The default**; needs the operator (the chart fails at render without it); supports queueing |
-
 ```yaml
 global:
   runner:
@@ -1492,6 +1491,8 @@ guide for whoever runs an outpost in their own network is [Running an outpost](o
 | `TRANIBOR_OUTPOSTS_CALLS_IN_FLIGHT_PER_ORGANISATION` | `512` | the same bound over all the outposts of one organisation |
 | `TRANIBOR_OUTPOSTS_CALLS_PER_MINUTE_PER_OUTPOST` | `600` | the most calls one outpost is handed in a minute: the calls placed in the last sixty seconds, counted from their rows where the next one is admitted, so every replica reads the same number. One more is refused before anything is written, and the caller is told to come back (a tool error `outpost_not_admitted`, 429) |
 | `TRANIBOR_OUTPOSTS_CALLS_PER_MINUTE_PER_ORGANISATION` | `2400` | the same bound over all the outposts of one organisation |
+| `TRANIBOR_PERSONAL_RUNNERS` | unset | whether a person may enrol their own machines as their personal runner, through `/api/v1/me/runners` ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md) §2; [Outposts](outposts.md#a-persons-own-runner)). Unset, it follows the posture: on in a personal installation (`TRANIBOR_ENV=personal`), off everywhere else; `on` or `off` overrides it. Off, every route of `/me/runners` answers 404, and so does a device sign-in of kind `runner` (`tranibor-outpost personal enrol`, [ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10), which a personal installation also answers 404, on either door: its runner enrols with an owner ticket on the loopback door. An enrolment token still needs `TRANIBOR_OUTPOSTS` on and the door's signing key |
+| `TRANIBOR_CHAT_SOCKET` | unset | whether this replica holds a Slack Socket Mode connection for each `slack` chat connector whose `mode` is `socket` ([ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §6): it opens `apps.connections.open` with the connector's sealed `app_token`, acknowledges each envelope before processing it and hands it to the chat door's intake, so no public address is needed. Unset, it follows the posture: on in a personal installation (`TRANIBOR_ENV=personal`), off everywhere else; `on` or `off` overrides it. Off, no loop starts. Several replicas each hold a connection and an event is still routed once (the intake deduplicates on the vendor's event id). `TRANIBOR_CHAT_SOCKET_SCAN_S` (default 30) is how often connectors are looked at |
 
 **With the chart.** `global.outposts` renders these settings, the door's route and, if you ask for it,
 the door's own Deployment. Nothing of it is rendered while `global.outposts.enabled` is false, which
@@ -1524,11 +1525,45 @@ global:
 | `door.requestTimeout` | `60s` | the HTTPRoute's `timeouts.request` (Gateway API v1.2 and later); empty leaves the field out |
 | `door.ingressController` | `ingress-nginx` | the controller whose timeout annotations the door's Ingress carries: `ingress-nginx` writes `nginx.ingress.kubernetes.io/proxy-read-timeout: "60"` and `…/proxy-buffering: "off"`; `""` writes none, for another controller. Any other value fails the render |
 | `door.annotations` | `{}` | the door Ingress's own annotations, verbatim, over the controller's (a key given here wins): another controller's timeouts, its rate limit or source restriction. Up to 0.30.0 the two ingress-nginx annotations were this map's default; an installation that added keys to it renders the same annotations |
+| `personalRunners.enabled`, `.runDoorHostnames` | `false`, `[]` | a person's own runner on this deployment, [below](#personal-runners-on-a-hosted-deployment). Off, and in the staging and prod presets, nothing of it is rendered |
 | `door.dedicated` and what follows it | `false` | the door's own Deployment, below |
 
 `global.extraEnv` may not set one of these variables once `global.outposts.enabled` is true: the
 render fails and names it. While it is false, an installation that passed them through
 `global.extraEnv` (the way before this chart rendered them) renders as before.
+
+#### Personal runners on a hosted deployment
+
+A person of an organisation may enrol their own machine as their runner and receive their runs there
+([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md), [ADR 0248](adr/0248-a-responsible-person-s-step-runs-at-their-runner.md) §10).
+A hosted deployment leaves it off: `tranibor-api` answers `/me/runners` and the device flow with 404, and the
+`staging` and `prod` presets do not turn it on. An operator turns it on with a run door:
+
+```yaml
+global:
+  internalApiUrl: https://runs.example.com   # the run door, over TLS
+  outposts:
+    enabled: true
+    door: { hostnames: [outposts.example.com] }
+    personalRunners:
+      enabled: true
+      runDoorHostnames: [runs.example.com]
+```
+
+| Value (under `global.outposts.personalRunners`) | Default | What it renders |
+| :-- | :-- | :-- |
+| `enabled` | `false` | `TRANIBOR_PERSONAL_RUNNERS=true` for the API, the workers and the door; the run doors for the workers (`TRANIBOR_RUN_DOOR_HOSTS`); and, with `door.dedicated`, `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` for the door's Deployment, which mints the token of each run a runner claims (ADR 0262 §4). Off, the door's Deployment holds no run-token key |
+| `runDoorHostnames` | `[]` | bare lower-case DNS names routed to the run's API alone (`tranibor-run-door`, as `tranibor-api.runDoor.hostnames`, which they add to) and written in `TRANIBOR_RUN_DOOR_HOSTS` of the API and the workers. A name the console, the API or the outposts' door has fails the render |
+
+Enabled, the render stops and names the value unless `global.outposts.enabled` is true, a run door hostname is
+given, and `global.internalApiUrl` is `https://` and one of those hostnames: it is the address the workers write
+in each offer, and `offer_run` refuses any other (`no_run_door`), the cluster's own address first, which a
+laptop's network may resolve to anyone. Every run, the in-cluster ones included, then calls that address.
+`global.extraEnv` may not set `TRANIBOR_PERSONAL_RUNNERS` or `TRANIBOR_RUN_DOOR_HOSTS`.
+
+The chart does not prove the run door on a real ingress (S65-02), and does not route a hosted deployment's runs
+to a runner: its executor stays the platform's, and a run placed on a runner is refused at its start
+(`subscription_needs_personal_runner`).
 
 **The workers read the switch too.** A governed action's effect that calls a connector at an outpost
 is played by the orchestrator, which places the call itself: with the switch off there, such an effect
@@ -1675,9 +1710,16 @@ same name, a disruption budget, and the route then leads there.
   database credential in a pod that faces other parties' machines is new, and it is all it holds: not
   the session secret, the run-token key, the gateway's key, the object store's or the identity
   provider's. It mounts no service account token.
+- **Personal runners need the run-token key at the door.** Where `TRANIBOR_PERSONAL_RUNNERS` is on, the
+  door mints the run token of each run a person's machine claims ([ADR 0262](adr/0262-a-person-s-own-machine-runs-that-person-s-runs.md)
+  §4) with `TRANIBOR_RUN_TOKEN_PRIVATE_KEY`, the key the API verifies it with. Served alone without it,
+  the door does not start in staging, prod or the personal posture. The chart does not give the door's
+  own Deployment that key yet: run a deployment with personal runners on with `dedicated: false`, or pass
+  the key through `extraEnv`.
 - **The sweep stays in the API.** What ran out of time at an outpost nobody polls any more is closed
   by a loop that lists every outpost under the platform's scope, which the door never takes. The API
-  runs it in both layouts, and the door's own process never does: keep the API running.
+  runs it in both layouts, and the door's own process never does: keep the API running. At a person's
+  runner it also loses an offer whose lease lapsed and closes its run (409 `run_closed` from then on).
 - **The API still mounts the door**, in both layouts: `TRANIBOR_OUTPOSTS` is one switch. With the door
   split out no route leads to the API's copy from outside the cluster.
 - **Network policies** (`networkPolicies.enabled`): the door's pods get a policy of their own,
@@ -2447,6 +2489,19 @@ keep resolving to it, so a restart does not create a second organisation. Update
 not before the rename. The memory tenant (`org:<key>`) never changes. A platform administrator frees an
 alias with `DELETE /api/v1/orgs/<slug>/aliases/<alias>`.
 
+**The posture is recorded at the first start** ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md)).
+Before the bootstrap, the API writes the database's one `installation` row: `personal` when
+`TRANIBOR_ENV=personal`, `organisation` for every other environment, and nothing changes it afterwards. A
+database recorded `personal` is never served under another `TRANIBOR_ENV`, nor the reverse: the API refuses
+to start, and says which. `tranibor-admin orgs bootstrap`, run on a database the API never started, records
+the row itself from its own `TRANIBOR_ENV` before it writes a membership: run it with the installation's
+`TRANIBOR_ENV`. In the personal posture the installation holds one person: the database refuses a
+membership for a second one, whatever writes it (a route answers 409 with the code `one_person`), a machine
+account excepted, and refuses to turn a machine account that holds a membership into a second person
+(`users.is_service` set to false); the API also refuses to start when more than one person holds a
+membership, when `TRANIBOR_BOOTSTRAP_ADMINS` names more than one address, and on SQLite
+(`apps/api/src/tranibor_api/personal_installation.py`). Outside the personal posture the row is only recorded.
+
 The CLI and CI authenticate with API tokens, which a person issues for themselves once
 logged in (`POST /me/tokens`, `tranibor tokens create`). Before anyone has logged in, the
 first token comes from the server side:
@@ -2993,21 +3048,21 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
-## Upgrading past 0.30.2: the injection check blocks and secrets are masked by default
+## Upgrading past 0.30.1: a standing task's run is `subscriber:<email>`, and reads a restricted base only under its delegation
 
-**`sandbox.prompt_injection` now defaults to `block` and `sandbox.llm_security_analyzer` to `true`**
-(S91-07, decision D3 of the agents-at-work plan). This applies to every project that does not write the
-key, new or existing. A project that wrote a value keeps it, including the `solo` preset's former
-`llm_security_analyzer: false` in a policy already saved.
+([ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12, S89-59.)
+A run of an assistant's task that the person did not start at the door — a `schedule` window, a `poll` object,
+an event posted to the task door (`trigger`) — is no longer started by `person:<email>` but by a new initiator
+kind, `subscriber:<email>`: the person's standing subscription, while they were away. A click
+(`POST /me/assistants/{org}/{slug}/tasks/{task}/run`, or the conversation's `run_task`) keeps `person:<email>`.
+No migration rewrites anything: work items and runs opened before the upgrade keep `person:<email>`.
 
 | What | What happens | What to do |
 | :-- | :-- | :-- |
-| A ticket whose title, body, documents or memory trip the injection patterns | The stage stops before any run, the ticket is marked dead with the reason (`injection_suspected`), a person reads it. Before, it only journaled a security event. | Read the ticket; retry once the text is clean. A project that accepts the risk writes `sandbox.prompt_injection: warn`. |
-| A project on the LiteLLM gateway | Its run keys are marked and the chart's guardrail masks secrets in the request and the answer (`litellm.guardrail.enabled` is already `true`). | Nothing. |
-| A project on a `direct` or `openai-compatible` gateway that wrote nothing | The run goes on **unmasked**; the orchestrator logs `llm_guard_unavailable`. It is not refused. | Move to the LiteLLM gateway to get the masking, or write `llm_security_analyzer: false` to silence the warning. |
-| The same gateways, with `llm_security_analyzer: true` written | Refused, as before. | As above. |
-| The injection classifier unavailable (`TRANIBOR_INJECTION_CLASSIFIER` set) | Under `block` the step fails closed and is retried ([ADR 0219](adr/0219-a-classifier-service-may-read-third-party-text-beside-the-patterns.md)). | Restore the classifier, or write `warn`. |
-| The content judge unavailable (`TRANIBOR_CONTENT_JUDGE` set or a policy asking for moderation or denied topics) | Under `block` the step fails closed with a `content_blocked` event naming `judge_unavailable`; under `warn` it goes on and the event says it was not judged (ADR 0257 section 7). | Provide the judge service, or write `warn`. |
+| A scheduled, polled or event-driven task run whose agent reads a **restricted** knowledge base | Served the base only while the task's standing delegation ([ADR 0137](adr/0137-a-standing-read-only-delegation.md)), named by the work item's `documents.task.delegation_id`, is that person's, for that task, and holds at the read (`assistant_delegations.check`: not revoked, not expired, the person still in the audience, the needs unchanged). Without one the run acts for nobody: its step stops at stage start with `KnowledgeRefused`, the sentence naming "a standing task or rule of `<email>`" and why, and the run's read door (`/internal/runs/{id}/knowledge`) answers 404. A task declared `delegation: none` has no delegation, so its standing runs read no restricted base any more. | For a task that must read a restricted base on its schedule, declare it `delegation: read_only` and have each subscriber agree to it (`POST /me/delegations`); otherwise run it on demand. A fan-out child follows its parent, under the same delegation. |
+| The access chain, the console | `GET /runs/{id}/access` shows `subscriber:<email>` as the initiator; the console reads it as "a standing task or rule of `<email>`". | A script that matched `person:` to find a person's task runs also matches `subscriber:`. |
+| A member's profile (`GET /orgs/{org}/members/{id}/profile`) | A `subscriber:<email>` run counts as that person's, beside their `person:` and `mcp:` runs: it is their work, on their subscription and budget. Task runs live in the person's personal space, which a profile never lists (ADR 0134), so the list changes only where such a run lands in a team project. | Nothing. |
+| Delegated reads in production | ADR 0137 is still proposed, so whether a `subscriber` run may read under a delegation in production waits on its acceptance; the mechanism described here ships, and no switch turns it off. | Leave restricted bases out of standing tasks until your organisation has accepted ADR 0137. |
 
 ## Upgrading past 0.30.0: what the chart assumes about the cluster follows it
 
@@ -4248,6 +4303,27 @@ only the version `/edition` already says. An instance behind a single sign-on pr
 paths through it, as it does the probes. What needs guarding is the bandwidth: these routes have a rate
 limit of their own, `TRANIBOR_DOWNLOAD_RATE_LIMIT_PER_MINUTE` (60 requests per minute and per address by
 default, per replica, keyed as below; 0 switches it off), separate from the sign-in budget.
+
+### The runner served by the instance (S89-26b)
+
+The same image carries the native `tranibor-outpost` binaries, a person's runner (ADR 0262), in
+`/opt/tranibor/outpost/` (`TRANIBOR_OUTPOST_DIR` points elsewhere), with their `SHA256SUMS` and
+`manifest.json` (the CLI's shape; `tools/cli_binary/release.py --kind outpost` writes it). Four files, for Linux
+and macOS: `tranibor-outpost-linux-x86_64`, `-linux-arm64`, `-macos-arm64`, `-macos-x86_64`; there is none for
+Windows (ADR 0262 §10). `tranibor local up` downloads the one for its machine from the stack it started, refuses a
+manifest whose `version` is not its own and checks the file's size and sha256 before it is made executable
+(ADR 0243 §3).
+
+| Path | What it answers |
+| :-- | :-- |
+| `/downloads/outpost/manifest.json` | the manifest: `version`, and per file its `name`, `os`, `arch`, `sha256`, `size` |
+| `/downloads/outpost/<name>` | a file the manifest lists, or `SHA256SUMS`, as `/downloads/cli/<name>` answers |
+
+Public and rate limited like the CLI's (the `/downloads` prefix of the chart's route and of the download rate
+limit). A build without the bundle answers `404` with `code: no_outpost_bundled`; a manifest that does not parse,
+that lists a Windows file or anything but a `tranibor-outpost-*` file, or a file whose size is not the manifest's,
+answers `503` with `code: outpost_bundle_unusable`. The binaries are unsigned until BLOCKERS S62-07: the sha256 in
+the (cosign-signed) manifest is what a person checks.
 
 ## Gateways and what each can do
 

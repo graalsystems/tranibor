@@ -48,9 +48,24 @@ IDENTITY_PATH = "/msi/token"
 IDENTITY_HEADER = "choregos-loopback-identity"
 #: The `run_id` of a session's pod is the session's id behind this prefix (S41-11).
 SESSION_RUN_PREFIX = "session-"
+#: The `run_id` of a runner-placed conversation's turn is `turn-{conversation}-{n}` (S89-35, ADR 0262 §11):
+#: the subject of the run token its owner's runner is given when it claims the turn.
+TURN_RUN_PREFIX = "turn-"
 
+_TURN_RUN = re.compile(r"^turn-(?P<conversation>.+)-(?P<number>[1-9][0-9]*)$")
 _VERSION = re.compile(r"^v?(\d+)\.(\d+)")
 _NUMBER = re.compile(r"^(\d+)")
+
+
+def turn_run_id(conversation_id: str, number: int) -> str:
+    """The subject of the run token of a conversation's turn `number` (from 1)."""
+    return f"{TURN_RUN_PREFIX}{conversation_id}-{number}"
+
+
+def parse_turn_run_id(run_id: str) -> tuple[str, int] | None:
+    """`(conversation id, turn number)` of a `turn-{conversation}-{n}` subject; `None` for any other."""
+    matched = _TURN_RUN.match(run_id)
+    return (matched["conversation"], int(matched["number"])) if matched else None
 
 
 def kubernetes_version(version: str | Mapping[str, Any] | None) -> tuple[int, int] | None:

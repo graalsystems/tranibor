@@ -10,12 +10,13 @@ from tranibor_core.run_journal import (
     PLATFORM_PREFIXES,
     PROFILE_CAPPED,
     PROFILE_UNBOUND,
+    RUN_PLACEMENT,
     platform_written,
 )
 
 
 def test_every_type_the_platform_writes_is_in_a_reserved_namespace() -> None:
-    assert {GATE_OUTCOME, MEMORY_SKIPPED, PROFILE_UNBOUND, PROFILE_CAPPED} == PLATFORM_EVENTS
+    assert {GATE_OUTCOME, MEMORY_SKIPPED, PROFILE_UNBOUND, PROFILE_CAPPED, RUN_PLACEMENT} == PLATFORM_EVENTS
     assert all(platform_written(name) for name in PLATFORM_EVENTS)
     assert all(prefix.endswith(".") and prefix == prefix.lower() for prefix in PLATFORM_PREFIXES)
 
@@ -28,6 +29,7 @@ RESERVED = [
     "PROFILE.capped",
     "  Gate.Outcome",
     "MEMORY.X",
+    "placement.decided",
 ]
 OWN = [
     "session/update",
@@ -39,6 +41,7 @@ OWN = [
     "gate",
     "",
     "x.gate.outcome",
+    "run.placement",
 ]
 
 

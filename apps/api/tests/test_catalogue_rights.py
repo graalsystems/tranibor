@@ -212,7 +212,8 @@ async def test_the_connector_catalogue_filters(client: AsyncClient, org: str) ->
     docs = (await client.get(f"{BASE}/connector-catalogue", params={"family": "Documents"})).json()
     assert {e["kind"] for e in docs["entries"]} == {"documents"}
     by_text = (await client.get(f"{BASE}/connector-catalogue", params={"q": "ENTRA"})).json()
-    assert [e["type"] for e in by_text["entries"]] == ["entra"]
+    # Case-insensitive, and every match names it: the directory connector and the Entra sign-in (S89-61).
+    assert sorted(e["type"] for e in by_text["entries"]) == ["entra", "entra-oidc"]
 
 
 async def test_configured_in_lists_only_projects_the_caller_sees(client: AsyncClient, org: str) -> None:

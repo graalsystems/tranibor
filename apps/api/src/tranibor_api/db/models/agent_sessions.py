@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -32,6 +33,7 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     # "My discussions about this", newest first: the list of a person filtered by scope (ADR 0230).
     __table_args__ = (
         Index("ix_agent_sessions_user_scope", "user_id", "scope_kind", "scope_ref", "last_activity_at"),
+        CheckConstraint("placement IN ('platform', 'personal_runner')", name="placement"),
     )
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
@@ -117,6 +119,15 @@ class AgentSessionRecord(Base, PkMixin, TimestampMixin):
     #: PostgreSQL searches it through a GIN index on `to_tsvector('simple', search_text)` (the migration
     #: makes it; SQLite has no such function and uses LIKE). Never loaded with a list's rows.
     search_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Where the conversation's turns run, recorded when it opens and kept for its whole life (ADR 0262 §11):
+    #: `platform`, or `personal_runner` (each turn is offered to its opener's own runner and runs on their
+    #: subscription, ADR 0264 §10). Null on a conversation opened before it was recorded, and on a session
+    #: that is not a conversation: both read as `platform` (`conversation_placement.placement_of`).
+    placement: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: The calls the current turn was served over its tools route, counted by one conditional UPDATE before
+    #: the call (`conversation_toolset.reserve_turn_call`): every call, a proposal as a read, so parallel
+    #: requests cannot overshoot the per-turn cap. Reset by `claim_turn` (S89-36).
+    turn_calls_served: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class AgentSessionEvent(Base, PkMixin):

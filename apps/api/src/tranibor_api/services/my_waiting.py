@@ -25,6 +25,8 @@ def open_path(item: PendingItem) -> str:
     where = item.where
     if item.kind in ("conversation_action", "launch"):
         return f"/ask/{where.conversation_id}"
+    if item.kind == "event_proposal":
+        return f"/me/pending?proposal={item.id}"
     if item.kind == "human_step":
         return f"/p/{where.project_slug}/items/{where.work_item_id}#decision"
     # A governed action is approved on its own page, even when it belongs to a work item: the address
@@ -33,7 +35,7 @@ def open_path(item: PendingItem) -> str:
 
 
 def _waiting(item: PendingItem) -> WaitingItem:
-    proposal = item.kind in ("conversation_action", "launch")
+    proposal = item.kind in ("conversation_action", "launch", "event_proposal")
     return WaitingItem(
         kind="proposal" if proposal else "decision",
         source=item.kind,

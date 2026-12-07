@@ -22,6 +22,7 @@ from ..forge_events import (
     PR_SYNCHRONIZED,
     forge_events,
 )
+from .assignees import event_fields, ids_of, instance_of_page
 from .github_events import parse_command
 
 
@@ -70,6 +71,7 @@ def _issue(delivery_id: str, payload: dict[str, Any]) -> list[InboundEvent]:
         "url": attributes.get("url"),
         "labels": _labels(payload),
         "state": attributes.get("state"),
+        **_assignees(payload),
     }
     action = attributes.get("action")
     if action == "open":
@@ -92,6 +94,20 @@ def _issue(delivery_id: str, payload: dict[str, Any]) -> list[InboundEvent]:
             )
         ]
     return [InboundEvent(type=InboundEventType.ITEM_UPDATED, payload=body, **common)]
+
+
+def _assignees(payload: dict[str, Any]) -> dict[str, Any]:
+    """Who the issue is assigned to, by numeric id, on the instance the project lives on (its relative URL
+    root included), and whether this event changed it (`changes.assignees`, ADR 0247 §8)."""
+    project = payload.get("project") or {}
+    attributes = payload.get("object_attributes") or {}
+    people = payload.get("assignees")
+    ids = ids_of(people) if isinstance(people, list) else ids_of(attributes.get("assignee_ids"))
+    return event_fields(
+        instance_of_page("gitlab", project.get("web_url"), project.get("path_with_namespace")),
+        ids,
+        changed="assignees" in (payload.get("changes") or {}),
+    )
 
 
 def _added_labels(payload: dict[str, Any]) -> list[str]:

@@ -6,6 +6,7 @@
 | `tranibor-orchestrator` | Temporal workers | `worker` target of `api.Dockerfile` — same build, same commit |
 | `tranibor-tools` | MCP sidecar | holds nothing but the run's token |
 | `tranibor-outpost` | the daemon an outpost's operator runs in their own network (ADR 0147) | not a workload of the platform: it only dials out, listens on nothing, and carries no secret and no address (the policy file and the keys are mounted) |
+| `tranibor-relay` | the relay a personal installation dials out to (ADR 0244) | not a workload of the platform: it routes a phone's TLS by SNI and never terminates it; no certificate or key for an installation's name, nothing of the operator's baked in; built and scanned by CI, not published by a release yet |
 | `tranibor-web` | Next.js front end | production build, strict CSP |
 | `tranibor-runner` | an agent's workspace | pinned ACP agents, scanners, **refusal shims** |
 | `tranibor-laya` | the decision model behind LiteLLM (`platform/decide`, ADR 0121) | CPU only, checkpoint baked in at a pinned commit, offline at run time (`HF_HUB_OFFLINE=1`) |
@@ -17,6 +18,7 @@ docker build -f docker/api.Dockerfile --target api    -t tranibor-api:dev .
 docker build -f docker/api.Dockerfile --target worker -t tranibor-orchestrator:dev .
 docker build -f docker/runner.Dockerfile              -t tranibor-runner:dev .
 docker build -f docker/outpost.Dockerfile             -t tranibor-outpost:dev .
+docker build -f docker/relay.Dockerfile               -t tranibor-relay:dev .
 docker build -f docker/laya.Dockerfile                -t tranibor-laya:dev .
 ```
 

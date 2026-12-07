@@ -36,6 +36,12 @@ OUTCOMES = frozenset(
         "refused",
         # An ended work item's ticket came back, and this event started its new pass (C1).
         "reopened",
+        # The tracker changed the item's assignee after someone accepted it, or while an offer from
+        # elsewhere held it: journaled, not applied (ADR 0247 §8). Beside the event's own row.
+        "responsible_not_applied",
+        # A trigger opened the work item, and its `responsible` address names nobody who may hold it:
+        # nobody does (ADR 0247 §7).
+        "responsible_not_offered",
     }
 )
 

@@ -143,9 +143,12 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.workspace.turnsOn":
     "— s'active une fois connecté sous Comptes connectés.", // lang: fr-ok
   "assistants.workspace.sourceConnector": "Source :", // lang: fr-ok
-  "assistants.workspace.unbound": "Pas encore relié : l'assistant ne peut pas utiliser cette source tant que ses propriétaires ne l'ont pas reliée.", // lang: fr-ok
-  "assistants.workspace.bindingOff": "Désactivé par les propriétaires de l'assistant.", // lang: fr-ok
-  "assistants.workspace.unreachable": "Vos conversations ne peuvent pas encore joindre ce connecteur : un administrateur doit l'activer pour votre espace personnel.", // lang: fr-ok
+  "assistants.workspace.unbound":
+    "Pas encore relié : l'assistant ne peut pas utiliser cette source tant que ses propriétaires ne l'ont pas reliée.", // lang: fr-ok
+  "assistants.workspace.bindingOff":
+    "Désactivé par les propriétaires de l'assistant.", // lang: fr-ok
+  "assistants.workspace.unreachable":
+    "Vos conversations ne peuvent pas encore joindre ce connecteur : un administrateur doit l'activer pour votre espace personnel.", // lang: fr-ok
   "assistants.workspace.operationsOne": "1 opération", // lang: fr-ok
   "assistants.workspace.operations": "{count} opérations", // lang: fr-ok
   "assistants.workspace.operationsClosed": "{count} non appelables", // lang: fr-ok
@@ -733,14 +736,16 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.mcp.perPerson": "Connexion par personne", // lang: fr-ok
   "assistants.mcp.connect": "Connecter votre compte", // lang: fr-ok
   "assistants.mcp.connectNamed": "Connecter votre compte ({name})", // lang: fr-ok
-  "assistants.mcp.oauth.title": "Chaque personne se connecte avec son propre compte", // lang: fr-ok
+  "assistants.mcp.oauth.title":
+    "Chaque personne se connecte avec son propre compte", // lang: fr-ok
   "assistants.mcp.oauth.intro":
     "L'organisation ne détient aucun identifiant de ce serveur : une fois installé, chaque membre connecte son propre compte, et un agent appelle le serveur avec le jeton de cette personne uniquement.", // lang: fr-ok
   "assistants.mcp.oauth.unreadable":
     "Impossible de demander au serveur comment une personne se connecte : {message}", // lang: fr-ok
   "assistants.mcp.oauth.egress":
     "L'hôte du serveur n'est pas encore ouvert à cette organisation : il sera demandé à l'installation.", // lang: fr-ok
-  "assistants.mcp.oauth.blockedTitle": "Une personne ne peut pas se connecter via Tranibor", // lang: fr-ok
+  "assistants.mcp.oauth.blockedTitle":
+    "Une personne ne peut pas se connecter via Tranibor", // lang: fr-ok
   "assistants.mcp.oauth.looking": "Recherche de la connexion du serveur…", // lang: fr-ok
   "assistants.mcp.oauth.noDeployment":
     "Ce déploiement ne sait pas porter la connexion d'une personne.", // lang: fr-ok
@@ -753,11 +758,13 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.mcp.oauth.advanced": "Avancé", // lang: fr-ok
   "assistants.mcp.oauth.summaryManual": "un client enregistré à la main", // lang: fr-ok
   "assistants.mcp.oauth.summaryAuto": "enregistré automatiquement", // lang: fr-ok
-  "assistants.mcp.oauth.redirect": "Enregistrez un client dont l'URI de redirection est {uri}.", // lang: fr-ok
+  "assistants.mcp.oauth.redirect":
+    "Enregistrez un client dont l'URI de redirection est {uri}.", // lang: fr-ok
   "assistants.mcp.oauth.authorizationEndpoint": "Point d'autorisation", // lang: fr-ok
   "assistants.mcp.oauth.tokenEndpoint": "Point de jeton", // lang: fr-ok
   "assistants.mcp.oauth.clientId": "Identifiant du client", // lang: fr-ok
-  "assistants.mcp.oauth.clientSecret": "Secret du client (aucun pour un client public)", // lang: fr-ok
+  "assistants.mcp.oauth.clientSecret":
+    "Secret du client (aucun pour un client public)", // lang: fr-ok
   "assistants.mcp.oauth.scopes": "Portées, séparées par des espaces", // lang: fr-ok
   "assistants.mcp.oauth.revocationEndpoint": "Point de révocation (facultatif)", // lang: fr-ok
   "assistants.mcp.oauth.missing":
@@ -893,24 +900,31 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.plugins.install": "Installer", // lang: fr-ok
   "assistants.mcp.custom.add": "Ajouter un serveur personnalisé", // lang: fr-ok
   "assistants.mcp.custom.title": "Un serveur MCP personnalisé", // lang: fr-ok
-  "assistants.mcp.custom.intro": "Un serveur MCP absent de la bibliothèque : donnez son adresse https, Tranibor lui demande ce qu'il est et comment on s'y connecte, puis vous l'installez comme une entrée de la bibliothèque, ses outils fermés à la naissance.", // lang: fr-ok
+  "assistants.mcp.custom.intro":
+    "Un serveur MCP absent de la bibliothèque : donnez son adresse https, Tranibor lui demande ce qu'il est et comment on s'y connecte, puis vous l'installez comme une entrée de la bibliothèque, ses outils fermés à la naissance.", // lang: fr-ok
   "assistants.mcp.custom.urlLabel": "L'adresse du serveur", // lang: fr-ok
   "assistants.mcp.custom.check": "Vérifier", // lang: fr-ok
-  "assistants.mcp.custom.unreachable": "L'adresse n'a pas répondu comme un serveur MCP.", // lang: fr-ok
+  "assistants.mcp.custom.unreachable":
+    "L'adresse n'a pas répondu comme un serveur MCP.", // lang: fr-ok
   "assistants.mcp.custom.authNone": "Sans identifiant", // lang: fr-ok
   "assistants.mcp.custom.authBearer": "Une clé", // lang: fr-ok
   "assistants.mcp.custom.authOauth": "Chaque personne se connecte", // lang: fr-ok
   "assistants.mcp.custom.tools": "Outils : {count} ({list})", // lang: fr-ok
-  "assistants.mcp.custom.toolsLater": "Ses outils sont listés après l'installation.", // lang: fr-ok
-  "assistants.mcp.custom.noSignIn": "Ce déploiement ne peut pas porter la connexion de chaque personne pour ce serveur.", // lang: fr-ok
+  "assistants.mcp.custom.toolsLater":
+    "Ses outils sont listés après l'installation.", // lang: fr-ok
+  "assistants.mcp.custom.noSignIn":
+    "Ce déploiement ne peut pas porter la connexion de chaque personne pour ce serveur.", // lang: fr-ok
   "assistants.mcp.custom.name": "Nom du connecteur", // lang: fr-ok
-  "assistants.mcp.custom.perPerson": "Chaque personne se connecte avec son propre compte au premier appel d'un agent.", // lang: fr-ok
+  "assistants.mcp.custom.perPerson":
+    "Chaque personne se connecte avec son propre compte au premier appel d'un agent.", // lang: fr-ok
   "assistants.mcp.custom.availableTo": "Disponible pour", // lang: fr-ok
-  "assistants.mcp.custom.selected": "Projets sélectionnés (à activer par projet)", // lang: fr-ok
+  "assistants.mcp.custom.selected":
+    "Projets sélectionnés (à activer par projet)", // lang: fr-ok
   "assistants.mcp.custom.every": "Tous les projets", // lang: fr-ok
   "assistants.mcp.custom.install": "Installer", // lang: fr-ok
   "assistants.mcp.custom.cancel": "Annuler", // lang: fr-ok
-  "assistants.mcp.custom.secretIssued": "Le serveur a émis un secret client : installez-le depuis la bibliothèque, ou déclarez-le dans Installés avec son secret.", // lang: fr-ok
+  "assistants.mcp.custom.secretIssued":
+    "Le serveur a émis un secret client : installez-le depuis la bibliothèque, ou déclarez-le dans Installés avec son secret.", // lang: fr-ok
   "assistants.mcp.custom.refused": "refusé", // lang: fr-ok
   "assistants.mcp.custom.gesture": "Ajouter un serveur MCP personnalisé", // lang: fr-ok
   "assistants.mcp.custom.reason": "le serveur MCP personnalisé", // lang: fr-ok
@@ -926,20 +940,27 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.madeOf.conversation": "Limites des conversations", // lang: fr-ok
   "assistants.madeOf.guardrails": "Garde-fous", // lang: fr-ok
   "assistants.madeOf.locked": "fixé par l'organisation", // lang: fr-ok
-  "assistants.madeOf.noSpace": "Affiché une fois que vous avez un espace personnel : ouvrez d'abord une conversation avec l'assistant.", // lang: fr-ok
-  "assistants.madeOf.readIn": "Le modèle et les garde-fous sont lus dans votre espace personnel, là où tournent vos conversations.", // lang: fr-ok
-  "assistants.madeOf.wherePlugin": "Se change par une nouvelle version du plugin", // lang: fr-ok
+  "assistants.madeOf.noSpace":
+    "Affiché une fois que vous avez un espace personnel : ouvrez d'abord une conversation avec l'assistant.", // lang: fr-ok
+  "assistants.madeOf.readIn":
+    "Le modèle et les garde-fous sont lus dans votre espace personnel, là où tournent vos conversations.", // lang: fr-ok
+  "assistants.madeOf.wherePlugin":
+    "Se change par une nouvelle version du plugin", // lang: fr-ok
   "assistants.madeOf.whereHere": "Se change sur cette page", // lang: fr-ok
-  "assistants.madeOf.wherePolicy": "Se change dans la politique de l'organisation", // lang: fr-ok
+  "assistants.madeOf.wherePolicy":
+    "Se change dans la politique de l'organisation", // lang: fr-ok
   "assistants.installations.audienceHeader": "Public", // lang: fr-ok
   "assistants.installations.status": "État", // lang: fr-ok
   "assistants.installations.create": "Créer un assistant", // lang: fr-ok
-  "assistants.installations.createDescription": // lang: fr-ok
+  // lang: fr-ok
+  "assistants.installations.createDescription":
     "Un assistant vient d’un plugin installé dans l’organisation : choisissez le plugin, l’assistant qu’il fournit, sa configuration, qui lui parle et qui le gère. Ses sources se lient sur sa page une fois créé.", // lang: fr-ok
-  "assistants.installations.morePlugins": // lang: fr-ok
+  // lang: fr-ok
+  "assistants.installations.morePlugins":
     "L’assistant voulu n’est pas proposé ? Installez d’abord le plugin qui le fournit :", // lang: fr-ok
   "assistants.installations.pluginLibrary": "la bibliothèque de plugins", // lang: fr-ok
-  "assistants.installations.adminOnly": // lang: fr-ok
+  // lang: fr-ok
+  "assistants.installations.adminOnly":
     "Seul un administrateur de l’organisation crée un assistant.", // lang: fr-ok
   "assistants.list.descriptionHeader": "Ce qu’il fait", // lang: fr-ok
   "assistants.list.org": "Organisation", // lang: fr-ok
@@ -947,19 +968,24 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.detail.assistantPage": "Page de l’assistant", // lang: fr-ok
   "assistants.workspace.manage": "Gérer cet assistant", // lang: fr-ok
   "assistants.workspace.sourcesEdit": "Modifier les sources et les opérations", // lang: fr-ok
-  "assistants.workspace.sourcesEditIntro": // lang: fr-ok
+  // lang: fr-ok
+  "assistants.workspace.sourcesEditIntro":
     "Vous gérez cet assistant : ses connecteurs, ses bases de connaissances et les règles de ses opérations se modifient sur sa page de gestion.", // lang: fr-ok
-  "assistants.workspace.sourcesOwners": // lang: fr-ok
+  // lang: fr-ok
+  "assistants.workspace.sourcesOwners":
     "Les propriétaires de cet assistant et les administrateurs de l’organisation modifient ses sources.", // lang: fr-ok
-  "assistants.sources.intro": // lang: fr-ok
+  // lang: fr-ok
+  "assistants.sources.intro":
     "Chaque source que l’assistant déclare est liée à un connecteur de l’organisation ; une source facultative peut être coupée. Sous chaque source, les opérations qu’elle utilise et si une conversation peut les appeler.", // lang: fr-ok
   "assistants.sources.switchedOn": "{need} activée", // lang: fr-ok
   "assistants.sources.operationsOf": "Opérations de {need}", // lang: fr-ok
-  "assistants.sources.operationsRule": // lang: fr-ok
+  // lang: fr-ok
+  "assistants.sources.operationsRule":
     "Qu’une opération puisse être appelée est la règle de l’organisation pour le connecteur {connector} : elle vaut pour tous les agents et assistants qui l’utilisent.", // lang: fr-ok
   "assistants.sources.openConnector": "Ouvrir {connector}", // lang: fr-ok
-  "assistants.sources.adminDecides": // lang: fr-ok
+  // lang: fr-ok
+  "assistants.sources.adminDecides":
     "Un administrateur de l’organisation modifie ces règles.", // lang: fr-ok
-  "assistants.sources.notServed": // lang: fr-ok
-    "{connector} ne sert pas : {operations}.", // lang: fr-ok
+  // lang: fr-ok
+  "assistants.sources.notServed": "{connector} ne sert pas : {operations}.", // lang: fr-ok
 };

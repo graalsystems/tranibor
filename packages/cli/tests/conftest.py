@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,9 @@ try:  # pytest-textual-snapshot 1.0 names the extension `_file_extension`; syrup
     setattr(SVGImageExtension, _READER, _read_without_the_id)
 except ImportError:  # the plugin is a test dependency of the workspace's snapshots only
     pass
+
+# The suites share `local_harness` (the fake docker and cosign of `tranibor local`).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 OPENAPI = Path(__file__).resolve().parents[3] / "packages" / "contracts" / "openapi.yaml"
 

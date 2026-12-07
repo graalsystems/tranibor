@@ -73,6 +73,7 @@ async def evaluate_gates(payload: dict[str, Any]) -> list[dict[str, Any]]:
             fields=dict(item.fields or {}),
             parent_documents=await _parent_documents(session, item),
             facts=facts,
+            executed_at=run.executed_at if run is not None else None,
         )
         outcomes = [evaluate(gate["name"], context, dict(gate.get("params", {}))) for gate in gates]
 

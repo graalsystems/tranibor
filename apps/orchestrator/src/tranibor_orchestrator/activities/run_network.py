@@ -10,7 +10,9 @@ Implied hosts are the repository's host, for a run that clones it (an agent that
 organisation OPENED for its runners in its egress allowlist (`org_egress_rules` with
 `used_by: runners`, S39-22d, ADR 0066): an opening is the organisation's own grant to every run, so
 it joins the run like the repository does, and every deny list (instance, organisation ceiling,
-project) still wins over it (ADR 0070, amended).
+project) still wins over it (ADR 0070, amended). A run on its person's subscription also gets its
+provider's hosts (`tranibor_core.placement.provider_hosts`, ADR 0264 §9), which its vendor CLI reaches
+itself, and no other run does; the API implies the same ones for the egress proxy.
 """
 
 from __future__ import annotations
@@ -38,12 +40,13 @@ def _implied_hosts(
     *,
     with_repo: bool = True,
     repo_url: str | None = None,
+    provider_hosts: Iterable[str] = (),
 ) -> list[str]:
     """The repository's host — the work item's target's when given (ADR 0124), else the primary's —
-    and what the organisation opened for its runners."""
+    what the organisation opened for its runners, and a subscription run's provider's hosts."""
     primary = bundle.config.delivery_section.repo.url if bundle.config.delivery_section.repo else None
     host = repo_host((repo_url or primary) if with_repo else None)
-    return list(dict.fromkeys([*([host] if host else []), *org_hosts]))
+    return list(dict.fromkeys([*([host] if host else []), *org_hosts, *provider_hosts]))
 
 
 def run_network(
@@ -54,17 +57,22 @@ def run_network(
     *,
     with_repo: bool = True,
     repo_url: str | None = None,
+    provider_hosts: Iterable[str] = (),
 ) -> EffectiveNetwork:
     """The network of a run of this project, with the agent's narrowing when the stage has an agent.
     `org_hosts`: what the organisation opened for its runners (`org_egress.org_runner_hosts`).
     `with_repo`: whether the run clones the repository; a run that does not gets no repository host.
-    `repo_url`: the repository it clones, the work item's target (ADR 0124); the primary when absent."""
+    `repo_url`: the repository it clones, the work item's target (ADR 0124); the primary when absent.
+    `provider_hosts`: a subscription run's provider's hosts (`tranibor_core.placement.provider_hosts`, ADR
+    0264 §9); empty for any other run."""
     ceiling = bundle.ceiling.network if bundle.ceiling else None
     return effective_network(
         bundle.policy.sandbox.network,
         agent_net,
         ceiling,
-        implied_hosts=_implied_hosts(bundle, org_hosts, with_repo=with_repo, repo_url=repo_url),
+        implied_hosts=_implied_hosts(
+            bundle, org_hosts, with_repo=with_repo, repo_url=repo_url, provider_hosts=provider_hosts
+        ),
         instance_deny=instance_deny(settings),
     )
 

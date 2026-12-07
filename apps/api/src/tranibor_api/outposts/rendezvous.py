@@ -80,7 +80,13 @@ from tranibor_contracts import (
 
 # `MAX_SEALED_CALL_BYTES`: the most one element of a poll's `calls` weighs as carried (its id, its
 # envelope and its signature together); a call that would weigh more is not handed over.
-from tranibor_contracts.outpost import ENDPOINT_ALIAS_PATTERN, MAX_SEALED_CALL_BYTES, OUTPOST_ID_PATTERN
+from tranibor_contracts.outpost import (
+    ENDPOINT_ALIAS_PATTERN,
+    MAX_SEALED_CALL_BYTES,
+    OUTPOST_ID_PATTERN,
+    run_signature_claims,
+    run_signature_header,
+)
 from tranibor_core import utcnow
 
 from ..config import ed25519_public_key, get_settings
@@ -90,6 +96,8 @@ from ..db.session import (
     ALL_ORGS,
     get_sessionmaker,
     in_outpost_scope,
+    in_platform_scope,
+    mark_the_door,
     run_after_commit,
     run_after_end,
     session_scope,
@@ -104,6 +112,7 @@ from ..secret_store import (
     open_sealed,
     seal,
 )
+from ..services import outpost_runs
 from ..services import outposts as service
 from ..services.budgets import lock_budget_scopes
 
@@ -240,15 +249,20 @@ class Scope:
 
 
 @contextlib.asynccontextmanager
-async def in_scope(outpost_id: str) -> AsyncIterator[Scope | None]:
+async def in_scope(outpost_id: str, *, door: bool = False) -> AsyncIterator[Scope | None]:
     """A transaction of its own under the scope of one outpost of one organisation, committed when
     the block ends; `None` when there is no such outpost. Whoever waits for something takes one per
     look and holds no connection in between (ADR 0148 §7).
 
     The scope is S65-11's (`scope_to_outpost`): the outpost is named first, its organisation read
-    from it, and the session narrowed to that organisation before anything else runs."""
+    from it, and the session narrowed to that organisation before anything else runs. It names no
+    person, which does not make it the door: a person's runner's rows are hidden from it
+    (`<table>_personal_owner`, ADR 0262 §1) unless the door takes it, `door=True`, which marks the
+    session as the door's (`mark_the_door`)."""
     async with get_sessionmaker()() as session:
         try:
+            if door:
+                await mark_the_door(session)
             found = await service.scope_to_outpost(session, outpost_id)
             yield Scope(session, found[0], found[1]) if found is not None else None
             await session.commit()
@@ -285,6 +299,18 @@ def sign_call(private_pem: str, *, call_id: str, instance_id: str, sealed: str) 
         _door_key(private_pem),
         algorithm=SIGNATURE_ALGORITHM,
         headers=call_signature_header(ed25519_public_key(private_pem)),
+    )
+
+
+def sign_run(private_pem: str, *, run_id: str, instance_id: str, sealed: str) -> str:
+    """The door's signature of an offer of the runs lane it hands over (`x-run-signature`, ADR 0262 §4): a
+    call's, under the same key, with the run's `typ` and first claim, so that neither passes for the other.
+    A personal outpost starts only an offer signed this way by a key its policy file pins."""
+    return jwt.encode(
+        run_signature_claims(run_id=run_id, instance_id=instance_id, sealed=sealed),
+        _door_key(private_pem),
+        algorithm=SIGNATURE_ALGORITHM,
+        headers=run_signature_header(ed25519_public_key(private_pem)),
     )
 
 
@@ -1156,26 +1182,47 @@ async def sweep(now: datetime | None = None) -> int:
     The polls and the placements already do it for the outposts that are polled or called; this is
     for the others: an outpost that went away with calls in flight. It runs as the platform. Under
     that scope no outpost's row exists until an outpost is named (ADR 0148 §6), so the registry is
-    listed first and each outpost is named in turn, in a transaction of its own."""
+    listed first and each outpost is named in turn, in a transaction of its own. Each stays under the
+    platform's scope: a person's runner's rows are hidden from a session that names no person and is not
+    the door (`<table>_personal_owner`, ADR 0262 §1), and the sweep is neither.
+
+    At a person's runner it does the same for the runs lane (`outpost_runs.sweep_outpost`): an offer whose
+    lease lapsed is lost, one nobody claimed in time expired, and the run of a lost offer is closed through
+    ADR 0143's closure, which only a scope that sees the run's row can do: the door marks an offer lost, the
+    sweep closes its run. Returns how many calls and offers moved."""
     async with session_scope(orgs=ALL_ORGS) as session:
         outposts = list((await session.execute(select(Outpost.id))).scalars())
     moved = 0
     for outpost_id in outposts:
+        notice: outpost_runs.WaitingNotice | None = None
         async with in_scope(outpost_id) as scope:
             if scope is None:
                 continue
-            at = now or utcnow()
-            moved += await _close(scope.session, outpost_id, at)
-            await scope.session.execute(
-                update(OutpostCall)
-                .where(
-                    OutpostCall.outpost_id == outpost_id,
-                    OutpostCall.answer_sealed.is_not(None),
-                    OutpostCall.finished_at <= at - timedelta(seconds=ANSWER_KEPT_S),
+            async with in_platform_scope(scope.session):
+                at = now or utcnow()
+                moved += await _close(scope.session, outpost_id, at)
+                moved += await outpost_runs.sweep_outpost(scope.session, outpost_id, at)
+                runner = await scope.session.get(Outpost, outpost_id)
+                if runner is not None and runner.owner_user_id is not None:
+                    seen = await service.presence(scope.session, runner, now=at)
+                    notice = await outpost_runs.notify_waiting(
+                        scope.session, outpost_id, at, online=seen.online
+                    )
+                await scope.session.execute(
+                    update(OutpostCall)
+                    .where(
+                        OutpostCall.outpost_id == outpost_id,
+                        OutpostCall.answer_sealed.is_not(None),
+                        OutpostCall.finished_at <= at - timedelta(seconds=ANSWER_KEPT_S),
+                    )
+                    .values(answer_sealed=None, **_NO_ANSWER_KEY)
+                    .execution_options(synchronize_session=False)
                 )
-                .values(answer_sealed=None, **_NO_ANSWER_KEY)
-                .execution_options(synchronize_session=False)
-            )
+        if notice is not None and not await outpost_runs.deliver(notice):
+            async with in_scope(outpost_id) as scope:
+                if scope is not None:
+                    async with in_platform_scope(scope.session):
+                        await outpost_runs.give_back(scope.session, notice)
     return moved
 
 
@@ -1231,6 +1278,7 @@ __all__ = [
     "read",
     "record",
     "sign_call",
+    "sign_run",
     "sweep",
     "sweep_loop",
     "wait",
