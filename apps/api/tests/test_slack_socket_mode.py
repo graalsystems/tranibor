@@ -424,6 +424,7 @@ async def test_off_starts_no_loop_and_on_starts_one(
     assert started == ["supervise", "supervise"]
 
 
+@pytest.mark.usefixtures("client")  # its own database: the lifespan opens the engine of the settings in force
 async def test_the_application_starts_the_loop_only_when_the_switch_is_on(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
