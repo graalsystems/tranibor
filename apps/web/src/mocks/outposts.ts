@@ -26,6 +26,7 @@ import type {
   OutpostInstance,
   OutpostInstanceList,
   OutpostList,
+  PersonalRunnerList,
 } from "@/lib/types";
 
 const iso = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -59,6 +60,62 @@ type Stored = Pick<Outpost, "slug" | "display_name" | "status" | "capabilities" 
   id: string;
   /** A token was issued: an instance enrols with it at the next read of the instances. */
   enrolling: boolean;
+};
+
+/**
+ * The demo's own runner (ADR 0262): one machine, Claude connected on it, and one that is not, so My runner
+ * shows both states and the next step. Names and counts only: a runner never announces a value.
+ */
+export const myRunners: PersonalRunnerList = {
+  items: [
+    {
+      org: "acme",
+      slug: "runner-ada",
+      owner: "augustin@acme.dev",
+      status: "active",
+      paused_by: null,
+      online: true,
+      last_seen_at: iso(1),
+      runs_waiting: 0,
+      created_at: iso(60 * 24 * 5),
+      instances: [
+        {
+          id: drawn("laptop", 32, HEX),
+          status: "active",
+          fingerprint: `SHA256:${drawn("laptop-fingerprint", 43)}`,
+          daemon_version: "0.30.8",
+          protocol: 2,
+          modes: ["docker"],
+          providers: ["claude"],
+          capacity: 2,
+          runs_running: 0,
+          facts: { hostname: "laptop", platform: "darwin/arm64" },
+          enrolled_at: iso(60 * 24 * 5),
+          approval_step_up_minutes: 15,
+          approved_at: iso(60 * 24 * 5),
+          last_seen_at: iso(1),
+          online: true,
+        },
+        {
+          id: drawn("desktop", 32, HEX),
+          status: "active",
+          fingerprint: `SHA256:${drawn("desktop-fingerprint", 43)}`,
+          daemon_version: "0.30.8",
+          protocol: 2,
+          modes: ["docker"],
+          providers: [],
+          capacity: 1,
+          runs_running: 0,
+          facts: { hostname: "desktop", platform: "linux/x86_64" },
+          enrolled_at: iso(60 * 24 * 2),
+          approval_step_up_minutes: 15,
+          approved_at: iso(60 * 24 * 2),
+          last_seen_at: iso(90),
+          online: false,
+        },
+      ],
+    },
+  ],
 };
 
 /** The tokens issued and not used, by outpost: what `listOutpostEnrolments` reads and a cancellation removes. */
@@ -309,6 +366,7 @@ function view(outpost: Stored, connectors: OrgConnector[]): Outpost {
     door_keys: MOCK_DOOR_KEYS,
     created_by: outpost.created_by,
     created_at: outpost.created_at,
+    personal: false,
   };
 }
 

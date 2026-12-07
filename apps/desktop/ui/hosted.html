@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Join a hosted deployment</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Join a hosted deployment</h1>
+    <p>Your agents' runs for your organisation can run on this computer, with your own Claude subscription. Nothing is installed besides the runner: no stack, no containers of the platform.</p>
+    <form id="form" autocomplete="off">
+      <label for="url">The platform's address</label>
+      <input id="url" type="text" placeholder="its https address" required>
+      <label for="org">Your organisation</label>
+      <input id="org" type="text" required>
+      <button type="submit">Join</button>
+    </form>
+    <section id="codes" hidden>
+      <p>Your browser opened the platform's sign-in page. Sign in again there, then check that the page shows exactly this code and this fingerprint before you approve:</p>
+      <p>Code: <code id="user-code"></code></p>
+      <p>Fingerprint: <code id="fingerprint"></code></p>
+    </section>
+    <p id="claude" role="status"></p>
+    <p id="message" role="status"></p>
+  </main>
+  <script src="hosted.js"></script>
+</body>
+</html>

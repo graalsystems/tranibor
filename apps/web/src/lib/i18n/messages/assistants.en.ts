@@ -136,9 +136,11 @@ export const assistants = {
   "assistants.workspace.turnsOn":
     "— turns on once you connect it under Connected accounts.",
   "assistants.workspace.sourceConnector": "Source:",
-  "assistants.workspace.unbound": "Not bound yet: the assistant cannot use this source until its owners bind it.",
+  "assistants.workspace.unbound":
+    "Not bound yet: the assistant cannot use this source until its owners bind it.",
   "assistants.workspace.bindingOff": "Switched off by the assistant's owners.",
-  "assistants.workspace.unreachable": "Your conversations cannot reach this connector yet: an administrator turns it on for your personal space.",
+  "assistants.workspace.unreachable":
+    "Your conversations cannot reach this connector yet: an administrator turns it on for your personal space.",
   "assistants.workspace.operationsOne": "1 operation",
   "assistants.workspace.operations": "{count} operations",
   "assistants.workspace.operationsClosed": "{count} not callable",
@@ -715,7 +717,8 @@ export const assistants = {
     "The server could not be asked how a person signs in: {message}",
   "assistants.mcp.oauth.egress":
     "The server's host is not open to this organisation yet: it is asked for when you install.",
-  "assistants.mcp.oauth.blockedTitle": "A person cannot sign in through Tranibor",
+  "assistants.mcp.oauth.blockedTitle":
+    "A person cannot sign in through Tranibor",
   "assistants.mcp.oauth.looking": "Looking for the server's sign-in…",
   "assistants.mcp.oauth.noDeployment":
     "This deployment cannot carry a person's sign-in.",
@@ -728,11 +731,13 @@ export const assistants = {
   "assistants.mcp.oauth.advanced": "Advanced",
   "assistants.mcp.oauth.summaryManual": "a client registered by hand",
   "assistants.mcp.oauth.summaryAuto": "registered automatically",
-  "assistants.mcp.oauth.redirect": "Register a client whose redirect URI is {uri}.",
+  "assistants.mcp.oauth.redirect":
+    "Register a client whose redirect URI is {uri}.",
   "assistants.mcp.oauth.authorizationEndpoint": "Authorization endpoint",
   "assistants.mcp.oauth.tokenEndpoint": "Token endpoint",
   "assistants.mcp.oauth.clientId": "Client id",
-  "assistants.mcp.oauth.clientSecret": "Client secret (none for a public client)",
+  "assistants.mcp.oauth.clientSecret":
+    "Client secret (none for a public client)",
   "assistants.mcp.oauth.scopes": "Scopes, separated by spaces",
   "assistants.mcp.oauth.revocationEndpoint": "Revocation endpoint (optional)",
   "assistants.mcp.oauth.missing":
@@ -866,24 +871,29 @@ export const assistants = {
   "assistants.plugins.install": "Install",
   "assistants.mcp.custom.add": "Add a custom server",
   "assistants.mcp.custom.title": "A custom MCP server",
-  "assistants.mcp.custom.intro": "An MCP server that is not in the library: give its https address, Tranibor asks it what it is and how it signs in, then you install it like an entry of the library, its tools born closed.",
+  "assistants.mcp.custom.intro":
+    "An MCP server that is not in the library: give its https address, Tranibor asks it what it is and how it signs in, then you install it like an entry of the library, its tools born closed.",
   "assistants.mcp.custom.urlLabel": "The server's address",
   "assistants.mcp.custom.check": "Check",
-  "assistants.mcp.custom.unreachable": "The address did not answer as an MCP server.",
+  "assistants.mcp.custom.unreachable":
+    "The address did not answer as an MCP server.",
   "assistants.mcp.custom.authNone": "No credential",
   "assistants.mcp.custom.authBearer": "A key",
   "assistants.mcp.custom.authOauth": "Each person signs in",
   "assistants.mcp.custom.tools": "Tools: {count} ({list})",
   "assistants.mcp.custom.toolsLater": "Its tools are listed after the install.",
-  "assistants.mcp.custom.noSignIn": "This deployment cannot carry each person's sign-in for this server.",
+  "assistants.mcp.custom.noSignIn":
+    "This deployment cannot carry each person's sign-in for this server.",
   "assistants.mcp.custom.name": "Connector name",
-  "assistants.mcp.custom.perPerson": "Each person signs in with their own account when an agent first calls it.",
+  "assistants.mcp.custom.perPerson":
+    "Each person signs in with their own account when an agent first calls it.",
   "assistants.mcp.custom.availableTo": "Available to",
   "assistants.mcp.custom.selected": "Selected projects (enable it per project)",
   "assistants.mcp.custom.every": "Every project",
   "assistants.mcp.custom.install": "Install",
   "assistants.mcp.custom.cancel": "Cancel",
-  "assistants.mcp.custom.secretIssued": "The server issued a client secret: install it from the library, or declare it in Installed with its secret.",
+  "assistants.mcp.custom.secretIssued":
+    "The server issued a client secret: install it from the library, or declare it in Installed with its secret.",
   "assistants.mcp.custom.refused": "refused",
   "assistants.mcp.custom.gesture": "Add a custom MCP server",
   "assistants.mcp.custom.reason": "the custom MCP server",
@@ -899,8 +909,10 @@ export const assistants = {
   "assistants.madeOf.conversation": "Conversations",
   "assistants.madeOf.guardrails": "Guardrails",
   "assistants.madeOf.locked": "set by the organisation",
-  "assistants.madeOf.noSpace": "Shown once you have a personal space: open a conversation with the assistant first.",
-  "assistants.madeOf.readIn": "The model and the guardrails are read in your personal space, where your conversations run.",
+  "assistants.madeOf.noSpace":
+    "Shown once you have a personal space: open a conversation with the assistant first.",
+  "assistants.madeOf.readIn":
+    "The model and the guardrails are read in your personal space, where your conversations run.",
   "assistants.madeOf.wherePlugin": "Changed by a new plugin version",
   "assistants.madeOf.whereHere": "Changed on this page",
   "assistants.madeOf.wherePolicy": "Changed in the organisation's policy",
@@ -933,6 +945,5 @@ export const assistants = {
   "assistants.sources.openConnector": "Open {connector}",
   "assistants.sources.adminDecides":
     "An administrator of the organisation changes these rules.",
-  "assistants.sources.notServed":
-    "{connector} does not serve: {operations}.",
+  "assistants.sources.notServed": "{connector} does not serve: {operations}.",
 } as const;

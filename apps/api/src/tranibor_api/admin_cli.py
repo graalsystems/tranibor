@@ -36,6 +36,10 @@ audit_app = typer.Typer(help="The audit log's hash chain (ADR 0182)", no_args_is
 app.add_typer(audit_app, name="audit")
 
 
+class PersonalRefusalError(Exception):
+    """A gesture a personal installation refuses (ADR 0242)."""
+
+
 @tokens_app.command("create")
 def tokens_create(
     email: Annotated[str, typer.Option(help="the owning user (created if absent)")],
@@ -50,12 +54,26 @@ def tokens_create(
     async def _run() -> str:
         from .db.models import ApiToken, User
         from .db.session import session_scope
+        from .personal_installation import (
+            PERSONAL,
+            persons_holding_a_membership,
+            recorded_posture,
+        )
         from .security import generate_api_token
 
         async with session_scope(orgs="*") as session:
             user = (
                 await session.execute(select(User).where(User.email == email.lower()))
             ).scalar_one_or_none()
+            # A personal installation holds one person (ADR 0242): a token for another address would be a
+            # second person with a `*` token. A machine account's own user is no person.
+            if not (user is not None and user.is_service) and await recorded_posture(session) == PERSONAL:
+                persons = await persons_holding_a_membership(session)
+                if persons and email.lower() not in persons:
+                    raise PersonalRefusalError(
+                        f"this installation is personal and holds one person ({persons[0]}): no token for "
+                        f"{email.lower()} (ADR 0242)"
+                    )
             if user is None:
                 user = User(email=email.lower(), display_name=email.split("@", 1)[0])
                 session.add(user)
@@ -72,7 +90,11 @@ def tokens_create(
             )
         return raw
 
-    typer.echo(asyncio.run(_run()))
+    try:
+        typer.echo(asyncio.run(_run()))
+    except PersonalRefusalError as refused:
+        typer.echo(str(refused), err=True)
+        raise typer.Exit(1) from refused
 
 
 @orgs_app.command("bootstrap")

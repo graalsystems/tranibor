@@ -1,18 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { buttonClasses, Heading, Input, Lead } from "@/components/ui";
+import {
+  Button,
+  buttonClasses,
+  Code,
+  ErrorNote,
+  Heading,
+  Input,
+  Lead,
+} from "@/components/ui";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useHostOrg } from "@/components/served-theme";
-import { api, IS_MOCK } from "@/lib/api";
+import { api, ApiError, IS_MOCK } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
+import { nextPath } from "@/lib/owner-sign-in";
+import {
+  ceremonyFailure,
+  getAssertion,
+  passkeysSupported,
+} from "@/lib/passkeys";
+import type { AuthMethods } from "@/lib/types";
 
 /**
  * The sign-in page. The front end had none: a visitor who was not signed in saw a raw
  * error on every page. Here: a button to the IdP (the API does the redirect,
  * PKCE and `state` included), and, when the deployment allows it, the development
  * sign-in by e-mail, never in production, the API refuses it by itself.
+ *
+ * A personal installation (ADR 0242 §4) has no identity provider: the page asks `/auth/methods` first, and on
+ * the computer's own address (the loopback door) it shows the owner's way in, `tranibor local open`, instead;
+ * through the relay, a passkey's sign-in, and how to pair the phone from the computer. A step-up asked through
+ * the relay comes here as `?reauth=passkey&next=...`: the passkey re-authenticates the session, and the page
+ * goes back to `next`.
  */
 export default function LoginPage() {
   return (
@@ -40,6 +61,15 @@ function Connexion() {
   const hostOrg = useHostOrg();
   const org = hostOrg ?? params.get("org") ?? undefined;
   const [workEmail, setWorkEmail] = useState("");
+  const methods = useAuthMethods(params.get("reauth") === "passkey");
+  if (methods?.posture === "personal") {
+    return (
+      <PersonalSignIn
+        methods={methods}
+        reauth={params.get("reauth") === "passkey"}
+      />
+    );
+  }
 
   return (
     <div className="mx-auto max-w-md space-y-8 py-12">
@@ -108,6 +138,138 @@ function Connexion() {
           </button>
         </form>
       )}
+    </div>
+  );
+}
+
+/**
+ * What `/auth/methods` says of this door; `null` until it answers, or when it cannot be read. In demo mode only a
+ * step-up sent here (`?reauth=passkey`) asks: the demo's sign-in page stays the demo's, and a step-up is shown
+ * the relay door it came through.
+ */
+function useAuthMethods(stepUp: boolean): AuthMethods | null {
+  const [methods, setMethods] = useState<AuthMethods | null>(null);
+  useEffect(() => {
+    if (IS_MOCK && !stepUp) return;
+    let current = true;
+    api.authMethods().then(
+      (answer) => {
+        if (current) setMethods(answer);
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [stepUp]);
+  return methods;
+}
+
+/** A personal installation's sign-in: no identity provider, no password, one way in per door (ADR 0242 §4). */
+function PersonalSignIn({
+  methods,
+  reauth,
+}: {
+  methods: AuthMethods;
+  reauth: boolean;
+}) {
+  const owner = methods.methods.includes("owner");
+  const passkey =
+    methods.door === "relay" && methods.methods.includes("passkey");
+  return (
+    <div className="mx-auto max-w-md space-y-8 py-12">
+      <div className="space-y-3">
+        <Heading as="h1" size="xl">
+          {passkey && reauth ? "Confirm it is you" : "Sign in"}
+        </Heading>
+        <Lead>
+          {passkey && reauth
+            ? "What you were doing asks for a recent sign-in: confirm with your passkey, then carry on."
+            : "This installation is yours alone: there is no password to type."}
+        </Lead>
+      </div>
+      {passkey && <PasskeySignIn reauth={reauth} />}
+      {owner ? (
+        <div className="space-y-2 text-sm">
+          <p>
+            On this computer, run <Code>tranibor local open</Code>, or open the
+            desktop app: it signs you in with this installation&apos;s owner key
+            and opens the console.
+          </p>
+          <p className="text-xs text-ink-muted">
+            The link it opens is valid for one minute, once.
+          </p>
+        </div>
+      ) : methods.door === "relay" &&
+        methods.methods.includes("device_pairing") ? (
+        <div className="space-y-2 text-sm">
+          <p>
+            {passkey ? "No passkey on this device yet? " : ""}Pair this phone
+            from your computer: open the console there, go to My account ›
+            Devices, show a pairing code and scan it with this phone&apos;s
+            camera.
+          </p>
+          <p className="text-xs text-ink-muted">
+            The code is valid for five minutes, once.
+          </p>
+        </div>
+      ) : methods.door === "relay" ? (
+        <p className="text-sm">
+          Signing in through the relay is not available yet: open the console on
+          the computer the installation runs on.
+        </p>
+      ) : (
+        <p className="text-sm">
+          This installation has no owner key yet: run{" "}
+          <Code>tranibor local init</Code> on its computer.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A passkey's sign-in through the relay (ADR 0242 §4): the browser's own dialogue, then the page this one was
+ * sent from. With a session already open, the same gesture re-authenticates it.
+ */
+function PasskeySignIn({ reauth }: { reauth: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function signIn() {
+    setBusy(true);
+    setError(null);
+    try {
+      const options = await api.startPasskeySignIn();
+      const credential = await getAssertion(options.public_key);
+      await api.signInWithPasskey(credential);
+      window.location.assign(nextPath(window.location.search));
+    } catch (failure) {
+      setError(
+        failure instanceof ApiError
+          ? failure.message
+          : ceremonyFailure(failure),
+      );
+      setBusy(false);
+    }
+  }
+
+  if (!passkeysSupported()) {
+    return (
+      <p className="text-sm">
+        This browser cannot use passkeys: open the console in a recent browser.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3 text-sm" data-testid="passkey-sign-in">
+      <Button tone="primary" onClick={() => void signIn()} disabled={busy}>
+        {reauth ? "Confirm with a passkey" : "Sign in with a passkey"}
+      </Button>
+      <p className="text-xs text-ink-muted">
+        Your device asks for its screen lock: fingerprint, face or PIN.
+      </p>
+      {error && <ErrorNote>{error}</ErrorNote>}
     </div>
   );
 }

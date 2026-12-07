@@ -56,6 +56,7 @@ import type {
   ImplicitAgent,
   ApiToken,
   BrowserSession,
+  Passkey,
   ProjectAgent,
   ProjectAgentPut,
   BudgetAlert,
@@ -121,7 +122,7 @@ import { MOCK_INSTALLATIONS, activityApi } from "./activity";
 import { peopleOps, peopleOpsApi, peopleOpsFixtures } from "./joiners-leavers";
 import { sectionAppearance, themeSwitchApi } from "./theme-switch";
 import mcpCatalogueFile from "./mcp-catalogue.json";
-import { changeOperationAtOutpost, checkOutpostConnector, discoverAtOutpost, outpostsApi, toolSchema, whereItLivesNow } from "./outposts";
+import { changeOperationAtOutpost, checkOutpostConnector, discoverAtOutpost, myRunners, outpostsApi, toolSchema, whereItLivesNow } from "./outposts";
 import { pluginsApi, serverConnectorOf } from "./plugins";
 import skillCatalogueFile from "./skill-catalogue.json";
 import { proceduresApi } from "./procedures";
@@ -2364,6 +2365,24 @@ export const agentCredentials: AgentCredential[] = [
   },
 ];
 
+/** Where the demo keeps the time of the tab's last passkey re-authentication (S89-46). */
+const DEMO_REAUTH_KEY = "demo-passkey-reauth-at";
+
+/** Whether this tab re-authenticated with a passkey less than `minutes` ago. */
+function reauthenticatedWithin(minutes: number): boolean {
+  const at = Number(window.sessionStorage.getItem(DEMO_REAUTH_KEY) ?? 0);
+  return at > 0 && Date.now() - at < minutes * 60_000;
+}
+
+/** The demo person's passkeys (ADR 0242 §4): the demo simulates a personal installation's relay door. */
+let myPasskeys: Passkey[] = [];
+
+/** Random bytes in base64url, as the API writes a WebAuthn challenge or user handle. */
+function demoBase64url(length: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(length));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
 /** The demo person's browser sessions (ADR 0130): this one, a phone, and a laptop left signed in. */
 let mySessions: BrowserSession[] = [
   {
@@ -3927,6 +3946,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (activity !== undefined) return activity as T;
   const plugins = pluginsApi(method, bare, body, orgConnectors);
   if (plugins !== undefined) return plugins as T;
+  // The person's own runner (S89-54): read-only in the demo.
+  if (method === "GET" && bare === "/me/runners") return structuredClone(myRunners) as T;
   // The organisation's outposts (ADR 0147): the list, one outpost, its instances and its recent calls.
   if (/^\/orgs\/[^/]+\/outposts(\/|$)/.test(bare)) {
     return structuredClone(outpostsApi(method, bare, path.split("?")[1] ?? "", body, orgConnectors, me.email)) as T;
@@ -4021,6 +4042,57 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     } as T;
   }
   if (deviceCode && method === "POST") return undefined as T;
+  // The relay door of a personal installation, as a phone meets it (ADR 0242 §4, S89-46): the sign-in page lists
+  // the passkey, a pairing link is exchanged, and a passkey assertion re-authenticates the session (the time kept
+  // in the tab's storage, which a full navigation, as the step-up's, does not empty).
+  if (method === "GET" && bare === "/auth/methods") {
+    return { posture: "personal", door: "relay", methods: ["passkey", "device_pairing"] } as T;
+  }
+  if (method === "POST" && bare === "/auth/device/session") return undefined as T;
+  if (method === "POST" && bare === "/auth/passkey") {
+    window.sessionStorage.setItem(DEMO_REAUTH_KEY, String(Date.now()));
+    return undefined as T;
+  }
+  // Passkeys (ADR 0242 §4): the options name the page's own host as RP ID, so a browser's authenticator (or a
+  // test's virtual one) can answer them; the demo keeps what is registered and verifies nothing.
+  if (method === "GET" && bare === "/me/passkeys") return { items: structuredClone(myPasskeys) } as T;
+  if (method === "POST" && bare === "/me/passkeys/options") {
+    return {
+      public_key: {
+        rp: { name: "Tranibor", id: window.location.hostname },
+        user: { id: demoBase64url(16), name: me.email, displayName: me.display_name ?? me.email },
+        challenge: demoBase64url(32),
+        pubKeyCredParams: [
+          { type: "public-key", alg: -8 },
+          { type: "public-key", alg: -7 },
+          { type: "public-key", alg: -257 },
+        ],
+        timeout: 300000,
+        excludeCredentials: [],
+        authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
+        attestation: "none",
+      },
+    } as T;
+  }
+  if (method === "POST" && bare === "/me/passkeys") {
+    const registered = body as { name: string; credential: { id?: unknown; response?: { attestationObject?: unknown } } };
+    if (typeof registered.credential?.response?.attestationObject !== "string") {
+      throw new ApiError(422, { title: "Unprocessable entity", detail: "this passkey could not be registered" });
+    }
+    const passkey: Passkey = {
+      id: `pk-${myPasskeys.length + 1}`,
+      name: registered.name,
+      created_at: new Date().toISOString(),
+      last_used_at: null,
+    };
+    myPasskeys = [passkey, ...myPasskeys];
+    return structuredClone(passkey) as T;
+  }
+  if (method === "DELETE" && /^\/me\/passkeys\/[^/]+$/.test(bare)) {
+    const id = decodeURIComponent(bare.split("/").at(-1)!);
+    myPasskeys = myPasskeys.filter((passkey) => passkey.id !== id);
+    return undefined as T;
+  }
   if (method === "POST" && path === "/me/sessions/end-others") {
     const ended = mySessions.filter((s) => !s.current).length;
     mySessions = mySessions.filter((s) => s.current);
@@ -4524,12 +4596,21 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (method === "POST" && decision) {
     const reqBody = JSON.parse(String(init.body ?? "{}")) as { decision: string; reason?: string };
     const action = actions.find((a) => a.id === decision[1]) ?? actions[0]!;
-    return {
-      ...action,
-      status: reqBody.decision === "approve" ? "approved" : "rejected",
-      decisions: [{ by: me.email, decision: reqBody.decision, reason: reqBody.reason ?? null, at: new Date().toISOString() }],
-      temporal_wf_id: `action-${action.id}`,
-    } as T;
+    // An approval under a rule with a `step_up_minutes` asks for a recent authentication; the demo's relay door
+    // answers as the API does (S89-14), naming the passkey's re-authentication, until one was made in this tab.
+    const minutes = action.approval?.step_up_minutes as number | undefined;
+    if (reqBody.decision === "approve" && minutes != null && !reauthenticatedWithin(minutes)) {
+      throw new ApiError(401, {
+        title: "Step-up required",
+        detail: "this decision needs a recent sign-in",
+        errors: [{ error: "step_up_required", reauth: "POST /api/v1/auth/passkey" }],
+      });
+    }
+    action.status = reqBody.decision === "approve" ? "approved" : "rejected";
+    action.decisions = [
+      { by: me.email, decision: reqBody.decision as "approve" | "reject", reason: reqBody.reason ?? null, at: new Date().toISOString(), auth_age_seconds: 0 },
+    ];
+    return structuredClone({ ...action, temporal_wf_id: `action-${action.id}` }) as T;
   }
   // An operation's rule (`updateConnectorOperation`): applied as the API applies it, and at an outpost the
   // two statements of a write judged first, as the API judges them (ADR 0149 §6).
@@ -4896,13 +4977,13 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     return { items: [...structuredClone(implicit), ...page.items], meta: page.meta } as T;
   }
   const actionLue = /^\/projects\/[^/]+\/actions\/([^/]+)$/.exec(route ?? "");
-  if (actionLue) return (actions.find((a) => a.id === actionLue[1]) ?? actions[0]) as T;
+  if (actionLue) return structuredClone(actions.find((a) => a.id === actionLue[1]) ?? actions[0]) as T;
   if (/^\/orgs\/[^/]+\/actions$/.test(route ?? "")) {
     const search = new URLSearchParams(path.split("?")[1] ?? "");
     const statusFilter = search.get("status");
     const project = search.get("project");
     return pageOfMock(
-      actions.filter((a) => (!statusFilter || a.status === statusFilter) && (!project || a.project_slug === project)),
+      structuredClone(actions.filter((a) => (!statusFilter || a.status === statusFilter) && (!project || a.project_slug === project))),
       search,
     ) as T;
   }
@@ -5218,6 +5299,10 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/runs\/trial-run-\d+$/, trialRun],
     [/^\/runs\/[^/]+$/, runs[2]],
     [/^\/audit$/, { items: [], meta: { has_more: false } }],
+    // The models a discussion may use (S63-92): one, so the Ask home shows no model chip. Without this route the demo
+    // answered `{}` and the chip read `items.length` of nothing: the home, where a paired phone lands, fell to the
+    // error page.
+    [/^\/me\/conversations\/models$/, { items: [{ name: "demo-model", label: "Demo model", default: true }], default: null }],
   ];
   for (const [pattern, value] of table) {
     if (pattern.test(route ?? "")) return value as T;

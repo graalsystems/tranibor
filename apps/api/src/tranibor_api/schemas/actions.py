@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import ConfigDict, Field
 
-from .base import Dto, PageMeta
+from .base import Dto, PageMeta, absent
 
 
 class ActionEffectSpec(Dto):
@@ -76,6 +76,11 @@ class ActionSettlementDto(Dto):
     auth_age_seconds: int | None = None
     #: What was sent and never answered, as the effect in doubt held it.
     in_doubt: list[dict[str, Any]] = Field(default_factory=list)
+    #: A personal installation's one person settled it alone (ADR 0242 §3), meeting what `rule_asked` asked
+    #: of other people (`separation_of_duties`, `group:<name>`, `excluded`). Both are left out unless set, so
+    #: every other settlement answers as it did before the fields existed.
+    sole_member: bool | None = Field(default=None, exclude_if=absent)
+    rule_asked: list[str] | None = Field(default=None, exclude_if=absent)
 
 
 class ActionEffectDto(Dto):

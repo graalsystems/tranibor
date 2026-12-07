@@ -840,4 +840,30 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.journeyMap.within": "sous {hours} h", // lang: fr-ok
   "workflow.journeyMap.decides": "décide {what}", // lang: fr-ok
   "workflow.actor.effort": ", effort de raisonnement {effort}", // lang: fr-ok
+  "workflow.responsible.title": "Responsable", // lang: fr-ok
+  "workflow.responsible.nobody": "Personne", // lang: fr-ok
+  "workflow.responsible.heldBy": "{name}", // lang: fr-ok
+  "workflow.responsible.offeredTo": "{name} (proposé, pas encore accepté)", // lang: fr-ok
+  "workflow.responsible.cannotHold": "{name}, qui ne peut plus le porter", // lang: fr-ok
+  "workflow.responsible.takeCharge": "Prendre en charge", // lang: fr-ok
+  "workflow.responsible.accept": "Accepter", // lang: fr-ok
+  "workflow.responsible.refuse": "Refuser", // lang: fr-ok
+  "workflow.responsible.refuseQuestion": "Refuser ce travail ? Il retourne à personne.", // lang: fr-ok
+  "workflow.responsible.refuseConfirm": "Refuser", // lang: fr-ok
+  "workflow.responsible.release": "Lâcher", // lang: fr-ok
+  "workflow.responsible.releaseQuestion": "Lâcher ce travail ? Plus personne ne le portera.", // lang: fr-ok
+  "workflow.responsible.releaseConfirm": "Lâcher", // lang: fr-ok
+  "workflow.responsible.handOver": "Passer la main", // lang: fr-ok
+  "workflow.responsible.assign": "Attribuer", // lang: fr-ok
+  "workflow.responsible.handOverQuestion": "Proposer ce travail à un membre de l'organisation : il le porte une fois qu'il l'a accepté.", // lang: fr-ok
+  "workflow.responsible.handOverTo": "E-mail du membre", // lang: fr-ok
+  "workflow.responsible.handOverWhy": "Pourquoi", // lang: fr-ok
+  "workflow.responsible.handOverConfirm": "Le proposer", // lang: fr-ok
+  "workflow.responsible.reasonOptional": "Pourquoi (facultatif)", // lang: fr-ok
+  "workflow.responsible.board.filter": "Les travaux de qui", // lang: fr-ok
+  "workflow.responsible.board.mine": "Les miens", // lang: fr-ok
+  "workflow.responsible.board.unheld": "Sans responsable", // lang: fr-ok
+  "workflow.responsible.board.all": "Tous", // lang: fr-ok
+  "workflow.responsible.board.heldBy": "Porté par {name}", // lang: fr-ok
+  "workflow.responsible.board.offeredTo": "Proposé à {name}", // lang: fr-ok
 };

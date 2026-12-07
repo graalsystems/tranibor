@@ -14,6 +14,7 @@ import pytest
 import tranibor_contracts as contracts
 from jsonschema import Draft202012Validator, RefResolver
 from tranibor_contracts import (
+    ChatEvent,
     ContextPack,
     ContextPolicy,
     DecisionRecord,
@@ -78,6 +79,7 @@ def test_all_declared_schemas_exist() -> None:
         ("decision-record.example.json", "decision-record.schema.json"),
         ("context-pack.example.json", "context-pack.schema.json"),
         ("demo-history.example.json", "demo-history.schema.json"),
+        ("chat-event.example.json", "chat-event.schema.json"),
         ("event.example.json", "event.schema.json"),
         ("ui-manifest.example.json", "ui-manifest.schema.json"),
         ("plugin.example.json", "plugin.schema.json"),
@@ -88,6 +90,8 @@ def test_all_declared_schemas_exist() -> None:
         ("plugin-profile.example.json", "plugin-profile.schema.json"),
         ("assistant.example.json", "assistant.schema.json"),
         ("conversation-evals.example.json", "conversation-evals.schema.json"),
+        ("chat-event.example.json", "chat-event.schema.json"),
+        ("web-push-payload.example.json", "web-push-payload.schema.json"),
         ("agent-export.example.json", "agent-export.schema.json"),
     ],
 )
@@ -115,6 +119,7 @@ def test_example_matches_json_schema(example: str, schema_name: str) -> None:
         ("decision-record.example.json", DecisionRecord),
         ("context-pack.example.json", ContextPack),
         ("demo-history.example.json", DemoHistory),
+        ("chat-event.example.json", ChatEvent),
     ],
 )
 def test_example_matches_python_model(example: str, model: type) -> None:
@@ -198,6 +203,7 @@ def _compare(trail: str, node: dict[str, Any], model: type, gaps: list[str]) -> 
         ("finding.schema.json", Finding),
         ("human-decision.schema.json", HumanDecision),
         ("policy.schema.json", Policy),
+        ("chat-event.schema.json", ChatEvent),
     ],
 )
 def test_schema_and_model_declare_the_same_fields(schema_name: str, model: type) -> None:
@@ -817,7 +823,8 @@ def test_the_distillation_job_is_in_the_contract() -> None:
         "/orgs/{org}/costs.csv",
     ):
         kind = next(p for p in paths[route]["get"]["parameters"] if p.get("name") == "kind")
-        assert kind["schema"]["enum"] == ["model", "tool", "distill"], route
+        # S89-08: a run on a person's own subscription books a line of its own (ADR 0264 §7).
+        assert kind["schema"]["enum"] == ["model", "tool", "distill", "subscription"], route
 
 
 def test_an_organisation_lists_the_slugs_it_had_and_an_alias_can_be_released() -> None:
@@ -1063,14 +1070,20 @@ def test_the_device_token_errors_are_the_ones_of_rfc_8628() -> None:
     assert request["properties"]["grant_type"]["enum"] == ["urn:ietf:params:oauth:grant-type:device_code"]
 
 
-def test_a_session_has_a_kind_and_surfaces_are_cli_or_editor() -> None:
+def test_a_session_has_a_kind_and_surfaces_are_cli_editor_or_runner() -> None:
     spec = contracts.load_openapi()
-    session = spec["components"]["schemas"]["BrowserSession"]
-    assert session["properties"]["kind"]["enum"] == ["browser", "cli", "editor"]
+    schemas = spec["components"]["schemas"]
+    session = schemas["BrowserSession"]
+    assert session["properties"]["kind"]["enum"] == ["browser", "cli", "editor", "runner"]
     assert "kind" in session["required"]
-    start = spec["components"]["schemas"]["DeviceAuthorizationRequest"]
-    assert start["properties"]["client_kind"]["enum"] == ["cli", "editor"]
-    assert spec["components"]["schemas"]["DeviceToken"]["properties"]["kind"]["enum"] == ["cli", "editor"]
+    # S89-08: a personal runner's daemon may start a device sign-in (ADR 0262 §2); a phone never does, its
+    # device authorization is created on the computer, already approved (ADR 0242 §4).
+    start = schemas["DeviceAuthorizationRequest"]
+    assert start["properties"]["client_kind"]["enum"] == ["cli", "editor", "runner"]
+    assert schemas["DeviceToken"]["properties"]["kind"]["enum"] == ["cli", "editor", "runner"]
+    # what the console's /device page reads names every kind a device authorization may hold
+    request = schemas["DeviceRequest"]["properties"]["client_kind"]
+    assert request["enum"] == ["cli", "editor", "browser", "runner"]
     # a surface session ends through the route that ends a browser one
     assert spec["paths"]["/me/sessions/{id}"]["delete"]["operationId"] == "endMySession"
 
@@ -1095,13 +1108,15 @@ def test_the_developer_surfaces_read_what_the_door_reads_and_what_waits_for_the_
     assert events["operationId"] == "followMyConversationTurn"
     assert {p["name"] for p in events["parameters"]} == {"after_seq", "Last-Event-ID"}
     assert "text/event-stream" in events["responses"]["200"]["content"]
-    # G8: what waits, four kinds, each with its decision route.
+    # G8: what waits, four kinds, each with its decision route; and a work item offered (ADR 0247 §11).
     pending = schemas["PendingItem"]
     assert pending["properties"]["kind"]["enum"] == [
         "human_step",
         "governed_action",
         "conversation_action",
         "launch",
+        "item_offered",
+        "event_proposal",
     ]
     assert {"what", "where", "since", "decision"} <= set(pending["required"])
     assert spec["paths"]["/me/pending"]["get"]["operationId"] == "listMyPending"
@@ -1253,3 +1268,30 @@ def test_a_server_tool_may_declare_an_output_schema() -> None:
     assert any("output_schema" in op for op in server["operations"])
     server["operations"][0]["output_schema"] = "string"
     assert list(_validator("plugin-server.schema.json").iter_errors(server))
+
+
+# ───────────────────────── ChatEvent v1 (S89-62, ADR 0245 §7) ─────────────────────────
+
+
+def test_a_chat_event_has_no_field_for_a_token_or_a_header() -> None:
+    """Closed on both sides: a token, a signature or a header put in the payload is refused, and neither
+    the schema nor the model declares a field that could carry one."""
+    raw = _load("chat-event.example.json")
+    forbidden = ("token", "secret", "signature", "header", "authorization", "payload")
+    names = set(ChatEvent.model_fields) | set(contracts.load_schema("chat-event.schema.json")["properties"])
+    assert not [n for n in names if any(word in n for word in forbidden)]
+    for extra in ({"token": "xoxb-1"}, {"headers": {"X-Slack-Signature": "v0=1"}}):
+        assert list(_validator("chat-event.schema.json").iter_errors(raw | extra))
+        with pytest.raises(ValueError, match="Extra inputs"):
+            ChatEvent.model_validate(raw | extra)
+
+
+def test_a_chat_text_is_bounded_and_a_person_without_an_instance_stays_without() -> None:
+    raw = _load("chat-event.example.json")
+    too_long = raw | {"text": "x" * 4001}
+    assert list(_validator("chat-event.schema.json").iter_errors(too_long))
+    with pytest.raises(ValueError, match="text"):
+        ChatEvent.model_validate(too_long)
+    bare = raw | {"addressed": [{"id": "U0GUEST", "why": "mentioned"}]}
+    assert not list(_validator("chat-event.schema.json").iter_errors(bare))
+    assert ChatEvent.model_validate(bare).addressed[0].instance is None, "never defaulted to the connector's"

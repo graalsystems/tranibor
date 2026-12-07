@@ -74,10 +74,10 @@ spec:
      guard, not a route, closes `/api/v1/internal` on the public hostnames (an Ingress cannot subtract
      a sub-path portably, and the console's relay of `/api/v1` reaches the API as well). */}}
 {{- $door := .Values.runDoor | default dict }}
-{{- $doorHosts := compact ($door.hostnames | default list) }}
+{{- $doorHosts := include "tranibor.runDoorHostnames" (dict "root" . "local" $door.hostnames) | fromJsonArray }}
 {{- range $doorHosts }}
 {{- if has . ($.Values.ingress.hostnames | default list) }}
-{{- fail (printf "tranibor-api.runDoor.hostnames: %q is also in tranibor-api.ingress.hostnames; a run door is a hostname of its own, the public one would keep the run's API" .) }}
+{{- fail (printf "tranibor-api.runDoor.hostnames (or global.outposts.personalRunners.runDoorHostnames): %q is also in tranibor-api.ingress.hostnames; a run door is a hostname of its own, the public one would keep the run's API" .) }}
 {{- end }}
 {{- end }}
 {{- if $doorHosts }}

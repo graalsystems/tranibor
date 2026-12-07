@@ -61,6 +61,10 @@ function respond(request: NextRequest, frameAncestors: string, embed: boolean): 
     // A video artifact plays, and a PDF one opens in the browser's viewer, from their bytes (S31-06).
     "media-src 'self' blob:",
     "frame-src 'self' blob:",
+    // The notification-only service worker and the web manifest (ADR 0194 §7): `script-src` carries
+    // `'strict-dynamic'`, which would otherwise refuse a worker registered from a page.
+    "worker-src 'self'",
+    "manifest-src 'self'",
     `connect-src 'self' ${apiUrl}`,
     "object-src 'none'",
     "base-uri 'self'",

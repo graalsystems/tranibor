@@ -1094,3 +1094,172 @@ async def test_mcp_server_requests_are_isolated(two_organisations: dict[str, str
             session.add(ask(ids["b"], "stolen"))
     async with session_scope() as session:
         assert (await session.execute(select(McpServerRequest))).scalars().all() == [], "no scope, nothing"
+
+
+async def test_push_subscriptions_and_their_deliveries_are_the_persons_own(
+    two_organisations: dict[str, str],
+) -> None:
+    """Web Push devices (S89-45, ADR 0194 §1): only the person (and the platform scope, the
+    delivery loop) reads
+    or writes a row, whatever organisations the session names; a session with no person reads nothing."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy.exc import DBAPIError
+    from tranibor_api.db.models import PushDelivery, PushSubscription, User
+    from tranibor_api.db.session import name_the_user, session_scope
+
+    async with session_scope(orgs="*") as session:
+        users = {n: User(oidc_sub=f"dev|{n}", email=f"{n}@t.test", display_name=n) for n in ("ann", "bob")}
+        session.add_all(users.values())
+        await session.flush()
+        for name, user in users.items():
+            device = PushSubscription(
+                user_id=user.id,
+                endpoint=f"https://push.example/{name}",
+                endpoint_hash=name * 21,
+                host="push.example",
+                p256dh="k",
+                auth="a",
+                device_name=name,
+                kinds=[],
+                confirmed_at=datetime.now(UTC),
+            )
+            session.add(device)
+            await session.flush()
+            session.add(PushDelivery(subscription_id=device.id, user_id=user.id, kind="test", reference=name))
+        ann, bob = users["ann"].id, users["bob"].id
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, ann)
+        assert (await session.execute(select(PushSubscription.device_name))).scalars().all() == ["ann"]
+        assert (await session.execute(select(PushDelivery.reference))).scalars().all() == ["ann"]
+    async with session_scope(orgs=["a"]) as session:
+        assert (await session.execute(select(PushSubscription))).scalars().all() == [], "no person, no row"
+    with pytest.raises(DBAPIError):  # a row for bob written by ann's session is refused by the policy
+        async with session_scope(orgs=["a"]) as session:
+            await name_the_user(session, ann)
+            session.add(
+                PushSubscription(
+                    user_id=bob,
+                    endpoint="https://push.example/x",
+                    endpoint_hash="x" * 64,
+                    host="push.example",
+                    p256dh="k",
+                    auth="a",
+                    device_name="x",
+                    kinds=[],
+                    confirmed_at=datetime.now(UTC),
+                )
+            )
+    async with session_scope(orgs="*") as session:
+        assert len((await session.execute(select(PushSubscription))).scalars().all()) == 2
+    async with session_scope() as session:
+        assert (await session.execute(select(PushSubscription))).scalars().all() == []
+
+
+async def test_chat_events_are_isolated(two_organisations: dict[str, str]) -> None:
+    """The chat door's journal (S89-64): org `a` reads none of `b`'s rows, writes none into it, and a
+    session without a scope sees nothing."""
+    from sqlalchemy import update
+    from sqlalchemy.exc import DBAPIError
+    from tranibor_api.db.models import ChatEventRecord, Organization
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    def row(org_id: str, connector: str) -> ChatEventRecord:
+        return ChatEventRecord(
+            org_id=org_id, connector=connector, source="slack", outcome="no_rule", received_at=utcnow()
+        )
+
+    async with session_scope(orgs="*") as session:
+        ids = {o.slug: o.id for o in (await session.execute(select(Organization))).scalars()}
+        for slug in ("a", "b"):
+            session.add(row(ids[slug], f"slack-{slug}"))
+    async with session_scope(orgs=["a"]) as session:
+        assert (await session.execute(select(ChatEventRecord.connector))).scalars().all() == ["slack-a"]
+        touched = await session.execute(
+            update(ChatEventRecord).where(ChatEventRecord.org_id == ids["b"]).values(outcome="routed")
+        )
+        assert touched.rowcount == 0, "an UPDATE across organisations touches nothing"
+    with pytest.raises(DBAPIError):  # a write INTO b from a's session is refused by the policy
+        async with session_scope(orgs=["a"]) as session:
+            session.add(row(ids["b"], "stolen"))
+    async with session_scope() as session:
+        assert (await session.execute(select(ChatEventRecord))).scalars().all() == [], "no scope, nothing"
+
+
+async def test_event_rules_are_the_owners_own_in_their_organisation(
+    two_organisations: dict[str, str],
+) -> None:
+    """A person's event rules (S89-66, ADR 0267 §9): the organisation's scope is not enough, only the owner
+    (or the platform scope) reads a rule, and org `a` reads none of `b`'s."""
+    from sqlalchemy.exc import DBAPIError
+    from tranibor_api.db.models import EventRule, Organization, User
+    from tranibor_api.db.session import name_the_user, session_scope
+
+    async with session_scope(orgs="*") as session:
+        ids = {o.slug: o.id for o in (await session.execute(select(Organization))).scalars()}
+        users = {n: User(oidc_sub=f"dev|{n}", email=f"{n}@t.test", display_name=n) for n in ("ann", "bob")}
+        session.add_all(users.values())
+        await session.flush()
+        for slug in ("a", "b"):
+            for name, user in users.items():
+                session.add(
+                    EventRule(org_id=ids[slug], user_id=user.id, name=f"{name}-{slug}", action="notify")
+                )
+        ann, bob = users["ann"].id, users["bob"].id
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, ann)
+        assert (await session.execute(select(EventRule.name))).scalars().all() == ["ann-a"]
+    async with session_scope(orgs=["a"]) as session:
+        assert (await session.execute(select(EventRule))).scalars().all() == [], "no person, no rule"
+    with pytest.raises(DBAPIError):  # Bob cannot write a rule in Ann's name
+        async with session_scope(orgs=["a"]) as session:
+            await name_the_user(session, bob)
+            session.add(EventRule(org_id=ids["a"], user_id=ann, name="forged", action="task"))
+    async with session_scope(orgs="*") as session:
+        assert len((await session.execute(select(EventRule))).scalars().all()) == 4
+    async with session_scope() as session:
+        assert (await session.execute(select(EventRule))).scalars().all() == []
+
+
+async def test_event_proposals_are_the_owners_own_in_their_organisation(
+    two_organisations: dict[str, str],
+) -> None:
+    """A proposal an event rule made (S89-67, ADR 0267 §11): the organisation's scope is not enough, only the
+    owner (or the platform scope) reads it, and org `a` reads none of `b`'s."""
+    from sqlalchemy.exc import DBAPIError
+    from tranibor_api.db.models import EventProposal, Organization, Project, User
+    from tranibor_api.db.session import name_the_user, session_scope
+    from tranibor_core import utcnow
+
+    def proposal(org_id: str, project_id: str, user_id: str, title: str) -> EventProposal:
+        return EventProposal(
+            org_id=org_id, user_id=user_id, project_id=project_id, rule_id="r", connector="c", event_id=title,
+            source="slack", workflow="w", title=title, expires_at=utcnow(),
+        )  # fmt: skip
+
+    async with session_scope(orgs="*") as session:
+        ids = {o.slug: o.id for o in (await session.execute(select(Organization))).scalars()}
+        users = {n: User(oidc_sub=f"dev|{n}", email=f"{n}@t.test", display_name=n) for n in ("ann", "bob")}
+        session.add_all(users.values())
+        projects = {slug: Project(org_id=ids[slug], slug="p", name="p") for slug in ("a", "b")}
+        session.add_all(projects.values())
+        await session.flush()
+        for slug in ("a", "b"):
+            for name, user in users.items():
+                session.add(proposal(ids[slug], projects[slug].id, user.id, f"{name}-{slug}"))
+        ann, bob = users["ann"].id, users["bob"].id
+        project_a = projects["a"].id
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, ann)
+        assert (await session.execute(select(EventProposal.title))).scalars().all() == ["ann-a"]
+    async with session_scope(orgs=["a"]) as session:
+        assert (await session.execute(select(EventProposal))).scalars().all() == [], "no person, no proposal"
+    with pytest.raises(DBAPIError):  # Bob cannot file a proposal in Ann's name
+        async with session_scope(orgs=["a"]) as session:
+            await name_the_user(session, bob)
+            session.add(proposal(ids["a"], project_a, ann, "forged"))
+    async with session_scope(orgs="*") as session:
+        assert len((await session.execute(select(EventProposal))).scalars().all()) == 4
+    async with session_scope() as session:
+        assert (await session.execute(select(EventProposal))).scalars().all() == []

@@ -31,6 +31,13 @@ request would not undo it, and the operator's log should say what it did.
 
 **Stopping.** `stop()` ends the polling; what the daemon holds has `grace_s` to finish and answer.
 A call still running after that is left as the journal has it, and the next start reports it.
+
+**A person's runner** (ADR 0262). When the policy enables runs, the daemon speaks protocol 2 and
+announces `runs` and nothing else; the same loop carries the runs lane (`runs.py`): each poll says
+what the runner takes and lists the runs it holds, the offers of its answer are verified, opened,
+journaled and started, `cancel_runs` stops what the door waits for no more, and a run's end goes in
+the next poll. A runner always waits on its poll, room or not: the door answers it as soon as it has
+an offer or a cancellation for it, and the poll that follows renews the leases of the runs it lists.
 """
 
 from __future__ import annotations
@@ -70,14 +77,16 @@ from tranibor_contracts.outpost import (
     arguments_sha256,
 )
 
-from . import PROTOCOL
 from .audit import AuditLog, AuditWriteError, logged_names
+from .awake import Awake
 from .calls import signed_by
 from .classifications import ClassificationError, Classifications
 from .identity import Identity
 from .journal import BEGUN, DONE, REFUSED, UNOPENED_KEEP_S, Entry, Journal, JournalError
 from .logs import get_logger
 from .policy import allows, ceiling, weight
+from .runs import WATCH_EVERY_S, RunHost, RunLane, capabilities_of, protocol_of, runs_on
+from .secrets import VendorSecrets
 from .toolhost import EndpointUnavailableError, Made, ResultTooLargeError, ToolHost
 from .uplink import Backoff, DoorError, DoorRefusedError, DoorUnreachableError, Uplink
 
@@ -162,6 +171,10 @@ class Daemon:
         sleep: Callable[[float], Awaitable[None]] | None = None,
         grace_s: float = 20.0,
         full_pause_s: float = FULL_PAUSE_S,
+        host: RunHost | None = None,
+        secrets: VendorSecrets | None = None,
+        run_watch_s: float = WATCH_EVERY_S,
+        awake: Awake | None = None,
     ) -> None:
         self.policy = policy
         self.identity = identity
@@ -173,6 +186,29 @@ class Daemon:
         #: The tools each endpoint's server ever listed as writes (ADR 0254 §6): none in memory when the
         #: daemon is built without its state directory.
         self.classifications = classifications or Classifications(None)
+        #: Protocol 2 and `runs` for a person's runner; protocol 1 and `tools` otherwise, as before.
+        self.protocol = protocol_of(policy)
+        self.capabilities = capabilities_of(policy)
+        self.runs: RunLane | None = None
+        settings = runs_on(policy)
+        if settings is not None:
+            if host is None or secrets is None:
+                raise ValueError("a person's runner needs a host for its runs and the store of its sign-ins")
+            self.runs = RunLane(
+                settings=settings,
+                door_keys=policy.door_keys,
+                identity=identity,
+                instance_id=instance_id,
+                journal=journal,
+                audit=audit,
+                host=host,
+                secrets=secrets,
+                accepting=self._accepting,
+                cannot_record=self._cannot_record,
+                awake=awake,
+                now=now,
+                watch_every_s=run_watch_s,
+            )
         self.backoff = backoff or Backoff()
         self.grace_s = grace_s
         self.full_pause_s = full_pause_s
@@ -202,9 +238,15 @@ class Daemon:
             instance=self.instance_id,
             fingerprint=self.identity.fingerprint,
             control_plane=self.uplink.control_plane,
-            protocol=PROTOCOL,
+            protocol=self.protocol,
+            capabilities=self.capabilities,
             endpoints=sorted(self.policy.endpoints),
             concurrency=self.policy.concurrency,
+            runs=(
+                {"mode": self.runs.settings.mode, "max_concurrent": self.runs.settings.max_concurrent}
+                if self.runs is not None
+                else None
+            ),
         )
         try:
             await self._recover()
@@ -218,14 +260,27 @@ class Daemon:
         log.info("outpost.stopped", reason=result.name.lower())
         return result
 
+    def _accepting(self) -> bool:
+        """Whether the daemon takes new work: not once it is stopping, or cannot record."""
+        return not self._stop.is_set() and self._exit is None
+
     async def _cycle(self) -> None:
         await self._sweep()
-        free = max(0, self.policy.concurrency - len(self._calls))
+        lane = self.runs
+        free = max(0, self.policy.concurrency - len(self._calls)) if "tools" in self.capabilities else 0
+        ended = lane.ended() if lane is not None else []
         poll = self.uplink.poll(
-            wait_s=MAX_WAIT_S if free else 0,
+            # A runner always waits, even with no room: the door answers as soon as it has an offer or a
+            # cancellation for it, and each poll renews the leases of the runs it lists.
+            wait_s=MAX_WAIT_S if free or lane is not None else 0,
             capacity=free,
             endpoints=sorted(self.policy.endpoints),
             running=sorted(self._calls),
+            protocol=self.protocol,
+            capabilities=self.capabilities,
+            runner=lane.runner() if lane is not None else None,
+            runs_running=lane.running() if lane is not None else [],
+            runs_ended=ended,
         )
         try:
             answer = await self._unless_stopped(poll)
@@ -245,6 +300,9 @@ class Daemon:
         if self.uplink.sequence_fault and "sequence" not in self._said:
             self._said.add("sequence")
             log.warning("outpost.sequence_not_kept", reason=self.uplink.sequence_fault)
+        if lane is not None:
+            # The door took the poll that carried these ends: they are not reported again.
+            await lane.reported(ended)
         await self._take(answer)
         if not free and self._calls and self._exit is None:
             # No room: come back when a call has ended, or soon, to hear the cancellations.
@@ -286,7 +344,10 @@ class Daemon:
         await self._journalled(self.journal.sweep(self._judged_now()))
 
     async def _drain(self) -> None:
-        """Lets what the daemon holds finish and answer, for `grace_s` at most."""
+        """Lets what the daemon holds finish and answer, for `grace_s` at most. The runs it holds go on with
+        their host: the journal says what they are, and the next start takes them back."""
+        if self.runs is not None:
+            await self.runs.drain()
         held = {*self._calls.values(), *self._sending}
         if held:
             _, late = await asyncio.wait(held, timeout=self.grace_s)
@@ -342,7 +403,7 @@ class Daemon:
             "outpost.protocol_unsupported",
             detail="the door no longer serves this daemon's protocol: it has stopped polling. Upgrade the "
             "daemon; nobody does it for its operator.",
-            speaks=PROTOCOL,
+            speaks=self.protocol,
             door_minimum=window.minimum if window else None,
             door_current=window.current if window else None,
         )
@@ -366,7 +427,13 @@ class Daemon:
         # At most 64 calls, by the contract: an answer that carries more is not read at all (`Uplink`).
         for call in answer.calls:
             await self._receive(call)
-        if answer.protocol.minimum > PROTOCOL:
+        # The runs lane: read by a person's runner only. Another daemon starts no offer, whoever sends one.
+        if self.runs is not None:
+            for run_id in answer.cancel_runs:
+                self.runs.cancel(run_id)
+            for offer in answer.runs:
+                await self.runs.receive(offer)
+        if answer.protocol.minimum > self.protocol:
             self._upgrade_required(answer.protocol)
 
     def _cancel(self, call_id: str) -> None:
@@ -757,7 +824,8 @@ class Daemon:
 
     async def _recover(self) -> None:
         """Reports what a former process left: a call it began and did not answer is `unanswered`, and
-        is not executed again; an answer or a refusal the door never confirmed is sent again."""
+        is not executed again; an answer or a refusal the door never confirmed is sent again. A run it took
+        is asked of its host, and never started again (`RunLane.recover`)."""
         now = self._judged_now()
         unsettled = self.journal.unsettled(now)
         for entry in self.journal.under_way():
@@ -767,6 +835,8 @@ class Daemon:
                 self._send(entry.id, code=OutpostRefusalCode(entry.refusal), until=entry.keep_until)
             elif (sealed := await self.journal.answer(entry.id)) is not None:
                 self._send(entry.id, sealed=sealed, until=entry.keep_until)
+        if self.runs is not None:
+            await self.runs.recover()
 
     async def _left_in_the_middle(self, entry: Entry, now: float) -> None:
         facts = Facts.of(entry)

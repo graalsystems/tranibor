@@ -528,12 +528,18 @@ class Workspace:
         with exclude.open("a", encoding="utf-8") as handle:
             handle.write("\n# Tranibor — files outside the repository\n" + "\n".join(lines) + "\n")
 
-    def write_context_files(self, stage_input: StageInput, context: ContextPack | None) -> None:
-        """Write `.tranibor/task.md` and `.tranibor/context.md`: what the agent must read."""
+    def write_context_files(
+        self, stage_input: StageInput, context: ContextPack | None, *, subscription: bool = False
+    ) -> None:
+        """Write `.tranibor/task.md` and `.tranibor/context.md`: what the agent must read. A run on its
+        person's own subscription (`subscription`) is told its turns and minutes, and no dollar (ADR 0264
+        §3)."""
         # On a workspace kept across a person's answer the agent has already worked here: it may have left a
         # link or a second name in place of one of these files. `safe_files` follows neither (S65-04b).
         folder = Path(run_dir.DIRECTORY)
-        safe_files.write_text(self.path, folder / "task.md", _task_markdown(stage_input))
+        safe_files.write_text(
+            self.path, folder / "task.md", _task_markdown(stage_input, subscription=subscription)
+        )
         safe_files.write_text(self.path, folder / "context.md", _context_markdown(context))
         safe_files.write_text(
             self.path, folder / "allowed_paths.txt", "\n".join(stage_input.allowed_paths) + "\n"
@@ -636,6 +642,46 @@ class Workspace:
         else:  # no commit yet (a project without a repository): nothing tracked to go back to
             await self.git("rm", "--cached", "-r", "-q", "--ignore-unmatch", "--", *specs)
 
+    async def patch_since(self, ref: str) -> CommandResult:
+        """Everything a push of the commits since `ref` would carry, as text: each commit's author,
+        committer, message and patch, then the whole difference between `ref` and `HEAD`, binary files as
+        text. What a subscription run's push is read for before it leaves (ADR 0264 §6); no textconv nor
+        external diff driver runs (`git` neutralises the repository's own).
+
+        A merge commit is shown against its first parent (`--diff-merges=first-parent`): plain `log
+        --patch` prints no diff for a merge, so what only a merge's resolution added (an "evil merge")
+        went unread. The whole difference is read as well, whatever shape the history takes. Both read the
+        objects as they are (`--no-replace-objects`): `git push` ignores replace refs, so a `refs/replace/`
+        entry would otherwise show this read an innocent commit and the remote the real one. Either
+        command failing fails the read, and the push is then refused as unread."""
+        log = await self.git(
+            "--no-replace-objects",
+            "log",
+            "--patch",
+            "--diff-merges=first-parent",
+            "--text",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--format=commit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%n%B",
+            f"{ref}..HEAD",
+        )
+        if not log.ok:
+            return log
+        whole = await self.git(
+            "--no-replace-objects",
+            "diff",
+            "--text",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            ref,
+            "HEAD",
+        )
+        if not whole.ok:
+            return whole
+        return CommandResult(0, f"{log.stdout}\n{whole.stdout}", "")
+
     async def commits_since(self, base: str) -> list[str]:
         result = await self.git("log", "--format=%s", f"{base}..HEAD")
         return [line.strip() for line in result.stdout.splitlines() if line.strip()]
@@ -686,7 +732,18 @@ def _redact(text: str, token: str | None) -> str:
     return text.replace(token, "***") if token else text
 
 
-def _task_markdown(stage_input: StageInput) -> str:
+def _budget_line(stage_input: StageInput, *, subscription: bool) -> str:
+    """The step's bounds as the agent reads them. A run on its person's own subscription keeps a nominal
+    `budget.usd` the contract requires, which nothing measures or enforces (ADR 0264 §3): its agent is told
+    its turns and minutes only, so it plans around no dollar limit."""
+    budget = stage_input.budget
+    bounds = f"{budget.max_turns} turns · {budget.max_minutes} minutes"
+    if subscription:
+        return f"- your subscription, not measured: {bounds}"
+    return f"- {budget.usd:.2f} USD · {bounds}"
+
+
+def _task_markdown(stage_input: StageInput, *, subscription: bool = False) -> str:
     item = stage_input.work_item
     lines = [
         f"# {item.key} — {item.title}",
@@ -711,8 +768,7 @@ def _task_markdown(stage_input: StageInput) -> str:
             else []
         ),
         "## Budget",
-        f"- {stage_input.budget.usd:.2f} USD · {stage_input.budget.max_turns} turns · "
-        f"{stage_input.budget.max_minutes} minutes",
+        _budget_line(stage_input, subscription=subscription),
         "",
         "## Expected output",
         f"Write `{run_dir.path('result.json').as_posix()}`, conforming to the `{STAGE_RESULT_SCHEMA}` "

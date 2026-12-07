@@ -79,25 +79,28 @@ def release_url(version: str = __version__) -> str:
     return f"{RELEASES}/tag/v{version}"
 
 
-def _no_cli_bundled() -> ApiError:
+def _no_cli_bundled(what: str = "CLI") -> ApiError:
+    """404 for a build without the bundle; `what` is `CLI`, or `outpost` for the runner (S89-26b)."""
+    slug, program = ("cli", "tranibor") if what == "CLI" else ("outpost", "tranibor-outpost")
     return ApiError(
         status.HTTP_404_NOT_FOUND,
-        "No CLI bundled",
-        f"this build of Tranibor bundles no `tranibor` CLI; download version {__version__} from "
-        f"{release_url()}",
-        type_="https://choregos.dev/problems/no-cli-bundled",
-        extra={"code": "no_cli_bundled", "version": __version__, "release_url": release_url()},
+        f"No {what} bundled",
+        f"this build of Tranibor bundles no `{program}` {what if what == 'CLI' else 'runner'}; download "
+        f"version {__version__} from {release_url()}",
+        type_=f"https://choregos.dev/problems/no-{slug}-bundled",
+        extra={"code": f"no_{slug}_bundled", "version": __version__, "release_url": release_url()},
     )
 
 
-def _broken(detail: str) -> ApiError:
+def broken(detail: str, what: str = "CLI") -> ApiError:
     """The bundle is there but cannot be trusted: say so rather than serve it."""
+    slug = what.lower()
     return ApiError(
         status.HTTP_503_SERVICE_UNAVAILABLE,
-        "CLI bundle unusable",
+        f"{what} bundle unusable",
         f"{detail}; download version {__version__} from {release_url()}",
-        type_="https://choregos.dev/problems/cli-bundle-unusable",
-        extra={"code": "cli_bundle_unusable", "version": __version__, "release_url": release_url()},
+        type_=f"https://choregos.dev/problems/{slug}-bundle-unusable",
+        extra={"code": f"{slug}_bundle_unusable", "version": __version__, "release_url": release_url()},
     )
 
 
@@ -115,21 +118,24 @@ def cli_dir() -> Path:
     return configured
 
 
-def read_manifest(directory: Path) -> tuple[CliManifest, bytes]:
-    """The checked manifest and its raw bytes; 404 without a bundle, 503 for a manifest that does not hold."""
+def read_manifest(directory: Path, what: str = "CLI") -> tuple[CliManifest, bytes]:
+    """The checked manifest and its raw bytes; 404 without a bundle, 503 for a manifest that does not hold.
+
+    `what` is `CLI`, or `outpost` for the runner's bundle (`outpost_downloads.py`): the same manifest,
+    other words."""
     path = directory / MANIFEST
     if not path.is_file():
-        raise _no_cli_bundled()
+        raise _no_cli_bundled(what)
     raw = path.read_bytes()
     if len(raw) > _MANIFEST_MAX_BYTES:
-        raise _broken(f"the bundled {MANIFEST} is larger than {_MANIFEST_MAX_BYTES} bytes")
+        raise broken(f"the bundled {MANIFEST} is larger than {_MANIFEST_MAX_BYTES} bytes", what)
     try:
         manifest = CliManifest.model_validate(json.loads(raw))
     except (ValueError, ValidationError) as exc:
-        raise _broken(f"the bundled {MANIFEST} is invalid ({type(exc).__name__})") from None
+        raise broken(f"the bundled {MANIFEST} is invalid ({type(exc).__name__})", what) from None
     names = [entry.name for entry in manifest.files]
     if len(set(names)) != len(names) or {MANIFEST, SUMS} & set(names):
-        raise _broken(f"the bundled {MANIFEST} lists a name twice, or names itself")
+        raise broken(f"the bundled {MANIFEST} lists a name twice, or names itself", what)
     return manifest, raw
 
 
@@ -143,11 +149,11 @@ def _listed(manifest: CliManifest, name: str) -> CliFile | None:
     return None
 
 
-def _etag(sha256: str) -> str:
+def etag_of(sha256: str) -> str:
     return f'"sha256-{sha256}"'
 
 
-def _not_modified(request: Request, etag: str) -> bool:
+def not_modified(request: Request, etag: str) -> bool:
     asked = request.headers.get("if-none-match", "")
     return any(candidate.strip() in {etag, "*"} for candidate in asked.split(","))
 
@@ -156,9 +162,9 @@ def _not_modified(request: Request, etag: str) -> bool:
 async def cli_manifest(request: Request) -> Response:
     """The manifest of the bundled CLI, as the build wrote it (its own bytes, its own checksums)."""
     _, raw = read_manifest(cli_dir())
-    etag = _etag(hashlib.sha256(raw).hexdigest())
+    etag = etag_of(hashlib.sha256(raw).hexdigest())
     headers = {"ETag": etag, "Cache-Control": "no-cache"}
-    if _not_modified(request, etag):
+    if not_modified(request, etag):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     return Response(content=raw, media_type="application/json", headers=headers)
 
@@ -189,12 +195,12 @@ async def cli_file(name: str, request: Request) -> Response:
         )
     path = directory / entry.name
     if not path.is_file():
-        raise _broken(f"`{entry.name}` is in the manifest but not in the bundle")
+        raise broken(f"`{entry.name}` is in the manifest but not in the bundle")
     if path.stat().st_size != entry.size:
-        raise _broken(f"`{entry.name}` does not have the size its manifest gives")
-    etag = _etag(entry.sha256)
+        raise broken(f"`{entry.name}` does not have the size its manifest gives")
+    etag = etag_of(entry.sha256)
     headers = {"ETag": etag, "Cache-Control": "no-cache", "X-Checksum-Sha256": entry.sha256}
-    if _not_modified(request, etag):
+    if not_modified(request, etag):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     return FileResponse(
         path,

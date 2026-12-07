@@ -12,12 +12,14 @@ same list as the console.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 import yaml
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +28,7 @@ from tranibor_contracts import ARTIFACT_TYPES, ProjectConfig
 from tranibor_core import ModelResolutionError, backend_enabled, checksum, parse_workflow
 from tranibor_core import ValidationError as WorkflowInvalid
 from tranibor_core.models import KNOWN_BACKEND_NAMES, ModelResolver
+from tranibor_core.production import is_personal
 
 from ..config import get_settings
 from ..db.models import (
@@ -90,6 +93,20 @@ class ConnectorFact:
 class ObjectStoreFact:
     """What the probe of the object store found: `error` is None when the store answered."""
 
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class WebhookReachFact:
+    """What the probe of a personal installation's own relay hostname found (ADR 0244 §10).
+
+    `reached` is true when a webhook path answered by this API (a 404 problem document for an organisation
+    that does not exist); `internal_open` when the run's API did not answer 404 there. `error` says why
+    nothing answered, None when something did."""
+
+    host: str
+    reached: bool = False
+    internal_open: bool = False
     error: str | None = None
 
 
@@ -190,6 +207,8 @@ class Facts:
     adopted: tuple[tuple[str, str, int | None], ...] = ()
     #: the mode of the organisation's MCP gateway (ADR 0105); None when none is configured
     mcp_gateway_mode: str | None = None
+    #: the probe of the installation's relay hostname; None outside a personal installation that has one
+    webhook_reach: WebhookReachFact | None = None
     #: sorted names of the organisation's direct `mcp` connectors this project can reach (not a
     #: plugin's server, ADR 0096)
     direct_mcp_connectors: tuple[str, ...] = ()
@@ -663,6 +682,52 @@ def item_object_store(f: Facts) -> list[ReadinessItem]:
     ]
 
 
+def item_webhook_reach(f: Facts) -> list[ReadinessItem]:
+    """A chat vendor's delivery reaches a personal installation through its relay hostname (ADR 0244 §10)."""
+    if f.webhook_reach is None:
+        return []
+    fact = f.webhook_reach
+    title = "Webhooks reachable from the internet"
+    fix = ReadinessFix(href=None, by="platform_operator")
+    if fact.internal_open:
+        return [
+            _item(
+                "webhooks-reachable",
+                "connections",
+                title,
+                "todo",
+                f"`https://{fact.host}` answers something else than 404 on the run's API, the owner's "
+                "sign-in or the outposts' door: they are reachable from the internet. "
+                "Check the relay door of the edge (`deploy/personal/Caddyfile.relay`).",
+                fix,
+            )
+        ]
+    if fact.reached:
+        return [
+            _item(
+                "webhooks-reachable",
+                "connections",
+                title,
+                "done",
+                f"a delivery posted to `https://{fact.host}/api/v1/webhooks/...` reaches this installation; "
+                "the run's API answers 404 there.",
+                fix,
+            )
+        ]
+    return [
+        _item(
+            "webhooks-reachable",
+            "connections",
+            title,
+            "todo",
+            f"`https://{fact.host}` does not carry a webhook to this installation "
+            f"({fact.error or 'unknown'}). "
+            "A vendor's delivery would fail: run `tranibor local relay status`, and wake the relay agent.",
+            fix,
+        )
+    ]
+
+
 def item_runtime_class(f: Facts) -> list[ReadinessItem]:
     if f.runtime is None:
         return []
@@ -847,6 +912,7 @@ ITEMS: tuple[Callable[[Facts], list[ReadinessItem]], ...] = (
     item_people,
     item_notifications,
     item_object_store,
+    item_webhook_reach,
     item_runtime_class,
     item_agent_isolation,
     item_workflow_template,
@@ -994,6 +1060,92 @@ async def probe_object_store() -> ObjectStoreFact:
         fact = ObjectStoreFact(error=str(exc))
     _probe = (time.monotonic(), fact)
     return fact
+
+
+#: A webhook path no organisation owns: this API answers it 404 with a problem document, which the edge
+#: and the console do not.
+WEBHOOK_PROBE_PATH = "/api/v1/webhooks/chat/readiness-probe/readiness-probe"
+#: Real routes of what only the loopback door reaches (`doors.LOOPBACK_ONLY`): the run's API, the owner's
+#: sign-in and the outposts' door. Each answers something else than 404 on the loopback door.
+INTERNAL_PROBES = (
+    ("GET", "/api/v1/internal/runs/readiness-probe/input"),
+    ("POST", "/api/v1/auth/owner"),
+    ("POST", "/outposts/v1/poll"),
+)
+INTERNAL_PROBE_PATH = INTERNAL_PROBES[0][1]
+PROBE_TIMEOUT = 5.0
+#: Where a test sends the probe instead of the network.
+PROBE_TRANSPORT: httpx.AsyncBaseTransport | None = None
+_reach: tuple[float, str, WebhookReachFact] | None = None
+_reach_lock = asyncio.Lock()
+
+
+def forget_webhook_probe() -> None:
+    global _reach, _reach_lock  # noqa: PLW0603 - one cached answer per process, like the store's
+    _reach = None
+    _reach_lock = asyncio.Lock()
+
+
+def relay_host(public_url: str, environment: str | None) -> str | None:
+    """The relay hostname a personal installation is reached by: the host of an https `public_url`, in the
+    personal posture; None otherwise (no relay is enabled, or this is not a personal installation)."""
+    if not is_personal(environment):
+        return None
+    parts = httpx.URL(public_url.strip()) if public_url.strip() else None
+    if parts is None or parts.scheme != "https" or not parts.host or parts.host in {"localhost", "127.0.0.1"}:
+        return None
+    return parts.host if parts.port in {None, 443} else f"{parts.host}:{parts.port}"
+
+
+async def probe_webhook_reach(host: str) -> WebhookReachFact:
+    """Asks the installation, through its relay hostname, whether a webhook path reaches this API and the
+    run's API does not; the answer is cached for `PROBE_TTL` seconds.
+
+    The four requests run together under one deadline (`PROBE_TIMEOUT`), and concurrent callers on a cold
+    or expired cache share one probe: a relay that hangs costs a readiness load five seconds, once."""
+    global _reach  # noqa: PLW0603 - one cached answer per process
+
+    def fresh() -> WebhookReachFact | None:
+        if _reach is not None and _reach[1] == host and time.monotonic() - _reach[0] < PROBE_TTL:
+            return _reach[2]
+        return None
+
+    if (known := fresh()) is not None:
+        return known
+    async with _reach_lock:
+        if (known := fresh()) is not None:
+            return known
+        fact = await _ask_relay(host)
+        _reach = (time.monotonic(), host, fact)
+        return fact
+
+
+async def _ask_relay(host: str) -> WebhookReachFact:
+    base = f"https://{host}"
+    try:
+        async with (
+            asyncio.timeout(PROBE_TIMEOUT),
+            httpx.AsyncClient(
+                timeout=PROBE_TIMEOUT, follow_redirects=False, transport=PROBE_TRANSPORT
+            ) as http,
+        ):
+            hook, *internal = await asyncio.gather(
+                http.post(base + WEBHOOK_PROBE_PATH, content=b"{}"),
+                *(http.request(m, base + path, content=b"{}") for m, path in INTERNAL_PROBES),
+            )
+        reached = hook.status_code == 404 and hook.headers.get("content-type", "").startswith(
+            "application/problem+json"
+        )
+        return WebhookReachFact(
+            host,
+            reached=reached,
+            internal_open=any(r.status_code != 404 for r in internal),
+            error=None if reached else f"it answered {hook.status_code}, not this API",
+        )
+    except TimeoutError:
+        return WebhookReachFact(host, error=f"no answer within {PROBE_TIMEOUT:g} s")
+    except httpx.HTTPError as failure:
+        return WebhookReachFact(host, error=f"{type(failure).__name__}: {str(failure)[:120]}")
 
 
 def runtime_fact(connectors: dict[str, ConnectorFact], policy: Any) -> RuntimeFact | None:
@@ -1173,6 +1325,12 @@ async def _direct_mcp_connectors(session: AsyncSession, project: Project) -> tup
     )
 
 
+async def _webhook_reach() -> WebhookReachFact | None:
+    settings = get_settings()
+    host = relay_host(settings.public_url, settings.env)
+    return await probe_webhook_reach(host) if host else None
+
+
 async def load_facts(session: AsyncSession, project: Project, org_slug: str) -> Facts:
     from tranibor_core.dsl.requirements import requirements as workflow_requirements
 
@@ -1226,6 +1384,7 @@ async def load_facts(session: AsyncSession, project: Project, org_slug: str) -> 
     gateway = stored_gateway(await session.get(Organization, project.org_id))
     return Facts(
         mcp_gateway_mode=gateway.mode if gateway else None,
+        webhook_reach=await _webhook_reach(),
         direct_mcp_connectors=await _direct_mcp_connectors(session, project),
         file_outputs=file_outputs,
         object_store=await probe_object_store() if file_outputs else None,

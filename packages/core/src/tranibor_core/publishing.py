@@ -27,7 +27,7 @@ PLUGIN_WORKFLOW = "publish.yml"
 PLUGIN_BRANCH = "refs/heads/main"
 #: The images a release builds, signs and pushes, each as `<registry>/<prefix>-<component>`
 #: (the `images` matrix of the release workflow).
-IMAGE_COMPONENTS = ("api", "orchestrator", "tools", "web", "runner", "laya", "outpost")
+IMAGE_COMPONENTS = ("api", "orchestrator", "tools", "web", "runner", "laya", "outpost", "relay")
 #: The charts a release pushes to `oci://<registry>/charts`, by the suffix of their name: the
 #: platform's, named by the prefix alone, and the outpost's, `<prefix>-outpost` (ADR 0147), each
 #: packaged from its directory.

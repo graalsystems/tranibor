@@ -116,18 +116,23 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.membersList.col.active": "Statut", // lang: fr-ok
   "partsB.membersList.active": "Actif", // lang: fr-ok
   "partsB.membersList.invited": "Invité", // lang: fr-ok
-  "partsB.membersList.invitedTitle": "Ne s'est jamais connecté : l'invitation n'a pas encore servi", // lang: fr-ok
+  "partsB.membersList.invitedTitle":
+    "Ne s'est jamais connecté : l'invitation n'a pas encore servi", // lang: fr-ok
   "partsB.membersList.never": "Jamais", // lang: fr-ok
   "partsB.membersList.projectsOnly": "Projets seulement ({n})", // lang: fr-ok
   "partsB.membersList.search": "Rechercher par nom, e-mail ou ID", // lang: fr-ok
   "partsB.membersList.invite": "Inviter un membre", // lang: fr-ok
   "partsB.memberInvite.title": "Inviter un membre", // lang: fr-ok
-  "partsB.memberInvite.intro": "Donnez à une personne un rôle sur toute l'organisation ou sur l'un de ses projets. Elle rejoint l'organisation en se connectant avec cette adresse e-mail ; jusqu'à sa première connexion, la liste des membres l'affiche comme Invitée.", // lang: fr-ok
-  "partsB.memberInvite.forbidden": "Inviter des membres de {org} est réservé à ses administrateurs.", // lang: fr-ok
+  "partsB.memberInvite.intro":
+    "Donnez à une personne un rôle sur toute l'organisation ou sur l'un de ses projets. Elle rejoint l'organisation en se connectant avec cette adresse e-mail ; jusqu'à sa première connexion, la liste des membres l'affiche comme Invitée.", // lang: fr-ok
+  "partsB.memberInvite.forbidden":
+    "Inviter des membres de {org} est réservé à ses administrateurs.", // lang: fr-ok
   "partsB.memberInvite.back": "Retour aux membres", // lang: fr-ok
   "partsB.memberProfile.remove": "Retirer de l'organisation", // lang: fr-ok
-  "partsB.memberProfile.removeQuestion": "Retirer {email} de {org} ? Son rôle dans l'organisation disparaît ; ses rôles de projet restent jusqu'à ce qu'ils soient retirés projet par projet.", // lang: fr-ok
-  "partsB.memberProfile.removeSelfQuestion": "Vous retirer de {org} ? Vous perdez immédiatement votre rôle dans l'organisation.", // lang: fr-ok
+  "partsB.memberProfile.removeQuestion":
+    "Retirer {email} de {org} ? Son rôle dans l'organisation disparaît ; ses rôles de projet restent jusqu'à ce qu'ils soient retirés projet par projet.", // lang: fr-ok
+  "partsB.memberProfile.removeSelfQuestion":
+    "Vous retirer de {org} ? Vous perdez immédiatement votre rôle dans l'organisation.", // lang: fr-ok
   "partsB.markdownView.source": "Source {n}", // lang: fr-ok
   "partsB.markdownView.copyCode": "Copier le code", // lang: fr-ok
   "partsB.markdownView.codeCopied": "Copié", // lang: fr-ok
@@ -242,8 +247,10 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.provider": "Fournisseur", // lang: fr-ok
   "partsB.modelCatalogue.providerOf": "Fournisseur de {model}", // lang: fr-ok
   "partsB.modelCatalogue.orgGateway": "passerelle de l'organisation", // lang: fr-ok
-  "partsB.modelCatalogue.nowRunsThrough": "{model} passe désormais par {provider}", // lang: fr-ok
-  "partsB.modelCatalogue.backOnGateway": "{model} de retour sur la passerelle de l'organisation", // lang: fr-ok
+  "partsB.modelCatalogue.nowRunsThrough":
+    "{model} passe désormais par {provider}", // lang: fr-ok
+  "partsB.modelCatalogue.backOnGateway":
+    "{model} de retour sur la passerelle de l'organisation", // lang: fr-ok
   "partsB.modelCatalogue.inputPrice": "Prix d'entrée de {model}", // lang: fr-ok
   "partsB.modelCatalogue.outputPrice": "Prix de sortie de {model}", // lang: fr-ok
   "partsB.modelCatalogue.in": "entrée", // lang: fr-ok

@@ -1,0 +1,6 @@
+src-tauri/target/
+# Written by `tauri build` / tauri-build, and the sidecars the release job puts there (S89-50).
+src-tauri/gen/
+src-tauri/permissions/
+src-tauri/binaries/
+artifacts/

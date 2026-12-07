@@ -10,6 +10,8 @@ templates:
   # only the templates it lists, and without this one a component setting reaches nothing.
   - templates/values/keys/merged/first.yaml
   - charts/api/templates/deployment.yaml
+  - charts/api/templates/httproute.yaml
+  - charts/orchestrator/templates/deployments.yaml
   - templates/outposts-door.yaml
 # Offline rendering: the default executor (agent_sandbox, ADR 0072) refuses to render without its
 # operator among the cluster's API versions, which a unit test does not have.
@@ -131,3 +133,100 @@ tests:
         contains:
           path: spec.template.spec.containers[0].env
           content: { name: TRANIBOR_DB_POOL_SIZE, value: "5" }
+
+  # ───── personal runners on a hosted deployment (S89-86, ADR 0262 §2 and §12, ADR 0248 §10) ─────
+  # The full guard, with the API's own settings reading the render back, is
+  # `tests/charts/test_personal_runners_chart.py`.
+
+  - it: by default nothing of the personal runners is rendered and the door holds no run-token key
+    set:
+      global.outposts.enabled: true
+      global.outposts.door.hostnames: [outposts.example.com]
+      global.outposts.door.dedicated: true
+      # A hostname given while the switch is off changes nothing.
+      global.outposts.personalRunners.runDoorHostnames: [runs.example.com]
+    asserts:
+      - template: charts/api/templates/deployment.yaml
+        notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: TRANIBOR_PERSONAL_RUNNERS, value: "true" }
+      - template: charts/orchestrator/templates/deployments.yaml
+        notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: TRANIBOR_RUN_DOOR_HOSTS, value: '["runs.example.com"]' }
+        documentIndex: 0
+      - template: charts/api/templates/httproute.yaml
+        notMatchRegex:
+          path: metadata.name
+          pattern: tranibor-run-door
+      - template: templates/outposts-door.yaml
+        documentIndex: 1
+        notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRANIBOR_RUN_TOKEN_PRIVATE_KEY
+            valueFrom: { secretKeyRef: { name: tranibor-api, key: run-token-private-key } }
+
+  - it: enabled without a run door hostname, the render stops and names the value
+    set:
+      global.outposts.enabled: true
+      global.outposts.door.hostnames: [outposts.example.com]
+      global.outposts.personalRunners.enabled: true
+    asserts:
+      - template: charts/orchestrator/templates/deployments.yaml
+        failedTemplate:
+          errorPattern: "global.outposts.personalRunners.runDoorHostnames"
+
+  - it: enabled while the outposts are off, the render stops and names both values
+    set:
+      global.outposts.personalRunners.enabled: true
+      global.outposts.personalRunners.runDoorHostnames: [runs.example.com]
+    asserts:
+      - template: charts/orchestrator/templates/deployments.yaml
+        failedTemplate:
+          errorPattern: "global.outposts.enabled"
+
+  - it: enabled with the cluster's own address as the callback, the render stops
+    set:
+      global.outposts.enabled: true
+      global.outposts.door.hostnames: [outposts.example.com]
+      global.outposts.personalRunners.enabled: true
+      global.outposts.personalRunners.runDoorHostnames: [runs.example.com]
+    asserts:
+      - template: charts/orchestrator/templates/deployments.yaml
+        failedTemplate:
+          errorPattern: "global.internalApiUrl"
+
+  - it: enabled with a run door, the API and the dedicated door are told, the workers learn the run door
+    set:
+      global.outposts.enabled: true
+      global.outposts.door.hostnames: [outposts.example.com]
+      global.outposts.door.dedicated: true
+      global.outposts.door.signingKey.existingSecret: door-key
+      global.outposts.personalRunners.enabled: true
+      global.outposts.personalRunners.runDoorHostnames: [runs.example.com]
+      global.internalApiUrl: https://runs.example.com
+    asserts:
+      - template: charts/api/templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: TRANIBOR_PERSONAL_RUNNERS, value: "true" }
+      - template: charts/api/templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: TRANIBOR_RUN_DOOR_HOSTS, value: '["runs.example.com"]' }
+      - template: charts/orchestrator/templates/deployments.yaml
+        documentIndex: 0
+        contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: TRANIBOR_RUN_DOOR_HOSTS, value: '["runs.example.com"]' }
+      - template: templates/outposts-door.yaml
+        documentIndex: 1
+        contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: TRANIBOR_PERSONAL_RUNNERS, value: "true" }
+      - template: templates/outposts-door.yaml
+        documentIndex: 1
+        equal:
+          path: spec.template.spec.containers[0].env[?(@.name=="TRANIBOR_RUN_TOKEN_PRIVATE_KEY")].valueFrom.secretKeyRef.key
+          value: run-token-private-key

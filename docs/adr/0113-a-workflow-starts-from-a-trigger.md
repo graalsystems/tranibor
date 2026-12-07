@@ -127,3 +127,12 @@ of the body keyed by the trigger's signing secret (§9); a *generic* verifier th
 signature format (graal's `t=…,v1=…`, Standard Webhooks) is a later story, not part of this record.
 The surfaces this record names, and the rule that changes them, are in
 [ADR 0168](0168-the-surfaces-frozen-for-1-0.md).
+
+## Amendment, 2026-12-06: a trigger may be fed by a chat connector
+
+`TriggerConfig.connector` (S89-87) names an organisation `chat` connector in place of a URL and a token: the work
+item is opened by a verified chat event addressed to a member whose proven account it names, and offered to that
+member ([ADR 0273](0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §15,
+[ADR 0247](0247-a-work-item-has-a-responsible-person.md) §7). The mapping (`title`, `labels`, `fields`, `key`,
+`when`), the idempotency, the refusals and the `received_events` row are the HTTP trigger's; the payload mapped is
+the event's content, never its people. Such a trigger has no token to rotate and no webhook path.

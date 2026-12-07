@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+"""A turn counts its own tool calls where it started (S89-36, ADR 0262 §11)
+
+`agent_sessions` gains `turn_calls_served`: the calls the current turn was served over its tools route.
+A turn that reaches its tools over `/internal/agent-sessions/{id}/tools` is a series of requests with no
+process to keep a count, so the per-turn cap reads the turn's calls off the row, counted under its lock before
+each call and reset when the turn is taken. Zero on every existing row.
+
+The table's row-level security is unchanged. The downgrade drops the column.
+
+Revision ID: 7c3e9a15d2b8
+Revises: c4d8a1e6f3b7
+Create Date: 2026-12-06 01:00:00+00:00
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import sqlalchemy as sa
+from alembic import op
+
+revision: str = "7c3e9a15d2b8"
+down_revision: str | None = "c4d8a1e6f3b7"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+
+def upgrade() -> None:
+    with op.batch_alter_table("agent_sessions") as batch:
+        batch.add_column(sa.Column("turn_calls_served", sa.Integer(), server_default="0", nullable=False))
+
+
+def downgrade() -> None:
+    with op.batch_alter_table("agent_sessions") as batch:
+        batch.drop_column("turn_calls_served")

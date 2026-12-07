@@ -1,0 +1,264 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Placement: where a step's run executes, on which credential and for whom (ADR 0262 §7-10, ADR 0264 §2).
+
+`place_run` is the first decision of `prepare_stage` once the step is known (its agent, its backend, whether
+it is a remote or a hosted agent), before its model is resolved and before anything is reserved: a run on a
+person's own subscription resolves its model to the provider's id and spends differently (ADR 0264 §3). It
+is a step of an existing activity, not an activity: no workflow's history changes.
+
+It reads the facts (the work owner, their runner, the effective `sandbox.personal_runner`) and applies
+`tranibor_core.placement.decide`:
+
+- the work owner is the owner of the personal space the run belongs to or, in any other project, the work
+  item's accepted responsible person (ADR 0248 §1, §4), never its initiator (ADR 0262 §8); the runner is
+  theirs and nobody else's, and an item nobody accepted has no work owner;
+- a project that is not a personal space places a run at a runner only where the organisation's switch
+  `project_subscriptions` is on (ADR 0248 §6); while it is off `required` refuses and `preferred` takes the
+  platform;
+- a refusal is non-retryable and of the type the interpreter escalates as a configuration a person fixes
+  (`AgentUnavailable`, `CONFIGURATION_REFUSALS`), with the code and the sentence that say why: no runner, a
+  step a laptop cannot honour, a credential the policy does not list, a deny list that covers the provider's
+  host (ADR 0264 §9). Never the platform instead.
+
+`record_placement` writes the placement beside the run's chain and journals it (`placement.decided`, the
+`run.placement` line of ADR 0262 §7). `start_run` then starts the run where it was placed or not at all
+(`refusal_at_start`): a run placed on a person's runner never reaches the platform's executor, and a run
+placed on the platform is never offered to a runner.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import replace
+from typing import Any
+
+import structlog
+from sqlalchemy import select
+from temporalio.exceptions import ApplicationError
+from tranibor_api.db.models import WorkItem
+from tranibor_api.services.run_placement import (
+    accepted_holder,
+    acting_for,
+    journal,
+    name_of,
+    placed_mode,
+    record,
+    runner_of,
+    work_owner_of,
+)
+from tranibor_contracts.enums import RunCredential, SubscriptionProvider
+from tranibor_core.models import ModelPolicy, SubscriptionResolver
+from tranibor_core.placement import (
+    ISOLATION_OF_MODE,
+    NATIVE,
+    NATIVE_ACCEPTED,
+    NEVER,
+    PREFERRED,
+    Placement,
+    PlacementRefused,
+    RunFacts,
+    decide,
+    effective_runner_policy,
+    outpost_of,
+    provider_of,
+)
+
+logger = structlog.get_logger("tranibor.placement")
+
+#: The refusal's type: the interpreter escalates it as a configuration a person fixes
+#: (`CONFIGURATION_REFUSALS`).
+REFUSED_TYPE = "AgentUnavailable"
+#: What `agent.backend` and `run.backend` say for a job step (ADR 0056): there is no agent backend.
+JOB_BACKEND = "job"
+#: The item changed hands while its run was being placed; retried, the run is placed for the new holder.
+HOLDER_CHANGED_TYPE = "WorkItemChangedHands"
+
+
+def work_owner(project: Any) -> str | None:
+    """The owner of the personal space the run belongs to, never its initiator, who may be a token, an
+    automation or a teammate; None for any other project, whose work owner is its item's accepted
+    responsible person (`work_owner_of`, ADR 0248 §1)."""
+    if getattr(project, "kind", None) != "personal" or not getattr(project, "owner_user_id", None):
+        return None
+    return str(project.owner_user_id)
+
+
+async def _acting_for(session: Any, bundle: Any, item: Any, holder: Any) -> str | None:
+    """Whom the run acts for, or None. A standing run's delegation is resolved here (a subscriber's account,
+    `assistant_delegations.check`); a failure of that resolution is a run that acts for nobody and reads no
+    restricted base (the read door judges again), never a placement that fails for a run that may read none.
+    The lookup runs in a savepoint so a failed query leaves the step's transaction usable."""
+    try:
+        async with session.begin_nested():
+            return await acting_for(session, bundle.project.org_id, item, holder)
+    except Exception as failure:
+        logger.warning(
+            "run.acting_for_unresolved",
+            project=bundle.slug,
+            work_item=item.tracker_key,
+            error=type(failure).__name__,
+        )
+        return None
+
+
+async def place_run(
+    session: Any,
+    bundle: Any,
+    item: Any,
+    *,
+    backend: str,
+    remote: bool,
+    hosted: bool,
+    environment: str,
+    deny: Iterable[str],
+) -> Placement:
+    """Where the run executes, or a non-retryable refusal a person reads; see the module. `deny`: the run's
+    deny list (`run_network(...).deny`: the instance's, the organisation's ceiling and the project's), which
+    wins over its provider's hosts (ADR 0264 §9). It has no default: every caller states it, `()` for a run
+    that has none, so that none skips the rule by leaving it out. A deterministic job step (`backend` is
+    `JOB_BACKEND`) uses no credential and is placed on the platform under every policy (ADR 0262 §7)."""
+    policy = effective_runner_policy(bundle.policy.sandbox.personal_runner, environment)
+    # One reading of the holder for the run's owner, its subject and its runner, so the three name the same
+    # person (ADR 0248 §1). The runner is the work owner's: never the initiator's, never a teammate's.
+    holder = await accepted_holder(session, bundle.project, item)
+    owner = await work_owner_of(session, bundle.project, item, holder)
+    shared = getattr(bundle.project, "kind", None) != "personal"
+    on_a_runner = owner is not None and policy.placement != NEVER
+    runner = await runner_of(session, bundle.project.org_id, owner) if on_a_runner and owner else None
+    facts = RunFacts(
+        backend=backend,
+        runtime=str(bundle.policy.sandbox.runtime),
+        remote=remote,
+        hosted=hosted,
+        llm_guard=bool(bundle.policy.sandbox.llm_security_analyzer),
+        denied_hosts=tuple(deny),
+        job=backend == JOB_BACKEND,
+    )
+    try:
+        placed = decide(
+            policy=policy,
+            work_owner=owner,
+            owner_name=await name_of(session, owner),
+            runner=runner,
+            facts=facts,
+            shared=shared,
+            project_subscriptions=bool(getattr(bundle, "org_project_subscriptions", False)),
+        )
+    except PlacementRefused as refusal:
+        logger.info(
+            "run.placement_refused", project=bundle.slug, work_item=item.tracker_key, code=refusal.code
+        )
+        raise ApplicationError(
+            f"run refused at placement (`{refusal.code}`): {refusal}", type=REFUSED_TYPE, non_retryable=True
+        ) from refusal
+    if placed.mode == NATIVE:
+        # The organisation's named opt-out of ADR 0222 is used: logged here and journaled with the run's
+        # placement (`placement.decided`'s `agent_isolation`), for each native run (ADR 0262 §10).
+        logger.warning(
+            "agent_isolation.none_accepted",
+            project=bundle.slug,
+            work_item=item.tracker_key,
+            executed_at=placed.executed_at,
+            setting="sandbox.personal_runner.native=accepted",
+            detail="the agent runs beside the runner on the person's machine; its egress is not observed "
+            "(ADR 0222, ADR 0262 §10)",
+        )
+    # Recorded for whom the run works and acts (ADR 0248 §1), from the same reading of the holder as the
+    # runner above: the three name the same person.
+    placed = replace(
+        placed,
+        work_owner_user_id=owner,
+        on_behalf_of=await _acting_for(session, bundle, item, holder),
+    )
+    logger.info(
+        "run.placed",
+        project=bundle.slug,
+        work_item=item.tracker_key,
+        executed_at=placed.executed_at,
+        credential=placed.credential.value,
+        placement=placed.policy,
+    )
+    return placed
+
+
+async def hold_the_holder(session: Any, bundle: Any, item: Any, placement: Placement) -> None:
+    """Keep the item's holder what the placement read until this activity's transaction commits (ADR 0248 §8).
+    A hand-over's write waits for the `FOR SHARE` taken here, then sweeps the runs in flight and finds this
+    one; one committed first is seen here, and the stage is retried to be placed for the new holder. So no run
+    outlives the hand-over on the previous holder's runner. A personal space has one owner: not checked."""
+    if placement.work_owner_user_id is None or getattr(bundle.project, "kind", None) == "personal":
+        return
+    row = (
+        await session.execute(
+            select(WorkItem.responsible_user_id, WorkItem.responsible_state)
+            .where(WorkItem.id == item.id)
+            .with_for_update(read=True)
+        )
+    ).one()
+    if row.responsible_user_id != placement.work_owner_user_id or row.responsible_state != "accepted":
+        raise ApplicationError(
+            f"work item {item.tracker_key} changed hands while its run was being placed",
+            type=HOLDER_CHANGED_TYPE,
+            non_retryable=False,
+        )
+
+
+def subscription_resolver(placement: Placement, catalogue: ModelPolicy | None) -> SubscriptionResolver:
+    """The model resolver of a subscription run: the provider's own ids, no gateway asked (ADR 0264 §3)."""
+    return SubscriptionResolver(placement.provider or SubscriptionProvider.ANTHROPIC, catalogue=catalogue)
+
+
+async def record_placement(session: Any, run: Any, placement: Placement) -> None:
+    """The placement on the run's row beside its chain, and its `placement.decided` line once the row
+    exists."""
+    record(run, placement)
+    await session.flush()
+    await journal(session, run.id, placement)
+
+
+def placed_on_a_runner(run: Any) -> bool:
+    """The run was placed on a person's runner, on their subscription."""
+    return run is not None and (
+        outpost_of(run.executed_at) is not None or run.credential == RunCredential.SUBSCRIPTION.value
+    )
+
+
+def start_facts(
+    run: Any, bundle: Any, environment: str, queue_minutes: int, mode: str | None = None
+) -> dict[str, Any]:
+    """What the start of a placed run takes from its placement: the work owner recorded (never recomputed from
+    the initiator), the placed mode's isolation (`container` in docker mode, `process` in native mode, which
+    the organisation's policy must still accept at the start, ADR 0262 §10), the provider, and the queue
+    bound (a `preferred` run waits `prefer_wait_minutes` at most). A run placed before
+    S89-18 starts as it did."""
+    if run is None or run.executed_at is None:
+        return {"work_owner_user_id": work_owner(bundle.project), "queue_timeout_minutes": queue_minutes}
+    facts: dict[str, Any] = {
+        "work_owner_user_id": run.work_owner_user_id,
+        "queue_timeout_minutes": queue_minutes,
+    }
+    if placed_on_a_runner(run):
+        provider = provider_of(run.backend)
+        policy = effective_runner_policy(bundle.policy.sandbox.personal_runner, environment)
+        native = mode == NATIVE and policy.native == NATIVE_ACCEPTED
+        facts["agent_isolation"] = ISOLATION_OF_MODE[NATIVE] if native else ISOLATION_OF_MODE["docker"]
+        facts["native_accepted"] = native
+        facts["subscription_provider"] = provider.value if provider is not None else None
+        if policy.placement == PREFERRED:
+            facts["queue_timeout_minutes"] = min(queue_minutes, policy.prefer_wait_minutes)
+    return facts
+
+
+__all__ = [
+    "HOLDER_CHANGED_TYPE",
+    "JOB_BACKEND",
+    "REFUSED_TYPE",
+    "hold_the_holder",
+    "place_run",
+    "placed_mode",
+    "placed_on_a_runner",
+    "record_placement",
+    "start_facts",
+    "subscription_resolver",
+    "work_owner",
+]

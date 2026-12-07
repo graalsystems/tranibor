@@ -15,6 +15,14 @@ from tranibor_contracts.outpost import ENDPOINT_ALIAS_PATTERN, OUTPOST_SLUG_PATT
 
 from .azure_devops import azure_boards_egress as _azure_boards_egress
 from .azure_devops import check_azure_boards as _check_azure_boards
+from .chat.connector import KIND as _CHAT_DOOR_KIND
+from .chat.connector import check_config as _chat_door_check
+from .chat.connector import connector_type as _chat_door_type
+from .chat.connector import egress_of as _chat_door_egress
+from .chat_accounts import KIND as _CHAT_KIND
+from .chat_accounts import check_config as _chat_check_config
+from .chat_accounts import connector_type as _chat_type
+from .chat_accounts import egress_of as _chat_egress_of
 from .errors import AdapterError, ConfigurationError
 from .families import FAMILIES as _FAMILIES
 from .forge_accounts import DEFAULT_BASE_URL as _FORGE_DEFAULTS
@@ -258,6 +266,22 @@ def _forge_egress(provider: str) -> Any:
 
 def _forge_check(provider: str) -> Any:
     return lambda config: _forge_check_config(provider, config)
+
+
+def _chat_egress(provider: str) -> Any:
+    return lambda config: _chat_egress_of(provider, config)
+
+
+def _chat_check(provider: str) -> Any:
+    return lambda config: _chat_check_config(provider, config)
+
+
+def _chat_door_egress_of(source: str) -> Any:
+    return lambda config: _chat_door_egress(source, config)
+
+
+def _chat_door_check_of(source: str) -> Any:
+    return lambda config: _chat_door_check(source, config)
 
 
 _TEXT: dict[str, Any] = {"type": "string"}
@@ -813,6 +837,75 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
             ("gitlab", "GitLab sign-in (members link their account)"),
             ("forgejo", "Forgejo sign-in (members link their account)"),
         )
+    },
+    # A chat tool's OAuth client, through which a member proves their own account there (ADR 0245 §4).
+    # No operation: an agent calls nothing through it. `allowed_tenants` is required and never empty.
+    **{
+        (_CHAT_KIND, _chat_type(provider)): ConnectorTypeSpec(
+            display,
+            (_CHAT_KIND,),
+            _object_schema(
+                {
+                    "client_id": {"type": "string", "description": client},
+                    "allowed_tenants": {
+                        "type": "array",
+                        "items": _TEXT,
+                        "minItems": 1,
+                        "description": tenants,
+                    },
+                },
+                ("client_id", "allowed_tenants"),
+            ),
+            ("client_secret",),
+            egress=_chat_egress(provider),
+            check_config=_chat_check(provider),
+        )
+        for provider, display, client, tenants in (
+            (
+                "slack",
+                "Sign in with Slack (members link their account)",
+                "the application's client id",
+                "the team ids whose accounts may be linked (T0123...)",
+            ),
+            (
+                "entra",
+                "Sign in with Microsoft Entra ID (members link their account)",
+                "the application's (client) id",
+                "the directory (tenant) ids whose accounts may be linked (GUIDs)",
+            ),
+            (
+                "notion",
+                "Connect with Notion (members link their account)",
+                "the integration's OAuth client id",
+                "the workspace ids whose accounts may be linked (GUIDs)",
+            ),
+        )
+    },
+    # What receives a chat tool's deliveries (ADR 0273 §4, §5): bound to one instance, no operation for an
+    # agent. The signing secret is sealed; the bot and app-level tokens are the notices' and Socket Mode's.
+    **{
+        (_CHAT_DOOR_KIND, _chat_door_type(source)): ConnectorTypeSpec(
+            display,
+            (_CHAT_DOOR_KIND,),
+            _object_schema(
+                {
+                    "team_id": {
+                        "type": "string",
+                        "description": "the Slack team id this connector is bound to (T0123...)",
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": ["events", "socket"],
+                        "description": "`events`: Slack posts here; `socket`: the platform opens the socket",
+                    },
+                },
+                ("team_id",),
+            ),
+            ("signing_secret", "bot_token", "app_token"),
+            egress=_chat_door_egress_of(source),
+            check_config=_chat_door_check_of(source),
+        )
+        for source, display in (("slack", "Slack events (a member's mentions and messages reach them)"),)
     },
     # The business families (S20-04) have no real type yet: `demo` holds them in memory, each
     # process for itself: a demonstration, refused in staging and prod.

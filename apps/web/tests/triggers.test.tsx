@@ -98,6 +98,18 @@ describe("a project's HTTP triggers (S56-02)", () => {
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
   });
 
+  it("shows a chat-bound trigger with its connector, no URL, no token and nothing to fire", async () => {
+    vi.mocked(api.triggersPage).mockResolvedValue(
+      onePage([trigger("chat-review", { url: null, connector: "slack-main" })]),
+    );
+    view();
+
+    expect(await screen.findByTestId("trigger-connector-chat-review")).toHaveTextContent("slack-main");
+    expect(screen.queryByTestId("trigger-url-chat-review")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mint the token" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Fire" })).toBeNull();
+  });
+
   it("shows a minted token once, with the signing secret of a signed trigger", async () => {
     vi.mocked(api.triggersPage).mockResolvedValue(onePage([trigger("signed", { auth: "signature" })]));
     vi.mocked(api.rotateTriggerToken).mockResolvedValue({

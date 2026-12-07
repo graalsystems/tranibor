@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tranibor.dev/schemas/web-push-payload.schema.json",
+  "title": "WebPushPayload",
+  "description": "What the installation pushes to a person's device (ADR 0194 \u00a74): a kind, the title of that kind, one line made of references, a reference and a console path. It never holds the label of what waits (a step's question, an action's title, a proposal's summary), an argument, a conversation's text, a run's output or a cost. The payload is encrypted per RFC 8291 and padded to one length; a new kind is a change of this contract.",
+  "type": "object",
+  "required": [
+    "v",
+    "kind",
+    "title",
+    "line",
+    "org",
+    "ref",
+    "url",
+    "at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "The shape's version."
+    },
+    "kind": {
+      "enum": [
+        "human_step",
+        "governed_action",
+        "conversation_action",
+        "launch",
+        "several",
+        "runner_waiting",
+        "test"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "From a closed table per kind."
+    },
+    "line": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Where the thing waits, by references only: a project's slug and a work item's key, a count; `WITHHELD` for a marked work item."
+    },
+    "org": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 64
+    },
+    "ref": {
+      "type": "object",
+      "required": [
+        "kind",
+        "id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 80
+        }
+      }
+    },
+    "url": {
+      "type": "string",
+      "maxLength": 500,
+      "pattern": "^/",
+      "description": "The item's path in the console; the service worker resolves it against its own origin."
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

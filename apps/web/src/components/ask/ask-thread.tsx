@@ -120,6 +120,7 @@ function Answer({
   prepare,
   last,
   decisions,
+  onRunner,
 }: {
   message: ConversationMessage;
   index: number;
@@ -129,6 +130,8 @@ function Answer({
   last: boolean;
   /** The requests this answer shows a decision bar for: the latest answer that holds each (see `latestDecisions`). */
   decisions: ReadonlySet<string>;
+  /** The conversation runs on the person's runner: its answers show no cost. */
+  onRunner: boolean;
 }) {
   const { t } = useMessages();
   const sources = message.sources ?? [];
@@ -167,7 +170,7 @@ function Answer({
         <MessageActions
           copy={text}
           onRetry={retry}
-          more={<AnswerDetails usage={message.usage} />}
+          more={<AnswerDetails usage={message.usage} onRunner={onRunner} />}
           feedback={{ conversation, response: message.response }}
           always={last}
         />
@@ -464,6 +467,7 @@ export function AskThread({
               message={m}
               index={index}
               conversation={id}
+              onRunner={conversation?.placement === "personal_runner"}
               last={index === lastAnswer && idle}
               prepare={idle ? prepare : undefined}
               decisions={decisionsShown.get(index) ?? NO_DECISIONS}

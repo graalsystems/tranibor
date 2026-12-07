@@ -1,0 +1,8 @@
+# pnpm 12 blocks the install scripts of dependencies by default: each one is named here, where the review sees it.
+allowBuilds:
+  # tsx's bundler; it downloads and verifies its platform's native binary.
+  esbuild: true
+  # The browsers' driver downloaders of WebdriverIO's CLI: the app is driven by tauri-driver and the platform's
+  # own WebView driver (WebKitWebDriver, msedgedriver), never a browser, so nothing is downloaded.
+  edgedriver: false
+  geckodriver: false

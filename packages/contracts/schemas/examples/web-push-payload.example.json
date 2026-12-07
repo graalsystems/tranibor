@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "kind": "human_step",
+  "title": "A step waits for your decision",
+  "line": "billing-api / BIL-12",
+  "org": "northwind",
+  "ref": { "kind": "human_step", "id": "01a2484f-d43a-7893-a3e8-0df48f30370a" },
+  "url": "/p/billing-api/items/01a2484f-d28c-772e-a19d-dea867301244#decision",
+  "at": "2026-12-05T10:00:00+00:00"
+}

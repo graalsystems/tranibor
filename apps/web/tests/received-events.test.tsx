@@ -57,6 +57,14 @@ describe("a project's received webhook events (S42-06f)", () => {
     expect(screen.queryByRole("button", { name: "Older events" })).toBeNull();
   });
 
+  it("says a tracker's assignee change was journaled, not applied (ADR 0247 §8)", async () => {
+    vi.mocked(api.receivedEvents).mockResolvedValue(
+      page([event("e-4", "responsible_not_applied", { source: "github", event_type: "tracker.item.updated" })], null),
+    );
+    view();
+    expect(await screen.findByTestId("received-e-4")).toHaveTextContent("assignee change not applied");
+  });
+
   it("says when nothing has been received, and where to look", async () => {
     vi.mocked(api.receivedEvents).mockResolvedValue(page([], null));
     view();

@@ -38,6 +38,7 @@ KIND_LABEL = {
     "launch": "workflow start proposed by an assistant",
     "governed_action": "governed action awaiting approval",
     "human_step": "human step",
+    "event_proposal": "work item proposed from a chat event",
 }
 #: A value longer than this is cut, and says so: a screen is no place for a whole file.
 MAX_VALUE = 1500
@@ -62,6 +63,8 @@ def clean(value: Any) -> str:
 def detail_path(item: dict[str, Any]) -> str:
     """Where the item's own record is read: its operation, arguments and diff are not in the list."""
     kind = item["kind"]
+    if kind == "event_proposal":
+        return f"/me/event-proposals/{item['id']}"
     if kind in ("conversation_action", "launch"):
         return f"/me/conversations/{item['where']['conversation_id']}/actions"
     if kind == "governed_action":
@@ -75,7 +78,7 @@ def pick_detail(item: dict[str, Any], payload: Any) -> dict[str, Any] | None:
         return None
     if item["kind"] in ("conversation_action", "launch"):
         return next((a for a in payload.get("items") or [] if a.get("id") == item["id"]), None)
-    if item["kind"] == "governed_action":
+    if item["kind"] in ("governed_action", "event_proposal"):
         return payload if payload.get("id") == item["id"] else None
     request = payload.get("pending_request")
     return request if isinstance(request, dict) and request.get("id") == item["id"] else None
@@ -135,6 +138,12 @@ def describe(item: dict[str, Any], detail: dict[str, Any] | None) -> list[Text]:
                 f"launch: workflow {clean(target.get('workflow'))} in project {clean(target.get('project'))}"
             )
         )
+    elif kind == "event_proposal":
+        workflow, project = clean(detail.get("workflow")), clean(detail.get("project_slug"))
+        lines.append(Text(f"proposes: workflow {workflow} in project {project}"))
+        lines.append(Text(f"from: {clean(detail.get('source'))}"))
+        if detail.get("permalink"):
+            lines.append(Text(f"event: {_value(detail['permalink'])}"))
     elif kind == "governed_action":
         lines.append(Text(f"operation: {clean(detail.get('kind'))} (from {clean(detail.get('origin'))})"))
         if detail.get("justification"):
@@ -144,6 +153,8 @@ def describe(item: dict[str, Any], detail: dict[str, Any] | None) -> list[Text]:
     arguments = (
         detail.get("arguments")
         if kind in ("conversation_action", "launch")
+        else detail.get("fields")
+        if kind == "event_proposal"
         else detail.get("params")
         if kind == "governed_action"
         else detail.get("payload")
@@ -177,7 +188,7 @@ def request_for(
 ) -> tuple[str, dict[str, Any] | None]:
     """The route and body of ONE decision on ONE item."""
     kind, path = item["kind"], str(item["decision"]["path"])
-    if kind in ("conversation_action", "launch"):
+    if kind in ("conversation_action", "launch", "event_proposal"):
         if verb == "approve":
             return path, None
         # A refusal says why, like every other rejection (S67-16, ADR 0154 §7).

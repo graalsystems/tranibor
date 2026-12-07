@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A member's accounts on code forges (ADR 0161): linked by the member and proven, or declared.
+"""A member's accounts on code forges (ADR 0161) and in chat tools (ADR 0245): linked by the member and
+proven, or, for a forge only, declared.
 
 An organisation administrator configures a forge's OAuth application as an organisation connector of kind
 `forge_account` (`github-oauth`, `gitlab-oauth`, `forgejo-oauth`): its `base_url`, its `client_id`, its
@@ -13,6 +14,14 @@ both, exchanges the code under the organisation's egress allowlist, reads the fo
 An administrator may still declare a link (ADR 0102): by login alone, the platform reading the forge's
 numeric id from the forge's public profile (`resolve_login`), or by numeric id and login. It is stored NOT
 verified. Whichever way it was written, only `external_id` is ever matched.
+
+A chat account (connector kind `chat_account`: `slack-oidc`, `entra-oidc`, `notion-oidc`) is proven the same
+way, by the vendor's own sign-in, and is NEVER declared: `declare` refuses it. Slack by "Sign in with Slack";
+Entra by OIDC with PKCE, keyed by `oid` within its `tid`; Notion by OAuth with `owner=user`. Its instance is
+built from the sign-in itself (`https://slack.com/<team>`, `https://login.microsoftonline.com/<tid>`,
+`https://www.notion.so/<workspace>`); a team, directory or workspace the connector's `allowed_tenants`
+does not name is refused and nothing is recorded. No token is kept: it is used for that one read, or not
+at all.
 """
 
 from __future__ import annotations
@@ -28,6 +37,7 @@ from urllib.parse import urlparse
 import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_adapters import chat_accounts as chat
 from tranibor_adapters.errors import AdapterError, ConfigurationError
 from tranibor_adapters.forge_accounts import (
     DEFAULT_BASE_URL,
@@ -35,6 +45,7 @@ from tranibor_adapters.forge_accounts import (
     KIND,
     ForgeAccountError,
     ForgeAccounts,
+    ForgeUser,
     api_url_of,
     forge_accounts,
     lookup_user,
@@ -78,6 +89,26 @@ def _transport(settings: Settings) -> httpx.AsyncBaseTransport | None:
         from tranibor_adapters.fakes.forge_accounts import current_fake_forge
 
         return current_fake_forge().transport()
+    return None
+
+
+_CHAT_TRANSPORT: dict[str, httpx.AsyncBaseTransport] = {}
+
+
+def set_chat_transport(transport: httpx.AsyncBaseTransport | None, provider: str = "slack") -> None:
+    """For tests: the transport the calls to one chat tool (`slack`, `entra`, `notion`) go through."""
+    _CHAT_TRANSPORT.pop(provider, None)
+    if transport is not None:
+        _CHAT_TRANSPORT[provider] = transport
+
+
+def _chat_transport(settings: Settings, provider: str) -> httpx.AsyncBaseTransport | None:
+    if provider in _CHAT_TRANSPORT:
+        return _CHAT_TRANSPORT[provider]
+    if settings.fakes:
+        from tranibor_adapters.fakes.chat_accounts import current_fake
+
+        return current_fake(provider).transport()
     return None
 
 
@@ -185,7 +216,23 @@ async def resolve_login(
     return user.external_id, user.login
 
 
+#: The connector kinds whose instances prove an account: a forge's OAuth application, a chat tool's client.
+LINK_KINDS: Final = (KIND, chat.KIND)
+
+
+def is_chat(provider: str) -> bool:
+    return provider in chat.PROVIDERS
+
+
 def _instance_of(org: Organization, connector: OrgConnector) -> Instance | None:
+    if connector.kind == chat.KIND:
+        chat_provider = chat.provider_of_type(connector.type)
+        if chat_provider is None:
+            return None
+        # A chat connector serves several tenants: the tenant is read at the sign-in, not configured here.
+        return Instance(
+            org=org, connector=connector, provider=chat_provider, base_url=chat.AUTHORITY[chat_provider]
+        )
     provider = provider_of_type(connector.type) if connector.kind == KIND else None
     if provider is None:
         return None
@@ -206,7 +253,7 @@ async def instances_for(session: AsyncSession, principal: Principal) -> list[Ins
         await session.execute(
             select(OrgConnector, Organization)
             .join(Organization, Organization.id == OrgConnector.org_id)
-            .where(OrgConnector.kind == KIND, Organization.slug.in_(list(principal.org_roles)))
+            .where(OrgConnector.kind.in_(LINK_KINDS), Organization.slug.in_(list(principal.org_roles)))
             .order_by(Organization.slug, OrgConnector.name)
         )
     ).all()
@@ -218,7 +265,7 @@ async def _instance(session: AsyncSession, org: Organization, name: str, provide
     connector = (
         await session.execute(
             select(OrgConnector).where(
-                OrgConnector.org_id == org.id, OrgConnector.name == name, OrgConnector.kind == KIND
+                OrgConnector.org_id == org.id, OrgConnector.name == name, OrgConnector.kind.in_(LINK_KINDS)
             )
         )
     ).scalar_one_or_none()
@@ -228,12 +275,16 @@ async def _instance(session: AsyncSession, org: Organization, name: str, provide
     return instance
 
 
-async def _adapter(session: AsyncSession, instance: Instance) -> ForgeAccounts:
+async def _adapter(session: AsyncSession, instance: Instance) -> ForgeAccounts | chat.ChatAccounts:
     connector = instance.connector
     try:
         resolved = await resolved_configuration(
             session, instance.org.id, connector.kind, connector.type, connector.config, connector.secret_refs
         )
+        if is_chat(instance.provider):
+            return chat.chat_accounts(
+                instance.provider, resolved, transport=_chat_transport(get_settings(), instance.provider)
+            )
         return forge_accounts(instance.provider, resolved, transport=_transport(get_settings()))
     except (SecretNotFound, SecretStoreUnavailable, AdapterError) as failure:
         raise LinkRefused("instance_unusable", f"`{connector.name}` cannot be used: {failure}") from failure
@@ -290,6 +341,10 @@ async def begin(
         purpose=_STATE_PURPOSE,
     )
     cookie = sign_session({"n": nonce, "v": verifier, "exp": expiry}, settings, purpose=_COOKIE_PURPOSE)
+    if isinstance(adapter, chat.ChatAccounts):
+        return adapter.authorize_url(
+            redirect_uri=redirect_uri(settings), state=state, code_challenge=challenge, nonce=nonce
+        ), cookie
     return adapter.authorize_url(
         redirect_uri=redirect_uri(settings), state=state, code_challenge=challenge
     ), cookie
@@ -316,7 +371,7 @@ async def complete(
             select(OrgConnector).where(
                 OrgConnector.org_id == organisation.id,
                 OrgConnector.name == str(claims["c"]),
-                OrgConnector.kind == KIND,
+                OrgConnector.kind.in_(LINK_KINDS),
             )
         )
     ).scalar_one_or_none()
@@ -324,36 +379,54 @@ async def complete(
     if instance is None:
         raise LinkRefused("instance_gone", "the forge instance of this link is no longer configured")
     adapter = await _adapter(session, instance)
+    user: chat.ChatUser | ForgeUser
     try:
         # Under the organisation's egress allowlist, like every call to a source.
         async with egress_scope(session, organisation, "api", f"forge-link:{instance.connector.name}"):
-            token = await adapter.exchange_code(
-                code=code, redirect_uri=redirect_uri(settings), code_verifier=str(handshake["v"])
-            )
-            user = await adapter.read_user(token)
+            if isinstance(adapter, chat.ChatAccounts):
+                # The token never comes back here: the adapter reads the person and drops it.
+                user = await adapter.sign_in(
+                    code=code,
+                    redirect_uri=redirect_uri(settings),
+                    code_verifier=str(handshake["v"]),
+                    nonce=str(handshake["n"]),
+                )
+            else:
+                token = await adapter.exchange_code(
+                    code=code, redirect_uri=redirect_uri(settings), code_verifier=str(handshake["v"])
+                )
+                user = await adapter.read_user(token)
+    except chat.ChatAccountError as refused:
+        if refused.code == "enterprise_grid":
+            raise LinkRefused("foreign_workspace", "an Enterprise Grid account is not supported") from refused
+        raise LinkRefused("forge_refused", f"the chat tool refused ({refused.code})") from refused
     except ForgeAccountError as refused:
         raise LinkRefused("forge_refused", f"the forge refused ({refused.code})") from refused
     except httpx.HTTPError as blocked:
         raise LinkRefused("forge_unreachable", "the forge could not be reached") from blocked
-    holder = await _holder(session, organisation.id, instance.provider, instance.base_url, user.external_id)
+    base_url = instance.base_url
+    if isinstance(user, chat.ChatUser):
+        # The tenant read from the sign-in must be one the connector names, before anything is recorded.
+        if user.tenant not in adapter.allowed_tenants:  # type: ignore[union-attr]
+            raise LinkRefused("foreign_workspace", "this account belongs to a workspace that is not allowed")
+        base_url = chat.instance_of(instance.provider, user.tenant)
+    holder = await _holder(session, organisation.id, instance.provider, base_url, user.external_id)
     if holder is not None and holder.user_id != principal.user_id:
-        raise LinkRefused("taken", "this forge account is already linked to another member")
-    row = holder or await _of_member(
-        session, organisation.id, principal.user_id, instance.provider, instance.base_url
-    )
+        raise LinkRefused("taken", "this account is already linked to another member")
+    row = holder or await _of_member(session, organisation.id, principal.user_id, instance.provider, base_url)
     if row is None:
         row = LinkedAccount(
             org_id=organisation.id,
             user_id=principal.user_id,
             provider=instance.provider,
-            base_url=instance.base_url,
+            base_url=base_url,
         )
         session.add(row)
     previous = row.external_id if row.external_id != user.external_id else None
     row.external_id = user.external_id
     row.login = user.login
     row.avatar_url = user.avatar_url
-    row.profile_url = user.profile_url
+    row.profile_url = getattr(user, "profile_url", None)
     row.verified = True
     row.verified_at = utcnow()
     row.connector = instance.connector.name
@@ -368,7 +441,7 @@ async def complete(
         target_type="user",
         target_id=principal.user_id,
         provider=instance.provider,
-        base_url=instance.base_url,
+        base_url=base_url,
         external_id=user.external_id,
         login=user.login,
         connector=instance.connector.name,
@@ -418,6 +491,9 @@ async def declare(
     """An administrator declares a member's account on an instance: NOT verified, replacing the member's
     link there. A link the member proved for the same account stays verified: a declaration never
     downgrades a proof, and never takes an account another member holds."""
+    if is_chat(account.provider):
+        # A chat account is proven by the vendor's sign-in or absent (ADR 0245 §2): never typed in.
+        raise unprocessable("a chat account is linked by the member signing in, never declared")
     provider, base_url, external_id, login = (
         account.provider,
         account.base_url,

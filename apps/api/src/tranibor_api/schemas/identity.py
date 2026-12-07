@@ -6,8 +6,9 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from tranibor_contracts import Role
+from tranibor_contracts.outpost import FINGERPRINT_PATTERN
 from tranibor_core.agent_completeness import OrgCompleteAgents
 from tranibor_core.start_workflows import StartWorkflows
 from tranibor_core.tool_scripts_switch import OrgToolScripts
@@ -126,8 +127,9 @@ class BrowserSessionDto(Dto):
     id: str
     #: How it was opened: `oidc`, `saml`, `dev`...
     channel: str
-    #: What holds it (ADR 0154 §6): the console's cookie, `tranibor login`, an editor extension.
-    kind: Literal["browser", "cli", "editor"] = "browser"
+    #: What holds it (ADR 0154 §6): the console's cookie, `tranibor login`, an editor extension, or a personal
+    #: runner's daemon enrolling through the device flow (ADR 0248 §10).
+    kind: Literal["browser", "cli", "editor", "runner"] = "browser"
     created_at: datetime
     expires_at: datetime
     last_seen_at: datetime | None = None
@@ -251,10 +253,29 @@ class IntegrationsDto(Dto):
     version: str
 
 
+#: What starts a device authorization: a developer surface, or a personal runner's daemon (ADR 0248 §10).
+DeviceClientKind = Literal["cli", "editor", "runner"]
+#: The kind of a personal runner's daemon: its session opens its runner's enrolment and approval only.
+RUNNER_CLIENT = "runner"
+
+
 class DeviceAuthorizationRequestDto(Dto):
-    client_kind: Literal["cli", "editor"]
+    client_kind: DeviceClientKind
     client_name: str | None = Field(default=None, max_length=80)
     org: str | None = Field(default=None, max_length=120)
+    #: A runner's: the fingerprint of the signing key its daemon made, which the person compares on `/device`.
+    fingerprint: str | None = Field(default=None, pattern=FINGERPRINT_PATTERN)
+
+    @model_validator(mode="after")
+    def _a_runner_names_its_organisation_and_its_key(self) -> DeviceAuthorizationRequestDto:
+        if self.client_kind == RUNNER_CLIENT and (self.fingerprint is None or not self.org):
+            raise ValueError(
+                "a runner's device authorization names its organisation (`org`) and the fingerprint of the "
+                "instance key its daemon made (`fingerprint`)"
+            )
+        if self.client_kind != RUNNER_CLIENT and self.fingerprint is not None:
+            raise ValueError("`fingerprint` is a runner's: a developer surface enrols no key")
+        return self
 
 
 class DeviceAuthorizationDto(Dto):
@@ -266,6 +287,40 @@ class DeviceAuthorizationDto(Dto):
     interval: int
 
 
+#: A way to sign in (`AuthMethods.methods`): an organisation's identity provider, or one of a personal
+#: installation's (ADR 0242 §4).
+SignInMethod = Literal["identity_provider", "owner", "device_pairing", "passkey"]
+
+
+class AuthMethodsDto(Dto):
+    """How a person signs in on the door a request came through (ADR 0242 §4): `AuthMethods`."""
+
+    posture: Literal["organisation", "personal"]
+    #: The door the edge named (ADR 0242 §6); `None` outside the personal posture, which has no doors.
+    door: Literal["loopback", "relay"] | None = None
+    methods: list[SignInMethod]
+
+
+class OwnerTicketExchangeDto(Dto):
+    """The ticket `tranibor local open` signed, as the console read it from its URL's fragment."""
+
+    ticket: str = Field(min_length=1, max_length=4096)
+
+
+class DevicePairingDto(Dto):
+    """A one-time link that pairs a phone (ADR 0242 §4): `DevicePairing`. Its code is shown this once."""
+
+    #: `https://<relay host>/pair#<code>`: the code is in the fragment, which no server receives or logs.
+    url: str
+    expires_at: datetime
+
+
+class DevicePairingExchangeDto(Dto):
+    """The code a pairing link carried in its fragment, as the phone's `/pair` page read it."""
+
+    code: str = Field(min_length=1, max_length=256)
+
+
 class DeviceTokenRequestDto(Dto):
     grant_type: Literal["urn:ietf:params:oauth:grant-type:device_code"]
     device_code: str = Field(max_length=256)
@@ -275,16 +330,18 @@ class DeviceTokenDto(Dto):
     access_token: str
     token_type: Literal["Bearer"] = "Bearer"  # noqa: S105 - the scheme, not a secret
     session_id: str
-    kind: Literal["cli", "editor"]
+    kind: DeviceClientKind
     expires_in: int
     auth_time: datetime | None = None
 
 
 class DeviceRequestDto(Dto):
     user_code: str
-    client_kind: Literal["cli", "editor"]
+    client_kind: DeviceClientKind
     client_name: str | None = None
     org: str | None = None
+    #: A runner's: the fingerprint the person compares with what their machine printed.
+    fingerprint: str | None = None
     expires_at: datetime
 
 
