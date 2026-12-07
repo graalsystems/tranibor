@@ -184,6 +184,8 @@ class AssistantReadinessItem(Dto):
         "identity_unsupported",
         "need_closed",
         "need_unreachable",
+        "web_not_offered",
+        "knowledge_not_offered",
         "launch_unbound",
         "launch_workflow_missing",
         "launch_inputs_mismatch",
@@ -196,14 +198,19 @@ class AssistantReadinessItem(Dto):
     message: str
     fix_by: Literal["owners", "org_admin"]
     groups: list[str]
+    #: An administrator fixes it by binding the need again to the connector it is bound to (S63-89): a
+    #: `need_unreachable` warning for a binding that does not lift its connector's `selected_projects`
+    #: restriction. The console offers that gesture beside the warning.
+    rebind: bool = False
 
 
 class AssistantReadiness(Dto):
     status: Status
     items: list[AssistantReadinessItem]
-    #: What leaves some conversations without a need's tools but does not hold the installation back
-    #: (S63-89): a `selected_projects` connector an audience member's space cannot reach, an optional
-    #: need's closed operations. Never changes `status`.
+    #: What leaves some conversations without a tool the assistant declares but does not hold the
+    #: installation back (S63-89): an optional need's closed operations, the web the organisation's governed
+    #: search does not serve to a personal space, the knowledge a house assistant older than 0.3.2 does not
+    #: reach. Never changes `status`.
     warnings: list[AssistantReadinessItem] = Field(default_factory=list)
 
 

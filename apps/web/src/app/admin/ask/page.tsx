@@ -2,7 +2,9 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
+import { installationHref } from "@/components/assistants/installations-list";
 import { Badge, Card, Empty, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
@@ -13,6 +15,9 @@ import type { AskKnowledgeBase } from "@/lib/types";
 /**
  * What Ask can read (S63-71): every knowledge base, the people who really read it (its reach and
  * its grants), and the switch that keeps Ask off it. Permissions are per base, never per document.
+ * S63-89: the page says each base's searched state as the API reads it (`searched_by_ask`); an Ask
+ * that does not reach the person's bases is said so, with a link to its readiness, instead of the
+ * claim that every base is searched.
  */
 export default function AskReachPage() {
   const { org } = useSession();
@@ -27,6 +32,11 @@ export default function AskReachPage() {
   if (!org) return <Empty>{t("admin.common.readingSession")}</Empty>;
   if (reach.error) return <ErrorNote>{t("askReach.adminOnly")}</ErrorNote>;
   const bases = reach.data?.bases ?? [];
+  // A base not hidden that Ask still does not search: the installed Ask does not read the bases.
+  const unreached = bases.some(
+    (base) => !base.hidden_from_ask && !base.searched_by_ask,
+  );
+  const installation = reach.data?.ask_installation ?? null;
 
   async function toggle(base: AskKnowledgeBase, next: boolean) {
     setError(null);
@@ -48,7 +58,22 @@ export default function AskReachPage() {
   return (
     <Card title={t("askReach.title")}>
       <div className="space-y-4 text-sm" data-testid="ask-reach">
-        <p>{t("askReach.intro")}</p>
+        {unreached ? (
+          <div className="space-y-1" data-testid="ask-reach-not-searched">
+            <p className="font-medium">
+              {installation
+                ? t("askReach.notSearched")
+                : t("askReach.notInstalled")}
+            </p>
+            {installation ? (
+              <Link className="underline" href={installationHref(installation)}>
+                {t("askReach.openReadiness")}
+              </Link>
+            ) : null}
+          </div>
+        ) : (
+          <p>{t("askReach.intro")}</p>
+        )}
         <p className="text-ink-muted" data-testid="ask-reach-warning">
           {t("askReach.warning")}
         </p>
@@ -66,6 +91,7 @@ export default function AskReachPage() {
               <tr>
                 <th className="py-1 font-normal">{t("askReach.base")}</th>
                 <th className="py-1 font-normal">{t("askReach.audience")}</th>
+                <th className="py-1 font-normal">{t("askReach.searched")}</th>
                 <th className="py-1 font-normal">{t("askReach.hidden")}</th>
               </tr>
             </thead>
@@ -108,6 +134,19 @@ export default function AskReachPage() {
                         })}
                       </div>
                     ) : null}
+                  </td>
+                  <td className="py-2" data-testid="ask-reach-searched">
+                    {base.searched_by_ask ? (
+                      <Badge tone="ok" dot={false}>
+                        {t("askReach.searchedYes")}
+                      </Badge>
+                    ) : (
+                      <Badge tone="warn" dot={false}>
+                        {base.hidden_from_ask
+                          ? t("askReach.searchedHidden")
+                          : t("askReach.searchedNo")}
+                      </Badge>
+                    )}
                   </td>
                   <td className="py-2">
                     <input

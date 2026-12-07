@@ -168,3 +168,60 @@ the required operations `forbidden`. Readiness now reads both (`services/assista
   conversations whatever the connector's availability (option 1 of #2671). The broker's reach rule (ADR 0074)
   is unchanged.
 
+## Amendment (2026-12-04, S63-89, second part): an administrator's binding reaches its connector from the installation's discussions and tasks
+
+This settles the follow-up the amendment above left open (option 1 of #2671). A connector of
+`availability: selected_projects` (ADR 0074) reaches only the projects an administrator turned it on for,
+and nobody turns it on for a personal space ahead of time (a person who never signed in has none). A
+discussion runs in the person's personal space, and so does a step of one of the installation's tasks (the
+subscriber's space, `assistant_tasks`); both resolve a need's tools the same way
+(`conversation_needs._reached_needs`, then the broker), so the broker dropped every bound need on such a
+connector from both: the agent was offered none of its tools and said so. Where a task did use them (#2671),
+the connector had been turned on for the subscriber's space by hand. The binding is the gesture that gives a
+connector to an installation: a need an administrator binds while its connector is `selected_projects` now
+reaches the connector from the installation's discussions and task steps whatever the projects it is turned
+on for. Nothing else is lifted: the organisation's operation policy, the personal space's narrowing, the
+operation's groups and the binding's identity mode still apply, and the connector stays out of reach of every
+other project and run (a run or an agent that names the connector itself, not the need).
+
+- **Only an administrator's binding lifts `selected_projects`, and the binding records it**: making a
+  restricted connector available beyond its projects is SET_AVAILABILITY (ADR 0074), an administrator's
+  right. A new lift takes the same right: an owner group's member binding an enabled need to a
+  `selected_projects` connector it is not bound to yet is refused 403. The administrator's binding to a
+  restricted connector sets `assistant_tool_bindings.lifts_availability`. Saving the same connector again
+  keeps what is stored, so the owners still raise an approval and switch an optional need off and on, and
+  the lift (or its absence) stays. Only a lifting binding lifts the restriction. A binding made while the
+  connector was open to every project, by an owner or by the administrator, lifts nothing: when the
+  administrator restricts the connector later, the restriction holds against it as against any project, the
+  need's discussions and tasks reach the connector only from the spaces it is turned on for, and the
+  installation's readiness carries a `need_unreachable` warning naming the audience members left out
+  (`assistant_reach.unlifted_item`, `rebind: true`) until the administrator binds the need again, which
+  records the lift; the installation page puts that gesture beside the warning ("Give `X` to the
+  assistant", the same connector, approval and switch sent again). Rows that existed before the column are
+  `false`, whenever their connector was restricted: after the release that adds it, an administrator gives
+  each restricted connector to the installations that need it again. Neither the connector's page nor the
+  binding's view lists which bindings lift a restriction; the installation's readiness names those that do
+  not. Since a lift reaches the installation's audience, who that audience is decides who reaches the
+  connector: while an enabled lifting binding to a still `selected_projects` connector stands, a change of
+  the installation's `audience_groups` is the administrator's too (SET_AVAILABILITY), and an owner group's
+  member who changes it is refused 403; a stored lift counts while its need is switched off or its
+  connector reopened for a while, since either comes back with it; the owners keep every other setting,
+  and saving the same audience (in any order) is not a change.
+- **Reach is no longer a reason for a lifting binding's reads and inline writes**. It stays one for a write approved in the
+  console under the connector's own identity (`approval: console`, `identity: service`): the discussion
+  proposes it as a governed action of the person's space (ADR 0035), judged against that space when proposed
+  (`actions.action_policy`) and when run (`effects._decided`), where the binding is not known. Lifting it for
+  the proposal only made the model's call a 422 that failed the whole turn, so such a write is offered only
+  where the connector is turned on for the person's space, and `need_unreachable` (a warning) names the
+  audience members whose space lacks it and counts those who have none yet.
+- **A closed operation also covers groups**: an operation restricted to `groups` is closed to a discussion,
+  since a personal space carries none; the connector type's own approval floor counts as `approval`.
+- **Two more warnings** beside the optional need's closed operations: `web_not_offered`, the web the agent
+  names when the organisation's governed search does not serve a personal space with no policy of its own,
+  and `knowledge_not_offered`, a house assistant whose manifest does not declare
+  `knowledge: [{reach: person}]` (the reconcile never upgrades an installed plugin, so the warning names the
+  version to take).
+- A discussion is a conversation, and a conversation needs a `prompt` agent (`open_session`): a discussion of
+  an assistant that wraps a hosted agent is refused, so the prompt loop is the one discussion path a bound
+  need must reach.
+

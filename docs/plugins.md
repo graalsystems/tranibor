@@ -503,7 +503,28 @@ PUT   /api/v1/orgs/{org}/assistants/{slug}/bindings/{need}  {"connector": "news-
 
 An installation is `incomplete` until its readiness has no item: each **required** need is bound to a
 connector of the organisation that serves every operation of the need (as discovered, with the same
-`access`) and can carry the need's identity mode, and each required key of `config_schema` has a value.
+`access`) and can carry the need's identity mode, each required key of `config_schema` has a value, and no required operation of a bound need is closed to a
+discussion (`need_closed`: `forbidden`, under `approval` for a `read` need, or restricted to `groups`, which a
+personal space never carries). The readiness also carries `warnings`, which never make it incomplete: an
+optional need's closed operations (`need_closed`), the web the agent names when the governed search does not
+serve a personal space (`web_not_offered`, with its reasons), and a house assistant whose manifest does not
+declare `knowledge: [{reach: person}]` (`knowledge_not_offered`). A need the
+administrator binds while its connector is `selected_projects` reaches the connector from the installation's
+discussions and task steps, which run in a personal space that is not among its projects (ADR 0133
+amendment, S63-89): the binding is the gesture, so only the administrator binds an enabled need to a
+`selected_projects` connector it is not bound to yet (403 for an owner group), and the binding records it
+(`lifts_availability`); an owner saving the same connector again (an approval, the switch of an optional
+need) keeps what is stored. Each `assistant.bind` audit row carries the connector's `availability`,
+`lifts_availability` and the binding's `previous_lift`, so a lift is audited like the availability change it
+amounts to (`org.connector.availability`). A binding made while the connector was open to every project, or before S63-89,
+lifts nothing: the need's discussions and tasks reach the connector only from the spaces it is turned on for,
+and the readiness names the audience members left out (`need_unreachable`, a warning, `rebind: true`) until
+the administrator binds the need again, from the installation page's "Give `X` to the assistant" button
+beside the warning or with `PUT /orgs/{org}/assistants/{slug}/bindings/{need}`. While such a lift stands, a
+change of the installation's audience is the administrator's as well (403 for an owner group), since the audience
+is who the lift reaches (a stored lift counts while its need is switched off or its connector reopened). A write approved in the console under the connector's own identity is never lifted: it is an
+action of the person's space, so a discussion proposes it only where the connector is turned on for that
+space, and the readiness names the audience members it leaves out (`need_unreachable`).
 The console draws the installation form from `config_schema`: scalars, choices (`enum`, or a `oneOf`/`anyOf` of
 `const`s with their `title`), nullable or mixed scalars (`anyOf` of simple types), lists of scalars or of fixed
 objects (nested to any depth that is written out), fixed objects, and local `$ref`s (`#/$defs/…`,

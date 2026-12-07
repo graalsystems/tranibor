@@ -307,10 +307,28 @@ async def test_only_an_administrator_hides_a_base_from_ask(
     assert (await client.get(f"{ORG}/open-a")).json()["hidden_from_ask"] is True
 
 
+async def _house_assistant() -> None:
+    """The organisation's house assistant (`ask`), whose manifest the `reach_person` fixture declares."""
+    from tranibor_api.db.models import AssistantInstallation, Organization
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        org = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        session.add(
+            AssistantInstallation(
+                org_id=org.id, slug="ask", plugin="ask", plugin_version="0.3.2", manifest_digest="sha256:0",
+                assistant_name="ask", audience_groups=["@members"],
+            )
+        )  # fmt: skip
+
+
 async def test_what_ask_can_read_lists_every_base_with_its_audience_to_an_administrator_only(
-    client: AsyncClient, admin: str, project: dict[str, Any]
+    client: AsyncClient, admin: str, project: dict[str, Any], reach_person: None
 ) -> None:
     await _reader(client)
+    await _house_assistant()
     refused = await client.get("/api/v1/orgs/northwind/ask/knowledge")
     assert refused.status_code == 403, refused.text
     await as_user(client, ADMIN)

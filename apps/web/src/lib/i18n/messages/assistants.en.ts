@@ -265,6 +265,9 @@ export const assistants = {
   "assistants.detail.readinessReading": "the readiness",
   "assistants.detail.nothingMissing": "Nothing missing",
   "assistants.detail.toFix": "to fix: {who}",
+  "assistants.detail.notOffered":
+    "Declared, but not offered in discussions (the assistant stays ready)",
+  "assistants.detail.giveConnector": "Give {connector} to the assistant",
   "assistants.detail.anAdmin": "an administrator",
   "assistants.detail.theOwners": "the owners",
   "assistants.detail.connectorFor": "Connector for {need}",

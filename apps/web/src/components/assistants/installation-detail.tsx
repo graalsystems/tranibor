@@ -167,6 +167,59 @@ function Bindings({
             </li>
           ))}
         </ul>
+        {(readiness.data?.warnings ?? []).length > 0 && (
+          <div className="space-y-1">
+            <p className="text-sm font-medium">
+              {t("assistants.detail.notOffered")}
+            </p>
+            <ul className="space-y-1 text-sm">
+              {readiness.data?.warnings?.map((warning, index) => {
+                // S63-89: a binding that does not lift its connector's restriction is fixed by the
+                // administrator binding the need again to the same connector, which records the lift.
+                const rebound = warning.rebind
+                  ? assistant.bindings.find((b) => b.need === warning.need)
+                  : undefined;
+                return (
+                  <li key={index} className="flex flex-wrap items-center gap-2">
+                    <Badge tone="neutral">
+                      {warning.kind.replaceAll("_", " ")}
+                    </Badge>
+                    <span>{warning.message}</span>
+                    <span className="text-xs text-ink-muted">
+                      {t("assistants.detail.toFix", {
+                        who:
+                          warning.fix_by === "org_admin"
+                            ? t("assistants.detail.anAdmin")
+                            : t("assistants.detail.theOwners"),
+                      })}
+                    </span>
+                    {admin && rebound && (
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          void bind(
+                            rebound.need,
+                            rebound.connector,
+                            rebound.approval === "inline"
+                              ? "inline"
+                              : rebound.approval === "console"
+                                ? "console"
+                                : undefined,
+                            rebound.enabled,
+                          )
+                        }
+                      >
+                        {t("assistants.detail.giveConnector", {
+                          connector: rebound.connector,
+                        })}
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="space-y-4">
           {needs.map((n) => {
@@ -206,7 +259,9 @@ function Bindings({
                       )
                     }
                   >
-                    <option value="">{t("assistants.launches.notBound")}</option>
+                    <option value="">
+                      {t("assistants.launches.notBound")}
+                    </option>
                     {/* The bound connector is always offered, even past the first page of the list. */}
                     {[
                       ...(bound &&

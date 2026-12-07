@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
@@ -35,6 +36,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts.policy import WebSearchPolicy
 from tranibor_core import utcnow
 from tranibor_core.network import allowed
 from tranibor_core.outbound_proxy import OutboundProxyError
@@ -104,17 +106,36 @@ class Backend:
 
 async def backend_for(session: AsyncSession, project: Project) -> tuple[Backend | None, list[str]]:
     """The backend this project's runs may search through, or why there is none."""
-    organisation = await session.get(Organization, project.org_id)
+
+    async def policy() -> WebSearchPolicy:
+        return (await effective_policy(session, project.id)).web_search
+
+    async def enabled(connector: OrgConnector) -> bool:
+        return await connector_enabled_for(session, connector, project)
+
+    return await backend_under(session, project.org_id, policy, enabled)
+
+
+async def backend_under(
+    session: AsyncSession,
+    org_id: str,
+    policy_of: Callable[[], Awaitable[WebSearchPolicy]],
+    enabled: Callable[[OrgConnector], Awaitable[bool]],
+) -> tuple[Backend | None, list[str]]:
+    """The backend a search under this policy may go through, among the connectors `enabled` keeps, or why
+    there is none: `backend_for` for a project, and an assistant's readiness for a personal space that has
+    no policy of its own (S63-89)."""
+    organisation = await session.get(Organization, org_id)
     ceiling = ceiling_of(organisation)
     bound = ceiling.web_search if ceiling else None
     if bound is None or bound.mode != "allow":
         return None, ["the organisation's ceiling does not open web search"]
-    policy = (await effective_policy(session, project.id)).web_search
+    policy = await policy_of()
     connectors = (
         (
             await session.execute(
                 select(OrgConnector)
-                .where(OrgConnector.org_id == project.org_id, OrgConnector.kind == TOOL_NAME)
+                .where(OrgConnector.org_id == org_id, OrgConnector.kind == TOOL_NAME)
                 .order_by(OrgConnector.name)
             )
         )
@@ -126,7 +147,7 @@ async def backend_for(session: AsyncSession, project: Project) -> tuple[Backend 
     reasons: list[str] = []
     # A project the live eval matrix bound to a case's fake web searches it before any other (#1378).
     for connector in sorted(connectors, key=lambda c: not binds_web_scene(c.config)):
-        if not await connector_enabled_for(session, connector, project):
+        if not await enabled(connector):
             continue
         from tranibor_adapters.web_search import declared
 
