@@ -173,6 +173,8 @@ class HumansMixin(InterpreterBase):
             tracker_activities.notify,
             {
                 "project_id": params.project_id,
+                # The request it reminds of, so the person it waits for is told in person (ADR 0246).
+                "request_id": self.pending_request,
                 "message": Message(
                     title=f"Reminder: {params.tracker_key} is waiting for a decision",
                     body=f"Transition `{transition.key}` has been waiting for {sla} h.",

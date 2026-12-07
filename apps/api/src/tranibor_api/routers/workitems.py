@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, Response, status
@@ -25,6 +26,7 @@ from ..keyset import keyset_page
 from ..knowledge.marked import listed_only, readable_ids, require_readable
 from ..logging import get_logger
 from ..object_store import object_store
+from ..personal_installation import decided_alone, decides_alone, require_fresh_alone
 from ..rbac import Permission
 from ..schemas import (
     ArtifactPage,
@@ -44,6 +46,7 @@ from ..services import (
     active_workflow_named,
     human_request_dto,
     persist_event,
+    personal_notices,
     record_reroute,
     work_item_dto,
     work_item_dtos,
@@ -79,9 +82,9 @@ from ..services.handed_files import (
 from ..services.human_assignee import (
     StepAssignee,
     assignee_of_the_request,
-    decider_verdict,
     refusal,
     sla_passed,
+    step_verdict,
     users_known_in,
 )
 from ..services.receipts import work_item_handoffs
@@ -139,6 +142,7 @@ async def list_work_items(
     state: Annotated[str | None, Query()] = None,
     size: Annotated[str | None, Query()] = None,
     q: Annotated[str | None, Query()] = None,
+    responsible: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
 ) -> WorkItemPage:
     # A trial's work item (S32-03) belongs to no workflow: the board and the inbox do not list it,
     # unless it is asked for by its state.
@@ -156,8 +160,25 @@ async def list_work_items(
                 WorkItem.tracker_key.icontains(q, autoescape=True),
             )
         )
+    keep: Callable[[list[WorkItem]], Awaitable[list[WorkItem]]] | None = None
+    if responsible == "none":
+        query = query.where(WorkItem.responsible_user_id.is_(None))
+    elif responsible is not None:
+        # `me`: what the caller holds or is offered; else a user's id. Who holds a work item is personal data
+        # a caller who may not read it is not told (ADR 0114 point B): such an item is not listed under a
+        # holder, as the list shows it without one.
+        query = query.where(
+            WorkItem.responsible_user_id == (ctx.principal.user_id if responsible == "me" else responsible)
+        )
+
+        async def only_readable(items: list[WorkItem]) -> list[WorkItem]:
+            seen = await readable_ids(session, ctx.principal, items, ctx.project.org_id)
+            return [item for item in items if item.id in seen]
+
+        keep = only_readable
+
     window, meta = await keyset_page(
-        session, query, sort=WorkItem.created_at, tiebreak=WorkItem.id, page=page
+        session, query, sort=WorkItem.created_at, tiebreak=WorkItem.id, page=page, keep=keep
     )
     # The page's facts are read once for all its work items, never once per work item (#2285).
     dtos = await work_item_dtos(session, window, ctx.project)
@@ -431,11 +452,18 @@ async def post_decision(
     # A step addressed to a group is answered by a member of it (ADR 0044, ADR 0052), one addressed to
     # a person by that person, the group joining once the SLA has passed (ADR 0153): the rank above is
     # necessary, not sufficient. An organisation administrator may override — audited, never silent.
+    # A personal installation's one person answers a group's step as its member, and the decision says so;
+    # every step they answer, addressed to a group, to them or to nobody, is answered freshly signed in
+    # (ADR 0242 §3).
     assignee = await assignee_of_the_request(session, item, request_row)
     after_sla = sla_passed(request_row)
-    verdict = decider_verdict(principal, org_slug, assignee, after_sla=after_sla)
+    verdict, met_alone = await step_verdict(
+        session, principal, org_slug, project.org_id, assignee, after_sla=after_sla
+    )
     if verdict == "refused" and assignee is not None:
         raise forbidden(refusal(assignee, after_sla=after_sla))
+    if met_alone or await decides_alone(session, project.org_id, principal):
+        require_fresh_alone(principal, None, gesture="answering this step")
     if verdict == "override" and assignee is not None:
         await record(
             session,
@@ -501,7 +529,8 @@ async def post_decision(
     )
     request_row.decided_at = utcnow()
     request_row.decided_by = principal.email
-    request_row.decision = decision.model_dump(mode="json")
+    # The interpreter receives the decision as the contract writes it; the row keeps the mark beside it.
+    request_row.decision = {**decision.model_dump(mode="json"), **decided_alone(met_alone)}
 
     # A work item a demonstration history imported has no workflow (ADR 0216): its decision is recorded
     # and audited, and passed to nothing — no interpreter is signalled, so no agent runs and nothing is
@@ -541,7 +570,14 @@ async def post_decision(
         target_id=item.id,
         kind=body.kind,
         **({"draft": drafted} if drafted else {}),
+        # The person the template resolved to when the request was answered (ADR 0247 §9).
+        **(
+            {"resolved_responsible": assignee.user}
+            if assignee and assignee.responsible and assignee.user
+            else {}
+        ),
         **imported,
+        **decided_alone(met_alone),
     )
     return human_request_dto(request_row)
 
@@ -636,6 +672,8 @@ async def reassign_human_request(
         after=after.as_dict(),
         reason=body.reason.strip(),
     )
+    # The new assignee is told in person, beside the audit row; a failure of the notice never fails the act.
+    await personal_notices.tell_the_step(session, item=item, row=row, assignee=after)
     return human_request_dto(row)
 
 

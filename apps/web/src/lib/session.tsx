@@ -10,6 +10,7 @@ import {
   DEFAULT_ORG,
   holdOrganisation,
   IS_MOCK,
+  isSignInPage,
   orgSlug,
   releaseOrganisation,
   setCurrentOrg,
@@ -144,12 +145,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   // Without a session, `request()` has already redirected to /login; nothing else is rendered
-  // meanwhile. The sign-in page itself, of course, does render, and so does the embedded component
-  // (`/embed/`, S63-12): framed, it is never redirected and asks the person to sign in itself.
+  // meanwhile. The sign-in pages themselves, of course, do render (`/login`, and `/auth/owner` where the
+  // owner key signs in, ADR 0242 §4), and so does the embedded component (`/embed/`, S63-12): framed, it is
+  // never redirected and asks the person to sign in itself.
   const nonConnecte =
     me.error instanceof ApiError &&
     me.error.status === 401 &&
-    !pathname.startsWith("/login") &&
+    !isSignInPage(pathname) &&
     !pathname.startsWith("/embed/");
   return (
     <SessionContext.Provider

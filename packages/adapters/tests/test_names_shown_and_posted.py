@@ -22,7 +22,7 @@ from tranibor_contracts import wire
 from tranibor_core.domain import Message, MessageAction, TrackerStateMapping
 
 
-async def test_a_slack_button_carries_the_new_action_prefix() -> None:
+async def test_the_slack_open_link_carries_the_new_action_prefix() -> None:
     sent: list[dict[str, object]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -38,9 +38,9 @@ async def test_a_slack_button_carries_the_new_action_prefix() -> None:
     await notifier.send("#c", message)
     (actions,) = [block for block in sent[0]["blocks"] if block["type"] == "actions"]  # type: ignore[attr-defined]
     ids = [element["action_id"] for element in actions["elements"]]
-    assert ids == ["tranibor:approve", "tranibor:open"]
+    assert ids == ["tranibor:open"]
     # A button posted before the upgrade names its action under the former prefix: still the platform's.
-    assert [wire.chat_action_name(i) for i in [*ids, "choregos:approve"]] == ["approve", "open", "approve"]
+    assert [wire.chat_action_name(i) for i in [*ids, "choregos:approve"]] == ["open", "approve"]
 
 
 async def test_the_mcp_client_announces_itself_under_the_new_name() -> None:

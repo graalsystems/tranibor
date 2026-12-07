@@ -222,6 +222,10 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.sessions.channelOidc": "authentification unique", // lang: fr-ok
   "shell.sessions.channelDevice": "un code approuvé dans la console", // lang: fr-ok
   "shell.sessions.channelSaml": "authentification unique SAML", // lang: fr-ok
+  "shell.sessions.channelPairing":
+    "un code d'appairage affiché sur l'ordinateur", // lang: fr-ok
+  "shell.sessions.channelPasskey": "une clé d'accès", // lang: fr-ok
+  "shell.sessions.channelOwner": "la clé du propriétaire", // lang: fr-ok
   "shell.sessions.channelRenewed": "renouvelée à la fin des autres sessions", // lang: fr-ok
   "shell.sessions.signOutOthersQuestionOne":
     "Vous déconnecter de votre autre session ? Ce navigateur devra se reconnecter à son prochain clic ; celui-ci reste connecté.", // lang: fr-ok
@@ -235,6 +239,35 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.sessions.yours": "Vos sessions", // lang: fr-ok
   "shell.sessions.notListed":
     "Ce navigateur s'est connecté avant que les sessions soient listées : il n'apparaît donc pas ici. Sa session prend fin d'elle-même sous huit heures ; se déconnecter des autres sessions le laisse connecté.", // lang: fr-ok
+  "shell.notifications.title": "Notifications",
+  "shell.notifications.intro":
+    "Prévenir cet appareil quand quelque chose attend votre décision. Une notification nomme un type et un lieu, jamais le contenu, et ne décide rien : elle ouvre la console.", // lang: fr-ok
+  "shell.notifications.homeScreen":
+    "Sur un iPhone, ajoutez d'abord cette page à l'écran d'accueil (Partager, puis Sur l'écran d'accueil), puis ouvrez-la de là.", // lang: fr-ok
+  "shell.notifications.unsupported": "Ce navigateur ne peut pas recevoir de notifications.", // lang: fr-ok
+  "shell.notifications.devices": "Vos appareils", // lang: fr-ok
+  "shell.notifications.thisDevice": "cet appareil", // lang: fr-ok
+  "shell.notifications.lastSent": "dernier envoi", // lang: fr-ok
+  "shell.notifications.test": "Envoyer un essai", // lang: fr-ok
+  "shell.notifications.remove": "Retirer", // lang: fr-ok
+  "shell.notifications.turnOn": "Activer les notifications sur cet appareil", // lang: fr-ok
+  "shell.notifications.denied": "Le navigateur a refusé l'autorisation. Autorisez les notifications pour ce site dans ses réglages, puis réessayez.", // lang: fr-ok
+  "shell.notifications.failed": "Les notifications n'ont pas pu être activées.", // lang: fr-ok
+  "shell.notifications.read": "vos appareils", // lang: fr-ok
+  "shell.noticeChannels.title": "Où l'on me prévient", // lang: fr-ok
+  "shell.noticeChannels.intro":
+    "Quand quelque chose vous attend, la plateforme essaie ces canaux dans cet ordre et s'arrête au premier qui le prend. Un avis nomme un type et un lieu, jamais le contenu, et ne décide rien : il ouvre la console. Sans canal, vous n'êtes prévenu que dans la console.", // lang: fr-ok
+  "shell.noticeChannels.default": "C'est l'ordre par défaut de la plateforme. Changez-le et il devient le vôtre.", // lang: fr-ok
+  "shell.noticeChannels.none": "Aucun canal : vous n'êtes prévenu que dans la console.", // lang: fr-ok
+  "shell.noticeChannels.web_push": "Web Push (vos appareils)", // lang: fr-ok
+  "shell.noticeChannels.slack": "Slack (message direct)", // lang: fr-ok
+  "shell.noticeChannels.email": "E-mail (votre adresse)", // lang: fr-ok
+  "shell.noticeChannels.up": "Monter", // lang: fr-ok
+  "shell.noticeChannels.down": "Descendre", // lang: fr-ok
+  "shell.noticeChannels.remove": "Retirer", // lang: fr-ok
+  "shell.noticeChannels.add": "Ajouter {channel}", // lang: fr-ok
+  "shell.noticeChannels.failed": "L'ordre n'a pas pu être enregistré.", // lang: fr-ok
+  "shell.noticeChannels.read": "vos canaux d'avis", // lang: fr-ok
   "shell.sessions.read": "vos sessions", // lang: fr-ok
   "shell.sessions.commandLine": "Ligne de commande", // lang: fr-ok
   "shell.sessions.editor": "Éditeur", // lang: fr-ok
@@ -290,6 +323,15 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.login.enter": "Entrer", // lang: fr-ok
   "shell.device.kindCli": "la ligne de commande", // lang: fr-ok
   "shell.device.kindEditor": "un éditeur", // lang: fr-ok
+  "shell.device.kindBrowser": "un navigateur", // lang: fr-ok
+  "shell.device.kindRunner": "un runner personnel", // lang: fr-ok
+  "shell.device.titleRunner": "Enrôler un runner personnel", // lang: fr-ok
+  "shell.device.runnerLead":
+    "Une machine demande à devenir votre runner personnel : il exécutera vos exécutions avec votre propre abonnement. Ne l'approuvez que si l'empreinte ci-dessous est exactement celle que cette machine a affichée.", // lang: fr-ok
+  "shell.device.approvedRunner":
+    "Approuvé. La machine s'enrôle comme votre runner personnel, puis sa connexion prend fin. Révoquez-le quand vous voulez depuis Mon runner.", // lang: fr-ok
+  "shell.device.refusedRunner": "Refusé. La machine n'est pas enrôlée.", // lang: fr-ok
+  "shell.device.fingerprint": "Empreinte de la machine", // lang: fr-ok
   "shell.device.title": "Connecter un outil de développement", // lang: fr-ok
   "shell.device.lead":
     "N'approuvez qu'un code qu'un de vos outils vous affiche en ce moment.", // lang: fr-ok
@@ -421,8 +463,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.bases": "Bases de connaissances", // lang: fr-ok
   "shell.knowledge.reading": "lecture des bases de connaissances…", // lang: fr-ok
   "shell.knowledge.none": "Aucune base de connaissances pour l'instant", // lang: fr-ok
-  "shell.knowledge.noneBody":
-    "Créez-en une, puis téléversez ses documents.", // lang: fr-ok
+  "shell.knowledge.noneBody": "Créez-en une, puis téléversez ses documents.", // lang: fr-ok
   "shell.knowledge.filterLabel": "Filtrer par périmètre", // lang: fr-ok
   "shell.knowledge.noneInScope":
     "Aucune base de connaissances avec ce périmètre.", // lang: fr-ok
@@ -447,7 +488,8 @@ export const shell: Record<keyof typeof english, string> = {
     "Pour donner à un projet ses propres connaissances, créez-les depuis la page Connaissances du projet.", // lang: fr-ok
   "shell.knowledge.createButton": "Créer", // lang: fr-ok
   "shell.knowledge.andMore": "et {count} de plus", // lang: fr-ok
-  "shell.knowledge.search": "Rechercher par nom, identifiant, projet, groupe, auteur", // lang: fr-ok
+  "shell.knowledge.search":
+    "Rechercher par nom, identifiant, projet, groupe, auteur", // lang: fr-ok
   "shell.knowledge.state": "État", // lang: fr-ok
   "shell.knowledge.stateActive": "En service", // lang: fr-ok
   "shell.knowledge.stateArchived": "Archivée", // lang: fr-ok
@@ -564,8 +606,10 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.search.close": "Fermer la recherche", // lang: fr-ok
   "shell.search.title": "Recherche", // lang: fr-ok
   "shell.search.label": "Rechercher ou demander", // lang: fr-ok
-  "shell.search.placeholder": "Rechercher des projets, tickets, agents, pages… ou poser une question", // lang: fr-ok
-  "shell.search.hint": "Tapez pour chercher tout ce que vous pouvez ouvrir. Entrée ouvre, Ctrl+Entrée demande à l'assistant.", // lang: fr-ok
+  "shell.search.placeholder":
+    "Rechercher des projets, tickets, agents, pages… ou poser une question", // lang: fr-ok
+  "shell.search.hint":
+    "Tapez pour chercher tout ce que vous pouvez ouvrir. Entrée ouvre, Ctrl+Entrée demande à l'assistant.", // lang: fr-ok
   "shell.search.results": "Résultats", // lang: fr-ok
   "shell.search.pages": "Pages", // lang: fr-ok
   "shell.search.ask": "Demander à l'assistant : « {question} »", // lang: fr-ok
@@ -574,8 +618,10 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.search.asking": "Ouverture…", // lang: fr-ok
   "shell.search.askFailed": "La discussion n'a pas pu être ouverte.", // lang: fr-ok
   "shell.search.searching": "Recherche…", // lang: fr-ok
-  "shell.search.nothing": "Aucun résultat. Vous pouvez toujours demander à l'assistant.", // lang: fr-ok
-  "shell.search.failed": "La recherche a échoué : les pages ci-dessus restent proposées.", // lang: fr-ok
+  "shell.search.nothing":
+    "Aucun résultat. Vous pouvez toujours demander à l'assistant.", // lang: fr-ok
+  "shell.search.failed":
+    "La recherche a échoué : les pages ci-dessus restent proposées.", // lang: fr-ok
   "shell.search.more": "D'autres résultats existent : précisez les mots.", // lang: fr-ok
   "shell.search.keysMove": "↑ ↓ pour se déplacer", // lang: fr-ok
   "shell.search.keysOpen": "Entrée pour ouvrir", // lang: fr-ok
@@ -590,4 +636,82 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.search.kindKnowledgeBase": "Bases de connaissances", // lang: fr-ok
   "shell.search.kindConnector": "Connecteurs et serveurs MCP", // lang: fr-ok
   "shell.search.kindMember": "Membres", // lang: fr-ok
+  "shell.myRunners.title": "Mon runner", // lang: fr-ok
+  "shell.myRunners.lead": "Vos propres machines, qui exécutent vos runs avec votre propre connexion. Chacune montre ce qu'elle a annoncé ; aucune page ici ne détient un jeton.", // lang: fr-ok
+  "shell.myRunners.reading": "vos runners", // lang: fr-ok
+  "shell.myRunners.empty": "Vous n'avez pas encore de runner. Enrôlez une machine avec `tranibor-outpost personal enrol`, puis revenez comparer son empreinte.", // lang: fr-ok
+  "shell.myRunners.org": "Organisation : {org}", // lang: fr-ok
+  "shell.myRunners.owner": "Propriétaire {owner}", // lang: fr-ok
+  "shell.myRunners.waiting": "{count} runs attendent qu'une instance interroge", // lang: fr-ok
+  "shell.myRunners.waitingOne": "1 run attend qu'une instance interroge", // lang: fr-ok
+  "shell.myRunners.pausedBy": "Mis en pause par {who}", // lang: fr-ok
+  "shell.myRunners.noInstances": "Aucune machine enrôlée pour l'instant.", // lang: fr-ok
+  "shell.myRunners.instances": "Machines (instances)", // lang: fr-ok
+  "shell.myRunners.modes": "Modes d'exécution", // lang: fr-ok
+  "shell.myRunners.modesNone": "aucun annoncé pour l'instant", // lang: fr-ok
+  "shell.myRunners.providers": "Fournisseurs annoncés", // lang: fr-ok
+  "shell.myRunners.providersNone": "aucun annoncé", // lang: fr-ok
+  "shell.myRunners.lastSeen": "Vue pour la dernière fois", // lang: fr-ok
+  "shell.myRunners.running": "{running} en cours sur {capacity}", // lang: fr-ok
+  "shell.myRunners.claudeConnected": "Claude connecté", // lang: fr-ok
+  "shell.myRunners.claudeNot": "Claude non connecté", // lang: fr-ok
+  "shell.myRunners.next": "Étape suivante", // lang: fr-ok
+  "shell.myRunners.stepLink": "Ouvrir la fenêtre Connect Claude de l'application de bureau", // lang: fr-ok
+  "shell.myRunners.stepLinkNote": "Le lien ne transporte rien. Collez dans cette fenêtre le jeton qu'a affiché `claude setup-token`, jamais dans une page.", // lang: fr-ok
+  "shell.myRunners.stepCli": "Lancez ceci dans un terminal, puis collez ce qu'a affiché `claude setup-token` quand on vous le demande :", // lang: fr-ok
+  "shell.myRunners.stepDocker": "Lancez ceci là où Docker tourne, puis collez ce qu'a affiché `claude setup-token` quand on vous le demande :", // lang: fr-ok
+  "shell.run.where": "Où il a tourné", // lang: fr-ok
+  "shell.run.whereRunner": "Sur votre runner ({id})", // lang: fr-ok
+  "shell.run.wherePlatform": "Sur la plateforme", // lang: fr-ok
+  "shell.run.whereUnknown": "Non enregistré pour ce run", // lang: fr-ok
+  "shell.run.credential": "Identifiant", // lang: fr-ok
+  "shell.run.credentialSubscription": "Votre propre abonnement", // lang: fr-ok
+  "shell.run.credentialGateway": "La passerelle de l'organisation", // lang: fr-ok
+  "shell.run.signInTitle": "Ce run s'est arrêté : Claude n'est pas connecté sur votre runner", // lang: fr-ok
+  "shell.run.signIn": "Il n'a pas été rejoué et n'est pas passé sur la passerelle de l'organisation. Connectez Claude sur votre runner, puis rejouez l'étape.", // lang: fr-ok
+  "shell.run.signInLink": "Ouvrir Mon runner", // lang: fr-ok
+  "shell.eventRules.title": "Règles d'événements", // lang: fr-ok
+  "shell.eventRules.lead": "Ce que fait un événement qui vous est adressé dans Slack, Teams ou Notion, essayé dans cet ordre : la première règle qui correspond agit, et ne fait qu'une chose. Seuls vos propres gestes peuvent lancer une tâche ou créer un élément ; ce qu'un autre a écrit ne peut que vous prévenir ou proposer.", // lang: fr-ok
+  "shell.eventRules.reading": "vos règles d'événements", // lang: fr-ok
+  "shell.eventRules.empty": "Vous n'avez aucune règle : un événement qui vous est adressé ne fait encore rien.", // lang: fr-ok
+  "shell.eventRules.accounts": "Reliez d'abord votre compte Slack, Teams ou Notion : une règle n'agit que sur les événements dont vous êtes l'auteur.", // lang: fr-ok
+  "shell.eventRules.accountsLink": "Mes comptes", // lang: fr-ok
+  "shell.eventRules.disabled": "désactivée", // lang: fr-ok
+  "shell.eventRules.summary": "{action}, événements de {from}, {limit} par heure au plus", // lang: fr-ok
+  "shell.eventRules.delete": "Supprimer", // lang: fr-ok
+  "shell.eventRules.add": "Ajouter une règle", // lang: fr-ok
+  "shell.eventRules.name": "Nom", // lang: fr-ok
+  "shell.eventRules.action": "Action", // lang: fr-ok
+  "shell.eventRules.from": "Événements de", // lang: fr-ok
+  "shell.eventRules.fromMe": "moi", // lang: fr-ok
+  "shell.eventRules.fromAnyone": "n'importe qui", // lang: fr-ok
+  "shell.eventRules.fromAnyoneHint": "Le message d'un autre ne peut que vous prévenir ou proposer.", // lang: fr-ok
+  "shell.eventRules.fromMeOnly": "Une tâche ou un démarrage ne suit que votre propre geste.", // lang: fr-ok
+  "shell.eventRules.actionNotify": "Me prévenir", // lang: fr-ok
+  "shell.eventRules.actionPropose": "Proposer un élément de travail", // lang: fr-ok
+  "shell.eventRules.actionTask": "Lancer l'une de mes tâches", // lang: fr-ok
+  "shell.eventRules.actionStart": "Démarrer un workflow dans mon espace", // lang: fr-ok
+  "shell.eventRules.contains": "Contient", // lang: fr-ok
+  "shell.eventRules.limit": "Au plus par heure", // lang: fr-ok
+  "shell.eventRules.installation": "Assistant", // lang: fr-ok
+  "shell.eventRules.task": "Tâche", // lang: fr-ok
+  "shell.eventRules.project": "Projet", // lang: fr-ok
+  "shell.eventRules.workflow": "Workflow", // lang: fr-ok
+  "shell.eventRules.submit": "Ajouter la règle", // lang: fr-ok
+  "shell.eventRules.notWritten": "La règle n'a pas été écrite.", // lang: fr-ok
+  "shell.eventRules.proposals": "Propositions qui vous attendent", // lang: fr-ok
+  "shell.eventRules.proposalsReading": "vos propositions", // lang: fr-ok
+  "shell.eventRules.noProposals": "Aucune proposition ne vous attend.", // lang: fr-ok
+  "shell.eventRules.proposalFor": "Élément de travail dans {project}, workflow {workflow}", // lang: fr-ok
+  "shell.eventRules.expires": "Expire {when}", // lang: fr-ok
+  "shell.eventRules.openMessage": "Ouvrir le message", // lang: fr-ok
+  "shell.eventRules.confirm": "Confirmer", // lang: fr-ok
+  "shell.eventRules.refuse": "Refuser", // lang: fr-ok
+  "shell.eventRules.why": "Pourquoi", // lang: fr-ok
+  "shell.eventRules.whyNeeded": "Dites pourquoi vous refusez.", // lang: fr-ok
+  "shell.eventRules.confirmNote": "Confirmer crée l'élément de travail en votre nom, et demande une connexion de moins de dix minutes.", // lang: fr-ok
+  "shell.eventRules.fields": "Champs pris dans l'événement", // lang: fr-ok
+  "shell.eventRules.fieldsHint": "Un par ligne, nom=/pointeur, par exemple text=/text. Seul le contenu de l'événement peut être visé, jamais ses personnes.", // lang: fr-ok
+  "shell.eventRules.fieldsInvalid": "Chaque ligne doit s'écrire nom=/pointeur, par exemple text=/text.", // lang: fr-ok
+  "shell.eventRules.notDecided": "Elle n'a pas été décidée.", // lang: fr-ok
 };

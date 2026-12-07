@@ -19,12 +19,15 @@ from fastapi.responses import JSONResponse
 from tranibor_adapters import fake_mcp_server, load_extensions
 from tranibor_core import telemetry
 from tranibor_core.production import (
+    is_personal,
+    is_production,
     refuse_demo_history_import,
     refuse_demo_inline_worker,
     refuse_demo_mcp_tools,
     refuse_demo_plugin_servers,
     refuse_fakes_in_production,
 )
+from tranibor_core.subscription_credentials import refuse_in_environment as refuse_subscription_in_environment
 from tranibor_core.temporal_connection import refuse_clear_payloads
 
 from . import __version__
@@ -36,6 +39,7 @@ from .audit_retention import retention_loop as audit_retention_loop
 from .bootstrap import bootstrap_installation
 from .config import DEFAULT_DOCS_URL, Settings, get_settings
 from .db.session import create_all, dispose_engine
+from .doors import install_door_guard
 from .errors import REQUEST_ID_PATTERN, install_error_handlers, internal_error
 from .events import PostgresRelay
 from .internal_api_guard import announce as announce_the_internal_api_guard
@@ -45,6 +49,9 @@ from .logging import bind, clear, configure_logging, get_logger
 from .metrics import expose, http_requests, refresh_loop
 from .origin_guard import check_cors_origins, install_origin_guard
 from .outposts import rendezvous as outpost_rendezvous
+from .owner_sign_in import check_the_owner_key
+from .personal_installation import check_the_installation, refuse_what_the_settings_forbid
+from .personal_seed import seed_personal_starter
 from .routers import (
     actions,
     activity,
@@ -66,6 +73,7 @@ from .routers import (
     assistants,
     auth,
     budget_alerts,
+    chat_events,
     connected_accounts,
     connector_catalogue,
     connectors,
@@ -80,6 +88,8 @@ from .routers import (
     device_sign_in,
     egress,
     embed_token,
+    event_proposals,
+    event_rules,
     findings,
     github_app,
     integrations,
@@ -87,10 +97,12 @@ from .routers import (
     knowledge,
     linked_accounts,
     machine_accounts,
+    mcp_admin_routes,  # noqa: F401 - registers the routes the MCP door's administration tools call
     mcp_catalogue,
     mcp_gateway,
     mcp_requests,
     me_ask,
+    me_runners,
     member_profiles,
     memories,
     memory,
@@ -98,11 +110,14 @@ from .routers import (
     model_providers,
     models,
     my_sessions,
+    my_work,
+    notice_channels,
     org_connectors,
     org_groups,
     org_security,
     outbound_proxy,
     outposts,
+    passkeys,
     pending,
     permissions,
     platform_identity,
@@ -110,6 +125,7 @@ from .routers import (
     plugins,
     procedures,
     projects,
+    push_subscriptions,
     readiness,
     received_events,
     remote_credentials,
@@ -123,11 +139,13 @@ from .routers import (
     triggers,
     ui,
     webhooks,
+    work_item_responsibility,
     workflow_catalogue,
     workflows,
     workitems,
 )
 from .security import check_session_secret
+from .services import chat_socket as chat_socket_service
 from .services.action_relay import relay_loop
 from .services.assistant_retention import retention_loop
 from .services.assistant_tasks import task_loop
@@ -139,6 +157,9 @@ from .services.plugin_supply import index_refresh_loop, warm_shipping
 from .services.private_egress import refuse_unbound_ranges
 from .services.skill_scanner import mirror_loop
 from .services.temporal_keys import install_organisation_data_keys
+from .services.web_push import enabled as web_push_enabled
+from .services.web_push import web_push_loop
+from .subscription_ingress import install_subscription_ingress
 
 API_PREFIX = "/api/v1"
 logger = get_logger("choregos.api")
@@ -170,6 +191,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("API starting", env=settings.env, fakes=settings.fakes)
     # The fakes are a bench's switch: in staging and prod, the API does not start on them (S80-03).
     refuse_fakes_in_production(environment=settings.env, fakes=settings.fakes, process="API")
+    # One person's own installation (ADR 0242): SQLite and two bootstrap addresses are refused there.
+    refuse_what_the_settings_forbid(settings)
+    # A person's model subscription is never a platform process's (ADR 0264).
+    refuse_subscription_in_environment("API")
     # Temporal's histories are encrypted in staging and prod, or the operator said otherwise (ADR 0220).
     if not settings.fakes:
         refuse_clear_payloads(environment=settings.env)
@@ -195,6 +220,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     refuse_unbound_ranges(settings)
     if not settings.is_sqlite:
         await _refuse_the_superuser()
+    else:
+        # SQLite only: a file or memory database, thrown away with the process, that no migration
+        # follows. Everywhere else the schema comes from Alembic, `dev` included. The opposite
+        # created the tables when the API started, and the next migration ran into
+        # `relation "agent_backends" already exists`: the deployment failed blaming the
+        # migrations, when it was the API that had taken their place.
+        await create_all()
+    # The posture recorded at the first start, and what it refuses (ADR 0242): before anything starts or
+    # writes, the bootstrap's memberships included, which the recorded posture governs.
+    await check_the_installation(settings)
     _warn_without_secrets_key(settings.fakes)
     # What the run's API guard does here, and what to configure when it cannot refuse (ADR 0144).
     announce_the_internal_api_guard(settings)
@@ -207,16 +242,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             # they are not platform events, and carry an id and nothing else.
             relay.listen_also(outpost_rendezvous.CHANNEL, outpost_rendezvous.woken)
         relay.start()
-    if not settings.is_sqlite:
-        await bootstrap_installation(settings)
-    if settings.is_sqlite:
-        # SQLite only: a file or memory database, thrown away with the process, that no migration
-        # follows. Everywhere else the schema comes from Alembic, `dev` included. The opposite
-        # created the tables when the API started, and the next migration ran into
-        # `relation "agent_backends" already exists`: the deployment failed blaming the
-        # migrations, when it was the API that had taken their place.
-        await create_all()
-        await bootstrap_installation(settings)
+    await bootstrap_installation(settings)
+    # A personal installation's starter, in its owner's personal space, once that person exists (ADR 0242 §8):
+    # recorded once, and it never stops the API.
+    if is_personal(settings.env):
+        await seed_personal_starter(settings)
     # Conversions a stopped replica left behind (ADR 0051): pending ones, and stale `converting`.
     await conversions.recover()
     # The orchestrator's workers in this process, once the schema exists (ADR 0212): opt-in, fakes, dev.
@@ -231,6 +261,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     a2a_push = asyncio.create_task(push_loop())
     # Assistant tasks (ADR 0137): each subscriber's schedules and polls, then the delivery of their outputs.
     assistant_task_loop = asyncio.create_task(task_loop())
+    # Web Push (ADR 0194 §3): what waits for a person, told to their devices; off without a VAPID key.
+    web_push_task = asyncio.create_task(web_push_loop(settings)) if web_push_enabled(settings) else None
     # The deployment's default plugins in every organisation (ADR 0093 §5), once the schema and the
     # bootstrap organisation exist. In the background: a slow source never holds the readiness probe.
     plugin_defaults = asyncio.create_task(reconcile_in_background(settings))
@@ -257,6 +289,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     audit_retention = (
         asyncio.create_task(audit_retention_loop(settings, audit_pruner)) if audit_pruner else None
     )
+    # Slack's Socket Mode (ADR 0273 §6): one connection per chat connector in mode `socket`; no task when off.
+    chat_socket = chat_socket_service.start(settings)
     # Calls through an outpost that ran out of time where nobody polls or calls any more (ADR 0149 §5).
     background = [asyncio.create_task(outpost_rendezvous.sweep_loop())] if settings.outposts else []
     yield
@@ -283,12 +317,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         mcp_catalogue_feed,
         assistant_retention,
         assistant_task_loop,
+        *([web_push_task] if web_push_task else []),
         *([audit_export] if audit_export else []),
         *([audit_retention] if audit_retention else []),
         plugin_defaults,
         osv_mirror,
         shipping_warmup,
         *background,
+        *([chat_socket] if chat_socket else []),
     ):
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
@@ -340,7 +376,7 @@ async def _refuse_the_superuser() -> None:
             "the API connects to PostgreSQL as a SUPERUSER: RLS does not apply, "
             "the organisations are not isolated. Use an application role without SUPERUSER."
         )
-        if get_settings().env in {"staging", "prod"}:
+        if is_production(get_settings().env):
             raise RuntimeError(message)
         logger.error(message)
 
@@ -455,6 +491,18 @@ def _mount_the_outposts_door(app: FastAPI, settings: Any) -> None:
     app.include_router(outposts_door)
 
 
+def _check_the_settings(settings: Settings) -> None:
+    """What stops the API before it builds anything, naming the setting at fault."""
+    # The API signs the sessions, so it alone refuses a session secret that cannot sign safely: the
+    # orchestrator and the migrations Job build the same Settings without it (see `check_session_secret`).
+    check_session_secret(settings)
+    # A personal installation's owner key (ADR 0242 §4): a key file that is set and unreadable stops it here.
+    check_the_owner_key(settings)
+    # The plugin sources and default plugins (ADR 0093): an unreadable configuration stops the API here,
+    # naming the setting, rather than answering 500 at the first install.
+    check_configuration(settings)
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     attach_lexical_memory()
@@ -463,12 +511,7 @@ def create_app() -> FastAPI:
     # themselves. A declared extension that does not load stops the startup, on purpose.
     load_extensions()
     _check_the_edition(settings)
-    # The API signs the sessions, so it alone refuses a session secret that cannot sign safely: the
-    # orchestrator and the migrations Job build the same Settings without it (see `check_session_secret`).
-    check_session_secret(settings)
-    # The plugin sources and default plugins (ADR 0093): an unreadable configuration stops the API here,
-    # naming the setting, rather than answering 500 at the first install.
-    check_configuration(settings)
+    _check_the_settings(settings)
     # The conversation suites of the assistants an organisation installed count at the promotion gate
     # (S63-17): played by the `SuitePlayer` a deployment (or a test) registers, none without one.
     set_conversation_source(installed_suite_source)
@@ -488,6 +531,9 @@ def create_app() -> FastAPI:
     # `/api/v1/internal`. Added first, so innermost: its 404 goes back through the same middlewares as
     # the router's own for an unknown path, and is logged with its request id.
     install_internal_api_guard(app)
+    # A body that carries a model subscription credential never reaches a route of the run's API
+    # (ADR 0264). After the guard, so outside it: a refused body is never read by anything else.
+    install_subscription_ingress(app)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_list,
@@ -509,6 +555,9 @@ def create_app() -> FastAPI:
     # After the limiter and before the logging middleware: logging stays outermost, so a refusal is
     # logged with its request id.
     install_origin_guard(app)
+    # A personal installation answers through its edge only, which names the door (ADR 0242 §6): outside the
+    # origin guard and the limiter, inside the logging middleware, so that a refusal is logged with its id.
+    install_door_guard(app)
     from .former_cookies import FormerCookiesMiddleware
 
     # Outside the origin guard and every route: a cookie set under its former name (`choregos_*`) is
@@ -546,7 +595,9 @@ def create_app() -> FastAPI:
     core_routers = (
         auth.router,
         device_sign_in.router,
+        passkeys.router,
         my_sessions.router,
+        push_subscriptions.router,
         org_security.router,
         saml.router,
         ui.router,
@@ -570,6 +621,8 @@ def create_app() -> FastAPI:
         models.router,
         model_catalogue.router,
         workitems.router,
+        work_item_responsibility.router,
+        my_work.router,
         runs.router,
         activity.router,
         findings.router,
@@ -584,6 +637,7 @@ def create_app() -> FastAPI:
         mcp_gateway.router,
         mcp_requests.router,
         outposts.router,
+        me_runners.router,
         templates.router,
         admin.router,
         org_groups.router,
@@ -606,6 +660,10 @@ def create_app() -> FastAPI:
         conversation_candidates.router,
         assistant_catalogue.router,
         assistant_tasks.router,
+        chat_events.router,
+        event_proposals.router,
+        event_rules.router,
+        notice_channels.router,
         delegations.router,
         agent_imports.router,
         agent_realtime.router,
@@ -643,9 +701,9 @@ def create_app() -> FastAPI:
     _mount_the_outposts_door(app, settings)
     # The CLI, served by the instance it talks to (S62-08): at the root, where the install scripts
     # and `tranibor self update` fetch it through the console's host; outside the OpenAPI schema.
-    from .routers import cli_downloads
+    from .routers import downloads
 
-    app.include_router(cli_downloads.router)
+    app.include_router(downloads.router)
 
     @app.get("/metrics", tags=["session"], operation_id="metrics", include_in_schema=False)
     async def metrics() -> Response:

@@ -39,6 +39,28 @@ WITHOUT_CLUSTER_TEST: Mapping[tuple[str, str], str] = {
     ("k8s_job", "renew"): "token replaced while queued: unit tests only, no cluster test yet",
 }
 
+#: An executor that runs on NO cluster: the outpost executor offers a run to a person's own machine
+#: (ADR 0262), which no cluster test can be; each of its capabilities is proved where it holds, by the test
+#: named here, which must exist. This is not an exemption from a proof, and it is closed: only an executor
+#: that runs on no cluster has a line (`test_only_an_executor_off_any_cluster_is_proved_elsewhere`).
+PROVED_OFF_CLUSTER: Mapping[tuple[str, str], str] = {
+    # The offer waits in the platform's queue, and the queue bound withdraws it.
+    ("outpost", "queue"): (
+        "apps/orchestrator/tests/test_start_run_on_outpost.py::test_queue_timeout_withdraws_the_offer"
+    ),
+    # No token minted at the start; the door mints it at the claim (S89-16's tests).
+    ("outpost", "claim"): (
+        "apps/orchestrator/tests/test_start_run_on_outpost.py::test_no_run_token_is_minted_at_start"
+    ),
+    # Every run is offered as `container`, claimed only by a machine in docker mode, whose host starts the
+    # agent in a container of its own and refuses a `process` offer (S89-25's docker host).
+    ("outpost", "separate_agent"): (
+        "packages/outpost/tests/test_runhost_docker.py"
+        "::test_the_agent_runs_in_a_container_of_its_own_or_not_at_all"
+    ),
+}
+OFF_ANY_CLUSTER = frozenset({"outpost"})
+
 
 def cluster_proofs(
     directory: pathlib.Path = CLUSTER, marker: str = "cluster"
@@ -108,11 +130,37 @@ def _announced(monkeypatch: pytest.MonkeyPatch) -> dict[str, frozenset[str]]:
 
 def test_every_announced_capability_has_its_cluster_test(monkeypatch: pytest.MonkeyPatch) -> None:
     live = {pair: ids for pair, ids in cluster_proofs(LIVE, "live").items() if pair[0] in OUTSIDE_A_CLUSTER}
-    missing = missing_proofs(_announced(monkeypatch), {**cluster_proofs(), **live}, WITHOUT_CLUSTER_TEST)
+    missing = missing_proofs(
+        _announced(monkeypatch), {**cluster_proofs(), **live}, {**WITHOUT_CLUSTER_TEST, **PROVED_OFF_CLUSTER}
+    )
     assert missing == [], (
         f"{missing} announced without a test in tests/cluster marked "
         "`@pytest.mark.capability(executor, capability)`: prove it on a cluster before announcing it"
     )
+
+
+def test_only_an_executor_off_any_cluster_is_proved_elsewhere(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`PROVED_OFF_CLUSTER` names, for an executor that runs on no cluster, each capability it announces
+    and a test that exists; a cluster executor never gets a line there."""
+    announced = _announced(monkeypatch)
+    assert {name for name, _ in PROVED_OFF_CLUSTER} <= OFF_ANY_CLUSTER, (
+        "a cluster executor proves on a cluster"
+    )
+    for name in OFF_ANY_CLUSTER:
+        assert {cap for executor, cap in PROVED_OFF_CLUSTER if executor == name} == announced[name], name
+    root = CLUSTER.parents[1]
+    for proof in PROVED_OFF_CLUSTER.values():
+        path, _, test = proof.partition("::")
+        assert f"def {test}(" in (root / path).read_text(encoding="utf-8"), f"{proof} does not exist"
+
+
+def test_the_outpost_s_separate_agent_is_proved_where_the_agent_starts() -> None:
+    """`separate_agent` lets `/readiness` and `refuse_unless_separate` count on the agent being apart from
+    the runner's credentials (ADR 0146 §9, ADR 0222). On a person's runner the daemon starts the agent (ADR
+    0262 §10): the proof is a test of its docker host, which fails when the agent shares the runner's
+    container or a native offer is run, never a test of the offer's label, which every runner could ignore."""
+    proof = PROVED_OFF_CLUSTER[("outpost", "separate_agent")]
+    assert proof.startswith("packages/outpost/tests/test_runhost_docker.py::"), proof
 
 
 def test_agent_sandbox_proves_all_five() -> None:

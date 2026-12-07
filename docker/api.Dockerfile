@@ -69,14 +69,16 @@ COPY tests/fixtures/repos tests/fixtures/repos
 # workers run: it stays out of the image. Nor is the outpost daemon (ADR 0147): it is the program an
 # outpost's operator runs in their own network, with an image of its own (`outpost.Dockerfile`), and
 # the platform serves its door without ever importing it.
-# The shims of those two stay out as well (ADR 0176 R2).
+# The shims of those two stay out as well (ADR 0176 R2). Nor is the SNI relay (ADR 0244 §1): a program its
+# operator runs elsewhere, which nothing of the core imports.
 # The procurement plugin's command (ADR 0202) runs in its own job image: not installed here either. Nor
 # is the test kit, which only the suites import.
 ARG SHIMS_OUT="--no-install-package choregos-agent-sdk --no-install-package choregos-outpost" # compat-ok
 RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,source=docker/build-ca.sh,target=/mnt/build-ca.sh \
     . /mnt/build-ca.sh && uv sync --frozen --no-dev --all-packages \
     --no-install-package tranibor-agent-sdk --no-install-package tranibor-outpost \
-    --no-install-package tranibor-procurement --no-install-package tranibor-testkit $SHIMS_OUT
+    --no-install-package tranibor-procurement --no-install-package tranibor-testkit \
+    --no-install-package tranibor-sni-relay $SHIMS_OUT
 
 # SkillSpector, the skill gate's second scanner (ADR 0095), in an environment of its own: its
 # dependencies (LangGraph, YARA…) are not the platform's, and the API runs it as a child process,
@@ -121,6 +123,10 @@ RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,sourc
 # (`--build-context cli=dist/cli`, `release.yml`); any other build (compose, CI) leaves it empty, and
 # the image then has no /opt/tranibor/cli/ — the instance says no CLI is bundled in this build.
 FROM scratch AS cli
+
+# The native `tranibor-outpost` binaries, a person's runner (S89-26b, ADR 0262), served at `/downloads/outpost/`
+# for `tranibor local up`: EMPTY here, like `cli`; the release fills it (`--build-context outpost=dist/outpost`).
+FROM scratch AS outpost
 
 # `cosign`, the release binary checked against the release's checksums: the release's binaries are
 # built with Go 1.27.3, but the `ghcr.io/sigstore/cosign/cosign:v3.1.4` image is a separate build,
@@ -179,6 +185,8 @@ COPY --from=builder --chown=1000:1000 /app /app
 # offline directory the chart's `global.plugins.offline` names by default and the catalogue reads.
 # Read only: a plugin is never changed in place.
 COPY plugins/offline /opt/choregos/plugins
+# The same directory under the new name, which the personal bundle names (`deploy/personal/compose.yaml`).
+COPY plugins/offline /opt/tranibor/plugins
 # The three sample offers the local install's seed hands to its procurement work item (S85-11): the
 # plugin's own text-layer test fixtures, copied from where they live (`PROCUREMENT_SAMPLES` of
 # `tranibor_api.local_demo`; `tests/dev/test_local_install.py` keeps the two lists equal).
@@ -207,6 +215,14 @@ RUN --mount=type=bind,from=cli,target=/mnt/cli \
       && chmod 0644 /opt/tranibor/cli/* \
       && find /opt/tranibor/cli \( -name 'tranibor-*' -o -name 'choregos-*' \) ! -name '*.json' -exec chmod 0755 {} + \
       && ln -s /opt/tranibor/cli /opt/choregos/cli; \
+    fi
+# The runner's binaries (S89-26b): the same, in `/opt/tranibor/outpost/` (`TRANIBOR_OUTPOST_DIR`).
+RUN --mount=type=bind,from=outpost,target=/mnt/outpost \
+    if [ -f /mnt/outpost/manifest.json ]; then \
+      mkdir -p /opt/tranibor/outpost \
+      && cp /mnt/outpost/* /opt/tranibor/outpost/ \
+      && chmod 0644 /opt/tranibor/outpost/* \
+      && find /opt/tranibor/outpost -name 'tranibor-outpost-*' ! -name '*.json' -exec chmod 0755 {} +; \
     fi
 USER 1000
 # SkillSpector (ADR 0095): the gate runs it on every version a person publishes.

@@ -17,6 +17,7 @@ from tranibor_adapters.executor.local_docker import LocalDockerExecutor
 from tranibor_adapters.executor.routing import RoutingExecutor
 from tranibor_adapters.executor.tekton import TektonExecutor
 from tranibor_adapters.fakes.executor import FakeExecutor
+from tranibor_adapters.fakes.outpost_runs import FakeRunOffers
 from tranibor_contracts import ExecutorKind
 from tranibor_core.agent_isolation import (
     AGENT_ISOLATION_UNAVAILABLE,
@@ -127,6 +128,8 @@ CONFIGS = {
     "agent_sandbox": KUBE,
     "local_docker": {},
     "aca": {"subscription_id": "s", "resource_group": "g", "environment_id": "e"},
+    # A person's own runner (ADR 0262 §6): built over the port the platform hands it.
+    "outpost": {"offers": FakeRunOffers()},
 }
 
 

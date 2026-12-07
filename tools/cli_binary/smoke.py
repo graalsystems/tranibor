@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Smoke test of a native `tranibor` binary, run where no Python is available (S62-07).
+"""Smoke test of a native `tranibor` or `tranibor-outpost` binary, run where no Python is available
+(S62-07, S89-26).
 
     python tools/cli_binary/smoke.py dist/cli/tranibor-linux-x86_64 --expect-version 0.25.3
     python tools/cli_binary/smoke.py dist/cli/tranibor-linux-x86_64 --expect-version 0.25.3 \\
         --container debian:bookworm-slim
+    python tools/cli_binary/smoke.py dist/outpost/tranibor-outpost-linux-x86_64 --expect-version 0.29.5
+
+Which program a file is comes from its name (`tranibor-outpost-*` is the outpost), or `--program`.
 
 This script is the DRIVER: it needs the standard library of any Python 3.12, writes the files the
 binary reads, and serves a fake A2A door. The binary under test never sees a Python:
@@ -39,6 +43,13 @@ and for the dependencies to grow, not for a regression in kind:
   (Windows, whose antivirus scans each new executable it maps; the Intel Mac). A CLI that imported
   the whole core at start-up again (0.5 s of imports instead of 0.3) stays under it: the import
   time is guarded by the Python tests, this budget catches a binary that unpacks itself each call.
+
+`tranibor-outpost` (S89-26), the daemon and the runner in one file: `--version` prints the daemon's
+version, under its own budgets; `doctor --json`, against a policy the driver writes (a person's runner in
+docker mode, no endpoint) and a fake door that refuses an unsigned poll as the real one does, answers JSON
+whose checks of the policy, the records, the door and the clock pass, with exit code 0; a missing policy
+fails `doctor --json` with exit code 1; `runner --help` and `runner backends` reach the runner inside the
+same file, its pinned agent versions read from the data it carries.
 """
 
 from __future__ import annotations
@@ -57,6 +68,7 @@ import threading
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -187,14 +199,13 @@ class Result:
         return self.out + self.err
 
 
-def bare_environment(work: pathlib.Path, api_url: str) -> dict[str, str]:
+def bare_environment(work: pathlib.Path, api_url: str | None) -> dict[str, str]:
     """An environment built from nothing: no PATH to a Python, a fresh home, no profile."""
     home = work / "home"
     home.mkdir(exist_ok=True)
     env = {
         "HOME": str(home),
         "TRANIBOR_CONFIG": str(work / "no-profile" / "config.json"),
-        "TRANIBOR_API_URL": api_url,
         # Wide enough for Rich never to wrap a table cell the checks look for; no colour codes.
         "COLUMNS": "200",
         "TERM": "dumb",
@@ -203,6 +214,8 @@ def bare_environment(work: pathlib.Path, api_url: str) -> dict[str, str]:
         "PYTHONHOME": str(work / "no-python-home"),
         "PYTHONPATH": str(work / "no-python-path"),
     }
+    if api_url is not None:
+        env["TRANIBOR_API_URL"] = api_url
     if os.name == "nt":
         system_root = os.environ.get("SYSTEMROOT", r"C:\Windows")
         local = home / "AppData" / "Local"
@@ -248,13 +261,17 @@ class Runner:
     env: dict[str, str]
     container: str | None = None
     log: list[str] = field(default_factory=list)
+    #: The program's name: `tranibor`, or `tranibor-outpost`.
+    name: str = "tranibor"
 
-    #: Where the container sees the binary; its directory is on the container's PATH.
-    INSIDE = "/opt/tranibor/tranibor"
+    @property
+    def inside(self) -> str:
+        """Where the container sees the binary; its directory is on the container's PATH."""
+        return f"/opt/tranibor/{self.name}"
 
     def expected_path(self) -> str:
         """The executable `self update` must find: the binary's real path, wherever it was called from."""
-        return self.INSIDE if self.container else os.path.normcase(str(self.binary.resolve()))
+        return self.inside if self.container else os.path.normcase(str(self.binary.resolve()))
 
     def command(self, args: list[str], *, by_name: bool = False) -> list[str]:
         """The binary by its path, or by its bare name found on the PATH (as a shell calls it)."""
@@ -272,7 +289,10 @@ class Runner:
             return [self.binary.name, *args]
         docker = shutil.which("docker") or "docker"
         inside = {**self.env, "HOME": "/smoke/home", "TRANIBOR_CONFIG": "/smoke/no-profile/config.json"}
-        inside["TRANIBOR_API_URL"] = self.env["TRANIBOR_API_URL"].replace("127.0.0.1", "host.docker.internal")
+        if "TRANIBOR_API_URL" in self.env:
+            inside["TRANIBOR_API_URL"] = self.env["TRANIBOR_API_URL"].replace(
+                "127.0.0.1", "host.docker.internal"
+            )
         inside.update(
             {
                 "PATH": "/opt/tranibor:/usr/sbin:/usr/bin:/sbin:/bin",
@@ -287,12 +307,12 @@ class Runner:
             "--rm",
             "--add-host=host.docker.internal:host-gateway",
             *user,
-            f"--volume={self.binary.resolve()}:{self.INSIDE}:ro",
+            f"--volume={self.binary.resolve()}:{self.inside}:ro",
             f"--volume={self.work}:/smoke",
             "--workdir=/smoke",
             *[f"--env={key}={value}" for key, value in sorted(inside.items())],
             self.container,
-            "tranibor" if by_name else self.INSIDE,
+            self.name if by_name else self.inside,
             *args,
         ]
 
@@ -317,7 +337,7 @@ class Runner:
             seconds,
         )
         how = " (by name, on the PATH)" if by_name else ""
-        self.log.append(f"$ tranibor {' '.join(args)}{how}  -> exit {result.code} in {seconds:.2f} s")
+        self.log.append(f"$ {self.name} {' '.join(args)}{how}  -> exit {result.code} in {seconds:.2f} s")
         return result
 
 
@@ -408,10 +428,15 @@ def self_knowledge_checks(runner: Runner, version: str) -> list[dict[str, Any]]:
     return seen
 
 
+def version_line(runner: Runner, version: str) -> str:
+    """What `--version` prints: the program's name, `tranibor` or the outpost's, and its version."""
+    return f"{runner.name} {version}"
+
+
 def timings(runner: Runner, version: str, warm_runs: int = 5) -> tuple[float, float]:
     """(cold, warm median) seconds of `--version`: the first call unpacks, the next ones reuse."""
     cold = runner.run("--version")
-    expect(cold, 0, f"tranibor {version}", what="--version (cold)")
+    expect(cold, 0, version_line(runner, version), what="--version (cold)")
     warm = [runner.run("--version").seconds for _ in range(warm_runs)]
     return cold.seconds, statistics.median(warm)
 
@@ -475,6 +500,164 @@ def smoke(
     return report
 
 
+# ───────────────────────────── tranibor-outpost (S89-26) ─────────────────────────────
+
+OUTPOST = "tranibor-outpost"
+OUTPOST_MAX_SIZE_MB = 80.0
+OUTPOST_MAX_WARM_START_S = 3.0
+#: The door's path prefix (`tranibor_contracts.outpost.OUTPOST_DOOR_PREFIX`).
+OUTPOST_DOOR_PREFIX = "/outposts/v1"
+#: A door key that parses as an Ed25519 public key (RFC 8032's first test vector). The fake door signs
+#: nothing: `doctor` never polls, it probes the door with a request the door must refuse.
+SMOKE_DOOR_KEY = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+#: The checks of `doctor` that must pass against the fake door; the others are skipped there (no identity
+#: yet, no sign-in, a door given by its address over plain http).
+DOCTOR_MUST_PASS = ("policy", "records", "door", "clock")
+
+
+def program_of(binary: pathlib.Path) -> str:
+    """`outpost` for a `tranibor-outpost-*` file, `cli` otherwise."""
+    return "outpost" if binary.name.startswith(f"{OUTPOST}-") else "cli"
+
+
+class _OutpostDoor(BaseHTTPRequestHandler):
+    """Refuses every request as the outposts' door refuses an unsigned one: a problem with its clock."""
+
+    def do_POST(self) -> None:
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.path != f"{OUTPOST_DOOR_PREFIX}/poll":
+            self._send(404, {"title": "Not Found", "status": 404, "code": "not_found"})
+            return
+        self._send(
+            401,
+            {
+                "type": "about:blank",
+                "title": "Unauthorized",
+                "status": 401,
+                "code": "invalid_signature",
+                "detail": "the smoke test's door signs and verifies nothing",
+            },
+        )
+
+    def _send(self, status: int, problem: dict[str, Any]) -> None:
+        body = {**problem, "server_time": datetime.now(UTC).isoformat()}
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/problem+json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        """Quiet: the smoke test prints its own lines."""
+
+
+@contextlib.contextmanager
+def fake_outpost_door(bind: str = "127.0.0.1") -> Iterator[int]:
+    """A fake outposts' door; yields its port. `0.0.0.0` only when a container must reach it."""
+    server = ThreadingHTTPServer((bind, 0), _OutpostDoor)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server.server_address[1]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def runner_policy(control_plane: str, state: str) -> str:
+    """A person's runner's policy, as `tranibor local` writes one (ADR 0243 §4): docker mode, no endpoint.
+    JSON, which is YAML."""
+    return json.dumps(
+        {
+            "control_plane": control_plane,
+            "door_keys": [SMOKE_DOOR_KEY],
+            "endpoints": {},
+            "runs": {"enabled": True, "mode": "docker"},
+            "audit": {"file": f"{state}/audit.jsonl"},
+        },
+        indent=2,
+    )
+
+
+def _doctor(result: Result, what: str) -> dict[str, str]:
+    try:
+        answer = json.loads(result.out)
+        return {str(check["name"]): str(check["status"]) for check in answer["checks"]}
+    except (ValueError, KeyError, TypeError) as exc:
+        raise SmokeError(f"{what}: not the JSON of `doctor --json`\n{result.text}") from exc
+
+
+def outpost_checks(runner: Runner, version: str, control_plane: str) -> dict[str, str]:
+    """What the outpost's binary must do where no Python is: the statuses of `doctor --json`'s checks."""
+    # Where the binary sees the work directory: the container mounts it at /smoke.
+    seen = "/smoke" if runner.container else str(runner.work)
+    (runner.work / "policy.json").write_text(runner_policy(control_plane, f"{seen}/state"), encoding="utf-8")
+    expect(runner.run("--version"), 0, version_line(runner, version), what="--version")
+    where = ["--policy", f"{seen}/policy.json", "--state-dir", f"{seen}/state"]
+    result = runner.run(*where, "doctor", "--json")
+    expect(result, 0, what="doctor --json")
+    statuses = _doctor(result, "doctor --json")
+    failed = {name: status for name, status in statuses.items() if status == "failed"}
+    if failed or any(statuses.get(name) != "ok" for name in DOCTOR_MUST_PASS):
+        raise SmokeError(f"doctor --json: {DOCTOR_MUST_PASS} must pass, and nothing fail\n{result.text}")
+    absent = runner.run("--policy", f"{seen}/absent.yaml", "--state-dir", f"{seen}/state", "doctor", "--json")
+    expect(absent, 1, what="doctor --json without a policy")
+    if _doctor(absent, "doctor --json without a policy").get("policy") != "failed":
+        raise SmokeError(f"doctor --json without a policy: its policy check did not fail\n{absent.text}")
+    # The runner, from the same file: its commands, and the agent versions it reads from its own data.
+    expect(runner.run("runner", "--help"), 0, "await-assignment", "launcher", what="runner --help")
+    backends = runner.run("runner", "backends")
+    expect(backends, 0, "claude-code", what="runner backends")
+    if any(line.split()[1:] == ["—"] for line in backends.out.splitlines() if line.strip()):
+        raise SmokeError(
+            f"runner backends: a version is missing, `versions.lock` is not inside\n{backends.text}"
+        )
+    return statuses
+
+
+def outpost_smoke(
+    binary: pathlib.Path,
+    version: str,
+    *,
+    container: str | None = None,
+    max_size_mb: float = OUTPOST_MAX_SIZE_MB,
+    max_warm_start_s: float = OUTPOST_MAX_WARM_START_S,
+) -> dict[str, Any]:
+    if not binary.is_file():
+        raise SmokeError(f"no binary at {binary}")
+    size = binary.stat().st_size
+    bind = "0.0.0.0" if container else "127.0.0.1"  # noqa: S104 - the container reaches it from outside
+    with tempfile.TemporaryDirectory(prefix="tranibor-smoke-") as tmp, fake_outpost_door(bind) as port:
+        work = pathlib.Path(tmp).resolve()
+        runner = Runner(binary, work, bare_environment(work, None), name=OUTPOST)
+        no_python_on(runner.env["PATH"])
+        cold, warm = timings(runner, version)
+        doctor = {"native": outpost_checks(runner, version, f"http://127.0.0.1:{port}")}
+        if container:
+            container_has_no_python(container)
+            in_container = Runner(binary, work, dict(runner.env), container=container, name=OUTPOST)
+            doctor[container] = outpost_checks(in_container, version, f"http://host.docker.internal:{port}")
+            runner.log += [f"[{container}] {line}" for line in in_container.log]
+    report = {
+        "binary": binary.name,
+        "version": version,
+        "size_bytes": size,
+        "size_mb": round(size / 1_000_000, 1),
+        "cold_start_s": round(cold, 3),
+        "warm_start_s": round(warm, 3),
+        "budget": {"size_mb": max_size_mb, "warm_start_s": max_warm_start_s},
+        "container": container,
+        "doctor": doctor,
+        "log": runner.log,
+    }
+    if size / 1_000_000 > max_size_mb:
+        raise SmokeError(f"{binary.name} is {size / 1_000_000:.1f} MB, over the {max_size_mb} MB budget")
+    if warm > max_warm_start_s:
+        raise SmokeError(f"`--version` takes {warm:.2f} s warm, over the {max_warm_start_s} s budget")
+    return report
+
+
 def _summary(report: dict[str, Any]) -> str:
     return (
         f"| `{report['binary']}` | {report['version']} "
@@ -485,21 +668,26 @@ def _summary(report: dict[str, Any]) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Smoke test of a native tranibor binary.")
+    parser = argparse.ArgumentParser(
+        description="Smoke test of a native tranibor or tranibor-outpost binary."
+    )
     parser.add_argument("binary", type=pathlib.Path)
     parser.add_argument("--expect-version", required=True, help="the version `--version` must print")
+    parser.add_argument("--program", choices=("cli", "outpost"), help="which program (default: by its name)")
     parser.add_argument("--container", help="also run the checks in this image (Linux, no Python in it)")
-    parser.add_argument("--max-size-mb", type=float, default=MAX_SIZE_MB)
-    parser.add_argument("--max-warm-start-s", type=float, default=MAX_WARM_START_S)
+    parser.add_argument("--max-size-mb", type=float, help="the size budget (default: the program's)")
+    parser.add_argument("--max-warm-start-s", type=float, help="the start-up budget (default: the program's)")
     parser.add_argument("--report", type=pathlib.Path, help="write the measures there, as JSON")
     args = parser.parse_args()
+    outpost = (args.program or program_of(args.binary)) == "outpost"
     try:
-        report = smoke(
+        report = (outpost_smoke if outpost else smoke)(
             args.binary.resolve(),
             args.expect_version,
             container=args.container,
-            max_size_mb=args.max_size_mb,
-            max_warm_start_s=args.max_warm_start_s,
+            max_size_mb=args.max_size_mb or (OUTPOST_MAX_SIZE_MB if outpost else MAX_SIZE_MB),
+            max_warm_start_s=args.max_warm_start_s
+            or (OUTPOST_MAX_WARM_START_S if outpost else MAX_WARM_START_S),
         )
     except SmokeError as failure:
         print(f"SMOKE FAILED: {failure}", file=sys.stderr)

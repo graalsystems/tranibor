@@ -30,6 +30,7 @@ import { type BoardSectionModel } from "@/components/workflows/board-section";
 import { NewWorkItemForm } from "@/components/workflows/new-work-item";
 import { useShowEmptyColumns } from "@/components/workflows/show-empty-columns";
 import { api, IS_MOCK, WORK_ITEMS_CAP } from "@/lib/api";
+import { type Holder, holderOf } from "@/lib/holder";
 import { trackerOf } from "@/lib/tracker";
 import type { WorkItemDto } from "@/lib/types";
 
@@ -51,9 +52,19 @@ export default function BoardPage({
   const queryClient = useQueryClient();
   const pathname = usePathname();
   const search = useSearchParams();
+  // Whose work items (ADR 0247 §11): all of them, the caller's own, or the ones nobody holds. The API filters:
+  // the board never answers "Mine" from the rows it happens to have read.
+  const holder = holderOf(search.get("holder"));
   const items = useQuery({
-    queryKey: ["items", slug],
-    queryFn: () => api.allWorkItems(slug),
+    queryKey: ["items", slug, holder],
+    queryFn: () =>
+      api.allWorkItems(
+        slug,
+        undefined,
+        holder === "all"
+          ? undefined
+          : { responsible: holder === "mine" ? "me" : "none" },
+      ),
   });
   const workflows = useQuery({
     queryKey: ["workflows", slug],
@@ -163,6 +174,7 @@ export default function BoardPage({
             )}
           />
         )}
+        <HolderSwitcher pathname={pathname} chosen={holder} workflow={chosen} />
         {(hiddenColumns > 0 || showEmpty) && (
           <Button
             size="sm"
@@ -288,6 +300,55 @@ export default function BoardPage({
         />
       ))}
     </div>
+  );
+}
+
+const HOLDER_LABEL = {
+  all: "workflow.responsible.board.all",
+  mine: "workflow.responsible.board.mine",
+  unheld: "workflow.responsible.board.unheld",
+} as const;
+
+/** All, Mine and Unheld (ADR 0247 §11): links, so that the choice is in the URL and survives a reload. */
+function HolderSwitcher({
+  pathname,
+  chosen,
+  workflow,
+}: {
+  pathname: string;
+  chosen: Holder;
+  workflow: string | null;
+}) {
+  const { t } = useMessages();
+  const href = (holder: Holder) => {
+    const params = new URLSearchParams();
+    if (workflow) params.set("workflow", workflow);
+    if (holder !== "all") params.set("holder", holder);
+    const text = params.toString();
+    return text ? `${pathname}?${text}` : pathname;
+  };
+  return (
+    <nav
+      aria-label={t("workflow.responsible.board.filter")}
+      className="flex items-center gap-1.5"
+      data-testid="holder-switcher"
+    >
+      {(["all", "mine", "unheld"] as const).map((holder) => (
+        <Link
+          key={holder}
+          href={href(holder)}
+          aria-current={chosen === holder ? "page" : undefined}
+          className={cn(
+            "inline-flex items-center rounded-pill border px-3 py-1 text-sm no-underline whitespace-nowrap",
+            chosen === holder
+              ? "border-line-strong bg-surface-muted font-medium text-ink"
+              : "border-line text-ink-muted hover:text-ink",
+          )}
+        >
+          {t(HOLDER_LABEL[holder])}
+        </Link>
+      ))}
+    </nav>
   );
 }
 

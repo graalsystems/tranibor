@@ -1,0 +1,25 @@
+{
+  "cli_version": "0.9.0",
+  "stack": {
+    "state": "stopped",
+    "version": "0.9.0",
+    "engine": "docker",
+    "url": "http://127.0.0.1:8700"
+  },
+  "services": [],
+  "runner": {
+    "state": "stopped",
+    "version": "0.9.0",
+    "providers": []
+  },
+  "relay": {
+    "enabled": false,
+    "hostname": null,
+    "pairing": null
+  },
+  "backups": {
+    "last": null,
+    "location": null
+  },
+  "checks": []
+}

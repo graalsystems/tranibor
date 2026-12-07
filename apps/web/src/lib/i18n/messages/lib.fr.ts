@@ -550,6 +550,8 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.whoWrites.initiator.workItem": "la tâche {subject}", // lang: fr-ok
   "lib.whoWrites.initiator.finding": "le constat {subject}", // lang: fr-ok
   "lib.whoWrites.initiator.trial": "un essai de {subject}", // lang: fr-ok
+  "lib.whoWrites.initiator.subscriber":
+    "une tâche permanente ou une règle de {subject}", // lang: fr-ok
   "lib.policyNetwork.unparsable":
     "le YAML de la politique ne s'analyse pas : corrigez-le d'abord dans l'éditeur de politique", // lang: fr-ok
   "lib.policyNetwork.severalDocuments":

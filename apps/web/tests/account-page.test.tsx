@@ -36,9 +36,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
       }),
       mySessions: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } }),
       myLinkedAccounts: vi.fn().mockResolvedValue({ items: [], instances: [] }),
+      myPushSubscriptions: vi.fn().mockResolvedValue({ items: [] }),
       endSession: vi.fn().mockResolvedValue(undefined),
       endOtherSessions: vi.fn().mockResolvedValue({ ended: 1 }),
       policyCeiling: vi.fn().mockResolvedValue({}),
+      authMethods: vi.fn().mockResolvedValue({ posture: "organisation", door: null, methods: ["identity_provider"] }),
     },
   };
 });
@@ -98,12 +100,14 @@ describe("my account, your roles", () => {
     wrap();
     expect(screen.getByRole("heading", { level: 1, name: "My account" })).toBeTruthy();
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(titles).toEqual(["Profile", "Sessions", "Access tokens", "Linked forge accounts", "Roles", "Preferences"]);
+    expect(titles).toEqual(["Profile", "Sessions", "Notifications", "Where I am told", "Access tokens", "Linked forge accounts", "Roles", "Preferences"]);
     // The side index leads to each of them.
     const index = screen.getByRole("navigation", { name: "Account sections" });
     expect(within(index).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
       "#profile",
       "#sessions",
+      "#notifications",
+      "#notice-channels",
       "#tokens",
       "#linked-accounts",
       "#roles",
@@ -210,6 +214,28 @@ describe("my account, your sessions (ADR 0130)", () => {
     listSessions([SESSIONS[1]!]);
     wrap();
     expect(await within(sessionsCard()).findByText(/signed in before sessions were listed/)).toBeTruthy();
+  });
+});
+
+describe("my account, on a personal installation (ADR 0242 §4)", () => {
+  it("leads to pairing a phone on the computer, and nowhere else", async () => {
+    vi.mocked(api.edition).mockResolvedValue({ edition: "community", features: [] } as never);
+    vi.mocked(api.authMethods).mockResolvedValue({ posture: "personal", door: "loopback", methods: ["owner"] });
+    wrap();
+    const link = await screen.findByRole("link", { name: "Pair a phone" });
+    expect(link.getAttribute("href")).toBe("/account/devices");
+  });
+
+  it.each([
+    { posture: "personal", door: "relay", methods: ["device_pairing"] },
+    { posture: "organisation", door: null, methods: ["identity_provider"] },
+  ] as const)("offers no pairing through the relay or to an organisation: %o", async (methods) => {
+    vi.mocked(api.edition).mockResolvedValue({ edition: "community", features: [] } as never);
+    vi.mocked(api.authMethods).mockResolvedValue({ ...methods, methods: [...methods.methods] });
+    wrap();
+    await waitFor(() => expect(api.authMethods).toHaveBeenCalled());
+    await screen.findByRole("heading", { name: "Roles" });
+    expect(screen.queryByRole("link", { name: "Pair a phone" })).toBeNull();
   });
 });
 

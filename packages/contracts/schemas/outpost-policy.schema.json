@@ -49,6 +49,10 @@
     },
     "audit": {
       "$ref": "#/$defs/audit"
+    },
+    "runs": {
+      "$ref": "#/$defs/runs",
+      "description": "A person's own runner (ADR 0262): the runs it takes, which its daemon announces from door protocol 2. Absent, or not `enabled`, the outpost serves tools only and speaks protocol 1 as before."
     }
   },
   "$defs": {
@@ -139,6 +143,70 @@
           "pattern": "^/.+$",
           "maxLength": 1024,
           "description": "An absolute path; the daemon appends one JSON line per event (`outpost-audit-line.schema.json`)."
+        }
+      }
+    },
+    "runs": {
+      "type": "object",
+      "description": "The runs a person's runner takes (door protocol 2, ADR 0262 §3, §10), read by its daemon alone. The daemon announces `runs` and nothing else, the mode below, the kinds it runs, the providers whose sign-in it holds and the room it has left; a policy that enables runs serves no endpoint (ADR 0262 §1).",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "The daemon speaks protocol 2 and announces `runs`."
+        },
+        "mode": {
+          "enum": [
+            "docker",
+            "native"
+          ],
+          "default": "docker",
+          "description": "`docker`: each run's runner in a container on `network`, and its agent in a container of its own (`separate_agent`, ADR 0146), its secrets passed by name. `native`, the runner as a process (ADR 0262 §10), is not served by this version of the daemon, which refuses a policy that names it."
+        },
+        "max_concurrent": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "default": 1,
+          "description": "Runs at once. The daemon announces what is left as its `run_capacity`, and the door hands it no more."
+        },
+        "image": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,511}$",
+          "maxLength": 512,
+          "default": null,
+          "description": "The runner's image in docker mode, as `docker run` takes it. Null: the published runner image of the daemon's own release."
+        },
+        "network": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
+          "default": "tranibor_runs",
+          "description": "The Docker network a run's runner container joins in docker mode: the personal installation's `runs` network, which reaches the run door and, outside, the egress proxy only (ADR 0242 §7). The daemon starts no run on a network Docker does not keep internal: a run reaches nothing outside but through `egress_proxy`."
+        },
+        "egress_proxy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^http://[A-Za-z0-9][A-Za-z0-9.-]{0,252}:(6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3})$",
+          "maxLength": 270,
+          "default": "http://egress:3128",
+          "description": "The egress proxy on `network` a run reaches the internet through in docker mode (ADR 0070, ADR 0264 §9): the personal installation's `egress` service by default. The daemon hands it to each run's runner, which presents the run's own credentials to it and sends its agent's tunnels there through its loopback CONNECT listener; the proxy lets a run reach what the API says that run may reach, its provider's hosts for a subscription run included. A host and a port from 1 to 65535, no credential or path. Null: the runs get no proxy, and reach nothing outside."
+        },
+        "write_roots": {
+          "type": "array",
+          "maxItems": 32,
+          "default": [],
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "description": "The folders, beyond its own workspace and temporary directory, that a native run's agent may write (S89-52): Landlock rules on Linux, recorded as not enforced where the kernel has none (macOS). Absolute paths of this machine, never the user's home, a link to it or a folder that holds it; name a folder inside it. Only this file names them: no offer, stage or platform answer adds one. Docker mode declares mounts instead and takes none."
         }
       }
     }

@@ -116,3 +116,11 @@ What the code does today:
 - On behalf of a person depends on what each target system supports; where it supports nothing, the
   mode is not offered for that connector type, with the reason.
 - The console must say, wherever a write happens, which connector and which identity it used.
+
+## Amendment, 2026-11-26: a subscription run at its owner's own runner (ADR 0264)
+
+§6 and §7 do not apply to a run that ADR 0264 places on the personal outpost of its `work_owner` with the credential `subscription`. There, the vendor's unmodified CLI calls the provider directly with that person's own credential, which the runner reads from its keychain and puts only in the CLI's environment; no gateway measures the run, and turns, minutes and tool-call caps bound it, with a ledger line of kind `subscription`, unmeasured. The credential never comes from, passes through or is stored by the platform, and `gateway: direct` stays refused in staging and prod (ADR 0109 §1 unchanged).
+
+## Amendment, 2026-11-29: an accepted responsible person counts as a person who started the work (ADR 0248)
+
+§3 also admits, as a person signed in starting the work, the responsible person who accepted the work item under ADR 0247 §2 (in their own person session, and with a fresh authentication for a claim or an acceptance), for the runs that begin while they hold it: those runs act on that person's behalf (`runs.on_behalf_of`), whatever door the item came through. An acceptance is the person's own gesture: a token, an MCP client, a trigger or a chat event never makes it, and a tracker assignee is only offered the item. The runs of an item started by `subscriber:<email>` are the exception: they keep the delegation of ADR 0137 §3, or nobody, whoever accepts the item. Acting as the Jira user named in a webhook stays refused, and so does any subject a run names for itself.

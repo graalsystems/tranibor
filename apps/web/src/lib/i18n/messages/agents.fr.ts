@@ -308,9 +308,11 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.trial.conversation": "La conversation", // lang: fr-ok
   "agents.trial.noAnswer": "(pas de réponse)", // lang: fr-ok
   "agents.trial.toolCalls": "Appels d'outils du tour {n}", // lang: fr-ok
-  "agents.trial.cap": "Plafond de la conversation : {spent} dépensé ou réservé sur {cap} · {left} restant", // lang: fr-ok
+  "agents.trial.cap":
+    "Plafond de la conversation : {spent} dépensé ou réservé sur {cap} · {left} restant", // lang: fr-ok
   "agents.trial.waiting": "En attente de la réponse…", // lang: fr-ok
-  "agents.trial.used": "Le plafond de cette conversation est atteint : démarrez-en une nouvelle pour continuer à essayer le brouillon.", // lang: fr-ok
+  "agents.trial.used":
+    "Le plafond de cette conversation est atteint : démarrez-en une nouvelle pour continuer à essayer le brouillon.", // lang: fr-ok
   "agents.mcpClients.title": "Vos clients d'IA", // lang: fr-ok
   "agents.mcpClients.intro":
     "Vos jetons d'accès à la porte MCP, et le client d'IA derrière chacun dès qu'il a appelé. En enregistrer un en fait un agent externe du registre. Chaque jeton est listé, et révoqué, dans", // lang: fr-ok
@@ -814,7 +816,8 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.skill.instructions": "Instructions (SKILL.md)", // lang: fr-ok
   "agents.skill.noSkillMd": "Cette version n'a pas de SKILL.md.", // lang: fr-ok
   "agents.skill.filesUnder": "{files} sous {folder}", // lang: fr-ok
-  "agents.skill.pptParts": "{layouts} dispositions, {masters} masque(s) de diapositives, {themes} thème(s), {media} fichier(s) multimédia", // lang: fr-ok
+  "agents.skill.pptParts":
+    "{layouts} dispositions, {masters} masque(s) de diapositives, {themes} thème(s), {media} fichier(s) multimédia", // lang: fr-ok
   "agents.skill.andMore": "et {count} de plus", // lang: fr-ok
   "agents.skill.kind.powerpoint": "Modèle PowerPoint", // lang: fr-ok
   "agents.skill.kind.word": "Modèle Word", // lang: fr-ok
@@ -1373,26 +1376,38 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.builder.opensNoTool": "Ouvre {what}.", // lang: fr-ok
   "agents.page.import": "Importer", // lang: fr-ok
   "agents.builder.effort": "Effort de raisonnement", // lang: fr-ok
-  "agents.builder.effortHint": "L'intensité de la réflexion du modèle : plus d'effort est plus lent et plus cher. Une étape de workflow peut demander le sien.", // lang: fr-ok
+  "agents.builder.effortHint":
+    "L'intensité de la réflexion du modèle : plus d'effort est plus lent et plus cher. Une étape de workflow peut demander le sien.", // lang: fr-ok
   "agents.facts.label": "À propos de cet agent", // lang: fr-ok
   "agents.facts.kind": "Type", // lang: fr-ok
-  "agents.facts.kindInternal": "S'exécute dans la plateforme à partir de ses propres versions. Fixé à la création de l'agent ; il ne change pas.", // lang: fr-ok
-  "agents.facts.kindExternal": "Un client MCP hors de la plateforme agit en tant que cet agent avec un jeton rattaché. Fixé à la création de l'agent ; il ne change pas.", // lang: fr-ok
-  "agents.facts.kindRemote": "Joint en A2A à une autre adresse ; la plateforme épingle sa carte. Fixé à la création de l'agent ; il ne change pas.", // lang: fr-ok
+  "agents.facts.kindInternal":
+    "S'exécute dans la plateforme à partir de ses propres versions. Fixé à la création de l'agent ; il ne change pas.", // lang: fr-ok
+  "agents.facts.kindExternal":
+    "Un client MCP hors de la plateforme agit en tant que cet agent avec un jeton rattaché. Fixé à la création de l'agent ; il ne change pas.", // lang: fr-ok
+  "agents.facts.kindRemote":
+    "Joint en A2A à une autre adresse ; la plateforme épingle sa carte. Fixé à la création de l'agent ; il ne change pas.", // lang: fr-ok
   "agents.facts.scope": "Portée", // lang: fr-ok
-  "agents.facts.scopeChange": "Se change dans la carte Portée de l'onglet Vue d'ensemble.", // lang: fr-ok
-  "agents.facts.scopeFork": "Elle ne se déplace pas : dupliquez l'agent pour modifier votre propre copie.", // lang: fr-ok
-  "agents.facts.scopeLocked": "Seuls ses gestionnaires le déplacent vers une autre portée.", // lang: fr-ok
+  "agents.facts.scopeChange":
+    "Se change dans la carte Portée de l'onglet Vue d'ensemble.", // lang: fr-ok
+  "agents.facts.scopeFork":
+    "Elle ne se déplace pas : dupliquez l'agent pour modifier votre propre copie.", // lang: fr-ok
+  "agents.facts.scopeLocked":
+    "Seuls ses gestionnaires le déplacent vers une autre portée.", // lang: fr-ok
   "agents.facts.status": "État", // lang: fr-ok
-  "agents.facts.statusHint": "S'il peut s'exécuter maintenant. Suspendre, Réactiver, Révoquer et Arrêter sont en haut à droite de cette page.", // lang: fr-ok
+  "agents.facts.statusHint":
+    "S'il peut s'exécuter maintenant. Suspendre, Réactiver, Révoquer et Arrêter sont en haut à droite de cette page.", // lang: fr-ok
   "agents.facts.lifecycle": "Cycle de vie", // lang: fr-ok
-  "agents.facts.lifecycleHint": "Où il en est de sa vie (brouillon, actif, déprécié, retiré) : se change dans l'onglet Cycle de vie.", // lang: fr-ok
+  "agents.facts.lifecycleHint":
+    "Où il en est de sa vie (brouillon, actif, déprécié, retiré) : se change dans l'onglet Cycle de vie.", // lang: fr-ok
   "agents.facts.version": "Diffusion", // lang: fr-ok
-  "agents.facts.productionHint": "La production exécute la version {version} (la plus récente est la v{latest}). Promouvoir une autre version la déplace, dans l'onglet Cycle de vie.", // lang: fr-ok
+  "agents.facts.productionHint":
+    "La production exécute la version {version} (la plus récente est la v{latest}). Promouvoir une autre version la déplace, dans l'onglet Cycle de vie.", // lang: fr-ok
   "agents.facts.testing": "Test", // lang: fr-ok
-  "agents.facts.testingHint": "Une version candidate essayée sur une part du travail avant la production : lancée, promue ou retirée dans l'onglet Cycle de vie.", // lang: fr-ok
+  "agents.facts.testingHint":
+    "Une version candidate essayée sur une part du travail avant la production : lancée, promue ou retirée dans l'onglet Cycle de vie.", // lang: fr-ok
   "agents.facts.release": "Approbation", // lang: fr-ok
-  "agents.facts.pendingHint": "Une mise en production attend ses approbateurs : voir l'onglet Cycle de vie.", // lang: fr-ok
+  "agents.facts.pendingHint":
+    "Une mise en production attend ses approbateurs : voir l'onglet Cycle de vie.", // lang: fr-ok
   "agents.agentPage.actions": "Actions sur l'agent", // lang: fr-ok
   "agents.composition.guardrailsNone": "Aucun qui lui soit propre : il s'exécute sous ceux de l'organisation et du projet.", // lang: fr-ok
   "agents.composition.guardrailsRules": "Règles : {deny} jamais, {ask} sur décision d'une personne, {allow} autorisées", // lang: fr-ok
@@ -1410,7 +1425,8 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.guardrails.lead": "Ce qui garde cet agent est hors de lui : la plateforme, le runner et la passerelle de modèles contrôlent chaque appel, jamais l'agent lui-même. L'agent porte ses propres garde-fous dans tous les projets ; l'organisation et chaque projet ajoutent les leurs, et le plus strict l'emporte.", // lang: fr-ok
   "agents.guardrails.projectHint": "Ce que l'organisation et ce projet ajoutent aux garde-fous propres de l'agent.", // lang: fr-ok
   "agents.guardrails.reading": "les garde-fous de l'agent", // lang: fr-ok
-  "agents.guardrails.notSent": "L'API n'a pas envoyé les garde-fous pour ce projet.", // lang: fr-ok
+  "agents.guardrails.notSent":
+    "L'API n'a pas envoyé les garde-fous pour ce projet.", // lang: fr-ok
   "agents.guardrails.rules": "Règles de permission", // lang: fr-ok
   "agents.guardrails.contentChecks": "Contrôles de contenu", // lang: fr-ok
   "agents.guardrails.limits": "Limites", // lang: fr-ok
@@ -1421,39 +1437,51 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.guardrails.content.moderation": "Modération", // lang: fr-ok
   "agents.guardrails.content.deniedTopics": "Sujets interdits", // lang: fr-ok
   "agents.guardrails.content.grounding": "Ancrage dans les sources", // lang: fr-ok
-  "agents.guardrails.seeTab": "Ses garde-fous dans {project} : l'onglet Garde-fous", // lang: fr-ok
+  "agents.guardrails.seeTab":
+    "Ses garde-fous dans {project} : l'onglet Garde-fous", // lang: fr-ok
   "agents.guardrails.whereTitle": "D'où ils viennent, où les changer", // lang: fr-ok
   "agents.guardrails.where.ceiling": "Le plafond de l'organisation", // lang: fr-ok
-  "agents.guardrails.where.ceilingBody": "Des règles, des planchers de contenu et des budgets qu'aucun projet ni aucun agent ne peut assouplir ; marqués verrouillés ci-dessus. Un administrateur de l'organisation les change.", // lang: fr-ok
+  "agents.guardrails.where.ceilingBody":
+    "Des règles, des planchers de contenu et des budgets qu'aucun projet ni aucun agent ne peut assouplir ; marqués verrouillés ci-dessus. Un administrateur de l'organisation les change.", // lang: fr-ok
   "agents.guardrails.where.ceilingLink": "Ouvrir le plafond de politique", // lang: fr-ok
   "agents.guardrails.where.project": "La politique de {project}", // lang: fr-ok
-  "agents.guardrails.where.projectBody": "Les règles du projet, ses contrôles de contenu, ses appels d'outils par exécution, ses budgets et les hôtes que ses exécutions peuvent joindre. Son propriétaire les change.", // lang: fr-ok
+  "agents.guardrails.where.projectBody":
+    "Les règles du projet, ses contrôles de contenu, ses appels d'outils par exécution, ses budgets et les hôtes que ses exécutions peuvent joindre. Son propriétaire les change.", // lang: fr-ok
   "agents.guardrails.where.projectLink": "Ouvrir les garde-fous du projet", // lang: fr-ok
   "agents.guardrails.where.networkLink": "Ouvrir son réseau", // lang: fr-ok
   "agents.guardrails.where.agent": "Cette version", // lang: fr-ok
-  "agents.guardrails.where.agentBody": "Ses propres règles de permission, et l'ensemble fermé d'outils, de serveurs MCP, de connaissances et de mémoires qu'elle peut utiliser : publier une nouvelle version les change. La console lit les règles de la version ; elles s'écrivent dans son champ permissions.", // lang: fr-ok
+  "agents.guardrails.where.agentBody":
+    "Ses propres règles de permission, et l'ensemble fermé d'outils, de serveurs MCP, de connaissances et de mémoires qu'elle peut utiliser : publier une nouvelle version les change. La console lit les règles de la version ; elles s'écrivent dans son champ permissions.", // lang: fr-ok
   "agents.guardrails.where.agentLink": "Ouvrir sa définition", // lang: fr-ok
   "agents.guardrails.where.accessLink": "Ce qu'il atteint dans ce projet", // lang: fr-ok
   "agents.guardrails.where.egress": "Le réseau de l'organisation", // lang: fr-ok
-  "agents.guardrails.where.egressBody": "Les hôtes que toute exécution de l'organisation peut joindre, au-dessus de la liste de chaque projet.", // lang: fr-ok
-  "agents.guardrails.where.egressLink": "Ouvrir la liste des sorties autorisées", // lang: fr-ok
-  "agents.effort.setInVersion": "fixé dans cette version ; une étape de workflow ou une conversation peut demander le sien", // lang: fr-ok
-  "agents.effort.unset": "non fixé dans cette version : le fournisseur décide ; une étape de workflow ou une conversation peut demander le sien", // lang: fr-ok
+  "agents.guardrails.where.egressBody":
+    "Les hôtes que toute exécution de l'organisation peut joindre, au-dessus de la liste de chaque projet.", // lang: fr-ok
+  "agents.guardrails.where.egressLink":
+    "Ouvrir la liste des sorties autorisées", // lang: fr-ok
+  "agents.effort.setInVersion":
+    "fixé dans cette version ; une étape de workflow ou une conversation peut demander le sien", // lang: fr-ok
+  "agents.effort.unset":
+    "non fixé dans cette version : le fournisseur décide ; une étape de workflow ou une conversation peut demander le sien", // lang: fr-ok
   "agents.effort.change": "Le changer", // lang: fr-ok
   "agents.effort.where": "Voir la définition", // lang: fr-ok
-  "agents.effort.ignored": "Ce modèle ne raisonne pas : l'effort n'est pas appliqué", // lang: fr-ok
+  "agents.effort.ignored":
+    "Ce modèle ne raisonne pas : l'effort n'est pas appliqué", // lang: fr-ok
   "agents.memorySearch.title": "Interroger sa mémoire", // lang: fr-ok
   "agents.memorySearch.link": "L'interroger", // lang: fr-ok
-  "agents.memorySearch.lead": "Demandez à une mémoire que cette version utilise ce qu'elle contient : la même recherche que celle d'une exécution de l'agent. La mémoire d'un projet se lit dans un projet.", // lang: fr-ok
+  "agents.memorySearch.lead":
+    "Demandez à une mémoire que cette version utilise ce qu'elle contient : la même recherche que celle d'une exécution de l'agent. La mémoire d'un projet se lit dans un projet.", // lang: fr-ok
   "agents.memorySearch.none": "Cette version n'utilise aucune mémoire.", // lang: fr-ok
   "agents.memorySearch.definition": "Ouvrir sa définition", // lang: fr-ok
   "agents.memorySearch.memory": "Mémoire", // lang: fr-ok
   "agents.memorySearch.query": "Ce que vous cherchez", // lang: fr-ok
   "agents.memorySearch.placeholder": "un sujet, une décision, un mot", // lang: fr-ok
   "agents.memorySearch.search": "Rechercher", // lang: fr-ok
-  "agents.memorySearch.open": "Ouvrir cette mémoire : relire ce que les agents ont proposé, l'exporter", // lang: fr-ok
+  "agents.memorySearch.open":
+    "Ouvrir cette mémoire : relire ce que les agents ont proposé, l'exporter", // lang: fr-ok
   "agents.memorySearch.reading": "la mémoire de l'agent", // lang: fr-ok
   "agents.model.alias": "alias « {alias} »", // lang: fr-ok
   "agents.model.route": "Résolu par {route}", // lang: fr-ok
-  "agents.model.unversioned": "La passerelle ne nomme pas le modèle du fournisseur derrière cet alias : son opérateur l'indique dans le model_info.provider_model du déploiement.", // lang: fr-ok
+  "agents.model.unversioned":
+    "La passerelle ne nomme pas le modèle du fournisseur derrière cet alias : son opérateur l'indique dans le model_info.provider_model du déploiement.", // lang: fr-ok
 };

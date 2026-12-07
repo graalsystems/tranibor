@@ -5,6 +5,11 @@ Every row is an organisation's, under forced row-level security. The three table
 outpost (`outpost_instances`, `outpost_enrolments`, `outpost_calls`) also require the session to name
 that outpost (`app.current_outpost`, ADR 0148 §6): a session that names none sees none of their rows.
 Nothing of an outpost's side is stored: no address, no credential, no private key (ADR 0147 §7).
+
+An outpost may be one person's (`owner_user_id`, ADR 0262 §1): their personal runner, one per person and
+organisation. Its row stays the organisation's; its own rows are under a third, RESTRICTIVE policy that
+shows them to their owner, to the door and under the platform scope, and to no other person
+(`20261127_1200_s89_15_personal_outposts`).
 """
 
 from __future__ import annotations
@@ -23,6 +28,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -33,10 +39,25 @@ class Outpost(Base, PkMixin, TimestampMixin):
     """A place a person enrolled, of one organisation, that only dials out (ADR 0147 §1).
 
     `status` is an `OutpostStatus`. `epoch` is moved by every revocation, of the outpost or of one of
-    its instances: an answer is taken only under the epoch its call was claimed in (ADR 0147 §5)."""
+    its instances: an answer is taken only under the epoch its call was claimed in (ADR 0147 §5).
+
+    With an `owner_user_id` it is that person's runner (ADR 0262 §1): enrolled and approved by its owner
+    only, through `/me/runners`, and refused by every administrator route that reaches its instances, its
+    enrolment tokens or its calls (ADR 0262 §2)."""
 
     __tablename__ = "outposts"
-    __table_args__ = (UniqueConstraint("org_id", "slug", name="uq_outposts_org_slug"),)
+    __table_args__ = (
+        UniqueConstraint("org_id", "slug", name="uq_outposts_org_slug"),
+        # One personal runner per person and organisation, as one personal space (ADR 0262 §1).
+        Index(
+            "uq_outposts_personal_owner",
+            "org_id",
+            "owner_user_id",
+            unique=True,
+            postgresql_where=text("owner_user_id IS NOT NULL"),
+            sqlite_where=text("owner_user_id IS NOT NULL"),
+        ),
+    )
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     #: The name connectors route by and the journal shows (`outpost:<slug>/<alias>`).
@@ -47,6 +68,15 @@ class Outpost(Base, PkMixin, TimestampMixin):
     capabilities: Mapped[list[str]] = mapped_column(Json, default=list)
     epoch: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: The person whose runner it is (ADR 0262 §1); none for an organisation's outpost.
+    owner_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    #: Who paused it, which is the side that lifts the pause (ADR 0262 §2): `administrator` or `owner`.
+    #: Null while it is not paused.
+    paused_by: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: When its owner was last told that runs wait for it while it was offline: one notice an hour (S89-55).
+    runs_noticed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class OutpostInstance(Base, TimestampMixin):
@@ -81,6 +111,9 @@ class OutpostInstance(Base, TimestampMixin):
     capabilities: Mapped[list[str]] = mapped_column(Json, default=list)
     #: The aliases its policy file serves, as its last poll announced them: names only (ADR 0147 §7).
     endpoints: Mapped[list[str]] = mapped_column(Json, default=list)
+    #: The modes a person's runner announced at its last poll (`docker`, `native`; `OutpostRunner.modes`),
+    #: which placement reads to place a run where the machine can run it (S89-51). Empty: it announced none.
+    run_modes: Mapped[list[str]] = mapped_column(Json, default=list, server_default="[]")
     #: The last sequence number the door took from it: a request not above it is a replay (ADR 0148 §4).
     #: 64 bits: the contract allows 1 to 2^53 - 1, and a daemon raises it to its clock in milliseconds.
     sequence: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
@@ -212,3 +245,66 @@ class OutpostCall(Base, TimestampMixin):
     answer_key_kek_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     #: The answer as it crossed the door, still sealed: the door stores it and does not open it.
     answer_sealed: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class OutpostRun(Base, TimestampMixin):
+    """An offer of the door's runs lane: a run, or a conversation's turn, placed on a person's runner
+    (ADR 0262 §4). The primary key is the run's id, or the turn's: one offer per run, and a retried
+    placement meets the first row.
+
+    It is claimed once, by one instance, with `FOR UPDATE SKIP LOCKED` and a compare-and-set on a row no
+    instance ever claimed (`claimed_at` is null), and never handed over again. The run token is minted at
+    that claim and travels in the sealed envelope only: the row holds what the token names (`token_subject`,
+    `project_slug`, `work_item_key`), because the door cannot read the run's row in a personal space, and
+    never the token. `env` is the runner's environment beyond its id, address and token, never a secret.
+
+    `state` is one of `offered`, `claimed`, `ended`, `lost`, `cancelled`, `expired`
+    (`services.outpost_runs.OutpostRunState`). The rows of a personal outpost are under its restrictive
+    policy, an offer is written by the platform and moved by the door (its owner's session moves it to
+    `lost` only), and what it names is frozen once placed (`20261127_1400_s89_16_outpost_runs`)."""
+
+    __tablename__ = "outpost_runs"
+    __table_args__ = (Index("ix_outpost_runs_outpost_state", "outpost_id", "state"),)
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    outpost_id: Mapped[str] = mapped_column(ForeignKey("outposts.id", ondelete="CASCADE"))
+    #: The project the run belongs to: the owner's personal space in phase A (ADR 0262 §8).
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    #: An `OfferKind`: `stage_run` or `conversation_turn`.
+    kind: Mapped[str] = mapped_column(String(32))
+    state: Mapped[str] = mapped_column(String(16), default="offered", server_default="offered")
+    #: A `RunCredential`, and for a subscription the `SubscriptionProvider` the claiming instance holds.
+    credential: Mapped[str] = mapped_column(String(16))
+    provider: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: The isolation placement chose (`container` for the docker mode, `process` for the native one).
+    isolation: Mapped[str] = mapped_column(String(16))
+    env: Mapped[dict[str, str]] = mapped_column(Json, default=dict)
+    #: Where the runner calls the run's API: a run door (ADR 0262 §12).
+    api_url: Mapped[str] = mapped_column(String(2000))
+    #: What the run token minted at the claim names: its subject (the run's id, or `turn-…`), its project
+    #: and its work item.
+    token_subject: Mapped[str] = mapped_column(String(200))
+    project_slug: Mapped[str] = mapped_column(String(200))
+    work_item_key: Mapped[str] = mapped_column(String(512))
+    #: A turn's conversation.
+    conversation_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    max_minutes: Mapped[int] = mapped_column(Integer)
+    #: The lease a poll that lists the run renews, in seconds.
+    lease_s: Mapped[int] = mapped_column(Integer)
+    #: The instance that claimed it, the outpost's epoch then, when, and until when its lease runs.
+    instance_id: Mapped[str | None] = mapped_column(
+        ForeignKey("outpost_instances.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    epoch: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: When it left `offered` or `claimed`, and the exit code its instance reported.
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    exit_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: When a poll of the claiming instance carried it in `cancel_runs` after it was lost or withdrawn.
+    cancel_told_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: Unclaimed by then, it is `expired`: the run's queue bound.
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

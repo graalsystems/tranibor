@@ -45,6 +45,7 @@ spec:
             - "ghcr.io/graalsystems/tranibor-runner*"
             - "ghcr.io/graalsystems/tranibor-laya*"
             - "ghcr.io/graalsystems/tranibor-outpost*"
+            - "ghcr.io/graalsystems/tranibor-relay*"
           attestors:
             - entries:
                 - keyless:

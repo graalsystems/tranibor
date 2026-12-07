@@ -346,11 +346,13 @@ async def _decisions(session: AsyncSession, email: str, projects: dict[str, Proj
 
 
 async def _runs(session: AsyncSession, email: str, projects: dict[str, Project]) -> list[MemberRun]:
-    """The runs of the work items the person started, through the console, the API or the MCP door
-    (`services/initiator.py`): what `initiated_by` names, never guessed from anything else."""
+    """The runs of the work items the person started, through the console, the API or the MCP door, and
+    those their own standing task or rule started while they were away (`subscriber:`, ADR 0273 §12): their
+    work, on their subscription and budget, whatever it may read on their behalf (`services/initiator.py`).
+    What `initiated_by` names, never guessed from anything else."""
     if not projects:
         return []
-    started = [f"person:{email}", f"mcp:{email}"]
+    started = [f"person:{email}", f"mcp:{email}", f"subscriber:{email}"]
     rows = (
         await session.execute(
             select(Run, WorkItem)

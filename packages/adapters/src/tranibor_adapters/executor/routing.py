@@ -67,6 +67,11 @@ class RoutingExecutor:
         """What the executor that runs THIS run can do."""
         return frozenset(self._delegate(ref).capabilities)
 
+    def capabilities_to_start(self, spec: StageJobSpec) -> frozenset[str]:
+        """What the executor that would take THIS run can do, before it starts: the orchestrator mints a run
+        token at the start only for one that does not `claim` it (ADR 0262 §4). Refuses as `start` would."""
+        return frozenset(self._route(spec).capabilities)
+
     def _route(self, spec: StageJobSpec) -> Executor:
         """The executor that takes this run. One that cannot isolate the agent is never chosen when the
         other can; when neither can, the routing refuses before either is asked."""

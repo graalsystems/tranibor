@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tranibor.dev/schemas/chat-event.schema.json",
+  "title": "ChatEvent",
+  "description": "A chat delivery a connector verified and normalised (ADR 0245 §7, ChatEvent v1). It has no field for a token, a signature or a header, and the payload it came from is never kept.",
+  "type": "object",
+  "required": ["source", "connector", "instance", "event_id", "kind", "actor", "addressed", "ts"],
+  "additionalProperties": false,
+  "properties": {
+    "source": { "enum": ["slack", "teams", "notion"] },
+    "connector": { "type": "string", "minLength": 1, "description": "The organisation's `chat` connector that received the delivery." },
+    "instance": { "type": "string", "minLength": 1, "description": "The connector's instance, normalised as a link's (ADR 0245 §1): https://slack.com/<team_id>." },
+    "event_id": { "type": "string", "minLength": 1, "description": "The vendor's event id (deduplication, ADR 0245 §5)." },
+    "kind": { "enum": ["mention", "direct_message", "shortcut", "assigned", "comment_mention"] },
+    "actor": { "$ref": "#/$defs/person" },
+    "addressed": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/addressee" },
+      "description": "Each person the event is addressed to, with why. Their ids are the vendor's, matched only through a verified link of the same instance (ADR 0245 §8)."
+    },
+    "where": { "$ref": "#/$defs/where" },
+    "text": { "type": ["string", "null"], "maxLength": 4000 },
+    "permalink": { "type": ["string", "null"] },
+    "ts": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "person": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "The vendor's user id." },
+        "instance": {
+          "type": ["string", "null"],
+          "description": "The instance the vendor says the person belongs to, null when the delivery does not say. Never the connector's by default: a guest of a Slack Connect channel belongs to another workspace."
+        }
+      }
+    },
+    "addressee": {
+      "type": "object",
+      "required": ["id", "why"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "instance": { "type": ["string", "null"], "description": "As for a person: null when the delivery does not say." },
+        "why": { "enum": ["author", "mentioned", "assigned"] }
+      }
+    },
+    "where": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "channel": { "type": ["string", "null"] },
+        "thread": { "type": ["string", "null"] },
+        "page": { "type": ["string", "null"] },
+        "database": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

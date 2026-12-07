@@ -115,7 +115,11 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-06 (inbox-list-and-detail): no change. The inbox as one list and one detail (the classing by need, the
 // filters and search, the keyboard, the paged list, one detail per kind of entry) adds about 11 kB: the build
 // measures 3812 kB with main at d08e242, under this line. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3825);
+// 2026-12-06 (S89, PR #2841): 3825 -> 3900 kB. Stream S89's console pages and cards (the personal runner and
+// its placement line, relay pairing, passkeys, linked chat accounts, event rules, event proposals, notice
+// channels, web push, the triggers' chat connector) and their English and French messages: the `web` job of the
+// pull request measured 3876 kB. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3900);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

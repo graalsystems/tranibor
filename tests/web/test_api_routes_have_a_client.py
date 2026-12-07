@@ -63,6 +63,10 @@ MACHINE_ONLY_ROUTES: dict[str, str] = {
     "contract",
     "/downloads/cli/{name}": "a CLI binary or its SHA256SUMS, fetched by curl, irm or `tranibor self "
     "update` (S62-08); outside the contract",
+    "/downloads/outpost/manifest.json": "the runner `tranibor-outpost` the instance bundles (S89-26b, ADR "
+    "0262): read by `tranibor local up` (S89-29); files, not an API resource, outside the contract",
+    "/downloads/outpost/{name}": "a runner binary or its SHA256SUMS, fetched by `tranibor local up` "
+    "(S89-26b, S89-29); outside the contract",
     "/cli/install.sh": "the POSIX install script, piped by a person into `sh` (S62-08); outside the contract",
     "/cli/install.ps1": "the Windows install script, piped by a person into `iex` (S62-08); outside the "
     "contract",
@@ -127,6 +131,11 @@ NO_CLIENT_YET: dict[str, str] = {
     "is API-only in the core; the enterprise edition's platform route has no console screen either",
     "/orgs/{org}/saml": "the organisation's SAML provider (ADR 0170, D5) is API-only in the core; the "
     "enterprise edition's console section writes it today",
+    # S89-08: a person's own runner (ADR 0262 §2), served by S89-15; `tranibor local` (S89-29) calls the
+    # listing, the enrolment and the approval, the rest waits for My runner (S89-54).
+    "/me/runners/{org}/pause": "My runner (S89-54) pauses it; S89-15 serves it",
+    "/me/runners/{org}/resume": "My runner (S89-54) resumes it; S89-15 serves it",
+    "/me/runners/{org}/revocation": "My runner (S89-54) revokes it; S89-15 serves it",
     "/orgs/{org}/agents/{slug}/export": "the export of an agent's definition (ADR 0249) is declared by "
     "S90-09 and served by S90-20; the console's download and `tranibor agent export` come with S90-22",
 }

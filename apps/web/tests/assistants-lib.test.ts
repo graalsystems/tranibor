@@ -170,3 +170,31 @@ describe("the jobs of a discussion", () => {
     expect(fetchMock.mock.calls[1]![0]).toBe("/api/v1/me/conversations/c1/jobs");
   });
 });
+
+describe("the files of a discussion", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  it("uploads as multipart, lists and deletes", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json({ items: [{ id: "f1", filename: "plan.md", size: 3, state: "ready" }] }, 201))
+      .mockResolvedValueOnce(json({ items: [] }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const sent = await assistantsApi.uploadConversationFiles("c1", [new File(["abc"], "plan.md")]);
+    expect(sent.items[0]?.id).toBe("f1");
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/v1/me/conversations/c1/files");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBeInstanceOf(FormData);
+    expect((init.body as FormData).getAll("file")).toHaveLength(1);
+    await assistantsApi.conversationFiles("c1");
+    expect(fetchMock.mock.calls[1]![0]).toBe("/api/v1/me/conversations/c1/files");
+    await assistantsApi.deleteConversationFile("c1", "f1");
+    expect(fetchMock.mock.calls[2]![0]).toBe("/api/v1/me/conversations/c1/files/f1");
+    expect(fetchMock.mock.calls[2]![1].method).toBe("DELETE");
+  });
+});

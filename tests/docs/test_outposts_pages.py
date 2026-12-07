@@ -210,25 +210,54 @@ def _declared() -> set[tuple[str, str]]:
 
 
 def _fault(words: list[str]) -> str | None:
-    """Why the daemon's command line would not take these words, or None when it declares them all."""
-    group = _declaration()
-    known, command = _options(group), ""
+    """Why the daemon's command line would not take these words, or None when it declares them all. A
+    group of commands (`personal`) takes one of its commands; a command takes the arguments it declares,
+    one of its choices each (`personal login claude`), and nothing else."""
+    current: Any = _declaration()
+    known, path, arguments = _options(current), [], []
     rest = list(words)
     while rest:
         word = rest.pop(0)
+        command = " ".join(path)
         if word.startswith("-"):
             name, valued, _value = word.partition("=")
             if name not in known:
                 return f"{f'`{command}`' if command else 'the daemon'} has no option `{name}`"
             if known[name] and not valued and rest and not rest[0].startswith("-"):
                 rest.pop(0)
-        elif not command:
-            if word not in group.commands:
-                return f"the daemon has no command `{word}`"
-            command, known = word, _options(group.commands[word])
+        elif _is_group(current):
+            if word not in current.commands:
+                return f"{f'`{command}`' if command else 'the daemon'} has no command `{word}`"
+            current = current.commands[word]
+            path.append(word)
+            known = _options(current)
+            arguments = [parameter for parameter in current.params if parameter.param_type_name == "argument"]
+        elif arguments:
+            argument = arguments.pop(0)
+            choices = getattr(getattr(argument, "type", None), "choices", None) or _checked_by_hand(
+                argument.name
+            )
+            if choices is not None and word not in choices:
+                return f"`{command}` takes one of {sorted(choices)}, and is given `{word}`"
         else:
             return f"`{command}` takes no argument, and is given `{word}`"
+    if path and _is_group(current):
+        return f"`{' '.join(path)}` is a group: it takes one of its commands"
     return None
+
+
+def _checked_by_hand(argument: str | None) -> tuple[str, ...] | None:
+    """The choices of an argument the daemon checks itself rather than through Click's `Choice`: the vendor
+    of `personal login` and `personal logout`, where a token typed in its place must never be printed back,
+    which Click's refusal of a choice does."""
+    from tranibor_outpost.secrets import VENDORS
+
+    return tuple(VENDORS) if argument == "vendor" else None
+
+
+def _is_group(command: Any) -> bool:
+    """Whether a command of the daemon is a group of commands (Typer's own Click is not `click`'s)."""
+    return isinstance(getattr(command, "commands", None), dict)
 
 
 def _shown_commands(page: Path) -> list[tuple[str, list[str]]]:
@@ -288,8 +317,15 @@ def test_the_guide_shows_commands_to_check() -> None:
     """Without this guard, a page whose fences changed would leave the check below green and empty."""
     shown = [words for _where, words in _shown_commands(GUIDE)]
     assert len(shown) >= 8
-    for command in _declaration().commands:
-        assert [command] in shown, f"the guide never shows `{DAEMON} {command}`"
+    for name, command in _declaration().commands.items():
+        if _is_group(command):
+            # A group's commands each, with what they take (`personal login claude`).
+            for inner in command.commands:
+                assert any(words[:2] == [name, inner] for words in shown), (
+                    f"the guide never shows `{DAEMON} {name} {inner}`"
+                )
+        else:
+            assert [name] in shown, f"the guide never shows `{DAEMON} {name}`"
     assert any("--" in " ".join(words) for words in shown), "no command of the guide carries an option"
     assert any(where.startswith("kubectl") for where, _words in _shown_commands(GUIDE))
 
@@ -313,6 +349,12 @@ def test_the_command_check_refuses_what_the_daemon_does_not_have() -> None:
     assert "no option `--json`" in str(_fault(["run", "--json"]))
     assert "no option `--grace`" in str(_fault(["--grace", "5", "run"]))
     assert "takes no argument" in str(_fault(["run", "now"]))
+    # A group takes one of its commands, and a command the arguments it declares, of their choices.
+    assert _fault(["personal", "login", "claude"]) is None
+    assert "no command `signin`" in str(_fault(["personal", "signin", "claude"]))
+    assert "takes one of ['claude']" in str(_fault(["personal", "login", "gemini"]))
+    assert "takes no argument" in str(_fault(["personal", "logout", "claude", "now"]))
+    assert "is a group" in str(_fault(["personal"]))
 
 
 def test_every_flag_the_guide_names_is_one_of_the_daemon_s() -> None:
@@ -471,6 +513,68 @@ def test_the_page_repeats_no_table_of_settings() -> None:
     assert not [line for line in text.splitlines() if line.lstrip().startswith("|")]
     assert set(re.findall(r"\bCHOREGOS_[A-Z_]+\b", text)) <= {"TRANIBOR_OUTPOSTS"}
     assert not _blocks(_text(PLATFORM), "yaml", "bash")
+
+
+def _bullet(text: str, opening: str) -> str:
+    """The list item that opens with `opening`, up to the next item or the end of the list."""
+    start = text.index(opening)
+    end = re.search(r"^(- |\S)", text[start + len(opening) :], re.M)
+    return text[start : start + len(opening) + end.start()] if end else text[start:]
+
+
+def test_the_page_lists_every_code_a_required_placement_refuses_with() -> None:
+    """`docs/outposts.md` is the one page that lists the codes a `required` refusal carries. They are read
+    from the rule itself (`tranibor_core.placement._obstacles`), so that a code it gains, such as S89-24's
+    `provider_host_denied`, is on the page or this turns red; `preferred`'s own refusal is beside it."""
+    import inspect
+
+    from tranibor_core import placement
+
+    source = inspect.getsource(placement._obstacles)
+    codes = sorted(
+        {
+            value
+            for name in re.findall(r"\b[A-Z][A-Z_]+\b", source)
+            if isinstance(value := getattr(placement, name, None), str)
+        }
+    )
+    assert placement.PROVIDER_HOST_DENIED in codes and placement.NO_WORK_OWNER in codes, codes
+    text = _text(PLATFORM)
+    required = _bullet(text, "- **`required`**")
+    missing = [code for code in codes if f"`{code}`" not in required]
+    assert not missing, f"docs/outposts.md's `required` does not list {missing}"
+    assert f"`{placement.GATEWAY_NOT_LISTED}`" in _bullet(text, "- **`preferred`**")
+
+
+def test_a_denied_provider_host_under_preferred_says_when_it_is_refused() -> None:
+    """Under `preferred`, a deny list that covers the provider's host keeps the run on the platform only when
+    the policy lists `gateway`; the personal posture's default (`[subscription]`) refuses it
+    `gateway_not_listed` (`tranibor_core.placement.decide`). The page that says the first says the second."""
+    from tranibor_core.placement import (
+        GATEWAY_NOT_LISTED,
+        PROVIDER_HOST_DENIED,
+        PlacementRefused,
+        RunFacts,
+        RunnerPolicy,
+        RunnerSeen,
+        decide,
+    )
+
+    runner = RunnerSeen(outpost_id="o1", status="active", online=True)
+    denied = RunFacts(backend="claude-code", denied_hosts=("*.anthropic.com",))
+    with pytest.raises(PlacementRefused) as refused:
+        decide(
+            policy=RunnerPolicy(placement="preferred", credential=("subscription",)),
+            work_owner="ada",
+            owner_name="Ada",
+            runner=runner,
+            facts=denied,
+        )
+    assert refused.value.code == GATEWAY_NOT_LISTED
+    paragraphs = [p for p in _text(DOCS / "usage.md").split("\n\n") if f"`{PROVIDER_HOST_DENIED}`" in p]
+    assert paragraphs, "docs/usage.md no longer says what a denied provider host does"
+    for paragraph in paragraphs:
+        assert "`gateway`" in paragraph and f"`{GATEWAY_NOT_LISTED}`" in paragraph, paragraph
 
 
 def test_the_platform_s_commands_are_in_the_cli_reference() -> None:

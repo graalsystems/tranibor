@@ -258,6 +258,8 @@ def policy_warnings(policy: Policy) -> list[Issue]:
                 "sandbox.network.deny_by_default",
             )
         )
+    # `sandbox.personal_runner` (ADR 0262 §9) is read by placement (`tranibor_core.placement`, S89-18), which
+    # refuses what it cannot place: nothing written there is a guard nobody applies.
     for name in ("allow_domains", "deny_domains"):
         for entry in getattr(net, name):
             try:
@@ -275,7 +277,11 @@ def policy_warnings(policy: Policy) -> list[Issue]:
 
 #: The warning codes that are refused when written: guards the platform accepts and never applies.
 UNENFORCED_GOVERNANCE_CODES = frozenset(
-    {"policy.approval_not_enforced", "policy.default_max_not_enforced", "policy.review_not_enforced"}
+    {
+        "policy.approval_not_enforced",
+        "policy.default_max_not_enforced",
+        "policy.review_not_enforced",
+    }
 )
 
 

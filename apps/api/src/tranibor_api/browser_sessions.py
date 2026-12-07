@@ -15,14 +15,14 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Select, func, or_, select, update
+from sqlalchemy import Select, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import HTTPConnection
 from tranibor_core import utcnow
 
 from .config import Settings
 from .db.base import uuid7
-from .db.models import User, UserSession
+from .db.models import PushSubscription, User, UserSession
 from .errors import unauthorized
 from .rate_limit import client_address
 
@@ -91,7 +91,11 @@ async def check_session(
 #: no API token (`chg_`) looks like it.
 SURFACE_PREFIX = "chs_"
 SURFACE_PURPOSE = "surface-session"
-SURFACE_KINDS = ("cli", "editor")
+#: A personal runner's daemon enrolling through the device flow (ADR 0248 §10): a bearer of the same shape,
+#: whose session opens two routes, lives `RUNNER_SESSION_TTL` and is never renewed (`deps.runner_session`).
+RUNNER_KIND = "runner"
+SURFACE_KINDS = ("cli", "editor", RUNNER_KIND)
+RUNNER_SESSION_TTL = timedelta(minutes=10)
 
 
 def surface_credential(row: UserSession, settings: Settings) -> str:
@@ -117,20 +121,27 @@ async def open_surface_session(
     request: HTTPConnection,
     settings: Settings,
 ) -> UserSession:
-    """A developer surface's session: its limits, and the approving sign-in's time."""
+    """A developer surface's session: its limits, and the approving sign-in's time.
+
+    A runner's lives `RUNNER_SESSION_TTL` from now, its idle limit the same instant: a use never pushes it."""
     now = utcnow()
+    lifetime = (
+        RUNNER_SESSION_TTL if kind == RUNNER_KIND else timedelta(seconds=settings.surface_session_max_age_s)
+    )
     row = await open_session(
         session,
         user,
         channel="device",
-        expires_at=now + timedelta(seconds=settings.surface_session_max_age_s),
+        expires_at=now + lifetime,
         request=request,
         settings=settings,
     )
     row.kind = kind
     row.client_name = client_name
     row.auth_time = auth_time
-    row.idle_expires_at = now + timedelta(seconds=settings.surface_session_idle_s)
+    row.idle_expires_at = (
+        row.expires_at if kind == RUNNER_KIND else now + timedelta(seconds=settings.surface_session_idle_s)
+    )
     await session.flush()
     return row
 
@@ -157,7 +168,8 @@ async def check_surface_session(
         row.last_seen_at = now
         row.user_agent = agent
         row.ip = address
-        row.idle_expires_at = now + timedelta(seconds=settings.surface_session_idle_s)
+        if row.kind != RUNNER_KIND:  # a runner's 10 minutes are not renewed by its use
+            row.idle_expires_at = now + timedelta(seconds=settings.surface_session_idle_s)
     return row
 
 
@@ -186,6 +198,8 @@ async def end_session(session: AsyncSession, user_id: str, sid: str) -> bool:
         .where(UserSession.id == sid, UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
         .values(revoked_at=utcnow())
     )
+    # A subscription lives with the session that confirmed it (ADR 0194 §6): ended in the same transaction.
+    await session.execute(delete(PushSubscription).where(PushSubscription.session_id == sid))
     return bool(getattr(result, "rowcount", 0))
 
 
@@ -198,6 +212,12 @@ async def end_other_sessions(session: AsyncSession, user: User, keep: str | None
     if keep is not None:
         query = query.where(UserSession.id != keep)
     result = await session.execute(query.values(revoked_at=utcnow()))
+    forgotten = delete(PushSubscription).where(PushSubscription.user_id == user.id)
+    if keep is not None:
+        forgotten = forgotten.where(
+            or_(PushSubscription.session_id != keep, PushSubscription.session_id.is_(None))
+        )
+    await session.execute(forgotten)  # ADR 0194 §6: the devices of the sessions that end are told nothing
     # `iat` is in whole seconds: truncated, the cutoff refuses every cookie issued before this second.
     user.sessions_not_before = utcnow().replace(microsecond=0)
     return int(getattr(result, "rowcount", 0) or 0)

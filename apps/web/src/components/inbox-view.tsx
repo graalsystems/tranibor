@@ -752,7 +752,10 @@ function EntryDetail({
         <div className="space-y-2">
           {tags}
           <Heading as={heading} size="lg">
-            <Link href={href} className="no-underline hover:underline">
+            <Link
+              href={href}
+              className="inline-flex items-center no-underline hover:underline pointer-coarse:min-h-11"
+            >
               {action.title}
             </Link>{" "}
             <ImportedBadge imported={action.imported} />

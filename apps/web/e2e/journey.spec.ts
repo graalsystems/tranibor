@@ -626,7 +626,10 @@ test("the decision inbox: an action proposed by an agent waits for a person", as
   await inbox.getByTestId("inbox-detail").getByRole("link", { name: /Order Léa's laptop/ }).click();
   await expect(page).toHaveURL(/\/p\/billing-api\/actions\/act-poste$/);
   await expect(page.getByRole("button", { name: "Reject" })).toBeDisabled();
+  // Its rule asks for a recent sign-in (10 minutes): the relay door's way is a passkey, then back here (S89-46's
+  // `phone.spec.ts` walks the whole of it).
   await page.getByRole("button", { name: "Approve" }).click();
+  await expect(page).toHaveURL(/\/login\?reauth=passkey&next=%2Fp%2Fbilling-api%2Factions%2Fact-poste$/);
   // An already decided action shows its decisions and the log of its effects, key by key.
   await page.goto("/p/billing-api/actions/act-comptes");
   await expect(page.getByTestId("decisions")).toContainText("approve by lea@acme.dev");

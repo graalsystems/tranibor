@@ -202,6 +202,41 @@ async def test_the_person_reads_their_own_work_but_not_the_administration(
     )
 
 
+async def _started_by(project_id: str, key: str, initiated_by: str) -> None:
+    from tranibor_api.db.models import Run, WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        item = WorkItem(project_id=project_id, tracker_key=key, title=key, initiated_by=initiated_by)
+        session.add(item)
+        await session.flush()
+        session.add(
+            Run(
+                id=f"{key}-brief-1",
+                work_item_id=item.id,
+                project_id=project_id,
+                stage_role="brief",
+                status="succeeded",
+                initiated_by=initiated_by,
+            )
+        )
+
+
+async def test_a_run_of_the_persons_standing_task_counts_as_theirs(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """A run their own standing task or rule started (`subscriber:<email>`, ADR 0273 §12, S89-59) is their
+    work, on their subscription and budget: it is listed with the runs they started in person; another
+    person's standing run is not."""
+    dev = await _member(client, "dev@northwind.dev")
+    await _started_by(project["id"], "BILL-7", "subscriber:dev@northwind.dev")
+    await _started_by(project["id"], "BILL-8", "subscriber:other@northwind.dev")
+
+    body = (await _profile(client, dev)).json()
+
+    assert [r["work_item_key"] for r in body["work"]["runs"]] == ["BILL-7"]
+
+
 async def test_outside_the_organisation_the_profile_is_refused_and_a_stranger_is_not_found(
     client: AsyncClient, admin: str, elsewhere: None
 ) -> None:

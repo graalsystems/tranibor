@@ -42,6 +42,12 @@ from ..services.initiator import initiator
 from ..services.linked_accounts import github_member
 from ..services.recurrence import restart_work_item, says_back_to_work
 from ..services.routing import with_tracker
+from ..services.tracker_assignee import (
+    Followed,
+    ForgeAssignees,
+    follow_tracker_assignees,
+    offer_tracker_assignee,
+)
 from ..services.work_item_controls import apply_control
 from ..temporal import (
     InterpreterNotRunningError,
@@ -472,6 +478,7 @@ async def dispatch(
             continue
         if tracker is not None and not created:
             item.fields = with_tracker(dict(item.fields or {}), tracker)
+        await _responsible_from_the_tracker(session, project, item, event, created=created)
         label_list = _current_labels(item, event)
         if not created and await _came_back(session, project, item, event, should_start):
             # An ended work item whose ticket came back starts a new pass (C1): its decisions were not
@@ -518,6 +525,20 @@ async def dispatch(
         )
         delivered += 1
     return delivered
+
+
+async def _responsible_from_the_tracker(
+    session: Any, project: Project, item: WorkItem, event: InboundEvent, *, created: bool
+) -> None:
+    """A forge assignee with a proven link is offered the work item, never given it (ADR 0247 §8): at birth,
+    then on each change of assignee while the tracker's own offer, or nobody, holds it. A change it may not
+    apply (someone accepted, or the offer came from elsewhere) is journaled beside the event's own row."""
+    assignees = ForgeAssignees.of_payload(event.payload or {})
+    if created:
+        await offer_tracker_assignee(session, project, item, assignees)
+        return
+    if await follow_tracker_assignees(session, project, item, assignees) == Followed.NOT_APPLIED:
+        received_events.record(session, project, event, "responsible_not_applied", item)
 
 
 def _current_labels(item: WorkItem, event: InboundEvent) -> Any:
@@ -1318,6 +1339,10 @@ async def plugin_webhook(
                     "labels": list(item.labels),
                     "item_type": item.item_type,
                     "state": item.state,
+                    # Its assignees' ids and forge, as re-read (ADR 0247 §8): a profile event never says
+                    # the assignees changed, so they offer the item at its birth only.
+                    "assignee_ids": list(item.assignee_ids),
+                    "assignee_forge": item.assignee_forge.model_dump() if item.assignee_forge else None,
                 },
             )
             delivered += await dispatch(

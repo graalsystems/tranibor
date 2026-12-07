@@ -22,10 +22,11 @@ from tranibor_contracts.policy import ToolScriptsMode
 from tranibor_core.argument_grants import constraint_error
 from tranibor_core.memory_bindings import Binding, binding_problems, effective_bindings
 from tranibor_core.network import validate_pattern
+from tranibor_core.subscription_credentials import refuse_in_values as refuse_subscription_in_values
 from tranibor_core.workspace import AgentWorkspace
 
 from .agent_social import AgentSocial
-from .base import Dto, PageMeta
+from .base import Dto, PageMeta, absent
 from .identity import ApiTokenCreated
 
 SLUG = r"^[a-z][a-z0-9-]{1,62}$"
@@ -228,6 +229,7 @@ class CodeRuntime(Dto):
     def _no_empty_argument(cls, command: list[str]) -> list[str]:
         if any(not part or len(part) > 1024 for part in command):
             raise ValueError("every argument of the command is 1 to 1024 characters")
+        refuse_subscription_in_values(command, where="the agent's command")
         return command
 
 
@@ -437,6 +439,7 @@ class HostedRuntime(Dto):
             )
         if any(len(value) > 4096 for value in env.values()):
             raise ValueError("a variable's value is at most 4096 characters")
+        refuse_subscription_in_values(env, where="the agent's environment")
         return env
 
 
@@ -790,6 +793,11 @@ class AgentReleaseVote(Dto):
     at: datetime
     #: How old the person's sign-in was, in seconds, when they decided.
     auth_age_seconds: int | None = None
+    #: A personal installation's one person approved alone (ADR 0242 §3), meeting what `rule_asked` asked of
+    #: other people (`separation_of_duties`, `approvals:<n>`). Both are left out unless set, so every other
+    #: vote answers, and is stored, as it was before the fields existed.
+    sole_member: bool | None = Field(default=None, exclude_if=absent)
+    rule_asked: list[str] | None = Field(default=None, exclude_if=absent)
 
 
 class AgentReleaseDecision(Dto):

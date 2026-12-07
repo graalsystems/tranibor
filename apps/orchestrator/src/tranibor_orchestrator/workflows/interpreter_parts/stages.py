@@ -15,10 +15,12 @@ from ..scheduling import execute_on_its_queue
 
 with workflow.unsafe.imports_passed_through():
     from tranibor_contracts import StageResult, StageStatus
+    from tranibor_contracts.enums import RunCredential
     from tranibor_core import WorkflowEngine
     from tranibor_core.decision_ledger import declares_a_confidence
     from tranibor_core.gates import unchanged_run
     from tranibor_core.run_stop import STOPPED_BY_A_PERSON, stopped_by_a_person
+    from tranibor_core.subscription_stop import stopped_on_its_subscription, subscription_question
 
     from ...activities import decision as decision_activities
     from ...activities import stage as stage_activities
@@ -29,6 +31,7 @@ with workflow.unsafe.imports_passed_through():
 
 from ..interpreter import (
     ALREADY_FIXED_ON_EVIDENCE,
+    AWAIT_RUN_COVERS_ITS_QUEUE,
     BUDGET_NEVER_RETRIES,
     BUDGET_RESERVATION,
     DECISION_LEDGER,
@@ -36,6 +39,8 @@ from ..interpreter import (
     IDENTICAL_FAILURE_ESCALATES,
     RUN_STOPPED_GOES_TO_A_PERSON,
     STORED_DOCUMENT,
+    SUBSCRIPTION_NEVER_RETRIES,
+    SUBSCRIPTION_OUTSIDE_THE_WORK_ITEM_BUDGET,
     SUSPEND_AROUND_HUMAN,
     TICKET_SPEND_FROM_LEDGER,
     _attempts_ceiling,
@@ -56,6 +61,7 @@ class StagesMixin(InterpreterBase):
             )
         key = transition.key
         resumed = await self._resume_suspension(params, key)
+        queued_at_start = False
         if resumed is not None:
             run_id, budget = resumed
             self.current_run = run_id
@@ -118,6 +124,16 @@ class StagesMixin(InterpreterBase):
                 self.current_run = None  # closed `failed` by `start_run`; nothing runs
                 return escalated
             capabilities = list((started or {}).get("capabilities") or [])
+            queued_at_start = bool((started or {}).get("queued"))
+        # A run queued at its start (an offer waiting for its person's runner, a Job waiting for a slot)
+        # waits its queue bound before its budget's time begins (`await_run`, ADR 0262 §6): the activity is
+        # given both, or Temporal ends the wait first and the run never closes at its bound. The condition
+        # first, `patched` next: a history whose run started at once never asks.
+        queue_minutes = (
+            int(stage_activities.QUEUE_MAX_MINUTES)
+            if queued_at_start and workflow.patched(AWAIT_RUN_COVERS_ITS_QUEUE)
+            else 0
+        )
         awaited = await execute_on_its_queue(
             stage_activities.await_run,
             {
@@ -125,10 +141,10 @@ class StagesMixin(InterpreterBase):
                 "run_id": run_id,
                 "timeout_minutes": int(budget["max_minutes"]) + 10,
             },
-            start_to_close_timeout=timedelta(minutes=int(budget["max_minutes"]) + 20),
+            start_to_close_timeout=timedelta(minutes=int(budget["max_minutes"]) + 20 + queue_minutes),
             # GLOBAL bound, all attempts included: without it, twenty resumptions of a
             # two-hour wait would make a ticket that never dies.
-            schedule_to_close_timeout=timedelta(minutes=int(budget["max_minutes"]) + 90),
+            schedule_to_close_timeout=timedelta(minutes=int(budget["max_minutes"]) + 90 + queue_minutes),
             heartbeat_timeout=timedelta(minutes=5),
             retry_policy=POLL_RETRY,
         )
@@ -162,18 +178,19 @@ class StagesMixin(InterpreterBase):
 
         outcomes = await self._gates(params, transition, run_id)
 
-        ticket_budget = float(spend.get("ticket_budget_usd") or context.get("ticket_budget_usd", 0.0))
-        if self.cost_usd > ticket_budget > 0:
-            result = result.model_copy(
-                update={
-                    "status": StageStatus.NEEDS_HUMAN,
-                    "reason": "budget",
-                    "summary": f"{result.summary} (work item budget exceeded)",
-                }
-            )
+        # Read before the work item's budget rewrites a spent work item's result as `budget`: a
+        # subscription stop still names its own remedy (sign in again, or the plan's reset time), which the
+        # budget's request does not.
+        as_it_ended = result
+        result = self._within_the_work_item_budget(result, spend, context)
         for request in result.scope_changes_requested:
             await self._request_scope_change(params, transition, request)
 
+        # Signed out, or at its limit, its person's subscription stopped the run (ADR 0264 §8): a retry would
+        # meet the same, and the organisation's gateway is not the person's to spend. The condition first,
+        # `patched` next: a history without such a result never asks.
+        if stopped_on_its_subscription(as_it_ended) and workflow.patched(SUBSCRIPTION_NEVER_RETRIES):
+            return await self._subscription_stopped(params, engine, transition, as_it_ended, run_id)
         if (
             result.reason == "budget"
             and result.status is not StageStatus.DONE
@@ -267,6 +284,62 @@ class StagesMixin(InterpreterBase):
                     "summary": result.summary,
                     "run_id": run_id,
                     "reason": STOPPED_BY_A_PERSON,
+                },
+            )
+        return decision
+
+    def _within_the_work_item_budget(
+        self, result: StageResult, spend: dict[str, Any], context: dict[str, Any]
+    ) -> StageResult:
+        """The stage's result, or a person's decision with the reason `budget` once the work item has spent
+        more than its budget (ADR 0047). No activity: the same decision on a replay.
+
+        A run on its work owner's own subscription keeps its result (ADR 0264 §7): what the work item spent is
+        what earlier gateway runs spent, and no USD cap counts a run that spent none of it. The condition
+        first, `patched` next: a history without such a run never asks."""
+        ticket_budget = float(spend.get("ticket_budget_usd") or context.get("ticket_budget_usd", 0.0))
+        if self.cost_usd > ticket_budget > 0:
+            if spend.get("credential") == RunCredential.SUBSCRIPTION.value and workflow.patched(
+                SUBSCRIPTION_OUTSIDE_THE_WORK_ITEM_BUDGET
+            ):
+                return result
+            return result.model_copy(
+                update={
+                    "status": StageStatus.NEEDS_HUMAN,
+                    "reason": "budget",
+                    "summary": f"{result.summary} (work item budget exceeded)",
+                }
+            )
+        return result
+
+    async def _subscription_stopped(
+        self,
+        params: InterpreterInput,
+        engine: WorkflowEngine,
+        transition: Any,
+        result: StageResult,
+        run_id: str,
+    ) -> Any:
+        """The stage of a run its person's subscription stopped goes to that person, never to a retry (ADR
+        0264 §8): a person's decision, as a budget stop is. The work item waits in the question state, else
+        where a failed stage escalates (`after_subscription_stopped`), and in the question state a request
+        names the remedy: sign in again on their runner, or replay the stage once the plan resets, at the
+        time the CLI's words give. With nowhere to go, it holds where it is, paused, until a person resumes
+        it: replaying the stage now would be the retry that meets the same stop."""
+        decision = engine.after_subscription_stopped(transition, f"{result.reason}: {result.summary[:200]}")
+        if decision.next_state == transition.from_:
+            self.paused = True
+        elif decision.next_state == engine.question_state():
+            await self._create_request(
+                params,
+                transition,
+                kind="approval",
+                payload={
+                    "question": subscription_question(result),
+                    "options": [],
+                    "summary": result.summary,
+                    "run_id": run_id,
+                    "reason": result.reason,
                 },
             )
         return decision

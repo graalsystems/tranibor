@@ -44,7 +44,7 @@ Taken by the product owner on 2026-12-02 in the operator's own plan; they bind t
 | D1 | A decision is on a **batch**: each row approved, excluded or edited, one re-authentication for the batch; each row stays its own action with its own result and audit | ADR 0268 |
 | D2 | A pending decision is **announced** (digest by e-mail, card in the team's chat through a seam a plugin implements); the link opens the decision, re-authentication is kept; **a decision is never taken by replying to a message** | ADR 0269 |
 | D3 | A delegate acts for a delegator under a **recorded delegation** (delegator, delegate, connectors and operations, expiry); tools receive both identities; the audit names both. Extends ADR 0107 | ADR 0270 |
-| D4 | A period is one request with a child request per line, by a fan-out step over a list artifact; if the core already does it, the ADR is reduced to an example | ADR 0271 |
+| D4 | A period is one request with a child request per line, by a fan-out step over a list artifact; if the core already does it, the ADR is reduced to an example | ADR 0273 |
 | D5 | A schedule may be in **working days** with holiday calendars (France, Belgium first) | ADR 0272 |
 | D6 | No payment, no change of bank details, no external message without an approval; every write is under a `human_approval` floor. The core keeps these as operator policy, not as code | operator's plan |
 
@@ -101,7 +101,7 @@ a test that fails in its absence. An ADR is written and read by the product owne
 - **Accept**: an expired or out-of-scope delegation is refused; the audit names the delegator and the delegate;
   a delegate cannot widen a delegation.
 
-### S92-04 · docs(adr): the work of a period (ADR 0271)
+### S92-04 · docs(adr): the work of a period (ADR 0273)
 
 - **What**: D4. First check what fan-out and child requests do today; write the ADR only for the gap.
 - **Accept**: indexed `proposed`, or a documented example if nothing is missing.

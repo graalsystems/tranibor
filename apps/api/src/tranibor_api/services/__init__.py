@@ -92,6 +92,7 @@ from .tickets import (
     work_item_dto,
     work_item_dtos,
 )
+from .tracker_assignee import ForgeAssignees, offer_tracker_assignee
 
 
 async def task_instruction_values(session: Any, item: Any) -> dict[str, Any] | None:
@@ -108,6 +109,7 @@ __all__ = [
     "MIN_WORK_ITEMS_PER_GROUP",
     "SOFTWARE_DOCUMENTS",
     "DecidedBy",
+    "ForgeAssignees",
     "WorkItemBirth",
     "_ab_verdict",
     "_temporal_status",
@@ -132,6 +134,7 @@ __all__ = [
     "move_edge",
     "new_human_request",
     "new_work_item",
+    "offer_tracker_assignee",
     "org_base_url",
     "outputs_to_store",
     "persist_event",

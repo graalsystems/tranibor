@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from tranibor_contracts import (
@@ -64,6 +64,21 @@ TRIAL_STATE = "trial"
 REPOSITORY_FIELD = "repository"
 
 
+#: The code forges whose people a member links to their account (ADR 0161 §1).
+ForgeProvider = Literal["github", "gitlab", "forgejo"]
+FORGE_PROVIDERS: tuple[str, ...] = get_args(ForgeProvider)
+
+
+class ForgeInstance(Model):
+    """A code forge and its instance (ADR 0161 §1): `github` at `https://github.com`, `gitlab` at a
+    self-managed address (its relative URL root included), a `forgejo`. A person's numeric id is an
+    account of one instance: the same id on another instance is another person."""
+
+    provider: ForgeProvider
+    #: `https://host[:port][/root]`, without a trailing slash: compared as a string.
+    base_url: str
+
+
 class WorkItemData(Model):
     """Canonical representation of a work item, whatever the tracker."""
 
@@ -77,7 +92,15 @@ class WorkItemData(Model):
     item_type: str | None = None
     size: Size | None = None
     risk: Risk | None = None
+    #: The assignees as the tracker shows them (a login, a display name): shown, never matched.
     assignees: list[str] = Field(default_factory=list)
+    #: The assignees' stable ids on their forge, in the tracker's order (ADR 0247 §8): GitHub's and GitLab's
+    #: numeric user ids, a tracker plugin's (a Forgejo one). Only these are matched, against a member's
+    #: VERIFIED linked account of `assignee_forge` (ADR 0161 §1-2); a login never is.
+    assignee_ids: list[str] = Field(default_factory=list)
+    #: The forge and instance the ids belong to; `None` for a tracker that is no forge (Jira, Azure Boards,
+    #: the internal tracker): its assignees are offered nothing.
+    assignee_forge: ForgeInstance | None = None
     #: Who filed the item in its tracker (Jira: the reporter, `Name <e-mail>` when the site shows it).
     author: str | None = None
     created_at: datetime | None = None
@@ -321,6 +344,33 @@ class StageJobSpec(Model):
     #: The image of the agent's own container under `container` (ADR 0146 §10): the operator's, for an
     #: agent written in code (ADR 0063), whose runner is then the platform's image. None: the runner's.
     agent_image: str | None = None
+    #: Whose run this is (ADR 0262 §8): the person whose own runner may run it, never its initiator. The
+    #: owner of the personal space the run belongs to or, in any other project, the work item's accepted
+    #: responsible person (ADR 0248 §1); None for a run nobody owns, which no runner takes. Only the outpost
+    #: executor reads it.
+    work_owner_user_id: str | None = None
+    #: How long the run may wait to start, in minutes: the orchestrator's queue bound (`QUEUE_MAX_MINUTES`,
+    #: or the run's `queue_timeout_minutes`). An offer to a person's runner expires at it (ADR 0262 §6).
+    #: None: the executor's own bound.
+    queue_timeout_minutes: int | None = None
+    #: The run was placed natively on a person's runner under the organisation's
+    #: `sandbox.personal_runner.native: accepted` (ADR 0262 §10, S89-51), still the policy's at its start.
+    #: Only the outpost executor reads it; the deployment's `TRANIBOR_AGENT_ISOLATION` never stands for it.
+    native_accepted: bool = False
+    #: The vendor whose sign-in a run placed on a person's runner uses (ADR 0264 §2), as placement chose it
+    #: from the run's backend (`tranibor_core.placement.provider_of`). None: no subscription, or a run
+    #: placed before placement named it. Only the outpost executor reads it.
+    subscription_provider: str | None = None
+    #: What the project's policy asks of the place that runs the agent (`sandbox.runtime`: `default`, `gvisor`
+    #: or `kata`), apart from the deployment's class (`runtime_class`), which is what the platform's pods run
+    #: under. Only the outpost executor reads it: a person's machine has no runtime class, and a run whose
+    #: policy requires one is offered nowhere (ADR 0262 §10).
+    sandbox_runtime: str = "default"
+
+
+#: The reason of a run that waited past its queue bound and never started (`ExecStatus.reason`, and the
+#: `StageResult` the orchestrator closes it with): the same word whichever bound passed first.
+QUEUE_TIMEOUT = "queue_timeout"
 
 
 class ExecRef(Model):

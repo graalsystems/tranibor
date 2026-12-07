@@ -4,6 +4,7 @@
     python tools/cli_binary/release.py dist/cli --version 0.25.3
     python tools/cli_binary/release.py dist/cli --version 0.25.3 --partial   # fewer than five
     python tools/cli_binary/release.py dist/cli --former-names                # the GitHub release's copies
+    python tools/cli_binary/release.py dist/outpost --version 0.25.3 --kind outpost   # the runner's four
 
 The file names and the manifest are a shared contract (S62-08 serves them from the instance, the
 install scripts read the manifest):
@@ -21,6 +22,13 @@ ADR 0226 R5). For the deprecation window the former names (`choregos-linux-x86_6
 current file (`/downloads/cli/`), and `--former-names` copies each file and its cosign bundle under
 the former name, for the GitHub release only (the API image carries one copy). The manifest lists the
 current names alone: an installed CLI picks its file by platform, never by name.
+
+`--kind outpost` does the same for `tranibor-outpost` (S89-26b, ADR 0262): four files, Linux and macOS
+(there is
+no native one for Windows, ADR 0262 section 10), the same manifest shape, `SHA256SUMS` without former
+names (the
+runner never had another prefix). The API image carries them in `/opt/tranibor/outpost/` and serves them at
+`/downloads/outpost/`, where `tranibor local up` (S89-29) fetches the one for its machine.
 """
 
 from __future__ import annotations
@@ -52,6 +60,12 @@ PREFIX, FORMER_PREFIX = str(_IDENTITY["image_prefix"]), "choregos"
 TARGETS: dict[str, tuple[str, str]] = {f"{PREFIX}-{end}": target for target, end in PLATFORMS.items()}
 #: current name -> former name, for the deprecation window of ADR 0226 R5 (the same bytes).
 FORMER_NAMES: dict[str, str] = {f"{PREFIX}-{end}": f"{FORMER_PREFIX}-{end}" for end in PLATFORMS.values()}
+#: `tranibor-outpost`'s files (S89-26b): the CLI's platforms but Windows, `tranibor-outpost-<platform>`.
+OUTPOST_TARGETS: dict[str, tuple[str, str]] = {
+    f"{PREFIX}-outpost-{end}": target for target, end in PLATFORMS.items() if target[0] != "windows"
+}
+#: What each kind of release holds: its files and their platforms.
+KINDS: dict[str, dict[str, tuple[str, str]]] = {"cli": TARGETS, "outpost": OUTPOST_TARGETS}
 #: The cosign bundle beside each file (`cosign sign-blob --bundle <file>.sigstore.json`).
 BUNDLE_SUFFIX = ".sigstore.json"
 SEMVER = re.compile(r"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
@@ -65,11 +79,14 @@ def sha256(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
-def manifest(directory: pathlib.Path, version: str, *, partial: bool = False) -> dict[str, Any]:
+def manifest(
+    directory: pathlib.Path, version: str, *, partial: bool = False, kind: str = "cli"
+) -> dict[str, Any]:
     if not SEMVER.match(version):
         raise ValueError(f"not a release version: {version!r}")
-    present = [name for name in TARGETS if (directory / name).is_file()]
-    missing = sorted(set(TARGETS) - set(present))
+    targets = KINDS[kind]
+    present = [name for name in targets if (directory / name).is_file()]
+    missing = sorted(set(targets) - set(present))
     if missing and not partial:
         raise ValueError(f"binaries missing from {directory}: {missing}")
     if not present:
@@ -77,7 +94,7 @@ def manifest(directory: pathlib.Path, version: str, *, partial: bool = False) ->
     files = []
     for name in present:
         path = directory / name
-        os_name, arch = TARGETS[name]
+        os_name, arch = targets[name]
         files.append(
             {"name": name, "os": os_name, "arch": arch, "sha256": sha256(path), "size": path.stat().st_size}
         )
@@ -116,8 +133,10 @@ def former_copies(directory: pathlib.Path) -> list[str]:
     return written
 
 
-def write(directory: pathlib.Path, version: str, *, partial: bool = False) -> dict[str, Any]:
-    doc = manifest(directory, version, partial=partial)
+def write(
+    directory: pathlib.Path, version: str, *, partial: bool = False, kind: str = "cli"
+) -> dict[str, Any]:
+    doc = manifest(directory, version, partial=partial, kind=kind)
     (directory / "manifest.json").write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
     (directory / "SHA256SUMS").write_text(sha256sums(doc), encoding="utf-8")
     return doc
@@ -127,7 +146,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="SHA256SUMS and manifest.json for the CLI binaries.")
     parser.add_argument("directory", type=pathlib.Path)
     parser.add_argument("--version")
-    parser.add_argument("--partial", action="store_true", help="accept fewer than the five targets")
+    parser.add_argument("--partial", action="store_true", help="accept fewer than the targets of the kind")
+    parser.add_argument(
+        "--kind", choices=sorted(KINDS), default="cli", help="`cli` (five files) or `outpost` (four)"
+    )
     parser.add_argument(
         "--former-names",
         action="store_true",
@@ -141,7 +163,7 @@ def main() -> int:
     if not args.version:
         parser.error("--version is required")
     try:
-        doc = write(args.directory, args.version, partial=args.partial)
+        doc = write(args.directory, args.version, partial=args.partial, kind=args.kind)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

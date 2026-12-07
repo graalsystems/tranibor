@@ -26,6 +26,10 @@ GATE_OUTCOME = "gate.outcome"
 #: A memory the platform left out of the run's context, and why.
 MEMORY_SKIPPED = "memory.skipped"
 
+#: Where the platform placed the run, on which credential and for whom, before it started: the line
+#: ADR 0262 §7 calls `run.placement`. Under a namespace of its own, since `run.` is the run's (`run.result`).
+RUN_PLACEMENT = "placement.decided"
+
 #: An agent's `mcp_servers` entry names a profile that opened no tool for this run, and why (ADR 0224 §4).
 PROFILE_UNBOUND = "profile.unbound"
 
@@ -33,11 +37,13 @@ PROFILE_UNBOUND = "profile.unbound"
 PROFILE_CAPPED = "profile.capped"
 
 #: The types the platform writes in a run's journal.
-PLATFORM_EVENTS: frozenset[str] = frozenset({GATE_OUTCOME, MEMORY_SKIPPED, PROFILE_UNBOUND, PROFILE_CAPPED})
+PLATFORM_EVENTS: frozenset[str] = frozenset(
+    {GATE_OUTCOME, MEMORY_SKIPPED, PROFILE_UNBOUND, PROFILE_CAPPED, RUN_PLACEMENT}
+)
 
 #: The namespaces those types live in. Reserved whole, not type by type: a line the platform adds
 #: later under one of them is refused from a run before anyone thinks of it.
-PLATFORM_PREFIXES: tuple[str, ...] = ("gate.", "memory.", "profile.")
+PLATFORM_PREFIXES: tuple[str, ...] = ("gate.", "memory.", "profile.", "placement.")
 
 
 def platform_written(event_type: str) -> bool:
@@ -56,5 +62,6 @@ __all__ = [
     "PLATFORM_PREFIXES",
     "PROFILE_CAPPED",
     "PROFILE_UNBOUND",
+    "RUN_PLACEMENT",
     "platform_written",
 ]

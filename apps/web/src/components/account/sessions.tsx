@@ -27,6 +27,9 @@ const CHANNELS: Record<string, MessageKey> = {
   device: "shell.sessions.channelDevice",
   saml: "shell.sessions.channelSaml",
   renewed: "shell.sessions.channelRenewed",
+  pairing: "shell.sessions.channelPairing",
+  passkey: "shell.sessions.channelPasskey",
+  owner: "shell.sessions.channelOwner",
 };
 
 /**

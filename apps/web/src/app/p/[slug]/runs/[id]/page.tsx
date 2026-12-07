@@ -40,6 +40,7 @@ import { useEventStream } from "@/lib/sse";
 import type { RunEventDto } from "@/lib/types";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { RunIdentity } from "@/components/who-writes";
+import { RunPlacement, SignInStopNotice } from "@/components/runners/run-placement";
 import { useMessages } from "@/lib/i18n";
 
 export default function RunPage({
@@ -222,6 +223,12 @@ export default function RunPage({
           )}
         </div>
       </div>
+
+      <SignInStopNotice result={run.data.result} />
+      <RunPlacement
+        executedAt={run.data.executed_at}
+        credential={run.data.credential}
+      />
 
       <div className="grid gap-4 lg:grid-cols-4">
         <Card

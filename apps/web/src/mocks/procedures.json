@@ -824,6 +824,274 @@
     "origin": "shipped"
   },
   {
+    "id": "connector.chat.slack",
+    "title": "Let Slack deliver mentions and messages to their members",
+    "version": 1,
+    "audience": "org_admin",
+    "applies_to": {
+      "connector": "chat/slack"
+    },
+    "link": null,
+    "reviewed": "2026-12-05",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- A Slack workspace owner, or a person who may create a Slack application for it.\n- Your members have linked their Slack account first (**My account**, **Linked accounts**): an event reaches a\n  member only through a link they proved by signing in with Slack.\n- The platform hears Slack at `https://tranibor.example.com/api/v1/webhooks/chat/acme/<the connector's name>`. It answers within three seconds, keeps what it decided about\n  each event (never its text). What an event does is each member's own rule; when none of the addressed\n  member's rules acts, a project's trigger bound to this connector can open and start a work item, offered to\n  that member (never accepted for them). An event whose author the platform has not authenticated as a member\n  can therefore cause a run in a project that declared such a trigger.\n- A personal installation publishes one loopback port and has no public address, so Slack cannot post to it:\n  use `socket` mode (the installation dials Slack, no address needed, nothing to open). `events` mode works there\n  only through the installation's relay hostname; the readiness item **Webhooks reachable from the internet** (`webhooks-reachable`) says whether Slack\n  would get through."
+      },
+      {
+        "key": "at",
+        "title": "At Slack",
+        "markdown": "1. **api.slack.com/apps**, your application, **Event Subscriptions**: **Request URL** `https://tranibor.example.com/api/v1/webhooks/chat/acme/<the connector's name>`; Slack\n   asks the platform for a challenge and the platform answers it once the request is signed.\n2. **Subscribe to bot events**: `app_mention` and `message.im`.\n3. **Basic Information**: copy the **Signing Secret**. Your team id is under **About this workspace** (`T...`).\n4. `socket` mode only (a personal installation): **Socket Mode**, switch **Enable Socket Mode** on, then in\n   **Basic Information**, **App-Level Tokens**, **Generate Token and Scopes** with the scope `connections:write`\n   and copy the token (`xapp-...`). In this mode **Event Subscriptions** has no Request URL to fill: only the two\n   bot events of step 2."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "The application needs the bot scopes `app_mentions:read` and `im:history`, and no user scope. In `socket` mode\nits app-level token has the one scope `connections:write`: it opens the connection and reads nothing. The platform reads\nwho wrote and who was mentioned (their Slack ids), never the history of a channel."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "1. Administration, **Connectors**, **Declare**: capability **Chat events**, type **Slack events**.\n2. `team_id`: the team id. `signing_secret`: the Signing Secret, in the password field.\n3. `socket` mode: set `mode` to `socket` and paste the app-level token in `app_token`; the platform then opens\n   the connection itself, and a deployment that turned Socket Mode off (`TRANIBOR_CHAT_SOCKET`) does not.\n4. Tick **open the hosts in the egress allowlist** (or open `slack.com` yourself)."
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "Mention the application in a channel, or write to it. In the connector's journal the event shows as `no_rule`\nuntil its member has a rule; nothing else is stored of it."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- Slack says the request URL did not answer: the signing secret is wrong, or the platform is not reachable at that\n  address (a personal installation has no public address: use `socket` mode).\n- `socket` mode hears nothing: the `app_token` is wrong or lacks `connections:write` (Slack answers `invalid_auth`\n  or `missing_scope`; the platform then waits ten minutes before it tries again), Socket Mode is not enabled on the\n  application, or the deployment's chat socket is off.\n- A delivery is refused (401): the signature, the timestamp (five minutes either way) or the team is not the\n  connector's.\n- An event is `unmatched`: nobody proved that Slack account in this organisation."
+      }
+    ],
+    "values": {},
+    "egress": [
+      "slack.com"
+    ],
+    "fields": {
+      "team_id": "the Slack team id (T0123...) this connector is bound to",
+      "mode": "`events` (Slack posts to the platform; the default) or `socket`",
+      "signing_secret": "the Slack application's Signing Secret, typed once",
+      "bot_token": "the application's bot token, only to send a member a notice; optional",
+      "app_token": "the application's app-level token, only in `socket` mode"
+    },
+    "vendor_docs": [
+      {
+        "title": "Verifying requests from Slack",
+        "url": "https://docs.slack.dev/authentication/verifying-requests-from-slack/"
+      },
+      {
+        "title": "Events API",
+        "url": "https://docs.slack.dev/apis/events-api/"
+      }
+    ],
+    "origin": "shipped"
+  },
+  {
+    "id": "connector.chat_account.entra-oidc",
+    "title": "Let members link their Microsoft Entra account",
+    "version": 1,
+    "audience": "org_admin",
+    "applies_to": {
+      "connector": "chat_account/entra-oidc"
+    },
+    "link": null,
+    "reviewed": "2026-12-05",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- A Microsoft Entra administrator, or a person who may register an application in the directory.\n- What it is for: each member signs in with Microsoft once from **My account** and the platform records their\n  object id (`oid`) within their directory (`tid`) as a **verified** link. The link only tells the platform which\n  member a Teams message or event is for. It opens no session and grants no right.\n- The platform reads the sign-in once, at the link, and keeps neither a token nor anything else than the object\n  id, the directory id and the display name.\n- An account can only be proven by signing in: an administrator cannot type one in.\n- A personal installation: you are its only member, so you link your own account. The redirect address is the\n  installation's public address: a relay hostname when one is set, otherwise Microsoft accepts `http://localhost`\n  for a web redirect."
+      },
+      {
+        "key": "at",
+        "title": "At Microsoft Entra",
+        "markdown": "1. **Microsoft Entra admin center**, **App registrations**, **New registration**. Supported account types: the\n   directories you name below (a multitenant application is fine: the platform checks the directory itself).\n2. **Redirect URI**, platform **Web**: `https://tranibor.example.com/api/v1/auth/linked-accounts/callback`.\n3. **Certificates & secrets**, **New client secret**: copy its **Value** now.\n4. **Overview**: copy the **Application (client) ID** and the **Directory (tenant) ID**.\n5. **API permissions**: `openid` and `profile` only (delegated, no admin consent needed)."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "The platform asks for the `openid` and `profile` scopes and nothing else, with PKCE: it can read who the member is\n(object id, directory, name), not their mail, files or calendar."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "1. Administration, **Connectors**, **Declare**: capability **Member accounts**, type **Sign in with Microsoft Entra ID**.\n2. `client_id`: the Application (client) ID. `client_secret`: the secret's Value, in the password field.\n3. `allowed_tenants`: the Directory (tenant) IDs whose accounts may be linked. An account of any other directory is refused.\n4. Tick **open the hosts in the egress allowlist** (or open `login.microsoftonline.com` yourself)."
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "Open **My account**, **Linked accounts**, **Link** next to Microsoft Entra. After signing in you come back to the\npage and the account shows with a **Verified** badge."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- `link_error=foreign_workspace`: the account belongs to a directory that is not in `allowed_tenants`.\n- `link_error=forge_refused`: the redirect URI at Microsoft differs from `https://tranibor.example.com/api/v1/auth/linked-accounts/callback`, or the\n  client secret is wrong or expired.\n- `link_error=instance_unusable`: the connector's secret cannot be read; type it again.\n- `link_error=taken`: that account is already linked to another member of the organisation.\n- A timeout, or `egress_refused` in the logs: open `login.microsoftonline.com` in the egress allowlist."
+      }
+    ],
+    "values": {
+      "oauth_callback:linked-accounts": "https://tranibor.example.com/api/v1/auth/linked-accounts/callback"
+    },
+    "egress": [
+      "login.microsoftonline.com"
+    ],
+    "fields": {
+      "client_id": "the application's (client) ID",
+      "allowed_tenants": "the directory (tenant) IDs, as GUIDs, whose accounts may be linked; never empty",
+      "client_secret": "a client secret of the application, typed once"
+    },
+    "vendor_docs": [
+      {
+        "title": "OpenID Connect on the Microsoft identity platform",
+        "url": "https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc"
+      },
+      {
+        "title": "OAuth 2.0 authorization code flow",
+        "url": "https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow"
+      },
+      {
+        "title": "Register an application",
+        "url": "https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app"
+      }
+    ],
+    "origin": "shipped"
+  },
+  {
+    "id": "connector.chat_account.notion-oidc",
+    "title": "Let members link their Notion account",
+    "version": 1,
+    "audience": "org_admin",
+    "applies_to": {
+      "connector": "chat_account/notion-oidc"
+    },
+    "link": null,
+    "reviewed": "2026-12-05",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- A Notion workspace owner, or a person who may create an integration for it.\n- What it is for: each member connects Notion once from **My account** and the platform records their Notion user\n  id within the workspace as a **verified** link. The link only tells the platform which member an event of that\n  Notion account is for. It opens no session and grants no right.\n- The platform asks Notion for a token that stands for the person (`owner=user`), reads who they are from the\n  answer, and drops the token: it keeps neither it nor the e-mail address, only the user id, the workspace id,\n  the name and the avatar address.\n- An account can only be proven by connecting: an administrator cannot type one in.\n- A personal installation: you are its only member, so you link your own account. The redirect address is the\n  installation's public address: set its relay hostname first if Notion refuses a loopback one."
+      },
+      {
+        "key": "at",
+        "title": "At Notion",
+        "markdown": "1. **notion.so/profile/integrations**, **New integration**, type **Public**.\n2. **Redirect URIs**: `https://tranibor.example.com/api/v1/auth/linked-accounts/callback`.\n3. Copy the **OAuth client ID** and the **OAuth client secret**.\n4. The workspace id is in **Settings**, **General**, or in the answer of the first sign-in (`workspace_id`)."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "Notion has no scopes: the consent page lists what the integration may reach. The platform never calls Notion with\nthe token, so grant it no page."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "1. Administration, **Connectors**, **Declare**: capability **Member accounts**, type **Connect with Notion**.\n2. `client_id`: the OAuth client ID. `client_secret`: the OAuth client secret, in the password field.\n3. `allowed_tenants`: the workspace ids whose accounts may be linked. An account of any other workspace is refused.\n4. Tick **open the hosts in the egress allowlist** (or open `api.notion.com` yourself)."
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "Open **My account**, **Linked accounts**, **Link** next to Notion. After granting access at Notion you come back to\nthe page and the account shows with a **Verified** badge."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- `link_error=foreign_workspace`: the account belongs to a workspace that is not in `allowed_tenants`.\n- `link_error=forge_refused`: the redirect URI at Notion differs from `https://tranibor.example.com/api/v1/auth/linked-accounts/callback`, the\n  client secret is wrong, or Notion answered a token that is not a person's.\n- `link_error=instance_unusable`: the connector's secret cannot be read; type it again.\n- `link_error=taken`: that account is already linked to another member of the organisation.\n- A timeout, or `egress_refused` in the logs: open `api.notion.com` in the egress allowlist."
+      }
+    ],
+    "values": {
+      "oauth_callback:linked-accounts": "https://tranibor.example.com/api/v1/auth/linked-accounts/callback"
+    },
+    "egress": [
+      "api.notion.com"
+    ],
+    "fields": {
+      "client_id": "the public integration's OAuth client ID",
+      "allowed_tenants": "the Notion workspace IDs (GUIDs) whose accounts may be linked; never empty",
+      "client_secret": "the public integration's OAuth client secret, typed once"
+    },
+    "vendor_docs": [
+      {
+        "title": "Authorization",
+        "url": "https://developers.notion.com/docs/authorization"
+      },
+      {
+        "title": "Create a token",
+        "url": "https://developers.notion.com/reference/create-a-token"
+      }
+    ],
+    "origin": "shipped"
+  },
+  {
+    "id": "connector.chat_account.slack-oidc",
+    "title": "Let members link their Slack account",
+    "version": 1,
+    "audience": "org_admin",
+    "applies_to": {
+      "connector": "chat_account/slack-oidc"
+    },
+    "link": null,
+    "reviewed": "2026-12-05",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- A Slack workspace owner, or a person who may create a Slack application for it.\n- What it is for: each member signs in with Slack once from **My account** and the platform records their Slack\n  user id within the team as a **verified** link. The link only tells the platform which member an event of that\n  Slack account is for. It opens no session and grants no right.\n- The platform reads the member once, at the link, and keeps neither the access token nor anything else than the\n  user id, the team id, the display name and the avatar address.\n- An account can only be proven by signing in: an administrator cannot type one in.\n- A personal installation: you are its only member, so you link your own account. Slack asks for an https redirect:\n  set the installation's relay hostname as its public address first, or the sign-in cannot come back."
+      },
+      {
+        "key": "at",
+        "title": "At Slack",
+        "markdown": "1. **api.slack.com/apps**, **Create New App**, **From scratch**.\n2. **OAuth & Permissions**, **Redirect URLs**: `https://tranibor.example.com/api/v1/auth/linked-accounts/callback`.\n3. **User Token Scopes**: `openid` and `profile`, nothing else.\n4. **Basic Information**: copy the **Client ID** and the **Client Secret**.\n5. Your team id is in the workspace URL or under **About this workspace** (it starts with `T`)."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "The platform asks for the `openid` and `profile` scopes and nothing else: it can read who the member is (user id,\nteam, name, avatar), not their messages, channels or e-mail address."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "1. Administration, **Connectors**, **Declare**: capability **Member accounts**, type **Sign in with Slack**.\n2. `client_id`: the Client ID. `client_secret`: the Client Secret, in the password field.\n3. `allowed_tenants`: the team ids whose accounts may be linked. An account of any other team is refused.\n4. Tick **open the hosts in the egress allowlist** (or open `slack.com` yourself)."
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "Open **My account**, **Linked accounts**, **Link** next to Slack. After signing in at Slack you come back to the\npage and the account shows with a **Verified** badge."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- `link_error=foreign_workspace`: the account belongs to a team that is not in `allowed_tenants`, or to a Slack\n  Enterprise Grid organisation, which is not supported yet.\n- `link_error=forge_refused`: the redirect URL at Slack differs from `https://tranibor.example.com/api/v1/auth/linked-accounts/callback`, or the\n  client secret is wrong or was regenerated.\n- `link_error=instance_unusable`: the connector's secret cannot be read; type it again.\n- `link_error=taken`: that Slack account is already linked to another member of the organisation.\n- A timeout, or `egress_refused` in the logs: open `slack.com` in the egress allowlist."
+      }
+    ],
+    "values": {
+      "oauth_callback:linked-accounts": "https://tranibor.example.com/api/v1/auth/linked-accounts/callback"
+    },
+    "egress": [
+      "slack.com"
+    ],
+    "fields": {
+      "client_id": "the Slack application's Client ID",
+      "allowed_tenants": "the Slack team ids (T0123...) whose accounts may be linked; never empty",
+      "client_secret": "the Slack application's Client Secret, typed once"
+    },
+    "vendor_docs": [
+      {
+        "title": "Sign in with Slack",
+        "url": "https://docs.slack.dev/authentication/sign-in-with-slack/"
+      },
+      {
+        "title": "openid.connect.token",
+        "url": "https://docs.slack.dev/reference/methods/openid.connect.token/"
+      },
+      {
+        "title": "openid.connect.userInfo",
+        "url": "https://docs.slack.dev/reference/methods/openid.connect.userInfo/"
+      }
+    ],
+    "origin": "shipped"
+  },
+  {
     "id": "connector.ci.azure-pipelines",
     "title": "Read and queue runs of Azure Pipelines",
     "version": 1,
@@ -2570,7 +2838,7 @@
       {
         "key": "permissions",
         "title": "Permissions",
-        "markdown": "- Webhook mode needs nothing else: the webhook can post to the one channel you picked.\n- Bot mode needs `chat:write`. Nothing else is read from the workspace.\n- Do not enable Interactivity: Tranibor exposes no Slack interactivity endpoint today, so a message's\n  decision buttons do not post back. The button that opens the item in the console is a plain link and\n  works; decisions are taken in the console."
+        "markdown": "- Webhook mode needs nothing else: the webhook can post to the one channel you picked.\n- Bot mode needs `chat:write`. Nothing else is read from the workspace.\n- Do not enable Interactivity: Tranibor exposes no Slack interactivity endpoint, so a message carries\n  no decision button. The one button is a plain link that opens the item in the console; decisions are\n  taken in the console."
       },
       {
         "key": "in_choregos",

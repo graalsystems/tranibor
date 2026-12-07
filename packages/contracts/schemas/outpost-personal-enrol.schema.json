@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tranibor.dev/schemas/outpost-personal-enrol.schema.json",
+  "title": "OutpostPersonalEnrolEvent",
+  "description": "What `tranibor-outpost personal enrol --json` prints on its standard output, one JSON document per line (ADR 0248 section 10, ADR 0262 section 2, ADR 0243 section 6): first `pending`, once the platform has issued the device codes, so that the desktop app shows them and opens the verification address itself; then `enrolled`, once the person approved and the instance is active, with what the daemon's policy pins (`control_plane` and `door_keys` come from the enrolment's answer only). A failed enrolment prints no `enrolled` line: it ends with a non-zero exit code and its reason on standard error. The shape is closed, and it carries no secret: neither the device code, nor the session's token, nor the enrolment token is ever printed.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/pending"
+    },
+    {
+      "$ref": "#/$defs/enrolled"
+    }
+  ],
+  "$defs": {
+    "pending": {
+      "type": "object",
+      "description": "The device flow is waiting for the person: they open `verification_uri_complete` in a browser, sign in afresh, and compare `user_code` and `fingerprint` with what the page shows before approving.",
+      "required": [
+        "event",
+        "user_code",
+        "verification_uri",
+        "verification_uri_complete",
+        "expires_in",
+        "fingerprint"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "pending"
+        },
+        "user_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "verification_uri": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048
+        },
+        "verification_uri_complete": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048
+        },
+        "expires_in": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Seconds the code stays valid."
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^SHA256:[A-Za-z0-9_-]{43}$",
+          "description": "This machine's own key, as the person compares it."
+        }
+      }
+    },
+    "enrolled": {
+      "type": "object",
+      "description": "The instance is active. `control_plane` and `door_keys` are what the daemon's policy file pins, and nothing else is a source for them.",
+      "required": [
+        "event",
+        "instance_id",
+        "organisation",
+        "outpost",
+        "fingerprint",
+        "control_plane",
+        "door_keys",
+        "new_keys"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "const": "enrolled"
+        },
+        "instance_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "organisation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "outpost": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^SHA256:[A-Za-z0-9_-]{43}$"
+        },
+        "control_plane": {
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^https?://[^\\s/@?#]+$"
+        },
+        "door_keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+          }
+        },
+        "new_keys": {
+          "type": "boolean",
+          "description": "The keys were made by this enrolment (true) or already on this machine."
+        }
+      }
+    }
+  }
+}

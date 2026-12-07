@@ -300,8 +300,11 @@ stream S63 ([the plan](plan/PLAN-2026-11-10-assistants.md)).
 A task of an assistant ([ADR 0137](adr/0137-a-standing-read-only-delegation.md) points 1, 2 and 5, S63-13) is a
 workflow of the plugin run in the SUBSCRIBER's personal space: one work item per run (`tracker: internal`, the
 subscriber as initiator, `documents.task` naming the task and the installation), the workflow published in the
-space from the plugin's file when it is not there at that text. A person in the audience subscribes with
-`PUT /me/assistants/{org}/{slug}/tasks/{task}` (`kind` one of the task's triggers, `timezone` an IANA name,
+space from the plugin's file when it is not there at that text. The initiator follows the trigger
+([ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12): a click is
+`person:<email>`; a schedule, a poll or an event is `subscriber:<email>`, which reads a restricted knowledge
+base on the person's behalf only while the task's standing delegation holds. A person in the audience subscribes
+with `PUT /me/assistants/{org}/{slug}/tasks/{task}` (`kind` one of the task's triggers, `timezone` an IANA name,
 `cron` only for a schedule declared `user_timezone`), reads it with `GET`, leaves with `DELETE`, and starts it
 now with `POST …/run`. Nothing changes in the Temporal workflows: the scheduler is a job of the API
 (`assistant_tasks.task_loop`, each minute) that opens ordinary work items.
@@ -1132,6 +1135,14 @@ sealed secrets. One night was green on 2026-11-24; P1 asks for fourteen in a row
 | `close_item(key)` | `tracker_close {key, close_notes, close_code}` → `{key, closed, state?}` | `write` |
 | `list_candidates(project)` | `tracker_list_candidates {limit}` → `{keys, reason?}` | `read` |
 | webhook | `tracker_parse_event {headers, body}` → `{verified, events: [{kind, item_key, delivery_id}]}` | `read` |
+
+A forge's server (a Forgejo one) may add two keys to its `tracker_fetch_item` answer, beside the core's: the
+assignees' stable numeric ids on the forge, in the tracker's order (`assignee_ids`, strings or integers), and
+the forge they belong to (`assignee_forge: {provider: forgejo | gitlab | github, base_url}`). An id that a
+member's **verified** linked account of that provider and instance names offers them the work item at its
+birth ([ADR 0247](adr/0247-a-work-item-has-a-responsible-person.md) §8); a login in `assignees` is shown and
+never matched. Ids without a forge the platform knows offer nothing. A profile event never says the assignees
+changed, so a server's later change of assignee is not followed.
 
 `link` and `set_fields` are not in the profile: the adapter skips them (a field write is an agent's
 governed operation of the server). The loader refuses a tracker server that does not declare one of the

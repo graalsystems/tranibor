@@ -109,7 +109,7 @@ async def test_an_event_starts_the_task_of_the_person_it_names_once(
     (run,) = await _runs()
     item, owner = run
     assert owner == "ann@northwind.dev", "only the named person's personal space"
-    assert item.initiated_by == "person:ann@northwind.dev"
+    assert item.initiated_by == "subscriber:ann@northwind.dev", "an event is the subscription, not the person"
     assert item.documents["task"]["task"] == "meeting_prep"
     assert item.documents["task"]["trigger"] == "trigger" and item.documents["task"]["object"] == "ev-1"
     assert item.tracker_key == sent.json()["work_item_key"]
