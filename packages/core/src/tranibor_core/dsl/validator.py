@@ -21,6 +21,7 @@ from tranibor_contracts import (
     FACT_TYPES,
     MAX_FACTS,
     RESERVED_ARTIFACT_NAMES,
+    RESPONSIBLE_TEMPLATE,
     RUN_ACTORS,
     VALUE_TYPES,
     AgentActor,
@@ -609,6 +610,8 @@ def _check_action_approval(
             if refused is not None:
                 report.error("action.approval_template", refused, where, source)
     for e_index, entry in enumerate(action.approval.excluded):
+        if entry.strip() == RESPONSIBLE_TEMPLATE:
+            continue  # the one template that is not a field, alone in its entry (ADR 0247 §10)
         referenced(entry, [*location, "excluded", e_index], whole=True)
 
 
@@ -768,6 +771,16 @@ def _check_references(
                 "actor.unknown",
                 f"escalation to an unknown actor: {actor.escalate_to}",
                 ["actors", actor_id, "escalate_to"],
+                source,
+            )
+        if isinstance(actor, HumanActor) and actor.user == RESPONSIBLE_TEMPLATE and not actor.group:
+            report.warn(
+                "actor.responsible_without_group",
+                f"actor `{actor_id}` is addressed to the work item's responsible person and names no "
+                "`group`: "
+                "while nobody has accepted the work item, only an administrator's override or a "
+                "reassignment moves the step",
+                ["actors", actor_id, "user"],
                 source,
             )
     _check_defaults_references(wf, states, report, source)

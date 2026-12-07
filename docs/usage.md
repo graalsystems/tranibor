@@ -2398,7 +2398,12 @@ no `done_at`, and production stays where it was. Other people decide with
 `POST …/releases/{id}/decision {"decision": "approve"}`; each needs the right to release the agent, a
 human session with a sign-in younger than `step_up_minutes`, and — unless `separation_of_duties` is
 switched off — to be neither the requester nor the author of the revision (`422`). Nobody approves
-twice (`409`); with `approvals: 2`, two different people. The last approval re-checks the revision and
+twice (`409`); with `approvals: 2`, two different people. A personal installation's one person (ADR 0242
+§3) approves alone, the request they made and the revision they wrote included, and their approval is
+the count; every vote they cast, a `reject` or a `cancel` included, needs a sign-in younger than
+`step_up_minutes` (`401 step_up_required` otherwise), and a vote that met alone what the policy asked of
+other people says `sole_member: true` with what it asked (`rule_asked`); other votes carry neither field.
+The last approval re-checks the revision and
 moves production; if production moved meanwhile (a rollback, say) the request is `superseded` and the
 approval gets `409`. `reject` needs a `reason`; the requester or an `org_admin` can `cancel`. A rollback
 never waits. An agent with `on_publish: stable` and approvals saves the revision and opens the same
@@ -2725,6 +2730,11 @@ curl -X PUT $API/orgs/acme/knowledge/architecture/grants -H 'Content-Type: appli
 person who reads it: the person who started the work item (a fan-out child acts for its parent's).
 A scheduled or tracker-triggered work item names no person, so its runs stop at stage start with
 `KnowledgeRefused` ([ADR 0097](adr/0097-a-run-reads-a-restricted-base-on-behalf-of-its-initiator.md)).
+A run of a person's standing task (a schedule, a poll, an event: `subscriber:<email>`,
+[ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §12)
+acts for that person only while the task's standing delegation holds, judged at each read; without one
+it acts for nobody, and the refusal names "a standing task or rule of `<email>`". Their click on the task
+is `person:<email>`.
 A grant revoked while a run is in flight holds at the run's next read.
 What the run writes then stays with the base's readers
 ([ADR 0114](adr/0114-what-a-run-writes-after-reading-a-restricted-base-stays-restricted.md)): the work
@@ -2957,6 +2967,17 @@ no internet; `deny_by_default: false` is accepted for old files and **ignored** 
 every public host. `GET /projects/{id}/network` returns what the project's runs really get: the
 effective allowed hosts (the repository host is implied), the deny list, the rates, and what the
 ceiling clamped.
+
+A run on its person's own subscription (placed on their runner,
+[ADR 0264](adr/0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md) §9)
+also gets its provider's hosts, implied like the repository's: its vendor CLI reaches its provider itself,
+through its runner's CONNECT listener and the egress proxy. Today that is `api.anthropic.com` for Claude
+(`tranibor_core.placement.PROVIDER_HOSTS`). No other run gets them, a gateway run of the same project
+included, and every deny list wins over them: a deny list that covers the provider's host refuses the
+subscription at placement (`provider_host_denied`). Under `preferred` the run then stays on the platform,
+on the gateway, when `sandbox.personal_runner.credential` lists `gateway`; otherwise (the personal
+posture's default is `[subscription]`) it is refused with `gateway_not_listed`. The project's page does
+not list them, since they belong to a run, not to the project.
 
 An agent version may carry its own `network`:
 
@@ -3727,7 +3748,15 @@ account** through the forge's own sign-in.
 The API still accepts `external_id` for an instance that hides its users from anonymous readers. It is shown as
 **Declared**, not verified, until the member links it themself. One forge account belongs to one member of an organisation, whichever way it was
 linked. Today a declared github.com link is honoured for the signed comments above like a verified one (it
-always was); requiring `verified` is a later switch. The routes of S47-14
+always was); requiring `verified` is a later switch. A verified link also makes the member the one a work item
+is **offered** to when its tracker assigns the issue to that forge account (GitHub, GitLab, a Forgejo tracker
+plugin; [ADR 0247](adr/0247-a-work-item-has-a-responsible-person.md) §8): matched by the numeric id on the same
+instance, never by login, the first assignee in the tracker's order who may hold the item. A declared link
+offers nothing until its member proves it, and the offer is never an acceptance: the member accepts it
+themself. A later assignee change in the tracker moves or withdraws the tracker's own offer; once someone
+accepted the item, or someone else offered it, the change is listed in the project's **Received events** as
+"assignee change not applied" and the holder stays. Jira and Azure Boards assignees offer nothing: those
+trackers have no linked account. The routes of S47-14
 (`/orgs/{org}/members/{user_id}/tracker-identities/github`) still answer, deprecated: they read and write the
 member's github.com link.
 
@@ -3789,6 +3818,21 @@ late. With an external tracker, or with the reconciliation loop off
 (`reconcile_interval_seconds: 0`), nothing fires. Fields the workflow refuses are logged and the
 pass reports the schedule under `refused`; the other schedules still fire.
 
+### Who is responsible for a new work item
+
+A work item may name a responsible person beside its initiator ([ADR 0247](adr/0247-a-work-item-has-a-responsible-person.md)
+§7). The door it comes through decides, once, at birth:
+
+- the console, the API and the MCP door take `responsible`: `me` (you: accepted from your own session, only
+  offered from a token or the MCP door) or a member's e-mail (offered to them); nothing leaves it unheld. An
+  address that names nobody who may hold the item is refused (`422 cannot_hold`) and nothing is created;
+- a launch or an event proposal you confirm makes you responsible, accepted;
+- an HTTP trigger's `responsible` offers it (below);
+- in a personal space, its owner's own session holds what it creates; a token, a schedule or a trigger offers
+  nothing.
+
+Every other door leaves the item unheld, and `initiated_by` is untouched.
+
 ### Work items opened by another system (HTTP triggers)
 
 With `tracker: internal`, any system that can send JSON — a monitoring tool, a form, a CRM, a
@@ -3804,7 +3848,39 @@ triggers:
     labels: ["{/category}"]      # with `trigger:incident`, read by the routing
     fields: { number: /number, ci: /cmdb_ci }   # JSON pointers; validated by the workflow's inputs
     workflow: incident-triage    # optional; the project's routing otherwise
+    responsible: ada@example.org # optional: a member the work item is offered to, never accepted
 ```
+
+`responsible` offers each work item to that member ([ADR 0247](adr/0247-a-work-item-has-a-responsible-person.md)
+§7). An address that names nobody who may hold the item (not a member, no `item:control`) still opens the item,
+which nobody holds, and the call's outcome, in the answer and in the project's received events, is
+`responsible_not_offered`.
+
+#### A trigger fed by a chat event
+
+A trigger may name a `chat` connector of the organisation instead of being called over HTTP
+([ADR 0273](adr/0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) §15):
+
+```yaml
+triggers:
+  - name: chat-review
+    connector: slack-main        # no URL, no token; `responsible` and `auth` do not apply
+    title: "Review requested in {/where/channel}"
+    fields: { portfolio: /where/channel }   # the event's content: text, permalink, kind, source, where, ts
+    workflow: review
+    when: { /kind: [mention, direct_message] }
+```
+
+A verified event addressed to a member whose chat account they proved opens a work item in the project and offers
+it to that member: it is never accepted for them, and nothing acts for them until they accept it. It happens only
+when the member's own event rules did nothing with the event. A member who may not hold the item (not a member of
+the project, no `item:control`) is offered nothing and no item is opened; an account nobody proved opens nothing.
+The event's people (author, mentioned accounts) are not in what the trigger maps. The member's event journal says
+`routed` (reason `trigger`) or `refused` (`cannot_hold`, `trigger_refused`); the project's received events say what
+the trigger decided. The trigger list reports `connector` and no `url` for it; minting its token and firing it by
+hand are refused (422), and its webhook path answers 404, because a chat event never makes an item nobody holds.
+Any event that reaches an addressed member, from an author the platform has not authenticated, can start a run
+in a project that declares such a trigger: declare one only where that is wanted.
 
 Mint the trigger's token (shown once; minting again revokes the old one; needs `connector:write`),
 then give the URL and the token to the other system:
@@ -4159,7 +4235,9 @@ as they spend no model token. An assistant's installation page has the same pane
 assistant (`assistant=<installation id>`: its conversations' turns and its tasks), by model or agent.
 
 The panels read the cost report with a filter: `agent` (its slug), `workflow` (its name) and `work_item`
-narrow it, combined with each other and with `kind`, `since` and `until`; `group_by=run` names each run by
+narrow it, combined with each other and with `kind` (`model`, `tool`, `distill`, or `subscription`: the
+lines of runs on a person's own subscription, at 0 and unmeasured, see
+[A personal installation](personal.md#what-a-run-on-the-subscription-spends)), `since` and `until`; `group_by=run` names each run by
 its work item's key and stage (`PAY-12 · review #2` for a second attempt). `assistant` (an assistant
 installation's id) narrows it to that assistant's conversation turns and tasks, and `group_by=assistant`
 names each installation by its slug, `—` for what no assistant spent. The report's `total` carries
@@ -4311,6 +4389,23 @@ budget of one answer) and the plugin, which change only with a new plugin versio
 budgets and the conversation limits, changed on this page; the guardrails, changed in the organisation's
 policy. The model and the guardrails are read where your own conversations run, so they show once you have a
 personal space.
+
+## 7 ter. Administer from an MCP client
+
+An organisation's administrator can run the work of the **Library** and **Administration** pages from their AI
+client: mint a token with `tranibor tokens create --name claude-admin --scope mcp:admin --expires-in-days 30`
+(or tick the administration scope in My account) and connect the client to `/mcp`. The client then lists
+`admin_*` tools: it reads the installed plugins and the versions on offer, the connectors (without secrets),
+the members, the policy ceiling and the organisation's recent audit entries, and it can install, upgrade or
+uninstall a plugin, create or delete a plugin server's instance, set a connector's non-secret configuration,
+set the policy ceiling and change an existing member's role. Each write goes through the same service as the
+console and is audited with the client's name.
+
+What stays yours, in the console: a plugin that brings a server still needs a **second administrator** (the
+client answers `pending_approval` with the link, and nothing is installed until they approve), and a secret's
+value, removing the ceiling, granting `org_admin` and inviting someone new are never done through a client. A
+member who is not an administrator, an agent, a machine account or a token bound to a project does not see
+these tools at all. See [Integrations](integrations.md#administering-from-a-client-mcpadmin) for the list.
 
 ## Known limits, stated rather than discovered
 

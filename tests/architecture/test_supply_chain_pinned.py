@@ -12,6 +12,14 @@ changing. Every reference is therefore pinned to what it resolves to:
 - nothing says `latest` (`npm@latest`, `image:latest`) in a Dockerfile, a workflow, a compose file
   or a demo manifest.
 
+One form of compose `image:` is a pin without a literal digest: an image of this repository's own release
+(`<registry>/<prefix>-<component>`), its tag followed by a REQUIRED digest variable that the file declares
+in `x-release-env`, `name:<tag>@${TRANIBOR_<COMPONENT>_DIGEST:?…}`. The personal bundle (ADR 0242) is
+written before the release it runs, and `tranibor local up` writes those variables from the signed release
+it starts (S89-28): compose refuses to start without each, and a value that is no digest is no image
+reference. Nothing broader: an optional or defaulted variable, an undeclared one, a third-party image or a
+digest without a tag is still a reference that moves.
+
 Not a pin, so not checked here, each for a written reason:
 
 - `runs-on: ubuntu-latest` is GitHub's runner label, the machine the job runs on, not an artifact
@@ -30,11 +38,12 @@ from __future__ import annotations
 import os
 import re
 import shlex
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
 import yaml
+from tranibor_core.publishing import IMAGE_COMPONENTS, PUBLISHING
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -55,10 +64,14 @@ ARGUMENT_BASES: dict[str, str] = {
     ),
 }
 
-#: Exceptions to the rules, as (file, reference): reason. Empty, and meant to stay so.
+#: Exceptions to the rules, as (file, reference): reason. Empty, and meant to stay so: a release image of the
+#: personal bundle is pinned by the digest variable its file declares in `x-release-env`
+#: (`_pinned_by_its_release`), not by an exception (`test_no_reference_is_excepted`).
 ALLOWED: dict[tuple[str, str], str] = {}
 
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
+#: A release image's digest named by a required variable (the one form above): `@${NAME_DIGEST:?message}`.
+RELEASE_DIGEST = re.compile(r":[^@]+@\$\{(?P<variable>[A-Z][A-Z0-9_]*_DIGEST):\?[^${}]*\}$")
 ACTION = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
 USES = re.compile(r"^\s*-?\s*uses:\s*(\S+)(.*)$")
 VERSION_COMMENT = re.compile(r"^\s+#\s*v?\d+(\.\d+)*\S*\s*$")
@@ -155,13 +168,21 @@ def unpinned_dockerfile_images(text: str, arguments_allowed: bool = False) -> li
     return bad
 
 
+def _pinned_by_its_release(image: str, document: dict[str, Any]) -> bool:
+    """This repository's own image, its tag then a required digest variable that `x-release-env` declares."""
+    own = any(image.startswith(f"{PUBLISHING.image_name(c)}:") for c in IMAGE_COMPONENTS)
+    found = RELEASE_DIGEST.search(image)
+    declared = document.get("x-release-env") or []
+    return own and found is not None and found.group("variable") in declared
+
+
 def unpinned_compose_images(document: dict[str, Any]) -> list[str]:
     bad = []
     for service in (document.get("services") or {}).values():
         image = service.get("image")
         if image is None or "build" in service:
             continue  # built here, from a Dockerfile this test checks
-        if not DIGEST.search(str(image)):
+        if not DIGEST.search(str(image)) and not _pinned_by_its_release(str(image), document):
             bad.append(str(image))
     return bad
 
@@ -248,11 +269,12 @@ def latest_references(text: str) -> list[str]:
 # --- the repository ---
 
 
-def _offences() -> dict[str, list[str]]:
+def _offences(allowed: Mapping[tuple[str, str], str] = ALLOWED) -> dict[str, list[str]]:
+    """Every reference that moves, by file, but the `allowed` ones (`{}`: every one)."""
     offences: dict[str, list[str]] = {}
 
     def add(path: Path, refs: list[str]) -> None:
-        refs = [r for r in refs if (_rel(path), r) not in ALLOWED]
+        refs = [r for r in refs if (_rel(path), r) not in allowed]
         if refs:
             offences.setdefault(_rel(path), []).extend(refs)
 
@@ -297,10 +319,31 @@ def test_every_action_image_and_tool_is_pinned() -> None:
     )
 
 
+def stale_exceptions(
+    allowed: Mapping[tuple[str, str], str], offences: Mapping[str, list[str]]
+) -> list[tuple[str, str]]:
+    """The exceptions whose file no longer has their reference, given every file's unfiltered `offences`:
+    a dead exception would let that reference back in unnoticed."""
+    return [(path, ref) for path, ref in allowed if ref not in offences.get(path, [])]
+
+
+def test_no_reference_is_excepted() -> None:
+    """`ALLOWED` is empty and stays so: an image of this repository's release is pinned by the required digest
+    variable its compose file declares in `x-release-env` (`_pinned_by_its_release`), a tag-only one is not
+    pinned at all, and a copy of the personal bundle (the CLI's) is held to the same rule."""
+    assert ALLOWED == {}, (
+        "an exception to the pins: pin the image to its digest, or, for this repository's own release "
+        "image in a compose file, to `:${TRANIBOR_VERSION:?…}@${TRANIBOR_<COMPONENT>_DIGEST:?…}` declared "
+        f"in `x-release-env`; got {sorted(ALLOWED)}"
+    )
+
+
 def test_every_argument_base_and_exception_says_why_and_still_exists() -> None:
     for path, reason in [*ARGUMENT_BASES.items(), *((p, r) for (p, _), r in ALLOWED.items())]:
         assert reason.strip(), f"{path}: an exception without a reason"
         assert (ROOT / path).is_file(), f"{path}: a stale exception"
+    stale = stale_exceptions(ALLOWED, _offences({}))
+    assert not stale, f"stale exceptions, their file no longer has their reference: {stale}"
     for path in ARGUMENT_BASES:
         assert re.search(r"^FROM \$\{?\w+", (ROOT / path).read_text(encoding="utf-8"), re.M), (
             f"{path} no longer starts from an argument: remove it from ARGUMENT_BASES"
@@ -397,6 +440,44 @@ jobs:
         "registry:2",
         "kindest/node:v1.28.15",
     ]
+
+
+def test_a_release_image_is_pinned_by_the_required_digest_its_file_declares_and_by_nothing_looser() -> None:
+    """The one form a compose image may take without a literal digest, and its near misses."""
+    own, other = PUBLISHING.image_name("api"), PUBLISHING.image_name("web")
+    version = "${TRANIBOR_VERSION:?the release to run}"
+    digest = "${TRANIBOR_API_DIGEST:?the release's digest of the image}"
+    pinned = f"{own}:{version}@{digest}"
+    loose = {
+        "tag only": f"{own}:{version}",
+        "optional": f"{own}:{version}@${{TRANIBOR_API_DIGEST:-}}",
+        "defaulted": f"{own}:{version}@${{TRANIBOR_API_DIGEST:-sha256:{'a' * 64}}}",
+        "undeclared": f"{other}:{version}@${{TRANIBOR_WEB_DIGEST:?its digest}}",
+        "third party": f"postgres:16@{digest}",
+        "no tag": f"{own}@{digest}",
+        "nested": f"{own}:{version}@${{TRANIBOR_API_DIGEST:?${{OTHER}}}}",
+    }
+    document = {
+        "x-release-env": ["TRANIBOR_VERSION", "TRANIBOR_API_DIGEST"],
+        "services": {"pinned": {"image": pinned}} | {name: {"image": i} for name, i in loose.items()},
+    }
+    assert unpinned_compose_images(document) == list(loose.values())
+    # The same reference in a file that does not declare its variable moves.
+    assert unpinned_compose_images({"services": {"pinned": {"image": pinned}}}) == [pinned]
+
+
+def test_an_exception_whose_reference_is_gone_is_stale() -> None:
+    """The four tag-only entries the personal bundle once needed would be dead now that it is pinned: kept,
+    they would let a tag-only release image back in."""
+    own = PUBLISHING.image_name("api")
+    tag_only = f"{own}:${{TRANIBOR_VERSION:?the release to run}}"
+    pinned = f"{tag_only}@${{TRANIBOR_API_DIGEST:?its digest}}"
+    allowed = {("deploy/personal/compose.yaml", tag_only): "the bundle is written before its release"}
+    assert stale_exceptions(allowed, {"deploy/personal/compose.yaml": [pinned]}) == [
+        ("deploy/personal/compose.yaml", tag_only)
+    ]
+    assert stale_exceptions(allowed, {"deploy/personal/compose.yaml": [tag_only]}) == []
+    assert stale_exceptions(allowed, {}) == [("deploy/personal/compose.yaml", tag_only)]
 
 
 def test_latest_is_caught_and_a_runner_label_or_a_comment_is_not() -> None:

@@ -63,6 +63,7 @@ const { outpostType, atTheFloor, outpost } = vi.hoisted(() => ({
     door_keys: [],
     created_by: null,
     created_at: "2026-11-01T00:00:00Z",
+    personal: false,
     ...values,
   }),
 }));

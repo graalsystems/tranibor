@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The Linux build of the native CLI, inside the manylinux_2_28 image (`build.py --manylinux`, S62-07).
+# The Linux build of a native binary, inside the manylinux_2_28 image (`build.py --manylinux`, S62-07):
+# the CLI's, or `tranibor-outpost`'s when TARGET says `outpost` (S89-26).
 # Runs as root in a throwaway container: installs ccache (EPEL) and uv, runs build.py with the image's
 # Python 3.12, then gives the files it wrote back to the user who started it.
 set -euo pipefail
@@ -20,4 +21,4 @@ if [ -f /opt/_internal/static-libs-for-embedding-only.tar.xz ]; then
 fi
 "${PYTHON}" -m pip install --quiet --disable-pip-version-check --root-user-action=ignore "uv==0.13.7"
 export PATH="$(dirname "${PYTHON}"):${PATH}"
-"${PYTHON}" tools/cli_binary/build.py --python "${PYTHON}" --out "${OUT}"
+"${PYTHON}" tools/cli_binary/build.py --python "${PYTHON}" --out "${OUT}" --target "${TARGET:-cli}"

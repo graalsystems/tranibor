@@ -172,11 +172,23 @@ class AgentActor(Strict):
 #: A person, by the e-mail address the platform knows them by; matched without regard to case.
 PersonEmail = Annotated[str, Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")]
 
+#: The one template a human step's `user` and an action's `approval.excluded` may hold beside e-mail
+#: addresses (ADR 0247 §9, §10): the work item's responsible person, resolved when a request is listed or
+#: answered, never stored as a name when it is created. Spelled with exactly one space inside the braces.
+RESPONSIBLE_TEMPLATE = "{{ work_item.responsible }}"
+
+#: A human step's `user`: an e-mail address, or `RESPONSIBLE_TEMPLATE`.
+HumanUser = Annotated[
+    str,
+    Field(min_length=3, max_length=254, pattern=r"^([^@\s]+@[^@\s]+|\{\{ work_item\.responsible \}\})$"),
+]
+
 
 class HumanActor(Strict):
     """A person answers the step (ADR 0044, ADR 0153): a group, a person, or a person first.
 
-    `group` alone: a member of the group answers. `user` alone: that person answers. Both: the person
+    `group` alone: a member of the group answers. `user` alone: that person answers (`user` may be
+    `{{ work_item.responsible }}`: the work item's accepted responsible person, ADR 0247 §9). Both: the person
     is asked first, and once the step's SLA (`sla_hours`, 24 h by default) has passed the group may
     answer too. An organisation administrator may always answer, and that override is audited. An
     absent `user` is left out of the stored spec, so a group-only workflow keeps its digest.
@@ -184,7 +196,7 @@ class HumanActor(Strict):
 
     type: Literal[ActorType.HUMAN] = ActorType.HUMAN
     group: str | None = None
-    user: PersonEmail | None = None
+    user: HumanUser | None = None
     sla_hours: int | None = Field(default=None, ge=1)
     escalate_to: str | None = None
 
@@ -425,7 +437,8 @@ class ActionApprovalSpec(Strict):
     #: Who may NOT decide this action, whatever their rank (ADR 0196): e-mail addresses, or in a
     #: workflow's action ONE field of the work item each, `{{ fields.upn }}`, rendered when it is
     #: proposed — the person an access grants, the person who asked for it. An empty value excludes
-    #: nobody.
+    #: nobody. An entry may also be exactly `{{ work_item.responsible }}` (ADR 0247 §10): whoever holds the
+    #: work item when the action is proposed and whoever holds it when it is decided.
     excluded: list[Annotated[str, Field(min_length=1, max_length=300)]] = Field(
         default_factory=list, max_length=10
     )

@@ -9,7 +9,7 @@ from typing import Any, Literal
 from pydantic import ConfigDict, Field
 from tranibor_contracts import Artifact, Effort, StageResult
 
-from .base import Dto, PageMeta
+from .base import Dto, PageMeta, absent
 
 
 class WorkItemCreate(Dto):
@@ -30,6 +30,9 @@ class WorkItemCreate(Dto):
     #: The most this work item may spend, in USD (S27-06, ADR 0047). It may only tighten the
     #: workflow's `budget.ticket_usd` and the policy's ticket budget: wider is refused (422).
     budget_usd: float | None = Field(default=None, gt=0)
+    #: Who holds the work item at birth (ADR 0247 §7): `me` or a member's e-mail; `None` names nobody.
+    #: Declared by the contract before it is served: `create_work_item` refuses one until S89-77 sets it.
+    responsible: str | None = Field(default=None, min_length=1, max_length=320)
 
 
 class WorkItemUpdate(Dto):
@@ -87,6 +90,9 @@ class HumanRequestAssignee(Dto):
     group: str | None = None
     #: An organisation administrator reassigned the request: the workflow's actor no longer answers it.
     reassigned: bool = False
+    #: The step is addressed to the work item's responsible person (ADR 0247 §9): `user` is the accepted
+    #: holder, `None` while nobody has accepted the work item.
+    responsible: bool = False
 
 
 class DecisionDraftVia(Dto):
@@ -156,6 +162,24 @@ class LinkDto(Dto):
     url: str
 
 
+class ResponsibleDto(Dto):
+    """Who holds a work item (ADR 0247 §1-2): `offered` names the person and gives nothing until they
+    accept; `accepted` is set by the person themself, from their own session."""
+
+    user_id: str
+    #: `None` when the person is not visible to the caller (no longer a member of an organisation the caller
+    #: sees): the holder's id is served, never another organisation's address or name.
+    email: str | None
+    display_name: str | None
+    state: Literal["offered", "accepted"]
+    since: datetime
+    #: The door or the gesture that named them (`RESPONSIBLE_SOURCES` of the model).
+    source: Literal["door", "claim", "handover", "assign", "tracker", "trigger", "launch", "event"]
+    #: False when the holder no longer meets ADR 0247 §3's conditions. Left out of the answer until it is
+    #: read (an addition to the contract, ADR 0168): no route reads it yet (S89-76, S89-80).
+    can_hold: bool | None = Field(default=None, exclude_if=absent)
+
+
 class WorkItemDto(Dto):
     id: str
     fields: dict[str, Any] = Field(default_factory=dict)
@@ -199,6 +223,9 @@ class WorkItemDto(Dto):
     #: Who filed it, as its tracker names them (#1179): Jira's reporter (`Name <e-mail>`), the author's
     #: login on GitHub or GitLab, the person's e-mail in the console; `None` before 0.21.5.
     reporter: str | None = None
+    #: Who holds it (ADR 0247 §1), beside `initiated_by` and never instead of it; `None` when nobody does,
+    #: every work item born before S89-75 included, and in a redacted entry.
+    responsible: ResponsibleDto | None = None
     #: The restricted knowledge bases its runs were served (ADR 0114).
     restricted_knowledge: list[str] = Field(default_factory=list)
     #: A list entry the caller may not read (ADR 0114, point B): only the listed fields are filled.
@@ -230,10 +257,12 @@ class ReceivedEventDto(Dto):
 
 class TriggerDto(Dto):
     """A project's HTTP trigger (S56-01, ADR 0113): what it opens, where it is called, whether it has
-    a token. The token itself is shown once, when it is minted."""
+    a token. The token itself is shown once, when it is minted. A trigger fed by a chat connector (ADR 0273
+    section 15) names it in `connector` and has no `url`: it has no door."""
 
     name: str
-    url: str
+    url: str | None = None
+    connector: str | None = None
     workflow: str | None = None
     title: str
     key: str | None = None
@@ -453,6 +482,10 @@ class RunDto(RunSummary):
     agent_slug: str | None = None
     agent_version: int | None = None
     initiated_by: str | None = None
+    #: Where placement put the run, and on which credential (ADR 0262 §7, ADR 0264 §1): recorded facts, null
+    #: for a run placed before they were recorded.
+    executed_at: str | None = None
+    credential: Literal["gateway", "subscription"] | None = None
     #: The effort the agent version is configured with (ADR 0255, S91-21), read when the run is shown.
     #: The step's own effort is not kept on the run, so this is the version's, not always what ran.
     configured_effort: Effort | None = None

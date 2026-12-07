@@ -12,6 +12,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -79,9 +80,11 @@ def _load(message: dict[str, Any], script: dict[str, Any]) -> None:
 
 
 def _initialize(message_id: Any, script: dict[str, Any]) -> bool:
-    """Answer `initialize`; False when the script asks the agent to fail it."""
-    if script.get("fail_initialize"):
-        send({"jsonrpc": "2.0", "id": message_id, "error": {"code": -32000, "message": "broken"}})
+    """Answer `initialize`; False when the script asks the agent to fail it. `fail_initialize` may be the
+    error itself (`{"code": …, "message": …}`): a signed-out CLI's, replayed from a fixture (S89-22)."""
+    if failure := script.get("fail_initialize"):
+        error = failure if isinstance(failure, dict) else {"code": -32000, "message": "broken"}
+        send({"jsonrpc": "2.0", "id": message_id, "error": error})
         return False
     send(
         {
@@ -231,7 +234,9 @@ def _plan(session_id: str, entries: list[dict[str, str]]) -> None:
         )
 
 
-def _say(session_id: str, notes: list[str]) -> None:
+def _say(session_id: str, notes: list[str], kind: str = "agent_message_chunk") -> None:
+    """`messages`, each an `agent_message_chunk`; `thoughts`, said after them, each an
+    `agent_thought_chunk`."""
     for note in notes:
         send(
             {
@@ -240,7 +245,7 @@ def _say(session_id: str, notes: list[str]) -> None:
                 "params": {
                     "sessionId": session_id,
                     "update": {
-                        "sessionUpdate": "agent_message_chunk",
+                        "sessionUpdate": kind,
                         "content": {"type": "text", "text": note},
                     },
                 },
@@ -250,16 +255,22 @@ def _say(session_id: str, notes: list[str]) -> None:
 
 def _exit_at_start(script: dict[str, Any]) -> None:
     """`exit_at_start`: opencode 1.18.31 on a read-only config root (#1986) said why on stderr and
-    exited before reading anything."""
+    exited before reading anything. `exit_stderr`: lines it writes there first."""
     if "exit_at_start" in script:
+        for line in script.get("exit_stderr", []):
+            sys.stderr.write(line + "\n")
         sys.stderr.write("Error: FileSystem.writeFile failed: read-only file system\n")
         sys.stderr.flush()
         raise SystemExit(int(script["exit_at_start"]))
 
 
 def _new_session(message_id: Any, script: dict[str, Any]) -> None:
-    """`fail_session_new`: opencode 1.18.31 when the port rule refused its own server (#1986)."""
-    if script.get("fail_session_new"):
+    """`fail_session_new`: opencode 1.18.31 when the port rule refused its own server (#1986), or the error
+    itself (`{"code": …, "message": …}`), as Claude Code's adapter refuses a session signed out (S89-22)."""
+    if isinstance(failure := script.get("fail_session_new"), dict):
+        send({"jsonrpc": "2.0", "id": message_id, "error": failure})
+        return
+    if failure:
         sys.stderr.write("service=directory error=connection refused\n")
         sys.stderr.flush()
         error = {"code": -32603, "message": "Internal error", "data": {"service": "directory"}}
@@ -268,8 +279,21 @@ def _new_session(message_id: Any, script: dict[str, Any]) -> None:
     send({"jsonrpc": "2.0", "id": message_id, "result": {"sessionId": "sess-fake-1"}})
 
 
+def _from_environment(value: Any) -> Any:
+    """The scenario with every `{env:NAME}` replaced by that variable of the agent's own environment
+    (empty when unset): what an agent that read a credential it was given would then say or write
+    (ADR 0264, the subscription canary)."""
+    if isinstance(value, str):
+        return re.sub(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}", lambda m: os.environ.get(m.group(1), ""), value)
+    if isinstance(value, list):
+        return [_from_environment(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _from_environment(item) for key, item in value.items()}
+    return value
+
+
 def main() -> int:
-    script: dict[str, Any] = json.loads(os.environ.get("FAKE_AGENT_SCRIPT", "{}"))
+    script: dict[str, Any] = _from_environment(json.loads(os.environ.get("FAKE_AGENT_SCRIPT", "{}")))
     workspace = Path(os.environ.get("TRANIBOR_WORKSPACE_PATH", ".")).resolve()
     outgoing_id = 1000
     prompts_seen = 0
@@ -305,6 +329,7 @@ def main() -> int:
                 continue
 
             _say(session_id, plan.get("messages", []))
+            _say(session_id, plan.get("thoughts", []), "agent_thought_chunk")
             _plan(session_id, plan.get("plan_entries", []))
             for call in plan.get("model_calls", []):
                 _call_model(call)
@@ -616,12 +641,14 @@ def _grep(plan: dict[str, Any], workspace: Path) -> str:
 
 def _end_turn(plan: dict[str, Any], message_id: Any) -> None:
     """Ends the prompt turn: its stop reason — or an error, as an agent does when its provider
-    refuses the call (`error`). `stderr` lines are written first, as a provider's message would be."""
+    refuses the call (`error`, with the JSON-RPC `error_code`, -32603 unless said: ACP's `auth_required`
+    is -32000). `stderr` lines are written first, as a provider's message would be."""
     for line in plan.get("stderr", []):
         sys.stderr.write(line + "\n")
         sys.stderr.flush()
     if "error" in plan:
-        send({"jsonrpc": "2.0", "id": message_id, "error": {"code": -32603, "message": plan["error"]}})
+        error = {"code": int(plan.get("error_code", -32603)), "message": plan["error"]}
+        send({"jsonrpc": "2.0", "id": message_id, "error": error})
         return
     send(
         {

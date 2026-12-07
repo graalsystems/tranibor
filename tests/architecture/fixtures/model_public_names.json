@@ -115,8 +115,15 @@
  "OutpostCall",
  "OutpostEnrolment",
  "OutpostInstance",
+ "OutpostRun",
  "OrgSamlIdp",
  "SamlConsumedAssertion",
  "AuditChainHead",
- "AuditCheckpoint"
+ "AuditCheckpoint",
+ "Installation",
+ "WorkItemResponsibility",
+ "RESPONSIBLE_STATES",
+ "RESPONSIBLE_SOURCES",
+ "RESPONSIBILITY_GESTURES",
+ "RESPONSIBILITY_AUDIT_ACTIONS"
 ]

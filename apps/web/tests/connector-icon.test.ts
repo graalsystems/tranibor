@@ -51,5 +51,6 @@ describe("the icon of a connector (S40-03b)", () => {
     expect(connectorIconOf("gateway", "litellm")).toEqual(connectorIconOf("gateway", "anything"));
     expect(connectorIconOf("brand-new-kind", "x").kind).toBe("lucide");
     expect(connectorIconOf("documents", "web")).not.toEqual(connectorIconOf("documents", "anything"));
+    expect(connectorIconOf("runtime", "outpost")).toEqual(connectorIconOf("mdm", "anything"));
   });
 });

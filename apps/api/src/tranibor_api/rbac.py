@@ -162,6 +162,9 @@ class Principal:
     #: `surface` (a developer surface's session, ADR 0154 §6) or `api_token`; empty for a principal built
     #: any other way (a door's token, a machine, a run). A decision asks for one of the first three (§7).
     credential: str = ""
+    #: A personal installation's door the session's cookie was issued on (`loopback` or `relay`, ADR 0242 §5):
+    #: what a step-up names as the way to authenticate again (`freshness.reauth_for`). `None` elsewhere.
+    door: str | None = None
 
     def role_for(self, org: str, project_slug: str | None = None) -> Role | None:
         if project_slug:

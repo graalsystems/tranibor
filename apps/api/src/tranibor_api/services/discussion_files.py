@@ -27,7 +27,6 @@ the same way (`erase_file`).
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
@@ -230,16 +229,20 @@ async def add_file(
         raise too_large()
     image: discussion_images.StoredImage | None = None
     if discussion_images.is_image_name(safe_filename(filename)):
-        # S63-93: an image is decoded and re-encoded (no metadata, bounded pixels) in a thread, not converted.
+        # S63-93: an image is decoded and re-encoded (no metadata, bounded pixels, one decode at a time) in a
+        # thread, not converted.
         try:
-            image = await asyncio.to_thread(discussion_images.reencode, safe_filename(filename), data)
+            image = await discussion_images.reencoded(safe_filename(filename), data)
         except discussion_images.ImageRefusedError as refusal:
-            raise unprocessable(str(refusal)) from refusal
-        accepted = Accepted(
-            extension=PurePosixPath(safe_filename(filename).lower()).suffix,
-            mime=image.mime,
-            filename=safe_filename(filename),
-        )
+            # The code lets the console say why in the person's language (`ask.fileRefused.<code>`).
+            raise ApiError(
+                422,
+                "Unprocessable entity",
+                str(refusal),
+                extra={"code": refusal.code},
+            ) from refusal
+        kept = discussion_images.kept_name(safe_filename(filename), image.mime)
+        accepted = Accepted(extension=PurePosixPath(kept.lower()).suffix, mime=image.mime, filename=kept)
     else:
         try:
             accepted = accept(filename, data)

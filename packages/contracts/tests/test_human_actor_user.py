@@ -59,3 +59,30 @@ def test_a_group_only_actor_is_stored_as_it_was() -> None:
     document = _load("workflow.default-simple.json")
     dumped = Workflow.model_validate(document).model_dump(mode="json", by_alias=True, exclude_none=True)
     assert dumped["actors"]["owner"] == {"type": "human", "group": "product-owners", "sla_hours": 24}
+
+
+@pytest.mark.parametrize(
+    ("owner", "accepted"),
+    [
+        ({"type": "human", "user": "{{ work_item.responsible }}"}, True),
+        ({"type": "human", "user": "{{ work_item.responsible }}", "group": "product-owners"}, True),
+        ({"type": "human", "group": "g", "user": "{{ work_item.initiator }}"}, False),
+        ({"type": "human", "user": "{{ work_item.responsible }}x"}, False),
+        ({"type": "human", "user": "{{ fields.owner }}"}, False),
+    ],
+)
+def test_a_human_step_may_name_the_responsible_person_and_nothing_else_templated(
+    owner: dict[str, Any], accepted: bool
+) -> None:
+    """S89-79 (ADR 0247 §9): the schema and the model take the one template, and only it."""
+    assert _both(_workflow_with(owner)) == (accepted, accepted)
+
+
+def test_an_exclusion_may_hold_the_responsible_template_in_the_schema_and_the_model_says_so() -> None:
+    gaps: list[str] = []
+    excluded = contracts.load_schema("workflow.schema.json")["$defs"]["actionApproval"]["properties"][
+        "excluded"
+    ]
+    assert "{{ work_item.responsible }}" in excluded["description"], excluded
+    assert contracts.RESPONSIBLE_TEMPLATE == "{{ work_item.responsible }}"
+    assert not gaps

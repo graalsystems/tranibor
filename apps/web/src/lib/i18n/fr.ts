@@ -56,6 +56,15 @@ export const fr: Messages = {
   "ask.effort": "Effort de raisonnement", // lang: fr-ok
   "ask.effortAgents": "Par défaut", // lang: fr-ok
   "ask.effortShort": "Effort", // lang: fr-ok
+  "ask.model": "Modèle", // lang: fr-ok
+  "ask.modelChip": "Modèle : {name}", // lang: fr-ok
+  "ask.modelDefault": "Par défaut", // lang: fr-ok
+  "ask.modelDefaultNamed": "Par défaut ({name})", // lang: fr-ok
+  "ask.modelDefaultHint": "Ce que l'assistant utilise si vous ne choisissez pas.", // lang: fr-ok
+  "ask.modelProfile.fast": "Rapide et léger : des réponses vives, le coût le plus bas.", // lang: fr-ok
+  "ask.modelProfile.balanced": "Équilibré : de bonnes réponses à un coût raisonnable.", // lang: fr-ok
+  "ask.modelProfile.most_capable": "Le plus capable : les questions les plus difficiles, plus lent et plus cher.", // lang: fr-ok
+  "ask.modelRefused": "Celui-ci ne peut pas servir dans cette discussion : choisissez-en un autre, ou celui par défaut.", // lang: fr-ok
   "effort.auto": "Auto", // lang: fr-ok
   "effort.low": "Faible", // lang: fr-ok
   "effort.medium": "Moyen", // lang: fr-ok
@@ -122,6 +131,7 @@ export const fr: Messages = {
   "ask.stepRunning": "en cours", // lang: fr-ok
   "ask.sources": "Sources", // lang: fr-ok
   "ask.sourceN": "Source n° {n}", // lang: fr-ok
+  "ask.placement.runner": "Tourne sur votre runner, avec votre abonnement Claude. Aucun montant en dollars : rien n'est facturé à votre organisation.", // lang: fr-ok
   "ask.source.whats_waiting": "Ce qui vous attend", // lang: fr-ok
   "ask.source.decisions_waiting": "Décisions qui vous attendent", // lang: fr-ok
   "ask.source.tickets_found": "Tickets trouvés", // lang: fr-ok
@@ -145,11 +155,23 @@ export const fr: Messages = {
   "ask.error.turn_limit_reached": "Cette discussion a atteint sa longueur maximale. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
   "ask.error.turn_running": "Une réponse est déjà en cours dans cette discussion. Attendez qu'elle se termine, ou arrêtez-la.", // lang: fr-ok
   "ask.error.turn_on_another_replica": "Cette réponse est en cours d'écriture sur un autre serveur : elle ne peut pas s'afficher en direct. Elle apparaîtra ici dès qu'elle sera terminée.", // lang: fr-ok
+  "ask.error.model_not_choosable": "Celui choisi pour répondre dans cette discussion ne peut plus être utilisé. Choisissez-en un autre, ou celui par défaut, puis renvoyez la question.", // lang: fr-ok
   "ask.error.conversation_closed": "Cette discussion est fermée ou a expiré : elle n'accepte plus de messages. Ouvrez une nouvelle discussion pour continuer.", // lang: fr-ok
   "ask.error.nothing_to_replace": "Il ne reste aucun message de vous à relancer ou à modifier dans cette discussion. Envoyez plutôt un nouveau message.", // lang: fr-ok
   "ask.error.model_without_vision": "L'assistant ne peut pas voir les images dans cette discussion. Envoyez le message sans l'image.", // lang: fr-ok
   "ask.error.network_lost": "La connexion a été perdue. Vérifiez votre réseau et renvoyez la question.", // lang: fr-ok
   "ask.error.tool_failed": "Cette recherche a échoué, ou une source n'a pas pu être lue. La réponse peut être incomplète : dites-le si cela compte, ou réessayez.", // lang: fr-ok
+  "ask.error.runner_offline": "Votre runner ne répond pas : aucune de vos machines n'a pris cette question. Démarrez le runner sur votre ordinateur, puis renvoyez la question. Rien n'a été conservé.", // lang: fr-ok
+  "ask.error.runner_lost": "Votre runner a cessé de répondre pendant qu'il écrivait cette réponse, qui a été abandonnée. Vérifiez que votre ordinateur est allumé et que le runner tourne, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.runner_exited": "Le programme de votre runner s'est arrêté avant d'avoir une réponse. Renvoyez la question ; si cela continue, regardez le journal du runner.", // lang: fr-ok
+  "ask.error.runner_not_offered": "Cette question n'a pas pu être confiée à votre runner, qui n'est pas prêt à la prendre. Vérifiez le runner dans vos réglages, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.runner_unsupported": "Votre runner ne peut pas répondre à cette question : il ne gère pas une fonction de cette discussion. Mettez à jour le runner sur votre ordinateur, puis réessayez.", // lang: fr-ok
+  "ask.error.timeout": "La réponse a pris trop de temps et a été arrêtée. Renvoyez la question, ou demandez quelque chose de plus petit.", // lang: fr-ok
+  "ask.error.not_ready": "L'assistant n'était pas prêt à répondre. Patientez un instant, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.agent_error": "L'assistant a échoué ou n'a rien répondu. Renvoyez la question ; si cela continue, regardez le journal du runner.", // lang: fr-ok
+  "ask.error.lease_lost": "Cette réponse a été abandonnée parce que la question avait déjà été close avant son arrivée. Renvoyez la question.", // lang: fr-ok
+  "ask.error.subscription_limited": "Votre forfait Claude a atteint sa limite d'usage : il n'y a pas eu de réponse. Attendez la réinitialisation de la limite, puis renvoyez la question. Elle n'a été envoyée nulle part ailleurs.", // lang: fr-ok
+  "ask.error.subscription_unauthorized": "Votre abonnement Claude est déconnecté sur votre runner. Reconnectez-vous à Claude sur votre ordinateur avec `tranibor-outpost personal login claude`, puis renvoyez la question.", // lang: fr-ok
   "ask.error.no_access": "Vous n'avez pas accès à cette discussion ni à l'une de ses sources. Demandez à son propriétaire ou à un administrateur.", // lang: fr-ok
   "ask.error.not_found": "Cette discussion est introuvable ou n'est plus disponible. Revenez à vos discussions et démarrez-en une nouvelle.", // lang: fr-ok
   "ask.error.unknown": "Un problème est survenu et la réponse n'a pas pu aboutir. Réessayez ; si cela continue, prévenez un administrateur.", // lang: fr-ok
@@ -282,6 +304,10 @@ export const fr: Messages = {
   "ask.fileFailed": "Lecture impossible", // lang: fr-ok
   "ask.fileFailedUpload": "L'envoi n'a pas abouti. Vérifiez votre connexion et réessayez.", // lang: fr-ok
   "ask.fileFailedRead": "Le texte de ce fichier n'a pas pu être lu. Essayez un autre fichier.", // lang: fr-ok
+  "ask.fileRefused.image_unrecognised": "Ce fichier n'est pas une image PNG, JPEG, WebP ou GIF, quel que soit son nom. Essayez un autre fichier.", // lang: fr-ok
+  "ask.fileRefused.image_unreadable": "Cette image est endommagée et n'a pas pu être ouverte. Enregistrez-la de nouveau et réessayez.", // lang: fr-ok
+  "ask.fileRefused.image_too_large": "Cette image a trop de pixels : {max} mégapixels au plus. Réduisez-la et réessayez.", // lang: fr-ok
+  "ask.fileRefused.image_webp_too_large": "Cette image WebP a trop de pixels : {max} mégapixels au plus pour un WebP. Réduisez-la, ou envoyez-la en JPEG.", // lang: fr-ok
   "ask.fileRemove": "Retirer {name}", // lang: fr-ok
   "ask.fileWait": "En attente des fichiers…", // lang: fr-ok
   "ask.refuseType": "{name} : ce type de fichier ne peut pas être lu ici. Acceptés : {types} et d'autres.", // lang: fr-ok
@@ -495,6 +521,7 @@ export const fr: Messages = {
   "ask.home.source.governed_action": "À approuver", // lang: fr-ok
   "ask.home.source.conversation_action": "Changement à confirmer", // lang: fr-ok
   "ask.home.source.launch": "Démarrage à confirmer", // lang: fr-ok
+  "ask.home.source.event_proposal": "Événement à confirmer", // lang: fr-ok
   "ask.home.since": "En attente {when}", // lang: fr-ok
   "ask.suggest.waiting": "Qu'est-ce qui attend mon accord ?", // lang: fr-ok
   "ask.suggest.project_changed": "Qu'est-ce qui a changé dans {project} cette semaine ?", // lang: fr-ok
@@ -745,8 +772,12 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.activity.agent",
   "shell.activity.assistant",
   "shell.common.organisation",
+  "shell.notifications.title",
   "shell.common.sessions",
   "shell.common.workflow",
+  "shell.eventRules.action",
+  "shell.eventRules.installation",
+  "shell.eventRules.workflow",
   "shell.device.code",
   "shell.home.eyebrow",
   "shell.knowledge.base",
@@ -781,6 +812,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "workflow.panels.actorAgent",
   "workflow.panels.transition",
   "workflow.panels.transitionId",
+  "workflow.responsible.heldBy",
   "workflow.settings.description",
   "workflow.settings.title",
   "workflow.stepPanel.kindAgent",

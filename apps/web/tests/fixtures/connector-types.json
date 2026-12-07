@@ -12,6 +12,22 @@
   "type": "demo"
  },
  {
+  "kind": "chat",
+  "type": "slack"
+ },
+ {
+  "kind": "chat_account",
+  "type": "entra-oidc"
+ },
+ {
+  "kind": "chat_account",
+  "type": "notion-oidc"
+ },
+ {
+  "kind": "chat_account",
+  "type": "slack-oidc"
+ },
+ {
   "kind": "ci",
   "type": "azure-pipelines"
  },
@@ -154,6 +170,10 @@
  {
   "kind": "runtime",
   "type": "local_docker"
+ },
+ {
+  "kind": "runtime",
+  "type": "outpost"
  },
  {
   "kind": "runtime",

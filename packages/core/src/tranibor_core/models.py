@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from tranibor_contracts import ApiFormat, ModelProfile, ModelRef, ProjectConfig, Size
+from tranibor_contracts.enums import SubscriptionProvider
 
 from .domain import GatewayModel
 from .effort import EffortDecision
@@ -29,6 +30,38 @@ PLATFORM_PROFILES: dict[str, ModelProfile] = {
     "embed": ModelProfile(litellm_model="platform/embed"),
     "local": ModelProfile(litellm_model="platform/local"),
 }
+
+#: A run on a person's own subscription (ADR 0264 §3): each platform tier as its provider names it. The
+#: vendor's CLI calls the provider directly, with no gateway between, so a `platform/*` alias would mean
+#: nothing to it. `embed` and `local` have no subscription model: a run that asks for one is refused.
+SUBSCRIPTION_MODELS: dict[SubscriptionProvider, dict[str, str]] = {
+    SubscriptionProvider.ANTHROPIC: {
+        "strong": "claude-opus-5-5",
+        "standard": "claude-sonnet-5-5",
+        "cheap": "claude-haiku-5-5",
+        "aux": "claude-haiku-5-5",
+    },
+}
+#: The LiteLLM route of a provider's own ids: `anthropic/claude-opus-5` names `claude-opus-5`.
+PROVIDER_ROUTES: dict[SubscriptionProvider, str] = {
+    SubscriptionProvider.ANTHROPIC: "anthropic/",
+    SubscriptionProvider.GOOGLE: "gemini/",
+}
+#: The prefix of the platform's tiers (`platform/standard`).
+PLATFORM_ROUTE = "platform/"
+
+
+def subscription_model_id(litellm_model: str, provider: SubscriptionProvider) -> str | None:
+    """The provider's own id for a model a profile names, None when the provider serves no such model: a
+    platform tier through the subscription map, a model on the provider's LiteLLM route without the route
+    (an organisation's tier names one so), and nothing else."""
+    if litellm_model.startswith(PLATFORM_ROUTE):
+        return SUBSCRIPTION_MODELS.get(provider, {}).get(litellm_model.removeprefix(PLATFORM_ROUTE))
+    route = PROVIDER_ROUTES.get(provider, "")
+    if route and litellm_model.startswith(route) and len(litellm_model) > len(route):
+        return litellm_model.removeprefix(route)
+    return None
+
 
 # `profile:by_size`: S,M → standard; L → strong; XL → strong with max_turns × 1.5
 BY_SIZE_MAP: dict[str, tuple[str, float]] = {
@@ -388,6 +421,69 @@ class ModelResolver:
             resolved.warnings.append(message)
             return
         raise ModelResolutionError(message)
+
+
+class SubscriptionResolver(ModelResolver):
+    """Resolves the model of a run on a person's own subscription (ADR 0264 §3): the same profiles (the
+    project's, the organisation's tiers, the platform's), each mapped to the provider's own id
+    (`subscription_model_id`). No gateway is asked or named: the vendor's CLI calls its provider directly
+    (`base_url` is empty). The organisation's catalogue still decides, on the alias it knows and on the
+    provider's model under its route."""
+
+    def __init__(
+        self,
+        provider: SubscriptionProvider,
+        *,
+        platform_profiles: dict[str, ModelProfile] | None = None,
+        catalogue: ModelPolicy | None = None,
+    ) -> None:
+        super().__init__(gateway_url="", platform_profiles=platform_profiles, catalogue=catalogue)
+        self.provider = SubscriptionProvider(provider)
+
+    def resolve(
+        self,
+        requested: str,
+        *,
+        project: ProjectConfig | None = None,
+        size: Size | str | None = None,
+        backend: str = "claude-code",
+        allow_unvalidated: bool | None = None,
+        role: str | None = None,
+        usage: str = "agent",
+        effort: str | None = None,
+    ) -> ResolvedModel:
+        profile_name, turns_factor = self._profile_name(requested, size)
+        profile = self._lookup(profile_name, project)
+        if profile is None:
+            raise ModelResolutionError(
+                f"unknown model profile: `{profile_name}` "
+                f"(project: {sorted((project.models.profiles if project else {}) or {})}; "
+                f"platform: {sorted(self.platform_profiles)})"
+            )
+        provider = self.provider.value
+        provider_id = subscription_model_id(profile.litellm_model, self.provider)
+        if provider_id is None:
+            raise ModelResolutionError(
+                f"the model `{profile.litellm_model}` (profile `{profile_name}`) is not one `{provider}` "
+                f"serves: a run on a person's `{provider}` subscription uses that provider's models only "
+                "(ADR 0264 §3)"
+            )
+        resolved = ResolvedModel(
+            profile=profile_name,
+            litellm_model=provider_id,
+            base_url="",
+            api_format=BACKEND_API_FORMAT.get(backend, ApiFormat.ANTHROPIC),
+            params=dict(profile.params),
+            turns_factor=turns_factor * profile.max_turns_factor,
+            provider_model=provider_id,
+        )
+        if self.catalogue is not None:
+            under_route = f"{PROVIDER_ROUTES.get(self.provider, '')}{provider_id}"
+            refusal = self.catalogue.check(profile.litellm_model, under_route, role=role, usage=usage)
+            if refusal is not None:
+                raise ModelResolutionError(refusal)
+        resolved.effort = resolve_effort(effort, supports_reasoning=resolved.supports_reasoning)
+        return resolved
 
 
 def _because(backend: str) -> str:

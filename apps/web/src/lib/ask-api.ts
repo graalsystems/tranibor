@@ -10,15 +10,17 @@ import { aboutOf, listFilterOf, type Focus } from "./ask-focus";
 
 /**
  * `POST /me/conversations`: with `reuse` the latest discussion about the same focus that was active in the
- * last 24 hours comes back (it has messages), else a new one is opened (it has none).
+ * last 24 hours comes back (it has messages), else a new one is opened (it has none). With `model` (S63-92) the
+ * new one opens with that model, and a model it may not be given is refused before anything is created.
  */
-export function openDiscussion(focus: Focus, options: { org?: string; reuse?: boolean } = {}): Promise<Conversation> {
+export function openDiscussion(focus: Focus, options: { org?: string; reuse?: boolean; model?: string } = {}): Promise<Conversation> {
   return request<Conversation>("/me/conversations", {
     method: "POST",
     body: JSON.stringify({
       ...(options.org ? { org: options.org } : {}),
       about: aboutOf(focus),
       ...(options.reuse ? { reuse: "latest_open" } : {}),
+      ...(options.model ? { model: options.model } : {}),
     }),
   });
 }

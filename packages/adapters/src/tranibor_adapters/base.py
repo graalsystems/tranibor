@@ -9,7 +9,7 @@ parallel without blocking each other.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Mapping
-from typing import Any, Literal, Protocol, runtime_checkable
+from typing import Any, Final, Literal, Protocol, runtime_checkable
 
 from tranibor_contracts import ContextPack, InboundEvent, ProjectConfig
 from tranibor_core.domain import (
@@ -89,9 +89,15 @@ class TrackerAdapter(Protocol):
 #:                runner's, when the deployment asks for it (`TRANIBOR_RUNNER_AGENT_ISOLATION=container`,
 #:                ADR 0146 §9). A property of `start`, like `queue`: no method. Under `container` an
 #:                executor without it refuses the run (`tranibor_core.agent_isolation`).
+#: - `claim`    : the place that runs the run claims it, and the run's token is minted at that claim, never
+#:                at the start (ADR 0262 §4): the orchestrator mints none for such an executor, so none
+#:                waits, valid, in a queue or crosses a payload. A property of `start`, like `queue`: no
+#:                method. The outpost executor's (`executor/outpost_runs.py`).
 EXECUTOR_CAPABILITIES: frozenset[str] = frozenset(
-    {"queue", "renew", "suspend", "resume", "snapshot", "separate_agent"}
+    {"queue", "renew", "suspend", "resume", "snapshot", "separate_agent", "claim"}
 )
+#: The capability of an executor whose run token is minted when its run is claimed (`EXECUTOR_CAPABILITIES`).
+CLAIM: Final = "claim"
 
 
 @runtime_checkable
@@ -305,6 +311,7 @@ class Notifier(Protocol):
 
 
 __all__ = [
+    "CLAIM",
     "EXECUTOR_CAPABILITIES",
     "GATEWAY_CAPABILITIES",
     "AgentBackend",

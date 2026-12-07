@@ -1,0 +1,31 @@
+{
+  "cli_version": "0.9.0",
+  "stack": {
+    "state": "unavailable",
+    "version": null,
+    "engine": null,
+    "url": null
+  },
+  "services": [],
+  "runner": {
+    "state": "not_installed",
+    "version": null,
+    "providers": []
+  },
+  "relay": {
+    "enabled": false,
+    "hostname": null,
+    "pairing": null
+  },
+  "backups": {
+    "last": null,
+    "location": null
+  },
+  "checks": [
+    {
+      "name": "engine",
+      "ok": false,
+      "detail": "no docker or podman socket answered"
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import { useCallback, useState } from "react";
 import { api } from "@/lib/api";
 import { assistantsApi } from "@/lib/assistants-api";
 import { fileRefusal, type AttachmentRule } from "@/lib/attachments";
-import { isImageName, namedPaste, refusalAtDrop, type FileChip } from "@/lib/discussion-files";
+import { fileErrorOf, isImageName, namedPaste, refusalAtDrop, type FileChip } from "@/lib/discussion-files";
 import { useMessages } from "@/lib/i18n";
 import { previewOf } from "./discussion-images";
 
@@ -54,7 +54,8 @@ export function useComposerFiles(conversation: string | null, ticket: TicketTarg
         assistantsApi
           .uploadConversationFile(conversation, chip.file, () => patch(chip.key, { state: "reading" }))
           .then((stored) => patch(chip.key, { state: stored.state, id: stored.id, error: stored.state === "failed" ? "read" : undefined }))
-          .catch(() => patch(chip.key, { state: "failed", error: "upload" }))
+          // An image the API refused says why (S63-93b); anything else is the upload that did not go through.
+          .catch((cause: unknown) => patch(chip.key, { state: "failed", error: fileErrorOf(cause) }))
           .finally(() => void client.invalidateQueries({ queryKey: ["conversation-files", conversation] }));
       }
     },

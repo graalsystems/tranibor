@@ -67,6 +67,10 @@ GENERATED_CODE = frozenset({"packages/contracts/ts/api.ts"})
 DERIVED: tuple[str, ...] = (
     # The support matrix's record cites the CI runs that proved a cluster by their URL (S87-04).
     "docs/support/clusters.yaml",
+    # The personal bundle pins its images by digest and names the registry (S89-27).
+    "packages/cli/src/tranibor_cli/local/bundle/compose.yaml",
+    # The desktop app's updater endpoint: the release's `latest.json` (S89-50).
+    "apps/desktop/src-tauri/tauri.conf.json",
     # Repository metadata: GitHub teams, notices, the Claude Code marketplace and plugin.
     ".claude-plugin/marketplace.json",
     "CODEOWNERS",
@@ -96,6 +100,7 @@ DERIVED: tuple[str, ...] = (
     "charts/tranibor-outpost/Chart.yaml",
     "charts/tranibor-outpost/README.md",
     "charts/tranibor-outpost/values.yaml",
+    "charts/tranibor-relay/Chart.yaml",
     "charts/tranibor/Chart.yaml",
     "charts/tranibor/charts/ecphoria/Chart.yaml",
     "charts/tranibor/charts/ecphoria/values.yaml",
@@ -117,9 +122,10 @@ DERIVED: tuple[str, ...] = (
     "infra/policies/images.yaml",
     "infra/policies/plugin-servers.yaml",
     "infra/projects/applicationset.yaml",
-    # Images built FROM the platform's, and the local install.
+    # Images built FROM the platform's, the local install and the personal bundle (ADR 0242).
     ".env.example",
     "compose.yaml",
+    "deploy/personal/compose.yaml",
     "dev/compose.yaml",
     "dev/Tiltfile",
     "docker/base.Dockerfile",
@@ -142,6 +148,7 @@ DERIVED: tuple[str, ...] = (
     "tests/fixtures/plugins/demo-itsm/plugin.yaml",
     "tests/fixtures/profiles/notes/plugin.yaml",
     "tests/fixtures/profiles/shelf/plugin.yaml",
+    "apps/api/tests/fixtures/personal-assistant/plugin.yaml",
     # The in-process plugin servers of a demonstration (ADR 0218): its sample names the agents repository.
     "examples/demo-plugin-servers/servicenow.yaml",
     # The contract's description of the documentation address, and the code generated from it.

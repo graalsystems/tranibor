@@ -64,3 +64,10 @@ async def test_without_a_verified_host_the_link_is_the_instances(setup: Fixture)
     urls, comments = await _ask(setup)
     assert urls and all(url.startswith("http://localhost:3000/p/billing-api/items/") for url in urls), urls
     assert comments and "http://localhost:3000" in " ".join(comments) and HOST not in " ".join(comments)
+
+
+async def test_a_human_request_message_carries_a_link_and_no_decision_action(setup: Fixture) -> None:
+    await _ask(setup)
+    notifier: Any = setup.adapters.notify
+    assert notifier.sent
+    assert all(message.url and not message.actions for _, message in notifier.sent)

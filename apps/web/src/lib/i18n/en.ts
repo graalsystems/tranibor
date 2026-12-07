@@ -55,6 +55,15 @@ export const en = {
   "ask.effort": "Reasoning effort",
   "ask.effortAgents": "Default",
   "ask.effortShort": "Effort",
+  "ask.model": "Model",
+  "ask.modelChip": "Model: {name}",
+  "ask.modelDefault": "Default",
+  "ask.modelDefaultNamed": "Default ({name})",
+  "ask.modelDefaultHint": "What the assistant uses unless you choose.",
+  "ask.modelProfile.fast": "Fast and light: quick answers, the lowest cost.",
+  "ask.modelProfile.balanced": "Balanced: good answers at a fair cost.",
+  "ask.modelProfile.most_capable": "Most capable: the hardest questions, slower and costs more.",
+  "ask.modelRefused": "This one cannot be used in this discussion: choose another, or the default.",
   "effort.auto": "Auto",
   "effort.low": "Low",
   "effort.medium": "Medium",
@@ -121,6 +130,7 @@ export const en = {
   "ask.stepRunning": "in progress",
   "ask.sources": "Sources",
   "ask.sourceN": "Source {n}",
+  "ask.placement.runner": "Runs on your runner, on your Claude subscription. No dollar figure: nothing is billed to your organisation.",
   "ask.source.whats_waiting": "What waits for you",
   "ask.source.decisions_waiting": "Decisions waiting for you",
   "ask.source.tickets_found": "Tickets found",
@@ -155,6 +165,8 @@ export const en = {
     "An answer is already being written in this discussion. Wait for it to end, or stop it.",
   "ask.error.turn_on_another_replica":
     "This answer is being written by another server, so it cannot be shown live. It will appear here when it is done.",
+  "ask.error.model_not_choosable":
+    "The one chosen to answer in this discussion can no longer be used. Choose another one, or the default, then send the question again.",
   "ask.error.conversation_closed":
     "This discussion is closed or has expired, so it takes no more messages. Start a new discussion to go on.",
   "ask.error.nothing_to_replace":
@@ -165,6 +177,28 @@ export const en = {
     "The connection was lost. Check your network and send the question again.",
   "ask.error.tool_failed":
     "This lookup failed, or a source could not be read. The answer may be incomplete: say so if it matters, or try again.",
+  "ask.error.runner_offline":
+    "Your runner is not answering: no machine of yours took this question. Start the runner on your computer, then send the question again. Nothing was kept.",
+  "ask.error.runner_lost":
+    "Your runner stopped answering while it was writing this answer, so it was dropped. Check that your computer is on and the runner is running, then send the question again.",
+  "ask.error.runner_exited":
+    "The program on your runner stopped before it had an answer. Send the question again; if it keeps happening, look at the runner's log.",
+  "ask.error.runner_not_offered":
+    "This question could not be handed to your runner, which is not ready to take it. Check the runner in your settings, then send the question again.",
+  "ask.error.runner_unsupported":
+    "Your runner cannot answer this question: it lacks a feature this conversation uses. Update the runner on your computer, then try again.",
+  "ask.error.timeout":
+    "The answer took too long and was stopped. Send the question again, or ask for something smaller.",
+  "ask.error.not_ready":
+    "The assistant was not ready to answer. Wait a moment, then send the question again.",
+  "ask.error.agent_error":
+    "The assistant failed or came back with no answer. Send the question again; if it keeps happening, look at the runner's log.",
+  "ask.error.lease_lost":
+    "This answer was dropped because the question had already been ended before it arrived. Send the question again.",
+  "ask.error.subscription_limited":
+    "Your Claude plan has reached its usage limit, so there was no answer. Wait for the limit to reset, then send the question again. It was not sent anywhere else.",
+  "ask.error.subscription_unauthorized":
+    "Your Claude subscription is signed out on your runner. Sign in to Claude again on your computer with `tranibor-outpost personal login claude`, then send the question again.",
   "ask.error.no_access":
     "You do not have access to this discussion or to something it uses. Ask its owner or an administrator.",
   "ask.error.not_found":
@@ -300,6 +334,10 @@ export const en = {
   "ask.fileFailed": "Could not be read",
   "ask.fileFailedUpload": "The upload did not go through. Check your connection and try again.",
   "ask.fileFailedRead": "The text of this file could not be read. Try another file.",
+  "ask.fileRefused.image_unrecognised": "This file is not a PNG, JPEG, WebP or GIF image, whatever its name says. Try another file.",
+  "ask.fileRefused.image_unreadable": "This image is damaged and could not be opened. Save it again and retry.",
+  "ask.fileRefused.image_too_large": "This image has too many pixels: at most {max} megapixels. Make it smaller and try again.",
+  "ask.fileRefused.image_webp_too_large": "This WebP image has too many pixels: at most {max} megapixels for a WebP. Make it smaller, or send it as a JPEG.",
   "ask.fileRemove": "Remove {name}",
   "ask.fileWait": "Waiting for the files…",
   "ask.refuseType": "{name}: this kind of file cannot be read here. Accepted: {types} and more.",
@@ -509,6 +547,7 @@ export const en = {
   "ask.home.source.governed_action": "To approve",
   "ask.home.source.conversation_action": "Change to confirm",
   "ask.home.source.launch": "Start to confirm",
+  "ask.home.source.event_proposal": "Event to confirm",
   "ask.home.since": "Waiting {when}",
   "ask.suggest.waiting": "What is waiting for my OK?",
   "ask.suggest.project_changed": "What changed in {project} this week?",

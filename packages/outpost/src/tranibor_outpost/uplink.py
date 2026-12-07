@@ -33,7 +33,7 @@ import json
 import os
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -46,6 +46,7 @@ from tranibor_contracts.outpost import (
     NONCE_HEADER,
     OUTPOST_DOOR_PREFIX,
     SIGNATURE_HEADER,
+    AnnouncedCapability,
     OutpostCallAck,
     OutpostDoorProblem,
     OutpostEnrolmentAnswer,
@@ -53,6 +54,8 @@ from tranibor_contracts.outpost import (
     OutpostPollAnswer,
     OutpostPollRequest,
     OutpostRefusal,
+    OutpostRunEnded,
+    OutpostRunner,
     OutpostSealedAnswer,
     max_poll_answer_bytes,
     request_signature_claims,
@@ -68,7 +71,9 @@ _SIGN_AGAIN = (OutpostDoorCode.STALE_NONCE, OutpostDoorCode.REPLAYED_SEQUENCE)
 _SIGNATURES = 3
 #: The most the daemon reads of an answer that is not a poll's: a recorded call, a problem.
 _SMALL_ANSWER = 1 << 20
-CAPABILITIES: list[Any] = ["tools"]
+#: What an outpost of tools announces, from protocol 1. A person's runner announces `runs` instead, from
+#: protocol 2: the daemon computes it from its policy (`runs.capabilities_of`).
+TOOLS: tuple[AnnouncedCapability, ...] = ("tools",)
 
 
 class DoorError(Exception):
@@ -298,36 +303,59 @@ class Uplink:
 
     # ───────────────────────── the four verbs ─────────────────────────
 
-    async def enrol(self, token: str, facts: dict[str, str]) -> OutpostEnrolmentAnswer:
+    async def enrol(
+        self,
+        token: str,
+        facts: dict[str, str],
+        *,
+        protocol: int = PROTOCOL,
+        capabilities: Iterable[AnnouncedCapability] = TOOLS,
+    ) -> OutpostEnrolmentAnswer:
         """Presents an enrolment token with the instance's public keys, signed with the key it enrols.
-        The instance is born pending: a person approves it against its fingerprint."""
+        The instance is born pending: a person approves it against its fingerprint. A person's runner
+        enrols with protocol 2 and `runs` (`runs.capabilities_of`); an outpost of tools as protocol 1 did."""
         request = OutpostEnrolmentRequest(
-            protocol=PROTOCOL,
+            protocol=protocol,
             token=token,
             signing_key=self._identity.signing_key,
             sealing_key=self._identity.sealing_key,
             daemon_version=self._version,
-            capabilities=CAPABILITIES,
+            capabilities=list(capabilities),
             facts=facts,
         )
         document = await self._send("/enrol", request.model_dump_json().encode("utf-8"), session=False)
         return self._read(OutpostEnrolmentAnswer, document)
 
-    async def poll(
-        self, *, wait_s: int, capacity: int, endpoints: list[str], running: list[str]
+    async def poll(  # noqa: PLR0913 - the poll's fields, each named
+        self,
+        *,
+        wait_s: int,
+        capacity: int,
+        endpoints: list[str],
+        running: list[str],
+        protocol: int = PROTOCOL,
+        capabilities: Iterable[AnnouncedCapability] = TOOLS,
+        runner: OutpostRunner | None = None,
+        runs_running: Iterable[str] = (),
+        runs_ended: Iterable[OutpostRunEnded] = (),
     ) -> OutpostPollAnswer:
-        """Waits for calls to make. One poll at a time: the caller awaits this one before the next."""
+        """Waits for calls to make and, from protocol 2, for offers to run. One poll at a time: the caller
+        awaits this one before the next. A poll that carries nothing of the runs lane is written byte for
+        byte as protocol 1 wrote it (`OutpostPollRequest`)."""
         request = OutpostPollRequest(
-            protocol=PROTOCOL,
+            protocol=protocol,
             daemon_version=self._version,
             wait_s=wait_s,
             capacity=capacity,
-            capabilities=CAPABILITIES,
+            capabilities=list(capabilities),
             endpoints=endpoints,
             running=running,
+            runner=runner,
+            runs_running=list(runs_running),
+            runs_ended=list(runs_ended),
         )
         # What the contract lets a door hand over for this capacity, and not a byte more.
-        limit = max_poll_answer_bytes(capacity)
+        limit = max_poll_answer_bytes(capacity, runner.run_capacity if runner is not None else 0)
         document = await self._send("/poll", request.model_dump_json().encode("utf-8"), limit=limit)
         return self._read(OutpostPollAnswer, document)
 

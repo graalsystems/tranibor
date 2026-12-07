@@ -12,6 +12,20 @@ the claim is proved or not.
 The API's paths below are the ones of `tranibor-api`'s own route (`charts/api/templates/httproute.yaml`);
 `tests/charts/test_custom_hosts.py` fails if the two lists drift.
 */ -}}
+{{- /* S89-86: a personal run door is a name of its own, custom hosts or not: it is not the console's, the
+       API's or the outposts' door (the run door routes `/api/v1/internal` alone). */ -}}
+{{- $runDoors := include "tranibor.personalRunnerDoors" . | fromJsonArray }}
+{{- if $runDoors }}
+{{- $entrances := dict }}
+{{- range (compact ((($.Values.web | default dict).ingress | default dict).hostnames | default list)) }}{{- $_ := set $entrances (lower .) "tranibor-web.ingress.hostnames" }}{{- end }}
+{{- $_ := set $entrances (lower ((urlParse (.Values.global.apiUrl | default (printf "https://api.%s" .Values.global.domain))).hostname | default "")) "global.apiUrl" }}
+{{- $_ := set $entrances (lower ((urlParse (.Values.global.publicUrl | default (printf "https://app.%s" .Values.global.domain))).hostname | default "")) "global.publicUrl" }}
+{{- range $runDoors }}
+{{- if hasKey $entrances (lower .) }}
+{{- fail (printf "global.outposts.personalRunners.runDoorHostnames: %q is also %s; a run door is a hostname of its own, it serves the run's API and nothing else" . (get $entrances (lower .))) }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- $ch := .Values.global.customHosts | default dict }}
 {{- $hosts := compact ($ch.hosts | default list) }}
 {{- if $hosts }}
@@ -35,7 +49,7 @@ The API's paths below are the ones of `tranibor-api`'s own route (`charts/api/te
 {{- $taken := dict }}
 {{- range (compact ($apiIngress.hostnames | default list)) }}{{- $_ := set $taken (lower .) "tranibor-api.ingress.hostnames" }}{{- end }}
 {{- range (compact (($web.ingress | default dict).hostnames | default list)) }}{{- $_ := set $taken (lower .) "tranibor-web.ingress.hostnames" }}{{- end }}
-{{- range (compact (($api.runDoor | default dict).hostnames | default list)) }}{{- $_ := set $taken (lower .) "tranibor-api.runDoor.hostnames" }}{{- end }}
+{{- range (include "tranibor.runDoorHostnames" (dict "root" . "local" ($api.runDoor | default dict).hostnames) | fromJsonArray) }}{{- $_ := set $taken (lower .) "tranibor-api.runDoor.hostnames" }}{{- end }}
 {{- range (compact ((($.Values.global.outposts | default dict).door | default dict).hostnames | default list)) }}{{- $_ := set $taken (lower .) "global.outposts.door.hostnames" }}{{- end }}
 {{- $_ := set $taken (lower ((urlParse (.Values.global.apiUrl | default (printf "https://api.%s" .Values.global.domain))).hostname | default "")) "global.apiUrl" }}
 {{- $_ := set $taken (lower ((urlParse (.Values.global.publicUrl | default (printf "https://app.%s" .Values.global.domain))).hostname | default "")) "global.publicUrl" }}

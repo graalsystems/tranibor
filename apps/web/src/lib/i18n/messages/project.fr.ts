@@ -532,6 +532,8 @@ export const project: Record<keyof typeof english, string> = {
   "project.events.refused": "refusé", // lang: fr-ok
   "project.events.ignored":
     "ignoré : ne correspond pas au filtre du déclencheur", // lang: fr-ok
+  "project.events.responsible_not_applied":
+    "changement de responsable non appliqué : le dossier est tenu", // lang: fr-ok
   "project.events.reopened": "rouvert : le dossier terminé a redémarré", // lang: fr-ok
   "project.events.title": "Événements reçus", // lang: fr-ok
   "project.events.lead":
@@ -730,6 +732,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.triggers.signed": "signé", // lang: fr-ok
   "project.triggers.tokenSet": "jeton défini", // lang: fr-ok
   "project.triggers.noToken": "pas encore de jeton", // lang: fr-ok
+  "project.triggers.chatDoor": "Alimenté par le connecteur de chat {connector} : ni URL, ni jeton, rien à déclencher à la main.", // lang: fr-ok
   "project.triggers.mintNew": "Créer un nouveau jeton", // lang: fr-ok
   "project.triggers.mint": "Créer le jeton", // lang: fr-ok
   "project.triggers.shownOnce":

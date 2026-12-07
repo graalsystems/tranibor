@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Slack notifier: messages with buttons that point back to the decision API (§3.1)."""
+"""Slack notifier: a message carries links, never a decision button (ADR 0246)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ SEVERITY_EMOJI = {"info": "ℹ️", "success": "✅", "warning": "⚠️", "erro
 
 
 class SlackNotifier:
-    """Sends through an incoming webhook (simple) or `chat.postMessage` (buttons)."""
+    """Sends through an incoming webhook (simple) or `chat.postMessage` (blocks)."""
 
     def __init__(
         self,
@@ -67,17 +67,9 @@ class SlackNotifier:
                 for key, value in list(message.context.items())[:8]
             ]
             blocks.append({"type": "section", "fields": fields})
+        # A decision is never a button: no Slack interactivity endpoint exists, so a button that is not a link
+        # would post back to nothing (ADR 0246). `message.actions` is ignored here, as in the Teams card.
         elements: list[dict[str, Any]] = []
-        for action in message.actions:
-            elements.append(
-                {
-                    "type": "button",
-                    "text": {"type": "plain_text", "text": action.label},
-                    "style": {"primary": "primary", "danger": "danger"}.get(action.style),
-                    "action_id": wire.chat_action(action.id),
-                    "value": action.value,
-                }
-            )
         if message.url:
             elements.append(
                 {

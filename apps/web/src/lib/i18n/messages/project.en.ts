@@ -521,6 +521,8 @@ export const project = {
   "project.events.already_open": "already open: same key",
   "project.events.refused": "refused",
   "project.events.ignored": "ignored: did not match the trigger's filter",
+  "project.events.responsible_not_applied":
+    "assignee change not applied: the work item is held",
   "project.events.reopened": "reopened: the ended work item started again",
   "project.events.title": "Received events",
   "project.events.lead":
@@ -713,6 +715,7 @@ export const project = {
   "project.triggers.signed": "signed",
   "project.triggers.tokenSet": "token set",
   "project.triggers.noToken": "no token yet",
+  "project.triggers.chatDoor": "Fed by the chat connector {connector}: no URL, no token, nothing to fire by hand.",
   "project.triggers.mintNew": "Mint a new token",
   "project.triggers.mint": "Mint the token",
   "project.triggers.shownOnce":

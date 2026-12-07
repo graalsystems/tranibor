@@ -28,6 +28,10 @@ const OUTCOME: Record<string, { label: MessageKey; tone: Tone }> = {
   refused: { label: "project.events.refused", tone: "warn" },
   ignored: { label: "project.events.ignored", tone: "neutral" },
   reopened: { label: "project.events.reopened", tone: "ok" },
+  responsible_not_applied: {
+    label: "project.events.responsible_not_applied",
+    tone: "warn",
+  },
 };
 
 /**

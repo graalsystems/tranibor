@@ -1,0 +1,566 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Where a run executes, on which credential, and for whom: the rule of placement (ADR 0262 §7-10,
+ADR 0264 §2, ADR 0242 §8).
+
+A run is placed before its model is resolved and before anything is reserved, because a run on a person's own
+subscription resolves its model and spends differently (ADR 0264 §3). The orchestrator reads the facts
+(`activities/placement.py`: the work owner, their runner, the effective policy) and this module decides; it
+reads no database and calls nothing.
+
+- **Whose runner.** The work owner's, never the initiator's, who may be a teammate, a token, an automation
+  or a rule: the owner of the personal space the run belongs to or, in any other project (a shared one, or
+  a personal installation's other project), the work item's accepted responsible person (ADR 0248 §1, §4).
+  An item nobody accepted has no work owner, and no person's runner takes its run, whatever the policy says.
+- **A project that is not a personal space needs the organisation's switch** (ADR 0248 §6, ADR 0264 §2): a
+  run there is a subscription run, and the subscription serves such a project only where the organisation
+  turned `project_subscriptions` on (`tranibor_core.project_subscriptions_switch`; off by default, and not
+  offered before the legal reading ADR 0248 §7 owes). While it is off `required` refuses
+  (`project_subscriptions_off`) and `preferred` stays on the platform, as for any other obstacle.
+- **`required`** takes the work owner's runner or nothing. No work owner, no runner (or a revoked one), a
+  policy whose credentials leave out the subscription, a step a person's machine cannot honour: refused,
+  with a sentence a person reads and a code, and never run on the platform instead. A runner that exists but
+  is offline or paused is placed: the offer waits for one of its machines (ADR 0262 §6).
+- **`preferred`** takes the runner when it is online and can honour the step, and waits for a claim
+  `prefer_wait_minutes` at most; otherwise the platform. The platform runs on the organisation's gateway: a
+  policy that lists only the subscription is refused rather than run on another credential.
+- **`never`** is the platform, on the gateway.
+- **In phase A a runner takes subscription runs only, in docker mode or, by name, native** (ADR 0262 §9, §10):
+  the mode follows what the runner announced; a native run is placed only under
+  `sandbox.personal_runner.native: accepted` (`native_not_accepted` otherwise) and journals the opt-out
+  (`placement.decided`'s `agent_isolation`). A run there is the
+  vendor's own CLI on the person's sign-in, so the backend must be one (`claude-code`, for `anthropic`); the
+  `google` provider is refused until a record of its own decides it (ADR 0264 §12).
+- **Refused at placement, what a laptop cannot honour** (ADR 0262 §10): a `sandbox.runtime` of `gvisor` or
+  `kata`; an A2A step, which calls its agent from the platform (ADR 0062); a hosted agent's container, which
+  runs beside the platform's runner (ADR 0080); and `sandbox.llm_security_analyzer`, which masks secrets on
+  the gateway's path, which a subscription run's model calls never cross (ADR 0084).
+- **The provider's hosts** (ADR 0264 §9): a subscription run's vendor CLI reaches its provider itself, so its
+  egress implies that provider's hosts (`PROVIDER_HOSTS`, `provider_hosts`), and no other run's does. A deny
+  list (the instance's, the organisation's ceiling, the project's) wins over them as it wins over every
+  implied host; the subscription is then refused like anything else a runner cannot honour
+  (`provider_host_denied`): `required` refuses, `preferred` stays on the platform, on the gateway.
+
+The personal posture (ADR 0242 §8) sets defaults, not the rule: `required` and `subscription`
+(`effective_runner_policy`). Whether a run may use a subscription is decided here, from its place and its work
+owner, never from the environment's name.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Final
+
+from tranibor_contracts.enums import OutpostStatus, RunCredential, SubscriptionProvider
+from tranibor_contracts.policy import PersonalRunnerPolicy
+
+from .network import covered
+from .production import is_personal
+
+#: Where a run executes (`runs.executed_at`, the contract's `Run.executed_at`).
+PLATFORM: Final = "platform"
+OUTPOST_PREFIX: Final = "outpost:"
+
+#: The words of `sandbox.personal_runner.placement`.
+NEVER: Final = "never"
+PREFERRED: Final = "preferred"
+REQUIRED: Final = "required"
+
+#: The modes a person's runner runs a run in (ADR 0262 §10): docker, the agent in a container of its own;
+#: native, the runner a process and the agent its child. A runner serves one of them (its own policy's
+#: `runs.mode`) and announces it at every poll; placement follows what it announced, and a native run is
+#: placed only under the organisation's `sandbox.personal_runner.native: accepted` (S89-51).
+DOCKER: Final = "docker"
+NATIVE: Final = "native"
+#: The policy's word for the named opt-out of ADR 0222 on a person's machine.
+NATIVE_ACCEPTED: Final = "accepted"
+#: Where each mode runs the agent (`StageJobSpec.agent_isolation`).
+ISOLATION_OF_MODE: Final = {DOCKER: "container", NATIVE: "process"}
+
+#: Why placement refused (`PlacementRefused.code`).
+NO_WORK_OWNER: Final = "no_work_owner"
+NO_PERSONAL_RUNNER: Final = "no_personal_runner"
+NOT_FOR_A_RUNNER: Final = "not_for_a_runner"
+PROJECT_SUBSCRIPTIONS_OFF: Final = "project_subscriptions_off"
+SUBSCRIPTION_NOT_LISTED: Final = "subscription_not_listed"
+GATEWAY_NOT_LISTED: Final = "gateway_not_listed"
+PROVIDER_HOST_DENIED: Final = "provider_host_denied"
+NATIVE_NOT_ACCEPTED: Final = "native_not_accepted"
+
+#: Why `start_run` refused a run that would start somewhere else than where it was placed.
+SUBSCRIPTION_NEEDS_PERSONAL_RUNNER: Final = "subscription_needs_personal_runner"
+PLACED_ON_THE_PLATFORM: Final = "placed_on_the_platform"
+#: A job step is recorded on the platform and the executor here only offers runs to a person's runner.
+A_JOB_HAS_NO_PLATFORM_EXECUTOR: Final = "a_job_has_no_platform_executor"
+
+#: The vendor whose own CLI each backend is, for a run on that vendor's subscription (ADR 0264 §5). Every
+#: other backend runs on the gateway only.
+BACKEND_PROVIDERS: Final[dict[str, SubscriptionProvider]] = {
+    "claude-code": SubscriptionProvider.ANTHROPIC,
+    "gemini-cli": SubscriptionProvider.GOOGLE,
+}
+#: The providers placement places on in phase A (ADR 0264 §12).
+PLACED_PROVIDERS: Final = frozenset({SubscriptionProvider.ANTHROPIC})
+#: The hosts each provider's own CLI reaches on a subscription run, implied in that run's egress and in no
+#: other run's (ADR 0264 §9). What the spike read from the pinned packages' source
+#: (`packages/runner/tests/fixtures/subscription/from_source.json`, `provider_hosts.known`, S89-07); the
+#: hosts beyond the model API (a token's refresh, telemetry) are for its live half to measure. A provider
+#: with no entry implies nothing, and placement places none (`PLACED_PROVIDERS`).
+PROVIDER_HOSTS: Final[dict[SubscriptionProvider, tuple[str, ...]]] = {
+    SubscriptionProvider.ANTHROPIC: ("api.anthropic.com",),
+}
+
+#: The cost ledger's kind of a run on its work owner's own subscription (ADR 0264 §7): cost 0, unmeasured,
+#: the provider named and the model marked `(subscription)`, counted by no USD cap. One definition for the
+#: orchestrator, which books the line, and the API, which reports it (ADR 0099: no new import of the API).
+SUBSCRIPTION_KIND: Final = "subscription"
+
+#: The `sandbox.runtime` values a person's machine has no runtime class for.
+RUNTIMES_NOT_ON_A_RUNNER: Final = frozenset({"gvisor", "kata"})
+
+_GATEWAY = RunCredential.GATEWAY.value
+_SUBSCRIPTION = RunCredential.SUBSCRIPTION.value
+
+
+@dataclass(frozen=True, slots=True)
+class RunnerPolicy:
+    """The effective `sandbox.personal_runner` of a run: what the policy says, with the posture's defaults."""
+
+    placement: str = NEVER
+    credential: tuple[str, ...] = (_GATEWAY,)
+    prefer_wait_minutes: int = 10
+    native: str = "refused"
+
+
+def effective_runner_policy(written: PersonalRunnerPolicy, environment: str | None) -> RunnerPolicy:
+    """The policy placement reads. Outside the personal posture, what is written (the schema's defaults
+    otherwise). In the personal posture (ADR 0242 §8) `required` and `subscription` stand where the policy
+    holds the schema's defaults, `never` and `[gateway]`: a stored policy keeps every default it was saved
+    with, so a default cannot be told from a value written, and a personal installation has no platform
+    executor that `never` could run on (ADR 0242 §7). Any other value is kept."""
+    placement = str(written.placement)
+    credential = tuple(str(source) for source in written.credential)
+    if is_personal(environment):
+        if placement == NEVER:
+            placement = REQUIRED
+        if credential == (_GATEWAY,):
+            credential = (_SUBSCRIPTION,)
+    return RunnerPolicy(
+        placement=placement,
+        credential=credential,
+        prefer_wait_minutes=int(written.prefer_wait_minutes),
+        native=str(written.native),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class RunFacts:
+    """What the step asks of the place that runs it."""
+
+    #: The backend that runs the agent (`claude-code`, `codex`, `a2a`, `hosted`, `prompt`, `code`...).
+    backend: str
+    #: The policy's `sandbox.runtime`.
+    runtime: str = "default"
+    #: A remote agent's step (A2A, ADR 0062).
+    remote: bool = False
+    #: A hosted agent's container beside the runner (ADR 0080).
+    hosted: bool = False
+    #: The policy's `sandbox.llm_security_analyzer` (ADR 0084).
+    llm_guard: bool = False
+    #: The run's deny list: the instance's, the organisation's ceiling and the project's, merged
+    #: (`EffectiveNetwork.deny`). A subscription whose provider's host it covers is refused (ADR 0264 §9).
+    denied_hosts: tuple[str, ...] = ()
+    #: A deterministic job step (ADR 0056): no model, no vendor CLI, no credential. It runs on the platform
+    #: whatever the policy lists, since it uses no subscription (ADR 0262 §7).
+    job: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class RunnerSeen:
+    """The work owner's runner, as placement reads it: its id, its `OutpostStatus` and whether one of its
+    machines polled within the poll window (`services.outposts.presence`)."""
+
+    outpost_id: str
+    status: str
+    online: bool
+    #: The modes its machines last announced (`docker`, `native`); empty for a runner that announced none,
+    #: which is a docker runner (the only mode there was).
+    modes: tuple[str, ...] = ()
+
+    @property
+    def native_only(self) -> bool:
+        """It runs natively and in no Docker: an offer of any other isolation would wait for a machine that
+        never claims it."""
+        return NATIVE in self.modes and DOCKER not in self.modes
+
+
+@dataclass(frozen=True, slots=True)
+class Placement:
+    """Where the run executes, on which credential, and for whom. Recorded on the run's row beside its chain
+    (`runs.executed_at`, `credential`, `work_owner_user_id`, `on_behalf_of`) and journaled
+    (`placement.decided`); never in `StageInput` (ADR 0264 §1)."""
+
+    executed_at: str
+    credential: RunCredential
+    #: The person whose run it is (ADR 0248 §1); recorded wherever the run executes. None when nobody owns it.
+    work_owner_user_id: str | None
+    #: The effective `sandbox.personal_runner.placement` that decided.
+    policy: str
+    #: Why here, in a sentence a person reads.
+    why: str
+    #: `docker` or `native` on a person's runner; None on the platform.
+    mode: str | None = None
+    #: The vendor whose sign-in the run uses: a subscription run's only.
+    provider: SubscriptionProvider | None = None
+    #: How long the offer waits for a claim, at most: a `preferred` run's `prefer_wait_minutes`. None: the
+    #: run's queue bound.
+    queue_minutes: int | None = None
+    #: For whom the run acts (ADR 0248 §1): `responsible:<id>`, `delegation:<id>`, `initiator:<id>` or None.
+    on_behalf_of: str | None = None
+    #: What stood in the way of the runner, for a `preferred` run kept on the platform.
+    passed_over: tuple[str, ...] = field(default_factory=tuple)
+
+    @property
+    def outpost_id(self) -> str | None:
+        return outpost_of(self.executed_at)
+
+    @property
+    def isolation(self) -> str | None:
+        """Where the agent runs: `container` in docker mode, `process` in native mode; None elsewhere."""
+        return ISOLATION_OF_MODE.get(self.mode or "")
+
+    @property
+    def subscription(self) -> bool:
+        return self.credential is RunCredential.SUBSCRIPTION
+
+    def journal(self) -> dict[str, Any]:
+        """The run's `placement.decided` line (ADR 0262 §7's `run.placement`): what was decided and why, no
+        secret, no address."""
+        line: dict[str, Any] = {
+            "executed_at": self.executed_at,
+            "credential": self.credential.value,
+            "placement": self.policy,
+            "mode": self.mode,
+            "provider": self.provider.value if self.provider is not None else None,
+            "work_owner_user_id": self.work_owner_user_id,
+            "on_behalf_of": self.on_behalf_of,
+            "queue_minutes": self.queue_minutes,
+            "why": self.why,
+        }
+        if self.mode == NATIVE:
+            # The named opt-out of ADR 0222, journaled for each native run beside where it ran: the agent
+            # shares the runner's process owner, and nothing observes its egress (ADR 0262 §10, §12).
+            line["agent_isolation"] = {
+                "isolation": "process",
+                "none_accepted": True,
+                "accepted_by": "sandbox.personal_runner.native",
+                "egress": "not observed",
+            }
+        return line
+
+
+class PlacementRefused(Exception):  # noqa: N818 - a decision at placement, not a failure
+    """The run is placed nowhere: `code` says why, the message says it to a person."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def outpost_of(executed_at: str | None) -> str | None:
+    """The outpost a place names, None for the platform (or a run placed before placement was recorded)."""
+    if not executed_at or not executed_at.startswith(OUTPOST_PREFIX):
+        return None
+    return executed_at.removeprefix(OUTPOST_PREFIX) or None
+
+
+def provider_of(backend: str | None) -> SubscriptionProvider | None:
+    """The vendor whose own CLI the backend is, None for any other backend."""
+    return BACKEND_PROVIDERS.get(str(backend or ""))
+
+
+def provider_hosts(
+    credential: RunCredential | str | None, provider: SubscriptionProvider | str | None
+) -> tuple[str, ...]:
+    """The hosts a run's egress implies for its model provider (ADR 0264 §9): its provider's own, for a run on
+    a subscription; nothing for any other run, a gateway run's model calls crossing the gateway. The
+    orchestrator writes them into the run's `Permissions` and the API tells the egress proxy
+    (`services/network.py`); every deny list still wins over them."""
+    if credential != _SUBSCRIPTION or provider is None:
+        return ()
+    try:
+        known = SubscriptionProvider(provider)
+    except ValueError:
+        return ()
+    return PROVIDER_HOSTS.get(known, ())
+
+
+def denied_provider_hosts(facts: RunFacts) -> list[tuple[str, str]]:
+    """Each host of the step's provider that the run's deny list covers, with the pattern that covers it."""
+    hosts = provider_hosts(RunCredential.SUBSCRIPTION, provider_of(facts.backend))
+    found: list[tuple[str, str]] = []
+    for host in hosts:
+        pattern = covered(host, facts.denied_hosts)
+        if pattern is not None:
+            found.append((host, pattern))
+    return found
+
+
+def not_for_a_runner(facts: RunFacts) -> list[str]:
+    """What keeps the step off a person's runner, each naming the field or the step that asks it: empty
+    when a runner can run it on its owner's subscription."""
+    reasons: list[str] = []
+    if facts.remote:
+        reasons.append("an A2A step calls its remote agent from the platform (ADR 0062)")
+    elif facts.hosted:
+        reasons.append("a hosted agent's container runs beside the platform's runner only (ADR 0080)")
+    else:
+        provider = provider_of(facts.backend)
+        if provider is None:
+            reasons.append(
+                f"the backend `{facts.backend}` is no vendor's own CLI: a run on a person's subscription is "
+                "the vendor's CLI on their sign-in (`claude-code`, ADR 0264 §5)"
+            )
+        elif provider not in PLACED_PROVIDERS:
+            reasons.append(
+                f"the `{provider.value}` provider is refused until a record decides how its sign-in may be "
+                "used (ADR 0264 §12)"
+            )
+    if facts.runtime in RUNTIMES_NOT_ON_A_RUNNER:
+        reasons.append(
+            f"`sandbox.runtime` is `{facts.runtime}`: a person's machine has no such runtime class "
+            "(ADR 0262 §10)"
+        )
+    if facts.llm_guard:
+        reasons.append(
+            "`sandbox.llm_security_analyzer` masks secrets on the gateway's path, and a subscription run's "
+            "model calls do not cross the gateway (ADR 0084, ADR 0264 §5): the policy turns it on; write "
+            "`sandbox.llm_security_analyzer: false` in the project's policy to place runs on the runner "
+            "(the organisation's ceiling refuses it where it requires secret masking)"
+        )
+    return reasons
+
+
+def _obstacles(
+    policy: RunnerPolicy,
+    work_owner: str | None,
+    owner_name: str,
+    runner: RunnerSeen | None,
+    facts: RunFacts,
+    shared: bool,
+    project_subscriptions: bool,
+) -> list[tuple[str, str]]:
+    """What stands between the run and its work owner's runner, in the order a person fixes it."""
+    found: list[tuple[str, str]] = []
+    if work_owner is None:
+        found.append(
+            (
+                NO_WORK_OWNER,
+                (
+                    "nobody accepted the work item, and only the person who accepted it has a runner that "
+                    "takes its run, never its initiator's or a teammate's: take charge of it, accept it, "
+                    "and rerun the stage (ADR 0248 §4)"
+                    if shared
+                    else "the run has no work owner, and no person's runner takes it (ADR 0262 §8)"
+                ),
+            )
+        )
+    if shared and not project_subscriptions:
+        found.append(
+            (
+                PROJECT_SUBSCRIPTIONS_OFF,
+                "a person's subscription serves a project that is not a personal space only under the "
+                "organisation's switch `project_subscriptions`, which is off (ADR 0264 §2, ADR 0248 §6)",
+            )
+        )
+    if work_owner is not None and (runner is None or runner.status == OutpostStatus.REVOKED.value):
+        revoked = " (it was revoked)" if runner is not None else ""
+        found.append(
+            (
+                NO_PERSONAL_RUNNER,
+                f"{owner_name} has no runner in this organisation{revoked}: they enrol one from My runners "
+                "(`/me/runners`), and the run is never given to another person's runner",
+            )
+        )
+    if _SUBSCRIPTION not in policy.credential:
+        found.append(
+            (
+                SUBSCRIPTION_NOT_LISTED,
+                "a person's runner takes subscription runs only (ADR 0262 §9): "
+                "`sandbox.personal_runner.credential` does not list `subscription`",
+            )
+        )
+    reasons = not_for_a_runner(facts)
+    if reasons:
+        found.append((NOT_FOR_A_RUNNER, "; ".join(reasons)))
+    if runner is not None and runner.native_only and policy.native != NATIVE_ACCEPTED:
+        found.append(
+            (
+                NATIVE_NOT_ACCEPTED,
+                f"{owner_name}'s runner runs natively (the agent beside the runner, on their machine, with "
+                "no wall and no observed egress) and `sandbox.personal_runner.native` is not `accepted`: the "
+                "organisation names that opt-out, never the person's machine alone (ADR 0222, ADR 0262 §10)",
+            )
+        )
+    denied = denied_provider_hosts(facts)
+    if denied:
+        hosts = ", ".join(f"`{host}` (denied by `{pattern}`)" for host, pattern in denied)
+        found.append(
+            (
+                PROVIDER_HOST_DENIED,
+                f"the provider's host {hosts} is in the run's deny list (the instance's, the organisation's "
+                "ceiling or the project's `sandbox.network.deny_domains`): a run on a person's subscription "
+                "reaches its provider itself, and a deny list wins over it (ADR 0264 §9)",
+            )
+        )
+    return found
+
+
+def _said(obstacles: list[tuple[str, str]]) -> str:
+    return "; ".join(f"`{code}`: {why}" for code, why in obstacles)
+
+
+def decide(
+    *,
+    policy: RunnerPolicy,
+    work_owner: str | None,
+    owner_name: str,
+    runner: RunnerSeen | None,
+    facts: RunFacts,
+    shared: bool = False,
+    project_subscriptions: bool = False,
+) -> Placement:
+    """The run's place. `shared`: the project is not a personal space, so its subscription runs need the
+    organisation's switch (`project_subscriptions`). `PlacementRefused` when it has none:
+    never the platform for a run that `required` a runner,
+    never a credential the policy does not list. See the module."""
+
+    def on_the_platform(why: str, passed_over: tuple[str, ...] = ()) -> Placement:
+        if _GATEWAY not in policy.credential:
+            raise PlacementRefused(
+                GATEWAY_NOT_LISTED,
+                f"`{GATEWAY_NOT_LISTED}`: {why}, and the platform runs a run on the organisation's "
+                "gateway, which `sandbox.personal_runner.credential` does not list; a subscription is used "
+                "on the work owner's own runner only (ADR 0264 §2)",
+            )
+        return Placement(
+            executed_at=PLATFORM,
+            credential=RunCredential.GATEWAY,
+            work_owner_user_id=work_owner,
+            policy=policy.placement,
+            why=why,
+            passed_over=passed_over,
+        )
+
+    if facts.job:
+        # A job uses no credential: neither the gateway's nor a subscription. It is placed on the platform
+        # under every policy, `required` included, and recorded there for its work owner (ADR 0262 §7).
+        return Placement(
+            executed_at=PLATFORM,
+            credential=RunCredential.GATEWAY,
+            work_owner_user_id=work_owner,
+            policy=policy.placement,
+            why="a job step has no model and no credential: it runs on the platform, never on a subscription",
+        )
+    if policy.placement not in {PREFERRED, REQUIRED}:
+        return on_the_platform("`sandbox.personal_runner.placement` is `never`")
+    obstacles = _obstacles(policy, work_owner, owner_name, runner, facts, shared, project_subscriptions)
+    if obstacles:
+        if policy.placement == REQUIRED:
+            code = obstacles[0][0]
+            raise PlacementRefused(
+                code,
+                "`sandbox.personal_runner.placement` is `required` and the run cannot go to its work "
+                f"owner's runner: {_said(obstacles)}. It is not run on the platform instead.",
+            )
+        return on_the_platform(
+            f"`preferred`, and the run cannot go to its work owner's runner: {_said(obstacles)}",
+            tuple(code for code, _ in obstacles),
+        )
+    assert runner is not None and work_owner is not None  # `_obstacles` said so
+    if policy.placement == PREFERRED and not (runner.online and runner.status == OutpostStatus.ACTIVE.value):
+        return on_the_platform(f"`preferred`, and {owner_name}'s runner is not online", ("runner_offline",))
+    waits = "" if runner.online else f"; it waits for one of {owner_name}'s machines"
+    return Placement(
+        executed_at=f"{OUTPOST_PREFIX}{runner.outpost_id}",
+        credential=RunCredential.SUBSCRIPTION,
+        work_owner_user_id=work_owner,
+        policy=policy.placement,
+        why=f"`{policy.placement}`: on {owner_name}'s runner, on their own subscription{waits}",
+        mode=NATIVE if runner.native_only else DOCKER,
+        provider=provider_of(facts.backend),
+        queue_minutes=policy.prefer_wait_minutes if policy.placement == PREFERRED else None,
+    )
+
+
+def refusal_at_start(
+    *, executed_at: str | None, credential: str | None, claims: bool, job: bool = False
+) -> tuple[str, str] | None:
+    """Why the executor that would take a run cannot start it where it was placed, None when it can. `claims`:
+    that executor offers its runs to a person's runner, whose machine claims them (the `claim` capability,
+    ADR 0262 §4). `job`: a deterministic job step, recorded on the platform, with no model or credential
+    for a runner to honour: with such an executor it has nowhere to start (a personal installation's executor
+    is the outpost's alone, ADR 0242 §6). A run placed before placement was recorded is not judged."""
+    on_a_runner = outpost_of(executed_at) is not None or credential == _SUBSCRIPTION
+    if on_a_runner and not claims:
+        return (
+            SUBSCRIPTION_NEEDS_PERSONAL_RUNNER,
+            "the run was placed on its work owner's runner, on their own subscription, and the executor that "
+            "would take it here is the platform's: a run placed on a person's runner is never started on the "
+            "platform instead (ADR 0262 §9, ADR 0264 §2)",
+        )
+    if executed_at == PLATFORM and claims and job:
+        return (
+            A_JOB_HAS_NO_PLATFORM_EXECUTOR,
+            "a personal installation has no platform executor for a job step: the job is recorded on the "
+            "platform, and the only executor here offers its runs to a person's runner, which runs a model "
+            "step on their subscription, never a job",
+        )
+    if executed_at == PLATFORM and claims:
+        return (
+            PLACED_ON_THE_PLATFORM,
+            "the run was placed on the platform, on the organisation's gateway, and the executor that "
+            "would take it here offers runs to a person's runner, which runs them on that person's "
+            "subscription: it is not offered there instead",
+        )
+    return None
+
+
+__all__ = [
+    "A_JOB_HAS_NO_PLATFORM_EXECUTOR",
+    "BACKEND_PROVIDERS",
+    "DOCKER",
+    "GATEWAY_NOT_LISTED",
+    "ISOLATION_OF_MODE",
+    "NATIVE",
+    "NATIVE_ACCEPTED",
+    "NATIVE_NOT_ACCEPTED",
+    "NEVER",
+    "NOT_FOR_A_RUNNER",
+    "NO_PERSONAL_RUNNER",
+    "NO_WORK_OWNER",
+    "OUTPOST_PREFIX",
+    "PLACED_ON_THE_PLATFORM",
+    "PLACED_PROVIDERS",
+    "PLATFORM",
+    "PREFERRED",
+    "PROJECT_SUBSCRIPTIONS_OFF",
+    "PROVIDER_HOSTS",
+    "PROVIDER_HOST_DENIED",
+    "REQUIRED",
+    "RUNTIMES_NOT_ON_A_RUNNER",
+    "SUBSCRIPTION_NEEDS_PERSONAL_RUNNER",
+    "SUBSCRIPTION_NOT_LISTED",
+    "Placement",
+    "PlacementRefused",
+    "RunFacts",
+    "RunnerPolicy",
+    "RunnerSeen",
+    "decide",
+    "denied_provider_hosts",
+    "effective_runner_policy",
+    "not_for_a_runner",
+    "outpost_of",
+    "provider_hosts",
+    "provider_of",
+    "refusal_at_start",
+]

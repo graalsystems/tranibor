@@ -503,7 +503,7 @@ async def _create_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[st
         "start": bool(arguments.get("start", True)),
     }
     # An absent field keeps the schema's default: `None` is not one for all of them.
-    keys = ("body", "size", "risk", "workflow", "labels", "fields")
+    keys = ("body", "size", "risk", "workflow", "labels", "fields", "responsible")
     fields.update({key: arguments[key] for key in keys if arguments.get(key) is not None})
     try:
         requested = WorkItemCreate(**fields)
@@ -1831,6 +1831,12 @@ def core_tools(ctx: Context) -> list[Tool]:
                         "type": "object",
                         "description": "Its fields, as the workflow's `metadata.inputs` describes them.",
                     },
+                    "responsible": {
+                        "type": "string",
+                        "description": "Who is offered the work item: `me`, or a member's e-mail. Offered "
+                        "only, never accepted: the person accepts in their own session. An address that "
+                        "names nobody who may hold it is refused.",
+                    },
                 },
                 "required": [*required_project, "title"],
                 "additionalProperties": False,
@@ -2084,6 +2090,12 @@ async def announced_tools(ctx: Context) -> list[Tool]:
     visible += [o for o in await _extension_tools(ctx) if ctx.caller.writes or not o.write]
     # The assistants the person may talk to (S63-11): announced only to someone in an audience.
     visible += await assistant_tools(ctx)
+    # The administration tools (ADR 0271): only a person's `mcp:admin` token on the root door, and only
+    # for someone who administers an organisation.
+    from .admin_tools import admin_tools, administered
+
+    if administered(ctx):
+        visible += admin_tools()
     return _within_agent(ctx, visible)
 
 

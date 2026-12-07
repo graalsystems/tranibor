@@ -93,6 +93,17 @@ async def test_a_codex_run_recorded_live_is_its_own_agent_alone(
     assert got == [(run_id, None, "agent", 2)]
 
 
+async def test_a_goose_run_recorded_live_is_its_own_agent_alone(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    run_id = await _run(project, "goose")
+    await _journal(client, run_id, "goose-recorded.json")
+    items = (await client.get(f"/api/v1/runs/{run_id}/agents")).json()["items"]
+    # A real goose run (S67-12) that delegated: its journal names no parent, so one agent, 5 calls.
+    got = [(n["id"], n["parent_id"], n["kind"], n["tool_calls"]) for n in items]
+    assert got == [(run_id, None, "agent", 5)]
+
+
 async def test_an_opencode_run_is_a_flat_list_with_no_sub_agent(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:

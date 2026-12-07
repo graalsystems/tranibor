@@ -8,81 +8,17 @@ audited with before, after and reason, and the decision check follows it.
 
 from __future__ import annotations
 
-from datetime import timedelta
 from typing import Any
 
 from httpx import AsyncClient
 
-from .kits.human_actor import _decide, _member, _session
+from .kits.human_actor import GROUP, _audit, _decide, _member, _session, _waiting_ticket, _workflow
 
-GROUP = "release-captains"
 PERSON = "lea@northwind.dev"
-
-
-def _workflow(actor: str) -> str:
-    return f"""
-apiVersion: choregos/v1
-kind: Workflow
-metadata:
-  name: release
-  version: 1
-initial: waiting
-actors:
-  captain: {actor}
-states:
-  waiting: {{display: Waiting for the captain, kind: wait}}
-  done: {{display: Done, terminal: true}}
-transitions:
-  - id: t-ship
-    from: waiting
-    to: done
-    by: captain
-"""
 
 
 PERSON_ONLY = _workflow(f"{{type: human, user: {PERSON}}}")
 PERSON_THEN_GROUP = _workflow(f"{{type: human, user: {PERSON}, group: {GROUP}, sla_hours: 4}}")
-
-
-async def _waiting_ticket(
-    client: AsyncClient, pid: str, yaml: str, *, overdue: bool = False
-) -> tuple[str, str]:
-    from tranibor_api.db.models import HumanRequest
-    from tranibor_api.db.session import session_scope
-    from tranibor_core import utcnow
-
-    assert (
-        await client.put(f"/api/v1/projects/{pid}/workflows/release", json={"yaml": yaml})
-    ).status_code == 200
-    created = await client.post(
-        f"/api/v1/projects/{pid}/work-items", json={"title": "Ship 1.2", "workflow": "release"}
-    )
-    assert created.status_code == 201, created.text
-    item_id = str(created.json()["id"])
-    asked = utcnow() - timedelta(hours=5 if overdue else 0)
-    async with session_scope() as session:
-        row = HumanRequest(
-            work_item_id=item_id,
-            project_id=pid,
-            transition_id="t-ship",
-            kind="approval",
-            payload={"summary": "Ship?"},
-            requested_at=asked,
-            due_at=asked + timedelta(hours=4),
-        )
-        session.add(row)
-        await session.flush()
-        request_id = row.id
-    return item_id, request_id
-
-
-async def _audit(action: str) -> list[Any]:
-    from sqlalchemy import select
-    from tranibor_api.db.models import AuditLog
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope() as session:
-        return list((await session.execute(select(AuditLog).where(AuditLog.action == action))).scalars())
 
 
 # ── a person alone ──
@@ -98,7 +34,7 @@ async def test_a_step_addressed_to_a_person_is_answered_by_that_person_only(
     assert refused.status_code == 403 and PERSON in refused.text, refused.text
 
     shown = (await client.get(f"/api/v1/work-items/{item_id}")).json()["pending_request"]["assignee"]
-    assert shown == {"user": PERSON, "group": None, "reassigned": False}
+    assert shown == {"user": PERSON, "group": None, "reassigned": False, "responsible": False}
 
     answered = await _decide(app, PERSON, item_id)
     assert answered.status_code == 202, answered.text
@@ -204,7 +140,12 @@ async def test_a_reassigned_request_is_audited_and_answered_by_its_new_assignee(
 
     moved = await client.post(path, json={"user": "Max@northwind.dev", "reason": "Léa is on leave"})
     assert moved.status_code == 200, moved.text
-    assert moved.json()["assignee"] == {"user": "max@northwind.dev", "group": None, "reassigned": True}
+    assert moved.json()["assignee"] == {
+        "user": "max@northwind.dev",
+        "group": None,
+        "reassigned": True,
+        "responsible": False,
+    }
     (entry,) = await _audit("workitem.request.reassign")
     assert entry.payload["before"] == {"user": PERSON, "group": None, "reassigned": False}
     assert entry.payload["after"] == {"user": "max@northwind.dev", "group": None, "reassigned": True}

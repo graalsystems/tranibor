@@ -41,6 +41,16 @@ export const ALLOWED_DETAILS: Record<string, string> = {
   "ask.detailsTokensOut": "Tokens out|Jetons en sortie", // lang: fr-ok
 };
 
+/**
+ * S63-92 (ADR 0264, asked for by the product owner): the person chooses the model of a discussion, so the chip
+ * that does it says what it chooses, by its name and its accessible label only. "model" stays banned in every
+ * other message, the chip's own lines included.
+ */
+export const ALLOWED_MODEL_CHOICE: Record<string, string> = {
+  "ask.model": "Model|Modèle", // lang: fr-ok
+  "ask.modelChip": "Model: {name}|Modèle : {name}", // lang: fr-ok
+};
+
 const found = (words: string[], text: string) => words.filter((w) => new RegExp(`(?<![\\p{L}])${w}(?![\\p{L}])`, "iu").test(text));
 
 describe("banned words on the Ask surfaces", () => {
@@ -49,6 +59,7 @@ describe("banned words on the Ask surfaces", () => {
       for (const [key, value] of Object.entries(catalogue)) {
         if (!key.startsWith("ask.")) continue;
         if (ALLOWED_DETAILS[key]?.split("|").includes(value)) continue;
+        if (ALLOWED_MODEL_CHOICE[key]?.split("|").includes(value)) continue;
         // A `{name}` placeholder is not read: what fills it is checked on the rendered screen below.
         const read = ALLOWED_NEEDS[key] === value ? value.replace(/Needs your OK/, "") : value;
         const text = read.replace(/\{\w+\}/g, "");

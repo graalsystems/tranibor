@@ -8,6 +8,11 @@ Landlock, then `exec`s the agent, which inherits a domain it can never leave:
 - **writes** only under the workspace, the temporary directory (the agent's `$HOME` lives there) and
   `/dev`: the runner's code (`/app`, owned by the same uid) and its configuration are read-only to
   the agent;
+- **the folders the machine names** (`local_roots`, S89-52): a person's native runner is given, by its
+  daemon from the machine's policy, folders beyond those two that the agent may write too. They are Landlock
+  rules like the others, so where the kernel has none (macOS, an old kernel, gVisor) they hold nothing, and
+  the journal says so (`local_write_roots_enforced`); the user's home is never one
+  (`tranibor_core.write_roots`);
 - **TCP connections** (Landlock ABI 4) only to the egress proxy's port and the ports of the
   platform's direct endpoints (API, gateway, tool servers), when the run has an egress proxy: a
   `curl --noproxy` to port 443 is refused by the kernel, not by a guardrail the agent can avoid;
@@ -113,6 +118,8 @@ class Confinement:
     write_roots: tuple[str, ...] = ()
     #: `None`: connections are not filtered (no egress proxy, nothing to close).
     connect_ports: tuple[int, ...] | None = None
+    #: The folders the machine's own policy adds to `write_roots`, kept apart so the journal can say which.
+    local_roots: tuple[str, ...] = ()
 
     def to_json(self) -> str:
         return json.dumps(
@@ -120,6 +127,7 @@ class Confinement:
                 "mode": self.mode,
                 "write_roots": list(self.write_roots),
                 "connect_ports": None if self.connect_ports is None else list(self.connect_ports),
+                "local_roots": list(self.local_roots),
             },
             separators=(",", ":"),
         )
@@ -134,6 +142,7 @@ class Confinement:
             mode=data["mode"],
             write_roots=tuple(str(p) for p in data.get("write_roots") or ()),
             connect_ports=None if ports is None else tuple(int(p) for p in ports),
+            local_roots=tuple(str(p) for p in data.get("local_roots") or ()),
         )
 
 
@@ -148,6 +157,7 @@ class Report:
     write_roots: tuple[str, ...] = ()
     connect_ports: tuple[int, ...] | None = None
     missing: tuple[str, ...] = field(default_factory=tuple)
+    local_roots: tuple[str, ...] = ()
 
     @property
     def refused(self) -> bool:
@@ -163,13 +173,16 @@ class Report:
             "write_roots": list(self.write_roots),
             "connect_ports": None if self.connect_ports is None else list(self.connect_ports),
             "missing": list(self.missing),
+            "local_write_roots": list(self.local_roots),
+            # A root is a Landlock rule: held only where the file rules are.
+            "local_write_roots_enforced": self.files and bool(self.local_roots),
         }
 
 
 def assess(confinement: Confinement, abi: int) -> Report:
     """What `confinement` becomes on a kernel speaking `abi`, without touching anything."""
     if confinement.mode == "off":
-        return Report("off", abi, files=False, network=False)
+        return Report("off", abi, files=False, network=False, local_roots=confinement.local_roots)
     missing: list[str] = []
     files = abi >= 1
     if not files:
@@ -186,6 +199,7 @@ def assess(confinement: Confinement, abi: int) -> Report:
         write_roots=confinement.write_roots,
         connect_ports=confinement.connect_ports,
         missing=tuple(missing),
+        local_roots=confinement.local_roots,
     )
 
 
@@ -277,7 +291,7 @@ def apply(confinement: Confinement, abi: int | None = None) -> Report:
         "landlock_create_ruleset",
     )
     try:
-        for root in confinement.write_roots:
+        for root in (*confinement.write_roots, *confinement.local_roots):
             try:
                 fd = os.open(root, _O_PATH | _O_CLOEXEC)
             except FileNotFoundError:

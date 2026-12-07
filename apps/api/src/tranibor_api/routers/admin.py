@@ -47,6 +47,7 @@ from ..schemas import (
     SecretsRewrap,
 )
 from ..schemas.network import NetworkActivity, NetworkActivityRow
+from ..services.responsibility import MEMBERSHIP_REMOVED, ROLE_LOWERED, release_after_membership
 
 router = APIRouter(tags=["admin"])
 
@@ -364,7 +365,7 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
         )
     ).scalar_one_or_none()
     stored = body.role
-    role_changed = False
+    lowered = existing is not None and existing.role != str(stored)
     if existing is None:
         existing = Membership(
             user_id=user.id,
@@ -374,9 +375,8 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
         )
         session.add(existing)
     else:
-        role_changed = existing.role != str(stored)
         existing.role = str(stored)
-    if role_changed:
+    if lowered:
         # A role that no longer lets the person manage the agents they answer for hands them over
         # (ADR 0252 §3), as a removal does.
         from ..services.agent_responsible import hand_over
@@ -392,6 +392,17 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
         target_id=user.id,
         role=str(stored),
     )
+    if lowered:
+        # A role that changed may take `item:control` away: what the person held where they no longer may
+        # hold it is released in the same transaction (ADR 0247 §6).
+        await release_after_membership(
+            session,
+            principal,
+            organization.id,
+            user.id,
+            reason=ROLE_LOWERED,
+            project_id=project.id if project else None,
+        )
     return MembershipDto(
         user_id=user.id, email=user.email, org=org, project_slug=body.project_slug, role=stored
     )
@@ -469,6 +480,9 @@ async def remove_member(
         target_type="user",
         target_id=user_id,
         project=project,
+    )
+    await release_after_membership(
+        session, principal, organization.id, user_id, reason=MEMBERSHIP_REMOVED, project_id=project_id
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

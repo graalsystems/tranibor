@@ -14,6 +14,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from tranibor_core.dns_policy import UPSTREAM, DnsPolicy
 from tranibor_core.images import check_image_map
 from tranibor_core.mcp import RESULT_CEILING_BYTES, RESULT_MAX_BYTES
+from tranibor_core.production import is_personal, is_production
 from tranibor_core.publishing import PUBLISHING
 
 #: What a Go template engine writes when the variable does not exist: it renders this string
@@ -89,10 +90,31 @@ def ed25519_public_key(private_pem: str) -> str:
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 
+@lru_cache(maxsize=4)
+def vapid_public_key(private_pem: str) -> str:
+    """The `applicationServerKey` of a VAPID key given as PEM (ADR 0194 §2): the uncompressed P-256 point,
+    base64url. `ValueError` when the text is not a P-256 private key; its content is never quoted."""
+    import base64
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    try:
+        key = serialization.load_pem_private_key(private_pem.encode(), password=None)
+    except (ValueError, TypeError) as error:
+        raise ValueError("not a PEM private key") from error
+    if not isinstance(key, ec.EllipticCurvePrivateKey) or not isinstance(key.curve, ec.SECP256R1):
+        raise ValueError("a P-256 key is expected")
+    raw = key.public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+    )
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRANIBOR_", env_file=".env", extra="ignore")
 
-    env: Literal["dev", "staging", "prod", "test"] = "dev"
+    env: Literal["dev", "staging", "prod", "personal", "test"] = "dev"
     # Listening port. In a container, 8000; on a development machine, 8000 is often already taken,
     # and `choregos-api` exited on "Address already in use" with no way to change it other than
     # editing the code.
@@ -190,6 +212,16 @@ class Settings(BaseSettings):
     #: `former_cookies`). A name set here is the operator's and is never renamed.
     session_cookie: str = "tranibor_session"
     session_max_age_s: int = 8 * 3600
+    #: A personal installation's owner key (ADR 0242 §4, `TRANIBOR_OWNER_PUBLIC_KEY_FILE`): the file holding
+    #: the PEM public half of the Ed25519 key `tranibor local init` generated; the private half never leaves
+    #: the installation's data directory. Read in the personal posture only, where `POST /auth/owner` checks
+    #: an owner ticket against it; a file that is set and unreadable stops the start-up. Empty: no owner
+    #: ticket opens anything.
+    owner_public_key_file: str = ""
+    #: The console's address on a personal installation's loopback door (`TRANIBOR_LOOPBACK_URL`, ADR 0242
+    #: §5), `http://127.0.0.1:<port>`: an origin of the console beside its public address (the relay's), so
+    #: that a change made with the loopback door's cookie is accepted from it. Empty: none.
+    loopback_url: str = ""
     #: A developer surface's session (ADR 0154 §6): it ends after this long without a request, and in any case
     #: after `surface_session_max_age_s`. A device code lives `device_code_ttl_s` and is polled no faster than
     #: every `device_poll_interval_s`.
@@ -509,6 +541,11 @@ class Settings(BaseSettings):
     #: routes answer 404 and say where the GitHub release is (S62-08, `routers/cli_downloads.py`). At this
     #: default, the former `/opt/choregos/cli` is read when only it exists (ADR 0226, R9b).
     cli_dir: str = "/opt/tranibor/cli"
+    #: Where the native `tranibor-outpost` binaries (the person's runner, four files: Linux and macOS), their
+    #: `SHA256SUMS` and `manifest.json` lie (S89-26b puts them there in the API image). An absent
+    #: directory is a
+    #: build that bundles no runner: `/downloads/outpost/*` answers 404 and says where the release is.
+    outpost_dir: str = "/opt/tranibor/outpost"
 
     # Outposts (ADRs 0147-0149)
     #: `TRANIBOR_OUTPOSTS`, `off` by default (ADR 0147 §12). Off, the outposts' door is not mounted and
@@ -525,6 +562,20 @@ class Settings(BaseSettings):
     #: first of the `door_keys` an operator pins. Empty: the door can sign nothing, and no enrolment
     #: token is issued.
     outposts_door_signing_key: str = ""
+    #: The installation's VAPID key (`TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY`, ADR 0194 §2): a PEM P-256 private
+    #: key, a secret of the installation, never shared between two. Empty: Web Push is off (the key
+    #: route answers
+    #: 404 and a subscription 409, `web_push_off`). Checked when the settings load: another curve or a broken
+    #: key refuses the start.
+    web_push_vapid_private_key: str = ""
+    #: The RFC 8292 contact (`TRANIBOR_WEB_PUSH_SUBJECT`): a `mailto:` or `https:` URI; the public
+    #: URL when empty.
+    web_push_subject: str = ""
+    #: Seconds between two passes of the Web Push loop (`TRANIBOR_WEB_PUSH_INTERVAL_S`, ADR 0194 §3).
+    web_push_interval_s: float = Field(default=15.0, ge=1.0)
+    #: Days without a confirmation after which a subscription is stale: sent nothing, then deleted
+    #: (`TRANIBOR_WEB_PUSH_CONFIRM_DAYS`, ADR 0194 §6).
+    web_push_confirm_days: int = Field(default=30, ge=1)
     #: Public keys announced beside the one that signs, for a rotation (ADR 0148 §13), as a JSON list
     #: (`TRANIBOR_OUTPOSTS_DOOR_ANNOUNCED_KEYS`): the next key before the door signs with it, the former
     #: one after. Each is the unpadded base64url of 32 raw bytes; three at most, since a policy file
@@ -548,6 +599,19 @@ class Settings(BaseSettings):
     #: moment it is placed, whatever becomes of it.
     outposts_calls_per_minute_per_outpost: int = Field(default=600, ge=1)
     outposts_calls_per_minute_per_organisation: int = Field(default=2400, ge=1)
+    #: `TRANIBOR_PERSONAL_RUNNERS` (ADR 0262 §2): whether a person may enrol their own machines as their
+    #: personal runner through `/me/runners`, which answers 404 when it is off. Unset, it follows the
+    #: posture: on in a personal installation (`TRANIBOR_ENV=personal`, ADR 0242), off everywhere else; an
+    #: operator may set it either way. Read it through `personal_runners_on`. An enrolment token still
+    #: needs outposts on (`TRANIBOR_OUTPOSTS`).
+    personal_runners: bool | None = None
+    #: `TRANIBOR_CHAT_SOCKET` (ADR 0273 §6): whether this replica opens a Socket Mode connection for each
+    #: `slack` chat connector whose mode is `socket`. Unset, it follows the posture: on in a personal
+    #: installation (no public address needed), off everywhere else; an operator may set it either way.
+    #: Off, no loop starts. Read it through `chat_socket_on`.
+    chat_socket: bool | None = None
+    #: Seconds between two looks at the organisations' chat connectors, to open, replace or close connections.
+    chat_socket_scan_s: float = Field(default=30.0, ge=1.0)
 
     # Webhooks
     github_webhook_secret: str = ""
@@ -658,9 +722,24 @@ class Settings(BaseSettings):
         Always in staging/prod; and in any environment whose public or API URL is https, because
         a deployment behind a TLS-terminating ingress is served over HTTPS whatever `env` says
         (a dev tenant on https must not send its session cookie in clear on a stray http hop).
+        A personal installation (ADR 0242) is served on http://127.0.0.1 by its loopback door: its
+        other cookies follow its URLs here, and its session cookie follows the door each request came
+        through (`doors.py`: none on the loopback door, `Secure` on the relay door).
         """
         https = any(u.strip().lower().startswith("https://") for u in (self.public_url, self.api_url))
-        return self.env in {"staging", "prod"} or https
+        return (is_production(self.env) and not is_personal(self.env)) or https
+
+    @property
+    def chat_socket_on(self) -> bool:
+        """Whether Socket Mode connections are held: `TRANIBOR_CHAT_SOCKET` when set, else the personal
+        posture's (ADR 0273 §6)."""
+        return is_personal(self.env) if self.chat_socket is None else self.chat_socket
+
+    @property
+    def personal_runners_on(self) -> bool:
+        """Whether `/me/runners` is served: `TRANIBOR_PERSONAL_RUNNERS` when it is set, otherwise the
+        personal posture's (ADR 0262 §2, ADR 0242)."""
+        return is_personal(self.env) if self.personal_runners is None else self.personal_runners
 
     @property
     def deployed(self) -> bool:
@@ -734,9 +813,9 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _no_back_door_in_production(self) -> Settings:
-        if self.dev_login_enabled and self.env in {"staging", "prod"}:
+        if self.dev_login_enabled and is_production(self.env):
             raise ValueError(
-                "TRANIBOR_DEV_LOGIN_ENABLED=true in staging/prod: the development sign-in "
+                f"TRANIBOR_DEV_LOGIN_ENABLED=true in {self.env}: the development sign-in "
                 "opens the API to anyone who reaches /auth/callback. Refused."
             )
         return self
@@ -805,6 +884,19 @@ class Settings(BaseSettings):
                     raise ValueError(
                         f"{name}: `{entry}` is not a hostname (no scheme, port or path; `*.` may lead)"
                     )
+        return self
+
+    @model_validator(mode="after")
+    def _the_web_push_key_is_a_p256_key(self) -> Settings:
+        """A key another curve or unreadable would fail at the first push, silently: refused here
+        (ADR 0194 §2)."""
+        if self.web_push_vapid_private_key:
+            try:
+                vapid_public_key(self.web_push_vapid_private_key)
+            except ValueError as error:
+                raise ValueError(f"TRANIBOR_WEB_PUSH_VAPID_PRIVATE_KEY: {error}") from None
+        if self.web_push_subject and not self.web_push_subject.startswith(("mailto:", "https:")):
+            raise ValueError("TRANIBOR_WEB_PUSH_SUBJECT: a `mailto:` or `https:` URI")
         return self
 
     @model_validator(mode="after")

@@ -14,8 +14,13 @@ replays what it missed, then waits for the rest.
   the booking lives in the turn, not in whoever watches it). Without `detach`, the sending client leaving
   still cancels the turn, as before.
 - The positions live in this process, for the latest turn of each of the last `KEPT_RUNS` conversations. The
-  delta text is not journaled (the journal keeps facts, not chunks), so a turn that runs on another replica,
-  or one this process no longer remembers, cannot be replayed delta by delta from here.
+  delta text of a turn the platform runs is not journaled (the journal keeps facts, not chunks), so a turn
+  that runs on another replica, or one this process no longer remembers, cannot be replayed delta by delta
+  from here.
+- A turn placed on its owner's runner is the exception while it runs (S89-37): the runner's deltas ARE
+  journaled, numbered, until the answer prunes them, so `follow_runner_turn` follows it from the journal
+  whichever replica holds the request that waits for it. Delta `n` is position `n + 1`; the answer is the
+  next one. A follower that arrives after the answer meets no delta (pruned) and is given the answer whole.
 """
 
 from __future__ import annotations
@@ -25,10 +30,13 @@ import json
 from collections.abc import AsyncIterator, Callable, Sequence
 from uuid import uuid4
 
-from ..db.session import name_the_user, session_scope
+from sqlalchemy import select
+
+from ..db.models import AgentSessionEvent, AgentSessionRecord
+from ..db.session import ALL_ORGS, name_the_user, session_scope
 from ..errors import ApiError
 from ..rbac import Principal
-from ..schemas.agent_sessions import AgentDelta, AgentResponse
+from ..schemas.agent_sessions import AgentDelta, AgentResponse, AgentResponseError
 
 #: Conversations whose latest turn is remembered (the oldest finished one is forgotten first).
 KEPT_RUNS = 256
@@ -181,3 +189,110 @@ def start_turn(
 
     run.task = asyncio.ensure_future(go())
     return run
+
+
+#: How often a follower of a runner's turn looks at the journal, in seconds.
+FOLLOW_POLL_S = 0.4
+
+
+async def _runner_turn_state(conversation_id: str) -> tuple[list[tuple[int, str]], bool]:
+    """The deltas the runner posted so far (`(n, text)`, in order), and whether its turn still runs: the
+    row names a pending turn that nothing answered, under a live lease."""
+    from tranibor_core import utcnow
+    from tranibor_core.domain import aware
+
+    from .runner_turns import DELTA, PENDING
+
+    async with session_scope(orgs=ALL_ORGS) as session:
+        row = (
+            await session.execute(
+                select(AgentSessionRecord.context, AgentSessionRecord.turn_lease_until).where(
+                    AgentSessionRecord.id == conversation_id
+                )
+            )
+        ).one_or_none()
+        payloads = (
+            await session.execute(
+                select(AgentSessionEvent.payload)
+                .where(AgentSessionEvent.session_id == conversation_id, AgentSessionEvent.type == DELTA)
+                .order_by(AgentSessionEvent.seq)
+            )
+        ).scalars()
+        deltas = [(int(p["n"]), str(p["text"])) for p in payloads]
+    if row is None:
+        return [], False
+    pending = (row[0] or {}).get(PENDING)
+    lease = aware(row[1])
+    running = isinstance(pending, dict) and "result" not in pending and lease is not None and lease > utcnow()
+    return deltas, bool(running)
+
+
+async def _runner_turn_answer(conversation_id: str, response_id: str) -> AgentResponse:
+    """How the latest turn ended, from the journal's last `response.*` line (and the last answer in the
+    history when it completed): what a follower that watched the deltas is given as the last event."""
+    async with session_scope(orgs=ALL_ORGS) as session:
+        last = (
+            await session.execute(
+                select(AgentSessionEvent.type, AgentSessionEvent.payload)
+                .where(
+                    AgentSessionEvent.session_id == conversation_id,
+                    AgentSessionEvent.type.in_(["response.completed", "response.failed"]),
+                )
+                .order_by(AgentSessionEvent.seq.desc())
+                .limit(1)
+            )
+        ).one_or_none()
+        record = await session.get(AgentSessionRecord, conversation_id)
+        said = next(
+            (
+                str(m["content"])
+                for m in reversed((record.messages if record else None) or [])
+                if m.get("role") == "assistant" and m.get("content")
+            ),
+            "",
+        )
+    if last is not None and last[0] == "response.failed":
+        error = (last[1] or {}).get("error") or {"code": "agent_error", "message": "the turn failed"}
+        return AgentResponse(
+            id=response_id,
+            session_id=conversation_id,
+            status="failed",
+            error=AgentResponseError.model_validate(error),
+        )
+    return AgentResponse(id=response_id, session_id=conversation_id, status="completed", output_text=said)
+
+
+async def follow_runner_turn(
+    conversation_id: str, after: int = 0, *, poll_s: float | None = None
+) -> AsyncIterator[dict[str, str]]:
+    """The turn of a conversation placed on its owner's runner, followed from the journal: `response.created`,
+    each delta the runner posted, then the answer (`response.completed` or `response.failed`), from position
+    `after`. It does not depend on the replica that waits for the turn."""
+    response_id = f"resp_{uuid4().hex}"
+    position = 1
+    if after < position:
+        created = AgentResponse(id=response_id, session_id=conversation_id, status="completed")
+        yield {"id": "1", "event": CREATED, "data": created.model_dump_json()}
+    seen = 0
+    while True:
+        deltas, running = await _runner_turn_state(conversation_id)
+        for n, text in deltas:
+            if n <= seen:
+                continue
+            seen = n
+            position = n + 1
+            if position > after:
+                yield {
+                    "id": str(position),
+                    "event": DELTA,
+                    "data": AgentDelta(response_id=response_id, delta=text).model_dump_json(),
+                }
+        if not running:
+            answer = await _runner_turn_answer(conversation_id, response_id)
+            yield {
+                "id": str(position + 1),
+                "event": f"response.{answer.status}",
+                "data": answer.model_dump_json(),
+            }
+            return
+        await asyncio.sleep(FOLLOW_POLL_S if poll_s is None else poll_s)

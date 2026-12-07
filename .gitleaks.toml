@@ -86,4 +86,13 @@ regexes = [
   # The nightly scans every branch, so they turned `secrets-all-branches` red (run 47603171367). These two only.
   '''eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJydW4tbmF0aXZlLTEifQ.''',
   '''8f742231b10e8888abcd99yyyzzz85a5''',
+  # Stream S89 (PR #2841): Slack Socket Mode, Notion and runner-turn tests use made-up values shaped like an
+  # app-level token, a verification token and a turn JWT, so that they can prove the value never leaves where it
+  # belongs. No key signed or issued them. The CI scans every branch, so they turned the `secrets` job red on the
+  # pull request (2026-12-06). These values only.
+  '''xapp-1-A0APP-123-secretsecretsecret''',
+  '''xapp-1-A0APP-123-rotatedrotatedrotated''',
+  '''xapp-1-A0-1-topsecret''',
+  '''secret_vt_0123456789abcdef''',
+  '''eyJhbGciOiJFZERTQSJ9\.eyJzdWIiOiJ0dXJuLTMifQ\.(T{86})?''',
 ]

@@ -263,6 +263,7 @@ async def confirm(
 ) -> ConversationAction:
     """Files the work item as `principal`, the conversation's owner confirming in their own request. The
     caller checked the owner, the audience and the action's state."""
+    from .responsibility import confirming
     from .tickets import create_work_item
 
     target = action.target or {}
@@ -312,6 +313,7 @@ async def confirm(
             fields=dict(arguments.get("inputs") or {}),
         ),
         canal="assistant",
+        birth=confirming(principal, "launch", project),
     )
     now = utcnow()
     await start_following(session, record, item)

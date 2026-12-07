@@ -21,7 +21,7 @@ from tranibor_core import utcnow
 from tranibor_core.run_closure import run_is_closed
 
 from . import embed_frame
-from .browser_sessions import SURFACE_PREFIX, SURFACE_PURPOSE, check_surface_session
+from .browser_sessions import RUNNER_KIND, SURFACE_PREFIX, SURFACE_PURPOSE, check_surface_session
 from .config import Settings, get_settings
 from .db.models import AgentSessionRecord, ApiToken, Membership, Organization, Project, Run, User
 from .db.org_aliases import current_slug
@@ -34,6 +34,7 @@ from .db.session import (
     run_after_commit,
     run_after_end,
 )
+from .doors import read_session_cookie
 from .errors import ApiError, forbidden, not_found, run_closed, unauthorized
 from .logging import bind, get_logger
 from .rbac import Permission, Principal
@@ -250,7 +251,8 @@ async def current_principal(
     if frame:
         return await _frame_principal(request, session, settings, frame)
 
-    payload = read_session(request.cookies.get(settings.session_cookie, ""), settings)
+    # On a personal installation, the cookie of the request's door, issued for that door (ADR 0242 §5).
+    payload = read_session_cookie(request, settings)
     if payload is None:
         raise unauthorized()
     user = await session.get(User, str(payload.get("sub", "")))
@@ -267,6 +269,8 @@ async def current_principal(
     # time the session was opened (`iat`), which overestimates it after a silent SSO reconnection.
     when = payload.get("auth_time", payload.get("iat"))
     principal.authenticated_at = int(when) if isinstance(when, int | float) else None
+    door = payload.get("door")
+    principal.door = door if isinstance(door, str) else None
     return principal
 
 
@@ -285,12 +289,41 @@ async def _surface_principal(
     if user is None:
         raise unauthorized("expired session")
     row = await check_surface_session(session, user, sid, request, settings)
+    if row.kind == RUNNER_KIND:
+        refuse_outside_the_runner_routes(request)
     await _validate_session(session, user, {"sub": user.id, "iat": payload.get("iat"), "sid": sid})
     principal = await _principal_from_user(session, user)
     principal.session_id = row.id
-    principal.credential = "surface"
+    principal.credential = RUNNER_CREDENTIAL if row.kind == RUNNER_KIND else "surface"
     principal.authenticated_at = int(_aware(row.auth_time).timestamp()) if row.auth_time else None
     return principal
+
+
+#: The credential of a personal runner's daemon enrolling through the device flow (ADR 0248 §10). It is no
+#: person's session for a decision (`decision_session.PERSON_CREDENTIALS` does not hold it).
+RUNNER_CREDENTIAL = "runner"
+#: The operations a runner session opens, and no other: its enrolment token, then its instance's approval.
+RUNNER_OPERATIONS: frozenset[str] = frozenset({"createMyRunnerEnrolment", "approveMyRunnerInstance"})
+#: The `code` of every refusal a runner session meets, here and on the two routes it opens.
+RUNNER_SESSION = "runner_session"
+
+
+def runner_session_refusal(detail: str) -> ApiError:
+    """The 403 a runner session meets, with its `code`."""
+    return ApiError(403, "Forbidden", detail, extra={"code": RUNNER_SESSION})
+
+
+def refuse_outside_the_runner_routes(request: HTTPConnection) -> None:
+    """A runner session opens `RUNNER_OPERATIONS` only: every other route, a socket included, answers 403.
+
+    The route is the one the router matched (`scope["route"]`), never a path read from the request: what is
+    allowed is named by its operation, which the contract fixes."""
+    route = request.scope.get("route")
+    if getattr(route, "operation_id", None) not in RUNNER_OPERATIONS:
+        raise runner_session_refusal(
+            "a runner session enrols one machine into its owner's runner and opens nothing else: its "
+            "enrolment token, then the approval of that machine (ADR 0248 §10)"
+        )
 
 
 async def _frame_principal(

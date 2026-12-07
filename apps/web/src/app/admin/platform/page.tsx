@@ -30,6 +30,7 @@ const EXECUTORS: Record<ExecutorInfo["kind"], MessageKey> = {
   tekton: "admin.platform.executor.tekton",
   aca: "admin.platform.executor.aca",
   local_docker: "admin.platform.executor.localDocker",
+  outpost: "admin.platform.executor.outpost",
 };
 
 /** What an executor needs before a deployment can turn it on. */

@@ -220,6 +220,7 @@ function ConfigEditor({ slug }: { slug: string }) {
 function TriggerLine({ slug, trigger }: { slug: string; trigger: Trigger }) {
   const client = useQueryClient();
   const { t } = useMessages();
+  const chat = Boolean(trigger.connector);
   const [minted, setMinted] = useState<TriggerToken | null>(null);
   const [payload, setPayload] = useState("{}");
   const [fired, setFired] = useState<TriggerAck | null>(null);
@@ -273,29 +274,42 @@ function TriggerLine({ slug, trigger }: { slug: string; trigger: Trigger }) {
         {trigger.auth === "signature" && (
           <Badge tone="neutral">{t("project.triggers.signed")}</Badge>
         )}
-        <Badge tone={trigger.has_token ? "ok" : "warn"}>
-          {trigger.has_token
-            ? t("project.triggers.tokenSet")
-            : t("project.triggers.noToken")}
-        </Badge>
+        {!chat && (
+          <Badge tone={trigger.has_token ? "ok" : "warn"}>
+            {trigger.has_token
+              ? t("project.triggers.tokenSet")
+              : t("project.triggers.noToken")}
+          </Badge>
+        )}
       </div>
-      <code
-        className="mt-1 block break-all text-xs"
-        data-testid={`trigger-url-${trigger.name}`}
-      >
-        POST {trigger.url}
-      </code>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <Button
-          size="sm"
-          onClick={() => mint.mutate()}
-          disabled={mint.isPending}
+      {chat ? (
+        <p
+          className="mt-1 text-xs text-ink-muted"
+          data-testid={`trigger-connector-${trigger.name}`}
         >
-          {trigger.has_token
-            ? t("project.triggers.mintNew")
-            : t("project.triggers.mint")}
-        </Button>
-      </div>
+          {t("project.triggers.chatDoor", { connector: trigger.connector! })}
+        </p>
+      ) : (
+        <code
+          className="mt-1 block break-all text-xs"
+          data-testid={`trigger-url-${trigger.name}`}
+        >
+          POST {trigger.url}
+        </code>
+      )}
+      {chat ? null : (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            onClick={() => mint.mutate()}
+            disabled={mint.isPending}
+          >
+            {trigger.has_token
+              ? t("project.triggers.mintNew")
+              : t("project.triggers.mint")}
+          </Button>
+        </div>
+      )}
       {mint.error && <ErrorNote>{String(mint.error)}</ErrorNote>}
       {minted && (
         <div
@@ -320,53 +334,55 @@ function TriggerLine({ slug, trigger }: { slug: string; trigger: Trigger }) {
           )}
         </div>
       )}
-      <div className="mt-3">
-        <Field
-          label={t("project.triggers.fireLabel")}
-          error={
-            invalid
-              ? t("project.triggers.payloadMust", { what: t(invalid) })
-              : undefined
-          }
-        >
-          {(props) => (
-            <Textarea
-              {...props}
-              rows={3}
-              value={payload}
-              onChange={(e) => setPayload(e.target.value)}
-              className="font-mono"
-            />
+      {chat ? null : (
+        <div className="mt-3">
+          <Field
+            label={t("project.triggers.fireLabel")}
+            error={
+              invalid
+                ? t("project.triggers.payloadMust", { what: t(invalid) })
+                : undefined
+            }
+          >
+            {(props) => (
+              <Textarea
+                {...props}
+                rows={3}
+                value={payload}
+                onChange={(e) => setPayload(e.target.value)}
+                className="font-mono"
+              />
+            )}
+          </Field>
+          <div className="mt-2">
+            <Button
+              size="sm"
+              tone="accent"
+              onClick={onFire}
+              disabled={fire.isPending}
+            >
+              {t("project.triggers.fire")}
+            </Button>
+          </div>
+          {fire.error && <ErrorNote>{String(fire.error)}</ErrorNote>}
+          {fired && (
+            <p
+              className="mt-1 text-xs"
+              data-testid={`trigger-fired-${trigger.name}`}
+            >
+              {firedOutcome
+                ? t(firedOutcome)
+                : fired.duplicate
+                  ? t("project.triggers.alreadyReceived")
+                  : fired.outcome}
+              {fired.work_item_key ? ` — ${fired.work_item_key}` : ""}
+              {fired.workflow
+                ? t("project.triggers.in", { workflow: fired.workflow })
+                : ""}
+            </p>
           )}
-        </Field>
-        <div className="mt-2">
-          <Button
-            size="sm"
-            tone="accent"
-            onClick={onFire}
-            disabled={fire.isPending}
-          >
-            {t("project.triggers.fire")}
-          </Button>
         </div>
-        {fire.error && <ErrorNote>{String(fire.error)}</ErrorNote>}
-        {fired && (
-          <p
-            className="mt-1 text-xs"
-            data-testid={`trigger-fired-${trigger.name}`}
-          >
-            {firedOutcome
-              ? t(firedOutcome)
-              : fired.duplicate
-                ? t("project.triggers.alreadyReceived")
-                : fired.outcome}
-            {fired.work_item_key ? ` — ${fired.work_item_key}` : ""}
-            {fired.workflow
-              ? t("project.triggers.in", { workflow: fired.workflow })
-              : ""}
-          </p>
-        )}
-      </div>
+      )}
     </li>
   );
 }

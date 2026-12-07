@@ -58,6 +58,7 @@ from .assistants import (
 )
 from .audit import AuditChainHead, AuditCheckpoint, AuditExportCursor, AuditLog, NetworkDecision
 from .capabilities import RunCapabilityGrant
+from .chat import ChatEventRecord, EventProposal, EventRule
 from .connectors import (
     ConnectorOperation,
     GitHubAppRegistration,
@@ -80,10 +81,12 @@ from .identity import (
     OrgGroup,
     OrgGroupMember,
     OrgSlugAlias,
+    OwnerTicket,
     User,
     UserAvatar,
     UserSession,
 )
+from .installation import Installation
 from .knowledge import (
     KnowledgeBase,
     KnowledgeChunk,
@@ -96,11 +99,14 @@ from .knowledge import (
     MemoryProfile,
     MemoryStore,
 )
+from .notices import NoticeChannel, PersonalNotice
 from .offered_knowledge import KnowledgeSeedTombstone
-from .outposts import Outpost, OutpostCall, OutpostEnrolment, OutpostInstance
+from .outposts import Outpost, OutpostCall, OutpostEnrolment, OutpostInstance, OutpostRun
+from .passkeys import Passkey, PasskeyChallenge
 from .plugins import OrgPlugin, OrgPluginApproval, OrgPluginFile
 from .projects import Connector, ModelProfileRow, OrgWorkflow, PolicyDef, Project, Template, WorkflowDef
 from .providers import ModelProviderRow
+from .push import PushDelivery, PushSubscription
 from .releases import Deployment, Release
 from .runs import (
     A2aPushConfig,
@@ -117,12 +123,26 @@ from .saml import OrgSamlIdp, SamlConsumedAssertion
 from .secrets import OrgSecret, RemoteCredential, TemporalDataKey
 from .skills import Skill, SkillVersion
 from .tasks import Delegation, TaskEvent, TaskSubscription
-from .work_items import Event, Finding, HumanRequest, Run, RunEvent, WorkItem
+from .work_items import (
+    PERSON_SESSION_CREDENTIALS,
+    RESPONSIBILITY_AUDIT_ACTIONS,
+    RESPONSIBILITY_GESTURES,
+    RESPONSIBLE_SOURCES,
+    RESPONSIBLE_STATES,
+    Event,
+    Finding,
+    HumanRequest,
+    Run,
+    RunEvent,
+    WorkItem,
+    WorkItemResponsibility,
+)
 
 ALL_TABLES = [
     Organization,
     User,
     Membership,
+    Installation,
     Project,
     MachineAccount,
     OrgGroup,
@@ -133,9 +153,14 @@ ALL_TABLES = [
     AssistantToolBinding,
     TaskSubscription,
     TaskEvent,
+    ChatEventRecord,
+    EventProposal,
+    EventRule,
     Delegation,
     ConnectedAccount,
     Connector,
+    NoticeChannel,
+    PersonalNotice,
     WorkflowDef,
     PolicyDef,
     ModelProfileRow,
@@ -201,6 +226,11 @@ def is_core_object(obj: Any, name: str | None, type_: str, reflected: bool, comp
 
 __all__ = [
     "ALL_TABLES",
+    "PERSON_SESSION_CREDENTIALS",
+    "RESPONSIBILITY_AUDIT_ACTIONS",
+    "RESPONSIBILITY_GESTURES",
+    "RESPONSIBLE_SOURCES",
+    "RESPONSIBLE_STATES",
     "A2aPushConfig",
     "Action",
     "ActionEffect",
@@ -231,6 +261,7 @@ __all__ = [
     "BigInteger",
     "Boolean",
     "BudgetAlert",
+    "ChatEventRecord",
     "CheckConstraint",
     "ConnectedAccount",
     "Connector",
@@ -245,6 +276,8 @@ __all__ = [
     "Deployment",
     "DeviceAuthorization",
     "Event",
+    "EventProposal",
+    "EventRule",
     "Finding",
     "Float",
     "ForeignKey",
@@ -255,6 +288,7 @@ __all__ = [
     "HostedBuildRecord",
     "HumanRequest",
     "Index",
+    "Installation",
     "Integer",
     "Json",
     "KnowledgeBase",
@@ -278,6 +312,7 @@ __all__ = [
     "ModelProfileRow",
     "ModelProviderRow",
     "NetworkDecision",
+    "NoticeChannel",
     "OrgConnector",
     "OrgConnectorProject",
     "OrgEgressRule",
@@ -295,11 +330,18 @@ __all__ = [
     "OutpostCall",
     "OutpostEnrolment",
     "OutpostInstance",
+    "OutpostRun",
+    "OwnerTicket",
+    "Passkey",
+    "PasskeyChallenge",
+    "PersonalNotice",
     "PkMixin",
     "PolicyDef",
     "Project",
     "ProjectAgent",
     "ProjectOperationPolicy",
+    "PushDelivery",
+    "PushSubscription",
     "ReceivedEvent",
     "Release",
     "RemoteCredential",
@@ -323,6 +365,7 @@ __all__ = [
     "UserSession",
     "WebhookDelivery",
     "WorkItem",
+    "WorkItemResponsibility",
     "WorkflowDef",
     "datetime",
     "false",

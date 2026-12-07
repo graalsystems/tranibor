@@ -76,6 +76,26 @@ describe("the badge in the top bar", () => {
     await waitFor(() => expect(screen.queryByRole("link", { name: /Fourth thing/ })).toBeNull());
   });
 
+  it("says an event proposal in words, in English and in French, not by its key", async () => {
+    mocks.waiting.mockResolvedValue({
+      count: 1,
+      items: [item({ kind: "proposal", source: "event_proposal", id: "e1", what: "Open a ticket for the alert rule", open_path: "/me/pending?proposal=e1" })],
+    });
+    const view = wrap(<WaitingBadge org="northwind" />);
+    fireEvent.click(await screen.findByRole("button", { name: en["ask.home.needsOkCount"].replace("{count}", "1") }));
+    const link = await screen.findByRole("link", { name: /Open a ticket for the alert rule/ });
+    expect(link).toHaveTextContent(en["ask.home.source.event_proposal"]);
+    expect(link).not.toHaveTextContent("ask.home.source");
+    expect(fr["ask.home.source.event_proposal"]).toBeTruthy();
+    view.unmount();
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    wrap(<WaitingBadge org="northwind" />);
+    fireEvent.click(await screen.findByRole("button"));
+    const linkFr = await screen.findByRole("link", { name: /Open a ticket for the alert rule/ });
+    expect(linkFr).toHaveTextContent(fr["ask.home.source.event_proposal"]);
+    expect(linkFr).not.toHaveTextContent("ask.home.source");
+  });
+
   it("closes its popover when an item is chosen: the top bar outlives the navigation", async () => {
     wrap(<WaitingBadge org="northwind" />);
     fireEvent.click(await screen.findByRole("button", { name: en["ask.home.needsOkCount"].replace("{count}", "4") }));
