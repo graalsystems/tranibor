@@ -26,7 +26,7 @@ dependencies = [
     "python-multipart>=0.0.12",
     "temporalio>=1.8",
     "prometheus-client>=0.21",
-    "markitdown[docx,pdf,pptx,xlsx]==0.1.9",
+    "markitdown[docx,pdf,pptx,xlsx]==0.1.10",
     # Read directly for workbooks (`knowledge.xlsx`); the version MarkItDown already locked (MIT).
     "openpyxl==3.1.5",
     # A member's photo is decoded and re-encoded as WebP (ADR 0162); already locked through MarkItDown's PDF

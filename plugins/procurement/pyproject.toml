@@ -6,7 +6,7 @@ requires-python = ">=3.12,<3.13"
 license = { text = "Apache-2.0" }
 # What the knowledge bases of the API already pin for document conversion (`apps/api/pyproject.toml`).
 dependencies = [
-  "markitdown[docx,pdf,pptx,xlsx]==0.1.9",
+  "markitdown[docx,pdf,pptx,xlsx]==0.1.10",
   "openpyxl==3.1.5",
 ]
 

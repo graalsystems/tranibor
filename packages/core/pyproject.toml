@@ -20,7 +20,7 @@ dependencies = [
 # runner) ask for `tranibor-core[telemetry]`; the CLI does not, and its native binary carries no
 # OpenTelemetry. Without the extra, `telemetry` turns into no-ops (tracing off).
 telemetry = [
-    "opentelemetry-sdk==1.45.2",
+    "opentelemetry-sdk==1.45.3",
     "opentelemetry-exporter-otlp-proto-http==1.45.2",
 ]
 # The one way a process connects to Temporal (ADR 0183, `tranibor_core.temporal_connection`): TLS and
