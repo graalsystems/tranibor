@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.30.11
+  version: 0.30.12
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -125,6 +125,118 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EndedSessions" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/device-pairings:
+    post:
+      tags: [session]
+      operationId: createMyDevicePairing
+      security: [{ session: [] }]
+      summary: Create a one-time link that pairs a phone, from the computer (ADR 0242 §4)
+      description: >-
+        The installation's person, on the loopback door, with a console session (a cookie: no API token, no
+        surface session) whose authentication is no older than 10 minutes, creates a pairing: a device
+        authorization already approved, of `client_kind` `browser`, valid 5 minutes, which a phone exchanges once,
+        on the relay door, for a session of its own (`exchangeDevicePairing`). The answer's `url` is shown as a QR
+        code; its code travels in the fragment, which no server receives or logs, and the platform keeps its
+        digest only. A pairing is created from the computer only, never started from the phone (ADR 0154 §6 and
+        ADR 0193 §2 keep the device flow of the terminal, the editor and the Android app as it is). 401
+        `step_up_required` for an older authentication, which a new owner ticket answers. 404 on the relay door
+        and outside the personal posture. 409 when the installation is reachable through no relay
+        (`tranibor local relay enable`, ADR 0244 §6): the link would have no host.
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/DevicePairing" } } } }
+        "401":
+          description: >-
+            Not signed in, or a fresh authentication is needed: `errors` holds `step_up_required`, and `detail` says
+            that creating a pairing needs a sign-in less than 10 minutes old
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /me/passkeys:
+    get:
+      tags: [session]
+      operationId: listMyPasskeys
+      security: [{ session: [] }]
+      summary: The caller's passkeys, newest first (ADR 0242 §4)
+      description: >-
+        What tells the caller's passkeys apart, never a key: the name given at registration, when it was registered
+        and last used. Read on either door. 404 outside the personal posture.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PasskeyList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [session]
+      operationId: registerMyPasskey
+      security: [{ session: [] }]
+      summary: Register a passkey for the caller, on the relay door (ADR 0242 §4)
+      description: >-
+        Verifies a WebAuthn registration against a challenge `startMyPasskeyRegistration` issued to this session:
+        the relay's hostname as RP ID, the relay origin, user verification. Registered from a console session (a
+        cookie: no API token, no surface session registers a passkey), audited as `passkey.register`. A passkey is
+        bound to the relay's hostname: a person who changes relays registers theirs again. 404 on the loopback door,
+        whose origin is not the RP ID's, and outside the personal posture. 409 for a credential already
+        registered. 422 for a registration that does not verify (a foreign origin, no user verification, a
+        challenge not issued to this session, used or expired). 401 `step_up_required` for an authentication
+        older than 10 minutes, checked again here after the options: nothing is registered.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PasskeyRegistration" } } }
+      responses:
+        "201": { description: Registered, content: { application/json: { schema: { $ref: "#/components/schemas/Passkey" } } } }
+        "401":
+          description: >-
+            Not signed in, not a console session, or a fresh authentication is needed: `errors` holds
+            `step_up_required`, whose `reauth` is `POST /api/v1/auth/passkey` (the relay door's re-authentication),
+            and `detail` says that registering a passkey needs an authentication less than 10 minutes old
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/passkeys/options:
+    post:
+      tags: [session]
+      operationId: startMyPasskeyRegistration
+      security: [{ session: [] }]
+      summary: The WebAuthn options to register a passkey, on the relay door (ADR 0242 §4)
+      description: >-
+        A challenge of at least 128 bits, issued to this session, taken once and valid 5 minutes, for the relay's
+        hostname as RP ID, with user verification required and the caller's passkeys excluded. The browser passes
+        `public_key` to `navigator.credentials.create` and posts the result to `registerMyPasskey`. 404 on the
+        loopback door and outside the personal posture. 401 `step_up_required` for an authentication older than
+        10 minutes, as a pairing's (ADR 0242 §3-4): no challenge is issued.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PasskeyRegistrationOptions" } } } }
+        "401":
+          description: >-
+            Not signed in, not a console session, or a fresh authentication is needed: `errors` holds
+            `step_up_required`, whose `reauth` is `POST /api/v1/auth/passkey` (the relay door's re-authentication),
+            and `detail` says that registering a passkey needs an authentication less than 10 minutes old
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/passkeys/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    delete:
+      tags: [session]
+      operationId: deleteMyPasskey
+      security: [{ session: [] }]
+      summary: Delete one of the caller's passkeys, and end the sessions it opened (ADR 0242 §4)
+      description: >-
+        From its next request, every session the passkey opened or last re-authenticated is refused, as
+        `endMySession` ends one; the session this request came with is ended too when the passkey opened or last
+        re-authenticated it. Audited as `passkey.delete`. On either door, from a console session whose
+        authentication is less than 10 minutes old, as a registration: 401 `step_up_required` else, and nothing is
+        deleted. 404 for another person's passkey, for an unknown one, and outside the personal posture.
+      responses:
+        "204": { description: Deleted }
+        "401":
+          description: >-
+            Not signed in, not a console session, or a fresh authentication is needed: `errors` holds
+            `step_up_required`, and `detail` says that removing a passkey needs an authentication less than 10
+            minutes old. Its `reauth` names the door's way: `POST /api/v1/auth/passkey` on the relay door, a new
+            owner ticket (`tranibor local open`, a command run on the computer) on the loopback door
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+        "404": { $ref: "#/components/responses/NotFound" }
   /auth/login:
     get:
       tags: [session]
@@ -175,12 +287,19 @@ paths:
         `POST /auth/device/token`. The request is JSON, not form-encoded as RFC 8628 has it. Nothing is
         authenticated here: the codes are the proof, `device_code` single-use and secret to the surface,
         `user_code` short and typed by the person. `org` names the organisation whose identity provider must
-        have signed the approver in; without it the instance's own sign-in rules apply.
+        have signed the approver in; without it the instance's own sign-in rules apply. A personal runner's
+        daemon on a hosted deployment asks with `client_kind` `runner` (ADR 0248 §10, ADR 0262 §2): its request
+        names `org` and the `fingerprint` of the instance key it made, which the `/device` page shows the
+        person to compare with what their machine printed (422 without either, and 422 for a `fingerprint` on
+        any other kind); 404 where personal runners are not served (`TRANIBOR_PERSONAL_RUNNERS`), and 404 on a
+        personal installation, on either door, whose runner enrols with an owner ticket on its loopback door
+        (ADR 0242 §4).
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/DeviceAuthorizationRequest" } } }
       responses:
         "200": { description: The codes, content: { application/json: { schema: { $ref: "#/components/schemas/DeviceAuthorization" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
         "429": { description: Too many sign-ins started from this address }
   /auth/device/token:
@@ -196,8 +315,13 @@ paths:
         `slow_down` (polled faster than `interval`: the interval grows by 5 seconds), `expired_token`,
         `access_denied` (the person refused, or the approver's sign-in belongs to another organisation's
         provider than the one the request named), `invalid_grant` (unknown code), `unsupported_grant_type`.
-        The credential is presented as `Authorization: Bearer` on every other route of the REST API and is
-        listed, with its kind, on `GET /me/sessions`.
+        The session is listed, with its kind, on `GET /me/sessions`, and ended there. A `cli` or `editor`
+        session's credential is presented as `Authorization: Bearer` on every other route of the REST API. A
+        `runner` session is listed there too, but its credential opens two routes only: it lives 10 minutes
+        (`expires_in` 600, never renewed), opens `createMyRunnerEnrolment` and `approveMyRunnerInstance` and
+        answers 403 (`code` `runner_session`) on every other route, and serves one enrolment: one token in the
+        organisation the request named, then the approval of the instance that token enrolled, whose
+        fingerprint must be the one the person approved; that approval ends it (ADR 0248 §10).
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/DeviceTokenRequest" } } }
@@ -230,7 +354,10 @@ paths:
         Approving binds the surface session to the approver and to the approving sign-in's authentication
         time (`auth_time`): a surface session is as fresh as the sign-in that approved it, never fresher.
         403 when the approver's sign-in belongs to another organisation's identity provider than the one the
-        request named. 409 when the request was decided or has expired.
+        request named. 409 when the request was decided or has expired. Approving a `runner` request needs a
+        sign-in less than 5 minutes old, asked after the organisation's check: 401 `step_up_required`
+        otherwise, so that the runner session, whose approval of its instance needs a sign-in less than
+        `approval_step_up_minutes` old, has the time to enrol (ADR 0248 §10).
       parameters:
         - { name: user_code, in: path, required: true, schema: { type: string, maxLength: 32 } }
       requestBody:
@@ -242,6 +369,112 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /auth/device/session:
+    post:
+      tags: [session]
+      operationId: exchangeDevicePairing
+      security: []
+      summary: Exchange a one-time pairing for a browser session, on the relay door (ADR 0242 §4)
+      description: >-
+        The phone's half of a pairing the computer created (`createMyDevicePairing`): the console's `/pair` page
+        reads the code from the fragment of the link it was opened with, which no server receives or logs, and
+        posts it here. The exchange is a conditional update: a code is exchanged once, and of two exchanges at the
+        same time one wins and the other is refused. 204 opens a browser session of the person who created the
+        pairing and sets the relay door's cookie (`__Host-tranibor_session`, `Secure`), accepted on that door only
+        (ADR 0242 §5). The session's authentication time is the one of the sign-in that created the pairing, never
+        fresher (as `decideDeviceRequest` binds a surface session); it is listed by `GET /me/sessions` with the
+        client's name and address, ended there (ADR 0130), and audited as `device.paired`. 401 for a code that is
+        unknown, already exchanged or expired, without saying which. 404 on the loopback door and outside the
+        personal posture.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DevicePairingExchange" } } }
+      responses:
+        "204": { description: "Paired: the relay door's session cookie is set" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /auth/methods:
+    get:
+      tags: [session]
+      operationId: getAuthMethods
+      security: []
+      summary: How a person signs in on the door this request came through (ADR 0242 §4)
+      description: >-
+        Read by the console's sign-in page before it shows anything. `posture` is the installation's, recorded at
+        its first start and never converted (ADR 0242 §2, §9). In the personal posture there is no identity
+        provider and no password: `methods` names, of `owner` (`signInAsOwner`, on the loopback door only),
+        `device_pairing` (`exchangeDevicePairing`, on the relay door only) and `passkey` (`signInWithPasskey`, on
+        the relay door only), those the request's door accepts, and no other; `/auth/login` and `/auth/callback`
+        answer 404 there. In the organisation posture `methods` is `[identity_provider]` (`authLogin`) and the
+        routes of the three answer 404. The door is the edge's listener, which the edge writes in
+        `X-Tranibor-Door` over whatever the client sent (ADR 0242 §6), never the `Host` header, which a client
+        through the relay chooses.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AuthMethods" } } } }
+  /auth/owner:
+    post:
+      tags: [session]
+      operationId: signInAsOwner
+      security: []
+      summary: Exchange an owner ticket for a session of the installation's one person, on the loopback door (ADR 0242 §4)
+      description: >-
+        `tranibor local open` (or the desktop app, ADR 0243) signs a ticket with the owner key `tranibor local init`
+        generated, whose private half stays in the installation's data directory at mode 0600 (the API holds the
+        public half only, `TRANIBOR_OWNER_PUBLIC_KEY_FILE`), and opens the console's loopback URL with the ticket in
+        the fragment, which no server receives or logs; the console posts it here. A ticket is a compact JWS signed
+        with Ed25519, for the audience `tranibor-owner`, valid 60 seconds at most, with a `jti` taken once. 204
+        opens a session of the installation's one person, whose authentication time is now (it is fresh for
+        ADR 0170 and for ADR 0242 §3), and sets the loopback door's cookie (`tranibor_session`, without `Secure`),
+        accepted on that door only (ADR 0242 §5). 401 for a ticket replayed, expired, valid for more than 60
+        seconds, for another audience or signed by another key, without saying which. 404 on the relay door, at
+        the edge and at the API (ADR 0244 §11), and outside the personal posture.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OwnerTicketExchange" } } }
+      responses:
+        "204": { description: "Signed in: the loopback door's session cookie is set" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /auth/passkey/options:
+    post:
+      tags: [session]
+      operationId: startPasskeySignIn
+      security: []
+      summary: The WebAuthn options of a passkey sign-in or re-authentication, on the relay door (ADR 0242 §4)
+      description: >-
+        A challenge of at least 128 bits, taken once and valid 5 minutes, for the relay's hostname as RP ID, with
+        user verification required. The browser passes `public_key` to `navigator.credentials.get` and posts the
+        assertion to `signInWithPasskey`. 404 on the loopback door, whose origin is not the RP ID's, and outside
+        the personal posture.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PasskeyAssertionOptions" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /auth/passkey:
+    post:
+      tags: [session]
+      operationId: signInWithPasskey
+      security: []
+      summary: Sign in, or re-authenticate the current session, with a passkey, on the relay door (ADR 0242 §4)
+      description: >-
+        Verifies a WebAuthn assertion of one of the person's passkeys against a challenge `startPasskeySignIn`
+        issued: the relay's hostname as RP ID, the relay origin, user verification, a signature counter that did not
+        go back. Without a session, 204 opens one whose authentication time is now and sets the relay door's cookie
+        (`__Host-tranibor_session`, `Secure`); with the cookie of a session of the same person, it re-authenticates
+        that session instead. Either counts as fresh for ADR 0170 (`approval_freshness_s`, a gesture's
+        `step_up_minutes`) and for ADR 0242 §3: on the relay door, a `step_up_required` is answered with a passkey.
+        The session records the passkey that opened it, and deleting the passkey ends it. 401 for an assertion that
+        does not verify (a foreign origin, a regressed counter, an unknown or deleted passkey, a challenge not
+        issued, used or expired), without saying which. 404 on the loopback door and outside the personal posture.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PasskeyAssertion" } } }
+      responses:
+        "204": { description: "Signed in or re-authenticated: the relay door's session cookie is set" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /orgs:
     get:
@@ -1843,6 +2076,12 @@ paths:
         - { name: state, in: query, schema: { type: string } }
         - { name: size, in: query, schema: { type: string, enum: [S, M, L, XL] } }
         - { name: q, in: query, schema: { type: string } }
+        - name: responsible
+          in: query
+          description: >-
+            Who holds the work items listed (ADR 0247 §11): `me`, what the caller holds or is offered; `none`, what
+            nobody holds; or a user's id. The board's Mine, Unheld and All.
+          schema: { type: string, minLength: 1, maxLength: 64 }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemPage" } } } }
     post:
@@ -2030,6 +2269,128 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /work-items/{id}/responsible/claim:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [work-items]
+      operationId: claimWorkItem
+      summary: Take charge of a work item nobody holds
+      description: >-
+        The caller becomes the work item's holder (ADR 0247 §4) if they may hold it (§3: a person who is a member of
+        the organisation, holds `item:control` in the item's project and reads the item; in a personal space, its
+        owner and nobody else), otherwise 422 `cannot_hold`. From a person session (a console cookie, an embedded
+        frame's token or a developer surface's session) with an authentication less than 10 minutes old (401
+        `step_up_required` otherwise) the claim is `accepted`; from a token it is only `offered` (§2). An item someone
+        holds is 409 `already_held`: taking it is that holder's hand-over or an assignment. A closed item is 409
+        `work_item_closed`. A gesture is a compare-and-set on the holder and the state: of two claims one wins and
+        the other is 409; repeated by its holder, it answers the current state and writes nothing (ADR 0008). Kept in
+        the history, audited `workitem.responsible.claim` and emitted as `tranibor.workitem.responsible_changed`.
+      responses:
+        "200": { description: The work item and its holder, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "401": { description: "Authentication too old for an acceptance: `errors[0].error` is `step_up_required`" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /work-items/{id}/responsible/offer:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [work-items]
+      operationId: offerWorkItem
+      summary: Hand a work item over, or assign it
+      description: >-
+        A hand-over by the work item's accepted holder, or an assignment by a `project_owner` of the project or an
+        `org_admin`, to any member who may hold it, themself included, held or not (ADR 0247 §4); anyone else is
+        403. The person named becomes the holder, `offered`, and is told (ADR 0246, `item_offered`): nobody accepts
+        for someone else (§2). `to` must name a person who may hold the item (§3), otherwise 422 `cannot_hold`
+        naming the condition that failed; the reason is required. Nothing is handed over in a personal space. A
+        closed item is 409 `work_item_closed`, and a holder or a state that changed meanwhile 409. Audited
+        `workitem.responsible.handover` or `workitem.responsible.assign`, with the reason, which the event never
+        carries.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemOffer" } } }
+      responses:
+        "200": { description: The work item and its holder, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /work-items/{id}/responsible/accept:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [work-items]
+      operationId: acceptWorkItem
+      summary: Accept a work item offered to the caller
+      description: >-
+        Only the person it is offered to, from their own person session (403 `decision_requires_session` from any
+        token) with an authentication less than 10 minutes old (401 `step_up_required`): the holder becomes
+        `accepted` (ADR 0247 §2), the gesture under which, once ADR 0248 lands, runs act for that person. Anyone else
+        is 403; an item not offered to the caller, or closed (`work_item_closed`), is 409; repeated by its holder, it
+        answers the current state and writes nothing. Neither the MCP door nor a chat accepts. Audited
+        `workitem.responsible.accept`.
+      responses:
+        "200": { description: The work item and its holder, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "401": { description: "Authentication too old: `errors[0].error` is `step_up_required`" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /work-items/{id}/responsible/refuse:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [work-items]
+      operationId: refuseWorkItem
+      summary: Refuse a work item offered to the caller
+      description: >-
+        Only the person it is offered to: nobody holds the item afterwards (ADR 0247 §4). The reason is optional.
+        Anyone else is 403; an item not offered to the caller, or closed, is 409. Audited
+        `workitem.responsible.refuse`.
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemResponsibilityReason" } } }
+      responses:
+        "200": { description: The work item, held by nobody, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /work-items/{id}/responsible/release:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [work-items]
+      operationId: releaseWorkItem
+      summary: Release a work item
+      description: >-
+        By its holder, offered or accepted, or by a `project_owner` of the project or an `org_admin`, who give a
+        reason (422 without one when the release is not the holder's own): nobody holds the item afterwards (ADR
+        0247 §4). Anyone else is 403; a closed item is 409 `work_item_closed` and keeps its holder, the record of who
+        carried it. Audited `workitem.responsible.release`.
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemResponsibilityReason" } } }
+      responses:
+        "200": { description: The work item, held by nobody, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItem" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /work-items/{id}/responsibility:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [work-items]
+      operationId: listWorkItemResponsibility
+      summary: Who held the work item, change by change, newest first
+      description: >-
+        One entry per change of holder (ADR 0247 §5): from whom, to whom, the state and the source it gave, the
+        gesture, the reason, who made it, through which credential (`via`) and when. Whoever reads the work item
+        reads its history; a marked item's is 404 to a caller who does not read its bases (ADR 0114). A person the
+        caller does not see is named by id alone. One page at a time (ADR 0206).
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemResponsibilityPage" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /projects/{id}/events/stream:
     parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -2756,7 +3117,7 @@ paths:
         - { name: group_by, in: query, schema: { type: string, enum: [day, stage, model, backend, size, kind, agent, workflow, work_item, project, origin, run, assistant], default: day }, description: "origin is the door a tool call came through (model, script, job; S57-06), `—` for a line that does not say (a model call, a tool line booked before S57-06)" }
         - { name: since, in: query, schema: { type: string, format: date } }
         - { name: until, in: query, schema: { type: string, format: date } }
-        - { name: kind, in: query, schema: { type: string, enum: [model, tool, distill] }, description: "only what models cost, only what tools cost (S29-03), or only what knowledge-base distillations cost (S42-10d)" }
+        - { name: kind, in: query, schema: { type: string, enum: [model, tool, distill, subscription] }, description: "only what models cost, only what tools cost (S29-03), only what knowledge-base distillations cost (S42-10d), or only the lines of runs and conversation turns on a person's own subscription: cost 0, unmeasured, outside every USD budget (ADR 0264 §7)" }
         - { name: agent, in: query, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,63}$" }, description: "only the lines of this agent (its slug; ADR 0141 §1)" }
         - { name: workflow, in: query, schema: { type: string, minLength: 1, maxLength: 64 }, description: "only the lines of the work items born in this workflow (its name)" }
         - { name: work_item, in: query, schema: { type: string, minLength: 1, maxLength: 128 }, description: "only the lines of this work item (its id)" }
@@ -2773,7 +3134,7 @@ paths:
         - { name: group_by, in: query, schema: { type: string, enum: [day, stage, model, backend, size, kind, agent, workflow, work_item, project, origin, run, assistant], default: day } }
         - { name: since, in: query, schema: { type: string, format: date } }
         - { name: until, in: query, schema: { type: string, format: date } }
-        - { name: kind, in: query, schema: { type: string, enum: [model, tool, distill] }, description: "only what models cost, only what tools cost (S29-03), or only what knowledge-base distillations cost (S42-10d)" }
+        - { name: kind, in: query, schema: { type: string, enum: [model, tool, distill, subscription] }, description: "only what models cost, only what tools cost (S29-03), only what knowledge-base distillations cost (S42-10d), or only the lines of runs and conversation turns on a person's own subscription: cost 0, unmeasured, outside every USD budget (ADR 0264 §7)" }
         - { name: agent, in: query, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,63}$" }, description: "only the lines of this agent (its slug; ADR 0141 §1)" }
         - { name: workflow, in: query, schema: { type: string, minLength: 1, maxLength: 64 }, description: "only the lines of the work items born in this workflow (its name)" }
         - { name: work_item, in: query, schema: { type: string, minLength: 1, maxLength: 128 }, description: "only the lines of this work item (its id)" }
@@ -2849,7 +3210,7 @@ paths:
         - { name: group_by, in: query, schema: { type: string, enum: [day, stage, model, backend, size, kind, agent, workflow, work_item, project, origin, run, assistant], default: day }, description: "agent, workflow and work_item come from the ledger's own columns (S29-01); a project is named by its slug, a work item by its tracker key; origin is the door a tool call came through (model, script, job; S57-06), `—` for a line that does not say (a model call, a tool line booked before S57-06)" }
         - { name: since, in: query, schema: { type: string, format: date } }
         - { name: until, in: query, schema: { type: string, format: date } }
-        - { name: kind, in: query, schema: { type: string, enum: [model, tool, distill] }, description: "only what models cost, only what tools cost (S29-03), or only what knowledge-base distillations cost (S42-10d)" }
+        - { name: kind, in: query, schema: { type: string, enum: [model, tool, distill, subscription] }, description: "only what models cost, only what tools cost (S29-03), only what knowledge-base distillations cost (S42-10d), or only the lines of runs and conversation turns on a person's own subscription: cost 0, unmeasured, outside every USD budget (ADR 0264 §7)" }
         - { name: agent, in: query, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,63}$" }, description: "only the lines of this agent (its slug; ADR 0141 §1)" }
         - { name: workflow, in: query, schema: { type: string, minLength: 1, maxLength: 64 }, description: "only the lines of the work items born in this workflow (its name)" }
         - { name: work_item, in: query, schema: { type: string, minLength: 1, maxLength: 128 }, description: "only the lines of this work item (its id)" }
@@ -2866,7 +3227,7 @@ paths:
         - { name: group_by, in: query, schema: { type: string, enum: [day, stage, model, backend, size, kind, agent, workflow, work_item, project, origin, run, assistant], default: day } }
         - { name: since, in: query, schema: { type: string, format: date } }
         - { name: until, in: query, schema: { type: string, format: date } }
-        - { name: kind, in: query, schema: { type: string, enum: [model, tool, distill] }, description: "only what models cost, only what tools cost (S29-03), or only what knowledge-base distillations cost (S42-10d)" }
+        - { name: kind, in: query, schema: { type: string, enum: [model, tool, distill, subscription] }, description: "only what models cost, only what tools cost (S29-03), only what knowledge-base distillations cost (S42-10d), or only the lines of runs and conversation turns on a person's own subscription: cost 0, unmeasured, outside every USD budget (ADR 0264 §7)" }
         - { name: agent, in: query, schema: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,63}$" }, description: "only the lines of this agent (its slug; ADR 0141 §1)" }
         - { name: workflow, in: query, schema: { type: string, minLength: 1, maxLength: 64 }, description: "only the lines of the work items born in this workflow (its name)" }
         - { name: work_item, in: query, schema: { type: string, minLength: 1, maxLength: 128 }, description: "only the lines of this work item (its id)" }
@@ -3798,6 +4159,145 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /me/runners:
+    get:
+      tags: [outposts]
+      operationId: listMyRunners
+      summary: The caller's personal runners, one per organisation at most (ADR 0262 §1-2)
+      description: >-
+        A personal runner is a personal outpost: an outpost of the organisation that one person owns
+        (`outposts.owner_user_id`), whose instances are that person's machines and which runs that person's runs
+        only (ADR 0262 §1). Each comes with its instances, pending ones first, each with the fingerprint its daemon
+        printed (which `tranibor local up` compares before it approves, ADR 0243 §4), the modes and the providers
+        it announced (names only: never a credential, never an account, ADR 0264 §4) and when it was last seen;
+        and with how many runs wait for it. The caller's own only: another person's runner, its instances and its
+        offers are seen by their owner, by the door that names it and under the platform scope, by no other person
+        (ADR 0262 §1). `org` keeps the runner of one organisation.
+      parameters:
+        - { name: org, in: query, required: false, schema: { type: string, maxLength: 120 }, description: "an organisation's slug" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PersonalRunnerList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/runners/{org}/enrolments:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [outposts]
+      operationId: createMyRunnerEnrolment
+      summary: Issue an enrolment token for one of the caller's machines, creating their runner on first use (ADR 0262 §2)
+      description: >-
+        Creates the caller's runner in this organisation when they have none, one per person and organisation
+        (ADR 0262 §1), announcing `runs` and nothing else; then issues an enrolment token for one instance of it,
+        as `createOutpostEnrolment` does for an organisation's outpost: single use, valid 15 minutes at most,
+        stored as a digest, its plaintext returned only once, with the door's origin and the door's keys to pin
+        (ADR 0148 §13). Only the runner's owner issues one: no administrator route enrols a machine into a
+        person's runner (ADR 0262 §2), since that machine would receive the person's sealed runs and run them on
+        another subscription (ADR 0264). `tranibor-outpost enrol` presents it with the door's signed `enrol` verb;
+        the instance it enrols is born pending until its owner approves it (`approveMyRunnerInstance`). Audited as
+        `outpost.create` the first time, then `outpost.enrol`. 404 for an organisation the caller is not a member
+        of. 409 `outposts_disabled`, `door_key_missing` or `outpost_revoked`. A `runner` session of the device
+        flow (ADR 0248 §10) issues one token, in the organisation its request named: 403 with the `code`
+        `runner_session` for a second one or another organisation. Only the person's console session and that
+        runner session issue one: an API token or a developer tool's session (`cli`, `editor`), whose sign-in
+        showed no fingerprint and asked for no fresh authentication, meets a 403 with the `code`
+        `enrolment_requires_session`.
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/OutpostEnrolmentCreate" } } }
+      responses:
+        "201": { description: Issued, content: { application/json: { schema: { $ref: "#/components/schemas/OutpostEnrolmentCreated" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: "`code` `enrolment_requires_session`: neither the person's console session nor a runner session of the device flow (an API token, a `cli` or `editor` session); `code` `runner_session`: a runner session that already issued its token, or asks in another organisation than the one its request named"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/OutpostConflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/runners/instances/{instance}/approval:
+    parameters:
+      - { name: instance, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$" }, description: "the `id` of a `PersonalRunnerInstance`" }
+    post:
+      tags: [outposts]
+      operationId: approveMyRunnerInstance
+      summary: The owner approves a pending instance of their runner against its fingerprint (ADR 0262 §2)
+      description: >-
+        As `approveOutpostInstance` for an organisation's outpost (ADR 0147 §4), by the runner's owner and no one
+        else: the fingerprint sent must be the one the door recorded (409 `fingerprint_mismatch` otherwise), and
+        only then is the instance `active`. It takes a person's session that carries a recent authentication, one
+        less than `approval_step_up_minutes` old (`PersonalRunnerInstance`); 401 `step_up_required` otherwise. An
+        API token cannot approve, nor a developer tool's session (`cli`, `editor`), whose sign-in showed no
+        fingerprint and asked for no fresh authentication: 403 with the `code` `approval_requires_session`; the
+        person's console session approves, and the runner session below. Audited as `outpost.approve`.
+        404 for an instance of another person's runner, as for an unknown one. 409 `instance_not_pending` or
+        `outpost_revoked`. A `runner` session of the device flow (ADR 0248 §10) approves the instance its own
+        enrolment token enrolled and no other (403, `code` `runner_session`), and only with the fingerprint the
+        person approved on `/device`, which must also be the one the door recorded (409 `fingerprint_mismatch`
+        otherwise); the approval ends the session, and is audited with `via` `device_flow`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OutpostInstanceApprove" } } }
+      responses:
+        "200": { description: Approved, content: { application/json: { schema: { $ref: "#/components/schemas/PersonalRunnerInstance" } } } }
+        "401":
+          description: >-
+            Not signed in, or a fresh authentication is needed: `errors` holds `step_up_required`, and `detail` says
+            that approving an instance needs a sign-in less than `approval_step_up_minutes` old
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+        "403":
+          description: "`code` `approval_requires_session`: what is neither the person's console session nor a runner session of the device flow (an API token, a `cli` or `editor` session) does not approve; `code` `runner_session`: a runner session's instance is the one its own token enrolled"
+          content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/OutpostConflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/runners/{org}/pause:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [outposts]
+      operationId: pauseMyRunner
+      summary: The owner pauses their runner (ADR 0262 §2)
+      description: >-
+        Nothing more is offered to the runner from its instances' next poll, whose stop flag tells them; what they
+        claimed may finish (ADR 0148 §10). Pausing a paused runner changes nothing. A pause is lifted by the side
+        that made it: the owner's by `resumeMyRunner`, an administrator's by `resumeOutpost` (`paused_by`). Audited
+        as `outpost.pause`. 404 when the caller has no runner in this organisation. 409 `outpost_revoked`.
+      responses:
+        "200": { description: Paused, content: { application/json: { schema: { $ref: "#/components/schemas/PersonalRunner" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/OutpostConflict" }
+  /me/runners/{org}/resume:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [outposts]
+      operationId: resumeMyRunner
+      summary: The owner lifts the pause they made (ADR 0262 §2)
+      description: >-
+        Resuming a runner that is not paused changes nothing. A pause an administrator made (`pauseOutpost`) is
+        lifted by an administrator only (`resumeOutpost`): 403 here. Audited as `outpost.resume`. 404 when the
+        caller has no runner in this organisation. 409 `outpost_revoked`.
+      responses:
+        "200": { description: Active again, content: { application/json: { schema: { $ref: "#/components/schemas/PersonalRunner" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/OutpostConflict" }
+  /me/runners/{org}/revocation:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    post:
+      tags: [outposts]
+      operationId: revokeMyRunner
+      summary: The owner revokes their runner and every instance of it (ADR 0262 §2)
+      description: >-
+        As `revokeOutpost` (ADR 0147 §5): from the next request the runner and each of its instances are revoked and
+        its epoch moves. An offer an instance had claimed is lost, and its run is closed `lost` before anything else
+        (ADR 0262 §5, ADR 0143). It is final, and nothing stands in its way (no 409): it answers a machine that may
+        be stolen. Revoking a revoked runner changes nothing. A revoked runner enrols no machine again
+        (`createMyRunnerEnrolment` answers 409 `outpost_revoked`). Audited as `outpost.revoke`. 404 when the caller
+        has no runner in this organisation.
+      responses:
+        "200": { description: Revoked, content: { application/json: { schema: { $ref: "#/components/schemas/PersonalRunner" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/network-activity:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -4502,6 +5002,90 @@ paths:
         "204": { description: Revoked }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /push/vapid-public-key:
+    get:
+      tags: [session]
+      operationId: getVapidPublicKey
+      description: "The installation's VAPID public key, the `applicationServerKey` a browser subscribes with (ADR 0194 §1, §2): the uncompressed P-256 point, base64url. For a person's own session only (403 for a token, a machine, a run, an outpost or a frame). 404 with code `web_push_off` when the installation holds no key."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/VapidPublicKey" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/notice-channels:
+    get:
+      tags: [session]
+      operationId: getMyNoticeChannels
+      description: "The caller's order of notice channels in an organisation (ADR 0246 §4): the channels a personal notice tries, first to last, and whether the order is the platform's default (`web_push`, `slack`, `email`) or the person's own. An empty order tells the person nothing outside the console. The person's own session only (403 for a token, a machine account or a run); 404 for an organisation the caller does not belong to."
+      parameters:
+        - { name: org, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeChannels" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [session]
+      operationId: putMyNoticeChannels
+      description: "Writes the caller's order of notice channels in an organisation: a list of distinct channels, possibly empty. Audited as `notice.channels`. 422 for a repeated channel or one the platform does not offer (`teams` is not offered yet). The person's own session only (403 otherwise)."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NoticeChannelsPut" } } }
+      responses:
+        "200": { description: Written, content: { application/json: { schema: { $ref: "#/components/schemas/NoticeChannels" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/push-subscriptions:
+    get:
+      tags: [session]
+      operationId: listMyPushSubscriptions
+      description: "The caller's devices for Web Push (ADR 0194 §1): id, device name, the push service's host, kinds and times. Never an endpoint's path or a key."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [session]
+      operationId: registerMyPushSubscription
+      description: "Registers the browser's `PushSubscription`, or confirms it when the same endpoint is posted again (200). The endpoint must be https on port 443, with no user-info, named by a host whose addresses are all public; the keys must be a P-256 point and 16 octets (422). One endpoint belongs to one person: posted by another, it moves to them. Ten devices per person (409), and 409 with code `web_push_off` without a VAPID key. Ended with the session it was confirmed from."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionCreate" } } }
+      responses:
+        "200": { description: Confirmed, content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionDevice" } } } }
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/PushSubscriptionDevice" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/push-subscriptions/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [session]
+      operationId: deleteMyPushSubscription
+      description: "Ends one of the caller's devices."
+      responses:
+        "204": { description: Ended }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/push-subscriptions/{id}/test:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [session]
+      operationId: testMyPushSubscription
+      description: "Queues a message of kind `test` for this device, once a minute at most (429 beyond)."
+      responses:
+        "202": { description: Queued }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { description: Too many tests, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /me/connected-accounts:
     get:
       tags: [connectors]
@@ -4558,7 +5142,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
   /me/linked-accounts/{provider}/start:
     parameters:
-      - { name: provider, in: path, required: true, schema: { type: string, enum: [github, gitlab, forgejo] } }
+      - { name: provider, in: path, required: true, schema: { type: string, enum: [github, gitlab, forgejo, slack, entra, notion] } }
       - { name: org, in: query, required: true, schema: { type: string } }
       - { name: instance, in: query, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the `forge_account` connector's name" }
     post:
@@ -4581,6 +5165,82 @@ paths:
         "204": { description: Removed }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/event-rules:
+    get:
+      tags: [session]
+      operationId: listMyEventRules
+      description: "The caller's rules in an organisation, in the order they are tried (S89-66, ADR 0273 §9). Owner-only, and read in the person's own session: an API token is a 403 `decision_requires_session`."
+      parameters:
+        - { name: org, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EventRuleList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [session]
+      operationId: createMyEventRule
+      description: "Writes a rule: what an event addressed to the caller does (`notify`, `propose`, `task` or `start`), under an hourly cap. Only in the person's own session (403 `decision_requires_session` for a token). `task` and `start` are for the person's own events: `from: anyone` with either is a 422, as a target that does not fit its action and a person's fifty-first rule. Audited."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EventRuleCreate" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/EventRule" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/event-rules/{rule_id}:
+    parameters:
+      - { name: rule_id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [session]
+      operationId: deleteMyEventRule
+      description: The caller deletes one of their own rules, in their own session. 404 for another person's. Audited.
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/event-proposals/{proposal_id}:
+    parameters:
+      - { name: proposal_id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [session]
+      operationId: getMyEventProposal
+      description: "One of the caller's proposals: what a `propose` rule filed from a chat event (S89-67, ADR 0273 §11), with the fields its pointers took and the event's link. Read in the person's own session (403 `decision_requires_session` for a token); another person's is a 404."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EventProposal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /me/event-proposals/{proposal_id}/confirm:
+    parameters:
+      - { name: proposal_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [session]
+      operationId: confirmMyEventProposal
+      description: "The caller confirms: the work item is filed in the project as them (initiator `person:<email>`), the workflow's inputs validating the fields (422, nothing created). Only in the person's own session (403 `decision_requires_session` for a token), authenticated less than ten minutes ago (401 `step_up_required`), and only while they may still control items in the project (403 `proposal_forbidden`, nothing created). 409 `proposal_expired` after seven days, `proposal_decided` once decided, `workflow_gone` when the workflow is no longer published. Audited."
+      responses:
+        "200": { description: Confirmed, content: { application/json: { schema: { $ref: "#/components/schemas/EventProposal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/event-proposals/{proposal_id}/refuse:
+    parameters:
+      - { name: proposal_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [session]
+      operationId: refuseMyEventProposal
+      description: The caller refuses a proposal and says why, in their own session (403 `decision_requires_session` for a token). 409 once decided or expired. Audited.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EventProposalRefusal" } } } }
+      responses:
+        "200": { description: Refused, content: { application/json: { schema: { $ref: "#/components/schemas/EventProposal" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /auth/linked-accounts/callback:
     get:
       tags: [session]
@@ -4837,6 +5497,7 @@ paths:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
         - { name: scope_kind, in: query, required: false, schema: { type: string, enum: [organisation, project, work_item] }, description: "Only the discussions about everything, a project or a work item (ADR 0230)." }
+        - { name: scope_ref, in: query, required: false, schema: { type: string, maxLength: 255 }, description: "Only those about this project (id, slug or `org:slug`) or work item (id or key), looked up among the caller's organisations; with `scope_kind`. A key present in two of them is refused (404)." }
         - { name: scope_ref, in: query, required: false, schema: { type: string, maxLength: 255 }, description: "Only those about this project (id, slug or `org:slug`) or work item (id, key or `org:KEY`), looked up among the caller's organisations; with `scope_kind`. A bare key present in two of them is refused (404): name the organisation as `org:KEY`." }
         - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 }, description: "S63-55: words of the title, of the person's questions or of the answers (never of a tool's result); every word must be found, a word also matches by its beginning." }
         - { name: pinned, in: query, required: false, schema: { type: boolean }, description: "S63-55: only the pinned ones (true) or only the others (false)." }
@@ -4854,7 +5515,8 @@ paths:
         the first ready assistant of the caller's audience. 409 with `code: no_assistant_available` when there is none.
         `org` is optional for a person of one organisation. With `reuse: latest_open` the caller's latest discussion with
         the same focus and the same assistant that was active in the last 24 hours is returned (200) instead of a new
-        one (201).
+        one (201). S63-92: `model` sets the discussion's model (ADR 0264) on the one opened or reused; one the
+        organisation or the rules do not allow is 422 with `code: model_not_choosable`.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/MyConversationOpen" } } }
@@ -4864,6 +5526,19 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/conversations/models:
+    get:
+      tags: [agents]
+      operationId: listMyConversationModels
+      description: "S63-92, ADR 0264: the models a discussion may be given, among those the organisation allows an agent (the catalogue and, in `open` mode, what the gateway lists), chat models that call tools only, less what the permission rules refuse; each with a label, one line, a profile (`fast`, `balanced`, `most_capable`) and what it can do (images, a reasoning effort). With `conversation`, that discussion's rules apply and `default` names what its assistant version calls when nothing is chosen. Every member reads it."
+      parameters:
+        - { name: org, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "The organisation; optional for a person of one." }
+        - { name: conversation, in: query, required: false, schema: { type: string, maxLength: 36 }, description: "A discussion of the caller's (404 otherwise)." }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationModelList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /me/conversations/{conversation_id}:
     parameters:
@@ -4879,7 +5554,7 @@ paths:
     patch:
       tags: [agents]
       operationId: updateMyConversation
-      description: "S63-55: renames the caller's discussion or pins it; S91-15: sets its reasoning effort (ADR 0255) from the next turn on, null going back to the agent version's (set only when the field is present). Theirs alone (404 otherwise); it does not move the discussion's last activity."
+      description: "S63-55: renames the caller's discussion or pins it; S91-15: sets its reasoning effort (ADR 0255) from the next turn on, null going back to the agent version's (set only when the field is present); S63-92: sets its model the same way (ADR 0264), 422 with `code: model_not_choosable` for one the organisation or the rules do not allow. Theirs alone (404 otherwise); it does not move the discussion's last activity."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ConversationUpdate" } } }
@@ -4956,6 +5631,22 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PendingList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/work-items:
+    get:
+      tags: [work-items]
+      operationId: listMyWorkItems
+      summary: The work items the caller holds or is offered
+      description: >-
+        What the caller accepted and what is offered to them (ADR 0247 §11), across the projects of the organisations
+        they belong to and their personal space, readable items only (ADR 0114 §2): a holder who no longer may hold
+        an item (§3) does not find it here. Newest change first, one page at a time (ADR 0206).
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemPage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/suggestions:
     get:
       tags: [agents]
@@ -5162,9 +5853,19 @@ paths:
         Gives files to a discussion (S63-69, ADR 0237). Each file is at most 10 MiB and a discussion holds at most
         20 (409 beyond; 413 for a file too large; 422 when the bytes do not match the extension, are a zip bomb or
         hold no text). An image (S63-93: PNG, JPEG, WebP, GIF's first frame) is recognised by its first bytes,
-        refused when it would decode to more than 40 million pixels (422), and kept re-encoded, at most 2048 pixels
-        a side and without metadata; it is not indexed, and a turn whose message attaches it shows it to the model,
-        or is refused (422) when the model does not read images. The bytes are checked, converted in a child process and indexed into the person's private
+        refused when it would decode to more than 40 million pixels, and a WebP of more than 16 million pixels
+        too (S63-93b: a WebP is decoded whole); it is kept re-encoded (S63-93b), upright, at most 1568 pixels a
+        side and without any metadata: a transparent image as PNG, an opaque PNG as PNG when it fits (a
+        screenshot), any other image as JPEG quality 85, re-encoded smaller until it is at most 3.5 MB. The
+        stored `filename` of an image ends with the extension of the format it was kept in, `.png` or `.jpg`, and
+        may therefore differ from the name sent: `sticker.webp` kept as a JPEG is listed as `sticker.jpg`,
+        `really-a-png.jpg` holding a PNG as `really-a-png.png` (an extension that already names the kept format
+        stays, `photo.jpeg`). An image refused is a 422 whose `code` says why: `image_unrecognised` (empty, or the
+        first bytes are not those of a PNG, JPEG, WebP or GIF), `image_unreadable` (it does not decode),
+        `image_too_large` (more than 40 million pixels) or `image_webp_too_large` (a WebP of more than 16
+        million pixels). An image is not indexed, and a turn whose message attaches it shows it to the model, or
+        is refused (422, code `model_without_vision`) when the model does not read images. The bytes are
+        checked, converted in a child process and indexed into the person's private
         base "Discussion files" before the answer; the same bytes twice are one file. A turn is told the name,
         title and outline of the files named in `files` of its message, never their bytes; it reads them through
         the knowledge tools, as cited passages limited to this discussion. Only the conversation's owner (404
@@ -5183,7 +5884,7 @@ paths:
                   maxItems: 20
                   items: { type: string, format: binary }
       responses:
-        "201": { description: The discussion's files after the upload, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFileList" } } } }
+        "201": { description: "The files of this upload, one per file sent and in the order sent (a file whose bytes the discussion already holds answers as that file); match them by position, not by `filename`, which an image may change", content: { application/json: { schema: { $ref: "#/components/schemas/ConversationFileList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -6334,6 +7035,37 @@ paths:
         "409": { description: The subscriber's gate refuses the run, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "413": { description: The body is over 256 KiB }
         "422": { description: The event names no subscriber, several, or nobody subscribed, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /webhooks/chat/{org}/{connector}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: connector, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9_.-]{0,63}$" } }
+    post:
+      tags: [webhooks]
+      security: []
+      operationId: receiveChatEvent
+      summary: A chat vendor delivers an event for one member's account
+      description: >-
+        The chat door (S89-64, ADR 0273 §5). The organisation's `chat` connector verifies the bytes at the
+        installation (Slack: the `v0` signature within 300 seconds, the workspace); a missing, stale or wrong
+        signature, a changed body or another workspace is a 401, journaled `refused`. A verified event is
+        deduplicated on the connector and the vendor's event id, addressed only through verified links of the
+        connector's instance, and journaled by outcome, never its text, within three seconds. A person no
+        verified link names is `unmatched`, still a 200. A signed URL verification is answered with its challenge.
+        A delivery the transaction could not finish in time is a 503 with nothing kept: the vendor's retry runs.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/ChatDoorAck" }
+                  - { $ref: "#/components/schemas/ChatChallenge" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { description: The body is over 256 KiB }
+        "503": { description: "The connector's secret cannot be read, or the delivery was not processed in time; the vendor retries", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /orgs/{org}/assistants/{slug}/delivery/teams:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -7651,7 +8383,10 @@ paths:
       operationId: nextAgentSessionTurn
       description: >-
         The oldest response the session's person asked for that the pod has not answered. With `wait`, up to that many
-        seconds for one to come; no turn is 204, a session that ended is 410 and the runner stops.
+        seconds for one to come; no turn is 204, a session that ended is 410 and the runner stops. A personal runner
+        that claimed a turn of a conversation placed on it (ADR 0262 §11) reads that turn here with the turn's token
+        (`turn-{conversation}-{n}`), and only that turn: it carries the turn's `number`, the instructions and their
+        digest, the history the platform holds, which is the source of truth, and the turn's limits.
       parameters:
         - { name: wait, in: query, required: false, schema: { type: number, minimum: 0, maximum: 30, default: 0 } }
       responses:
@@ -7671,6 +8406,10 @@ paths:
       operationId: postAgentSessionTurnResult
       description: >-
         How the session's container answered a turn. Journaled once: a second post of the same turn changes nothing.
+        A turn of a conversation placed on its owner's runner (ADR 0262 §11) is posted by that runner with the
+        token minted when it claimed the turn (`turn-{conversation}-{n}`), which speaks for that turn only, under
+        its lease and before it is answered: once the lease lapsed, or the turn failed or was cancelled, the post
+        is a 409 `lease_lost` and its answer is dropped.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AgentSessionTurnResult" } } }
@@ -7679,6 +8418,35 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` `lease_lost`: the runner's lease on the turn lapsed, or the turn ended without it (ADR 0262 §11)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "410": { description: The session ended, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /internal/agent-sessions/{id}/turns/{turn_id}/deltas:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: turn_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [internal]
+      security: [{ runToken: [] }]
+      operationId: postAgentSessionTurnDeltas
+      description: >-
+        The answer of a turn a personal runner serves, as it comes: the person follows it as a turn the gateway
+        streams (ADR 0264, amending ADR 0134 §6). Posted by the runner with the turn's token
+        (`turn-{conversation}-{n}`, ADR 0262 §11), in batches it numbers from 1 for the turn. Each number is
+        journaled once: a batch posted again changes nothing; `last_n` is the last number the journal holds, which
+        the runner continues after. The runner scrubs each chunk before it leaves (ADR 0264 §6). The deltas are
+        pruned when the turn's result is recorded: the result's `text` is the answer. 409 `lease_lost` once the
+        runner's lease on the turn lapsed, or the turn was answered, failed or cancelled: the runner stops, and
+        what it streamed is dropped. 409 `delta_out_of_order` for a number that leaves a hole after `last_n`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AgentSessionTurnDeltas" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentSessionTurnDeltasRecorded" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` `lease_lost` or `delta_out_of_order`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "410": { description: The session ended, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
   /internal/agent-sessions/{id}/socket/next:
@@ -8290,7 +9058,7 @@ components:
               line: { type: integer }
               column: { type: [integer, "null"] }
         retry_after: { type: integer }
-        code: { type: string, description: "A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance`, `approval_requires_session`" }
+        code: { type: string, description: "A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance` and `approveMyRunnerInstance`, `approval_requires_session`; on the 403 of `createMyRunnerEnrolment`, `enrolment_requires_session`; on the 422 of an image refused by `uploadMyConversationFiles` (S63-93b), `image_unrecognised`, `image_unreadable`, `image_too_large` or `image_webp_too_large`; on the 422 of a message that attaches an image for a model that does not read images (S63-93), `model_without_vision`" }
         latest_version: { type: integer, description: "On `stale_base` and `no_change`: the agent's latest version" }
         latest_revision: { type: string, description: "On `stale_base` from `updateProject`: the project's current `config_revision`" }
         latest_author: { type: [string, "null"], description: "On `stale_base`: who published the latest version" }
@@ -8347,9 +9115,9 @@ components:
         id: { type: string }
         org: { type: string }
         user_id: { type: string }
-        provider: { type: string, enum: [github, gitlab, forgejo] }
-        base_url: { type: string, description: "the forge instance, e.g. https://github.com" }
-        external_id: { type: string, description: "the forge's stable numeric user id" }
+        provider: { type: string, enum: [github, gitlab, forgejo, slack, entra, notion] }
+        base_url: { type: string, description: "the instance, e.g. https://github.com, or a tenant of a chat tool: https://slack.com/T0123, https://login.microsoftonline.com/<tid>, https://www.notion.so/<workspace>" }
+        external_id: { type: string, description: "the forge's stable numeric user id, or the chat tool's user id within its tenant (Slack user id, Entra oid, Notion user id)" }
         login: { type: string, description: "display only, never matched" }
         avatar_url: { type: [string, "null"] }
         profile_url: { type: [string, "null"] }
@@ -8374,7 +9142,7 @@ components:
       properties:
         org: { type: string }
         instance: { type: string, description: "the `forge_account` connector's name" }
-        provider: { type: string, enum: [github, gitlab, forgejo] }
+        provider: { type: string, enum: [github, gitlab, forgejo, slack, entra, notion] }
         base_url: { type: string }
     MyLinkedAccounts:
       type: object
@@ -8968,6 +9736,65 @@ components:
         expires_at: { type: [string, "null"], format: date-time }
         last_used_at: { type: [string, "null"], format: date-time }
         created_at: { type: string, format: date-time }
+    VapidPublicKey:
+      type: object
+      required: [key]
+      properties:
+        key: { type: string, description: "The uncompressed P-256 point, base64url: a browser's `applicationServerKey`." }
+    PushKeys:
+      type: object
+      required: [p256dh, auth]
+      properties:
+        p256dh: { type: string, minLength: 1, maxLength: 128 }
+        auth: { type: string, minLength: 1, maxLength: 64 }
+    NoticeChannel:
+      type: string
+      enum: [web_push, slack, email]
+      description: "A channel a personal notice may go to (ADR 0246 §4)."
+    NoticeChannels:
+      type: object
+      required: [org, channels, is_default]
+      properties:
+        org: { type: string }
+        channels: { type: array, items: { $ref: "#/components/schemas/NoticeChannel" }, description: "First to try first; empty tells the person nothing outside the console." }
+        is_default: { type: boolean, description: "True while the person has written no order of their own." }
+    NoticeChannelsPut:
+      type: object
+      required: [org, channels]
+      properties:
+        org: { type: string, minLength: 1, maxLength: 120 }
+        channels: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/NoticeChannel" } }
+    PushSubscriptionCreate:
+      type: object
+      required: [endpoint, keys, device_name]
+      properties:
+        endpoint: { type: string, minLength: 1, maxLength: 2048 }
+        keys: { $ref: "#/components/schemas/PushKeys" }
+        device_name: { type: string, minLength: 1, maxLength: 80 }
+        kinds:
+          type: array
+          maxItems: 5
+          items: { type: string, enum: [human_step, governed_action, conversation_action, launch, runner_waiting] }
+          description: "What the device wants to be told; empty means all."
+    PushSubscriptionDevice:
+      type: object
+      required: [id, device_name, host, kinds, created_at, confirmed_at]
+      properties:
+        id: { type: string }
+        device_name: { type: string }
+        host: { type: string, description: "The push service's host; never the endpoint's path." }
+        kinds: { type: array, items: { type: string } }
+        created_at: { type: string, format: date-time }
+        confirmed_at: { type: string, format: date-time }
+        last_success_at: { type: [string, "null"], format: date-time }
+        last_failure_at: { type: [string, "null"], format: date-time }
+        last_failure: { type: [string, "null"] }
+        current: { type: boolean, description: "Registered from the session this request came with." }
+    PushSubscriptionList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PushSubscriptionDevice" } }
     ConnectedAccountList:
       type: object
       required: [items]
@@ -9242,7 +10069,20 @@ components:
         effects: { type: array, items: { type: object, additionalProperties: true } }
         proposed_by: { type: object, additionalProperties: true }
         approval: { type: object, additionalProperties: true }
-        decisions: { type: array, items: { type: object, additionalProperties: true } }
+        decisions:
+          type: array
+          description: one entry per person who decided, in order
+          items:
+            type: object
+            additionalProperties: true
+            properties:
+              by: { type: string, description: "who decided (their e-mail)" }
+              decision: { type: string, enum: [approve, reject] }
+              reason: { type: [string, "null"] }
+              at: { type: string, format: date-time }
+              auth_age_seconds: { type: [integer, "null"], description: "how old their authentication was, in seconds, when they decided" }
+              sole_member: { type: boolean, description: "present, and true, only when a personal installation's one person decided alone what the rule asked of other people (ADR 0242 §3); absent otherwise" }
+              rule_asked: { type: array, items: { type: string }, description: "beside `sole_member` only: what the rule asked of other people that the one person met alone (`separation_of_duties`, `group:<name>`, `excluded`, `approvers:<n>`)" }
         status: { type: string, enum: [pending_approval, rejected, approved, running, awaiting_evidence, succeeded, failed, in_doubt], description: "`in_doubt` ends what the platform does by itself, like `succeeded`, `failed` and `rejected`: one of the action's effects was sent and nobody knows whether it was executed (ADR 0149 §5). Nothing replays it and nothing it had done is compensated automatically. Only a person moves it on: they check the system the write was for and settle the action (`settleAction`), which makes it `approved` again, to end `succeeded` or `failed`. The journal says which effect, and what was sent" }
         result: { type: [object, "null"], additionalProperties: true }
         error: { type: [string, "null"] }
@@ -9281,6 +10121,8 @@ components:
         result: { type: [object, "null"], additionalProperties: true, description: "the result the person stated, with `made`" }
         auth_age_seconds: { type: [integer, "null"], description: "how old their authentication was, as on a decision" }
         in_doubt: { type: array, items: { type: object, additionalProperties: true }, description: "what was sent and never answered, one entry per delivery, as the effect in doubt held it (`outpost`, `endpoint`, `operation`, `call_id`, `instance_id`, `claimed_at`, `arguments_sha256`)" }
+        sole_member: { type: boolean, description: "present, and true, only when a personal installation's one person settled it alone, meeting what the rule asked of other people (ADR 0242 §3); absent otherwise" }
+        rule_asked: { type: array, items: { type: string }, description: "beside `sole_member` only: what the rule asked of other people that the one person met alone (`separation_of_duties`, `group:<name>`, `excluded`)" }
     ReadinessFix:
       type: object
       required: [by]
@@ -10058,8 +10900,15 @@ components:
         cost_usd: { type: number }
         max_usd: { type: [number, "null"], description: "the conversation's own cap" }
         effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "ADR 0255: the conversation's reasoning effort, over the agent version's, for this conversation only; null: the version's" }
+        model: { type: [string, "null"], description: "S63-92, ADR 0264: the model its person chose for this conversation; null: the agent version's" }
+        resolved_model: { type: [string, "null"], description: "S63-92: the model its turns call, the chosen one or the agent version's" }
         created_at: { type: string, format: date-time }
         last_activity_at: { type: string, format: date-time }
+        placement:
+          type: string
+          enum: [platform, personal_runner]
+          default: platform
+          description: "Where the conversation's turns run, recorded at its opening for its whole life (ADR 0262 §11): `platform`, or `personal_runner`, each turn offered to the runner of the conversation's owner and to no other, and run by the vendor's CLI on that person's own subscription (ADR 0264 §10). `personal_runner` by default in the personal posture (ADR 0242 §8); a conversation opened before it was recorded is `platform`."
         pinned: { type: boolean, description: "S63-55: kept at the top of the person's list" }
         needs_ok: { type: boolean, description: "S63-55: an action this conversation proposed waits for the person's Confirm or Cancel" }
         retention_days_left: { type: [integer, "null"], description: "S63-55: whole days before the retention loop erases the discussion, counted from its last turn" }
@@ -10072,6 +10921,7 @@ components:
         title: { type: string, minLength: 1, maxLength: 200 }
         pinned: { type: boolean }
         effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "ADR 0255: the conversation's reasoning effort, from the next turn on; null: the agent version's; left out: unchanged" }
+        model: { type: [string, "null"], minLength: 1, maxLength: 200, description: "S63-92, ADR 0264: the conversation's model from the next turn on, one of `GET /me/conversations/models`; null: the agent version's; left out: unchanged" }
     ConversationMessage:
       type: object
       required: [role, content]
@@ -10141,6 +10991,7 @@ components:
         input: { type: string, minLength: 1, maxLength: 65536 }
         stream: { type: boolean, default: false }
         effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "ADR 0255: sets the conversation's reasoning effort from this turn on; absent leaves it as it is" }
+        model: { type: [string, "null"], minLength: 1, maxLength: 200, description: "S63-92, ADR 0264: sets the conversation's model from this turn on, as `PATCH` does; null: the agent version's; absent leaves it as it is" }
         events:
           type: [array, "null"]
           items: { type: string, enum: [steps, sources, proposals] }
@@ -10157,7 +11008,7 @@ components:
           type: [array, "null"]
           maxItems: 20
           items: { type: string }
-          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`); with `replace_last` and no `files`, the images of the replaced message are kept."
+          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); with `replace_last` and no `files`, the images of the replaced message are kept."
     ConversationFeedbackCreate:
       type: object
       description: "A thumb on one answer of a session (S63-17, ADR 0140)."
@@ -10201,12 +11052,44 @@ components:
         context: { type: [object, "null"], additionalProperties: true }
     AgentSessionTurn:
       type: object
-      description: "A response a hosted session's person asked for, waiting for the session's pod (S41-11)."
+      description: >-
+        A response a hosted session's person asked for, waiting for the session's pod (S41-11); or a turn of a
+        conversation placed on its owner's runner, read by that runner with the turn's token (ADR 0262 §11), which
+        also carries the fields a hosted session's turn leaves out: `number`, the instructions and their digest, the
+        history, `answered_turns` and `limits`. Between turns the runner keeps no platform credential: its ACP
+        session id, the last turn it recorded and the instructions' digest only.
       required: [turn_id, input, protocol]
       properties:
         turn_id: { type: string }
         input: { type: string }
         protocol: { type: string, enum: [responses, invocations] }
+        number: { type: integer, minimum: 1, description: "the turn's number in the conversation, from 1: the `n` of its token's subject `turn-{conversation}-{n}`" }
+        instructions: { type: string, maxLength: 200000, description: "the system message the platform composed for the turn (the agent's instructions and what the platform supplies, ADR 0141), which the runner writes as the vendor CLI's project memory" }
+        instructions_sha256: { type: string, pattern: "^[0-9a-f]{64}$", description: "the SHA-256 of `instructions`, hex: what the runner keeps between turns to tell whether they changed" }
+        history:
+          type: array
+          maxItems: 200
+          description: "The conversation's messages before this turn, oldest first, at most the last 200: the platform's history is the source of truth. The runner reloads its ACP session (`session/load`) when this history is the one it recorded, and opens a new one primed with a recap of it otherwise."
+          items: { $ref: "#/components/schemas/AgentSessionHistoryMessage" }
+        answered_turns: { type: integer, minimum: 0, description: "how many turns of the conversation were answered before this one, which the runner compares with the last turn it recorded" }
+        limits: { $ref: "#/components/schemas/AgentSessionTurnLimits" }
+    AgentSessionHistoryMessage:
+      type: object
+      additionalProperties: false
+      description: "One message of a conversation's history, as a runner-placed turn carries it (ADR 0262 §11): what was said, without the system message and the tool traffic."
+      required: [role, text]
+      properties:
+        role: { type: string, enum: [user, assistant] }
+        text: { type: string, maxLength: 200000 }
+    AgentSessionTurnLimits:
+      type: object
+      additionalProperties: false
+      description: "What bounds a runner-placed turn, which no USD budget does (ADR 0264 §7): the runner enforces each, and the platform's lease ends the turn regardless."
+      required: [max_tool_calls, max_minutes, builtin_web_tools]
+      properties:
+        max_tool_calls: { type: integer, minimum: 0, description: "the platform's tool calls the turn may make" }
+        max_minutes: { type: integer, minimum: 1, description: "the turn's wall-clock bound; its token is valid this long plus 5 minutes (ADR 0262 §11)" }
+        builtin_web_tools: { type: boolean, description: "whether the vendor CLI's own web tools are allowed; false denies them as every other built-in tool is denied, in the runner-owned settings and by the ACP permission handler (ADR 0264 §10)" }
     AgentSessionPodEvent:
       type: object
       required: [type]
@@ -10215,16 +11098,46 @@ components:
         payload: { type: object, additionalProperties: true }
     AgentSessionTurnResult:
       type: object
-      description: "How the session's container answered a turn."
+      description: >-
+        How the session's container answered a turn, or how a personal runner did (ADR 0262 §11). A runner's turn
+        may also end `cancelled` (the person cancelled it and the daemon stopped it), `subscription_limited` (the
+        person's plan is at its limit) or `subscription_unauthorized` (the vendor CLI is signed out): the last two go
+        to the person and are never retried, nor sent to the organisation's gateway (ADR 0264 §8).
       required: [status]
       properties:
-        status: { type: string, enum: [answered, failed, not_ready, timeout, max_turns, budget_exceeded] }
+        status: { type: string, enum: [answered, failed, not_ready, timeout, max_turns, budget_exceeded, cancelled, subscription_limited, subscription_unauthorized] }
         text: { type: string, maxLength: 200000, default: "" }
         error: { type: [string, "null"], maxLength: 4000 }
         response_id: { type: [string, "null"], maxLength: 200 }
         turns: { type: integer, minimum: 0, default: 0 }
         tool_calls: { type: integer, minimum: 0, default: 0 }
         events: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/AgentSessionPodEvent" } }
+        continuity:
+          type: string
+          enum: [warm, loaded, recap, new]
+          description: "How a personal runner joined the conversation for this turn: `warm` (its ACP session was still open from the turn before), `loaded` (reloaded with `session/load`, the history matching what it recorded), `recap` (a new ACP session primed with a recap of the platform's history, which did not match), `new` (the conversation's first turn). Absent for a hosted session's turn."
+        adapter_version: { type: string, maxLength: 64, description: "the version of the ACP adapter that ran the vendor CLI for a personal runner's turn (`claude-agent-acp`, as `backends/versions.lock` pins it)" }
+    AgentSessionTurnDelta:
+      type: object
+      additionalProperties: false
+      description: "A piece of a runner-placed turn's answer, numbered from 1 for the turn (ADR 0262 §11)."
+      required: [n, text]
+      properties:
+        n: { type: integer, minimum: 1 }
+        text: { type: string, maxLength: 8192 }
+    AgentSessionTurnDeltas:
+      type: object
+      additionalProperties: false
+      description: "A batch of a runner-placed turn's deltas, in order."
+      required: [chunks]
+      properties:
+        chunks: { type: array, minItems: 1, maxItems: 64, items: { $ref: "#/components/schemas/AgentSessionTurnDelta" } }
+    AgentSessionTurnDeltasRecorded:
+      type: object
+      additionalProperties: false
+      required: [last_n]
+      properties:
+        last_n: { type: integer, minimum: 0, description: "the last delta number the journal holds for the turn: the runner numbers the next one after it" }
     AgentSessionSocketFrame:
       type: object
       description: "What a hosted session's caller did on its socket (S41-21): `open`, a text frame `in`, `close`."
@@ -11025,6 +11938,8 @@ components:
               reason: { type: [string, "null"] }
               at: { type: string, format: date-time }
               auth_age_seconds: { type: [integer, "null"], description: how old the person's sign-in was when they decided }
+              sole_member: { type: boolean, description: "present, and true, only when a personal installation's one person approved alone what the policy asked of other people (ADR 0242 §3); absent otherwise" }
+              rule_asked: { type: array, items: { type: string }, description: "beside `sole_member` only: what the policy asked of other people that the one person met alone (`separation_of_duties`, `approvals:<n>`)" }
         requested_by: { type: [string, "null"] }
         requested_at: { type: string, format: date-time }
         done_at: { type: [string, "null"], format: date-time }
@@ -12442,7 +13357,7 @@ components:
     OutpostCapability:
       type: string
       enum: [tools, runs]
-      description: "What an outpost may be used for (ADR 0147 §11). `tools` is the one capability of this version. `runs` is reserved: no daemon announces it and no organisation can enable it (ADR 0149 §12)."
+      description: "What an outpost may be used for (ADR 0147 §11). An organisation's outpost serves `tools` only. `runs` is a person's own outpost's, from door protocol 2 (ADR 0262); the door refuses it until its runs lane is served (S89-16), and no organisation can enable it on its own outposts."
     OutpostCallKind:
       type: string
       enum: [call_tool, list_tools]
@@ -12489,7 +13404,7 @@ components:
       type: object
       additionalProperties: false
       description: "An outpost as its organisation keeps it (ADR 0147). Nothing of the outpost's side is stored: no address, no credential (ADR 0147 §7)."
-      required: [slug, display_name, status, capabilities, epoch, online, last_seen_at, instances, endpoints, connectors, control_plane, door_keys, created_by, created_at]
+      required: [slug, display_name, status, capabilities, epoch, online, last_seen_at, instances, endpoints, connectors, control_plane, door_keys, created_by, created_at, personal]
       properties:
         slug: { type: string }
         display_name: { type: string }
@@ -12505,6 +13420,7 @@ components:
         door_keys: { type: array, maxItems: 4, items: { type: string, pattern: "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$" }, description: "the door's public signing keys an operator pins in the outpost's policy file (`door_keys`), which is the only place an outpost reads them from (ADR 0148 §13): the first is the one that signs now, the others are announced for a rotation. Public keys, each the unpadded base64url of 32 raw bytes; empty while the deployment has no door" }
         created_by: { type: [string, "null"] }
         created_at: { type: string, format: date-time }
+        personal: { type: boolean, description: "a person's own runner (ADR 0262 §1), which its owner enrols and approves through `listMyRunners` and its administrators see apart, with no approve action: true here, false for an organisation's outpost. It names no one (S89-54)" }
     OutpostList:
       type: object
       additionalProperties: false
@@ -12615,6 +13531,49 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/OutpostCallRecord" } }
         meta: { $ref: "#/components/schemas/PageMeta" }
+    PersonalRunner:
+      type: object
+      additionalProperties: false
+      description: "A person's own outpost, as its owner sees it (ADR 0262 §1): one per person and organisation, each of their machines an instance. It announces `runs` and nothing else, and is offered its owner's runs only (ADR 0262 §8)."
+      required: [org, slug, owner, status, paused_by, online, last_seen_at, instances, runs_waiting, created_at]
+      properties:
+        org: { type: string, description: "the organisation's slug" }
+        slug: { type: string, description: "the outpost's slug, as the organisation's administrators see it among its outposts (`listOutposts`)" }
+        owner: { type: string, description: "the person whose runs it runs, by address" }
+        status: { $ref: "#/components/schemas/OutpostStatus" }
+        paused_by: { type: [string, "null"], enum: [owner, administrator, null], description: "for a paused runner, who paused it, which is the side that lifts the pause: `owner` by `resumeMyRunner`, `administrator` by `resumeOutpost` (ADR 0262 §2); null otherwise" }
+        online: { type: boolean, description: "an active instance polled within the poll window" }
+        last_seen_at: { type: [string, "null"], format: date-time, description: "the last poll of any of its instances" }
+        instances: { type: array, items: { $ref: "#/components/schemas/PersonalRunnerInstance" }, description: "pending ones first" }
+        runs_waiting: { type: integer, minimum: 0, description: "the runs offered to it that no instance has claimed yet: each waits for one of its instances to poll, with no token, no key and no reservation held for it (ADR 0262 §6)" }
+        created_at: { type: string, format: date-time }
+    PersonalRunnerInstance:
+      type: object
+      additionalProperties: false
+      description: "One of the owner's machines, running the daemon `tranibor-outpost` with keys made on the spot (ADR 0147 §2): only public data, and what it announced."
+      required: [id, status, fingerprint, daemon_version, protocol, modes, providers, capacity, runs_running, facts, enrolled_at, approval_step_up_minutes, approved_at, last_seen_at, online]
+      properties:
+        id: { type: string, description: "what `approveMyRunnerInstance` takes" }
+        status: { $ref: "#/components/schemas/OutpostInstanceStatus" }
+        fingerprint: { type: string, pattern: "^SHA256:[A-Za-z0-9_-]{43}$", description: "`SHA256:` and the unpadded base64url SHA-256 of its raw Ed25519 signing key: what the daemon printed at enrolment and its owner compares before approving" }
+        daemon_version: { type: string, description: "the daemon's own release, as it announced it last" }
+        protocol: { type: integer, minimum: 1, description: "the door protocol it spoke last: runs are offered from protocol 2 only (ADR 0262 §3)" }
+        modes: { type: array, uniqueItems: true, items: { type: string, enum: [docker, native] }, description: "how it said it runs a run, in its last poll (ADR 0262 §10): `docker` (the runner and the agent in separate containers), `native` (a process, under the daemon's local opt-in); empty before its first poll of protocol 2" }
+        providers: { type: array, uniqueItems: true, items: { type: string, pattern: "^[a-z][a-z0-9-]{0,62}$" }, description: "the providers whose sign-in it holds, as its last poll announced them: names only, never a credential or an account; a provider is announced only while its token is present (ADR 0264 §4)" }
+        capacity: { type: integer, minimum: 0, description: "how many runs it said it takes at once" }
+        runs_running: { type: integer, minimum: 0, description: "the offers it claimed and has not reported ended" }
+        facts: { type: object, additionalProperties: { type: string }, description: "what it said of itself at enrolment (a host name, a platform): stored as data, never interpreted" }
+        enrolled_at: { type: string, format: date-time }
+        approval_step_up_minutes: { type: integer, minimum: 1, description: "how recent its owner's sign-in must be to approve it, in minutes: older, the approval is a 401 `step_up_required`" }
+        approved_at: { type: [string, "null"], format: date-time }
+        last_seen_at: { type: [string, "null"], format: date-time }
+        online: { type: boolean, description: "active, and it polled within the poll window" }
+    PersonalRunnerList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/PersonalRunner" } }
     McpOutpostConnectorConfig:
       type: object
       additionalProperties: false
@@ -13343,6 +14302,15 @@ components:
         labels: { type: array, items: { type: string }, description: "Read by the routing rules." }
         fields: { type: object, additionalProperties: true, description: "The ticket's fields, validated by its workflow's `metadata.inputs`." }
         budget_usd: { type: [number, "null"], exclusiveMinimum: 0, description: "The most this work item may spend, in USD. Only tightens the workflow's `budget.ticket_usd` and the policy's ticket budget; wider is 422 (ADR 0047)." }
+        responsible:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 320
+          description: >-
+            Who holds the work item at birth (ADR 0247 §7): `me`, the creator, `accepted` from their own person
+            session and only `offered` from a token; a member's e-mail, `offered` to them; nothing, nobody (the
+            default in a shared project). An address that names nobody who may hold the item is 422 `cannot_hold`,
+            and nothing is created.
     WorkItemUpdate:
       type: object
       required: [fields]
@@ -13430,10 +14398,11 @@ components:
             origin: { type: string, description: "`shipped`, `extra` or `plugin:<name>`" }
     TokenScope:
       type: string
-      enum: ["*", "mcp:read", "mcp:write", "a2a"]
+      enum: ["*", "mcp:read", "mcp:write", "mcp:admin", "a2a"]
       description: >-
-        `*`: the REST API and the CLI. `mcp:read`, `mcp:write`: the MCP door only (ADR 0030) — such
-        a token is refused by the REST API, and the door refuses `*`. `a2a`: the A2A door only
+        `*`: the REST API and the CLI. `mcp:read`, `mcp:write`, `mcp:admin`: the MCP door only (ADR 0030, ADR 0271) — such
+        a token is refused by the REST API, and the door refuses `*`. `mcp:admin` adds the administration
+        tools for an organisation's administrator. `a2a`: the A2A door only
         (ADR 0078), which also refuses `*`.
     ApiTokenCreate:
       type: object
@@ -13490,13 +14459,32 @@ components:
       required: [id, filename, size, created_at, state]
       properties:
         id: { type: string }
-        filename: { type: string }
+        filename: { type: string, description: "The file's name; for an image (S63-93b), with the extension of the format it was kept in (`.png` or `.jpg`), which may differ from the name sent." }
         size: { type: integer }
         created_at: { type: string, format: date-time }
         state: { type: string, enum: [ready, failed] }
         title: { type: [string, "null"] }
         error: { type: [string, "null"] }
         kind: { type: string, enum: [document, image], default: document, description: "S63-93: `image` for a PNG, JPEG, WebP or GIF, re-encoded without metadata, shown to a model that reads images and served at `.../files/{id}/content`." }
+    ConversationModel:
+      type: object
+      description: "A model a discussion may be given (S63-92, ADR 0264)."
+      required: [name, label]
+      properties:
+        name: { type: string, description: "what `model` names on a conversation, a message or an update" }
+        label: { type: string, description: "the catalogue's display name, else the name in words" }
+        description: { type: [string, "null"], description: "one line: the catalogue's note, else what the profile says" }
+        profile: { type: [string, "null"], enum: [fast, balanced, most_capable, null], description: "the organisation's tier, else read from the name; null: unknown" }
+        provider: { type: string }
+        vision: { type: boolean, description: "reads images, as the gateway says" }
+        reasoning: { type: [boolean, "null"], description: "takes a reasoning effort (ADR 0255); null when the gateway does not say" }
+        default: { type: boolean, description: "the one the discussion's assistant version calls when nothing is chosen" }
+    ConversationModelList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ConversationModel" } }
+        default: { type: [string, "null"], description: "the model the discussion's assistant version calls when nothing is chosen; null without `conversation`" }
     ConversationFileList:
       type: object
       required: [items]
@@ -14104,6 +15092,90 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Delegation" } }
+    EventRuleCreate:
+      type: object
+      required: [org, name, action]
+      additionalProperties: false
+      properties:
+        org: { type: string }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        connectors: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 64 }, description: "the chat connectors it matches; empty matches any" }
+        kinds: { type: array, maxItems: 5, items: { type: string, enum: [mention, direct_message, shortcut, assigned, comment_mention] } }
+        from: { type: string, enum: [me, anyone], default: me, description: "`me`: the person's own gesture; `anyone`: also what someone else wrote, and then only `notify` or `propose`" }
+        where:
+          type: object
+          additionalProperties: false
+          properties:
+            channels: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 64 } }
+            databases: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 64 } }
+        contains: { type: [string, "null"], minLength: 1, maxLength: 200 }
+        action: { type: string, enum: [notify, propose, task, start] }
+        limit_per_hour: { type: integer, minimum: 1, maximum: 60, default: 10 }
+        target: { type: object, additionalProperties: true, description: "`task`: installation and task; `start`: workflow; `propose`: project, workflow; `notify`: nothing" }
+        enabled: { type: boolean, default: true }
+        position: { type: [integer, "null"], minimum: 0, maximum: 10000, description: "the place in the person's order; omitted, last" }
+    EventRule:
+      type: object
+      required: [id, org, name, position, action, limit_per_hour, from, created_at]
+      properties:
+        id: { type: string }
+        org: { type: string }
+        name: { type: string }
+        position: { type: integer }
+        enabled: { type: boolean }
+        connectors: { type: array, items: { type: string } }
+        kinds: { type: array, items: { type: string } }
+        from: { type: string, enum: [me, anyone] }
+        where:
+          type: object
+          properties:
+            channels: { type: array, items: { type: string } }
+            databases: { type: array, items: { type: string } }
+        contains: { type: [string, "null"] }
+        action: { type: string, enum: [notify, propose, task, start] }
+        limit_per_hour: { type: integer }
+        target: { type: object, additionalProperties: true }
+        created_at: { type: string, format: date-time }
+    EventRuleList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/EventRule" } }
+    EventProposal:
+      type: object
+      required: [id, org, project_slug, workflow, title, fields, source, status, created_at, expires_at]
+      properties:
+        id: { type: string }
+        org: { type: string }
+        project_slug: { type: string }
+        workflow: { type: string }
+        title: { type: string, description: "names the rule, never the event's text" }
+        fields: { type: object, additionalProperties: true, description: "what the rule's JSON pointers took from the event, and nothing else of it" }
+        permalink: { type: [string, "null"], description: "the event's own link in the vendor's product" }
+        source: { type: string, enum: [slack, teams, notion] }
+        status: { type: string, enum: [proposed, confirmed, refused, expired], description: "`expired`: still proposed past its seven days" }
+        reason: { type: [string, "null"], description: "the refusal's" }
+        work_item_id: { type: [string, "null"] }
+        work_item_key: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        decided_at: { type: [string, "null"], format: date-time }
+    EventProposalRefusal:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    ChatDoorAck:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [accepted, duplicate, ignored] }
+    ChatChallenge:
+      type: object
+      required: [challenge]
+      properties:
+        challenge: { type: string }
     TaskEventAck:
       type: object
       required: [accepted, outcome]
@@ -14168,6 +15240,7 @@ components:
         org: { type: [string, "null"], pattern: "^[a-z0-9][a-z0-9-]{0,62}$", description: "Optional for a person of one organisation." }
         about: { oneOf: [{ $ref: "#/components/schemas/ConversationScope" }, { type: "null" }], description: "What the discussion is about; absent is everything." }
         reuse: { type: [string, "null"], enum: [latest_open, null], description: "`latest_open`: return the latest discussion with the same focus and assistant, active in the last 24 hours." }
+        model: { type: [string, "null"], minLength: 1, maxLength: 200, description: "S63-92, ADR 0264: the discussion's model, set on the one opened or reused; null goes back to the assistant version's, on a reused one too (as PATCH does); absent leaves a reused one's choice as it is." }
     ConversationScope:
       type: object
       required: [kind]
@@ -14252,7 +15325,7 @@ components:
       properties:
         id: { type: string }
         channel: { type: string, description: "How the session was opened: `oidc`, `saml`, `dev`..." }
-        kind: { type: string, enum: [browser, cli, editor], description: "What holds the session (ADR 0154 §6): `browser` (the console's cookie), `cli` (`tranibor login`), `editor` (an editor extension, ADR 0155). A surface session's credential is a bearer, never a cookie." }
+        kind: { type: string, enum: [browser, cli, editor, runner], description: "What holds the session (ADR 0154 §6): `browser` (the console's cookie, a phone paired from the computer included, ADR 0242 §4), `cli` (`tranibor login`), `editor` (an editor extension, ADR 0155), `runner` (a personal runner's daemon enrolling through the device flow: a session for the enrolment and approval routes of `/me/runners` only, ADR 0262 §2). A surface session's credential is a bearer, never a cookie." }
         client_name: { type: [string, "null"], description: "What the surface called itself when it asked for its code (`tranibor 0.30.0 on host`), for the person to recognise it; null for a browser." }
         auth_time: { type: [string, "null"], format: date-time, description: "When the person authenticated at their identity provider, the sign-in that opened (or approved) the session; null when it is not known." }
         idle_expires_at: { type: [string, "null"], format: date-time, description: "A surface session ends after this much inactivity; null for a browser session (its `expires_at` is absolute)." }
@@ -14267,9 +15340,10 @@ components:
       required: [client_kind]
       additionalProperties: false
       properties:
-        client_kind: { type: string, enum: [cli, editor], description: "What asks: it becomes the session's `kind`." }
+        client_kind: { type: string, enum: [cli, editor, runner], description: "What asks: it becomes the session's `kind`. `runner` is a personal runner's daemon (ADR 0262 §2). Never `browser`: a phone's device authorization is created on the computer, already approved (`createMyDevicePairing`, ADR 0242 §4), and is never started here." }
         client_name: { type: string, maxLength: 80, description: "How the surface names itself, shown to the person before they approve." }
-        org: { type: string, maxLength: 120, description: "The organisation whose identity provider must have signed the approver in (ADR 0108)." }
+        org: { type: string, maxLength: 120, description: "The organisation whose identity provider must have signed the approver in (ADR 0108). Required with `runner`: the organisation whose runner the machine enrols into." }
+        fingerprint: { type: string, pattern: "^SHA256:[A-Za-z0-9_-]{43}$", description: "With `runner` only, and required there: the fingerprint of the signing key the daemon made, as it printed it. The person compares it on `/device`, and the runner session approves only the instance whose fingerprint it is (ADR 0248 §10)." }
     DeviceAuthorization:
       type: object
       required: [device_code, user_code, verification_uri, verification_uri_complete, expires_in, interval]
@@ -14294,8 +15368,8 @@ components:
         access_token: { type: string, description: "The session credential, a bearer. Shown once; the surface keeps it as a secret and never prints it." }
         token_type: { type: string, enum: [Bearer] }
         session_id: { type: string, description: "The id `GET /me/sessions` lists, to end the session." }
-        kind: { type: string, enum: [cli, editor] }
-        expires_in: { type: integer, description: "Seconds of inactivity after which the session ends; each use renews it." }
+        kind: { type: string, enum: [cli, editor, runner] }
+        expires_in: { type: integer, description: "For `cli` and `editor`, seconds of inactivity after which the session ends, each use renewing it; for `runner`, the session's absolute lifetime (600), never renewed." }
         auth_time: { type: [string, "null"], format: date-time, description: "The approving sign-in's authentication time." }
     DeviceTokenError:
       type: object
@@ -14309,9 +15383,10 @@ components:
       required: [user_code, client_kind, expires_at]
       properties:
         user_code: { type: string }
-        client_kind: { type: string, enum: [cli, editor] }
+        client_kind: { type: string, enum: [cli, editor, browser, runner], description: "What asked: a surface (`cli`, `editor`), a personal runner's daemon (`runner`), or a phone's pairing (`browser`), which the computer created already approved (ADR 0242 §4)." }
         client_name: { type: [string, "null"] }
         org: { type: [string, "null"] }
+        fingerprint: { type: [string, "null"], description: "A `runner` request's: the fingerprint of the machine's signing key, to compare with what that machine printed before approving (ADR 0248 §10). `null` for any other kind." }
         expires_at: { type: string, format: date-time }
     DeviceDecision:
       type: object
@@ -14324,6 +15399,80 @@ components:
       required: [ended]
       properties:
         ended: { type: integer, description: "How many recorded sessions were ended." }
+    AuthMethods:
+      type: object
+      additionalProperties: false
+      description: "How a person signs in on the door a request came through (ADR 0242 §4)."
+      required: [posture, methods]
+      properties:
+        posture: { type: string, enum: [organisation, personal], description: "The installation's posture, recorded at its first start and never converted (ADR 0242 §2, §9)." }
+        door: { type: [string, "null"], enum: [loopback, relay, null], description: "The door the edge named for the request (ADR 0242 §6): `loopback` (the computer, on `127.0.0.1`) or `relay` (through the relay, ADR 0244). Null outside the personal posture, which has no doors." }
+        methods:
+          type: array
+          uniqueItems: true
+          description: "The ways to sign in on that door. `identity_provider`: `authLogin`, the organisation posture's only one. `owner`: an owner ticket (`signInAsOwner`), on the loopback door. `device_pairing`: a link created on the computer (`exchangeDevicePairing`), on the relay door. `passkey` (`signInWithPasskey`), on the relay door."
+          items: { type: string, enum: [identity_provider, owner, device_pairing, passkey] }
+    OwnerTicketExchange:
+      type: object
+      additionalProperties: false
+      required: [ticket]
+      properties:
+        ticket: { type: string, minLength: 1, maxLength: 4096, description: "The ticket `tranibor local open` signed with the owner key, as the console read it from its URL's fragment (ADR 0242 §4)." }
+    DevicePairing:
+      type: object
+      additionalProperties: false
+      description: "A one-time link that pairs a phone with a personal installation (ADR 0242 §4); its code is shown this once."
+      required: [url, expires_at]
+      properties:
+        url: { type: string, description: "`https://<relay host>/pair#<code>`, to show as a QR code: the code is in the fragment, which no server receives or logs." }
+        expires_at: { type: string, format: date-time, description: "5 minutes after its creation; the pairing is exchanged once before then, or never." }
+    DevicePairingExchange:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 256, description: "The code the pairing link carried in its fragment." }
+    Passkey:
+      type: object
+      additionalProperties: false
+      description: "One of a person's passkeys (WebAuthn, ADR 0242 §4): what tells it apart, never its public key."
+      required: [id, name, created_at, last_used_at]
+      properties:
+        id: { type: string, description: "What `deleteMyPasskey` takes." }
+        name: { type: string, description: "What the person called it when they registered it." }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time, description: "Its last sign-in or re-authentication; null before its first." }
+    PasskeyList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Passkey" } }
+    PasskeyRegistrationOptions:
+      type: object
+      additionalProperties: false
+      required: [public_key]
+      properties:
+        public_key: { type: object, additionalProperties: true, required: [challenge, rp, user, pubKeyCredParams], description: "WebAuthn's `PublicKeyCredentialCreationOptionsJSON`: `rp.id` is the relay's hostname, user verification is required, and `excludeCredentials` lists the person's passkeys." }
+    PasskeyRegistration:
+      type: object
+      additionalProperties: false
+      required: [name, credential]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80, description: "What the person calls the passkey (`my phone`), to tell it apart." }
+        credential: { type: object, additionalProperties: true, required: [id, rawId, type, response], description: "WebAuthn's `RegistrationResponseJSON`, as `PublicKeyCredential.toJSON()` gives it." }
+    PasskeyAssertionOptions:
+      type: object
+      additionalProperties: false
+      required: [public_key]
+      properties:
+        public_key: { type: object, additionalProperties: true, required: [challenge], description: "WebAuthn's `PublicKeyCredentialRequestOptionsJSON`: `rpId` is the relay's hostname and user verification is required." }
+    PasskeyAssertion:
+      type: object
+      additionalProperties: false
+      required: [credential]
+      properties:
+        credential: { type: object, additionalProperties: true, required: [id, rawId, type, response], description: "WebAuthn's `AuthenticationResponseJSON`, as `PublicKeyCredential.toJSON()` gives it." }
     ApiTokenCreated:
       allOf:
         - $ref: "#/components/schemas/ApiToken"
@@ -14411,6 +15560,12 @@ components:
             alone when the site hides the e-mail), the author's login on GitHub or GitLab, the person's
             e-mail in the console. Personal data: empty in a redacted entry. Null for a work item from
             before it was recorded.
+        responsible:
+          oneOf: [{ $ref: "#/components/schemas/Responsible" }, { type: "null" }]
+          description: >-
+            Who holds the work item (ADR 0247 §1), beside `initiated_by` and never instead of it: the
+            initiator stays who started it, the responsible person is who carries it. Null when nobody
+            holds it, for every work item born before it was recorded, and in a redacted entry.
         restricted_knowledge:
           type: array
           items: { type: string }
@@ -14428,6 +15583,103 @@ components:
             `workflow_version`, `url`, dates and `restricted_knowledge` are filled; everything else is empty.
         created_at: { type: string, format: date-time }
         closed_at: { type: [string, "null"], format: date-time }
+    Responsible:
+      type: object
+      description: >-
+        The person who holds a work item (ADR 0247 §1-2). `offered` names them and gives nothing: they are
+        told, and act for nobody, until they accept. `accepted` is set by the person themself, from their
+        own session; nobody accepts for someone else.
+      required: [user_id, email, display_name, state, since, source]
+      properties:
+        user_id: { type: string }
+        email:
+          type: [string, "null"]
+          description: >-
+            Null when the person is not visible to the caller (no longer a member of an organisation the
+            caller sees): their id is served, never another organisation's address.
+        display_name: { type: [string, "null"], description: "Null when `email` is." }
+        state: { type: string, enum: [offered, accepted] }
+        since: { type: string, format: date-time, description: "Since when they hold it in that state." }
+        source:
+          type: string
+          enum: [door, claim, handover, assign, tracker, trigger, launch, event]
+          description: >-
+            The door or the gesture that named them: `door` at birth through the console, REST, MCP or a
+            personal space; `launch` and `event` for a confirmed launch or event proposal; `trigger` for an
+            HTTP trigger's pointer; `tracker` for a forge assignee with a proven link; `claim`, `handover`
+            and `assign` for the gestures.
+        can_hold:
+          type: boolean
+          description: >-
+            False when the holder no longer meets the conditions of ADR 0247 §3 (a person who is a member, holds
+            `item:control` in the project and reads the item; in a personal space, its owner): they count as nobody
+            until the item is released or reassigned, and the item page says "held by <person>, who can no longer
+            hold it". Absent where it is not read.
+    ResponsibilityPerson:
+      type: object
+      description: "A person a change of holder names (ADR 0247 §5)."
+      required: [user_id, email, display_name]
+      properties:
+        user_id: { type: string }
+        email:
+          type: [string, "null"]
+          description: "Null when the person is not visible to the caller: their id is served, never another organisation's address."
+        display_name: { type: [string, "null"], description: "Null when `email` is." }
+    WorkItemResponsibilityChange:
+      type: object
+      description: >-
+        One change of a work item's holder (ADR 0247 §5), as the history keeps it: never updated, never deleted but
+        with its work item.
+      required: [id, work_item_id, from, to, state, gesture, source, reason, by, via, at]
+      properties:
+        id: { type: string, description: "The change's id: the reference of an `item_offered` entry and notice (ADR 0246)." }
+        work_item_id: { type: string }
+        from:
+          oneOf: [{ $ref: "#/components/schemas/ResponsibilityPerson" }, { type: "null" }]
+          description: "The holder before the change; null when nobody held it."
+        to:
+          oneOf: [{ $ref: "#/components/schemas/ResponsibilityPerson" }, { type: "null" }]
+          description: "The holder after the change; null when nobody holds it (a refusal, a release)."
+        state:
+          type: [string, "null"]
+          enum: [offered, accepted, null]
+          description: "The state the change gave; null exactly when nobody holds the item after it. `accepted` is always the holder's own gesture, from their own session (§2)."
+        gesture:
+          type: string
+          enum: [birth, claim, handover, assign, accept, refuse, release]
+          description: "A gesture of §4, or `birth` when a door named the holder as the work item was created (§7, §8)."
+        source:
+          type: [string, "null"]
+          enum: [door, claim, handover, assign, tracker, trigger, launch, event, null]
+          description: "The source the change gave the holder (`Responsible.source`); null when nobody holds the item after it."
+        reason: { type: [string, "null"], description: "Why, in the words of whoever made the change; never in the event." }
+        by:
+          oneOf: [{ $ref: "#/components/schemas/ResponsibilityPerson" }, { type: "null" }]
+          description: "Who made the change; null for the system (a door, a tracker, a membership change)."
+        via:
+          type: string
+          description: "The credential the change came through: `cookie`, `frame` or `surface` for a person session, a token's kind, or `system`."
+        at: { type: string, format: date-time }
+    WorkItemResponsibilityPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/WorkItemResponsibilityChange" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    WorkItemOffer:
+      type: object
+      description: "A hand-over or an assignment (ADR 0247 §4): to whom, and why."
+      required: [to, reason]
+      additionalProperties: false
+      properties:
+        to: { type: string, minLength: 1, maxLength: 320, description: "The person offered the work item: a member's e-mail or user id." }
+        reason: { type: string, minLength: 1, maxLength: 2000, description: "Kept in the history and the audit, never in the event (ADR 0247 §5)." }
+    WorkItemResponsibilityReason:
+      type: object
+      description: "Why a work item is refused or released (ADR 0247 §4): optional for its holder, asked of anyone else who releases it."
+      additionalProperties: false
+      properties:
+        reason: { type: [string, "null"], minLength: 1, maxLength: 2000 }
     Totals:
       type: object
       properties:
@@ -14462,18 +15714,19 @@ components:
         delivery_id: { type: [string, "null"] }
         outcome:
           type: string
-          enum: [created_work_item, started, signalled, boarded, labels_updated, ignored_no_item_key, ignored_not_agent_ready, already_open, refused, ignored, reopened]
-          description: "`reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1)."
+          enum: [created_work_item, started, signalled, boarded, labels_updated, ignored_no_item_key, ignored_not_agent_ready, already_open, refused, ignored, reopened, responsible_not_applied, responsible_not_offered]
+          description: "`reopened`: an ended work item's ticket came back (reopened, its start label applied again, a trigger delivery for its key) and this event started its new pass (C1). `responsible_not_applied`: the tracker changed the work item's assignee after someone accepted it, or while an offer from elsewhere held it; the change is journaled, not applied, beside the event's own row (ADR 0247 §8). `responsible_not_offered`: a trigger opened the work item and its `responsible` address names nobody who may hold it, so nobody does (ADR 0247 §7)."
         work_item_key: { type: [string, "null"] }
         work_item_id: { type: [string, "null"] }
         summary: { type: string, description: "Built from typed fields only: key, label, from → to, PR number, conclusion." }
     Trigger:
       type: object
-      description: A project's HTTP trigger (S56-01, ADR 0113); its token is never listed.
-      required: [name, url, title, has_token]
+      description: A project's HTTP trigger (S56-01, ADR 0113); its token is never listed. A trigger fed by a chat connector (ADR 0273 section 15) names it in `connector` and has no `url`.
+      required: [name, title, has_token]
       properties:
         name: { type: string }
-        url: { type: string }
+        url: { type: [string, "null"] }
+        connector: { type: [string, "null"] }
         workflow: { type: [string, "null"] }
         title: { type: string }
         key: { type: [string, "null"] }
@@ -14499,7 +15752,7 @@ components:
       properties:
         accepted: { type: boolean }
         duplicate: { type: boolean, default: false }
-        outcome: { type: [string, "null"], enum: [created_work_item, already_open, ignored, reopened, null] }
+        outcome: { type: [string, "null"], enum: [created_work_item, already_open, ignored, reopened, responsible_not_offered, null], description: "`responsible_not_offered`: the work item was opened, and the trigger's `responsible` address names nobody who may hold it, so nobody does (ADR 0247 §7)." }
         work_item_id: { type: [string, "null"] }
         work_item_key: { type: [string, "null"] }
         workflow: { type: [string, "null"] }
@@ -14783,6 +16036,7 @@ components:
         user: { type: [string, "null"], description: "The person, by e-mail, lowercase." }
         group: { type: [string, "null"], description: "The group, resolved for the project (`{project}` replaced)." }
         reassigned: { type: boolean, default: false, description: An organisation administrator reassigned the request. }
+        responsible: { type: boolean, default: false, description: "The step is addressed to the work item's responsible person (ADR 0247 point 9): `user` is the accepted holder, null while nobody has accepted the work item." }
     AssigneeChange:
       type: object
       required: [reason]
@@ -14848,6 +16102,14 @@ components:
             agent_slug: { type: [string, "null"], description: "The agent whose version ran the step." }
             agent_version: { type: [integer, "null"] }
             initiated_by: { type: [string, "null"], description: "The work item's initiator, copied at stage start (ADR 0077)." }
+            executed_at:
+              type: [string, "null"]
+              pattern: "^(platform|outpost:[A-Za-z0-9][A-Za-z0-9_-]{0,127})$"
+              description: "Where the run executed, as placement recorded it before the model and the money (ADR 0262 §7): `platform`, or `outpost:<id>` for the personal runner of the run's work owner. A recorded fact, not an assurance level (ADR 0149 §12): a runner's facts are declared. Null for a run placed before it was recorded."
+            credential:
+              type: [string, "null"]
+              enum: [gateway, subscription, null]
+              description: "The run's credential source (ADR 0264 §1): `gateway` (a key of the organisation's model gateway, every run on the platform's executors), or `subscription` (the work owner's own sign-in, used by the vendor's CLI on their own runner only, with no key minted and nothing reserved). It never enters `StageInput`. Null for a run placed before it was recorded."
             effort: { type: [string, "null"], enum: [auto, low, medium, high, max, null], description: "The effort the run was applied with (S91-24); null for a run that began before it was recorded." }
             configured_effort: { type: [string, "null"], enum: [auto, low, medium, high, max, null], description: "The effort the agent version is configured with (S91-21). The step's own effort is not kept on the run, so this is not always what ran." }
             tool_connectors:
@@ -15323,9 +16585,9 @@ components:
       properties:
         kind:
           type: string
-          enum: [human_step, governed_action, conversation_action, launch]
-          description: "`human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158)."
-        id: { type: string, description: "the request's, the action's or the proposal's id" }
+          enum: [human_step, governed_action, conversation_action, launch, item_offered, event_proposal]
+          description: "`human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). `event_proposal`: the start of a workflow the caller's own rule proposed from a chat event, which only their session confirms (ADR 0273 §11)."
+        id: { type: string, description: "the request's, the action's or the proposal's id; for `item_offered`, the responsibility history entry's (ADR 0246)" }
         what: { type: string, description: "one line saying what is asked" }
         where:
           type: object
@@ -15372,7 +16634,7 @@ components:
       required: [kind, source, id, what, where, since, open_path]
       properties:
         kind: { type: string, enum: [decision, proposal], description: "`decision`: a step or a governed action asked of them. `proposal`: a change or a start an assistant proposed in their discussion." }
-        source: { type: string, enum: [human_step, governed_action, conversation_action, launch] }
+        source: { type: string, enum: [human_step, governed_action, conversation_action, launch, event_proposal] }
         id: { type: string }
         what: { type: string }
         where:
@@ -15784,7 +17046,7 @@ components:
       type: object
       required: [kind, enabled]
       properties:
-        kind: { type: string, enum: [tekton, k8s_job, local_docker, aca, agent_sandbox] }
+        kind: { type: string, enum: [tekton, k8s_job, local_docker, aca, agent_sandbox, outpost] }
         enabled: { type: boolean }
         cluster: { type: [string, "null"] }
         namespace_pattern: { type: [string, "null"] }

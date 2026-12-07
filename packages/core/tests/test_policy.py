@@ -225,3 +225,17 @@ def test_parse_policy_rejects_garbage() -> None:
 def test_unknown_preset_raises() -> None:
     with pytest.raises(FileNotFoundError, match="unknown policy preset"):
         load_preset("licorne")
+
+
+def test_a_personal_runner_policy_is_accepted_now_that_placement_reads_it() -> None:
+    """ADR 0101: S89-08 let a policy write `sandbox.personal_runner` and refused it until something read it;
+    placement reads it (S89-18, `apps/orchestrator/tests/test_placement.py`), so it is written freely."""
+    from tranibor_core.policy import UNENFORCED_GOVERNANCE_CODES, parse_policy, policy_warnings
+
+    head = "apiVersion: tranibor/v1\nkind: Policy\nmetadata: {name: p, version: 1}\n"
+    written = parse_policy(
+        head + "sandbox:\n  personal_runner:\n    placement: required\n    credential: [subscription]\n"
+    )
+    assert written.sandbox.personal_runner.placement == "required"
+    assert policy_warnings(written) == []
+    assert "policy.personal_runner_not_enforced" not in UNENFORCED_GOVERNANCE_CODES

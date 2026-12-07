@@ -526,6 +526,7 @@ export const lib = {
   "lib.whoWrites.initiator.workItem": "the work item {subject}",
   "lib.whoWrites.initiator.finding": "the finding {subject}",
   "lib.whoWrites.initiator.trial": "a trial by {subject}",
+  "lib.whoWrites.initiator.subscriber": "a standing task or rule of {subject}",
   "lib.policyNetwork.unparsable":
     "the policy YAML does not parse: fix it in the Policy editor first",
   "lib.policyNetwork.severalDocuments":

@@ -7,7 +7,12 @@ import { Alert, Button, Card, ErrorNote, ReadState } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import type { ForgeInstance } from "@/lib/types";
-import { instanceLabel, LINK_ERRORS, PROVIDER_LABELS } from "./forge";
+import {
+  CHAT_LABELS,
+  instanceLabel,
+  LINK_ERRORS,
+  PROVIDER_LABELS,
+} from "./forge";
 import { LinkedAccountList } from "./linked-account-list";
 
 /** Where the browser goes: a seam the tests replace. */
@@ -27,7 +32,9 @@ function outcomeOf(
       ok: true,
       text: t("admin.accounts.linked", {
         provider:
-          PROVIDER_LABELS[linked as keyof typeof PROVIDER_LABELS] ?? linked,
+          PROVIDER_LABELS[linked as keyof typeof PROVIDER_LABELS] ??
+          CHAT_LABELS[linked as keyof typeof CHAT_LABELS] ??
+          linked,
       }),
     };
   const error = params.get("link_error");

@@ -34,6 +34,8 @@ export const dynamic = "force-dynamic";
 
 // The title is set page by page (`DocumentTitle`): a title here would make a second one.
 export const metadata: Metadata = {
+  // iOS delivers Web Push only to a web app added to the Home Screen (ADR 0194 §7).
+  manifest: "/manifest.webmanifest",
   description: "A ticket goes in, a controlled production release comes out.",
 };
 

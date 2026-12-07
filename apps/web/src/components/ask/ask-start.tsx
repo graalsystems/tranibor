@@ -11,9 +11,20 @@ import { EVERYTHING } from "@/lib/ask-focus";
 import { handOver } from "@/lib/ask-handoff";
 import { assistantsApi } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
-import { DISCUSSION_ACCEPT, isImageName, namedPaste, refusalAtDrop, type FileChip, type FileState } from "@/lib/discussion-files";
+import {
+  DISCUSSION_ACCEPT,
+  fileErrorMessage,
+  fileErrorOf,
+  isImageName,
+  namedPaste,
+  refusalAtDrop,
+  type FileChip,
+  type FileState,
+} from "@/lib/discussion-files";
 import type { Effort } from "@/lib/types";
 import { Textarea } from "@/components/ui";
+import type { ConversationUpdate } from "@tranibor/contracts/api";
+import { isModelRefusal, ModelChip, useConversationModels } from "./model-chip";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { MeDto } from "@/lib/types";
@@ -55,7 +66,10 @@ function carriesFiles(data: DataTransfer | null): boolean {
  * hands the message over in memory and goes to `/ask/<id>`, where it is sent and its answer streams. A file that
  * fails keeps the person here, the discussion already opened is the one the next attempt uses. The reasoning
  * effort chosen here is set on the discussion (`PATCH`, ADR 0255) before the message is handed over, so the first
- * answer already runs at it; the default (the agent's) sends nothing.
+ * answer already runs at it; the default (the agent's) sends nothing. The model chosen here (S63-92, ADR 0264) is
+ * sent with the opening (`POST`), so a model the discussion may not be given is refused before any discussion
+ * exists, keeps the person here and says so; one changed after the opening (a retry after a failed file) goes with
+ * the effort, in the `PATCH`.
  */
 export function AskStart() {
   const { t } = useMessages();
@@ -73,6 +87,10 @@ export function AskStart() {
   const opened = useRef<string | null>(null);
   // The effort the opened discussion carries already: a retry after a failed file does not set it twice.
   const applied = useRef<Effort | null>(null);
+  // null: the assistant version's model (the default, nothing to send); the one set already, as for the effort.
+  const [model, setModel] = useState<string | null>(null);
+  const appliedModel = useRef<string | null>(null);
+  const models = useConversationModels({ org: org || null });
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const hintId = useId();
@@ -120,15 +138,16 @@ export function AskStart() {
     const done = await Promise.all(
       files.map(async (chip): Promise<StartFile> => {
         if (chip.state === "ready" && chip.id) return chip;
-        if (chip.state === "failed" && chip.error === "read") return chip;
+        // Only an upload that did not go through is tried again: a file the API could not read or refused stays so.
+        if (chip.state === "failed" && chip.error && chip.error !== "upload") return chip;
         patch(chip.key, { state: "uploading", error: undefined });
         try {
           const stored = await assistantsApi.uploadConversationFile(id, chip.file, () => patch(chip.key, { state: "reading" }));
           const next: StartFile = { ...chip, state: stored.state, id: stored.id, error: stored.state === "failed" ? "read" : undefined };
           patch(chip.key, next);
           return next;
-        } catch {
-          const next: StartFile = { ...chip, state: "failed", error: "upload" };
+        } catch (cause) {
+          const next: StartFile = { ...chip, state: "failed", error: fileErrorOf(cause) };
           patch(chip.key, next);
           return next;
         }
@@ -146,15 +165,20 @@ export function AskStart() {
     try {
       let id = opened.current;
       if (!id) {
-        const conversation = await openDiscussion(EVERYTHING, { org: org || undefined });
+        const conversation = await openDiscussion(EVERYTHING, { org: org || undefined, ...(model ? { model } : {}) });
         id = conversation.id;
         opened.current = id;
+        appliedModel.current = model;
         client.setQueryData(["conversation", id], conversation);
         void client.invalidateQueries({ queryKey: ["my-conversations"] });
       }
-      if (effort !== applied.current) {
-        client.setQueryData(["conversation", id], await assistantsApi.updateConversation(id, { effort }));
+      const change: ConversationUpdate = {};
+      if (effort !== applied.current) change.effort = effort;
+      if (model !== appliedModel.current) change.model = model;
+      if (Object.keys(change).length > 0) {
+        client.setQueryData(["conversation", id], await assistantsApi.updateConversation(id, change));
         applied.current = effort;
+        appliedModel.current = model;
       }
       const sent = await upload(id);
       if (sent === null) {
@@ -165,8 +189,8 @@ export function AskStart() {
       const images = sent.filter((f) => isImageName(f.file.name)).map((f) => f.id as string);
       handOver(id, { text: value, files: sent.map((f) => f.id as string), ...(images.length > 0 ? { images } : {}) });
       router.push(`/ask/${encodeURIComponent(id)}`);
-    } catch {
-      setError(t("ask.home.openFailed"));
+    } catch (cause) {
+      setError(isModelRefusal(cause) ? t("ask.modelRefused") : t("ask.home.openFailed"));
       setOpening(false);
     }
   }
@@ -276,13 +300,14 @@ export function AskStart() {
                 onChange={setEffort}
               />
             </div>
+            <ModelChip models={models.data} value={model} disabled={opening} onChange={setModel} />
           </div>
           <button
             type="submit"
             aria-label={t("ask.send")}
             title={t("ask.hint")}
             disabled={!text.trim() || opening}
-            className="inline-flex size-8 items-center justify-center rounded bg-inverse text-inverse-ink transition-colors hover:bg-inverse-hover disabled:cursor-not-allowed disabled:opacity-30 pointer-coarse:size-11"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded bg-inverse text-inverse-ink transition-colors hover:bg-inverse-hover disabled:cursor-not-allowed disabled:opacity-30 pointer-coarse:size-11"
           >
             <ArrowUp size={18} aria-hidden strokeWidth={2.25} />
           </button>
@@ -360,7 +385,7 @@ function StartChips({ files, onRemove, disabled }: { files: StartFile[]; onRemov
           </button>
           {chip.state === "failed" && chip.error && (
             <span role="alert" className="basis-full text-failed-ink">
-              {t(chip.error === "upload" ? "ask.fileFailedUpload" : "ask.fileFailedRead")}
+              {t(fileErrorMessage(chip.error).key, fileErrorMessage(chip.error).values)}
             </span>
           )}
         </li>

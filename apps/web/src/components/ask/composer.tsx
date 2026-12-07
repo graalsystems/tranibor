@@ -4,7 +4,7 @@
 import { ArrowUp, FileText, Loader2, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Textarea } from "@/components/ui";
-import { DISCUSSION_ACCEPT, isImageName, type FileChip } from "@/lib/discussion-files";
+import { DISCUSSION_ACCEPT, fileErrorMessage, isImageName, type FileChip } from "@/lib/discussion-files";
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 import { ImageThumb } from "./discussion-images";
@@ -216,57 +216,60 @@ export function Composer({
             {files ? ` ${t("ask.attachHint")}` : ""}
           </span>
         )}
-        <div className="flex items-center gap-1 px-2 pb-2">
-          {files && (
-            <>
-              <input
-                ref={picker}
-                type="file"
-                multiple
-                hidden
-                accept={DISCUSSION_ACCEPT}
-                data-testid="composer-file-input"
-                onChange={(event) => {
-                  const chosen = event.target.files;
-                  dropped(chosen);
-                  event.target.value = "";
-                }}
-              />
-              <Tip label={t("ask.attachHint")} align="start">
-                <button
-                  type="button"
-                  aria-label={t("ask.attach")}
-                  onClick={() => picker.current?.click()}
-                  className="inline-flex size-8 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink pointer-coarse:size-10"
-                >
-                  <Paperclip size={17} aria-hidden />
-                </button>
-              </Tip>
-            </>
-          )}
-          {research && (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={research.on}
-              title={t("ask.research.switchHint")}
-              onClick={() => research.onChange(!research.on)}
-              data-testid="research-switch"
-              className={cn(
-                "h-8 rounded-pill border px-3 text-xs font-medium transition-colors pointer-coarse:h-10",
-                research.on ? "border-accent-line bg-accent-soft text-accent-strong" : "border-transparent text-ink-muted hover:bg-surface-muted hover:text-ink",
-              )}
-            >
-              {t("ask.research.switch")}
-            </button>
-          )}
-          {tools}
-          {dragging && files && (
-            <span className="truncate px-1 text-xs text-accent-strong" role="status">
-              {t("ask.dropHere")}
-            </span>
-          )}
-          <span className="flex-1" />
+        {/* The controls wrap to a second line when the row is full (a 360 px phone, in French, with the Research
+            switch, the effort and the model): the Send button keeps its place and its size at the end (S63-92). */}
+        <div className="flex items-end gap-1 px-2 pb-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1" data-testid="composer-tools">
+            {files && (
+              <>
+                <input
+                  ref={picker}
+                  type="file"
+                  multiple
+                  hidden
+                  accept={DISCUSSION_ACCEPT}
+                  data-testid="composer-file-input"
+                  onChange={(event) => {
+                    const chosen = event.target.files;
+                    dropped(chosen);
+                    event.target.value = "";
+                  }}
+                />
+                <Tip label={t("ask.attachHint")} align="start">
+                  <button
+                    type="button"
+                    aria-label={t("ask.attach")}
+                    onClick={() => picker.current?.click()}
+                    className="inline-flex size-8 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink pointer-coarse:size-10"
+                  >
+                    <Paperclip size={17} aria-hidden />
+                  </button>
+                </Tip>
+              </>
+            )}
+            {research && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={research.on}
+                title={t("ask.research.switchHint")}
+                onClick={() => research.onChange(!research.on)}
+                data-testid="research-switch"
+                className={cn(
+                  "h-8 rounded-pill border px-3 text-xs font-medium transition-colors pointer-coarse:h-10",
+                  research.on ? "border-accent-line bg-accent-soft text-accent-strong" : "border-transparent text-ink-muted hover:bg-surface-muted hover:text-ink",
+                )}
+              >
+                {t("ask.research.switch")}
+              </button>
+            )}
+            {tools}
+            {dragging && files && (
+              <span className="truncate px-1 text-xs text-accent-strong" role="status">
+                {t("ask.dropHere")}
+              </span>
+            )}
+          </div>
           {onCancel && !busy && (
             <button
               type="button"
@@ -390,13 +393,17 @@ function FileChips({ chips, onRemove }: { chips: FileChip[]; onRemove: (chip: Fi
         );
       })}
     </ul>
-      {failures.map((chip) => (
-        <p key={chip.key} role="alert" className="text-xs text-failed-ink" data-testid="composer-file-error">
-          <span data-verbatim>{chip.file.name}</span>
-          {": "}
-          {t(chip.error === "upload" ? "ask.fileFailedUpload" : "ask.fileFailedRead")}
-        </p>
-      ))}
+      {failures.map((chip) => {
+        // An image the API refused says why, in the catalogue's words (S63-93b).
+        const why = fileErrorMessage(chip.error ?? "upload");
+        return (
+          <p key={chip.key} role="alert" className="text-xs text-failed-ink" data-testid="composer-file-error">
+            <span data-verbatim>{chip.file.name}</span>
+            {": "}
+            {t(why.key, why.values)}
+          </p>
+        );
+      })}
     </div>
   );
 }

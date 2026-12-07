@@ -204,6 +204,26 @@ def serve_session(
     raise typer.Exit(int(code))
 
 
+@app.command("serve-turn")
+def serve_turn(
+    run_id: Annotated[str, typer.Option("--run-id", envvar="TRANIBOR_RUN_ID")] = "",
+    api_url: Annotated[str, typer.Option("--api-url", envvar="TRANIBOR_API_URL")] = "",
+) -> None:
+    """One conversation turn on its person's own subscription (S89-38). The run token and the vendor's token
+    come from the environment, never from arguments."""
+    from .serve_turn import serve_turn as serve
+
+    reset_settings_cache()
+    settings = get_settings()
+    if run_id:
+        settings.run_id = run_id
+    if api_url:
+        settings.api_url = api_url
+    code = asyncio.run(serve(settings))
+    typer.echo(json.dumps({"run_id": settings.run_id, "exit": int(code), "explanation": code.explanation}))
+    raise typer.Exit(int(code))
+
+
 @app.command()
 def backends() -> None:
     """List the known ACP backends and the versions pinned in the image."""

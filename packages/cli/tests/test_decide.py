@@ -112,6 +112,31 @@ TASK = _item(
 )
 
 
+PROPOSAL = _item(
+    "event_proposal",
+    "evp-1",
+    "Slack ask: start `delivery` in `billing-api`",
+    "/me/event-proposals/evp-1/confirm",
+    project_slug="billing-api",
+)
+
+
+def _proposal(**changes: Any) -> dict[str, Any]:
+    return {
+        "id": "evp-1",
+        "org": "acme",
+        "project_slug": "billing-api",
+        "workflow": "delivery",
+        "title": "Slack ask",
+        "fields": {"title": "Close Q3"},
+        "permalink": "https://acme.slack.com/archives/C1/p1",
+        "source": "slack",
+        "status": "proposed",
+        "created_at": "2026-11-16T09:00:00Z",
+        "expires_at": "2026-11-23T09:00:00Z",
+    } | changes
+
+
 def _action(action_id: str, kind: str = "write", **changes: Any) -> dict[str, Any]:
     return {
         "id": action_id,
@@ -175,11 +200,16 @@ class Platform:
             "effects": [{"type": "github.merge", "pr": 412}],
             "status": "pending_approval",
         }
-        self.items: list[dict[str, Any]] = [WRITE, LAUNCH, GOVERNED, APPROVAL, QUESTION, TASK]
+        self.items: list[dict[str, Any]] = [WRITE, LAUNCH, GOVERNED, APPROVAL, QUESTION, TASK, PROPOSAL]
         self.step_up = False
         router.get(f"{V1}/me/pending").mock(side_effect=self._list)
         router.get(f"{V1}/me/conversations/{CID}/actions").mock(side_effect=self._read_actions)
         router.get(f"{V1}/projects/p-1/actions/gov-1").mock(side_effect=self._read_governed)
+        router.get(f"{V1}/me/event-proposals/evp-1").mock(
+            return_value=Response(200, json=contract("EventProposal", _proposal()))
+        )
+        router.post(f"{V1}/me/event-proposals/evp-1/confirm").mock(side_effect=self._decided)
+        router.post(f"{V1}/me/event-proposals/evp-1/refuse").mock(side_effect=self._decided)
         for wi, key, request in (
             ("wi-1", "FIN-1", _request("req-1", "approval", {"question": "Close it?", "summary": "Q3"})),
             ("wi-2", "FIN-2", _request("req-2", "question", {"question": "Which ledger?"})),
@@ -210,6 +240,8 @@ class Platform:
             self.contract("ActionDecision", body)
         elif path.endswith("/decisions"):
             self.contract("DecisionRequest", body)
+        elif "/event-proposals/" in path and path.endswith("/refuse"):
+            self.contract("EventProposalRefusal", body)
         elif path.endswith("/refuse"):
             self.contract("ConversationActionRefusal", body)
         # The rule of S67-06: a pasted API token does not decide; a surface session does.
@@ -238,6 +270,8 @@ class Platform:
             return Response(202, json=self.contract("HumanRequest", _request("req", "approval", {})))
         if path.endswith("/decision"):
             return Response(200, json=self.contract("Action", self.governed))
+        if "/event-proposals/" in path:
+            return Response(200, json=self.contract("EventProposal", _proposal(status="confirmed")))
         return Response(200, json=self.contract("ConversationAction", _action("act-1", status="executed")))
 
 
@@ -383,6 +417,27 @@ def test_refusing_an_assistants_write_or_launch_without_a_reason_sends_nothing(p
 def test_confirming_an_assistants_write_still_sends_no_body(platform: Platform) -> None:
     assert _run("approve", "act-1", stdin="approve\n").exit_code == 0
     assert platform.sent == [(f"/api/v1/me/conversations/{CID}/actions/act-1/confirm", None)]
+
+
+def test_an_event_proposal_is_shown_with_its_fields_and_confirmed_on_its_own_route(
+    platform: Platform,
+) -> None:
+    shown = _plain(_run("show", "evp-1"))
+    for needle in ("workflow delivery", "billing-api", "Close Q3", "acme.slack.com/archives/C1/p1"):
+        assert needle in shown
+    assert _run("approve", "evp-1", stdin="approve\n").exit_code == 0
+    assert platform.sent == [("/api/v1/me/event-proposals/evp-1/confirm", None)]
+
+
+def test_refusing_an_event_proposal_asks_a_reason_and_sends_it_to_the_refuse_route(
+    platform: Platform,
+) -> None:
+    result = _run("reject", "evp-1", stdin="not mine\nreject\n")
+    assert result.exit_code == 0, _plain(result)
+    assert platform.sent == [("/api/v1/me/event-proposals/evp-1/refuse", {"reason": "not mine"})]
+    platform.sent.clear()
+    assert _run("reject", "evp-1", stdin="\nreject\n").exit_code == 1
+    assert platform.sent == []
 
 
 # ───────────────────────────── a session too old, and what is shown ─────────────────────────────

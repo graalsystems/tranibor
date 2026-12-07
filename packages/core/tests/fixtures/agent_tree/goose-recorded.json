@@ -1,0 +1,825 @@
+{
+ "source": "RECORDED from a live run on a dev instance of the platform (0.30.12, goose backend via goose 1.9.0, model profile standard -> a model of the gateway), 2026-12-07: a work item whose brief asked the agent to call its sub-agent delegation tool exactly once and a memory tool exactly once. Scrubbed: the requester's address (person@example.com); no host, token or instance name appears in the journal. The journal is kept as the platform served it (GET /runs/{id}/events, every page), including the late events whose seq is large. What it shows for the sub-agent rule: goose did delegate, as two ordinary tool calls (`Dynamic Task: Create Task`, then `Subagent: Execute Task`, whose completion lands after the model calls of turns 3 and 4), but no update carries a parent id or a _meta, the sub-agent's own work is not in the journal, and nothing in a call says it delegated except its title. The journal also holds the run's memory call (`Choregos: Search Memory`), its `Choregos: Validate Result` call and the result, which the earlier goose runs (0.30.9 to 0.30.11) could not reach (#2757, #2821, #2838).",
+ "backend": "goose",
+ "events": [
+  {
+   "seq": 1,
+   "type": "run.started",
+   "ts": "2026-12-07T01:19:38.791200Z",
+   "payload": {
+    "role": "brief",
+    "run_id": "01a24e15-a000-7e0f-a6a1-7f43eac9ec36-t-brief-1"
+   }
+  },
+  {
+   "seq": 2,
+   "type": "agent.isolation",
+   "ts": "2026-12-07T01:19:38.791532Z",
+   "payload": {
+    "mode": "container",
+    "launcher": "127.0.0.1:8766"
+   }
+  },
+  {
+   "seq": 3,
+   "type": "egress.gate",
+   "ts": "2026-12-07T01:19:38.791703Z",
+   "payload": {
+    "target": "1.1.1.1:443",
+    "outcome": "closed",
+    "attempts": 3,
+    "waited_s": 3.508,
+    "open_at_s": [],
+    "deadline_s": 30.0,
+    "last_error": "timeout",
+    "closed_streak": 3,
+    "open_attempts": 0
+   }
+  },
+  {
+   "seq": 4,
+   "type": "tools.local",
+   "ts": "2026-12-07T01:19:38.791883Z",
+   "payload": {
+    "started": true
+   }
+  },
+  {
+   "seq": 5,
+   "type": "context.parts",
+   "ts": "2026-12-07T01:19:38.792022Z",
+   "payload": {
+    "parts": [
+     {
+      "size": 185,
+      "sha256": "8dcb0c6dcb47e4091cb29f57855b3124ab7e01c90844b212fda96c8e735da3ae",
+      "section": "system"
+     },
+     {
+      "size": 86,
+      "sha256": "6174eb00634e4394af29e0a4353a30f4a49f5f4476e34cbec8635d0ed2c5b421",
+      "section": "system"
+     },
+     {
+      "size": 303,
+      "sha256": "e7d97cd7710bae6cc1efaed9d8587b2fd9127cc2e491d88ce4902c66e1ed99dc",
+      "section": "system"
+     },
+     {
+      "size": 803,
+      "sha256": "16e57a6cf3435dd7a18c37e1e71829457385ace650bd66bfb814bb69cebcd703",
+      "section": "system"
+     },
+     {
+      "size": 552,
+      "sha256": "c292c6c6295dc5d147ec1f56de66e1845f3db95af7a09cb5cc239b8caf090bba",
+      "section": "system"
+     },
+     {
+      "size": 102,
+      "sha256": "ab972b7e477c6b9471ba345c057a0c5ccc274790d4075728ecf400505bdfaa11",
+      "section": "system"
+     },
+     {
+      "size": 243,
+      "sha256": "2570cd00e15fa5ac95c557bbb3506d4fdb7cce1dfdff34afd6f6676025f12368",
+      "section": "system"
+     },
+     {
+      "size": 690,
+      "sha256": "04ea159731601d6651e70ecaebbfc09c68e21f3613fcd374a0f7daba43b97b8f",
+      "section": "system"
+     },
+     {
+      "size": 116,
+      "sha256": "9ef17ee20828143b16d94946356005f54caa493ff28d273d0fec13bede8bc0e5",
+      "section": "system"
+     },
+     {
+      "size": 101,
+      "sha256": "ea74519270d57e2cd316011eca95382ab447bdde4bceeae73209a942569b5bf2",
+      "section": "system"
+     },
+     {
+      "size": 71,
+      "sha256": "d3d241c8e5ef26fe1347068191e5f5e5ff035f9dff06cf888a6704fe16c0173a",
+      "section": "messages"
+     },
+     {
+      "size": 70,
+      "sha256": "8ee8f6b95e20782f767ba2f235e50fd42e282e583ff4531048762799296cea77",
+      "section": "messages"
+     },
+     {
+      "size": 153,
+      "sha256": "61bc3c7b3abda03e13f4a45b778244d71715b2ae5e3a3543b2464058e86cbd4b",
+      "section": "messages"
+     },
+     {
+      "size": 44,
+      "sha256": "b132d94cb08fe196b4455c96e5da41324da550d740999b40928ab4986c0a7e58",
+      "section": "messages"
+     },
+     {
+      "size": 242,
+      "sha256": "c88aa4387b23926b31ddefdcf23b4ca87a7dfd67b607376a6b3b4be1949788ba",
+      "section": "messages"
+     }
+    ],
+    "mcp_servers": [
+     "choregos",
+     "memory"
+    ]
+   }
+  },
+  {
+   "seq": 6,
+   "type": "agent.confinement",
+   "ts": "2026-12-07T01:20:07.619330Z",
+   "payload": {
+    "mode": "best_effort",
+    "files": false,
+    "missing": [
+     "landlock",
+     "landlock abi 4 (tcp connect)"
+    ],
+    "network": false,
+    "write_roots": [
+     "/workspace",
+     "/exchange",
+     "/dev"
+    ],
+    "landlock_abi": 0,
+    "connect_ports": [
+     4001,
+     4002,
+     4003,
+     7777,
+     8000
+    ]
+   }
+  },
+  {
+   "seq": 7,
+   "type": "session/new",
+   "ts": "2026-12-07T01:20:07.619502Z",
+   "payload": {
+    "backend": "goose"
+   }
+  },
+  {
+   "seq": 8,
+   "type": "hosted.model_call",
+   "ts": "2026-12-07T01:20:07.619586Z",
+   "payload": {
+    "path": "chat/completions",
+    "turn": 1,
+    "status": 200
+   }
+  },
+  {
+   "seq": 9,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.619656Z",
+   "payload": {
+    "update": {
+     "content": {
+      "text": "",
+      "type": "text"
+     },
+     "sessionUpdate": "agent_message_chunk"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 10,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.619719Z",
+   "payload": {
+    "update": {
+     "title": "Dynamic Task: Create Task",
+     "toolCallId": "tool_e6085fa6-f616-43d4-a415-bc40f7ab0d40",
+     "sessionUpdate": "tool_call"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 11,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.619781Z",
+   "payload": {
+    "update": {
+     "status": "completed",
+     "content": [
+      {
+       "type": "content",
+       "content": {
+        "text": "{\"execution_mode\":\"sequential\",\"task_ids\":[\"ce7bcc12-18af-4438-9010-46599974821d\"]}",
+        "type": "text"
+       }
+      }
+     ],
+     "toolCallId": "tool_e6085fa6-f616-43d4-a415-bc40f7ab0d40",
+     "sessionUpdate": "tool_call_update"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 12,
+   "type": "hosted.model_call",
+   "ts": "2026-12-07T01:20:07.619879Z",
+   "payload": {
+    "path": "chat/completions",
+    "turn": 2,
+    "status": 200
+   }
+  },
+  {
+   "seq": 13,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.619950Z",
+   "payload": {
+    "update": {
+     "title": "Subagent: Execute Task",
+     "toolCallId": "tool_21fdc174-0342-45ae-9a2d-f62d6d716f9a",
+     "sessionUpdate": "tool_call"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 14,
+   "type": "hosted.model_call",
+   "ts": "2026-12-07T01:20:07.620011Z",
+   "payload": {
+    "path": "chat/completions",
+    "turn": 3,
+    "status": 200
+   }
+  },
+  {
+   "seq": 15,
+   "type": "hosted.model_call",
+   "ts": "2026-12-07T01:20:07.620072Z",
+   "payload": {
+    "path": "chat/completions",
+    "turn": 4,
+    "status": 200
+   }
+  },
+  {
+   "seq": 16,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.620130Z",
+   "payload": {
+    "update": {
+     "status": "completed",
+     "content": [
+      {
+       "type": "content",
+       "content": {
+        "text": "{\"results\":[{\"data\":{\"result\":\"The current directory holds three hidden directories and one hidden file. It has no visible, non-hidden files.\\n\\n- `.choregos/`: a directory\\n- `.git/`: a Git repository\\n- `.tranibor/`: a directory\\n- `.mcp.json`: a 205-byte config file\"},\"status\":\"Completed\",\"task_id\":\"ce7bcc12-18af-4438-9010-46599974821d\"}],\"stats\":{\"completed\":1,\"execution_time_ms\":2226,\"failed\":0,\"total_tasks\":1},\"status\":\"completed\"}",
+        "type": "text"
+       }
+      }
+     ],
+     "toolCallId": "tool_21fdc174-0342-45ae-9a2d-f62d6d716f9a",
+     "sessionUpdate": "tool_call_update"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 17,
+   "type": "hosted.model_call",
+   "ts": "2026-12-07T01:20:07.620189Z",
+   "payload": {
+    "path": "chat/completions",
+    "turn": 5,
+    "status": 200
+   }
+  },
+  {
+   "seq": 18,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.620247Z",
+   "payload": {
+    "update": {
+     "title": "Choregos: Search Memory",
+     "toolCallId": "tool_99f3df4c-75b9-4370-9a6d-eb71c55cc9ef",
+     "sessionUpdate": "tool_call"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 19,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.620308Z",
+   "payload": {
+    "update": {
+     "status": "completed",
+     "content": [
+      {
+       "type": "content",
+       "content": {
+        "text": "no relevant memory for this query in the memories bound to this run.",
+        "type": "text"
+       }
+      }
+     ],
+     "toolCallId": "tool_99f3df4c-75b9-4370-9a6d-eb71c55cc9ef",
+     "sessionUpdate": "tool_call_update"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 20,
+   "type": "hosted.model_call",
+   "ts": "2026-12-07T01:20:07.620367Z",
+   "payload": {
+    "path": "chat/completions",
+    "turn": 6,
+    "status": 200
+   }
+  },
+  {
+   "seq": 21,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.620426Z",
+   "payload": {
+    "update": {
+     "content": {
+      "text": "",
+      "type": "text"
+     },
+     "sessionUpdate": "agent_message_chunk"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 22,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.620484Z",
+   "payload": {
+    "update": {
+     "title": "Choregos: Validate Result",
+     "toolCallId": "tool_16daf808-1fe6-4342-8372-3d9e4f09ab58",
+     "sessionUpdate": "tool_call"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 23,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.620544Z",
+   "payload": {
+    "update": {
+     "status": "completed",
+     "content": [
+      {
+       "type": "content",
+       "content": {
+        "text": "ok: the result conforms to tranibor/StageResult/v1",
+        "type": "text"
+       }
+      }
+     ],
+     "toolCallId": "tool_16daf808-1fe6-4342-8372-3d9e4f09ab58",
+     "sessionUpdate": "tool_call_update"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 24,
+   "type": "hosted.model_call",
+   "ts": "2026-12-07T01:20:07.620601Z",
+   "payload": {
+    "path": "chat/completions",
+    "turn": 7,
+    "status": 200
+   }
+  },
+  {
+   "seq": 25,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.620660Z",
+   "payload": {
+    "update": {
+     "content": {
+      "text": "",
+      "type": "text"
+     },
+     "sessionUpdate": "agent_message_chunk"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 26,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.620719Z",
+   "payload": {
+    "update": {
+     "title": "Developer: Shell",
+     "toolCallId": "tool_0900cbc9-36c5-49e6-8953-153877a22509",
+     "sessionUpdate": "tool_call"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 27,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.620777Z",
+   "payload": {
+    "update": {
+     "status": "completed",
+     "content": [
+      {
+       "type": "content",
+       "content": {
+        "text": "ok\n",
+        "type": "text"
+       }
+      },
+      {
+       "type": "content",
+       "content": {
+        "text": "ok\n",
+        "type": "text"
+       }
+      }
+     ],
+     "toolCallId": "tool_0900cbc9-36c5-49e6-8953-153877a22509",
+     "sessionUpdate": "tool_call_update"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 28,
+   "type": "hosted.model_call",
+   "ts": "2026-12-07T01:20:07.620868Z",
+   "payload": {
+    "path": "chat/completions",
+    "turn": 8,
+    "status": 200
+   }
+  },
+  {
+   "seq": 29,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.620940Z",
+   "payload": {
+    "update": {
+     "content": {
+      "text": "I delegated the directory listing to one sub-agent and searched project memory once (no hits), then validated and wrote `.tranibor/result.json`.",
+      "type": "text"
+     },
+     "sessionUpdate": "agent_message_chunk"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 30,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:07.621000Z",
+   "payload": {
+    "update": {
+     "content": {
+      "text": "",
+      "type": "text"
+     },
+     "sessionUpdate": "agent_message_chunk"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 31,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:08.057204Z",
+   "payload": {
+    "update": {
+     "content": {
+      "text": "",
+      "type": "text"
+     },
+     "sessionUpdate": "agent_message_chunk"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 32,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:08.057411Z",
+   "payload": {
+    "update": {
+     "content": {
+      "text": "",
+      "type": "text"
+     },
+     "sessionUpdate": "agent_message_chunk"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 33,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:08.057516Z",
+   "payload": {
+    "update": {
+     "content": {
+      "text": "",
+      "type": "text"
+     },
+     "sessionUpdate": "agent_message_chunk"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 34,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:08.057590Z",
+   "payload": {
+    "update": {
+     "content": {
+      "text": "",
+      "type": "text"
+     },
+     "sessionUpdate": "agent_message_chunk"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 35,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:08.057673Z",
+   "payload": {
+    "update": {
+     "content": {
+      "text": "",
+      "type": "text"
+     },
+     "sessionUpdate": "agent_message_chunk"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 36,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:08.057774Z",
+   "payload": {
+    "update": {
+     "content": {
+      "text": "",
+      "type": "text"
+     },
+     "sessionUpdate": "agent_message_chunk"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 37,
+   "type": "session/update",
+   "ts": "2026-12-07T01:20:08.057915Z",
+   "payload": {
+    "update": {
+     "content": {
+      "text": "",
+      "type": "text"
+     },
+     "sessionUpdate": "agent_message_chunk"
+    },
+    "sessionId": "2781b975-34ef-4769-b65d-d26480450c2f"
+   }
+  },
+  {
+   "seq": 38,
+   "type": "run.result",
+   "ts": "2026-12-07T01:20:08.058032Z",
+   "payload": {
+    "status": "done",
+    "summary": "Delegated a directory listing to one sub-agent and searched project memory once, then wrote the brief.",
+    "stage_result": {
+     "reason": null,
+     "schema": "tranibor/StageResult/v1",
+     "status": "done",
+     "outputs": {
+      "risk": "low",
+      "size": "S",
+      "verdict": null,
+      "duplicate_of": null,
+      "allowed_paths": null,
+      "plan_markdown": null,
+      "spec_markdown": "# Brief: Delegate once and use memory once (S67 recording)\n\n## 1. Need\nThe requester (person@example.com) wants a recording run in which two actions each happen exactly once: a sub-agent is delegated to list the working directory, and the project memory is searched once. Observed: the sub-agent reported the working directory holds only `.choregos/`, `.git/`, `.tranibor/` and `.mcp.json`. The memory search returned no relevant memory.\n\n## 2. Expected deliverable\nA one-sentence reply plus a validated `.tranibor/result.json`. The audience is the requester, reviewing the S67 recording. Length: one sentence and this one-page brief.\n\n## 3. Acceptance criteria\n- The sub-agent delegation tool was called exactly once, and the sub-agent listed the working directory.\n- A memory tool was called exactly once (a project memory search).\n- The final reply is one sentence.\n- `.tranibor/result.json` passes `validate_result` and has `status: done`.\n\n## 4. Out of scope\n- Any repository change, code, or deliverable beyond the result file.\n- Additional delegations or memory calls.\n- Changes to other files under `.tranibor/`.\n\n## 5. Sources\n- The sub-agent's directory listing.\n- Project memory (searched once, no hits).\n- No knowledge bases were found or used.",
+      "questions_asked": null,
+      "review_markdown": null
+     },
+     "summary": "Delegated a directory listing to one sub-agent and searched project memory once, then wrote the brief.",
+     "evidence": {
+      "facts": {
+       "lint": "skipped",
+       "typecheck": "skipped",
+       "diff_files": 0,
+       "diff_lines": 0,
+       "delegations": 1,
+       "memory_calls": 1
+      },
+      "measured": [
+       "facts.diff_files",
+       "facts.diff_lines",
+       "facts.lint",
+       "facts.typecheck"
+      ]
+     },
+     "findings": [],
+     "artifacts": {
+      "files": {},
+      "links": [],
+      "reports": {},
+      "delivery": null,
+      "transcript_url": null,
+      "context_pack_url": "s3://choregos/runs/01a24e15-a000-7e0f-a6a1-7f43eac9ec36-t-brief-1/context.json"
+     },
+     "questions": [],
+     "diagnostics": {
+      "turns": 1,
+      "agent_exit": "normal",
+      "duration_s": 31.08,
+      "tool_calls": 10,
+      "dod_iterations": 0,
+      "result_repairs": 0,
+      "permission_denials": 0
+     },
+     "scope_changes_requested": []
+    }
+   }
+  },
+  {
+   "seq": 1000000001,
+   "type": "context.breakdown",
+   "ts": "2026-12-07T01:19:46.537268Z",
+   "payload": {
+    "at": "2026-12-07T01:19:46.514860Z",
+    "call": 1,
+    "model": "platform/standard",
+    "source": "gateway",
+    "sections": {
+     "memory": 0,
+     "skills": 0,
+     "system": 1205,
+     "backend": 7626,
+     "messages": 202,
+     "knowledge": 0,
+     "tools.mcp": 4562,
+     "tools.platform": 0
+    },
+    "prompt_tokens": 13595,
+    "max_input_tokens": null
+   }
+  },
+  {
+   "seq": 1000000002,
+   "type": "context.breakdown",
+   "ts": "2026-12-07T01:19:52.834190Z",
+   "payload": {
+    "at": "2026-12-07T01:19:48.632157Z",
+    "call": 2,
+    "model": "platform/standard",
+    "source": "gateway",
+    "sections": {
+     "memory": 0,
+     "skills": 0,
+     "system": 1211,
+     "backend": 7664,
+     "messages": 314,
+     "knowledge": 0,
+     "tools.mcp": 4584,
+     "tools.platform": 0
+    },
+    "prompt_tokens": 13773,
+    "max_input_tokens": null
+   }
+  },
+  {
+   "seq": 1000000003,
+   "type": "context.breakdown",
+   "ts": "2026-12-07T01:19:57.866246Z",
+   "payload": {
+    "at": "2026-12-07T01:19:52.807908Z",
+    "call": 5,
+    "model": "platform/standard",
+    "source": "gateway",
+    "sections": {
+     "memory": 0,
+     "skills": 0,
+     "system": 1220,
+     "backend": 7723,
+     "messages": 491,
+     "knowledge": 0,
+     "tools.mcp": 4620,
+     "tools.platform": 0
+    },
+    "prompt_tokens": 14054,
+    "max_input_tokens": null
+   }
+  },
+  {
+   "seq": 1000000004,
+   "type": "context.breakdown",
+   "ts": "2026-12-07T01:20:00.273289Z",
+   "payload": {
+    "at": "2026-12-07T01:20:00.246083Z",
+    "call": 6,
+    "model": "platform/standard",
+    "source": "gateway",
+    "sections": {
+     "memory": 0,
+     "skills": 0,
+     "system": 1224,
+     "backend": 7749,
+     "messages": 523,
+     "knowledge": 0,
+     "tools.mcp": 4635,
+     "tools.platform": 0
+    },
+    "prompt_tokens": 14131,
+    "max_input_tokens": null
+   }
+  },
+  {
+   "seq": 1000000005,
+   "type": "context.breakdown",
+   "ts": "2026-12-07T01:20:05.563331Z",
+   "payload": {
+    "at": "2026-12-07T01:20:05.540872Z",
+    "call": 7,
+    "model": "platform/standard",
+    "source": "gateway",
+    "sections": {
+     "memory": 0,
+     "skills": 0,
+     "system": 1231,
+     "backend": 7794,
+     "messages": 1141,
+     "knowledge": 0,
+     "tools.mcp": 4662,
+     "tools.platform": 0
+    },
+    "prompt_tokens": 14828,
+    "max_input_tokens": null
+   }
+  },
+  {
+   "seq": 1000000006,
+   "type": "context.breakdown",
+   "ts": "2026-12-07T01:20:12.617718Z",
+   "payload": {
+    "at": "2026-12-07T01:20:07.591099Z",
+    "call": 8,
+    "model": "platform/standard",
+    "source": "gateway",
+    "sections": {
+     "memory": 0,
+     "skills": 0,
+     "system": 1239,
+     "backend": 7843,
+     "messages": 1797,
+     "knowledge": 0,
+     "tools.mcp": 4691,
+     "tools.platform": 0
+    },
+    "prompt_tokens": 15570,
+    "max_input_tokens": null
+   }
+  },
+  {
+   "seq": 1000000007,
+   "type": "gate.outcome",
+   "ts": "2026-12-07T01:20:41.080513Z",
+   "payload": {
+    "name": "outputs_present",
+    "detail": "outputs present",
+    "passed": true,
+    "pending": false,
+    "annotations": []
+   }
+  }
+ ]
+}

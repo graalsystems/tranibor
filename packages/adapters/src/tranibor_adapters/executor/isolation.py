@@ -66,6 +66,7 @@ def declared_capabilities(kind: str, *, agent_isolation: str) -> frozenset[str]:
     from .agent_sandbox import AgentSandboxExecutor
     from .k8s_job import KubernetesJobExecutor
     from .local_docker import LocalDockerExecutor
+    from .outpost_runs import OutpostRunExecutor
     from .tekton import TektonExecutor
 
     if kind == "agent_sandbox":
@@ -75,6 +76,7 @@ def declared_capabilities(kind: str, *, agent_isolation: str) -> frozenset[str]:
         "local_docker": LocalDockerExecutor,
         "tekton": TektonExecutor,
         "aca": AcaExecutor,
+        "outpost": OutpostRunExecutor,
     }
     found = classes.get(kind)
     return frozenset(found.capabilities) if found is not None else frozenset()

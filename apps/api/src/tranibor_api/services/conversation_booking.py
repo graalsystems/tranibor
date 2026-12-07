@@ -27,7 +27,7 @@ A session with no turns (a pod's, a realtime one) has no turn count: its cap is 
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
@@ -242,6 +242,41 @@ async def call_extra(
 ) -> str:
     """One of the conversation's own tools, called and booked as a connector's call is: under the turn's cap,
     guarded, on the ledger, in the events and the reads journal. What the model reads back."""
+    return (
+        await answer_extra(session, record, project, extras, name, arguments, turn_calls=turn_calls)
+    ).for_the_model()
+
+
+@dataclass(frozen=True, slots=True)
+class ExtraAnswer:
+    """What one of the conversation's own tools answered: the text, the status it ends with, the calls the
+    cap leaves the turn and the guard's flags (the shape of a connector's `SessionToolAnswer`)."""
+
+    text: str
+    status_code: int
+    remaining: int | None
+    suspicions: list[dict[str, Any]]
+
+    def for_the_model(self) -> str:
+        from tranibor_core.tool_answer import render_text
+
+        answer = {"status_code": self.status_code, "remaining": self.remaining, "suspicions": self.suspicions}
+        return render_text(answer, self.text, "turn")
+
+
+async def answer_extra(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    extras: ConversationExtras,
+    name: str,
+    arguments: dict[str, Any],
+    *,
+    turn_calls: int,
+    still_speaks: Callable[[AsyncSession], Awaitable[None]] | None = None,
+) -> ExtraAnswer:
+    """`call_extra`, structured. `still_speaks` (S89-36, as S89-35's for a connector): a turn token's lease,
+    read again before anything is booked; it raises when the turn is over, and nothing is booked."""
     from tranibor_core.policy import PolicyEngine
 
     from .definitions import effective_policy
@@ -259,6 +294,7 @@ async def call_extra(
         if provider is None:
             return _say(text, status, calls_left(cap, record, turn_calls))
         # The one writer of the page's line: `web:<host>`, with the session (a run's is the router's).
+        await _held(session, still_speaks)
         booked = await book_call(
             session,
             record,
@@ -286,6 +322,7 @@ async def call_extra(
         if provider is None:
             return _say(text, status, calls_left(cap, record, turn_calls))
         # The one writer of the search's line: the router's `search:<backend>` line, with the session.
+        await _held(session, still_speaks)
         booked = await book_call(
             session,
             record,
@@ -304,11 +341,13 @@ async def call_extra(
             audit=audit,
         )
         return _say(booked.text, booked.status, calls_left(cap, record, turn_calls), booked.suspicions)
+    await _held(session, still_speaks)  # a proposal is written by the call itself
     result = await extras.call(session, name, arguments)
+    await _held(session, still_speaks)
     if name in extras.actions:
         # A proposed write costs nothing and reads nothing: it is booked as a tool call when the person
         # confirms it (`conversation_actions`), with the identity it runs under.
-        return result
+        return _say(result, 200, None)
     booked = await book_call(
         session,
         record,
@@ -328,10 +367,14 @@ async def call_extra(
     return _say(booked.text, booked.status, None, booked.suspicions)
 
 
+async def _held(
+    session: AsyncSession, still_speaks: Callable[[AsyncSession], Awaitable[None]] | None
+) -> None:
+    if still_speaks is not None:
+        await still_speaks(session)
+
+
 def _say(
     text: str, status: int, remaining: int | None, suspicions: list[dict[str, Any]] | None = None
-) -> str:
-    from tranibor_core.tool_answer import render_text
-
-    answer = {"status_code": status, "remaining": remaining, "suspicions": suspicions or []}
-    return render_text(answer, text, "turn")
+) -> ExtraAnswer:
+    return ExtraAnswer(text, status, remaining, suspicions or [])

@@ -24,8 +24,14 @@ try:
 except _metadata.PackageNotFoundError:  # a source tree that was not installed
     __version__ = "0.0.0+unknown"
 
-#: The protocol this daemon speaks. A door whose minimum is above it is one this daemon stops
-#: polling, and says so: nobody upgrades it for its operator.
-PROTOCOL = OUTPOST_PROTOCOL
+#: The protocol an outpost of tools speaks. A door whose minimum is above what the daemon speaks is one it
+#: stops polling, and says so: nobody upgrades it for its operator. The door's window still serves it.
+PROTOCOL = 1
+#: The protocol a person's runner speaks, when its policy enables runs (`runs.protocol_of`): protocol 1
+#: and the runs lane inside the poll (ADR 0262 §3).
+RUNS_PROTOCOL = 2
+assert PROTOCOL < RUNS_PROTOCOL <= OUTPOST_PROTOCOL, (
+    "a daemon speaks no protocol its contract does not describe"
+)
 
-__all__ = ["PROTOCOL", "__version__"]
+__all__ = ["PROTOCOL", "RUNS_PROTOCOL", "__version__"]

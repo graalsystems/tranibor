@@ -901,8 +901,12 @@ async def test_a_write_whose_lease_is_lost_is_in_doubt_and_the_server_received_o
     await outpost.run(outpost.policy(bench.given))
     await _seen(bench.client, [ALIAS])
     assert not outpost.met_its_own_poll()
+    # The audit line is written before the daemon's own log line: wait for both, not for the first only.
     await _until(
-        lambda: _true(len(outpost.lines(record["id"])) == 2), "the restarted daemon reports the call"
+        lambda: _true(
+            len(outpost.lines(record["id"])) == 2 and bool(outpost.log.said("call.left_unanswered"))
+        ),
+        "the restarted daemon reports the call",
     )
     replayed = outpost.lines(record["id"])[-1]
     assert (replayed["event"], replayed["outcome"], replayed["write"]) == ("replayed", "unanswered", True)

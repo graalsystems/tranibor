@@ -301,9 +301,11 @@ export const agents = {
   "agents.trial.conversation": "The conversation",
   "agents.trial.noAnswer": "(no answer)",
   "agents.trial.toolCalls": "Tool calls of turn {n}",
-  "agents.trial.cap": "Cap of the conversation: {spent} spent or reserved of {cap} · {left} left",
+  "agents.trial.cap":
+    "Cap of the conversation: {spent} spent or reserved of {cap} · {left} left",
   "agents.trial.waiting": "Waiting for the answer…",
-  "agents.trial.used": "The cap of this conversation is used: start a new one to keep trying the draft.",
+  "agents.trial.used":
+    "The cap of this conversation is used: start a new one to keep trying the draft.",
   "agents.mcpClients.title": "Your AI clients",
   "agents.mcpClients.intro":
     "Your access tokens for the MCP door, and the AI client behind each once it has called. Registering one makes it an external agent of the registry. Every token is listed, and revoked, in",
@@ -798,7 +800,8 @@ export const agents = {
   "agents.skill.instructions": "Instructions (SKILL.md)",
   "agents.skill.noSkillMd": "This version has no SKILL.md.",
   "agents.skill.filesUnder": "{files} under {folder}",
-  "agents.skill.pptParts": "{layouts} slide layouts, {masters} slide master(s), {themes} theme(s), {media} media file(s)",
+  "agents.skill.pptParts":
+    "{layouts} slide layouts, {masters} slide master(s), {themes} theme(s), {media} media file(s)",
   "agents.skill.andMore": "and {count} more",
   "agents.skill.kind.powerpoint": "PowerPoint template",
   "agents.skill.kind.word": "Word template",
@@ -1341,26 +1344,36 @@ export const agents = {
   "agents.builder.opensNoTool": "Opens {what}.",
   "agents.page.import": "Import",
   "agents.builder.effort": "Reasoning effort",
-  "agents.builder.effortHint": "How hard the model thinks: more is slower and dearer. A workflow step can ask for its own.",
+  "agents.builder.effortHint":
+    "How hard the model thinks: more is slower and dearer. A workflow step can ask for its own.",
   "agents.facts.label": "About this agent",
   "agents.facts.kind": "Kind",
-  "agents.facts.kindInternal": "Runs inside the platform from its own versions. Set when the agent was created; it does not change.",
-  "agents.facts.kindExternal": "An MCP client outside the platform acts as this agent with an attached token. Set when the agent was created; it does not change.",
-  "agents.facts.kindRemote": "Reached over A2A at another address; the platform pins its card. Set when the agent was created; it does not change.",
+  "agents.facts.kindInternal":
+    "Runs inside the platform from its own versions. Set when the agent was created; it does not change.",
+  "agents.facts.kindExternal":
+    "An MCP client outside the platform acts as this agent with an attached token. Set when the agent was created; it does not change.",
+  "agents.facts.kindRemote":
+    "Reached over A2A at another address; the platform pins its card. Set when the agent was created; it does not change.",
   "agents.facts.scope": "Scope",
   "agents.facts.scopeChange": "Changed in the Scope card of the Overview tab.",
-  "agents.facts.scopeFork": "It cannot be moved: fork it to change a copy of your own.",
+  "agents.facts.scopeFork":
+    "It cannot be moved: fork it to change a copy of your own.",
   "agents.facts.scopeLocked": "Only its managers move it to another scope.",
   "agents.facts.status": "Status",
-  "agents.facts.statusHint": "Whether it may run now. Suspend, Reactivate, Revoke and Stop are at the top right of this page.",
+  "agents.facts.statusHint":
+    "Whether it may run now. Suspend, Reactivate, Revoke and Stop are at the top right of this page.",
   "agents.facts.lifecycle": "Lifecycle",
-  "agents.facts.lifecycleHint": "Where it is in its life (draft, active, deprecated, retired): changed in the Lifecycle tab.",
+  "agents.facts.lifecycleHint":
+    "Where it is in its life (draft, active, deprecated, retired): changed in the Lifecycle tab.",
   "agents.facts.version": "Release",
-  "agents.facts.productionHint": "Production runs version {version} (the latest is v{latest}). Promoting another version moves it, in the Lifecycle tab.",
+  "agents.facts.productionHint":
+    "Production runs version {version} (the latest is v{latest}). Promoting another version moves it, in the Lifecycle tab.",
   "agents.facts.testing": "Testing",
-  "agents.facts.testingHint": "A candidate version tried on a share of the work before production: started, promoted or withdrawn in the Lifecycle tab.",
+  "agents.facts.testingHint":
+    "A candidate version tried on a share of the work before production: started, promoted or withdrawn in the Lifecycle tab.",
   "agents.facts.release": "Approval",
-  "agents.facts.pendingHint": "A release waits for its approvers: see it in the Lifecycle tab.",
+  "agents.facts.pendingHint":
+    "A release waits for its approvers: see it in the Lifecycle tab.",
   "agents.agentPage.actions": "Actions on the agent",
   "agents.composition.guardrailsNone": "None of its own: it runs under the organisation's and the project's.",
   "agents.composition.guardrailsRules": "Rules: {deny} never, {ask} a person decides, {allow} allowed",
@@ -1378,7 +1391,8 @@ export const agents = {
   "agents.guardrails.lead": "What guards this agent sits outside it: the platform, the runner and the model gateway check every call, never the agent itself. The agent carries its own guardrails in every project; the organisation and each project add theirs, and the strictest wins.",
   "agents.guardrails.projectHint": "What the organisation and this project add to the agent's own guardrails.",
   "agents.guardrails.reading": "the agent's guardrails",
-  "agents.guardrails.notSent": "The API did not send the guardrails for this project.",
+  "agents.guardrails.notSent":
+    "The API did not send the guardrails for this project.",
   "agents.guardrails.rules": "Permission rules",
   "agents.guardrails.contentChecks": "Content checks",
   "agents.guardrails.limits": "Limits",
@@ -1392,36 +1406,46 @@ export const agents = {
   "agents.guardrails.seeTab": "Its guardrails in {project}: the Guardrails tab",
   "agents.guardrails.whereTitle": "Where they come from, where to change them",
   "agents.guardrails.where.ceiling": "The organisation's ceiling",
-  "agents.guardrails.where.ceilingBody": "Rules, content floors and budgets no project and no agent can loosen; marked locked above. An organisation admin changes them.",
+  "agents.guardrails.where.ceilingBody":
+    "Rules, content floors and budgets no project and no agent can loosen; marked locked above. An organisation admin changes them.",
   "agents.guardrails.where.ceilingLink": "Open the policy ceiling",
   "agents.guardrails.where.project": "The policy of {project}",
-  "agents.guardrails.where.projectBody": "The project's rules, its content checks, its tool calls per run, its budgets and the hosts its runs may reach. Its owner changes them.",
+  "agents.guardrails.where.projectBody":
+    "The project's rules, its content checks, its tool calls per run, its budgets and the hosts its runs may reach. Its owner changes them.",
   "agents.guardrails.where.projectLink": "Open the project's guardrails",
   "agents.guardrails.where.networkLink": "Open its network",
   "agents.guardrails.where.agent": "This version",
-  "agents.guardrails.where.agentBody": "Its own permission rules, and the closed set of tools, MCP servers, knowledge and memory it may use: publishing a new version changes them. The console reads the version's rules; they are written in its permissions field.",
+  "agents.guardrails.where.agentBody":
+    "Its own permission rules, and the closed set of tools, MCP servers, knowledge and memory it may use: publishing a new version changes them. The console reads the version's rules; they are written in its permissions field.",
   "agents.guardrails.where.agentLink": "Open its definition",
   "agents.guardrails.where.accessLink": "What it reaches in this project",
   "agents.guardrails.where.egress": "The organisation's network",
-  "agents.guardrails.where.egressBody": "The hosts any run of the organisation may reach, above every project's list.",
+  "agents.guardrails.where.egressBody":
+    "The hosts any run of the organisation may reach, above every project's list.",
   "agents.guardrails.where.egressLink": "Open the egress allowlist",
-  "agents.effort.setInVersion": "set in this version; a workflow step or a conversation may ask for its own",
-  "agents.effort.unset": "not set in this version: the provider decides; a workflow step or a conversation may ask for its own",
+  "agents.effort.setInVersion":
+    "set in this version; a workflow step or a conversation may ask for its own",
+  "agents.effort.unset":
+    "not set in this version: the provider decides; a workflow step or a conversation may ask for its own",
   "agents.effort.change": "Change it",
   "agents.effort.where": "See the definition",
-  "agents.effort.ignored": "This model does not reason: the effort is not applied",
+  "agents.effort.ignored":
+    "This model does not reason: the effort is not applied",
   "agents.memorySearch.title": "Search its memory",
   "agents.memorySearch.link": "Search it",
-  "agents.memorySearch.lead": "Ask a memory this version binds what it holds: the same search a run of the agent recalls from. A project's memory is read in one project.",
+  "agents.memorySearch.lead":
+    "Ask a memory this version binds what it holds: the same search a run of the agent recalls from. A project's memory is read in one project.",
   "agents.memorySearch.none": "This version binds no memory.",
   "agents.memorySearch.definition": "Open its definition",
   "agents.memorySearch.memory": "Memory",
   "agents.memorySearch.query": "What to look for",
   "agents.memorySearch.placeholder": "a subject, a decision, a word",
   "agents.memorySearch.search": "Search",
-  "agents.memorySearch.open": "Open this memory: review what agents proposed, export it",
+  "agents.memorySearch.open":
+    "Open this memory: review what agents proposed, export it",
   "agents.memorySearch.reading": "the agent's memory",
   "agents.model.alias": "alias {alias}",
   "agents.model.route": "Resolves through {route}",
-  "agents.model.unversioned": "The gateway does not name the provider's model behind this alias: its operator states it in the deployment's model_info.provider_model.",
+  "agents.model.unversioned":
+    "The gateway does not name the provider's model behind this alias: its operator states it in the deployment's model_info.provider_model.",
 } as const;

@@ -111,6 +111,13 @@ spec:
             # the public URL, which a pod cannot resolve.
             - name: TRANIBOR_INTERNAL_API_URL
               value: {{ $root.Values.global.internalApiUrl | default "http://tranibor-api:8000" | quote }}
+            {{- $personalDoors := include "tranibor.personalRunnerDoors" $root | fromJsonArray }}
+            {{- if $personalDoors }}
+            # The workers place each offer of a person's runner, and `offer_run` refuses an address no run
+            # door names (`no_run_door`, ADR 0262 §12): the personal run doors, over the address above.
+            - name: TRANIBOR_RUN_DOOR_HOSTS
+              value: {{ toJson $personalDoors | quote }}
+            {{- end }}
             - name: TRANIBOR_RUNNER_ENV
               value: {{ toJson $root.Values.runner.env | quote }}
             - name: TRANIBOR_RUNNER_ENV_SECRETS

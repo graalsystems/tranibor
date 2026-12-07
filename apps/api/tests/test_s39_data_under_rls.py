@@ -206,7 +206,43 @@ def test_the_replay_sees_the_rows_as_the_application_role_under_forced_rls(
     _check(scopes, author, hosts, slug)
 
 
-_DATA = re.compile(r"\b(UPDATE|INSERT INTO|DELETE FROM)\b|bulk_insert\(|\._seed\(", re.IGNORECASE)
+#: Between two words of a statement: blanks, or the quotes that end one Python string and open the next.
+_GAP = r"[\s\"']+"
+#: A statement that writes rows: `UPDATE <table> [[AS] alias] SET`, `INSERT INTO`, `DELETE FROM`, SQLAlchemy
+#: Core's `update(`/`insert(`/`delete(`, `bulk_insert(` and the seeds. Not the word `UPDATE` alone, which
+#: DDL also writes (`FOR UPDATE`, `BEFORE UPDATE OR DELETE`, `REVOKE UPDATE`): a migration that only
+#: creates a policy, a trigger or a grant writes no row and needs no bypass.
+_DATA = re.compile(
+    rf"\bUPDATE{_GAP}(?:ONLY{_GAP})?[\w.{{}}]+(?:{_GAP}(?:AS{_GAP})?\w+)?{_GAP}SET\b"
+    rf"|\bINSERT{_GAP}INTO\b|\bDELETE{_GAP}FROM\b"
+    r"|\b(?:update|insert|delete)\("
+    r"|bulk_insert\(|\._seed\(",
+    re.IGNORECASE,
+)
+
+
+@pytest.mark.parametrize(
+    ("source", "writes"),
+    [
+        ("UPDATE agents SET scope = 'org'", True),
+        ("update agents a set scope = 'org'", True),
+        ('f"UPDATE {table} "\n    "SET scope = :scope"', True),
+        ("INSERT INTO egress_rules (id) VALUES (:id)", True),
+        ("DELETE FROM agents WHERE id = :id", True),
+        ("bind.execute(target.update().where(target.c.id == row_id))", True),
+        ("bind.execute(sa.insert(table).values(rows))", True),
+        ("op.bulk_insert(table, rows)", True),
+        ("PERFORM 1 FROM installation FOR UPDATE;", False),
+        ("CREATE POLICY p ON t AS RESTRICTIVE FOR UPDATE", False),
+        ('f"CREATE TRIGGER {TABLE}_frozen BEFORE UPDATE OR DELETE ON {TABLE} "', False),
+        ("REVOKE UPDATE, TRUNCATE ON t FROM PUBLIC;", False),
+        ("sa.CheckConstraint(\"kind IN ('add', 'update', 'remove')\")", False),
+    ],
+)
+def test_the_guard_reads_a_statement_that_writes_rows_not_ddl(source: str, writes: bool) -> None:
+    """The guard below must see every way a migration writes rows, and only those: DDL that names `UPDATE`
+    is no data migration."""
+    assert bool(_DATA.search(source)) is writes
 
 
 def test_every_data_migration_sees_the_rows_under_forced_rls() -> None:

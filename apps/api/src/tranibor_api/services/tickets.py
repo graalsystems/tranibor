@@ -31,6 +31,7 @@ from ..db.models import (
     Project,
     Release,
     Run,
+    User,
     WorkflowDef,
     WorkItem,
 )
@@ -45,6 +46,7 @@ from ..schemas import (
     HumanRequestDto,
     ReleaseDto,
     ReleaseItemDto,
+    ResponsibleDto,
     RunDto,
     RunSummary,
     TimelineEntry,
@@ -65,6 +67,7 @@ from .events import persist_event
 from .handed_files import refuse_start_without_files
 from .human_assignee import StepAssignee, actor_of_the_step, assignee_from_actor, assignee_of_row
 from .initiator import of_principal
+from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
 from .work_item_repository import repository_views
 
@@ -152,6 +155,8 @@ def run_dto(run: Run, project_slug: str, tool_connectors: list[ToolConnector] | 
         agent_version=run.agent_version,
         effort=run.effort,
         initiated_by=run.initiated_by,
+        executed_at=run.executed_at,
+        credential=run.credential,
         tool_connectors=list(tool_connectors or []),
         imported=run.imported,
     )
@@ -220,8 +225,8 @@ async def work_item_dtos(
     """The DTOs of a page of the project's work items, in their order.
 
     Each fact a DTO reads beyond its row (its workflow, its current run, its waiting request, its ledger,
-    its repository, its estimate) is read for the whole page in one query of its kind, never one per work
-    item: the board read 84 statements for 21 work items before (#2285)."""
+    its repository, its estimate, its responsible person) is read for the whole page in one query of its
+    kind, never one per work item: the board read 84 statements for 21 work items before (#2285)."""
     if not items:
         return []
     ids = [item.id for item in items]
@@ -264,6 +269,7 @@ async def work_item_dtos(
     }
     repositories = await repository_views(session, project, items)
     estimates = await estimate_costs(session, project.id, items)
+    holders = await _responsible_people(session, items)
     dtos = []
     for item in items:
         row = definitions[item.id]
@@ -278,9 +284,39 @@ async def work_item_dtos(
                 booked=booked.get(item.id, (None, None)),
                 repository=repositories[item.id],
                 estimate=estimates[item.id],
+                responsible=_responsible(item, holders),
             )
         )
     return dtos
+
+
+async def _responsible_people(session: AsyncSession, items: Sequence[WorkItem]) -> dict[str, tuple[str, str]]:
+    """The e-mail and display name of each person a page's work items are held by (ADR 0247 §1), in one
+    query for the whole page, none when nobody holds any of them. A person the session does not see (under
+    the row-level security of `users`) is left out."""
+    ids = {item.responsible_user_id for item in items if item.responsible_user_id}
+    if not ids:
+        return {}
+    rows = await session.execute(select(User.id, User.email, User.display_name).where(User.id.in_(ids)))
+    return {str(user_id): (email, name) for user_id, email, name in rows}
+
+
+def _responsible(item: WorkItem, people: dict[str, tuple[str, str]]) -> ResponsibleDto | None:
+    """Who holds the work item, or `None`. A holder the caller does not see keeps their id, and nothing
+    else: never an address or a name the caller could not read."""
+    if not item.responsible_user_id:
+        return None
+    email, name = people.get(item.responsible_user_id, (None, None))
+    return ResponsibleDto.model_validate(
+        {
+            "user_id": item.responsible_user_id,
+            "email": email,
+            "display_name": name,
+            "state": item.responsible_state,
+            "since": item.responsible_since,
+            "source": item.responsible_source,
+        }
+    )
 
 
 def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its whole page
@@ -294,6 +330,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
     booked: tuple[Any, Any],
     repository: tuple[str | None, bool],
     estimate: CostEstimate | None,
+    responsible: ResponsibleDto | None,
 ) -> WorkItemDto:
     state = workflow.states.get(item.state)
     totals = totals_from(item.totals)
@@ -322,7 +359,11 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         pending_request=(
             human_request_dto(
                 pending,
-                assignee_from_actor(actor_of_the_step(workflow, pending.transition_id), project.slug),
+                assignee_from_actor(
+                    actor_of_the_step(workflow, pending.transition_id),
+                    project.slug,
+                    holder=responsible.email if responsible and responsible.state == "accepted" else None,
+                ),
             )
             if pending
             else None
@@ -335,6 +376,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         estimate=estimate,
         initiated_by=item.initiated_by,
         reporter=item.reporter,
+        responsible=responsible,
         restricted_knowledge=list(item.restricted_knowledge or []),
         created_at=item.created_at,
         closed_at=item.closed_at,
@@ -537,6 +579,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     item_id: str | None = None,
     restricted_knowledge: list[str] | None = None,
     in_platform: bool = False,
+    birth: Birth | None = None,
 ) -> WorkItem:
     """Files a work item in Tranibor, whatever the project's tracker (ADR 0059).
 
@@ -556,7 +599,15 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
 
     `in_platform` (a fan-out's child, ADR 0199): the work item is born in the platform under the `key`
     the caller gives, whatever the project's tracker — nothing is filed there.
+
+    The responsible person is named at birth (ADR 0247 §7): `birth` is the holder a door already decided
+    (a confirmed launch or event proposal, a trigger's pointer); otherwise `request.responsible` (`me` or a
+    member's e-mail) is resolved here, before anything is filed, and an address that names nobody who may
+    hold the item is 422 with nothing created. In a personal space the owner's own person session holds
+    what it creates.
     """
+    if birth is None:
+        birth = await birth_holder(session, principal, project, request.responsible)
     row, adapter = await project_tracker(session, project)
     if in_platform:
         if not key:
@@ -616,6 +667,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
         # An external tracker was checked by `verify_birth`, before its issue was created.
         refuse_start_without_files(workflow_model(await work_item_workflow(session, item)))
     mark(item, restricted_knowledge or [])
+    if birth is not None:
+        await record_birth(session, principal, project, item, birth)
     await persist_event(
         session,
         EventType.WORKITEM_CREATED,

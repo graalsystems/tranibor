@@ -15,6 +15,11 @@ CONTRACT_ONLY: dict[str, str] = {
 }
 CONTRACT_ONLY_PATHS: set[str] = {"/orgs/{org}/agents/{slug}/export"}
 VERBS = {"get", "post", "put", "patch", "delete"}
+#: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
+#: operation the API already serves, before the API honours it. Until the story named serves it, the API
+#: refuses it (422) rather than ignore it. The story that serves it removes the entry and the refusal. Empty
+#: today: every declared input is served.
+CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {}
 
 
 def _absent_plugins() -> set[str]:
@@ -95,7 +100,84 @@ async def test_operation_ids_match_contract(app: Any) -> None:
     assert not served, f"served now, remove from CONTRACT_ONLY: {served}"
 
 
+def test_each_input_declared_before_it_is_served_is_the_contract_s() -> None:
+    """`CONTRACT_ONLY_INPUTS` names a query parameter or a body property the contract declares, optional, on
+    an operation the API serves: a stale or misspelt entry would excuse nothing."""
+    spec = contracts.load_openapi()
+    schemas = spec["components"]["schemas"]
+    operations = {
+        op["operationId"]: op for item in spec["paths"].values() for verb, op in item.items() if verb in VERBS
+    }
+    for (operation_id, name), story in CONTRACT_ONLY_INPUTS.items():
+        assert operation_id in operations and operation_id not in CONTRACT_ONLY, (operation_id, story)
+        operation = operations[operation_id]
+        queried = {p.get("name"): p for p in operation.get("parameters", []) if p.get("in") == "query"}
+        body = (
+            operation.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema", {})
+        )
+        schema = schemas[body["$ref"].rsplit("/", 1)[-1]] if "$ref" in body else body
+        if name in queried:
+            assert not queried[name].get("required"), (operation_id, name)
+        else:
+            assert name in schema.get("properties", {}), f"{operation_id} declares no `{name}` ({story})"
+            assert name not in schema.get("required", []), (operation_id, name)
+
+
 async def test_health_endpoints(client: Any) -> None:
     assert (await client.get("/healthz")).json() == {"status": "ok"}
     ready = await client.get("/readyz")
     assert ready.status_code == 200
+
+
+#: What a decision the sole member of a personal installation took alone carries (ADR 0242 §3, S89-11).
+SOLE_MEMBER_MARKS = ("sole_member", "rule_asked")
+
+
+def test_the_sole_member_s_marks_are_optional_fields_the_contract_names() -> None:
+    """A settlement, a release vote and an action's decision entry the sole member took alone carry
+    `sole_member` and `rule_asked`. The contract names them, optional (an addition, ADR 0168), and the DTOs
+    answer them only when they are set, so every other answer is the one the contract gave before them."""
+    from datetime import UTC, datetime
+
+    from jsonschema import Draft202012Validator
+    from tranibor_api.schemas.actions import ActionSettlementDto
+    from tranibor_api.schemas.agents import AgentReleaseVote
+
+    components = contracts.load_openapi()["components"]
+    schemas = components["schemas"]
+    entry = schemas["Action"]["properties"]["decisions"]["items"]
+    vote_schema = schemas["AgentRelease"]["properties"]["decisions"]["items"]
+    for where, schema in (("ActionSettlement", schemas["ActionSettlement"]), ("Action.decisions", entry),
+                          ("AgentRelease.decisions", vote_schema)):  # fmt: skip
+        for mark in SOLE_MEMBER_MARKS:
+            assert mark in schema["properties"], f"{where} does not name `{mark}`"
+            assert mark not in schema.get("required", []), f"{where} makes `{mark}` required: a break"
+    # Every field a DTO answers is one the contract names, and the contract names nothing the DTO lacks.
+    assert set(ActionSettlementDto.model_fields) == set(schemas["ActionSettlement"]["properties"])
+    assert set(AgentReleaseVote.model_fields) == set(vote_schema["properties"])
+
+    at = datetime(2026, 11, 27, tzinfo=UTC)
+    settled: dict[str, Any] = {
+        "position": 0,
+        "outcome": "made",
+        "by": "me@home.test",
+        "at": at,
+        "note": "seen",
+    }
+    voted: dict[str, Any] = {"by": "me@home.test", "decision": "approve", "at": at}
+    alone: dict[str, Any] = {"sole_member": True, "rule_asked": ["separation_of_duties"]}
+    cases: list[tuple[str, dict[str, Any], Any, Any]] = [
+        ("ActionSettlement", {"$ref": "#/components/schemas/ActionSettlement"},
+         ActionSettlementDto(**settled), ActionSettlementDto(**settled, **alone)),
+        ("AgentRelease.decisions", vote_schema,
+         AgentReleaseVote(**voted), AgentReleaseVote(**voted, **alone)),
+    ]  # fmt: skip
+    for name, schema, plain, marked in cases:
+        validator = Draft202012Validator({"components": components, **schema})
+        answered = plain.model_dump(mode="json")
+        assert not set(SOLE_MEMBER_MARKS) & set(answered), f"{name}: an unmarked answer carries no mark"
+        assert plain.model_dump_json() == plain.model_dump_json(exclude=set(SOLE_MEMBER_MARKS)), name
+        validator.validate(answered)
+        answered = marked.model_dump(mode="json")
+        assert {mark: answered[mark] for mark in SOLE_MEMBER_MARKS} == alone, name
+        validator.validate(answered)

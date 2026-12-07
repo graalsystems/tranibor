@@ -13,7 +13,7 @@ The downgrade drops the four columns; an access a person set stays in `access`, 
 next drift would overwrite it from the server's hint again, as it did.
 
 Revision ID: 7c2e4a6b8d10
-Revises: 3d5f7a9c1e62
+Revises: b3f1d7a29c58
 Create Date: 2026-12-06 15:00:00+00:00
 """
 
@@ -27,7 +27,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "7c2e4a6b8d10"
-down_revision: str | None = "3d5f7a9c1e62"
+down_revision: str | None = "b3f1d7a29c58"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

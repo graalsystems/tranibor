@@ -36,6 +36,7 @@ and `2025-03-26`.
 | `get_pending_decision` | What waits for **your** decision: the list, or one request's full context (question, form, work item, existing draft, link) | `mcp:read` |
 | `create_work_item` | Opens a work item in a project (in its tracker first when external, ADR 0059) | `mcp:write` and the right to control work items |
 | `draft_decision` | Deposits a draft of the decision of a request waiting for you; it decides nothing (see below) | `mcp:write` and the right to decide work items |
+| `admin_*` (16 tools) | Administration for an organisation's administrator: reads of plugins, connectors, members, policy ceiling and audit; plugin install/upgrade/uninstall, server instances, a connector's non-secret configuration, the policy ceiling and a member's role (see below, ADR 0271) | `mcp:admin` and `org_admin` of the organisation |
 | `docs_search` | Searches this platform's user documentation: ranked pages with title, slug, public URL and a snippet | `mcp:read` |
 | `docs_read` | One documentation page as Markdown, by slug, or one of its sections by heading anchor; a long page comes in parts (`offset`) | `mcp:read` |
 
@@ -144,12 +145,41 @@ proposed in (a proposal counts: the person has something to confirm). `?memory=`
 the assistant proposes appear in the frame with what the source's preview says they would change (`diff`) and Confirm and Refuse
 buttons (the same routes as the console: the broker executes with the person's identity).
 
+## Administering from a client (`mcp:admin`)
+
+A person who is an **administrator** of an organisation can run its administration from their client with a
+token of the `mcp:admin` scope (ADR 0271). The tools are announced to nobody else: without the scope, without
+the role, on a project's door, with an agent's, a machine account's or a project-bound token, `tools/list`
+does not show them and `tools/call` answers `-32602`. Each takes `org`, the slug of an organisation you
+administer.
+
+| Tool | Kind | What it does |
+|---|---|---|
+| `admin_list_plugins` | read | Installed plugins and the latest versions; `check_updates` reads the sources again |
+| `admin_list_plugin_profiles`, `admin_list_server_instances` | read | Profiles, and a plugin server's instances and their state |
+| `admin_list_plugin_approvals` | read | Requests waiting for a second administrator, with the console link |
+| `admin_list_connectors` | read | The organisation's connectors, configuration without secrets, with their console link |
+| `admin_list_members`, `admin_get_policy_ceiling`, `admin_list_audit` | read | Members and roles, the ceiling, the organisation's recent audit entries |
+| `admin_install_plugin`, `admin_upgrade_plugin`, `admin_uninstall_plugin` | write | The REST routes' own operations |
+| `admin_create_server_instance`, `admin_delete_server_instance` | write | A named instance of a plugin's server |
+| `admin_update_connector` | write | `config`, `description`, `allow_egress` (no secret, no availability) |
+| `admin_set_policy_ceiling` | write | Sets the ceiling; removing it is the console's |
+| `admin_set_member_role` | write | The org-wide role of an existing member, other than `org_admin` |
+
+A write runs the REST route's own function as you: same rights, validation, errors and audit rows, plus an
+`mcp.admin.write` row that names the client; it counts in the day's writes. **The second administrator stays**:
+an install or upgrade that needs one answers `pending_approval` with the console link
+(`/library/plugins`) and nothing changes until another administrator approves it there; the ADR 0231 waiver
+does not apply through the door. **Never through a model**, each refused with the console link: a secret's value,
+approving a request, removing the ceiling, granting or changing `org_admin`, inviting someone new.
+
 ## A token for each client
 
 The door takes a bearer token that **you** mint, with an MCP scope:
 
 - `mcp:read` — reads only;
 - `mcp:write` — reads, and opens work items;
+- `mcp:admin` — adds the administration tools for an organisation's administrator (see below);
 - optionally bound to **one project**: the token then sees nothing else.
 
 A token with an MCP scope is refused by the REST API, and the door refuses a full-access (`*`)
@@ -280,7 +310,7 @@ obtained does not open it. HS256 and `alg: none` are refused.
 - **Who you are.** The token's `sub` finds the person who signed in to the console with the same
   IdP; failing that, a **verified** e-mail. The door creates nobody: sign in to the console once
   first. When the door trusts another IdP than the console, only the verified e-mail links the two.
-- **What you may do.** The `mcp:read` and `mcp:write` scopes the IdP granted, `mcp:read` when it
+- **What you may do.** The `mcp:read`, `mcp:write` and `mcp:admin` scopes the IdP granted, `mcp:read` when it
   granted neither; then your role, as with a token. Still no decision through the door.
 
 Setting up the IdP: [`runbooks/keycloak-mcp.md`](runbooks/keycloak-mcp.md). A platform reachable
@@ -927,7 +957,7 @@ verification is unchanged: the shared `X-Gitlab-Token`.
 | `401 invalid_token` with OAuth | Wrong audience or issuer, an expired token, or keys the IdP no longer publishes |
 | `403` with OAuth, "sign in to the console once" | The IdP knows you, Tranibor does not yet |
 | claude.ai never offers to sign in | `/.well-known/oauth-protected-resource` is not routed to the API, or OAuth is off (404) |
-| `403 insufficient_scope` | A full-access (`*`) token: mint an `mcp:read` or `mcp:write` one |
+| `403 insufficient_scope` | A full-access (`*`) token: mint an `mcp:read`, `mcp:write` or `mcp:admin` one |
 | `403` on `/mcp/projects/…` | The token is bound to another project |
 | `403` with an `Origin` | A web page tried to call the door: only your client may |
 | A tool is missing | A read-only token, a role without the right, or a project whose tracker is external |

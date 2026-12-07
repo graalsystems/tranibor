@@ -95,6 +95,37 @@ describe("the device sign-in page", () => {
     expect(api.deviceRequest).not.toHaveBeenCalled();
   });
 
+  it("a personal runner shows its machine and the fingerprint to compare", async () => {
+    vi.mocked(api.deviceRequest).mockResolvedValue({
+      ...asking,
+      client_kind: "runner",
+      client_name: "tranibor-outpost on ada-laptop",
+      fingerprint: `SHA256:${"a".repeat(43)}`,
+    });
+    show();
+    expect(
+      await screen.findByText(
+        /tranibor-outpost on ada-laptop \(a personal runner\)/,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(`SHA256:${"a".repeat(43)}`)).toBeTruthy();
+    expect(screen.getByText("Machine fingerprint")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Enrol a personal runner" }),
+    ).toBeTruthy();
+    expect(api.decideDeviceRequest).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(
+      await screen.findByText(/enrols itself as your personal runner/),
+    ).toBeTruthy();
+  });
+
+  it("a developer tool shows no fingerprint", async () => {
+    show();
+    await screen.findByText(/the command line/);
+    expect(screen.queryByText("Machine fingerprint")).toBeNull();
+  });
+
   it("an unknown or expired code is said, not shown as an empty request", async () => {
     vi.mocked(api.deviceRequest).mockRejectedValue(
       new ApiError(404, { title: "Not found" }),

@@ -24,6 +24,11 @@ import { useMessages, type MessageKey } from "@/lib/i18n";
  *
  * `fresh=1` (from `tranibor login --fresh`) sends the person through their identity provider once more
  * first, so that the sign-in this approves is a recent one.
+ *
+ * A personal runner's daemon asks here too, on a hosted deployment (ADR 0248 §10): the page then names the
+ * machine and shows the fingerprint of the key it made, which the person compares with what their machine
+ * printed before approving. Approving one needs a recent sign-in: the API answers `step_up_required` to an
+ * older one, and the console sends the person through their identity provider and back here.
  */
 export default function DevicePage() {
   return (
@@ -33,9 +38,11 @@ export default function DevicePage() {
   );
 }
 
-const KINDS: Record<"cli" | "editor", MessageKey> = {
+const KINDS: Record<"cli" | "editor" | "browser" | "runner", MessageKey> = {
   cli: "shell.device.kindCli",
   editor: "shell.device.kindEditor",
+  browser: "shell.device.kindBrowser",
+  runner: "shell.device.kindRunner",
 };
 
 function Device() {
@@ -66,15 +73,17 @@ function Device() {
   const done = decide.isSuccess ? decide.variables : undefined;
   const missing =
     request.error instanceof ApiError && request.error.status === 404;
+  const runner = request.data?.client_kind === "runner";
 
   return (
     <div className="mx-auto max-w-md space-y-6 py-12">
       <div className="space-y-3">
         <Heading as="h1" size="xl">
-          {t("shell.device.title")}
+          {runner ? t("shell.device.titleRunner") : t("shell.device.title")}
         </Heading>
         <Lead>{t("shell.device.lead")}</Lead>
       </div>
+      {runner && !done && <Lead>{t("shell.device.runnerLead")}</Lead>}
       {code === "" || missing ? (
         <form
           className="space-y-2 text-sm"
@@ -98,8 +107,12 @@ function Device() {
       ) : done ? (
         <p role="status" className="text-sm text-ink">
           {done === "approve"
-            ? t("shell.device.approved")
-            : t("shell.device.refused")}
+            ? runner
+              ? t("shell.device.approvedRunner")
+              : t("shell.device.approved")
+            : runner
+              ? t("shell.device.refusedRunner")
+              : t("shell.device.refused")}
         </p>
       ) : (
         <div className="space-y-4">
@@ -124,6 +137,16 @@ function Device() {
                       {t("shell.common.organisation")}
                     </dt>
                     <dd>{request.data.org}</dd>
+                  </div>
+                )}
+                {runner && request.data.fingerprint && (
+                  <div className="flex flex-col gap-1">
+                    <dt className="text-ink-muted">
+                      {t("shell.device.fingerprint")}
+                    </dt>
+                    <dd className="break-all font-mono">
+                      {request.data.fingerprint}
+                    </dd>
                   </div>
                 )}
                 <div className="flex gap-2">

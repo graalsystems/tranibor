@@ -8,12 +8,14 @@ import { MyLinkedAccountsCard } from "@/components/accounts/my-linked-accounts";
 import { AccessTokensCard } from "@/components/account/access-tokens";
 import { AvatarEditor } from "@/components/account/avatar-editor";
 import { LanguagePicker, personName } from "@/components/account/account-menu";
+import { NoticeChannelsCard } from "@/components/account/notice-channels";
+import { NotificationsCard } from "@/components/account/notifications";
 import { SessionsCard } from "@/components/account/sessions";
 import { roleLabel } from "@/components/members";
 import { PageHeader } from "@/components/page-header";
 import { ThemePicker } from "@/components/theme-picker";
 import { Card } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, IS_MOCK } from "@/lib/api";
 import { relative, shortDate } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { isMultiOrg, membershipGroups } from "@/lib/memberships";
@@ -23,6 +25,8 @@ import { useSession } from "@/lib/session";
 const SECTIONS: readonly { id: string; label: MessageKey }[] = [
   { id: "profile", label: "shell.accountPage.profile" },
   { id: "sessions", label: "shell.common.sessions" },
+  { id: "notifications", label: "shell.notifications.title" },
+  { id: "notice-channels", label: "shell.noticeChannels.title" },
   { id: "tokens", label: "shell.accountPage.tokens" },
   { id: "linked-accounts", label: "shell.accountPage.linkedAccounts" },
   { id: "roles", label: "shell.accountPage.roles" },
@@ -45,6 +49,17 @@ export default function AccountPage() {
     staleTime: Infinity,
     retry: false,
   });
+  // On a personal installation's computer (its loopback door), a phone is paired from here (ADR 0242 §4).
+  const methods = useQuery({
+    queryKey: ["auth-methods"],
+    queryFn: () => api.authMethods(),
+    staleTime: Infinity,
+    retry: false,
+    enabled: !IS_MOCK,
+  });
+  const pairsPhones =
+    methods.data?.posture === "personal" && methods.data.door === "loopback";
+  const personal = methods.data?.posture === "personal";
   const groups = membershipGroups(me?.memberships ?? [], {
     multiOrg: isMultiOrg(edition.data),
     currentOrg: org,
@@ -157,6 +172,28 @@ export default function AccountPage() {
           </Card>
 
           <SessionsCard className="scroll-mt-6" />
+          <NotificationsCard className="scroll-mt-6" />
+          <NoticeChannelsCard className="scroll-mt-6" />
+
+          {pairsPhones && (
+            <p className="text-sm" data-testid="pair-a-phone">
+              <Link href="/account/devices">Pair a phone</Link>{" "}
+              <span className="text-ink-muted">
+                with this installation: it then reaches it through the relay,
+                signed in as you.
+              </span>
+            </p>
+          )}
+
+          {personal && (
+            <p className="text-sm" data-testid="passkeys-link">
+              <Link href="/account/passkeys">Passkeys</Link>{" "}
+              <span className="text-ink-muted">
+                sign you in through the relay with your device&apos;s screen
+                lock.
+              </span>
+            </p>
+          )}
 
           <AccessTokensCard className="scroll-mt-6" />
 

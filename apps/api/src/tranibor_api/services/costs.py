@@ -13,6 +13,7 @@ from tranibor_contracts import ChoregosEvent, EventType
 from tranibor_core import (
     utcnow,
 )
+from tranibor_core.placement import SUBSCRIPTION_KIND
 
 from ..db.models import (
     CostLedger,
@@ -157,7 +158,13 @@ async def record_cost(  # noqa: PLR0913 — one ledger line, field by field, as 
             tokens_out=tokens_out,
         ),
     )
-    # A budget this spend has just crossed becomes an inbox item (S29-04).
+    # A budget this spend has just crossed becomes an inbox item (S29-04). A run on its work owner's own
+    # subscription spent nothing of the organisation's: its line crosses no threshold and suspends no agent,
+    # however far past its monthly cap the agent's gateway runs left it (ADR 0264 §7). Its run's tool calls
+    # are lines of kind `tool`, booked by the tool route, which runs these checks for the priced ones only
+    # (`internal._spends_the_organisation_s_money`).
+    if kind == SUBSCRIPTION_KIND:
+        return entry
     from .budget_alerts import check_after_spend
 
     await check_after_spend(session, run_id)

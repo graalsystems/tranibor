@@ -12,6 +12,8 @@
  * (or above, with `placement="above"`) and left-aligned by default, flipped to the other side when there is no
  * room, clamped inside the viewport (never wider than it: S63-91b). A scroll container
  * around the trigger (the Ask column) therefore never clips it, and it stacks above the side panels. It is re-placed on scroll (capture) and resize while open.
+ * Above its trigger it must also clear the console's sticky top bar (S63-92: the model menu of the home's box, in
+ * the middle of the page, opened over the top bar, its title and its default choice hidden), else it opens below.
  */
 
 import { useDismiss } from "@/lib/use-dismiss";
@@ -35,11 +37,18 @@ export function shiftIntoView(left: number, right: number, width: number): numbe
 
 const GAP = 4;
 
+/** The highest a popover may reach: under the console's sticky top bar when there is one, and off the screen's edge. */
+function topBound(): number {
+  const bar = document.querySelector("[data-top-bar]")?.getBoundingClientRect();
+  return Math.max(EDGE, bar && bar.height > 0 ? bar.bottom + EDGE : 0);
+}
+
 export function Popover({
   trigger,
   children,
   label,
   className,
+  rootClassName,
   placement = "below",
 }: {
   /** The button that opens it; it receives `aria-expanded`, `aria-controls`, `aria-haspopup` and the click. */
@@ -49,6 +58,8 @@ export function Popover({
   /** The accessible name of the content. */
   label: string;
   className?: string;
+  /** Added to the wrapper around the trigger: `min-w-0` lets a trigger that truncates shrink in a flex row. */
+  rootClassName?: string;
   /** Where the content opens: under the trigger, or above it (a control at the bottom of the screen) at its start. */
   placement?: "below" | "above";
 }) {
@@ -71,7 +82,7 @@ export function Popover({
     const below = trigger.bottom + GAP;
     const fitsBelow = below + content.height <= window.innerHeight - EDGE;
     const above = trigger.top - GAP - content.height;
-    const fitsAbove = above >= EDGE;
+    const fitsAbove = above >= topBound();
     const top = (placement === "above" ? !fitsAbove : fitsBelow || !fitsAbove) ? below : above;
     setPosition((previous) => (previous && previous.left === left && previous.top === top ? previous : { left, top }));
   }, [placement]);
@@ -97,7 +108,7 @@ export function Popover({
 
   const onClick = trigger.props.onClick as ((event: unknown) => void) | undefined;
   return (
-    <span ref={rootRef} className="relative inline-block">
+    <span ref={rootRef} className={`relative inline-block ${rootClassName ?? ""}`}>
       {cloneElement(trigger, {
         "aria-expanded": open,
         "aria-controls": id,

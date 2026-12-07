@@ -101,6 +101,7 @@ async def test_only_goose_waits_for_its_servers_and_the_journal_says_which_was_l
     stage_input.tools.mcp = {"gone": McpServerRef(url=REFUSED)}
     journal = _Journal()
     runner: Any = Runner.__new__(Runner)
+    runner.launcher = None
 
     untouched = await runner._withhold_unanswering(stage_input, get_backend("opencode"), journal)
     assert list(untouched.tools.mcp) == ["gone"] and journal.events == []

@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -116,6 +116,12 @@ class PromptOutcome:
     #: Why the runner stopped the agent itself (S27-07): `max_turns` or `loop`; `None` otherwise.
     guard: str | None = None
     guard_detail: str = ""
+    #: The `message` of each error a prompt ended with, as the agent wrote it (`errors` keeps the whole
+    #: error): a subscription's usage limit is read at its start (ADR 0264 §8, S89-23).
+    error_messages: list[str] = field(default_factory=list)
+    #: The last message chunk of the current turn, never a thought (`said` keeps both, across turns): where
+    #: the CLI's usage-limit message is read when the turn then fails without it (S89-23).
+    last_message: str = ""
 
 
 def _option_id(params: dict[str, Any], allowed: bool) -> str:
@@ -158,6 +164,8 @@ class AcpClient:
         scripts_dir: str = "",
         write_guard: WriteGuard | None = None,
         launcher: Launcher | None = None,
+        unset: Collection[str] = (),
+        base: Mapping[str, str] | None = None,
     ) -> None:
         self.command = command
         #: Set when the agent runs in its own container (ADR 0146): it is started there, by the
@@ -172,7 +180,11 @@ class AcpClient:
         self.scripts_dir = scripts_dir
         # The runner's environment without the run's credentials (ADR 0115): under `k8s_job`, ACA,
         # local Docker and Tekton, the run token is in the runner's environment, never the agent's.
-        self.env = {**agent_base_environment(), **(env or {})}
+        # `unset` names what the agent never gets, wherever it comes from: a subscription run's gateway
+        # variables (ADR 0264 §5). `base`, when given, replaces that environment: a subscription run's vendor
+        # CLI starts from an allowlist of it (`subscription.vendor_cli_base`, ADR 0264 §4-5).
+        merged = {**(agent_base_environment() if base is None else base), **(env or {})}
+        self.env = {name: value for name, value in merged.items() if name not in unset}
         self.on_update = on_update
         self.on_permission = on_permission
         self.read_timeout = read_timeout
@@ -187,6 +199,10 @@ class AcpClient:
         self.process: asyncio.subprocess.Process | RemoteProcess | None = None
         self.session_id: str | None = None
         self.capabilities: dict[str, Any] = {}
+        #: Whether the agent answered a request with ACP's `auth_required` (-32000): `initialize` or the
+        #: session before the first prompt (the pre-flight), or a prompt. A subscription run reads it as its
+        #: vendor's CLI signed out (ADR 0264 §8); the runner never answers it with `authenticate`.
+        self.auth_required = False
         #: The `authMethods` the agent advertised at `initialize`.
         self.auth_methods: list[dict[str, Any]] = []
         self._next_id = 0
@@ -262,6 +278,10 @@ class AcpClient:
     # ───────────────────────── protocole ─────────────────────────
 
     async def initialize(self, client_capabilities: dict[str, Any] | None = None) -> dict[str, Any]:
+        """The pre-flight's first request. It declares no terminal authentication, so Claude Code's adapter
+        offers no sign-in method (the S89-07 fixture), and the runner sends no `authenticate`: a CLI that
+        answers `auth_required`, here or later, is signed out (`auth_required`), and that is reported to its
+        person, never repaired (ADR 0264 §5)."""
         response = await self.request(
             INITIALIZE,
             {
@@ -348,6 +368,13 @@ class AcpClient:
         self.session_id = session_id
         return session_id
 
+    def forget_replay(self, guard: TurnGuard) -> None:
+        """What a `session/load` replayed (tool calls, words) is not the next prompt's: its counts, its
+        words and its guard start again, with `guard`."""
+        self.outcome = PromptOutcome()
+        self.guard = guard
+        self._tripped.clear()
+
     async def prompt(self, text: str, *, timeout: float) -> PromptOutcome:
         """Send a prompt turn and let the agent work until `stopReason`."""
         if self.session_id is None:
@@ -356,6 +383,7 @@ class AcpClient:
             # Stopped by the guard: no further prompt (a repair, a DoD round) reopens the session.
             return self.outcome
         self.outcome.turns += 1
+        self.outcome.last_message = ""
         try:
             response = await self._prompt_until_tripped(text, timeout)
             if response is None:
@@ -372,6 +400,8 @@ class AcpClient:
             return self.outcome
         if response.failed:
             self.outcome.errors.append(str(response.error))
+            if isinstance(message := (response.error or {}).get("message"), str):
+                self.outcome.error_messages.append(message[:500])
             self.outcome.stop_reason = "error"
             return self.outcome
         self.outcome.stop_reason = str((response.result or {}).get("stopReason", "end_turn"))
@@ -443,7 +473,10 @@ class AcpClient:
             waiting: set[asyncio.Future[Any]] = {future, ended}
             done, _ = await asyncio.wait(waiting, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
             if future in done:
-                return future.result()
+                response = future.result()
+                if (response.error or {}).get("code") == AUTH_REQUIRED:
+                    self.auth_required = True
+                return response
             if ended in done:
                 raise self._exited(method)
             alive = self.process is not None and self.process.returncode is None
@@ -693,6 +726,8 @@ class AcpClient:
             if isinstance(text, str) and text:
                 self.outcome.said.append(text[:500])
                 del self.outcome.said[:-SAID_KEPT]
+                if kind == "agent_message_chunk":
+                    self.outcome.last_message = text[:500]
         if kind in {"tool_call", "tool_call_update"}:
             # The update too: it is often the first to carry the call's arguments (S22-44).
             await self._watch(update)

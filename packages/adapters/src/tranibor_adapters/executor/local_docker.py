@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 import json
 import os
@@ -31,6 +32,8 @@ PULL_TIMEOUT_S = 900.0
 #: How many finished run containers are kept for `docker logs` and the result (#439). The older
 #: ones are removed when a new run starts: by then the orchestrator has long read them.
 KEEP_FINISHED = 10
+#: The label every run's container carries, its value the run's id.
+RUN_LABEL = "choregos.run-id"
 
 
 class LocalDockerExecutor:
@@ -64,7 +67,16 @@ class LocalDockerExecutor:
             stderr=asyncio.subprocess.PIPE,
             env={**os.environ, **env} if env else None,
         )
-        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout)
+        try:
+            stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout)
+        except (TimeoutError, asyncio.CancelledError):
+            # A `docker` given up on is not left running: a `docker run` would still create its container,
+            # its secrets with it, after its caller reported that it did not start.
+            if process.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    process.kill()
+                await asyncio.shield(process.wait())
+            raise
         return process.returncode or 0, stdout, stderr.decode(errors="replace")
 
     async def _run(
@@ -79,7 +91,7 @@ class LocalDockerExecutor:
         Each one holds its run's workspace; without this, every run left a container behind.
         `docker ps` lists the newest first. A failure here never stops a run from starting.
         """
-        filters = ("--filter", "label=choregos.run-id", "--filter", "status=exited")
+        filters = ("--filter", f"label={RUN_LABEL}", "--filter", "status=exited")
         code, stdout, _ = await self._run("ps", "--all", *filters, "--format", "{{.Names}}")
         stale = stdout.split()[KEEP_FINISHED:] if code == 0 else []
         if stale:
@@ -89,6 +101,23 @@ class LocalDockerExecutor:
             volumes = [v for name in stale for v in (_workspace_volume(name), *_shared_volumes(name))]
             await self._run("volume", "rm", "--force", *volumes)
 
+    def run_secrets(self, spec: StageJobSpec) -> dict[str, str]:
+        """The runner's secrets, by name: each is named on `docker run`'s command line and its value
+        travels in the `docker` process's own environment (#439), never in an argument. A person's runner
+        adds the subscription token of its runs here (`tranibor_outpost.runhost_docker`)."""
+        secrets = {"TRANIBOR_RUN_TOKEN": spec.run_token}
+        # The run's gateway key next to its token (#523), never read from the run's input.
+        if spec.gateway_key:
+            secrets[RUN_GATEWAY_KEY_ENV] = spec.gateway_key
+        if spec.remote_token:
+            secrets[RUN_REMOTE_TOKEN_ENV] = spec.remote_token
+        return with_legacy(secrets)  # the job's image may still read the former names (ADR 0176 R4)
+
+    def run_arguments(self, spec: StageJobSpec) -> list[str]:
+        """More `docker run` options for this run, before the image: none for an executor's own runs. A
+        person's runner labels a conversation's turn here (`tranibor_outpost.runhost_docker`)."""
+        return []
+
     async def start(self, spec: StageJobSpec) -> ExecRef:
         refuse_unless_separate(str(self.kind), self.capabilities, spec)
         name = self._name(spec.run_id)
@@ -96,13 +125,7 @@ class LocalDockerExecutor:
         if code == 0:
             return ExecRef(kind=self.kind, name=name, run_id=spec.run_id)
         await self._prune_finished()
-        secrets = {"TRANIBOR_RUN_TOKEN": spec.run_token}
-        # The run's gateway key next to its token (#523), never read from the run's input.
-        if spec.gateway_key:
-            secrets[RUN_GATEWAY_KEY_ENV] = spec.gateway_key
-        if spec.remote_token:
-            secrets[RUN_REMOTE_TOKEN_ENV] = spec.remote_token
-        secrets = with_legacy(secrets)  # the job's image may still read the former names (ADR 0176 R4)
+        secrets = self.run_secrets(spec)
         args = [
             "run",
             "--detach",
@@ -127,7 +150,7 @@ class LocalDockerExecutor:
             # (#439): a value on the command line is readable by anyone on the host (`ps`).
             *(arg for key in secrets for arg in ("--env", key)),
             "--label",
-            f"choregos.run-id={spec.run_id}",
+            f"{RUN_LABEL}={spec.run_id}",
             "--label",
             f"choregos.project={spec.project_slug}",
         ]
@@ -143,7 +166,7 @@ class LocalDockerExecutor:
             args += ["--volume", f"{tree}:/workspace", "--volume", f"{exchange}:{separate_agent.EXCHANGE}"]
         if spec.agent_container is not None and spec.agent_container.workspace != "none":
             args += ["--volume", f"{_workspace_volume(name)}:{SHARED_WORKSPACE_RUNNER}"]
-        args += [spec.runner_image, *spec.runner_command]
+        args += [*self.run_arguments(spec), spec.runner_image, *spec.runner_command]
         # The first run pulls the runner image (more than a gigabyte): two minutes are not enough,
         # and a `docker run` cut short keeps pulling, then collides with the retry on the name.
         code, _stdout, stderr = await self._run(*args, timeout=PULL_TIMEOUT_S, env=secrets)

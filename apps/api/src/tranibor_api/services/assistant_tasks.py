@@ -6,6 +6,11 @@ A task is a workflow of the plugin run in the SUBSCRIBER's personal space: one w
 Nothing here changes a Temporal workflow: the scheduler is a periodic job of the API (`task_loop`) that
 opens ordinary work items, the way a person's click does.
 
+Who the initiator is follows the trigger (ADR 0273 §12, S89-59): a click (`on_demand`) is the person at the
+door, `person:<email>`; a schedule, a poll or an event is the person's standing subscription, never the person
+signed in, `subscriber:<email>`. Such a run names the person for a restricted read only while the delegation
+in `documents.task.delegation_id` holds (`knowledge/on_behalf.py`).
+
 - **schedule**: the cron is read in the subscriber's IANA time zone (`tranibor_core.cron`). The window is
   the last fire minute within `CATCH_UP` of the clock; it is CLAIMED by one conditional update of
   `last_window`, and the work item's key carries the window, so a second pass, a second replica or a
@@ -66,7 +71,7 @@ from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import SYSTEM, Permission, Principal
 from ..schemas import WorkItemCreate
 from ..schemas.tasks import TaskSubscriptionPut
-from . import assistant_delegations, assistants, plugin_files
+from . import assistant_delegations, assistants, personal_notices, plugin_files
 from .assistant_access import caps_of, holds, month_spend
 from .assistant_conversations import audience_installation
 from .assistant_memory import subjects_in
@@ -94,6 +99,14 @@ DELEGATION_REFUSAL = (
     "this task reads on the subscriber's behalf and has no standing delegation: agree to it "
     "(POST /me/delegations) for its scheduled runs, or run it on demand"
 )
+#: The one trigger a person starts at the door, in their own session (ADR 0137 §2).
+ON_DEMAND = "on_demand"
+
+
+def run_initiator(trigger: str, email: str) -> str:
+    """Who a run of a task is started by: `person:<email>` for a click, `subscriber:<email>` for every
+    trigger the person's standing subscription fires while they are away (ADR 0273 §12)."""
+    return initiator("person" if trigger == ON_DEMAND else "subscriber", email)
 
 
 # -- the manifest ------------------------------------------------------------------------------------------
@@ -361,7 +374,8 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
     conversation_id: str | None = None,
 ) -> tuple[WorkItem, bool]:
     """One work item of the task in the subscriber's personal space; `(item, created)`. The key makes the
-    run idempotent: the same window or the same object finds the work item it opened.
+    run idempotent: the same window or the same object finds the work item it opened. Its initiator follows
+    `trigger` (`run_initiator`).
 
     `fields` are the run's inputs (S63-75): the work item's fields, refused (422, with their path) unless
     the task workflow's `metadata.inputs` accepts them, the way the creation of any work item does.
@@ -395,7 +409,7 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
                     start=False,
                 ),
                 key=key,
-                initiated_by=initiator("person", user.email),
+                initiated_by=run_initiator(trigger, user.email),
             )
             item.documents = {
                 **(item.documents or {}),
@@ -463,7 +477,7 @@ async def run_now(
         user=user,
         declared=declared,
         key_suffix=f"manual-{_stamp(now)}-{utcnow().strftime('%S%f')}",
-        trigger="on_demand",
+        trigger=ON_DEMAND,
         title_suffix=f" — {now:%Y-%m-%d %H:%M} UTC",
         fields=fields,
         conversation_id=conversation_id,
@@ -794,6 +808,7 @@ async def task_loop(interval_s: float = INTERVAL_S) -> None:
                 await deliver_pending(session)
             async with session_scope(orgs="*") as session:
                 await assistant_delegations.remind_expiring(session)
+            await personal_notices.run_pass()
         except asyncio.CancelledError:
             raise
         except Exception as error:

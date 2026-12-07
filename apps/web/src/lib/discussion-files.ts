@@ -4,6 +4,8 @@
  * saying no at the drop, before any byte leaves the browser. The API stays the judge of every limit
  * (`knowledge/formats.py` checks the bytes, `services/discussion_files.py` the sizes and the count).
  */
+import { ApiError } from "./api";
+import type { MessageKey } from "./i18n/en";
 
 /** At most this many bytes in one file (10 MiB, ADR 0237 §1). */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -34,6 +36,36 @@ export const DISCUSSION_EXTENSIONS = [
  * reads images, re-encoded by the API without their metadata. The same test keeps this list and the API's equal.
  */
 export const DISCUSSION_IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif"] as const;
+
+/** The most pixels an image may have, in millions (`MAX_PIXELS` of `services.discussion_images`). */
+export const MAX_IMAGE_MEGAPIXELS = 40;
+/** The most a WebP may have, which the API decodes whole (`MAX_WEBP_PIXELS`). */
+export const MAX_WEBP_MEGAPIXELS = 16;
+
+/**
+ * Why the API refused an image (S63-93b): the `code` of its 422 (`IMAGE_REFUSALS` of
+ * `services.discussion_images`), each worded by the catalogue (`ask.fileRefused.<code>`). The test of the file
+ * types keeps this list, the API's and both catalogues equal.
+ */
+export const IMAGE_REFUSAL_CODES = ["image_unrecognised", "image_unreadable", "image_too_large", "image_webp_too_large"] as const;
+export type ImageRefusalCode = (typeof IMAGE_REFUSAL_CODES)[number];
+
+/** Why a chip failed: the upload did not go through, the API could not read the text, or it refused an image. */
+export type FileError = "upload" | "read" | ImageRefusalCode;
+
+/** The failure an upload's rejection names: an image refusal by its code, anything else the generic upload failure. */
+export function fileErrorOf(cause: unknown): FileError {
+  const code = cause instanceof ApiError ? cause.problem.code : undefined;
+  return code && (IMAGE_REFUSAL_CODES as readonly string[]).includes(code) ? (code as ImageRefusalCode) : "upload";
+}
+
+/** The catalogue sentence for a failure, and its values (never the server's own words, which are English). */
+export function fileErrorMessage(error: FileError): { key: MessageKey; values?: Record<string, string | number> } {
+  if (error === "upload") return { key: "ask.fileFailedUpload" };
+  if (error === "read") return { key: "ask.fileFailedRead" };
+  const max = error === "image_webp_too_large" ? MAX_WEBP_MEGAPIXELS : MAX_IMAGE_MEGAPIXELS;
+  return { key: `ask.fileRefused.${error}`, values: { max } };
+}
 
 /** `accept` for a file input: the documents and the images. */
 export const DISCUSSION_ACCEPT = [...DISCUSSION_EXTENSIONS, ...DISCUSSION_IMAGE_EXTENSIONS].map((e) => `.${e}`).join(",");
@@ -66,7 +98,7 @@ export interface FileChip {
   /** The server's id, once it has stored the file (a `failed` one has it too, a refused upload does not). */
   id?: string;
   /** Why it failed, as a catalogue cause (the server's or an exception's own words are not shown). */
-  error?: "upload" | "read";
+  error?: FileError;
   /** An image's local preview (`blob:`), made with the chip and released when it is removed (S63-93). */
   preview?: string;
 }

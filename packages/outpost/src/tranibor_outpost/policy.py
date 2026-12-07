@@ -6,9 +6,13 @@ what it says. It pins the door's keys whose calls the outpost makes (ADR 0148 §
 the only copy of each endpoint's address and credential (ADR 0147 §7).
 
 A file that is not valid is not a policy, and the daemon does not start on it: an outpost that
-cannot check who orders it does not serve (ADR 0101). Valid means three things, checked in this
+cannot check who orders it does not serve (ADR 0101). Valid means four things, checked in this
 order and all reported: the document is what `outpost-policy.schema.json` describes, the model
-`OutpostPolicy` reads it, and every entry of `door_keys` parses as an Ed25519 public key.
+`OutpostPolicy` reads it, every entry of `door_keys` parses as an Ed25519 public key, and a policy
+that enables runs describes a person's runner this daemon serves: one that serves no endpoint
+(ADR 0262 §1), in a mode this daemon runs (`docker`, or `native` off Windows), on a network
+that is none of Docker's own (`host`, `none`, `bridge`, `default`; ADR 0262 §10), and whose `write_roots`
+(native mode only, S89-52) are absolute folders that are neither the user's home nor hold it.
 
 Deny by default: an alias the file does not hold, a tool outside an endpoint's patterns, a write
 where `writes` is not `allow`, a payload above the ceiling are each refused by the daemon, with one
@@ -21,6 +25,8 @@ import base64
 import binascii
 import json
 import re
+import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +36,9 @@ from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 from tranibor_contracts import load_schema
 from tranibor_contracts.outpost import OutpostEndpoint, OutpostPolicy
+from tranibor_core.write_roots import write_root_fault
+
+from .runs import REFUSED_NETWORKS, SERVED_MODES, runs_on
 
 POLICY_SCHEMA = "outpost-policy.schema.json"
 
@@ -68,7 +77,7 @@ def door_key_faults(keys: list[Any]) -> list[str]:
     return faults
 
 
-def faults_of(document: Any) -> list[str]:
+def faults_of(document: Any, protected: Sequence[Path] = ()) -> list[str]:
     """Everything wrong with a policy document, each fault under the path of its field."""
     if not isinstance(document, dict):
         return ["(the document): a policy is a mapping"]
@@ -87,9 +96,45 @@ def faults_of(document: Any) -> list[str]:
     if faults:
         return faults
     try:
-        OutpostPolicy.model_validate(document)
+        policy = OutpostPolicy.model_validate(document)
     except ValidationError as error:
-        faults = [f"{_where(item['loc'])}: {item['msg']}" for item in error.errors()]
+        return [f"{_where(item['loc'])}: {item['msg']}" for item in error.errors()]
+    return runner_faults(policy, protected)
+
+
+def runner_faults(policy: OutpostPolicy, protected: Sequence[Path] = ()) -> list[str]:
+    """Why a policy that enables runs is not a person's runner this daemon serves; empty otherwise."""
+    runs = runs_on(policy)
+    if runs is None:
+        return []
+    faults: list[str] = []
+    if runs.mode not in SERVED_MODES:
+        faults.append(f"runs.mode: `{runs.mode}` is not a mode this daemon serves: set `docker` or `native`")
+    if runs.mode == "native" and sys.platform == "win32":
+        faults.append(
+            "runs.mode: `native` is refused on Windows, where the daemon's journal and the launcher are "
+            "POSIX-only: use WSL2, or `docker` (ADR 0262 §10)"
+        )
+    if policy.endpoints:
+        faults.append(
+            "runs.enabled: a person's runner announces `runs` and nothing else (ADR 0262 §1): its "
+            "`endpoints` is empty, and an organisation's tools go to an outpost of their own"
+        )
+    if runs.mode == "docker" and runs.network.lower() in REFUSED_NETWORKS:
+        faults.append(
+            f"runs.network: `{runs.network}` is Docker's own network, which a run never joins: `host` would "
+            "give its agent the machine's loopback, and the others reach outside without the egress proxy "
+            "(ADR 0262 §10). Name the personal installation's internal `runs` network (`tranibor_runs`)"
+        )
+    if runs.write_roots:
+        if runs.mode != "native":
+            faults.append(
+                "runs.write_roots: in docker mode a folder of the machine reaches a run only as a mount the "
+                "policy declares, and none is declared yet: a write root is the native mode's (S89-52)"
+            )
+        for index, root in enumerate(runs.write_roots):
+            if (fault := write_root_fault(root, protected=protected)) is not None:
+                faults.append(f"runs.write_roots.{index}: {fault}")
     return faults
 
 
@@ -97,25 +142,25 @@ def _places(faults: list[str]) -> set[str]:
     return {fault.split(":")[0] for fault in faults}
 
 
-def parse(text: str, path: Path) -> OutpostPolicy:
+def parse(text: str, path: Path, state_dir: Path | None = None) -> OutpostPolicy:
     """The policy a text holds; `PolicyError` with every fault otherwise."""
     try:
         document = yaml.safe_load(text)
     except yaml.YAMLError as error:
         raise PolicyError(path, [f"(the document): not YAML ({str(error).splitlines()[0]})"]) from error
-    faults = faults_of(document)
+    faults = faults_of(document, [path, *([state_dir] if state_dir is not None else [])])
     if faults:
         raise PolicyError(path, faults)
     return OutpostPolicy.model_validate(document)
 
 
-def load(path: Path) -> OutpostPolicy:
+def load(path: Path, state_dir: Path | None = None) -> OutpostPolicy:
     """The policy of the file at `path`; `PolicyError` when there is none to enforce."""
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as error:
         raise PolicyError(path, [f"(the file): {error.strerror or error}"]) from error
-    return parse(text, path)
+    return parse(text, path, state_dir)
 
 
 def allows(endpoint: OutpostEndpoint, tool: str) -> bool:

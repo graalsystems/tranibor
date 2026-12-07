@@ -32,13 +32,13 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.registry import fakes_enabled
-from tranibor_contracts import ProjectConfig
+from tranibor_contracts import ModelProfile, ProjectConfig
 from tranibor_core import GatewayModel, ModelResolutionError, ModelResolver, Spend, utcnow
 from tranibor_core.context_breakdown import EVENT as CONTEXT_BREAKDOWN
 from tranibor_core.context_breakdown import ContextMeter
 from tranibor_core.domain import aware
 from tranibor_core.permissions import model_refusal
-from tranibor_core.prompt_loop import LoopOutcome, LoopRequest, LoopTool, run_loop
+from tranibor_core.prompt_loop import LoopOutcome, LoopRequest, run_loop
 from tranibor_core.tool_answer import render_text
 
 from ..config import get_settings
@@ -82,7 +82,6 @@ if TYPE_CHECKING:
     from ..rbac import Principal
     from ..schemas import AgentSpec
     from .broker import BrokerTool
-    from .conversation_extras import ConversationExtras
 
 log = get_logger(__name__)
 
@@ -209,6 +208,14 @@ async def open_session(
         raise conflict(str(refusal)) from refusal
     spec = resolved.spec
     kind = spec.runtime.kind if spec.runtime is not None else None
+    # Where a conversation's turns run is decided before a gateway is asked anything (S89-34, ADR 0262 §11).
+    placement: str | None = None
+    if conversation is not None:
+        from . import conversation_placement
+
+        placement = await conversation_placement.decide(
+            session, project, spec, environment=get_settings().env, owner_user_id=principal.user_id
+        )
     if conversation is not None and kind != "prompt":
         raise unprocessable(
             f"`{agent_slug}` is not a prompt agent (runtime `{kind or 'none'}`): a conversation needs one",
@@ -236,10 +243,18 @@ async def open_session(
             )
     # A voice session lives as long as its agent lets it speak, its key with it.
     ttl_s = max(SESSION_TTL_S, getattr(spec.runtime, "max_session_minutes", 0) * 60 + 60)
-    config = ProjectConfig.model_validate(project.config or {})
-    gateway = await session_gateway(session, organisation.id)
-    model = await _resolve_model(session, organisation.id, gateway, spec, config)
-    gateway = await session_gateway(session, organisation.id, model.litellm_model)
+    gateway: GatewayAdapter | None
+    model: Any
+    if placement == "personal_runner":
+        # The vendor's CLI on its owner's runner calls its provider itself: no gateway is asked, no model of
+        # the gateway's is listed, and the model is the provider's own id (ADR 0264 §3).
+        gateway = None
+        model = await conversation_placement.resolve_model(session, project, spec)
+    else:
+        config = ProjectConfig.model_validate(project.config or {})
+        gateway = await session_gateway(session, organisation.id)
+        model = await resolve_model(session, organisation.id, gateway, spec, config)
+        gateway = await session_gateway(session, organisation.id, model.litellm_model)
     # The model gateway answers to the permission rules too (ADR 0257).
     if (
         model_refused := model_refusal(
@@ -255,7 +270,7 @@ async def open_session(
     # A voice session is measured by its relay (S41-15): its prices are settled before any key.
     terms = (
         await _voice_terms(session, organisation.id, gateway, model.litellm_model)
-        if runtime == "voice"
+        if runtime == "voice" and gateway is not None
         else {}
     )
 
@@ -277,6 +292,7 @@ async def open_session(
     if conversation is not None:
         now = utcnow()
         record.kind = "conversation"
+        record.placement = placement
         record.installation_id = conversation.installation_id
         record.context = conversation.context
         record.scope_kind = conversation.scope_kind
@@ -296,9 +312,15 @@ async def open_session(
             session,
             record,
             "conversation.opened",
-            {"model": record.model, "agent_revision": resolved.version, "max_usd": conversation.max_usd},
+            {
+                "model": record.model,
+                "agent_revision": resolved.version,
+                "max_usd": conversation.max_usd,
+                "placement": placement,
+            },
         )
         return record
+    assert gateway is not None  # only a conversation on a runner has none, and it returned above
     session.add(record)
     await session.flush()
     reservation = await reserve_budget(session, organisation.id, project, resolved.agent.slug, spec, max_usd)
@@ -395,9 +417,21 @@ async def mint_key(
     return key
 
 
-async def _resolve_model(
-    session: AsyncSession, org_id: str, gateway: GatewayAdapter, spec: AgentSpec, config: ProjectConfig
+#: The profile a conversation's chosen model is resolved through when its name is not a `<provider>/<id>`.
+_CHOSEN_PROFILE = "conversation-choice"
+
+
+async def resolve_model(
+    session: AsyncSession,
+    org_id: str,
+    gateway: GatewayAdapter,
+    spec: AgentSpec,
+    config: ProjectConfig,
+    *,
+    chosen: str | None = None,
 ) -> Any:
+    """The model a response of `spec` calls, in the project `config`; `chosen` is the model a person chose
+    for a conversation (S63-92, ADR 0264), over the version's, checked by the same catalogue."""
     from .gateway import org_gateway_url
     from .model_catalogue import load_policy
 
@@ -407,12 +441,26 @@ async def _resolve_model(
         gateway_models=await gateway.list_models(),
         catalogue=await load_policy(session, org_id),
     )
+    requested = spec.model or "profile:by_size"
+    if chosen is not None:
+        requested, config = _as_requested(chosen, config)
     try:
-        return resolver.resolve(
-            spec.model or "profile:by_size", project=config, backend="prompt", effort=spec.effort
-        )
+        return resolver.resolve(requested, project=config, backend="prompt", effort=spec.effort)
     except ModelResolutionError as refusal:
         raise unprocessable(str(refusal), [{"loc": ["agent", "model"], "msg": str(refusal)}]) from refusal
+
+
+def _as_requested(name: str, config: ProjectConfig) -> tuple[str, ProjectConfig]:
+    """A model's name as the resolver reads it: a `<provider>/<id>` is direct; any other name the gateway
+    routes (an alias without a slash) goes through a profile of its own, never through a project profile or
+    an organisation tier that happens to share it."""
+    if "/" in name:
+        return name, config
+    chosen = ModelProfile(litellm_model=name)
+    models = config.models.model_copy(
+        update={"profiles": {**config.models.profiles, _CHOSEN_PROFILE: chosen}}
+    )
+    return f"profile:{_CHOSEN_PROFILE}", config.model_copy(update={"models": models})
 
 
 async def _voice_terms(
@@ -523,12 +571,13 @@ async def _effort_writer(
     from tranibor_core.effort import apply_to_body
 
     ref = (
-        await _resolve_model(
+        await resolve_model(
             session,
             record.org_id,
             await session_gateway(session, record.org_id),
             spec,
             ProjectConfig.model_validate(project.config or {}),
+            chosen=record.model_choice,
         )
     ).to_ref()
     applied, model = str(ref.params.get("effort")), ref.provider_model or ref.litellm_model
@@ -586,20 +635,11 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
     # for the model's answer to be kept: the first call commits it, and releases the budget's lock.
     allow_release_during_calls(session)
     key = await _gateway_key(session, record, turn_key)
-    from .conversation_needs import identities_of, need_tools
+    from .conversation_toolset import turn_toolset
 
-    plain_spec, from_needs = await need_tools(session, record, spec, project)
-    tools = {**await session_tools(session, plain_spec, project), **from_needs}
     messages = list(record.messages or [])
-    from .conversation_extras import conversation_extras
-
-    extras = await conversation_extras(session, record, messages)
-    from .conversation_actions import offered_writes
-
-    extras.actions = await offered_writes(session, record, spec, project)
-    from .conversation_web import offered as offered_web
-
-    extras.web = await offered_web(session, record, spec, project)
+    toolset = await turn_toolset(session, record, spec, project, messages)
+    tools, extras = toolset.tools, toolset.extras
     for text in inputs:
         messages.append({"role": "user", "content": text})
         await journal(session, record, "input.text", {"text": text[:2000]})
@@ -654,12 +694,10 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
             raise _ModelRefused(answer.status_code, "the model answered something that is not a completion")
         return parsed
 
-    identities = await identities_of(session, record, spec)
-
     # S63-52: a conversation shows its work (steps, numbered sources, proposals) and journals it as labels.
     observer = observing(record, session, extras, emit, wants, connector_tools=tools)
 
-    dispatch = _dispatcher(session, record, project, tools, extras, identities)
+    dispatch = _dispatcher(session, record, project, toolset)
 
     async def call_tool(name: str, arguments: dict[str, Any]) -> str:
         await cancel_if_requested(session, record)
@@ -693,11 +731,7 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
                     response_format=getattr(runtime, "response_format", "text"),
                 ),
                 messages,
-                [
-                    LoopTool(t.name, str(t.announcement().get("description") or ""), tool_parameters(t))
-                    for t in tools.values()
-                ]
-                + extras.loop_tools,
+                toolset.loop_tools,
                 complete,
                 call_tool,
                 on_event=on_event,
@@ -724,23 +758,12 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
 
 
 def _dispatcher(
-    session: AsyncSession,
-    record: AgentSessionRecord,
-    project: Project,
-    tools: dict[str, Any],
-    extras: ConversationExtras,
-    identities: Mapping[str, str],
+    session: AsyncSession, record: AgentSessionRecord, project: Project, toolset: Any
 ) -> Callable[..., Awaitable[str]]:
-    """One tool call of the turn: the conversation's own tools, else the session's."""
+    """One tool call of the turn: the toolset's, as the model reads it back."""
 
     async def dispatch(name: str, arguments: dict[str, Any], *, turn_calls: int) -> str:
-        if extras.serves(name):
-            from .conversation_booking import call_extra
-
-            return await call_extra(session, record, project, extras, name, arguments, turn_calls=turn_calls)
-        return await call_session_tool(
-            session, record, project, tools[name], arguments, identities, turn_calls
-        )
+        return str(await toolset.call(session, record, project, name, arguments, turn_calls=turn_calls))
 
     return dispatch
 
@@ -864,9 +887,12 @@ async def answer_session_tool(
     arguments: dict[str, Any],
     identities: Mapping[str, str] | None = None,
     turn_calls: int | None = None,
+    still_speaks: Callable[[AsyncSession], Awaitable[None]] | None = None,
 ) -> SessionToolAnswer:
-    """One read through the courtier, as a run's: the policy's cap (counted on the turn when `turn_calls`
-    says how many calls the turn made before this one, on the session's running total otherwise), the
+    """One read through the courtier, as a run's. `still_speaks` (S89-35): a turn token's lease, checked
+    again after the connector returned and before anything is booked; it raises when the turn is over.
+    What the call holds: the policy's cap (counted on the turn when `turn_calls` says how many calls the
+    turn made before this one, on the session's running total otherwise), the
     schema, the connector's key resolved here (or, in `identities`, the person's exchanged token, ADR
     0135: the mode the agent version picks per connector, `service` for any it does not list), the
     injection guard, a ledger line. What the model reads back is text: the text blocks and, when they do
@@ -892,6 +918,12 @@ async def answer_session_tool(
     acting = await _acting(session, record, tool, identities)
     code, body = await call(session, tool, arguments, project=project, acting=acting)
     provider = f"mcp:{tool.connector.name}"
+    if still_speaks is not None:
+        try:
+            await still_speaks(session)
+        except Exception:
+            log.warning("tool_call.not_booked", session_id=record.id, tool=tool.name, error="lease_lost")
+            raise
     try:
         answer = await _book_the_tool_call(
             session, record, project, tool, engine, cap, code, body, acting, turn_calls

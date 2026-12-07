@@ -28,6 +28,8 @@ export const admin: Record<keyof typeof english, string> = {
     "La forge est injoignable : un administrateur doit vérifier la liste des sorties autorisées.", // lang: fr-ok
   "admin.forge.linkError.instanceGone":
     "Cette forge n'est plus configurée dans l'organisation.", // lang: fr-ok
+  "admin.forge.linkError.foreignWorkspace":
+    "Ce compte appartient à un espace de travail que l'organisation n'a pas autorisé : demandez à un administrateur.", // lang: fr-ok
   "admin.forge.linkError.instanceUnusable":
     "La configuration de cette forge est inutilisable : demandez à un administrateur.", // lang: fr-ok
   "admin.ask.refused": "Refusé", // lang: fr-ok
@@ -80,11 +82,15 @@ export const admin: Record<keyof typeof english, string> = {
     "Une autre instance (GitLab, Forgejo, GitHub Enterprise)", // lang: fr-ok
   "admin.accounts.declareNote":
     "Le compte est recherché sur github.com, sauf si une autre instance est indiquée ; la forge fournit son identifiant numérique, seul élément jamais comparé. Un compte déclaré apparaît comme non vérifié : le membre le prouve en le liant depuis Mon compte.", // lang: fr-ok
-  "admin.accounts.purpose": "Un compte lié indique à la plateforme quel compte d'une forge de code appartient à cette personne. Il sert aujourd'hui à une seule chose : un commentaire /tranibor pause, resume ou stop sur une issue ou une pull request de github.com est exécuté avec les droits de cette personne.", // lang: fr-ok
-  "admin.accounts.providers": "Forges prises en charge : GitHub (github.com et GitHub Enterprise Server), GitLab (gitlab.com et auto-hébergé) et Forgejo. Les liens sur une autre forge que github.com sont enregistrés et affichés ; rien ne s'en sert encore.", // lang: fr-ok
-  "admin.accounts.privateForges": "Déclarer par login lit le profil public de la forge, sans jeton. Une forge qui masque ses profils (GitHub Enterprise Server en mode privé, un GitLab qui exige une connexion) ne peut pas être lue ainsi : la personne lie alors le compte elle-même depuis Mon compte, en se connectant à la forge, une fois qu'un administrateur a configuré cette forge dans Connecteurs. Une forge que la plateforme ne peut pas joindre du tout, par exemple derrière un proxy d'authentification unique, ne peut pas être liée.", // lang: fr-ok
+  "admin.accounts.purpose":
+    "Un compte lié indique à la plateforme quel compte d'une forge de code appartient à cette personne. Il sert aujourd'hui à une seule chose : un commentaire /tranibor pause, resume ou stop sur une issue ou une pull request de github.com est exécuté avec les droits de cette personne.", // lang: fr-ok
+  "admin.accounts.providers":
+    "Forges prises en charge : GitHub (github.com et GitHub Enterprise Server), GitLab (gitlab.com et auto-hébergé) et Forgejo. Les liens sur une autre forge que github.com sont enregistrés et affichés ; rien ne s'en sert encore.", // lang: fr-ok
+  "admin.accounts.privateForges":
+    "Déclarer par login lit le profil public de la forge, sans jeton. Une forge qui masque ses profils (GitHub Enterprise Server en mode privé, un GitLab qui exige une connexion) ne peut pas être lue ainsi : la personne lie alors le compte elle-même depuis Mon compte, en se connectant à la forge, une fois qu'un administrateur a configuré cette forge dans Connecteurs. Une forge que la plateforme ne peut pas joindre du tout, par exemple derrière un proxy d'authentification unique, ne peut pas être liée.", // lang: fr-ok
   "admin.accounts.declareGesture": "Déclarer le compte de forge {login}", // lang: fr-ok
-  "admin.accounts.declareReason": "lecture du profil public de {login} pour lier le compte d'un membre", // lang: fr-ok
+  "admin.accounts.declareReason":
+    "lecture du profil public de {login} pour lier le compte d'un membre", // lang: fr-ok
   "admin.policyCeiling.notObject": "un plafond est un objet JSON", // lang: fr-ok
   "admin.policyCeiling.notJson": "ce n'est pas du JSON", // lang: fr-ok
   "admin.policyCeiling.refused": "refusé", // lang: fr-ok
@@ -363,32 +369,25 @@ export const admin: Record<keyof typeof english, string> = {
     "2. Sur la machine de l'avant-poste, avant l'expiration du jeton :", // lang: fr-ok
   "admin.enrol.step3":
     "3. La commande affiche l'empreinte de la clé de signature de l'instance. L'instance apparaît alors ci-dessus en attente : approuvez-la uniquement si l'empreinte qui y figure est celle qui a été affichée.", // lang: fr-ok
-  "admin.install.title":
-    "Installer le démon", // lang: fr-ok
+  "admin.install.title": "Installer le démon", // lang: fr-ok
   "admin.install.summary":
     "Ce qu'il faut télécharger et lancer dans votre réseau, avant de créer un jeton", // lang: fr-ok
-  "admin.install.again":
-    "Comment installer le démon (pour une autre instance)", // lang: fr-ok
+  "admin.install.again": "Comment installer le démon (pour une autre instance)", // lang: fr-ok
   "admin.install.intro":
     "L'avant-poste est le programme {program}, lancé dans votre propre réseau : il ne fait qu'appeler la porte ci-dessous et n'ouvre aucun port. Installez-le et donnez-lui sa politique d'abord ; créez ensuite un jeton d'enrôlement, valable 15 minutes, et transmettez-le au démon.", // lang: fr-ok
-  "admin.install.image":
-    "Image de conteneur", // lang: fr-ok
-  "admin.install.chart":
-    "Chart Helm", // lang: fr-ok
-  "admin.install.chartVersion":
-    "version {version}, celle de la plateforme", // lang: fr-ok
+  "admin.install.image": "Image de conteneur", // lang: fr-ok
+  "admin.install.chart": "Chart Helm", // lang: fr-ok
+  "admin.install.chartVersion": "version {version}, celle de la plateforme", // lang: fr-ok
   "admin.install.notARelease":
     "cette plateforme n'est pas une version publiée : utilisez le numéro d'une version publiée", // lang: fr-ok
   "admin.install.noBinary":
     "Ce sont les deux artefacts que publie chaque version, signés. Il n'y a ni binaire autonome ni paquet à télécharger : le démon tourne dans cette image, sous Kubernetes ou sous Docker.", // lang: fr-ok
-  "admin.install.helmTitle":
-    "Sur Kubernetes (Helm)", // lang: fr-ok
+  "admin.install.helmTitle": "Sur Kubernetes (Helm)", // lang: fr-ok
   "admin.install.helmValues":
     "1. Enregistrez dans un fichier les valeurs du chart, avec la porte et les clés de cet avant-poste :", // lang: fr-ok
   "admin.install.helmInstall":
     "2. Installez le chart. Son conteneur d'enrôlement attend le jeton que vous créerez ci-dessous :", // lang: fr-ok
-  "admin.install.dockerTitle":
-    "Avec Docker, sur n'importe quelle machine", // lang: fr-ok
+  "admin.install.dockerTitle": "Avec Docker, sur n'importe quelle machine", // lang: fr-ok
   "admin.install.dockerPolicy":
     "1. Enregistrez le fichier de politique sous le nom {file} dans le répertoire d'où vous lancez Docker :", // lang: fr-ok
   "admin.install.dockerRun":
@@ -397,12 +396,10 @@ export const admin: Record<keyof typeof english, string> = {
     "Ajoutez ensuite vos serveurs MCP sous endpoints, redémarrez le démon, et déclarez un connecteur sur cet avant-poste pour chaque alias.", // lang: fr-ok
   "admin.install.guide":
     "Le guide de l'opérateur d'avant-poste : règle de pare-feu, fichier de politique, mises à jour", // lang: fr-ok
-  "admin.enrol.withHelm":
-    "Sur Kubernetes, avec le chart installé ci-dessus :", // lang: fr-ok
+  "admin.enrol.withHelm": "Sur Kubernetes, avec le chart installé ci-dessus :", // lang: fr-ok
   "admin.enrol.withDocker":
     "Avec Docker, depuis le répertoire qui contient policy.yaml :", // lang: fr-ok
-  "admin.enrol.installed":
-    "Avec le démon déjà installé sur la machine :", // lang: fr-ok
+  "admin.enrol.installed": "Avec le démon déjà installé sur la machine :", // lang: fr-ok
   "admin.enrol.done": "Terminé, masquer le jeton", // lang: fr-ok
   "admin.enrol.cancelQuestion":
     "Annuler ce jeton ? Il n'enrôlera plus rien. Un jeton qui a déjà enrôlé une instance n'est pas annulé : révoquez plutôt cette instance.", // lang: fr-ok
@@ -517,6 +514,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.platform.executor.aca": "Un job Azure Container Apps par étape.", // lang: fr-ok
   "admin.platform.executor.localDocker":
     "Un conteneur sur le Docker du worker lui-même, pour l'installation locale.", // lang: fr-ok
+  "admin.platform.executor.outpost":
+    "Runner personnel : la machine d'une personne exécute les exécutions de cette personne, par la porte des outposts.", // lang: fr-ok
   "admin.platform.needs.agentSandbox":
     "Nécessite l'opérateur kubernetes-sigs/agent-sandbox sur le cluster.", // lang: fr-ok
   "admin.platform.needs.tekton": "Nécessite Tekton Pipelines sur le cluster.", // lang: fr-ok
@@ -602,7 +601,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.egress.ceilingOf": "Plafond, {family}", // lang: fr-ok
   "admin.egress.notDeclared": "non déclaré", // lang: fr-ok
   "admin.egress.add": "Ajouter un hôte", // lang: fr-ok
-  "admin.egress.search": "Rechercher un hôte, une famille, une origine, une raison", // lang: fr-ok
+  "admin.egress.search":
+    "Rechercher un hôte, une famille, une origine, une raison", // lang: fr-ok
   "admin.egress.host": "Hôte", // lang: fr-ok
   "admin.egress.status": "Statut", // lang: fr-ok
   "admin.egress.status.allowed": "autorisé", // lang: fr-ok
@@ -634,18 +634,21 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.egress.noPort": "Indiquez au moins un port.", // lang: fr-ok
   "admin.egress.noFamily": "Choisissez qui l'appelle.", // lang: fr-ok
   "admin.egress.partial": "Non fait pour {failed} : {reason}", // lang: fr-ok
-  "admin.egress.requestSent": "Demande envoyée pour {hosts} : un administrateur décide.", // lang: fr-ok
+  "admin.egress.requestSent":
+    "Demande envoyée pour {hosts} : un administrateur décide.", // lang: fr-ok
   "admin.egress.ruleTitle": "Règle", // lang: fr-ok
   "admin.egress.readingRule": "la règle", // lang: fr-ok
   "admin.egress.notFound": "Cette règle n'existe pas dans {org}.", // lang: fr-ok
   "admin.egress.save": "Enregistrer", // lang: fr-ok
   "admin.egress.saved": "Enregistré.", // lang: fr-ok
-  "admin.egress.hostFixed": "L'hôte ne change pas : un autre hôte est une autre règle.", // lang: fr-ok
+  "admin.egress.hostFixed":
+    "L'hôte ne change pas : un autre hôte est une autre règle.", // lang: fr-ok
   "admin.egress.closed":
     "Cette règle est {status} : elle n'ouvre plus rien. Rouvrir l'hôte sera une nouvelle décision.", // lang: fr-ok
   "admin.egress.openAgain": "Le rouvrir", // lang: fr-ok
   "admin.egress.waitsDecision": "Cet hôte attend une décision.", // lang: fr-ok
-  "admin.egress.onlyAdmin": "Seul un administrateur de {org} modifie une règle.", // lang: fr-ok
+  "admin.egress.onlyAdmin":
+    "Seul un administrateur de {org} modifie une règle.", // lang: fr-ok
   "admin.egress.backToList": "Retour aux hôtes", // lang: fr-ok
   "admin.egress.revokeOne": "Révoquer cet hôte", // lang: fr-ok
   "admin.egress.requestedBy": "Demandé par", // lang: fr-ok
@@ -1020,11 +1023,13 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.panel.writes": "Écritures", // lang: fr-ok
   "admin.connectors.panel.searchOf": "Chercher dans les outils de {name}", // lang: fr-ok
   "admin.connectors.panel.search": "Chercher un outil", // lang: fr-ok
-  "admin.connectors.panel.allBornClosed": "Chaque outil est fermé, comme à sa naissance.", // lang: fr-ok
+  "admin.connectors.panel.allBornClosed":
+    "Chaque outil est fermé, comme à sa naissance.", // lang: fr-ok
   "admin.connectors.panel.theReads": "les lectures ({count})", // lang: fr-ok
   "admin.connectors.panel.allowReads": "Autoriser les lectures ({count})", // lang: fr-ok
   "admin.connectors.panel.theWrites": "les écritures ({count})", // lang: fr-ok
-  "admin.connectors.panel.writesOnApproval": "Mettre les écritures sur approbation ({count})", // lang: fr-ok
+  "admin.connectors.panel.writesOnApproval":
+    "Mettre les écritures sur approbation ({count})", // lang: fr-ok
   "admin.connectors.panel.selectedTools": "Outils sélectionnés", // lang: fr-ok
   "admin.connectors.panel.selected": "Sélectionnés : {count}", // lang: fr-ok
   "admin.connectors.panel.theSelected": "les outils sélectionnés ({count})", // lang: fr-ok
@@ -1032,8 +1037,10 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.panel.putOnApproval": "Mettre sur approbation", // lang: fr-ok
   "admin.connectors.panel.forbid": "Interdire", // lang: fr-ok
   "admin.connectors.panel.clear": "Effacer", // lang: fr-ok
-  "admin.connectors.panel.outpostOwnRow": "Une écriture sur un avant-poste se règle sur sa propre ligne, avec ses déclarations.", // lang: fr-ok
-  "admin.connectors.panel.bulkQuestion": "Passer {what} en {policy} ? {allows}, dans chaque projet concerné.", // lang: fr-ok
+  "admin.connectors.panel.outpostOwnRow":
+    "Une écriture sur un avant-poste se règle sur sa propre ligne, avec ses déclarations.", // lang: fr-ok
+  "admin.connectors.panel.bulkQuestion":
+    "Passer {what} en {policy} ? {allows}, dans chaque projet concerné.", // lang: fr-ok
   "admin.connectors.panel.bulkConfirm": "Passer {count} en {policy}", // lang: fr-ok
   "admin.connectors.panel.noMatch": "Aucun outil ne correspond.", // lang: fr-ok
   "admin.connectors.panel.select": "Sélectionner {name}", // lang: fr-ok
@@ -1047,7 +1054,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.auth.basic": "Basic (compte et jeton)", // lang: fr-ok
   "admin.connectors.auth.oauthClientCredentials": "OAuth, en tant que service", // lang: fr-ok
   "admin.connectors.auth.oauthPerPerson": "OAuth, chaque personne se connecte", // lang: fr-ok
-  "admin.connectors.auth.identityExchange": "L'identité de chaque personne (échange de jeton)", // lang: fr-ok
+  "admin.connectors.auth.identityExchange":
+    "L'identité de chaque personne (échange de jeton)", // lang: fr-ok
   "admin.connectors.auth.gateway": "Par la passerelle MCP", // lang: fr-ok
   "admin.connectors.auth.outpost": "Sur un avant-poste", // lang: fr-ok
   "admin.connectors.auth.platform": "Exécuté par la plateforme", // lang: fr-ok
@@ -1061,17 +1069,24 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.table.installed": "Installé", // lang: fr-ok
   "admin.connectors.table.discover": "Découvrir les outils", // lang: fr-ok
   "admin.connectors.table.uninstall": "Désinstaller", // lang: fr-ok
-  "admin.connectors.table.uninstallOne": "Désinstaller {name} ? Ses outils et leurs règles partent avec lui, et plus aucun agent ne l'atteint.", // lang: fr-ok
-  "admin.connectors.table.uninstallMany": "Désinstaller ces {count} connecteurs : {name} ? Leurs outils et leurs règles partent avec eux, et plus aucun agent ne les atteint.", // lang: fr-ok
-  "admin.connectors.table.search": "Chercher par nom, type, description ou version", // lang: fr-ok
+  "admin.connectors.table.uninstallOne":
+    "Désinstaller {name} ? Ses outils et leurs règles partent avec lui, et plus aucun agent ne l'atteint.", // lang: fr-ok
+  "admin.connectors.table.uninstallMany":
+    "Désinstaller ces {count} connecteurs : {name} ? Leurs outils et leurs règles partent avec eux, et plus aucun agent ne les atteint.", // lang: fr-ok
+  "admin.connectors.table.search":
+    "Chercher par nom, type, description ou version", // lang: fr-ok
   "admin.connectors.table.create": "Ajouter un connecteur", // lang: fr-ok
-  "admin.connectors.table.empty": "Aucun connecteur installé : ajoutez-en un depuis la bibliothèque des serveurs MCP, ou déclarez-le.", // lang: fr-ok
-  "admin.connectors.detail.notFound": "Aucun connecteur {name} dans cette organisation.", // lang: fr-ok
+  "admin.connectors.table.empty":
+    "Aucun connecteur installé : ajoutez-en un depuis la bibliothèque des serveurs MCP, ou déclarez-le.", // lang: fr-ok
+  "admin.connectors.detail.notFound":
+    "Aucun connecteur {name} dans cette organisation.", // lang: fr-ok
   "admin.connectors.detail.about": "À propos", // lang: fr-ok
   "admin.connectors.detail.kind": "Nature et type", // lang: fr-ok
-  "admin.connectors.detail.noVersion": "Pas encore connue : une découverte lit la version que le serveur annonce.", // lang: fr-ok
+  "admin.connectors.detail.noVersion":
+    "Pas encore connue : une découverte lit la version que le serveur annonce.", // lang: fr-ok
   "admin.connectors.detail.url": "URL", // lang: fr-ok
-  "admin.connectors.detail.noUrl": "Aucune : la plateforme l'atteint autrement.", // lang: fr-ok
+  "admin.connectors.detail.noUrl":
+    "Aucune : la plateforme l'atteint autrement.", // lang: fr-ok
   "admin.connectors.detail.auth": "Authentification", // lang: fr-ok
   "admin.connectors.detail.installed": "Installé", // lang: fr-ok
   "admin.connectors.detail.installedOnBy": "{date} par {who}", // lang: fr-ok
@@ -1079,14 +1094,22 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.detail.state": "État", // lang: fr-ok
   "admin.connectors.detail.lastCheck": "vérifié le {date}", // lang: fr-ok
   "admin.connectors.detail.description": "Description", // lang: fr-ok
-  "admin.connectors.detail.descriptionPlaceholder": "À quoi il sert, en une phrase", // lang: fr-ok
+  "admin.connectors.detail.descriptionPlaceholder":
+    "À quoi il sert, en une phrase", // lang: fr-ok
   "admin.connectors.detail.saveDescription": "Enregistrer la description", // lang: fr-ok
   "admin.connectors.detail.clearDescription": "L'effacer", // lang: fr-ok
   "admin.connectors.detail.noDescription": "Pas encore de description.", // lang: fr-ok
-  "admin.connectors.detail.fromPlugin": "Celle de son plugin. Écrivez la vôtre pour la remplacer.", // lang: fr-ok
-  "admin.connectors.detail.fromServer": "Telle que son serveur se décrit. Écrivez la vôtre pour la remplacer.", // lang: fr-ok
+  "admin.connectors.detail.fromPlugin":
+    "Celle de son plugin. Écrivez la vôtre pour la remplacer.", // lang: fr-ok
+  "admin.connectors.detail.fromServer":
+    "Telle que son serveur se décrit. Écrivez la vôtre pour la remplacer.", // lang: fr-ok
   "admin.connectors.detail.editDescription": "Modifier la description", // lang: fr-ok
-  "admin.connectors.detail.uninstallWithPlugin": "Se désinstalle avec son plugin", // lang: fr-ok
+  "admin.connectors.detail.uninstallWithPlugin":
+    "Se désinstalle avec son plugin", // lang: fr-ok
   "admin.connectors.detail.tools": "Outils ({count})", // lang: fr-ok
   "admin.connectors.detail.operations": "Opérations ({count})", // lang: fr-ok
+  "admin.outposts.personalTitle": "Runners personnels", // lang: fr-ok
+  "admin.outposts.personalNote": "Chacun est enrôlé et approuvé par son propriétaire dans Mon runner, jamais ici : vous pouvez le mettre en pause ou le révoquer, rien de plus.", // lang: fr-ok
+  "admin.outpost.personalTitle": "Le runner personnel d'une personne", // lang: fr-ok
+  "admin.outpost.personal": "Son propriétaire enrôle et approuve ses machines. Un administrateur ne peut ni enrôler, ni approuver, ni lire les appels d'un runner : seulement le mettre en pause, le révoquer ou le supprimer.", // lang: fr-ok
 };

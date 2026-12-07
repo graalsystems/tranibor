@@ -8,7 +8,7 @@ from typing import Literal
 
 from .base import Dto
 
-PendingKind = Literal["human_step", "governed_action", "conversation_action", "launch"]
+PendingKind = Literal["human_step", "governed_action", "conversation_action", "launch", "event_proposal"]
 
 
 class PendingWhere(Dto):

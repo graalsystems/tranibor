@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { holderName } from "@/lib/holder";
 import { ImportedBadge } from "@/components/imported-badge";
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -426,6 +427,16 @@ function BoardCard({
             className="absolute inset-x-2 top-full z-10 mt-1 hidden rounded-md border border-failed-line bg-surface p-2 text-xs text-ink shadow-lg group-focus-within:block group-hover:block"
           >
             {failure.summary}
+          </p>
+        )}
+        {item.responsible && !item.redacted && (
+          <p className="mt-1 text-xs text-ink-muted" data-testid="card-holder" data-verbatim>
+            {t(
+              item.responsible.state === "offered"
+                ? "workflow.responsible.board.offeredTo"
+                : "workflow.responsible.board.heldBy",
+              { name: holderName(item.responsible) },
+            )}
           </p>
         )}
         {item.failure && !failure && (

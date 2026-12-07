@@ -177,6 +177,7 @@ async def claim_turn(session: AsyncSession, record: AgentSessionRecord) -> int:
     now = utcnow()
     refuse_if_not_allowed(row, now)
     row.turns += 1
+    row.turn_calls_served = 0  # the turn's own calls count from here (S89-36)
     row.turn_lease_until = now + timedelta(seconds=LEASE_S)
     row.turn_cancel_requested_at = None  # a cancel asked of an earlier turn is not this one's
     row.retention_until = retention_until(row, now)

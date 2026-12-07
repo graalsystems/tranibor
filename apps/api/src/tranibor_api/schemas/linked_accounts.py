@@ -11,13 +11,14 @@ from pydantic import Field
 from .base import Dto, PageMeta
 
 ForgeProvider = Literal["github", "gitlab", "forgejo"]
+LinkProvider = Literal["github", "gitlab", "forgejo", "slack", "entra", "notion"]
 
 
 class LinkedAccountDto(Dto):
     id: str
     org: str
     user_id: str
-    provider: ForgeProvider
+    provider: LinkProvider
     #: The forge instance: `https://github.com`, `https://gitlab.example`.
     base_url: str
     #: The forge's stable numeric user id: the only thing ever matched.
@@ -65,7 +66,7 @@ class ForgeInstanceDto(Dto):
     org: str
     #: The connector's name: what `instance` names when the link starts.
     instance: str
-    provider: ForgeProvider
+    provider: LinkProvider
     base_url: str
 
 

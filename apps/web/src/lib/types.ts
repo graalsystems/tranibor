@@ -15,9 +15,19 @@ export type {
   ApiToken,
   ApiTokenCreate,
   ApiTokenCreated,
+  AuthMethods,
   BrowserSession,
+  DevicePairing,
+  Passkey,
+  PasskeyAssertionOptions,
+  PasskeyList,
+  PasskeyRegistrationOptions,
   DeviceRequest,
   EndedSessions,
+  PushSubscriptionCreate,
+  PushSubscriptionDevice,
+  PushSubscriptionList,
+  VapidPublicKey,
   ArtifactRef,
   AuditPage,
   ConnectorType,
@@ -31,6 +41,12 @@ export type {
   LinkedAccountDeclare,
   LinkedAccountStart,
   MyLinkedAccounts,
+  EventProposal,
+  EventRule,
+  EventRuleCreate,
+  EventRuleList,
+  NoticeChannels,
+  NoticeChannelsPut,
   Avatar,
   MemberProfile,
   MemberGroup,
@@ -151,6 +167,10 @@ export type {
   WorkflowShare,
   WorkItem as WorkItemDto,
   WorkItemPage,
+  Responsible,
+  WorkItemOffer,
+  WorkItemResponsibilityChange,
+  WorkItemResponsibilityPage,
   ReceivedEvent,
   ReceivedEventPage,
   MachineAccount,
@@ -434,9 +454,10 @@ export type {
 /** The running edition and what it allows itself (ADR 0024): the response of `GET /edition`. */
 export type Edition = Operations["edition"]["response"];
 
-
 /** Who started a run's work item and which earlier runs it read (ADR 0077 §2), from `GET /runs/{id}/access`. */
-export type RunChain = NonNullable<Operations["getRunAccess"]["response"]["chain"]>;
+export type RunChain = NonNullable<
+  Operations["getRunAccess"]["response"]["chain"]
+>;
 
 /** Plugins (ADR 0093): what a deployment's sources offer, what an organisation installed, the second approvals. */
 export type {
@@ -495,6 +516,9 @@ export type {
   OutpostList,
   OutpostRefusalCode,
   OutpostStatus,
+  PersonalRunner,
+  PersonalRunnerInstance,
+  PersonalRunnerList,
 } from "@tranibor/contracts/api";
 
 // The embedded assistant (S63-12).

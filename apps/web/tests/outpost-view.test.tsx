@@ -59,6 +59,7 @@ const outpost = (changes: Partial<Outpost> = {}): Outpost => ({
   door_keys: KEYS,
   created_by: "ada@example.com",
   created_at: "2026-11-01T09:00:00Z",
+  personal: false,
   ...changes,
 });
 

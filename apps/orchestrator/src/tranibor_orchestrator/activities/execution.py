@@ -11,13 +11,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from datetime import timedelta
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 import structlog
 from sqlalchemy import select
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
+from tranibor_adapters.base import CLAIM
 from tranibor_adapters.errors import ConfigurationError, RuntimeClassRefusedError
 from tranibor_adapters.executor.log_archive import archive_run_logs
 from tranibor_api.db.models import Run, RunEvent, WorkItem
@@ -25,19 +26,24 @@ from tranibor_api.db.session import limit_to_organisations, release_connection
 from tranibor_api.security import mint_run_token
 from tranibor_api.services import persist_event
 from tranibor_contracts import EventType, StageInput, StageResult, StageStatus, wire
+from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import ExecRef, ExecStatus, StageJobSpec, telemetry, utcnow
 from tranibor_core.agent_isolation import AGENT_ISOLATION_ACCEPT_ENV, NONE_ACCEPTED
+from tranibor_core.domain import QUEUE_TIMEOUT
 from tranibor_core.hosted import agent_container
+from tranibor_core.placement import refusal_at_start
 from tranibor_core.production import ENVIRONMENT_VARIABLE
 from tranibor_core.redaction import REDACTED
 from tranibor_core.run_closure import close_run, status_of
 from tranibor_core.runtime_class import pod_runtime_class
+from tranibor_core.subscription_stop import disowned
 
 from ..config import get_settings
 from ..gitops import PRIVATE_RANGES
 from .base import db, project_bundle, without_secrets
 from .outcome import close_run_spend
+from .placement import JOB_BACKEND, placed_mode, placed_on_a_runner, start_facts
 from .remote import mint_remote_token
 from .run_key import mint_run_key
 
@@ -206,6 +212,53 @@ async def snapshot_live(executor: Any, run: Run | None, ref: ExecRef, status: Ex
         run.log_archive = snapshot.model_dump(mode="json")
 
 
+class _PlacedElsewhereError(ConfigurationError):
+    """The executor that would take the run cannot start it where placement put it (ADR 0262 §9)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _refuse_another_place(executor: Any, spec: StageJobSpec, run: Run | None) -> None:
+    """A run starts where it was placed or not at all: a run placed on a person's runner never on the
+    platform's executor, a run placed on the platform never offered to a runner. A run placed before
+    placement was recorded is not judged."""
+    if run is None or (run.executed_at is None and run.credential is None):
+        return
+    refusal = refusal_at_start(
+        executed_at=run.executed_at,
+        credential=run.credential,
+        claims=CLAIM in _capabilities_to_start(executor, spec),
+        job=run.backend == JOB_BACKEND,
+    )
+    if refusal is not None:
+        raise _PlacedElsewhereError(*refusal)
+
+
+def _capabilities_to_start(executor: Any, spec: StageJobSpec) -> frozenset[str]:
+    """What the executor that will take THIS run can do, before it is started: a routing executor asks the one
+    it would choose (which may refuse, as its `start` would)."""
+    capabilities_to_start = getattr(executor, "capabilities_to_start", None)
+    if capabilities_to_start is not None:
+        return frozenset(capabilities_to_start(spec))
+    return frozenset(getattr(executor, "capabilities", frozenset()))
+
+
+def _run_token(bundle: Any, stage_input: StageInput) -> str:
+    """The run token, for the run's Secret only (#519): minted at the start, never stored, never carried by a
+    Temporal payload. A payload of an older history may still bring one."""
+    run_token = stage_input.callbacks.run_token
+    if run_token and run_token != REDACTED:
+        return run_token
+    return mint_run_token(
+        stage_input.run_id,
+        project_slug=bundle.slug,
+        work_item_key=stage_input.work_item.key,
+        ttl_minutes=stage_input.budget.max_minutes + 15,
+    )
+
+
 def _capabilities_for(executor: Any, ref: ExecRef, default: list[str]) -> list[str]:
     """What the executor that took THIS run can do: a routing executor has two, the second one lesser."""
     capabilities_for = getattr(executor, "capabilities_for", None)
@@ -239,6 +292,9 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
                 "executor_ref": run.executor_ref,
                 "kind": run.executor_kind,
                 "reused": True,
+                # Still waiting where the first start left it (an offer nobody claimed yet): the workflow
+                # gives the wait its queue bound on this answer too.
+                "queued": run.status == "queued",
                 "capabilities": capabilities,
             }
         try:
@@ -250,26 +306,6 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             raise ApplicationError(
                 str(refusal), type=getattr(refusal, "code", START_REFUSED), non_retryable=True
             ) from refusal
-        # The run token lives in the run's Secret only (#519): minted here, never stored, never
-        # carried by a Temporal payload. A payload of an older history may still bring one.
-        run_token = stage_input.callbacks.run_token
-        if not run_token or run_token == REDACTED:
-            run_token = mint_run_token(
-                stage_input.run_id,
-                project_slug=bundle.slug,
-                work_item_key=stage_input.work_item.key,
-                ttl_minutes=stage_input.budget.max_minutes + 15,
-            )
-        gateway_key = await _gateway_key(session, bundle, run, stage_input)
-        # A remote agent's access token (ADR 0062): exchanged from the organisation's credential,
-        # short-lived, for the run's Secret only. The provider rotates the refresh token at every
-        # exchange: the new one is committed BEFORE the executor starts, so that a failure after
-        # this line cannot lose it.
-        remote_token = await mint_remote_token(session, bundle.project.org_id, stage_input)
-        if stage_input.remote is not None:
-            await session.commit()
-            # The scope of the transaction ended with the commit (RLS is transaction-local).
-            await limit_to_organisations(session, "*")
         code_agent_apart = (
             settings.runner_agent_isolation == "container"
             and stage_input.job is None
@@ -288,12 +324,14 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             or settings.runner_image,
             agent_image=stage_input.agent.image if code_agent_apart else None,
             api_url=stage_input.callbacks.api_url,
-            run_token=run_token,
-            gateway_key=gateway_key,
-            remote_token=remote_token,
+            # Set below, for an executor that does not claim its runs; the keys too, once the run is known
+            # to start where it was placed.
+            run_token="",
             stage_input=stage_input.model_copy(update={"gateway_key": None}),
             timeout_minutes=stage_input.budget.max_minutes + 10,
             runtime_class=pod_runtime,
+            # What the policy asks of the place, apart from the deployment's class: a runner has no class.
+            sandbox_runtime=str(bundle.policy.sandbox.runtime),
             env=runner_environment(settings, _runner_namespace(settings, bundle.slug)),
             labels=wire.labels_with_former(
                 {
@@ -313,12 +351,48 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             environment=settings.env,
             agent_isolation_accepted=settings.agent_isolation == NONE_ACCEPTED,
         )
-        # The executor's call is external (Kubernetes, Tekton, a cloud, a token exchange): the session holds
-        # no pooled connection across it (#2311, as #1354 did for the API's tool calls). What was written
-        # so far (the run's key and its row) is committed; a retry finds it (`mint_run_key`). The
-        # statements after the call begin a new transaction in the same scope.
-        await release_connection(session)
+        # Whose run, in which mode, how long it waits: as placement decided it (ADR 0262 §7, S89-18).
+        queue_bound = int(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES))
+        mode = await placed_mode(session, run.id) if run is not None and placed_on_a_runner(run) else None
+        spec = spec.model_copy(update=start_facts(run, bundle, settings.env, queue_bound, mode))
         try:
+            # Where it was placed or not at all, before any key is minted (ADR 0262 §9, ADR 0264 §2).
+            _refuse_another_place(bundle.adapters.executor, spec, run)
+            # The executor that takes THIS run claims it at a person's runner (ADR 0262 §4): no token, no key.
+            claims = CLAIM in _capabilities_to_start(bundle.adapters.executor, spec)
+        except ConfigurationError as refusal:
+            await _fail_run_on_configuration(session, bundle, run, payload, stage_input.run_id, refusal)
+            raise ApplicationError(
+                str(refusal), type=getattr(refusal, "code", START_REFUSED), non_retryable=True
+            ) from refusal
+        # A remote agent's access token (ADR 0062): exchanged from the organisation's credential,
+        # short-lived, for the run's Secret only. The provider rotates the refresh token at every
+        # exchange: the new one is committed BEFORE the executor starts, so that a failure after
+        # this line cannot lose it. A run offered to a person's runner gets no gateway key: the runner runs
+        # subscription runs only and an offer carries none (ADR 0262 §9), and a live key would wait, with
+        # the budget it holds, for a laptop that may sleep for hours (ADR 0262, consequences).
+        spec = spec.model_copy(
+            update={
+                "gateway_key": None if claims else await _gateway_key(session, bundle, run, stage_input),
+                "remote_token": await mint_remote_token(session, bundle.project.org_id, stage_input),
+            }
+        )
+        if stage_input.remote is not None:
+            await session.commit()
+            # The scope of the transaction ended with the commit (RLS is transaction-local).
+            await limit_to_organisations(session, "*")
+        try:
+            # A run claimed by the place that runs it has its token minted at that claim, never here (ADR 0262
+            # §4): a token minted now would wait, valid, for a laptop that may sleep for hours.
+            if not claims:
+                spec = spec.model_copy(update={"run_token": _run_token(bundle, stage_input)})
+            # The executor's call is external (Kubernetes, Tekton, a cloud, a token exchange): the session
+            # holds no pooled connection across it (#2311, as #1354 did for the API's tool calls). What was
+            # written so far (the run's key and its row) is committed; a retry finds it (`mint_run_key`). An
+            # executor that claims writes the platform's own tables (the offer) in a transaction of its own,
+            # so neither waits on the other. The statements after the call begin a new transaction in the
+            # same scope.
+            await release_connection(session)
             ref = await bundle.adapters.executor.start(spec)
         except ConfigurationError as refusal:
             await _fail_run_on_configuration(session, bundle, run, payload, stage_input.run_id, refusal)
@@ -329,10 +403,10 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         # An executor that can queue (`queue`) may have created the run WITHOUT a pod, because the
         # concurrency cap was reached. Marking it "running" would make the board, the run page and
         # the measures lie: nothing runs. So it is asked for its state, and only those that can
-        # answer are asked.
+        # answer are asked: the executor that took THIS run, behind a routing one too.
         in_queue = False
         queue_reason = ""
-        if "queue" in getattr(bundle.adapters.executor, "capabilities", frozenset()):
+        if "queue" in capabilities:
             state = await bundle.adapters.executor.status(ref)
             in_queue = state.state == "pending" and bool(state.message)
             queue_reason = state.message if in_queue else ""
@@ -394,9 +468,11 @@ async def _gateway_key(session: Any, bundle: Any, run: Run | None, stage_input: 
     it from its Secret now.
 
     A job (ADR 0056) calls no model: it gets no key, minted or legacy. Nor does a remote agent
-    (ADR 0062): it brings its own model.
+    (ADR 0062): it brings its own model. Nor does a run placed on a person's runner: it runs on that
+    person's own subscription, through the vendor's CLI, and no key of the organisation's gateway is minted
+    for it, not even one the offer would then drop (ADR 0264 §3).
     """
-    if stage_input.job is not None or stage_input.remote is not None:
+    if stage_input.job is not None or stage_input.remote is not None or placed_on_a_runner(run):
         return None
     if run is None:
         return stage_input.gateway_key
@@ -432,6 +508,43 @@ async def await_run(payload: dict[str, Any]) -> dict[str, Any]:
         return outcome
 
 
+#: What `await_run` heartbeats of its time in the queue, read back by its next attempt.
+QUEUED_DETAIL = "in_queue_s"
+#: The same, as an attempt of an earlier release heartbeated it.
+_QUEUED_DETAIL_BEFORE = "en_file_s"  # lang: fr-ok - a heartbeat of an attempt in flight at the upgrade
+#: What `await_run` heartbeats once the run has left the queue, read back by its next attempt.
+RAN_DETAIL = "has_run"
+
+
+class _Resumed(NamedTuple):
+    """Where the previous attempt of a wait stood at its last heartbeat."""
+
+    in_queue_s: float
+    has_run: bool
+
+
+def _resumed_wait() -> _Resumed:
+    """Where the previous attempt of this wait left it (its last heartbeat): the seconds it counted in the
+    queue, and whether the run had left the queue. A first attempt, or one outside an activity, starts from
+    nothing. Without the queue count every retry (a worker restarted, a heartbeat missed) started the queue's
+    bound over, and an offer to a sleeping laptop was never withdrawn at its bound (ADR 0262 §6). Without
+    `has_run` a retry forgot that the run had been admitted: a Job re-queued after it ran, found `pending`,
+    was counted back into a queue near its bound and abandoned as never admitted. A heartbeat of an attempt
+    before `RAN_DETAIL` says the run ran by a budget already counted (`waited_s`)."""
+    try:
+        details = activity.info().heartbeat_details
+    except RuntimeError:
+        return _Resumed(0.0, False)
+    last = details[-1] if details else None
+    if not isinstance(last, dict):
+        return _Resumed(0.0, False)
+    counted = last.get(QUEUED_DETAIL, last.get(_QUEUED_DETAIL_BEFORE))
+    in_queue = max(0.0, float(counted)) if isinstance(counted, int | float) else 0.0
+    waited = last.get("waited_s")
+    ran = last.get(RAN_DETAIL) is True or (isinstance(waited, int | float) and waited > 0)
+    return _Resumed(in_queue, ran)
+
+
 async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
     """Wait for the end of the run, with heartbeat and clean cancellation (S1-03)."""
     settings = get_settings()
@@ -445,9 +558,10 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
         minutes=float(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES))
     ).total_seconds()
     waited = 0.0
-    in_queue = 0.0
+    # A retried attempt goes on from where the last one stood: the queue's bound is the run's, and a run
+    # that left the queue never goes back into it.
+    in_queue, has_run = _resumed_wait()
     interval = float(payload.get("poll_seconds", settings.heartbeat_seconds))
-    has_run = False
     lost = 0
     while waited <= deadline:
         async with db() as session:
@@ -527,6 +641,15 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                     fetched = await fetcher(ref)
                 if fetched is not None:
                     return await _closed(session, run, "finished", fetched, status_of(fetched))
+                # The executor's own queue bound passed first (an offer to a person's runner that nobody
+                # claimed, ADR 0262 §6): never admitted, closed as the bound below closes a queued run.
+                if status.reason == QUEUE_TIMEOUT:
+                    never_admitted = StageResult(
+                        status=StageStatus.FAILED,
+                        summary=status.message or "never admitted: its queue bound passed",
+                        reason=QUEUE_TIMEOUT,
+                    )
+                    return await _closed(session, run, "queue_timed_out", never_admitted)
                 # The pod ended and left no result anywhere: the wait ends here, and the row says so
                 # in this transaction (ADR 0143) — a retried pod, or a process the executor counts
                 # dead too early, finds its run closed.
@@ -551,8 +674,13 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
         lost = lost + 1 if status.state == "unknown" else 0
         if lost >= LOST_POLLS:
             return await _lost_run(payload["project_id"], run_id, ref, status)
-        with contextlib.suppress(RuntimeError):  # hors contexte Temporal (tests unitaires)
-            activity.heartbeat({"run_id": run_id, "waited_s": waited, "en_file_s": in_queue})
+        with contextlib.suppress(RuntimeError):  # outside an activity (unit tests)
+            # This poll's own answer counts: the run that is out of the queue now is out of it for a retry
+            # that starts during the sleep below, before any of its budget is counted.
+            left = has_run or status.state != "pending"
+            activity.heartbeat(
+                {"run_id": run_id, "waited_s": waited, QUEUED_DETAIL: in_queue, RAN_DETAIL: left}
+            )
         await asyncio.sleep(interval)
         if status.state == "pending" and not has_run:
             in_queue += interval
@@ -563,7 +691,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                         f"never admitted: {in_queue / 60:.0f} min in the queue "
                         f"({status.message or 'limit reached'})"
                     ),
-                    reason="queue_timeout",
+                    reason=QUEUE_TIMEOUT,
                 )
                 return await _abandon(payload["project_id"], run_id, ref, "queue_timed_out", never_admitted)
             continue
@@ -618,10 +746,15 @@ async def _closed(
     return what the workflow is told: `outcome` and `result`, which the row now holds — or, when
     the runner's own result got there first, that result, as `finished` (ADR 0143).
 
-    The row and the workflow never tell two stories: what is returned is what is stored.
+    The row and the workflow never tell two stories: what is returned is what is stored. A result read from
+    the run's journal or from its executor, for a run that is not on its person's subscription, loses a
+    subscription stop as a posted one does (`post_result`, ADR 0264 §8): it would park the stage, never
+    retried, for a sign-in or a plan the run never used.
     """
-    told = result.model_dump(mode="json", by_alias=True)
     run = await _for_closing(session, run)
+    if run is None or run.credential != RunCredential.SUBSCRIPTION:
+        result = disowned(result)
+    told = result.model_dump(mode="json", by_alias=True)
     if run is not None and not close_run(run, result, status=status):
         return {"status": "finished", "result": run.result}
     return {"status": outcome, "result": told}

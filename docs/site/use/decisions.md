@@ -172,6 +172,28 @@ console or with their own token.
 | "no human request is pending on this work item" | Someone decided before you, or the work item moved on |
 | "approving a release needs the approver role" | Ask a project owner for the role |
 
+## Take charge of a work item
+
+A work item can have a **responsible person**: the one who carries it, beside whoever started it. On the item page,
+**Responsible** shows who holds it and offers what you may do.
+
+- **Take charge** when nobody holds it.
+- **Accept** or **Refuse** when it is offered to you. An offer gives you nothing until you accept, and only you
+  accept, from your own session signed in less than ten minutes ago.
+- **Hand over** (the holder) or **Assign** (a project owner or an organisation admin) offers it to a member, with a
+  reason. **Release** lets go.
+
+On the board, **Mine**, **Unheld** and **All** choose whose work items are shown; each card says who holds it.
+
+```bash
+tranibor items mine                 # what you hold and what is offered to you, across your projects
+tranibor items claim <item-id>      # take charge of an item nobody holds
+tranibor items accept <item-id>     # accept an offer (run `tranibor login --fresh` when asked)
+tranibor items release <item-id> --reason "On leave."
+```
+
+A claim from an API token is only an offer, and accepting needs `tranibor login`: a token never accepts for you.
+
 ## Go further
 
 - [Work items](work-items.md): what happens after your decision.

@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import StageRole
 from tranibor_core import utcnow
 from tranibor_core.cross_review import Arm, StageRun, cross_backend_arms, cross_backend_verdict
+from tranibor_core.placement import SUBSCRIPTION_KIND
 from tranibor_core.tool_ledger import IN_FLIGHT
 
 from ..db.models import (
@@ -80,6 +81,9 @@ AgentFilter = Annotated[str | None, Query(pattern="^[a-z0-9][a-z0-9-]{0,63}$")]
 WorkflowFilter = Annotated[str | None, Query(min_length=1, max_length=64)]
 WorkItemFilter = Annotated[str | None, Query(min_length=1, max_length=128)]
 AssistantFilter = Annotated[str | None, Query(min_length=1, max_length=64)]
+#: Only one kind of line: what models cost, what tools cost (S29-03), what distillations cost (S42-10d), or
+#: the lines of runs on a person's own subscription, at 0 and unmeasured (ADR 0264 §7). The contract's enum.
+KindFilter = Annotated[str | None, Query(pattern=f"^(model|tool|distill|{SUBSCRIPTION_KIND})$")]
 
 
 def _default_since() -> datetime:
@@ -247,7 +251,7 @@ async def project_costs(  # noqa: PLR0913 - the report's period and filters, as 
     group_by: Annotated[str, Query(pattern=GROUP_PATTERN)] = "day",
     since: Annotated[date | None, Query()] = None,
     until: Annotated[date | None, Query()] = None,
-    kind: Annotated[str | None, Query(pattern="^(model|tool|distill)$")] = None,
+    kind: KindFilter = None,
     agent: AgentFilter = None,
     workflow: WorkflowFilter = None,
     work_item: WorkItemFilter = None,
@@ -277,7 +281,7 @@ async def org_costs(  # noqa: PLR0913 - the report's period and filters, as quer
     group_by: Annotated[str, Query(pattern=GROUP_PATTERN)] = "day",
     since: Annotated[date | None, Query()] = None,
     until: Annotated[date | None, Query()] = None,
-    kind: Annotated[str | None, Query(pattern="^(model|tool|distill)$")] = None,
+    kind: KindFilter = None,
     agent: AgentFilter = None,
     workflow: WorkflowFilter = None,
     work_item: WorkItemFilter = None,
@@ -342,7 +346,7 @@ async def project_costs_csv(  # noqa: PLR0913 - the report's period and filters,
     group_by: Annotated[str, Query(pattern=GROUP_PATTERN)] = "day",
     since: Annotated[date | None, Query()] = None,
     until: Annotated[date | None, Query()] = None,
-    kind: Annotated[str | None, Query(pattern="^(model|tool|distill)$")] = None,
+    kind: KindFilter = None,
     agent: AgentFilter = None,
     workflow: WorkflowFilter = None,
     work_item: WorkItemFilter = None,
@@ -377,7 +381,7 @@ async def org_costs_csv(  # noqa: PLR0913 - the report's period and filters, as 
     group_by: Annotated[str, Query(pattern=GROUP_PATTERN)] = "day",
     since: Annotated[date | None, Query()] = None,
     until: Annotated[date | None, Query()] = None,
-    kind: Annotated[str | None, Query(pattern="^(model|tool|distill)$")] = None,
+    kind: KindFilter = None,
     agent: AgentFilter = None,
     workflow: WorkflowFilter = None,
     work_item: WorkItemFilter = None,
