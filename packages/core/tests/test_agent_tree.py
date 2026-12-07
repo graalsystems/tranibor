@@ -115,6 +115,43 @@ def test_the_codex_recording_holds_the_mcp_call_that_string_ids_broke() -> None:
     assert result["status"] == "done" and result["stage_result"]["schema"] == "tranibor/StageResult/v1"
 
 
+def test_goose_gives_a_flat_list_on_a_journal_recorded_from_a_live_run() -> None:
+    """S67-12 finish: a RECORDED goose run asked to delegate once and use memory once. It delegated, as two
+    ordinary calls (`Dynamic Task: Create Task`, `Subagent: Execute Task`), but no update carries `_meta`
+    or a parent id and the sub-agent's own work is not in the journal: nothing says which calls are the
+    child's, so the rule stays empty (never guessed) and the run is its own agent alone."""
+    events = _events("goose-recorded.json", recorded=True)
+    updates = [e["payload"]["update"] for e in events if e["type"] == "session/update"]
+    calls = [u for u in updates if u["sessionUpdate"] == "tool_call"]
+    assert [c["title"] for c in calls] == [
+        "Dynamic Task: Create Task",
+        "Subagent: Execute Task",
+        "Choregos: Search Memory",
+        "Choregos: Validate Result",
+        "Developer: Shell",
+    ]
+    # What the rule is read from: no `_meta`, no parent id, and no call made inside the sub-agent.
+    assert not any("_meta" in u or "parent" in json.dumps(u).lower() for u in updates)
+    assert RULES["goose"] is None
+    nodes = agent_nodes("goose", events, root_id="run-1")
+    assert [(n.id, n.parent_id, n.kind, n.tool_calls) for n in nodes] == [("run-1", None, "agent", 5)]
+
+
+def test_the_goose_recording_holds_the_mcp_calls_that_stalled_its_start() -> None:
+    """goose 1.9.0 stalled at `initialize` on dev against the memory server (#2757, #2821, #2838). The
+    recording from 0.30.12 holds the memory and result calls answered, no withheld server, and the result."""
+    events = _events("goose-recorded.json", recorded=True)
+    types = {e["type"] for e in events}
+    assert not types & {"agent.mcp_withheld", "hosted.mcp_unavailable", "run.failed"}
+    updates = [e["payload"]["update"] for e in events if e["type"] == "session/update"]
+    for title in ("Choregos: Search Memory", "Choregos: Validate Result"):
+        call = next(u for u in updates if u["sessionUpdate"] == "tool_call" and u["title"] == title)
+        answer = next(u for u in updates if u.get("toolCallId") == call["toolCallId"] and "status" in u)
+        assert answer["status"] == "completed", title
+    result = next(e for e in events if e["type"] == "run.result")["payload"]
+    assert result["status"] == "done" and result["stage_result"]["schema"] == "tranibor/StageResult/v1"
+
+
 def test_a_backend_that_names_a_delegating_tool_but_sends_no_parent_id_is_flat() -> None:
     """The guard: the same journal under a rule without a parent path gives no sub-agent."""
     events = _events("claude-code-subagent.json")
