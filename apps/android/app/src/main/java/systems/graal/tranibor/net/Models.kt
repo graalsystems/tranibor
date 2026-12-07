@@ -55,6 +55,21 @@ data class DeviceTokenError(val error: String? = null, val interval: Int? = null
 @Serializable
 data class Org(val slug: String, val name: String, val role: String? = null)
 
+/** A project of an organisation, as far as the phone needs it: where an organisation-wide agent is talked to. */
+@Serializable
+data class ProjectRef(val slug: String, val name: String = "")
+
+/** The meta of a paged list (`PageMeta` in the contract): a cursor to the next page while there is more. */
+@Serializable
+data class PageMeta(
+    @SerialName("next_cursor") val nextCursor: String? = null,
+    @SerialName("has_more") val hasMore: Boolean = false,
+)
+
+/** A paged list (`OrgPage`, `AgentPage`, `BrowserSessionPage`… in the contract): `{items, meta}`, never a bare array. */
+@Serializable
+data class Page<T>(val items: List<T> = emptyList(), val meta: PageMeta = PageMeta())
+
 @Serializable
 data class AgentSocial(
     val watchers: Int? = null,
