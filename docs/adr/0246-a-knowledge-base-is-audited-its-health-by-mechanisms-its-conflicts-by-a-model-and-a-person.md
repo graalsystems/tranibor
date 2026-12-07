@@ -119,7 +119,7 @@ Two facts bound the answer:
    a pair across two bases would show each base's text to the readers of the other, whose reach and
    grants differ. Starting an audit, deciding a conflict and turning indexing on are audited
    (`knowledge.audit`, `knowledge.conflict.decide`, `knowledge.index.toggle`).
-9. **An audit is a job a person starts, and a schedule a curator may turn on.** `KnowledgeAudit` is a
+9. **An audit is a job a person starts, and a schedule a curator may turn on** (S88-09, S88-14). `KnowledgeAudit` is a
    Temporal workflow (plan, judge in a batch, check, record, resolve), idempotent like
    `KnowledgeDistill`, with the same in-process fallback under the fakes. It runs on demand. Running it
    after each sync, on the changed chunks only, is a per-base setting, off by default, and comes only

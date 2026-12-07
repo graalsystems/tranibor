@@ -19,6 +19,12 @@ ACTIVITIES = ROOT / "apps" / "orchestrator" / "src" / "tranibor_orchestrator" / 
 #: French names (S34-02). The release train's sixteen are the `software-delivery` plugin's since round D
 #: of ADR 0181, pinned by `plugins/software-delivery/tests/test_train_on_the_worker_seam.py`.
 RECORDED_ACTIVITY_NAMES = {
+    "submit_audit_batch",
+    "record_audit",
+    "plan_audit",
+    "judge_audit",
+    "fail_audit",
+    "collect_audit_batch",
     "accept_pending_facts",
     "action_state",
     "await_run",

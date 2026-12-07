@@ -492,6 +492,8 @@ class Settings(BaseSettings):
     knowledge_audit_neighbours: int = 8
     knowledge_audit_budget_usd: float = 5.0
     knowledge_audit_output_tokens: int = 200
+    #: the judgements go through the gateway's batch API at half the price (ADR 0190); off: one call each
+    knowledge_audit_batch: bool = False
     #: a search hit carries the open conflicts its passage is part of (S88-13). Off: ADR 0246 §12 takes it
     #: only once the detector's precision is measured at 0.8 or more; turning it on is that decision
     knowledge_disputed_hits: bool = False

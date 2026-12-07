@@ -19,8 +19,11 @@ ADR 0246 §4-9).
 5. **A budget**, checked before each call against the estimate of that call; over it, the audit stops and
    records what it has checked so far, nothing it has not.
 
-The audit runs as a background job of the API (`conversions.spawn`), not a Temporal workflow yet: an API
-restart mid-audit leaves it `running` until it is started again (its answers already stored are reused).
+The audit is the `KnowledgeAudit` Temporal workflow (one activity per step below, `step_*`); where there is
+no worker (the fakes, the tests, an audit after a sync) `run_audit` runs the same steps in sequence. With
+`knowledge_audit_batch`, the judgements first go through the gateway's batch API at half the price
+(ADR 0190); what the batch could not answer is judged one call each. On PostgreSQL the neighbours come
+from the embeddings pgvector holds.
 """
 
 from __future__ import annotations
@@ -33,9 +36,18 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from typing import Any, Protocol
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import undefer
+from tranibor_adapters.batch import (
+    DISCOUNT,
+    BatchBackend,
+    BatchError,
+    BatchRequest,
+    GatewayBatches,
+    json_text,
+)
+from tranibor_adapters.fakes.batch import FakeBatches
 from tranibor_core import utcnow
 
 from ..config import Settings, get_settings
@@ -48,7 +60,7 @@ from . import offload
 from .distill import CHARS_PER_TOKEN, DistillationError, GatewayDistiller, cost_of, distiller_model
 from .embeddings import cosine, words
 from .grounding import _any_same, figures, sentences
-from .index import is_indexed
+from .index import has_vector_column, is_indexed
 from .minhash import THRESHOLD, near_duplicates
 
 logger = get_logger("tranibor.knowledge.audit")
@@ -117,24 +129,32 @@ class FakeJudge:
     model = "fake/judge"
 
     async def judge(self, a: Passage, b: Passage) -> dict[str, Any]:
-        for first in sentences(a.body):
-            for second in sentences(b.body):
-                if len(words_set(first) & words_set(second)) < 2:
-                    continue
-                fa, fb = figures(first), figures(second)
-                shared = {f.dimension for f in fa} & {f.dimension for f in fb}
-                if shared and not any(
-                    _any_same([f for f in fa if f.dimension == d], [f for f in fb if f.dimension == d])
-                    for d in shared
-                ):
-                    return {
-                        "verdict": "contradiction",
-                        "quote_a": first,
-                        "quote_b": second,
-                        "subject": a.section.split(" > ")[-1] or a.filename,
-                        "why": "The two passages give different figures for the same thing.",
-                    }
-        return {"verdict": "compatible", "quote_a": "", "quote_b": "", "subject": "", "why": ""}
+        found = fake_verdict(a.body, b.body)
+        if found["verdict"] != "compatible":
+            found["subject"] = a.section.split(" > ")[-1] or a.filename
+        return found
+
+
+def fake_verdict(a: str, b: str) -> dict[str, Any]:
+    """The fakes' rule: sentences sharing words with figures of one dimension that never agree contradict."""
+    for first in sentences(a):
+        for second in sentences(b):
+            if len(words_set(first) & words_set(second)) < 2:
+                continue
+            fa, fb = figures(first), figures(second)
+            shared = {f.dimension for f in fa} & {f.dimension for f in fb}
+            if shared and not any(
+                _any_same([f for f in fa if f.dimension == d], [f for f in fb if f.dimension == d])
+                for d in shared
+            ):
+                return {
+                    "verdict": "contradiction",
+                    "quote_a": first,
+                    "quote_b": second,
+                    "subject": "",
+                    "why": "The two passages give different figures for the same thing.",
+                }
+    return {"verdict": "compatible", "quote_a": "", "quote_b": "", "subject": "", "why": ""}
 
 
 class GatewayJudge:
@@ -222,7 +242,28 @@ async def _passages(session: Any, base: KnowledgeBase) -> tuple[list[Passage], d
         )
         if chunk.embedding:
             vectors[chunk.id] = list(chunk.embedding)
+    if not vectors and passages and await has_vector_column(session):
+        vectors = await _pgvectors(session, base.id)
     return passages, vectors
+
+
+async def _pgvectors(session: Any, base_id: str) -> dict[str, list[float]]:
+    """The embeddings PostgreSQL holds in pgvector (`embedding_vec`), where the JSON column is empty: read as
+    text (`[0.1,0.2,…]`) and parsed, so the audit's neighbours come from meaning there too."""
+    rows = await session.execute(
+        text(
+            "SELECT id, embedding_vec::text FROM knowledge_chunks "
+            "WHERE knowledge_base_id = :base AND embedding_vec IS NOT NULL"
+        ),
+        {"base": base_id},
+    )
+    return {str(chunk_id): parse_vector(str(value)) for chunk_id, value in rows.tuples()}
+
+
+def parse_vector(value: str) -> list[float]:
+    """pgvector's text form, `[0.1,0.2]`, as floats."""
+    inside = value.strip().removeprefix("[").removesuffix("]")
+    return [float(x) for x in inside.split(",") if x.strip()]
 
 
 def _eligible(a: Passage, b: Passage) -> bool:
@@ -391,22 +432,36 @@ async def _store(
         logger.info("knowledge.audit.answer_already_stored", base=base.id, digest=digest)
 
 
-async def run_audit(
-    org: str, base_id: str, requested_by: str, *, judge: Judge | None = None, max_usd: float | None = None
-) -> dict[str, Any]:
-    """Plans, judges what is not stored, checks, records. Returns the summary also written on the base."""
+# ─────────────────────────────── the steps ───────────────────────────────
+#
+# What the `KnowledgeAudit` workflow runs, one activity each (ADR 0246 §9), and what `run_audit` runs in
+# sequence where there is no worker (the fakes, the tests, an audit after a sync). Every step plans the
+# pairs again from the base as it is: an answer is found by the digest of what it read, so a step replayed
+# or retried makes no second call, and a base changed between two steps judges the pairs it now has.
+
+
+@dataclass
+class _Plan:
+    org_id: str
+    pairs: list[Pair]
+    left_out: int
+    stored: dict[str, dict[str, Any]]
+    price: Price
+    mode: str
+
+
+async def _plan(org: str, base_id: str, model: str) -> _Plan | None:
     settings = get_settings()
-    judge = judge or get_judge(settings)
-    outcome = Outcome()
     async with session_scope(orgs=[org]) as session:
         base = await session.get(KnowledgeBase, base_id)
         if base is None or not is_indexed(base):
-            return {"status": "gone"}
+            return None
         passages, vectors = await _passages(session, base)
         twins = await _twins(session, base)
         stored = await _stored_digests(session, base.id)
-        price = await price_of(session, base.org_id, judge.model)
-    pairs, outcome.left_out = await offload.run(
+        price = await price_of(session, base.org_id, model)
+        org_id = base.org_id
+    pairs, left_out = await offload.run(
         plan_pairs,
         passages,
         vectors,
@@ -414,45 +469,218 @@ async def run_audit(
         settings.knowledge_audit_max_pairs,
         settings.knowledge_audit_neighbours,
     )
-    outcome.pairs = len(pairs)
-    budget = min(settings.knowledge_audit_budget_usd, max_usd if max_usd is not None else math.inf)
-    found: list[tuple[Pair, dict[str, Any]]] = []
-    for pair in pairs:
-        digest = pair_digest(judge.model, pair.a, pair.b)
-        answer = stored.get(digest)
-        if answer is not None:
-            outcome.reused += 1
-        else:
-            estimate_usd = call_estimate(price, pair.a, pair.b, settings.knowledge_audit_output_tokens) or 0.0
-            if outcome.spent_usd + estimate_usd > budget:
-                outcome.status, outcome.error = (
-                    "over_budget",
-                    f"the audit stopped at its budget of ${budget:.2f}",
+    return _Plan(org_id, pairs, left_out, stored, price, "embedding" if vectors else "words")
+
+
+def _budget(max_usd: float | None) -> float:
+    return min(get_settings().knowledge_audit_budget_usd, max_usd if max_usd is not None else math.inf)
+
+
+def judge_model(settings: Settings | None = None) -> str:
+    return FakeJudge.model if (settings or get_settings()).fakes else distiller_model(settings)
+
+
+def get_audit_batches(settings: Settings | None = None) -> tuple[BatchBackend, str] | None:
+    """The batch backend judging at half price (ADR 0190), or `None`: the synchronous path."""
+    settings = settings or get_settings()
+    if not settings.knowledge_audit_batch:
+        return None
+    if settings.fakes:
+        return FAKE_AUDIT_BATCHES, judge_model(settings)
+    if not settings.gateway_master_key:
+        return None
+    return GatewayBatches(settings.gateway_url, settings.gateway_master_key), judge_model(settings)
+
+
+def fake_answer(request: BatchRequest) -> str:
+    """The fakes' batch answers as the fake judge would (the two passages read back from the request)."""
+    found = re.match(r"=== PASSAGE A: .*? ===\n(.*)\n\n=== PASSAGE B: .*? ===\n(.*)\n\Z", request.user, re.S)
+    if found is None:
+        return json.dumps({"verdict": "compatible"})
+    return json.dumps(fake_verdict(found.group(1), found.group(2)))
+
+
+FAKE_AUDIT_BATCHES = FakeBatches(respond=fake_answer)
+
+
+async def step_plan(org: str, base_id: str, max_usd: float | None = None) -> dict[str, Any]:
+    """What the audit will judge: its pairs, the calls still to make, its budget, and whether it batches."""
+    settings = get_settings()
+    model = judge_model(settings)
+    planned = await _plan(org, base_id, model)
+    if planned is None:
+        return {"status": "gone"}
+    todo = sum(pair_digest(model, p.a, p.b) not in planned.stored for p in planned.pairs)
+    return {
+        "status": "planned",
+        "pairs": len(planned.pairs),
+        "todo": todo,
+        "budget_usd": _budget(max_usd),
+        "batch": bool(todo) and get_audit_batches(settings) is not None,
+        "batch_poll_s": settings.knowledge_distill_batch_poll_seconds,
+        "model": model,
+    }
+
+
+async def _batch_record(org: str, base_id: str) -> dict[str, Any]:
+    async with session_scope(orgs=[org]) as session:
+        base = await session.get(KnowledgeBase, base_id)
+        return dict(((base.audit or {}) if base is not None else {}).get("batch") or {})
+
+
+async def _keep_batch(org: str, base_id: str, batch: dict[str, Any]) -> None:
+    async with session_scope(orgs=[org]) as session:
+        base = await session.get(KnowledgeBase, base_id)
+        if base is not None:
+            base.audit = {**(base.audit or {}), "batch": batch}
+
+
+async def step_submit_batch(org: str, base_id: str) -> dict[str, Any]:
+    """The pairs nobody judged, as one batch, once: its id is kept on the base, so a replay polls it."""
+    chosen = get_audit_batches()
+    if chosen is None:
+        return {"status": "unavailable"}
+    backend, model = chosen
+    planned = await _plan(org, base_id, model)
+    if planned is None:
+        return {"status": "gone"}
+    wanted: dict[str, str] = {}
+    requests: list[BatchRequest] = []
+    for n, pair in enumerate(planned.pairs):
+        digest = pair_digest(model, pair.a, pair.b)
+        if digest not in planned.stored:
+            wanted[f"pair-{n}"] = digest
+            requests.append(
+                BatchRequest(
+                    f"pair-{n}",
+                    JUDGE_INSTRUCTIONS,
+                    passages_text(pair.a, pair.b),
+                    get_settings().knowledge_audit_output_tokens,
                 )
-                break
-            try:
-                answer = await judge.judge(pair.a, pair.b)
-            except Exception as error:  # one pair the gateway refuses does not stop the audit
-                outcome.dropped += 1
-                if len(outcome.dropped_reasons) < 10:
-                    outcome.dropped_reasons.append(
-                        f"{pair.a.filename} / {pair.b.filename}: {str(error)[:120]}"
-                    )
-                continue
-            used = answer.get("usage") or {}
-            cost = (
-                cost_of(price, int(used.get("input_tokens") or 0), int(used.get("output_tokens") or 0)) or 0.0
             )
-            outcome.spent_usd += cost
-            outcome.judged += 1
-            await _store(org, base, judge.model, digest, answer, cost)
+    if not requests:
+        return {"status": "nothing_to_do"}
+    kept = await _batch_record(org, base_id)
+    if kept.get("requests") == wanted and kept.get("state") == "submitted":
+        return {"status": "submitted", "batch_id": kept["id"], "resumed": True}
+    try:
+        batch_id = await backend.submit(model, requests)
+    except BatchError as error:
+        logger.warning("knowledge.audit.batch_refused", base=base_id, error=str(error))
+        return {"status": "unavailable", "reason": str(error)}
+    await _keep_batch(
+        org, base_id, {"id": batch_id, "provider": backend.name, "state": "submitted", "requests": wanted}
+    )
+    return {"status": "submitted", "batch_id": batch_id, "resumed": False}
+
+
+async def step_collect_batch(org: str, base_id: str) -> dict[str, Any]:
+    """One poll; once the batch ended, every answer it gave is stored by digest at the batch price. A pair
+    it could not answer is left to `step_judge`."""
+    batch = await _batch_record(org, base_id)
+    chosen = get_audit_batches()
+    if batch.get("state") != "submitted" or chosen is None:
+        return {"status": "done", "cost_usd": 0.0}
+    backend, model = chosen
+    if (await backend.poll(batch["id"])).state == "in_progress":
+        return {"status": "in_progress"}
+    async with session_scope(orgs=[org]) as session:
+        base = await session.get(KnowledgeBase, base_id)
+        if base is None:
+            return {"status": "gone"}
+        price = await price_of(session, base.org_id, model)
+    stored = 0
+    cost = 0.0
+    for result in await backend.results(batch["id"]):
+        digest = batch["requests"].get(result.custom_id)
+        answer = json_text(result.text) if digest and result.status == "succeeded" else None
+        if digest is None or answer is None:
+            continue
+        usage = {k: int(result.usage.get(k) or 0) for k in ("input_tokens", "output_tokens")}
+        paid = (cost_of(price, usage["input_tokens"], usage["output_tokens"]) or 0.0) * DISCOUNT
+        await _store(org, base, model, digest, {**answer, "usage": usage, "batch": batch["id"]}, paid)
+        stored += 1
+        cost += paid
+    await _keep_batch(org, base_id, {**batch, "state": "collected"})
+    return {"status": "done", "cost_usd": cost, "stored": stored}
+
+
+async def step_judge(
+    org: str,
+    base_id: str,
+    spent_usd: float = 0.0,
+    max_usd: float | None = None,
+    *,
+    judge: Judge | None = None,
+) -> dict[str, Any]:
+    """Judges, one call each, the pairs no answer is stored for, a budget check before every call."""
+    settings = get_settings()
+    judge = judge or get_judge(settings)
+    planned = await _plan(org, base_id, judge.model)
+    if planned is None:
+        return {"status": "gone"}
+    async with session_scope(orgs=[org]) as session:
+        base = await session.get(KnowledgeBase, base_id)
+    if base is None:
+        return {"status": "gone"}
+    budget, spent, judged = _budget(max_usd), spent_usd, 0
+    errors: list[str] = []
+    status, error = "done", None
+    for pair in planned.pairs:
+        digest = pair_digest(judge.model, pair.a, pair.b)
+        if digest in planned.stored:
+            continue
+        estimate_usd = (
+            call_estimate(planned.price, pair.a, pair.b, settings.knowledge_audit_output_tokens) or 0.0
+        )
+        if spent + estimate_usd > budget:
+            status, error = "over_budget", f"the audit stopped at its budget of ${budget:.2f}"
+            break
+        try:
+            answer = await judge.judge(pair.a, pair.b)
+        except Exception as failure:  # one pair the gateway refuses does not stop the audit
+            errors.append(f"{pair.a.filename} / {pair.b.filename}: {str(failure)[:120]}")
+            continue
+        used = answer.get("usage") or {}
+        cost = (
+            cost_of(planned.price, int(used.get("input_tokens") or 0), int(used.get("output_tokens") or 0))
+            or 0.0
+        )
+        spent += cost
+        judged += 1
+        await _store(org, base, judge.model, digest, answer, cost)
+    return {
+        "status": status,
+        "error": error,
+        "cost_usd": round(spent - spent_usd, 6),
+        "judged": judged,
+        "errors": errors[:10],
+    }
+
+
+async def step_record(
+    org: str, base_id: str, requested_by: str, run: dict[str, Any], model: str
+) -> dict[str, Any]:
+    """Checks every stored answer of the planned pairs and records the conflicts kept; the base's `audit`
+    says what the run did. A pair with no stored answer (over budget) records nothing."""
+    planned = await _plan(org, base_id, model)
+    if planned is None:
+        return {"status": "gone"}
+    verdicts: dict[str, int] = {}
+    reasons: list[str] = list(run.get("errors") or [])
+    dropped = len(reasons)
+    found: list[tuple[Pair, dict[str, Any]]] = []
+    for pair in planned.pairs:
+        answer = planned.stored.get(pair_digest(model, pair.a, pair.b))
+        if answer is None:
+            continue
         kept, why = checked(answer, pair.a, pair.b)
         verdict = str(answer.get("verdict") or "unknown").lower()
-        outcome.verdicts[verdict] = outcome.verdicts.get(verdict, 0) + 1
+        verdicts[verdict] = verdicts.get(verdict, 0) + 1
         if why is not None:
-            outcome.dropped += 1
-            if len(outcome.dropped_reasons) < 10:
-                outcome.dropped_reasons.append(f"{pair.a.filename} / {pair.b.filename}: {why}")
+            dropped += 1
+            if len(reasons) < 10:
+                reasons.append(f"{pair.a.filename} / {pair.b.filename}: {why}")
         if kept is not None:
             found.append((pair, kept))
     now = utcnow()
@@ -466,19 +694,74 @@ async def run_audit(
                 base,
                 register.Side(pair.a.document_id, pair.a.filename, pair.a.section, kept["quote_a"]),
                 register.Side(pair.b.document_id, pair.b.filename, pair.b.section, kept["quote_b"]),
-                register.Finding(kept["verdict"], kept["subject"], kept["why"], judge.model),
+                register.Finding(kept["verdict"], kept["subject"], kept["why"], model),
                 now,
             )
-        outcome.conflicts = len(found)
         await register.resolve_gone(session, base.id, now)
+        judged = int(run.get("judged") or 0)
         summary = {
-            **outcome.__dict__,
-            "spent_usd": round(outcome.spent_usd, 4),
-            "model": judge.model,
-            "mode": "embedding" if vectors else "words",
+            "status": run.get("status") or "done",
+            "error": run.get("error"),
+            "pairs": len(planned.pairs),
+            "left_out": planned.left_out,
+            "judged": judged,
+            "reused": max(sum(v for v in verdicts.values()) - judged, 0),
+            "verdicts": verdicts,
+            "dropped": dropped,
+            "dropped_reasons": reasons[:10],
+            "conflicts": len(found),
+            "spent_usd": round(float(run.get("spent_usd") or 0.0), 4),
+            "model": model,
+            "mode": planned.mode,
+            "batch": (base.audit or {}).get("batch"),
             "requested_by": requested_by,
             "at": now.isoformat(),
         }
         base.audit = summary
-    logger.info("knowledge.audited", org=org, base=base_id, pairs=outcome.pairs, conflicts=outcome.conflicts)
+    logger.info("knowledge.audited", org=org, base=base_id, pairs=summary["pairs"], conflicts=len(found))
     return summary
+
+
+async def step_fail(org: str, base_id: str, error: str, code: str, requested_by: str) -> dict[str, Any]:
+    """Records why an audit stopped; the answers already stored stay for the next one."""
+    async with session_scope(orgs=[org]) as session:
+        base = await session.get(KnowledgeBase, base_id)
+        if base is None:
+            return {"status": "gone"}
+        base.audit = {
+            **(base.audit or {}),
+            "status": "failed",
+            "code": code,
+            "error": error[:2000],
+            "requested_by": requested_by,
+            "at": utcnow().isoformat(),
+        }
+        return dict(base.audit)
+
+
+async def run_audit(
+    org: str, base_id: str, requested_by: str, *, judge: Judge | None = None, max_usd: float | None = None
+) -> dict[str, Any]:
+    """The workflow's steps in sequence, where there is no worker: plan, the batch when there is one, the
+    synchronous judgements of what it left, the record. Returns the summary written on the base."""
+    import asyncio
+
+    planned = await step_plan(org, base_id, max_usd)
+    if planned["status"] != "planned":
+        return planned
+    spent = 0.0
+    if planned["batch"] and judge is None:
+        sent = await step_submit_batch(org, base_id)
+        while sent.get("status") == "submitted":
+            got = await step_collect_batch(org, base_id)
+            if got["status"] != "in_progress":
+                spent += float(got.get("cost_usd") or 0.0)
+                break
+            await asyncio.sleep(0 if get_settings().fakes else int(planned["batch_poll_s"]))
+    judged = await step_judge(org, base_id, spent, max_usd, judge=judge)
+    if judged.get("status") == "gone":
+        return judged
+    model = (judge or get_judge()).model
+    return await step_record(
+        org, base_id, requested_by, {**judged, "spent_usd": spent + float(judged["cost_usd"])}, model
+    )

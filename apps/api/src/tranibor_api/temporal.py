@@ -67,6 +67,11 @@ def knowledge_distill_id(base_id: str, started_at: str) -> str:
     return f"knowledge-distill-{base_id}-{re.sub(r'[^0-9]', '', started_at)}"
 
 
+def knowledge_audit_id(base_id: str, started_at: str) -> str:
+    """One audit run per request (S88-09): a finished workflow's id cannot be reused."""
+    return f"knowledge-audit-{base_id}-{re.sub(r'[^0-9]', '', started_at)}"
+
+
 def hosted_build_id(org_id: str, key: str, attempt: int) -> str:
     """One build per organisation, build key and attempt (S41-08): a second version with the same
     zip starts nothing, a failed build published again is the next attempt."""
@@ -118,6 +123,10 @@ class TemporalGateway(Protocol):
     async def start_hosted_build(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_session_pod(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
     async def start_knowledge_distill(self, workflow_id: str, payload: dict[str, Any]) -> str: ...
+    async def start_knowledge_audit(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        """A base's audit (S88-09, ADR 0246 §9): `KnowledgeAudit` in the orchestrator."""
+        ...
+
     async def start_run_cancellation(self, workflow_id: str, payload: dict[str, Any]) -> str:
         """Stop a run on its executor, archive its logs, close its key and book its spend once:
         `RunCancellation` in the orchestrator, the `cancel_run` activity (ADR 0142 §2)."""
@@ -246,6 +255,27 @@ class FakeTemporal:
                     payload["base_id"],
                     payload["requested_by"],
                     exclude=payload.get("exclude") or [],
+                    max_usd=payload.get("max_usd"),
+                ),
+            )
+        return workflow_id
+
+    async def start_knowledge_audit(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        """Records the start and, as no worker exists here, runs the audit's steps in this process."""
+        from functools import partial
+
+        from .knowledge.audit import run_audit
+        from .knowledge.conversion import conversions
+
+        if workflow_id not in self.started:
+            self.started[workflow_id] = payload
+            conversions.spawn(
+                "audit",
+                partial(
+                    run_audit,
+                    payload["org"],
+                    payload["base_id"],
+                    payload["requested_by"],
                     max_usd=payload.get("max_usd"),
                 ),
             )
@@ -413,6 +443,9 @@ class RealTemporal:
 
     async def start_knowledge_distill(self, workflow_id: str, payload: dict[str, Any]) -> str:
         return await self._start("KnowledgeDistill", workflow_id, payload)
+
+    async def start_knowledge_audit(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("KnowledgeAudit", workflow_id, payload)
 
     async def start_memory_ingestion(self, workflow_id: str, payload: dict[str, Any]) -> str:
         """A project's memory loop (S51-02): `MemoryIngestion` in the orchestrator."""

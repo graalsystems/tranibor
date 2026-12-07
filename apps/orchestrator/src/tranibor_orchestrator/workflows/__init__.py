@@ -16,6 +16,7 @@ from .evals import EvalMatrix
 from .findings import FindingsTriage
 from .interpreter import WorkflowInterpreter
 from .knowledge import KnowledgeSync
+from .knowledge_audit import KnowledgeAudit
 from .knowledge_distill import KnowledgeDistill
 from .memory import MemoryIngestion
 from .provisioning import ProjectProvisioning
@@ -33,6 +34,7 @@ ALL_WORKFLOWS = [
     TrackerReconciliation,
     AgentTrial,
     KnowledgeSync,
+    KnowledgeAudit,
     KnowledgeDistill,
     HostedImageBuild,
     AgentSessionPod,
@@ -55,6 +57,7 @@ __all__ = [
     "EvalMatrix",
     "FindingsTriage",
     "HostedImageBuild",
+    "KnowledgeAudit",
     "KnowledgeDistill",
     "KnowledgeSync",
     "MemoryIngestion",
