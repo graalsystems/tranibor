@@ -3,7 +3,9 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { DataTable, type DataColumn } from "@/components/data-table";
 import { Alert, Badge, Button, Card, Empty, Field, Input, Lead, ReadState, Select, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { relative } from "@/lib/format";
@@ -55,7 +57,7 @@ export function parseFields(text: string): Record<string, string> | null {
 const messageOf = (cause: unknown, fallback: string) => (cause instanceof Error ? cause.message : fallback);
 
 /**
- * My event rules (S89-66, ADR 0273 §9), in the order they are tried, a form to write one, and the proposals my
+ * My event rules (S89-66, ADR 0273 §9), in the order they are tried, a page to write one, and the proposals my
  * `propose` rules filed (S89-67, §11), which only this session confirms or refuses. The form never offers a `task`
  * or a `start` rule for events from anyone; the API refuses it with a 422 all the same.
  */
@@ -74,57 +76,135 @@ export function EventRules() {
   );
 }
 
+/** The page that writes a rule (ADR 0265 §4). */
+export const NEW_EVENT_RULE_HREF = "/me/event-rules/new";
+
+/**
+ * My rules (OR-1204A-me-event-rules, ADR 0265), one row per rule in the order they are tried — its name, what it
+ * does, whose events it answers, what they must contain, its hourly limit, whether it is on — searchable,
+ * sortable, in pages. The ticked rules are deleted after a confirmation; writing one opens its own page. A rule
+ * has no page of its own (the API offers no rule to read or change one): a row opens nothing.
+ */
 function Rules() {
   const { t } = useMessages();
   const { org } = useSession();
   const queryClient = useQueryClient();
   const rules = useQuery({ queryKey: ["my-event-rules", org], queryFn: () => api.myEventRules(org) });
-  const [error, setError] = useState<string | null>(null);
   const items = rules.data?.items ?? [];
+  const actionLabel = (rule: EventRule) => t(ACTIONS.find((a) => a.value === rule.action)!.label);
+  const fromLabel = (rule: EventRule) =>
+    t(rule.from === "me" ? "shell.eventRules.fromMe" : "shell.eventRules.fromAnyone");
+  const columns: DataColumn<EventRule>[] = [
+    {
+      key: "order",
+      header: t("shell.eventRules.col.order"),
+      align: "right",
+      cell: (rule) => <span className="tabular-nums">{rule.position + 1}</span>,
+      sortValue: (rule) => rule.position,
+    },
+    {
+      key: "name",
+      header: t("shell.eventRules.name"),
+      cell: (rule) => (
+        <span data-testid={`event-rule-${rule.id}`} data-verbatim>
+          {rule.name}
+        </span>
+      ),
+      sortValue: (rule) => rule.name,
+    },
+    { key: "action", header: t("shell.eventRules.action"), cell: actionLabel, sortValue: actionLabel },
+    { key: "from", header: t("shell.eventRules.from"), cell: fromLabel, sortValue: fromLabel },
+    {
+      key: "contains",
+      header: t("shell.eventRules.contains"),
+      cell: (rule) => (rule.contains ? <span data-verbatim>{rule.contains}</span> : <span className="text-ink-muted">—</span>),
+      sortValue: (rule) => rule.contains,
+    },
+    {
+      key: "limit",
+      header: t("shell.eventRules.limit"),
+      align: "right",
+      cell: (rule) => rule.limit_per_hour,
+      sortValue: (rule) => rule.limit_per_hour,
+    },
+    {
+      key: "state",
+      header: t("shell.eventRules.col.state"),
+      cell: (rule) =>
+        rule.enabled === false ? (
+          <Badge tone="neutral">{t("shell.eventRules.disabled")}</Badge>
+        ) : (
+          <Badge tone="ok" variant="soft">
+            {t("shell.eventRules.enabled")}
+          </Badge>
+        ),
+      sortValue: (rule) => (rule.enabled === false ? 0 : 1),
+    },
+  ];
   return (
     <div className="space-y-4">
-      <ReadState lecture={rules} quoi={t("shell.eventRules.reading")} />
-      {rules.data && items.length === 0 && <Empty>{t("shell.eventRules.empty")}</Empty>}
-      {error && <Alert tone="danger">{error}</Alert>}
-      <ol className="space-y-2">
-        {items.map((rule) => (
-          <li key={rule.id} data-testid={`event-rule-${rule.id}`}>
-            <Card
-              title={rule.name}
-              verbatimTitle
-              action={
-                <span className="flex items-center gap-2">
-                  {rule.enabled === false && <Badge tone="neutral">{t("shell.eventRules.disabled")}</Badge>}
-                  <Button
-                    size="sm"
-                    tone="danger"
-                    onClick={async () => {
-                      setError(null);
-                      try {
-                        await api.deleteMyEventRule(rule.id);
-                        await queryClient.invalidateQueries({ queryKey: ["my-event-rules"] });
-                      } catch (cause) {
-                        setError(messageOf(cause, t("shell.eventRules.notWritten")));
-                      }
-                    }}
-                  >
-                    {t("shell.eventRules.delete")}
-                  </Button>
-                </span>
-              }
-            >
-              <p className="text-sm text-ink-muted">
-                {t("shell.eventRules.summary", {
-                  action: t(ACTIONS.find((a) => a.value === rule.action)!.label),
-                  from: t(rule.from === "me" ? "shell.eventRules.fromMe" : "shell.eventRules.fromAnyone"),
-                  limit: rule.limit_per_hour,
-                })}
-              </p>
-            </Card>
-          </li>
-        ))}
-      </ol>
+      {!rules.data ? (
+        <ReadState lecture={rules} quoi={t("shell.eventRules.reading")} />
+      ) : (
+        <DataTable
+          rows={items}
+          columns={columns}
+          rowKey={(rule) => rule.id}
+          searchText={(rule) =>
+            [rule.name, actionLabel(rule), fromLabel(rule), rule.contains, ...(rule.connectors ?? [])]
+              .filter(Boolean)
+              .join(" ")
+          }
+          searchPlaceholder={t("shell.eventRules.search")}
+          bulkActions={[
+            {
+              key: "delete",
+              label: t("shell.eventRules.delete"),
+              tone: "danger",
+              confirm: (rows) =>
+                t("shell.eventRules.deleteQuestion", {
+                  n: rows.length,
+                  names: rows.map((rule) => rule.name).join(", "),
+                }),
+              run: async (rows) => {
+                try {
+                  for (const rule of rows) {
+                    try {
+                      await api.deleteMyEventRule(rule.id);
+                    } catch (cause) {
+                      throw new Error(messageOf(cause, t("shell.eventRules.notWritten")));
+                    }
+                  }
+                } finally {
+                  await queryClient.invalidateQueries({ queryKey: ["my-event-rules"] });
+                }
+              },
+            },
+          ]}
+          createHref={NEW_EVENT_RULE_HREF}
+          createLabel={t("shell.eventRules.add")}
+          empty={t("shell.eventRules.empty")}
+          caption={t("shell.eventRules.title")}
+          initialSort={{ key: "order", direction: "asc" }}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Write a rule (ADR 0265 §4): the creation page of the rules' list. Once written, the page goes back to the list,
+ * where the rule takes its place in the order.
+ */
+export function NewEventRule() {
+  const { t } = useMessages();
+  const { org } = useSession();
+  return (
+    <div className="space-y-4">
       <RuleForm org={org} />
+      <p className="text-sm">
+        <Link href="/me/event-rules">{t("shell.eventRules.back")}</Link>
+      </p>
     </div>
   );
 }
@@ -132,6 +212,7 @@ function Rules() {
 function RuleForm({ org }: { org: string }) {
   const { t } = useMessages();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [name, setName] = useState("");
   const [action, setAction] = useState<Action>("notify");
   const [from, setFrom] = useState<"me" | "anyone">("me");
@@ -181,6 +262,7 @@ function RuleForm({ org }: { org: string }) {
       setTarget({});
       setFieldsText("");
       await queryClient.invalidateQueries({ queryKey: ["my-event-rules"] });
+      router.push("/me/event-rules");
     } catch (cause) {
       setError(messageOf(cause, t("shell.eventRules.notWritten")));
     }

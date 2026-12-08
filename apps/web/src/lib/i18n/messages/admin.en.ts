@@ -194,7 +194,7 @@ export const admin = {
   "admin.groups.reading": "the groups",
   "admin.groups.emptyTitle": "No group yet",
   "admin.groups.emptyManage":
-    "Create one below, then add members of the organisation to it.",
+    "Create one with New group, then add members of the organisation to it.",
   "admin.groups.emptyRead":
     "An administrator of the organisation creates them.",
   "admin.groups.title": "Groups",
@@ -211,6 +211,12 @@ export const admin = {
   "admin.groups.name": "Name",
   "admin.groups.nameHint": "What people read; the slug when left empty.",
   "admin.groups.create": "Create the group",
+  "admin.groups.search": "Search the groups",
+  "admin.groups.delete": "Delete",
+  "admin.groups.deleteQuestion": "Delete {n} group(s): {names}? Steps and approvals that name them no longer find anyone in them.",
+  "admin.groups.slugReserved": "\"new\" is the address of this page: choose another slug.",
+  "admin.groups.back": "Back to the groups",
+  "admin.groups.forbidden": "Only an administrator of {org} creates its groups.",
   "admin.egressProvider.refused": "the request was refused",
   "admin.group.reading": "the group",
   "admin.group.scimTitle": "This group comes from the identity provider",
@@ -437,7 +443,7 @@ export const admin = {
   "admin.outposts.switchedOff": "Outposts are switched off",
   "admin.outposts.emptyTitle": "No outpost yet",
   "admin.outposts.empty":
-    "Create one below, then enrol its first instance with a token.",
+    "Create one with New outpost, then enrol its first instance with a token.",
   "admin.outposts.title": "Outposts",
   "admin.outposts.status": "Status",
   "admin.outposts.instances": "Instances",
@@ -455,6 +461,9 @@ export const admin = {
   "admin.outposts.slugError":
     "Lower case letters, digits and hyphens, 63 at most, not starting with a hyphen.",
   "admin.outposts.create": "Create the outpost",
+  "admin.outposts.search": "Search the outposts",
+  "admin.outposts.deleteManyQuestion": "Delete these {n} outposts? Their instances, the memory of their keys and what is left of their calls go with them, and none of it comes back. An outpost is deleted once it is revoked and no connector routes to it.",
+  "admin.outposts.back": "Back to the outposts",
   "admin.connectorFields.notForTools": "not enabled for tools",
   "admin.connectorFields.revoked": "revoked",
   "admin.connectorFields.createInOutposts": "Create one in Outposts",

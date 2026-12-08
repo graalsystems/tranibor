@@ -132,7 +132,8 @@ outposts switched off (`TRANIBOR_OUTPOSTS`), so that nothing is created and no t
 without a signing key, so that no token is issued. Both come from the list of outposts (`enabled`,
 `door_signing_key`), not from a refusal.
 
-1. **Create the outpost**: a slug and a name. It has no instance yet. Its page then says how to
+1. **Create the outpost**: *New outpost* on the list opens `/admin/outposts/new`, a slug and a name. It
+   has no instance yet. Its page then says how to
    install the daemon, open until an instance enrols: the two artefacts each release publishes, the
    image `ghcr.io/graalsystems/tranibor-outpost:<version>` and the chart
    `oci://ghcr.io/graalsystems/charts/tranibor-outpost` at the platform's own version (there is no

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Suspense } from "react";
 import { act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -157,6 +157,20 @@ describe("My runner", () => {
     expect(within(desk).queryByText("none announced")).toBeNull();
   });
 
+  it("is a list: one row per machine, searched and sorted, with no tick, no Create and no row page (ADR 0265)", async () => {
+    vi.mocked(api.myRunners).mockResolvedValue({
+      items: [runner([instance(), instance({ id: "i-desk", facts: { hostname: "desk" }, modes: ["native"] })])],
+    });
+    wrap(<MyRunnersPage />);
+    await screen.findByTestId("instance-i-laptop");
+    expect(screen.getByRole("table", { name: "Instances" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("link", { name: /create/i })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "native" } });
+    expect(screen.queryByTestId("instance-i-laptop")).toBeNull();
+    expect(screen.getByTestId("instance-i-desk")).toBeInTheDocument();
+  });
+
   it("says one run waiting in the singular", async () => {
     vi.mocked(api.myRunners).mockResolvedValue({ items: [runner([instance()], { runs_waiting: 1 })] });
     wrap(<MyRunnersPage />);
@@ -170,10 +184,13 @@ describe("My runner", () => {
     wrap(<MyRunnersPage />);
     const laptop = await screen.findByTestId("instance-i-laptop");
     expect(within(laptop).getByTestId("claude-state")).toHaveTextContent("Claude connected");
-    expect(within(laptop).queryByTestId("next-step")).toBeNull();
+    expect(screen.queryByTestId("step-i-laptop")).toBeNull();
     const desk = screen.getByTestId("instance-i-desk");
     expect(within(desk).getByTestId("claude-state")).toHaveTextContent("Claude not connected");
-    expect(within(desk).getByRole("link", { name: /Connect Claude window/ })).toHaveAttribute("href", CONNECT_CLAUDE_LINK);
+    const step = screen.getByTestId("step-i-desk");
+    expect(step).toHaveTextContent("Connect Claude on desk");
+    expect(within(step).getByRole("link", { name: /Connect Claude window/ })).toHaveAttribute("href", CONNECT_CLAUDE_LINK);
+    expect(screen.getAllByTestId("next-step")).toHaveLength(1);
   });
 
   it("gives the terminal's command on a personal installation, and the image's docker command on Windows", async () => {
@@ -197,7 +214,8 @@ describe("My runner", () => {
     vi.mocked(api.myRunners).mockResolvedValue({ items: [runner([instance({ providers: [] })])] });
     const { container } = wrap(<MyRunnersPage />);
     await screen.findByTestId("next-step");
-    expect(container.querySelectorAll("input, textarea, select, [contenteditable]")).toHaveLength(0);
+    // The list's search box finds a machine; nothing else on the page takes typing.
+    expect(container.querySelectorAll("input:not([type=search]), textarea, select, [contenteditable]")).toHaveLength(0);
     expect(container.textContent).not.toMatch(/sk-ant-|oauth/i);
   });
 
@@ -275,7 +293,9 @@ describe("The administrators' pages", () => {
     expect(within(apart).getByText("runner-ada")).toBeInTheDocument();
     expect(within(screen.getByTestId("outposts")).queryByText("runner-ada")).toBeNull();
     expect(within(screen.getByTestId("outposts")).getByText("Factory floor")).toBeInTheDocument();
-    expect(within(apart).queryByRole("button")).toBeNull();
+    // No gesture on someone's own runner: no tick, and no button but the sortable headers.
+    expect(within(apart).queryByRole("checkbox")).toBeNull();
+    expect(within(apart).queryByRole("button", { name: /approve|revoke|pause|delete/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /approve/i })).toBeNull();
   });
 

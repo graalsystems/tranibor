@@ -145,15 +145,10 @@ describe("the Groups page, in French", () => {
     expect(
       within(screen.getByTestId("group-scim-team")).getByTestId("group-source"),
     ).toHaveTextContent(translated("admin.groupSource.scim"));
+    // Creating a group opens its own page (ADR 0265 §4), named in French.
     expect(
-      screen.getByText(translated("admin.groups.newTitle")),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: translated("admin.groups.create") }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByLabelText(translated("admin.groups.slug")),
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: translated("admin.groups.newTitle") }),
+    ).toHaveAttribute("href", "/admin/groups/new");
     expect(screen.queryByText("New group")).toBeNull();
   });
 
@@ -197,8 +192,8 @@ describe("the Outposts page, in French", () => {
         within(table).getByRole("columnheader", { name: translated(key) }),
       ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: translated("admin.outposts.create") }),
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: translated("admin.outposts.newTitle") }),
+    ).toHaveAttribute("href", "/admin/outposts/new");
   });
 
   it("says when outposts are switched off by the deployment", async () => {

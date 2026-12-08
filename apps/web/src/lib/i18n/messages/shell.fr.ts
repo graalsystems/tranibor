@@ -685,6 +685,12 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.myRunners.claudeConnected": "Claude connecté", // lang: fr-ok
   "shell.myRunners.claudeNot": "Claude non connecté", // lang: fr-ok
   "shell.myRunners.next": "Étape suivante", // lang: fr-ok
+  "shell.myRunners.col.machine": "Machine", // lang: fr-ok
+  "shell.myRunners.col.org": "Organisation", // lang: fr-ok
+  "shell.myRunners.col.claude": "Claude", // lang: fr-ok
+  "shell.myRunners.col.running": "Exécutions", // lang: fr-ok
+  "shell.myRunners.search": "Rechercher parmi mes machines", // lang: fr-ok
+  "shell.myRunners.nextOn": "Connecter Claude sur {machine}", // lang: fr-ok
   "shell.myRunners.stepLink": "Ouvrir la fenêtre Connect Claude de l'application de bureau", // lang: fr-ok
   "shell.myRunners.stepLinkNote": "Le lien ne transporte rien. Collez dans cette fenêtre le jeton qu'a affiché `claude setup-token`, jamais dans une page.", // lang: fr-ok
   "shell.myRunners.stepCli": "Lancez ceci dans un terminal, puis collez ce qu'a affiché `claude setup-token` quand on vous le demande :", // lang: fr-ok
@@ -743,4 +749,10 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.eventRules.fieldsHint": "Un par ligne, nom=/pointeur, par exemple text=/text. Seul le contenu de l'événement peut être visé, jamais ses personnes.", // lang: fr-ok
   "shell.eventRules.fieldsInvalid": "Chaque ligne doit s'écrire nom=/pointeur, par exemple text=/text.", // lang: fr-ok
   "shell.eventRules.notDecided": "Elle n'a pas été décidée.", // lang: fr-ok
+  "shell.eventRules.col.order": "Ordre", // lang: fr-ok
+  "shell.eventRules.col.state": "État", // lang: fr-ok
+  "shell.eventRules.enabled": "active", // lang: fr-ok
+  "shell.eventRules.search": "Rechercher dans mes règles", // lang: fr-ok
+  "shell.eventRules.deleteQuestion": "Supprimer {n} règle(s) : {names} ? Les événements auxquels elles répondaient ne font plus rien, sauf si une règle suivante correspond.", // lang: fr-ok
+  "shell.eventRules.back": "Retour à mes règles d’événements", // lang: fr-ok
 };

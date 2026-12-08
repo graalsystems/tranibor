@@ -199,7 +199,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.groups.reading": "les groupes", // lang: fr-ok
   "admin.groups.emptyTitle": "Aucun groupe pour l'instant", // lang: fr-ok
   "admin.groups.emptyManage":
-    "Créez-en un ci-dessous, puis ajoutez-y des membres de l'organisation.", // lang: fr-ok
+    "Créez-en un avec « Nouveau groupe », puis ajoutez-y des membres de l'organisation.", // lang: fr-ok
   "admin.groups.emptyRead": "Un administrateur de l'organisation les crée.", // lang: fr-ok
   "admin.groups.title": "Groupes", // lang: fr-ok
   "admin.groups.group": "Groupe", // lang: fr-ok
@@ -216,6 +216,12 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.groups.nameHint":
     "Ce que lisent les personnes ; l'identifiant s'il est laissé vide.", // lang: fr-ok
   "admin.groups.create": "Créer le groupe", // lang: fr-ok
+  "admin.groups.search": "Rechercher un groupe", // lang: fr-ok
+  "admin.groups.delete": "Supprimer", // lang: fr-ok
+  "admin.groups.deleteQuestion": "Supprimer {n} groupe(s) : {names} ? Les étapes et les approbations qui les nomment n’y trouvent plus personne.", // lang: fr-ok
+  "admin.groups.slugReserved": "« new » est l’adresse de cette page : choisissez un autre slug.", // lang: fr-ok
+  "admin.groups.back": "Retour aux groupes", // lang: fr-ok
+  "admin.groups.forbidden": "Seul un administrateur de {org} crée ses groupes.", // lang: fr-ok
   "admin.egressProvider.refused": "la demande a été refusée", // lang: fr-ok
   "admin.group.reading": "le groupe", // lang: fr-ok
   "admin.group.scimTitle": "Ce groupe vient du fournisseur d'identité", // lang: fr-ok
@@ -449,7 +455,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.outposts.switchedOff": "Les avant-postes sont désactivés", // lang: fr-ok
   "admin.outposts.emptyTitle": "Aucun avant-poste pour l'instant", // lang: fr-ok
   "admin.outposts.empty":
-    "Créez-en un ci-dessous, puis enrôlez sa première instance avec un jeton.", // lang: fr-ok
+    "Créez-en un avec « Nouvel avant-poste », puis enrôlez sa première instance avec un jeton.", // lang: fr-ok
   "admin.outposts.title": "Avant-postes", // lang: fr-ok
   "admin.outposts.status": "Statut", // lang: fr-ok
   "admin.outposts.instances": "Instances", // lang: fr-ok
@@ -467,6 +473,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.outposts.slugError":
     "Lettres minuscules, chiffres et tirets, 63 au plus, sans tiret au début.", // lang: fr-ok
   "admin.outposts.create": "Créer l'avant-poste", // lang: fr-ok
+  "admin.outposts.search": "Rechercher un avant-poste", // lang: fr-ok
+  "admin.outposts.deleteManyQuestion": "Supprimer ces {n} avant-postes ? Leurs instances, la mémoire de leurs clés et ce qui reste de leurs appels partent avec eux, et rien ne revient. Un avant-poste se supprime une fois révoqué et quand aucun connecteur n’y passe plus.", // lang: fr-ok
+  "admin.outposts.back": "Retour aux avant-postes", // lang: fr-ok
   "admin.connectorFields.notForTools": "non activé pour les outils", // lang: fr-ok
   "admin.connectorFields.revoked": "révoqué", // lang: fr-ok
   "admin.connectorFields.createInOutposts": "En créer un dans Avant-postes", // lang: fr-ok
