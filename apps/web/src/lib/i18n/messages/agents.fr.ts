@@ -643,6 +643,9 @@ export const agents: Record<keyof typeof english, string> = {
     "Trop de brouillons en une minute : patientez un instant, ou partez d'un formulaire vierge.", // lang: fr-ok
   "agents.newAgent.draftFailed":
     "Le brouillon a échoué : {error}. Vous pouvez partir d'un formulaire vierge.", // lang: fr-ok
+  "agents.newAgent.noDrafter":
+    "La rédaction assistée a besoin de l'agent agent-drafter, fourni par le plugin authoring, et cette organisation ne l'a pas. Un administrateur installe le plugin authoring ; d'ici là, partez d'un formulaire vierge ou d'un modèle.", // lang: fr-ok
+  "agents.newAgent.noDrafterLink": "Ouvrir la bibliothèque de plugins", // lang: fr-ok
   "agents.newAgent.unknownError": "erreur inconnue", // lang: fr-ok
   "agents.newAgent.describeLead":
     "Dites à quoi sert l'agent. Tout le reste a une valeur par défaut et peut attendre.", // lang: fr-ok

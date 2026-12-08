@@ -634,6 +634,9 @@ export const agents = {
     "Too many drafts in a minute: wait a moment, or start from a blank form.",
   "agents.newAgent.draftFailed":
     "The draft failed: {error}. You can start from a blank form.",
+  "agents.newAgent.noDrafter":
+    "Drafting needs the agent-drafter agent, which the authoring plugin ships, and this organisation does not have it. An administrator installs the authoring plugin; until then, start from a blank form or a template.",
+  "agents.newAgent.noDrafterLink": "Open the plugin library",
   "agents.newAgent.unknownError": "unknown error",
   "agents.newAgent.describeLead":
     "Say what the agent is for. Everything else has a default and can wait.",

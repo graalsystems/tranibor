@@ -1734,7 +1734,10 @@ knowledge distiller. The model sees the description (marked as data) and only th
 descriptions of the skills, knowledge bases and connectors the organisation has; anything it suggests
 beyond them is dropped and listed in `notes`, limits are clamped, and instructions that use a template
 variable outside the sandbox's list are emptied with a note. Ten drafts a minute per person (429 with
-`Retry-After`); a gateway failure is a 502. The slug `new` is reserved (422): `/agents/new` is the
+`Retry-After`); a gateway failure is a 502. An organisation without the agent (neither its own nor the
+catalogue's, because the plugin `authoring` that ships it is not installed) gets a 409
+`draft_no_drafter`, never a 502: the console says so, disables **Draft it for me** and links the
+plugin library, where an administrator installs `authoring`; a blank form or a template still works. The slug `new` is reserved (422): `/agents/new` is the
 console's page. The drafting model call appears in the gateway's logs under `agent-drafter`, not in
 Tranibor's spend ledger.
 
