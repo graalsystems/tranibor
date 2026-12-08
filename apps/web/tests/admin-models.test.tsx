@@ -1,13 +1,18 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Suspense, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import ModelEntryPage from "@/app/admin/models/[id]/page";
+import NewModelPage from "@/app/admin/models/new/page";
 import ModelsPage from "@/app/admin/models/page";
 import { contextWindow } from "@/components/model-catalogue";
 import { api } from "@/lib/api";
 import type { ModelCatalogue } from "@/lib/types";
 import { pageOf } from "./page";
 
-/** The Models page of the administration (S39-07c, ADR 0060). */
+/** The Models page of the administration (S39-07c, ADR 0060), its entries' list and pages (OR-1204A, ADR 0265). */
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => "/admin/models" }));
 const session = vi.hoisted(() => ({ role: "org_admin" }));
 vi.mock("@/lib/session", () => ({
   useSession: () => ({ org: "acme", orgs: [{ slug: "acme", name: "Acme", role: session.role }] }),
@@ -23,7 +28,9 @@ vi.mock("@/lib/api", async (importOriginal) => {
       putModelCatalogueSettings: vi.fn().mockResolvedValue({}),
       previewModelCuration: vi.fn(),
       syncModelCatalogue: vi.fn().mockResolvedValue({ added: 1, missing: 0, seen: 2 }),
-      addModelCatalogueEntry: vi.fn().mockResolvedValue({}),
+      addModelCatalogueEntry: vi.fn().mockResolvedValue({ id: "e9" }),
+      deleteModelCatalogueEntry: vi.fn().mockResolvedValue(undefined),
+      orgProviders: vi.fn(),
       orgConnectors: vi.fn(),
       usableModels: vi.fn(),
     },
@@ -77,13 +84,25 @@ function catalogue(over: Partial<ModelCatalogue> = {}): ModelCatalogue {
   };
 }
 
-function show() {
+function show(page: ReactNode = <ModelsPage />) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ModelsPage />
+      <Suspense fallback={null}>{page}</Suspense>
     </QueryClientProvider>,
   );
 }
+
+/** The entry's page, as the list's row opens it. */
+async function showEntry(id: string) {
+  const params = Promise.resolve({ id });
+  await act(async () => {
+    show(<ModelEntryPage params={params} />);
+    await params;
+  });
+}
+
+/** The table row that holds a model. */
+const rowOf = (name: string) => screen.getByTestId(`model-${name}`).closest("tr")!;
 
 beforeEach(() => {
   session.role = "org_admin";
@@ -92,30 +111,35 @@ beforeEach(() => {
   vi.mocked(api.usableModels).mockResolvedValue([]);
   vi.mocked(api.updateModelCatalogueEntry).mockClear();
   vi.mocked(api.putModelCatalogueSettings).mockClear();
+  vi.mocked(api.deleteModelCatalogueEntry).mockClear();
+  vi.mocked(api.orgProviders).mockResolvedValue(pageOf([]));
+  push.mockClear();
 });
 
 describe("the Models page", () => {
   it("lists the entries with their price, their missing badge and the gateway's capabilities", async () => {
     show();
-    const row = await screen.findByTestId("model-platform/standard");
+    await screen.findByTestId("model-platform/standard");
+    const row = rowOf("platform/standard");
     expect(row).toHaveTextContent("anthropic");
     expect(row).toHaveTextContent("0.003 / 0.015");
-    expect(screen.getByTestId("model-platform/old")).toHaveTextContent("gone since");
-    expect(screen.getByTestId("model-platform/old")).toHaveTextContent("0.1 / 0.2");
+    expect(rowOf("platform/old")).toHaveTextContent("gone since");
+    expect(rowOf("platform/old")).toHaveTextContent("0.1 / 0.2");
     expect(screen.getByTestId("gateway")).toHaveTextContent("litellm");
     expect(screen.getByTestId("gateway")).toHaveTextContent("hard_budget");
   });
 
   it("shows which upstream model a row runs, its context window and capabilities", async () => {
     show();
-    const row = await screen.findByTestId("model-platform/standard");
+    await screen.findByTestId("model-platform/standard");
+    const row = rowOf("platform/standard");
     expect(within(row).getByTestId("upstream-platform/standard")).toHaveTextContent(
       "runs anthropic/claude-sonnet-5-20261001 via anthropic",
     );
     expect(row).toHaveTextContent("200k tokens");
     expect(row).toHaveTextContent("Tools");
     expect(row).toHaveTextContent("Vision");
-    expect(screen.getByTestId("model-platform/old")).not.toHaveTextContent("runs"); // no facts: nothing invented
+    expect(rowOf("platform/old")).not.toHaveTextContent("runs"); // no facts: nothing invented
   });
 
   it("says what the platform alias of a tier resolves to, and when it is not synced", async () => {
@@ -138,15 +162,15 @@ describe("the Models page", () => {
     expect(contextWindow(512)).toBe("512 tokens");
   });
 
-  it("toggling a model calls the API with the change", async () => {
-    show();
+  it("toggling a model on its page calls the API with the change", async () => {
+    await showEntry("e1");
     const box = await screen.findByLabelText("Enable platform/standard");
     fireEvent.click(box);
     await waitFor(() => expect(api.updateModelCatalogueEntry).toHaveBeenCalledWith("acme", "e1", { enabled: false }));
   });
 
   it("limits a model to a stage role", async () => {
-    show();
+    await showEntry("e1");
     fireEvent.click(await screen.findByLabelText("review for platform/standard"));
     await waitFor(() =>
       expect(api.updateModelCatalogueEntry).toHaveBeenCalledWith("acme", "e1", { allowed_roles: ["review"] }),
@@ -154,7 +178,7 @@ describe("the Models page", () => {
   });
 
   it("enables a model for decision steps (ADR 0121)", async () => {
-    show();
+    await showEntry("e1");
     fireEvent.click(await screen.findByLabelText("decide usage of platform/standard"));
     await waitFor(() =>
       expect(api.updateModelCatalogueEntry).toHaveBeenCalledWith("acme", "e1", { usages: ["agent", "decide"] }),
@@ -162,16 +186,20 @@ describe("the Models page", () => {
   });
 
   it("saves a price override and clears it", async () => {
-    show();
+    await showEntry("e1");
     fireEvent.change(await screen.findByLabelText("Input price of platform/standard"), { target: { value: "0.5" } });
     fireEvent.change(screen.getByLabelText("Output price of platform/standard"), { target: { value: "1.5" } });
-    fireEvent.click(within(screen.getByTestId("model-platform/standard")).getByRole("button", { name: "Override" }));
+    fireEvent.click(screen.getByRole("button", { name: "Override" }));
     await waitFor(() =>
       expect(api.updateModelCatalogueEntry).toHaveBeenCalledWith("acme", "e1", {
         price_override: { input_per_1k: 0.5, output_per_1k: 1.5 },
       }),
     );
-    fireEvent.click(within(screen.getByTestId("model-platform/old")).getByRole("button", { name: "Clear" }));
+  });
+
+  it("clears a price override on the entry's page", async () => {
+    await showEntry("e2");
+    fireEvent.click(await screen.findByRole("button", { name: "Clear" }));
     await waitFor(() =>
       expect(api.updateModelCatalogueEntry).toHaveBeenCalledWith("acme", "e2", { clear_price_override: true }),
     );
@@ -221,26 +249,103 @@ describe("the Models page", () => {
     expect(screen.queryByText(/enforced by Tranibor only/)).toBeNull();
   });
 
-  it("syncs from the gateway and adds a model by hand", async () => {
+  it("syncs from the gateway", async () => {
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Sync from gateway" }));
     await waitFor(() => expect(api.syncModelCatalogue).toHaveBeenCalledWith("acme"));
     expect(await screen.findByText(/Synced: 1 added/)).toBeInTheDocument();
+  });
+
+  it("adds a model by hand on a page of its own, then opens its page (rule A)", async () => {
+    show();
+    expect(await screen.findByRole("link", { name: "Add a model" })).toHaveAttribute("href", "/admin/models/new");
+    expect(screen.queryByPlaceholderText("provider/model-name")).toBeNull(); // no form folded into the list
+    cleanup();
+    show(<NewModelPage />);
     fireEvent.change(screen.getByPlaceholderText("provider/model-name"), { target: { value: "wild/chat" } });
     fireEvent.click(screen.getByRole("button", { name: "Add a model manually" }));
     await waitFor(() => expect(api.addModelCatalogueEntry).toHaveBeenCalledWith("acme", { model_name: "wild/chat" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/models/e9"));
+  });
+
+  it("the new page refuses someone who is not an organisation administrator", () => {
+    session.role = "contributor";
+    show(<NewModelPage />);
+    expect(screen.getByText("Only an organisation administrator adds a model to the catalogue.")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("provider/model-name")).toBeNull();
+  });
+
+  it("lists the models in a searchable table whose rows open the entry's page (rule A)", async () => {
+    show();
+    await screen.findByTestId("model-platform/standard");
+    expect(within(rowOf("platform/standard")).getByRole("link")).toHaveAttribute("href", "/admin/models/e1");
+    fireEvent.change(screen.getByPlaceholderText("Search the models"), { target: { value: "old" } });
+    expect(screen.queryByTestId("model-platform/standard")).toBeNull();
+    expect(screen.getByTestId("model-platform/old")).toBeInTheDocument();
+  });
+
+  it("enables and disables the ticked models at once", async () => {
+    show();
+    await screen.findByTestId("model-platform/standard");
+    for (const name of ["platform/standard", "platform/old"])
+      fireEvent.click(within(rowOf(name)).getByRole("checkbox", { name: "Select this row" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enable" }));
+    // Only the disabled one changes.
+    await waitFor(() => expect(api.updateModelCatalogueEntry).toHaveBeenCalledWith("acme", "e2", { enabled: true }));
+    expect(api.updateModelCatalogueEntry).not.toHaveBeenCalledWith("acme", "e1", { enabled: true });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Disable" })).toBeDisabled()); // selection cleared
+    fireEvent.click(within(rowOf("platform/standard")).getByRole("checkbox", { name: "Select this row" }));
+    fireEvent.click(screen.getByRole("button", { name: "Disable" }));
+    await waitFor(() => expect(api.updateModelCatalogueEntry).toHaveBeenCalledWith("acme", "e1", { enabled: false }));
+  });
+
+  it("removes only models added by hand, after a confirmation", async () => {
+    vi.mocked(api.modelCatalogue).mockResolvedValue(
+      catalogue({
+        entries: [
+          ...catalogue().entries,
+          { ...catalogue().entries[0]!, id: "e3", model_name: "wild/chat", display_name: "", source: "manual", gateway: null },
+        ],
+      }),
+    );
+    show();
+    await screen.findByTestId("model-wild/chat");
+    fireEvent.click(within(rowOf("platform/standard")).getByRole("checkbox", { name: "Select this row" }));
+    expect(screen.getByRole("button", { name: "Remove" })).toBeDisabled(); // a synced model comes back at the next sync
+    fireEvent.click(within(rowOf("platform/standard")).getByRole("checkbox", { name: "Select this row" }));
+    fireEvent.click(within(rowOf("wild/chat")).getByRole("checkbox", { name: "Select this row" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(api.deleteModelCatalogueEntry).not.toHaveBeenCalled();
+    expect(screen.getByText(/Remove wild\/chat from the catalogue\?/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" }).at(-1)!);
+    await waitFor(() => expect(api.deleteModelCatalogueEntry).toHaveBeenCalledWith("acme", "e3"));
+  });
+
+  it("an entry's page says when the model is gone, and links back", async () => {
+    await showEntry("e2");
+    expect(await screen.findByTestId("model-entry-platform/old")).toHaveTextContent("gone since");
+    expect(screen.getByRole("link", { name: "Back to the models" })).toHaveAttribute("href", "/admin/models");
+  });
+
+  it("an unknown entry says so", async () => {
+    await showEntry("nope");
+    expect(await screen.findByText("No such model")).toBeInTheDocument();
   });
 
   it("is read-only for someone who is not an organisation administrator", async () => {
     session.role = "contributor";
     show();
     await screen.findByTestId("model-platform/standard");
-    expect(screen.getByLabelText("Enable platform/standard")).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Sync from gateway" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Switch to curated/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add a model manually" })).toBeNull();
-    expect(screen.queryByLabelText("Input price of platform/standard")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Add a model" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Select this row" })).toBeNull(); // no bulk gesture
     expect(screen.getByLabelText("Model of the standard tier")).toBeDisabled();
+    cleanup();
+    await showEntry("e1");
+    expect(await screen.findByLabelText("Enable platform/standard")).toBeDisabled();
+    expect(screen.queryByLabelText("Input price of platform/standard")).toBeNull();
+    expect(screen.getByLabelText("Provider of platform/standard")).toBeDisabled();
   });
 
   it("says the gateway is the deployment's, and offers an administrator to connect the organisation's (S44-04)", async () => {
