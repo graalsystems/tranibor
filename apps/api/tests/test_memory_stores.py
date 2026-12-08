@@ -63,6 +63,17 @@ async def test_reserved_slugs_and_reach_rules(client: AsyncClient, admin: str) -
     assert unknown.status_code == 422 and "nope-nope" in unknown.text
 
 
+async def test_a_global_memory_may_not_take_the_slug_of_a_console_page(
+    client: AsyncClient, admin: str
+) -> None:
+    """`/memories/new` creates a memory (OR-1204A-memories): a memory of that slug could never be opened."""
+    refused = await client.post(MEM, json={"slug": "new", "display_name": "x"})
+    assert refused.status_code == 422, refused.text
+    assert "/memories/new" in refused.text
+    created = await client.post(MEM, json={"slug": "new-lessons", "display_name": "x"})
+    assert created.status_code == 201, created.text
+
+
 async def test_a_project_owner_creates_a_project_memory_and_others_cannot(
     client: AsyncClient, admin: str
 ) -> None:

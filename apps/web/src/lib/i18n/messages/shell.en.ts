@@ -441,6 +441,14 @@ export const shell = {
   "shell.memories.someProjects": "Some projects",
   "shell.memories.projectsReading": "Projects that read it",
   "shell.memories.create": "Create",
+  "shell.memories.created": "Created",
+  "shell.memories.search": "Name, slug, project or agent",
+  "shell.memories.allMemories": "All memories",
+  "shell.memories.createDescription":
+    "A memory every project of its reach may read. What agents write to it waits for an administrator.",
+  "shell.memories.adminOnly": "Only an organisation administrator creates an organisation memory.",
+  "shell.memories.archiveQuestion":
+    "Archive {n} memory(ies): {names}? Agents stop reading them and nothing is written to them; they can be restored.",
   "shell.memory.decisionRefused": "decision refused",
   "shell.memory.changeRefused": "change refused",
   "shell.memory.eyebrow": "Organisation memory",
