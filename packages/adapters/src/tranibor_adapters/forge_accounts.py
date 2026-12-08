@@ -14,9 +14,13 @@ the access token: its stable numeric id, its login, its avatar and its profile p
 The access token is used for one read and dropped: nothing here stores it, and no method returns it
 past `exchange_code`. No business logic: the API decides what a proven account is allowed to do.
 
-`lookup_user` is the other read: the forge's PUBLIC user by login, unauthenticated, so an administrator
-declares an account by its login and the platform records the numeric id the forge answers (the link stays
-NOT verified: a public profile proves the account exists, not who holds it).
+`lookup_user` is the other read: the forge's user by login, so an administrator declares an account by its
+login and the platform records the numeric id the forge answers (the link stays NOT verified: a profile
+proves the account exists, not who holds it). It is read anonymously, or with the instance's read-only
+`lookup_token` when its connector carries one (#2709: a GitHub Enterprise Server in private mode, a GitLab
+that hides profiles from anonymous readers). A forge that hides its profiles answers `private`; one behind
+an authenticating proxy (a redirect to a sign-in page, an HTML page instead of JSON) answers `proxy`: the
+platform's server-side calls cannot get through such a proxy at all.
 """
 
 from __future__ import annotations
@@ -234,11 +238,13 @@ async def lookup_user(
     base_url: str,
     login: str,
     *,
+    token: str | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> ForgeUser:
-    """The forge's public user named `login` on `base_url`, read without a token: its numeric id and its
-    login as the forge spells it. Raises `ForgeAccountError` (`not_found`, `unreadable`, `egress_refused`,
-    `unreachable`) and `ConfigurationError` for a login no forge accepts."""
+    """The forge's user named `login` on `base_url`: its numeric id and its login as the forge spells it.
+    Read without a token, or with `token` (a read-only token of the instance's connector) when given.
+    Raises `ForgeAccountError` (`not_found`, `private`, `proxy`, `rate_limited`, `unreadable`,
+    `egress_refused`, `unreachable`) and `ConfigurationError` for a login no forge accepts."""
     if provider not in PROVIDERS:
         raise ConfigurationError(f"unknown forge `{provider}`: one of {', '.join(PROVIDERS)}")
     login = login.strip()
@@ -251,6 +257,8 @@ async def lookup_user(
     else:
         url, params = f"{api}/users/{quote(login, safe='')}", {}
     headers = {"Accept": "application/vnd.github+json" if provider == "github" else "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     try:
         async with httpx.AsyncClient(
             timeout=TIMEOUT_S, transport=guarded(transport), follow_redirects=False
@@ -258,10 +266,9 @@ async def lookup_user(
             response = await http.get(url, params=params, headers=headers)
     except httpx.HTTPError as failure:
         raise ForgeAccountError(_unreachable(failure)) from failure
-    if response.status_code == 404:
-        raise ForgeAccountError("not_found", 404)
-    if response.status_code >= 400:
-        raise ForgeAccountError("unreadable", response.status_code)
+    refused = _lookup_refusal(response)
+    if refused:
+        raise ForgeAccountError(refused, response.status_code)
     try:
         body: Any = response.json()
     except ValueError:
@@ -274,6 +281,25 @@ async def lookup_user(
     if not isinstance(body, dict):
         raise ForgeAccountError("unreadable", response.status_code)
     return _user_of(provider, base_url, body)
+
+
+def _lookup_refusal(response: httpx.Response) -> str | None:
+    """Why a lookup's answer holds no user, or None. A redirect or an HTML page is an authenticating proxy
+    (or a forge's own sign-in page), which no server-side call gets through; 401 and 403 are a forge that
+    hides its profiles from this reader, unless GitHub says its anonymous rate limit is spent."""
+    status = response.status_code
+    html = "html" in response.headers.get("content-type", "").lower()
+    if 300 <= status < 400 or (html and status != 404):
+        return "proxy"
+    if status == 404:
+        return "not_found"
+    if status == 403 and response.headers.get("x-ratelimit-remaining") == "0":
+        return "rate_limited"
+    if status in {401, 403}:
+        return "private"
+    if status >= 400:
+        return "unreadable"
+    return None
 
 
 def _user_of(provider: str, base_url: str, body: dict[str, Any]) -> ForgeUser:

@@ -155,4 +155,41 @@ describe("DataTable", () => {
     expect(screen.getByRole("link", { name: "New row" })).toHaveAttribute("href", "/rows/new");
     expect(screen.getByText("No rows yet.")).toBeInTheDocument();
   });
+
+  it("names the table and each row for the page's tests when asked", () => {
+    table({ testId: "rows", rowTestId: (r) => `row-${r.id}` });
+    expect(screen.getByTestId("rows").tagName).toBe("TABLE");
+    expect(screen.getByTestId("row-r0")).toHaveTextContent("even 0");
+    expect(screen.queryByTestId("row-r10")).toBeNull();
+  });
+
+  it("asks the server for its next page from the last loaded one, and says the total is open", () => {
+    const load = vi.fn();
+    const { rerender } = table({ rows: rows.slice(0, 20), more: { hasMore: true, load } });
+    expect(screen.getByText("1–10 of 20+")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(load).not.toHaveBeenCalled();
+    expect(screen.getByText("Page 2 of 2+")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(load).toHaveBeenCalledTimes(1);
+    rerender(
+      <DataTable
+        rows={rows}
+        columns={columns}
+        rowKey={(r) => r.id}
+        searchText={(r) => r.name}
+        pageSize={10}
+        more={{ hasMore: false, load }}
+      />,
+    );
+    expect(screen.getByText("21–30 of 30")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  });
+
+  it("says a search covers only the rows loaded while the server holds more", () => {
+    table({ rows: rows.slice(0, 5), more: { hasMore: true, load: vi.fn() } });
+    expect(screen.queryByTestId("search-loaded-only")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "odd" } });
+    expect(screen.getByTestId("search-loaded-only")).toHaveTextContent("5 rows loaded");
+  });
 });

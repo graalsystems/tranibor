@@ -109,7 +109,9 @@ test("trains : gel impossible sans motif", async ({ page }) => {
 test("findings : triage disponible", async ({ page }) => {
   await page.goto("/p/billing-api/findings");
   await expect(page.getByText("N+1 query when loading order lines")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create the ticket" })).toBeVisible();
+  // Triage acts on the ticked findings of the table (OR-1204A-project-findings).
+  await page.getByRole("row", { name: /N\+1 query when loading order lines/ }).getByRole("checkbox").check();
+  await expect(page.getByRole("button", { name: "Create the tickets" })).toBeEnabled();
 });
 
 test("wizard: slug validation before continuing", async ({ page }) => {

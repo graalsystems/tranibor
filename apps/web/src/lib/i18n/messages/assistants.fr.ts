@@ -790,6 +790,13 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.plugins.intro":
     "Un plugin regroupe des agents et ce dont ils ont besoin : compétences, modèles, évaluations, procédures d'installation et serveurs MCP que la plateforme exécute. Il provient d'une source que le déploiement déclare et à laquelle il se fie par sa signature. Un plugin qui apporte un serveur ou une compétence à haut risque attend un second administrateur avant toute installation.", // lang: fr-ok
   "assistants.plugins.installedTitle": "Installés ({count})", // lang: fr-ok
+  "assistants.plugins.searchInstalled": "Nom, source, éditeur ou contenu", // lang: fr-ok
+  "assistants.plugins.uninstallMany":
+    "Désinstaller {n} plugin(s) : {names} ? Ce que chacun a apporté et que personne n'a modifié est retiré et ses serveurs s'arrêtent ; ce que l'organisation a modifié ou qu'un projet épingle reste à l'organisation.", // lang: fr-ok
+  "assistants.plugins.allPlugins": "Tous les plugins", // lang: fr-ok
+  "assistants.plugins.notInstalled": "{name} n'est pas installé dans cette organisation.", // lang: fr-ok
+  "assistants.plugins.pageDescription":
+    "Ce que le plugin a apporté, les profils qu'il déclare, ses serveurs et leurs instances, sa mise à jour et sa désinstallation.", // lang: fr-ok
   "assistants.plugins.checking": "Vérification…", // lang: fr-ok
   "assistants.plugins.check": "Rechercher des mises à jour", // lang: fr-ok
   "assistants.plugins.checkNote":

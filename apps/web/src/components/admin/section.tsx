@@ -2,7 +2,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   SchemaForm,
   missingFields,
@@ -13,17 +13,15 @@ import {
   Badge,
   Button,
   Card,
-  Empty,
   ErrorNote,
   Input,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
 } from "@/components/ui";
 import { BlocApercu } from "@/components/admin/theme-preview";
+import {
+  DataTable,
+  type BulkAction,
+  type DataColumn,
+} from "@/components/data-table";
 import { api, ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -66,7 +64,14 @@ export function SectionRendue({
         if (bloc.kind === "form")
           return <BlocFormulaire key={index} bloc={bloc} org={org} />;
         if (bloc.kind === "table")
-          return <BlocTable key={index} bloc={bloc} org={org} />;
+          return (
+            <BlocTable
+              key={index}
+              bloc={bloc}
+              org={org}
+              href={sectionBlockHref(section.id, index)}
+            />
+          );
         if (bloc.kind === "preview")
           return <BlocApercu key={index} bloc={bloc} org={org} />;
         if (bloc.kind === "secret_once")
@@ -163,9 +168,17 @@ function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
   );
 }
 
-function BlocTable({ bloc, org }: { bloc: AdminTable; org: string }) {
-  const { t } = useMessages();
-  const rows = useQuery({
+/** A row of a section's list, as the extension's route returns it. */
+export type SectionRow = Record<string, unknown>;
+
+/** The page of a section's table block: its creation page and its rows' pages hang under it. */
+export function sectionBlockHref(sectionId: string, index: number): string {
+  return `/admin/x/${encodeURIComponent(sectionId)}/${index}`;
+}
+
+/** The rows of a table block: an array, or `{items: [...]}`. */
+export function useSectionRows(bloc: AdminTable, org: string) {
+  return useQuery({
     queryKey: ["admin-table", org, bloc.list],
     queryFn: async () => {
       const response = await api.sectionCall<unknown>(
@@ -176,71 +189,196 @@ function BlocTable({ bloc, org }: { bloc: AdminTable; org: string }) {
         Array.isArray(response)
           ? response
           : ((response as { items?: unknown[] })?.items ?? [])
-      ) as Array<Record<string, unknown>>;
+      ) as SectionRow[];
     },
   });
-  const rowKey = bloc.row_key ?? "id";
+}
+
+/** A row's key, as the block's paths take it (`row_key`, `id` by default). */
+export function rowKeyOf(bloc: AdminTable, row: SectionRow): string {
+  const value = row[bloc.row_key ?? "id"];
+  return value === undefined || value === null ? "" : String(value);
+}
+
+/** A cell's value as words: what the search finds a row by. */
+function cellText(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+/** A cell's value as the column sorts it: numbers as numbers, the rest as text. */
+function cellSortValue(value: unknown): string | number | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value === "number") return value;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  return cellText(value);
+}
+
+/**
+ * A table block is the console's list (OR-1204A, ADR 0265): search over every column, pages, every column
+ * sortable, a row opening its own page, the declared row actions in a last cell, the declared bulk actions
+ * above the table once rows are ticked, and a Create button opening the creation page.
+ */
+function BlocTable({
+  bloc,
+  org,
+  href,
+}: {
+  bloc: AdminTable;
+  org: string;
+  /** The block's page (`sectionBlockHref`): where its rows and its creation open. */
+  href: string;
+}) {
+  const { t } = useMessages();
+  const client = useQueryClient();
+  const rows = useSectionRows(bloc, org);
+  // The parameters of a bulk action, asked once for the whole selection. A ref, read when the gesture runs:
+  // the table keeps the action it is confirming as it was when its button was pressed. The state redraws.
+  const bulkValues = useRef<Record<string, Record<string, unknown>>>({});
+  const [, redraw] = useState(0);
+  const setBulkValues = (key: string, next?: Record<string, unknown>) => {
+    if (next) bulkValues.current = { ...bulkValues.current, [key]: next };
+    else {
+      bulkValues.current = Object.fromEntries(
+        Object.entries(bulkValues.current).filter(([name]) => name !== key),
+      );
+    }
+    redraw((n) => n + 1);
+  };
+  const keyOf = (row: SectionRow) => rowKeyOf(bloc, row);
+  const rowActions = bloc.row_actions ?? [];
+
+  const columns: DataColumn<SectionRow>[] = bloc.columns.map((colonne) => ({
+    key: colonne.key,
+    header: colonne.label,
+    cell: (row) => <Cellule valeur={row[colonne.key]} format={colonne.format} />,
+    sortValue: (row) => cellSortValue(row[colonne.key]),
+  }));
+  if (rowActions.length > 0)
+    columns.push({
+      key: "__row_actions",
+      header: <span className="sr-only">{t("admin.sectionBlocks.actions")}</span>,
+      cell: (row) => (
+        // A click in an action's confirmation (its text, its form) stays there: it does not open the row.
+        // The keyboard never opens a row from here (only the first cell's link does): no key handler to pair.
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
+        <span
+          className="inline-flex flex-wrap gap-2"
+          onClick={(event) => event.stopPropagation()}
+        >
+          {rowActions.map((action) => (
+            <BoutonDAction
+              key={action.label}
+              action={action}
+              org={org}
+              itemKey={keyOf(row)}
+              onDone={() => void rows.refetch()}
+            />
+          ))}
+        </span>
+      ),
+    });
+
+  const bulkActions: BulkAction<SectionRow>[] = (bloc.bulk_actions ?? []).map(
+    (action, index) => {
+      const key = `bulk-${index}`;
+      const params = action.params as JsonSchema | undefined;
+      const values = () => bulkValues.current[key] ?? {};
+      return {
+        key,
+        label: action.label,
+        tone: action.danger ? "danger" : "default",
+        confirmLabel: t("admin.sectionBlocks.confirm", { label: action.label }),
+        confirm: (chosen) => (
+          <div className="space-y-2">
+            <p>
+              {t("admin.sectionBlocks.bulkQuestion", {
+                label: action.label,
+                n: chosen.length,
+              })}
+            </p>
+            {action.confirm && <p>{action.confirm}</p>}
+            {params && (
+              <SchemaForm
+                schema={params}
+                value={values()}
+                onChange={(next) => setBulkValues(key, next)}
+                org={org}
+              />
+            )}
+          </div>
+        ),
+        run: async (chosen) => {
+          const given = values();
+          if (params) {
+            const missing = missingFields(params, given);
+            if (missing.length > 0)
+              throw new Error(
+                t("admin.sectionBlocks.bulkMissing", {
+                  fields: missing.join(", "),
+                }),
+              );
+          }
+          // One call per row, one after the other: a refusal of one does not stop the others, and is said.
+          const refused: string[] = [];
+          for (const row of chosen) {
+            try {
+              await api.sectionCall(
+                action.method ?? "POST",
+                fillPath(action.path, org, keyOf(row)),
+                params ? given : undefined,
+              );
+            } catch (cause) {
+              refused.push(
+                `${keyOf(row)}: ${cause instanceof Error ? cause.message : t("admin.policyCeiling.refused")}`,
+              );
+            }
+          }
+          setBulkValues(key);
+          await client.invalidateQueries({ queryKey: ["admin-table", org] });
+          if (refused.length > 0)
+            throw new Error(
+              t("admin.sectionBlocks.bulkRefused", {
+                n: refused.length,
+                total: chosen.length,
+                detail: refused.join("; "),
+              }),
+            );
+        },
+      };
+    },
+  );
+
   return (
     <Card title={bloc.title}>
       {bloc.description && (
         <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>
       )}
       {rows.error && <ErrorNote>{String(rows.error)}</ErrorNote>}
-      {rows.data && rows.data.length === 0 && (
-        <Empty>{t("admin.sectionBlocks.nothingYet")}</Empty>
-      )}
-      {rows.data && rows.data.length > 0 && (
-        <Table aria-label={bloc.title}>
-          <THead>
-            <TR>
-              {bloc.columns.map((colonne) => (
-                <TH key={colonne.key}>{colonne.label}</TH>
-              ))}
-              {bloc.row_actions && bloc.row_actions.length > 0 && (
-                <TH>
-                  <span className="sr-only">
-                    {t("admin.openTokens.actions")}
-                  </span>
-                </TH>
-              )}
-            </TR>
-          </THead>
-          <TBody>
-            {rows.data.map((row, index) => (
-              <TR key={String(row[rowKey] ?? index)}>
-                {bloc.columns.map((colonne) => (
-                  <TD key={colonne.key}>
-                    <Cellule
-                      valeur={row[colonne.key]}
-                      format={colonne.format}
-                    />
-                  </TD>
-                ))}
-                {bloc.row_actions && bloc.row_actions.length > 0 && (
-                  <TD>
-                    <span className="inline-flex gap-2">
-                      {bloc.row_actions.map((action) => (
-                        <BoutonDAction
-                          key={action.label}
-                          action={action}
-                          org={org}
-                          itemKey={String(row[rowKey] ?? "")}
-                          onDone={() => void rows.refetch()}
-                        />
-                      ))}
-                    </span>
-                  </TD>
-                )}
-              </TR>
-            ))}
-          </TBody>
-        </Table>
+      {rows.data && (
+        <DataTable
+          rows={rows.data}
+          columns={columns}
+          rowKey={(row) => keyOf(row) || JSON.stringify(row)}
+          searchText={(row) =>
+            bloc.columns.map((colonne) => cellText(row[colonne.key])).join(" ")
+          }
+          searchPlaceholder={t("admin.sectionBlocks.search", {
+            title: bloc.title,
+          })}
+          rowHref={(row) => `${href}/rows/${encodeURIComponent(keyOf(row))}`}
+          bulkActions={bulkActions.length > 0 ? bulkActions : undefined}
+          createHref={bloc.create ? `${href}/new` : undefined}
+          createLabel={bloc.create?.label}
+          empty={t("admin.sectionBlocks.nothingYet")}
+          caption={bloc.title}
+        />
       )}
     </Card>
   );
 }
 
-function Cellule({ valeur, format }: { valeur: unknown; format?: string }) {
+export function Cellule({ valeur, format }: { valeur: unknown; format?: string }) {
   if (valeur === undefined || valeur === null || valeur === "")
     return <span className="text-ink-muted">—</span>;
   if (format === "date") return <>{shortDate(String(valeur))}</>;
@@ -311,16 +449,22 @@ function pendingActionValues(
  * from it, the interrupted action opens again, filled in, and waits for a NEW confirmation: it is
  * never sent on its own (S42-04b).
  */
-function BoutonDAction({
+export function BoutonDAction({
   action,
   org,
   itemKey,
   onDone,
+  onCancel,
+  openAtFirst = false,
 }: {
   action: AdminAction;
   org: string;
   itemKey?: string;
   onDone?: () => void;
+  /** Cancel leaves (a creation page goes back to its list) instead of closing the form. */
+  onCancel?: () => void;
+  /** The form is shown at once: a creation page is nothing else. */
+  openAtFirst?: boolean;
 }) {
   const client = useQueryClient();
   const { t } = useMessages();
@@ -330,7 +474,7 @@ function BoutonDAction({
   const [resumed] = useState(() =>
     action.reauth ? pendingActionValues(method, path) : null,
   );
-  const [ouvert, setOuvert] = useState(resumed !== null);
+  const [ouvert, setOuvert] = useState(openAtFirst || resumed !== null);
   const [valeurs, setValeurs] = useState<Record<string, unknown>>(
     resumed ?? {},
   );
@@ -443,6 +587,7 @@ function BoutonDAction({
           size="sm"
           disabled={enCours}
           onClick={() => {
+            if (onCancel) return onCancel();
             setOuvert(false);
             setMessage(null);
             setRefus(null);

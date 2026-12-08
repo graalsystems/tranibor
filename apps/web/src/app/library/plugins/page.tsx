@@ -2,105 +2,60 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { RefreshCw } from "lucide-react";
+import { useState } from "react";
+import { BulkOutcomeNote } from "@/components/bulk-outcome";
 import {
-  BadgeCheck,
-  BookOpen,
-  Bot,
-  RefreshCw,
-  ScrollText,
-  ServerCog,
-  Workflow,
-  type LucideIcon,
-} from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
-import { Confirmation } from "@/components/confirmed-gesture";
+  DataTable,
+  type BulkAction,
+  type DataColumn,
+} from "@/components/data-table";
 import {
   Alert,
   Badge,
-  Button,
   Card,
   Code,
   Empty,
   ErrorNote,
-  Input,
   ReadState,
   Select,
 } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
-import { ProcedurePanel } from "@/components/procedures/procedure-panel";
+import {
+  Gesture,
+  OutcomeNote,
+  installedPluginHref,
+  why,
+  type Outcome,
+} from "@/components/plugins/installed-plugin";
 import { api } from "@/lib/api";
+import { onEach, type BulkOutcome } from "@/lib/bulk";
 import {
   admissibleVersions,
-  configureHref,
   CONTENT_KINDS,
   contentKindLabel,
-  implementedBy,
   installedOf,
-  INSTANCE_NAME,
-  instanceNameHint,
-  instanceState,
   isOrgAdmin,
   isPending,
   notAdmin,
-  profileHref,
-  profilesOf,
   shortDigest,
   trustLabel,
 } from "@/lib/plugins";
 import { useSession } from "@/lib/session";
 import { useMessages } from "@/lib/i18n";
-import type { Translate } from "@/lib/next-step";
 import { rich } from "@/components/assistants/rich";
 import type {
   InstalledPlugin,
   PluginApproval,
   PluginContents,
-  PluginInstallPending,
-  PluginProfile,
-  PluginServerInstance,
   PluginSource,
   PluginSourceEntry,
-  PluginUninstallResult,
 } from "@/lib/types";
-
-/** The icon of each kind of content: the navigation's own (Agents, Skills, Workflows, MCP servers…). */
-const KIND_ICONS: Record<keyof PluginContents, LucideIcon> = {
-  agents: Bot,
-  skills: BookOpen,
-  templates: Workflow,
-  evals: BadgeCheck,
-  procedures: ScrollText,
-  servers: ServerCog,
-};
-
-/** What the last gesture answered, said once at the top of the page. */
-type Outcome =
-  | { kind: "installed"; name: string; version: string }
-  | {
-      kind: "pending";
-      name: string;
-      version?: string;
-      pending: PluginInstallPending;
-    }
-  | {
-      kind: "upgraded";
-      name: string;
-      from: string;
-      to: string;
-      offered: string[];
-    }
-  | { kind: "uninstalled"; result: PluginUninstallResult }
-  | { kind: "approved"; approval: PluginApproval }
-  | { kind: "checked"; updates: { name: string; latest: string }[] };
-
-const why = (cause: unknown, t: Translate) =>
-  cause instanceof Error ? cause.message : t("assistants.plugins.refused");
 
 /**
  * Library → Plugins (S43-08, ADR 0093): the sources the deployment declares and what their indexes
- * offer, the plugins installed in the organisation with what each brought, and the installs that wait
+ * offer, the plugins installed in the organisation as a table whose rows open each plugin's page (rule A,
+ * ADR 0265), and the installs that wait
  * for a second administrator (ADR 0050). Every member reads; installing, upgrading, uninstalling and
  * approving are an organisation administrator's (ADR 0074), and the API refuses the administrator who
  * asked their own approval.
@@ -122,11 +77,8 @@ export default function PluginsPage() {
     queryKey: ["plugin-approvals", org],
     queryFn: () => api.pluginApprovals(org),
   });
-  const profiles = useQuery({
-    queryKey: ["plugin-profiles", org],
-    queryFn: () => api.pluginProfiles(org),
-  });
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [uninstalls, setUninstalls] = useState<BulkOutcome | null>(null);
 
   async function refresh() {
     await Promise.all(
@@ -141,7 +93,13 @@ export default function PluginsPage() {
     );
   }
   async function done(next: Outcome) {
+    setUninstalls(null);
     setOutcome(next);
+    await refresh();
+  }
+  async function settleUninstalls(result: BulkOutcome) {
+    setOutcome(null);
+    setUninstalls(result);
     await refresh();
   }
 
@@ -222,23 +180,17 @@ export default function PluginsPage() {
             quoi={t("assistants.plugins.installedReading")}
           />
         )}
-        {installed.data &&
-          (items.length === 0 ? (
-            <Empty title={t("assistants.plugins.noneTitle")}>
-              {t("assistants.plugins.none")}
-            </Empty>
-          ) : (
-            items.map((plugin) => (
-              <InstalledCard
-                key={plugin.name}
-                org={org}
-                plugin={plugin}
-                admin={admin}
-                profiles={profiles.data?.items}
-                onDone={done}
-              />
-            ))
-          ))}
+        {installed.data && (
+          <InstalledTable
+            org={org}
+            items={items}
+            admin={admin}
+            onUninstalled={settleUninstalls}
+          />
+        )}
+        {uninstalls && (
+          <BulkOutcomeNote outcome={uninstalls} testId="plugins-bulk-outcome" />
+        )}
       </section>
 
       <section className="space-y-3" aria-labelledby="plugins-approvals">
@@ -334,6 +286,169 @@ export default function PluginsPage() {
   );
 }
 
+/** How many of each kind a plugin brought, as a person reads it: "Agents 2 · Skills 1". */
+function contentsSummary(contents: PluginContents): string {
+  return CONTENT_KINDS.filter(({ key }) => contents[key].length > 0)
+    .map(({ key }) => `${contentKindLabel(key)} ${contents[key].length}`)
+    .join(" · ");
+}
+
+const contentsCount = (contents: PluginContents) =>
+  CONTENT_KINDS.reduce((n, { key }) => n + contents[key].length, 0);
+
+/**
+ * The installed plugins as the console's table (rule A, ADR 0265): search, sortable columns, pages, a row
+ * opening the plugin's own page (what it brought, its servers and instances, upgrade, uninstall), and
+ * Uninstall on the ticked ones for an administrator, confirmed first. A plugin is installed from the
+ * sources below, so the table has no Create button.
+ */
+function InstalledTable({
+  org,
+  items,
+  admin,
+  onUninstalled,
+}: {
+  org: string;
+  items: InstalledPlugin[];
+  admin: boolean;
+  onUninstalled: (result: BulkOutcome) => Promise<void>;
+}) {
+  const { t } = useMessages();
+  const columns: DataColumn<InstalledPlugin>[] = [
+    {
+      key: "name",
+      header: t("assistants.install.plugin"),
+      cell: (plugin) => (
+        <span className="flex flex-col">
+          <span data-verbatim>{plugin.name}</span>
+          {plugin.description && (
+            <span className="text-xs font-normal text-ink-muted" data-verbatim>
+              {plugin.description}
+            </span>
+          )}
+        </span>
+      ),
+      sortValue: (plugin) => plugin.name,
+    },
+    {
+      key: "version",
+      header: t("agents.definition.version"),
+      cell: (plugin) => (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="font-mono">{plugin.version}</span>
+          {plugin.latest && (
+            <Badge tone="warn">
+              {t("assistants.plugins.latest", { version: plugin.latest })}
+            </Badge>
+          )}
+        </span>
+      ),
+      sortValue: (plugin) => (plugin.latest ? `0 ${plugin.name}` : `1 ${plugin.name}`),
+    },
+    {
+      key: "source",
+      header: t("assistants.plugins.source"),
+      cell: (plugin) => (
+        <span className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span data-verbatim>{plugin.source}</span>
+          {plugin.default && (
+            <Badge tone="accent">{t("assistants.plugins.default")}</Badge>
+          )}
+        </span>
+      ),
+      sortValue: (plugin) => plugin.source,
+    },
+    {
+      key: "publisher",
+      header: t("assistants.plugins.publisher"),
+      className: "text-xs",
+      cell: (plugin) => (
+        <span data-verbatim>
+          {plugin.publisher} · {plugin.license}
+        </span>
+      ),
+      sortValue: (plugin) => plugin.publisher,
+    },
+    {
+      key: "contents",
+      header: t("assistants.plugins.brought"),
+      className: "text-xs",
+      cell: (plugin) =>
+        contentsCount(plugin.contents) === 0 ? (
+          <span className="text-ink-muted">
+            {t("assistants.plugins.broughtNothing")}
+          </span>
+        ) : (
+          contentsSummary(plugin.contents)
+        ),
+      sortValue: (plugin) => contentsCount(plugin.contents),
+    },
+    {
+      key: "installed",
+      header: t("assistants.plugins.installed"),
+      className: "text-xs",
+      cell: (plugin) =>
+        t("assistants.plugins.installedBy", {
+          date: plugin.installed_at.slice(0, 10),
+          by: plugin.installed_by ?? t("assistants.plugins.thePlatform"),
+        }),
+      sortValue: (plugin) => plugin.installed_at,
+    },
+  ];
+  const bulkActions: BulkAction<InstalledPlugin>[] = [
+    {
+      key: "uninstall",
+      label: t("assistants.plugins.uninstall"),
+      tone: "danger",
+      // An organisation administrator's gesture (ADR 0074), as on the plugin's page.
+      disabled: () => !admin,
+      confirm: (rows) =>
+        t("assistants.plugins.uninstallMany", {
+          n: rows.length,
+          names: rows.map((p) => `${p.name} ${p.version}`).join(", "),
+        }),
+      run: async (rows) =>
+        onUninstalled(
+          await onEach(
+            rows,
+            (plugin) => plugin.name,
+            (plugin) => api.uninstallPlugin(org, plugin.name),
+          ),
+        ),
+    },
+  ];
+  return (
+    <DataTable
+      rows={items}
+      columns={columns}
+      rowKey={(plugin) => plugin.name}
+      searchText={(plugin) =>
+        [
+          plugin.name,
+          plugin.description ?? "",
+          plugin.source,
+          plugin.publisher,
+          plugin.license,
+          ...CONTENT_KINDS.flatMap(({ key }) => plugin.contents[key]),
+        ].join(" ")
+      }
+      searchPlaceholder={t("assistants.plugins.searchInstalled")}
+      rowHref={(plugin) => installedPluginHref(plugin.name)}
+      bulkActions={bulkActions}
+      caption={t("assistants.plugins.installedTitle", { count: items.length })}
+      testId="installed-plugins"
+      rowTestId={(plugin) => `installed-${plugin.name}`}
+      initialSort={{ key: "name", direction: "asc" }}
+      empty={
+        <>
+          <strong className="block">{t("assistants.plugins.noneTitle")}</strong>
+          {t("assistants.plugins.none")}
+        </>
+      }
+    />
+  );
+}
+
 /**
  * The shape of a list of plugins while it is read: cards, not a sentence (OR-1204-13). The installed list
  * answered after seconds on a real deployment, and a single grey line read as an empty page.
@@ -357,670 +472,6 @@ function PluginsSkeleton({ label, rows = 3 }: { label: string; rows?: number }) 
         </li>
       ))}
     </ul>
-  );
-}
-
-function OutcomeNote({ outcome }: { outcome: Outcome }) {
-  const { t } = useMessages();
-  if (outcome.kind === "pending") {
-    return (
-      <Alert tone="warn" title={t("assistants.plugins.pendingTitle")}>
-        <span data-testid="outcome-pending">
-          {rich(
-            t("assistants.plugins.pending", {
-              plugin: `${outcome.name}${outcome.version ? ` ${outcome.version}` : ""}`,
-            }),
-            { reason: <span data-verbatim>{outcome.pending.reason}</span> },
-          )}
-        </span>
-      </Alert>
-    );
-  }
-  if (outcome.kind === "installed") {
-    return (
-      <Alert tone="ok" title={t("assistants.plugins.installedOutcome")}>
-        {t("assistants.plugins.isInstalled", {
-          name: outcome.name,
-          version: outcome.version,
-        })}
-      </Alert>
-    );
-  }
-  if (outcome.kind === "approved") {
-    return (
-      <Alert tone="ok" title={t("assistants.plugins.approvedTitle")}>
-        {t("assistants.plugins.isInstalled", {
-          name: outcome.approval.name,
-          version: outcome.approval.version,
-        })}
-      </Alert>
-    );
-  }
-  if (outcome.kind === "upgraded") {
-    return (
-      <Alert tone="ok" title={t("assistants.plugins.upgradedTitle")}>
-        {t("assistants.plugins.moved", {
-          name: outcome.name,
-          from: outcome.from,
-          to: outcome.to,
-        })}
-        {outcome.offered.length > 0 &&
-          t("assistants.plugins.offered", { list: outcome.offered.join(", ") })}
-      </Alert>
-    );
-  }
-  if (outcome.kind === "checked") {
-    return (
-      <Alert
-        tone={outcome.updates.length ? "warn" : "ok"}
-        title={t("assistants.plugins.checkedTitle")}
-      >
-        <span data-testid="outcome-checked">
-          {outcome.updates.length === 0
-            ? t("assistants.plugins.upToDate")
-            : t("assistants.plugins.available", {
-                list: outcome.updates
-                  .map((u) => `${u.name} ${u.latest}`)
-                  .join(", "),
-              })}
-        </span>
-      </Alert>
-    );
-  }
-  const { result } = outcome;
-  const list = (names: string[]) =>
-    names.length ? names.join(", ") : t("assistants.plugins.noneList");
-  return (
-    <Alert
-      tone="ok"
-      title={t("assistants.plugins.uninstalledTitle", {
-        name: result.name,
-        version: result.version,
-      })}
-    >
-      <span data-testid="outcome-uninstalled">
-        {t("assistants.plugins.removed", {
-          agents: list(result.removed.agents),
-          skills: list(result.removed.skills),
-        })}{" "}
-        {result.kept.agents.length + result.kept.skills.length > 0
-          ? t("assistants.plugins.kept", {
-              agents: list(result.kept.agents),
-              skills: list(result.kept.skills),
-            })
-          : t("assistants.plugins.nothingKept")}
-      </span>
-    </Alert>
-  );
-}
-
-/** A gesture button an administrator may press; for anyone else, disabled and explained (ADR 0074). */
-function Gesture({
-  admin,
-  onClick,
-  tone,
-  busy,
-  children,
-}: {
-  admin: boolean;
-  onClick: () => void;
-  tone?: "default" | "primary" | "accent" | "danger";
-  busy?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <Button
-      size="sm"
-      tone={tone}
-      disabled={!admin || busy}
-      aria-describedby={admin ? undefined : "plugins-not-admin"}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
-  );
-}
-
-function InstalledCard({
-  org,
-  plugin,
-  admin,
-  profiles,
-  onDone,
-}: {
-  org: string;
-  plugin: InstalledPlugin;
-  admin: boolean;
-  profiles: PluginProfile[] | undefined;
-  onDone: (outcome: Outcome) => Promise<void>;
-}) {
-  const { t } = useMessages();
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function upgrade(version: string) {
-    setError(null);
-    setBusy(true);
-    try {
-      const answer = await api.upgradePlugin(org, plugin.name, { version });
-      if (isPending(answer))
-        await onDone({
-          kind: "pending",
-          name: plugin.name,
-          version,
-          pending: answer,
-        });
-      else
-        await onDone({
-          kind: "upgraded",
-          name: plugin.name,
-          from: answer.previous_version,
-          to: answer.plugin.version,
-          offered: answer.offered,
-        });
-    } catch (cause) {
-      setError(why(cause, t));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Card
-      title={
-        <h3 className="text-sm font-semibold">
-          <span data-verbatim>{plugin.name}</span> {plugin.version}
-        </h3>
-      }
-      action={
-        <span className="flex flex-wrap items-center gap-2">
-          {plugin.default && (
-            <Badge tone="accent">{t("assistants.plugins.default")}</Badge>
-          )}
-          {plugin.latest && (
-            <Badge tone="warn">
-              {t("assistants.plugins.latest", { version: plugin.latest })}
-            </Badge>
-          )}
-        </span>
-      }
-      data-testid={`installed-${plugin.name}`}
-    >
-      <div className="space-y-3 text-sm">
-        <p className="text-ink-muted" data-verbatim>
-          {plugin.description}
-        </p>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
-          <dt className="text-ink-muted">{t("assistants.plugins.source")}</dt>
-          <dd>{plugin.source}</dd>
-          <dt className="text-ink-muted">{t("assistants.plugins.digest")}</dt>
-          <dd>
-            <Code title={plugin.digest}>{shortDigest(plugin.digest)}</Code>
-          </dd>
-          <dt className="text-ink-muted">
-            {t("assistants.plugins.publisher")}
-          </dt>
-          <dd>
-            {plugin.publisher} · {plugin.license}
-          </dd>
-          <dt className="text-ink-muted">
-            {t("assistants.plugins.installed")}
-          </dt>
-          <dd>
-            {t("assistants.plugins.installedBy", {
-              date: plugin.installed_at.slice(0, 10),
-              by: plugin.installed_by ?? t("assistants.plugins.thePlatform"),
-            })}
-          </dd>
-        </dl>
-        <Contents contents={plugin.contents} />
-        <ProfileLinks profiles={profilesOf(profiles, plugin.name)} />
-        {plugin.contents.servers.length > 0 && (
-          <ul
-            className="space-y-3"
-            aria-label={t("assistants.plugins.serversOf", {
-              plugin: plugin.name,
-            })}
-          >
-            {plugin.contents.servers.map((server) => (
-              <ServerBlock
-                key={server}
-                org={org}
-                plugin={plugin.name}
-                server={server}
-                admin={admin}
-                implemented={implementedBy(profiles, plugin.name, server)}
-              />
-            ))}
-          </ul>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          {plugin.latest && (
-            <Gesture
-              admin={admin}
-              tone="accent"
-              busy={busy}
-              onClick={() => void upgrade(plugin.latest!)}
-            >
-              {busy
-                ? t("assistants.plugins.upgrading")
-                : t("assistants.plugins.upgradeTo", { version: plugin.latest })}
-            </Gesture>
-          )}
-          <Gesture
-            admin={admin}
-            tone="danger"
-            onClick={() => setConfirming(true)}
-          >
-            {t("assistants.plugins.uninstall")}
-          </Gesture>
-        </div>
-        {confirming && (
-          <Confirmation
-            question={
-              <>
-                {t("assistants.plugins.uninstallQuestion", {
-                  name: plugin.name,
-                  version: plugin.version,
-                })}
-              </>
-            }
-            confirmer={t("assistants.plugins.uninstall")}
-            action={async () => {
-              const result = await api.uninstallPlugin(org, plugin.name);
-              await onDone({ kind: "uninstalled", result });
-            }}
-            onAnnuler={() => setConfirming(false)}
-          />
-        )}
-        {error && <ErrorNote>{error}</ErrorNote>}
-      </div>
-    </Card>
-  );
-}
-
-/**
- * What an installed plugin brought. Each of its procedures opens, by its id, in the setup panel a
- * connector's form uses (ADR 0215); an id the API does not serve stays plain text.
- */
-function Contents({ contents }: { contents: PluginContents }) {
-  const { t } = useMessages();
-  const kinds = CONTENT_KINDS.filter(({ key }) => contents[key].length > 0);
-  if (kinds.length === 0)
-    return (
-      <p className="text-xs text-ink-muted">
-        {t("assistants.plugins.broughtNothing")}
-      </p>
-    );
-  return (
-    <ul className="space-y-1" aria-label={t("assistants.plugins.brought")}>
-      {kinds.map(({ key }) => {
-        const label = contentKindLabel(key);
-        const Icon = KIND_ICONS[key];
-        return (
-          <li
-            key={key}
-            className="flex items-start gap-2"
-            data-testid={`contents-${key}`}
-          >
-            <Icon
-              aria-hidden
-              className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted"
-            />
-            {key === "procedures" ? (
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="text-ink-muted">{label}:</span>
-                {contents.procedures.map((id) => (
-                  <ProcedurePanel
-                    key={id}
-                    procedure={id}
-                    label={id}
-                    autoOpen={false}
-                    fallback={<span data-verbatim>{id}</span>}
-                  />
-                ))}
-              </span>
-            ) : (
-              <span>
-                <span className="text-ink-muted">{label}:</span>{" "}
-                <span data-verbatim>{contents[key].join(", ")}</span>
-              </span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/** How many instances implement a profile, as a person reads it. */
-function instanceCount(profile: PluginProfile, t: Translate): string {
-  const count = profile.implementations.reduce(
-    (n, i) => n + i.instances.length,
-    0,
-  );
-  return t(
-    count === 1
-      ? "assistants.plugins.instancesOne"
-      : "assistants.plugins.instancesMany",
-    { count },
-  );
-}
-
-/** The profiles a plugin declares (ADR 0224), each opening its own page with what implements it. */
-function ProfileLinks({ profiles }: { profiles: PluginProfile[] }) {
-  const { t } = useMessages();
-  if (profiles.length === 0) return null;
-  return (
-    <ul
-      className="space-y-1"
-      aria-label={t("assistants.plugins.profilesDeclared")}
-      data-testid="profiles-declared"
-    >
-      {profiles.map((profile) => (
-        <li
-          key={profile.profile}
-          className="flex flex-wrap items-center gap-2"
-          data-testid={`profile-${profile.profile}`}
-        >
-          <ScrollText aria-hidden className="h-4 w-4 text-ink-muted" />
-          <span>
-            {rich(t("assistants.plugins.profile"), {
-              profile: (
-                <Link
-                  href={profileHref(profile.profile)}
-                  className="font-semibold underline"
-                  data-verbatim
-                >
-                  {profile.profile}
-                </Link>
-              ),
-            })}
-          </span>
-          <span className="text-xs text-ink-muted">
-            {t(
-              profile.tools.length === 1
-                ? "assistants.plugins.toolsOne"
-                : "assistants.plugins.toolsMany",
-              {
-                count: profile.tools.length,
-              },
-            )}
-            , {instanceCount(profile, t)}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/**
- * A plugin's server and its instances (ADR 0224 §3): the default one, named after the server, then the named
- * ones, each an organisation connector with its own settings and secrets. An administrator adds an instance
- * by its name and lands on that instance's connector page to configure it; a named instance can be deleted,
- * the default one goes only with its plugin.
- */
-function ServerBlock({
-  org,
-  plugin,
-  server,
-  admin,
-  implemented,
-}: {
-  org: string;
-  plugin: string;
-  server: string;
-  admin: boolean;
-  implemented: string[];
-}) {
-  const { t } = useMessages();
-  const client = useQueryClient();
-  const instances = useQuery({
-    queryKey: ["plugin-instances", org, plugin, server],
-    queryFn: () => api.pluginServerInstances(org, plugin, server),
-  });
-  const [removing, setRemoving] = useState<string | null>(null);
-  async function refresh() {
-    await Promise.all(
-      ["plugin-instances", "plugin-profiles", "org-connectors"].map((key) =>
-        client.invalidateQueries({ queryKey: [key, org] }),
-      ),
-    );
-  }
-  return (
-    <li className="space-y-1" data-testid={`server-${server}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <ServerCog aria-hidden className="h-4 w-4 text-ink-muted" />
-        <span>
-          {rich(t("assistants.plugins.server"), {
-            server: <strong data-verbatim>{server}</strong>,
-          })}
-        </span>
-        {implemented.length > 0 && (
-          <span
-            className="text-xs text-ink-muted"
-            data-testid={`implements-${server}`}
-          >
-            {rich(t("assistants.plugins.implements"), {
-              profiles: implemented.map((profile, at) => (
-                <span key={profile}>
-                  {at > 0 && ", "}
-                  <Link
-                    href={profileHref(profile)}
-                    className="underline"
-                    data-verbatim
-                  >
-                    {profile}
-                  </Link>
-                </span>
-              )),
-            })}
-          </span>
-        )}
-      </div>
-      <ReadState
-        lecture={instances}
-        quoi={t("assistants.plugins.instancesReading", { server })}
-      />
-      <ul
-        className="space-y-1 pl-6"
-        aria-label={t("assistants.plugins.instancesOf", { server })}
-      >
-        {(instances.data?.items ?? []).map((instance) => (
-          <InstanceLine
-            key={instance.name}
-            instance={instance}
-            admin={admin}
-            onRemove={() => setRemoving(instance.name)}
-          />
-        ))}
-      </ul>
-      {removing && (
-        <Confirmation
-          question={
-            <>
-              {rich(t("assistants.plugins.deleteInstance"), {
-                name: <strong data-verbatim>{removing}</strong>,
-              })}
-            </>
-          }
-          confirmer={t("assistants.plugins.delete")}
-          action={async () => {
-            await api.deletePluginServerInstance(org, plugin, server, removing);
-            setRemoving(null);
-            await refresh();
-          }}
-          onAnnuler={() => setRemoving(null)}
-        />
-      )}
-      <AddInstance
-        org={org}
-        plugin={plugin}
-        server={server}
-        admin={admin}
-        taken={(instances.data?.items ?? []).map((i) => i.name)}
-        onAdded={refresh}
-      />
-    </li>
-  );
-}
-
-function InstanceLine({
-  instance,
-  admin,
-  onRemove,
-}: {
-  instance: PluginServerInstance;
-  admin: boolean;
-  onRemove: () => void;
-}) {
-  const { t } = useMessages();
-  const state = instanceState(instance);
-  return (
-    <li
-      className="flex flex-wrap items-center gap-2"
-      data-testid={`instance-${instance.name}`}
-    >
-      <span>
-        {rich(t("assistants.plugins.instance"), {
-          name: <Code>{instance.name}</Code>,
-        })}
-      </span>
-      {instance.default && (
-        <Badge tone="accent">{t("assistants.plugins.default")}</Badge>
-      )}
-      <Badge tone={state.tone}>{state.label}</Badge>
-      {state.label === "unconfigured" && (
-        <span className="text-xs text-ink-muted">
-          {t("assistants.plugins.noReplica")}
-        </span>
-      )}
-      {instance.state === "failing" && instance.last_error && (
-        <span className="text-xs text-danger" data-verbatim>
-          {instance.last_error}
-        </span>
-      )}
-      <Link
-        href={configureHref(instance.name)}
-        className="text-xs underline"
-        aria-describedby={admin ? undefined : "plugins-not-admin"}
-      >
-        {admin
-          ? t("assistants.plugins.configure")
-          : t("assistants.plugins.viewConnector")}
-      </Link>
-      {!instance.default && (
-        <Gesture admin={admin} tone="danger" onClick={onRemove}>
-          {t("assistants.plugins.delete")}
-        </Gesture>
-      )}
-    </li>
-  );
-}
-
-/** Add an instance: its name first, then the instance's own connector page, where its settings are filled. */
-function AddInstance({
-  org,
-  plugin,
-  server,
-  admin,
-  taken,
-  onAdded,
-}: {
-  org: string;
-  plugin: string;
-  server: string;
-  admin: boolean;
-  taken: string[];
-  onAdded: () => Promise<void>;
-}) {
-  const { t } = useMessages();
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const valid = INSTANCE_NAME.test(name);
-  const duplicate = taken.includes(name);
-  async function add() {
-    setError(null);
-    setBusy(true);
-    try {
-      const created = await api.createPluginServerInstance(
-        org,
-        plugin,
-        server,
-        { name },
-      );
-      await onAdded();
-      router.push(configureHref(created.name));
-    } catch (cause) {
-      setError(why(cause, t));
-      setBusy(false);
-    }
-  }
-  if (!open) {
-    return (
-      <div className="pl-6">
-        <Gesture admin={admin} onClick={() => setOpen(true)}>
-          {t("assistants.plugins.addInstance")}
-        </Gesture>
-      </div>
-    );
-  }
-  return (
-    <form
-      className="space-y-1 pl-6"
-      data-testid={`add-instance-${server}`}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (valid && !duplicate && !busy) void add();
-      }}
-    >
-      <label className="block space-y-1">
-        <span className="text-xs text-ink-muted">
-          {t("assistants.plugins.newName", { server })}
-        </span>
-        <Input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          aria-describedby={`add-instance-${server}-hint`}
-        />
-      </label>
-      <p id={`add-instance-${server}-hint`} className="text-xs text-ink-muted">
-        {instanceNameHint()}{" "}
-        {rich(t("assistants.plugins.nameHint"), {
-          tool: (
-            <Code>{name || t("assistants.plugins.namePlaceholder")}__tool</Code>
-          ),
-        })}
-        {name !== "" && !valid && t("assistants.plugins.invalid")}
-        {duplicate && t("assistants.plugins.exists")}
-      </p>
-      <div className="flex items-center gap-2">
-        <Button
-          size="sm"
-          tone="primary"
-          type="submit"
-          disabled={!admin || !valid || duplicate || busy}
-        >
-          {busy
-            ? t("assistants.plugins.adding")
-            : t("assistants.plugins.addConfigure")}
-        </Button>
-        <Button
-          size="sm"
-          type="button"
-          onClick={() => {
-            setOpen(false);
-            setName("");
-            setError(null);
-          }}
-        >
-          {t("assistants.plugins.cancel")}
-        </Button>
-      </div>
-      {error && <ErrorNote>{error}</ErrorNote>}
-    </form>
   );
 }
 

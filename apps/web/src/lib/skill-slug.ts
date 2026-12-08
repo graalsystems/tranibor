@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * What a new skill may be called (S55-17). A skill's page is `/skills/<slug>`, and the console's own
- * pages under `/skills/` win over it: `library` is the skills library and `catalogue` redirects to it
- * (S55-15), so a skill of either name could never be opened. The API refuses those slugs for a new
+ * pages under `/skills/` win over it: `library` is the skills library, `catalogue` redirects to it
+ * (S55-15) and `new` imports a skill (OR-1204A-skills), so a skill of any of those names could never be
+ * opened. The API refuses those slugs for a new
  * skill too (`services/skills.py`, `RESERVED_SKILL_SLUGS`); a skill that already has one keeps
  * publishing its next versions.
  */
-export const RESERVED_SKILL_SLUGS: readonly string[] = ["library", "catalogue"];
+export const RESERVED_SKILL_SLUGS: readonly string[] = ["library", "catalogue", "new"];
 
 /** Why a new skill cannot take this slug, or `undefined` when it can. */
 export function skillSlugError(slug: string): string | undefined {

@@ -134,13 +134,22 @@ export const project: Record<keyof typeof english, string> = {
   "project.findings.evidence": "Preuve", // lang: fr-ok
   "project.findings.origin": "Origine", // lang: fr-ok
   "project.findings.status": "Statut", // lang: fr-ok
-  "project.findings.actions": "Gestes", // lang: fr-ok
-  "project.findings.createTicket": "Créer le dossier", // lang: fr-ok
   "project.findings.agentReady": "Rendre agent-ready", // lang: fr-ok
   "project.findings.duplicate": "Doublon", // lang: fr-ok
   "project.findings.dismiss": "Écarter", // lang: fr-ok
   "project.findings.read": "les constats", // lang: fr-ok
   "project.findings.none": "Aucun constat", // lang: fr-ok
+  "project.findings.found": "Trouvé", // lang: fr-ok
+  "project.findings.search": "Rechercher dans les constats : titre, genre, preuve, dossier…", // lang: fr-ok
+  "project.findings.bulkCreate": "Créer les dossiers", // lang: fr-ok
+  "project.findings.createQuestion":
+    "Créer un dossier dans l'outil de suivi pour chacun de ces {n} constat(s) : {titles} ?", // lang: fr-ok
+  "project.findings.agentReadyQuestion":
+    "Rendre agent-ready les dossiers de ces {n} constat(s) ? Leur workflow démarre et ses exécutions dépensent : {titles}.", // lang: fr-ok
+  "project.findings.duplicateQuestion":
+    "Marquer ces {n} constat(s) comme doublons ? Ils quittent le tri : {titles}.", // lang: fr-ok
+  "project.findings.dismissQuestion":
+    "Écarter ces {n} constat(s) ? Ils sont enregistrés comme non pertinents : {titles}.", // lang: fr-ok
   "project.newWorkflow.refused": "publication refusée", // lang: fr-ok
   "project.newWorkflow.title": "Nouveau workflow", // lang: fr-ok
   "project.newWorkflow.name": "Nom", // lang: fr-ok
@@ -206,9 +215,6 @@ export const project: Record<keyof typeof english, string> = {
   "project.trains.when": "Quand", // lang: fr-ok
   "project.trains.verdict": "Avis", // lang: fr-ok
   "project.trains.actions": "Gestes", // lang: fr-ok
-  "project.trains.approveQuestion":
-    "Approuver la mise en production du lot R-{batch} ? Ses {count} dossier(s) partent vers {env}.", // lang: fr-ok
-  "project.trains.approveConfirm": "Approuver R-{batch}", // lang: fr-ok
   "project.trains.approve": "Approuver", // lang: fr-ok
   "project.trains.abortQuestion":
     "Abandonner le lot R-{batch} ? Rien n'en atteint {env}.", // lang: fr-ok
@@ -217,6 +223,11 @@ export const project: Record<keyof typeof english, string> = {
   "project.trains.abort": "Abandonner", // lang: fr-ok
   "project.trains.readBatches": "les lots", // lang: fr-ok
   "project.trains.noBatch": "Aucun lot", // lang: fr-ok
+  "project.trains.duration": "Durée", // lang: fr-ok
+  "project.trains.approvedBy": "Approuvé par", // lang: fr-ok
+  "project.trains.search": "Rechercher dans les lots : R-12, environnement, dossier…", // lang: fr-ok
+  "project.trains.approveBatchesQuestion":
+    "Approuver ces {n} lot(s) ? Leurs dossiers sont promus : {batches}.", // lang: fr-ok
   "project.home.readProvisioning": "le provisionnement", // lang: fr-ok
   "project.home.provisioning": "Provisionnement", // lang: fr-ok
   "project.home.waitingFirstStep": "En attente de la première étape…", // lang: fr-ok
@@ -1074,4 +1085,8 @@ export const project: Record<keyof typeof english, string> = {
   "project.workflows.confidence": ", confiance {value}", // lang: fr-ok
   "project.guardrails.addRule": "Ajouter une règle de permission", // lang: fr-ok
   "project.guardrails.pasteRule": "Collez ceci sous permissions: dans le YAML", // lang: fr-ok
+  "project.guardrails.permissions": "Permissions", // lang: fr-ok
+  "project.guardrails.noRule": "aucune règle écrite", // lang: fr-ok
+  "project.guardrails.rulesSummary": "{deny} jamais · {ask} sur décision d'une personne · {allow} autorisées", // lang: fr-ok
+  "project.guardrails.tryLead": "Demandez ce que les règles disent d'un appel, avant qu'un agent ne le fasse. Rien n'est exécuté.", // lang: fr-ok
 };

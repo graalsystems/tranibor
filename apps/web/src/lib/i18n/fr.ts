@@ -32,6 +32,11 @@ export const fr: Messages = {
   "dataTable.previous": "Précédent", // lang: fr-ok
   "dataTable.next": "Suivant", // lang: fr-ok
   "dataTable.page": "Page {page} sur {pages}", // lang: fr-ok
+  "dataTable.bulkDone": "Fait pour {n}.", // lang: fr-ok
+  "dataTable.bulkRefused": "{key} : {reason}", // lang: fr-ok
+  "dataTable.rangeMore": "{from}–{to} sur {total}+", // lang: fr-ok
+  "dataTable.pageMore": "Page {page} sur {pages}+", // lang: fr-ok
+  "dataTable.searchLoaded": "(la recherche porte sur les {n} lignes chargées : Suivant en charge d'autres)", // lang: fr-ok
   "common.resize": "Redimensionner le panneau", // lang: fr-ok
   "common.skipToContent": "Aller au contenu", // lang: fr-ok
   "common.notifications": "Notifications", // lang: fr-ok
@@ -663,6 +668,9 @@ export const fr: Messages = {
  * test refuses any other key left in English.
  */
 export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
+  "agents.rules.level.agent",
+  "agents.rules.level.ceiling",
+  "project.guardrails.permissions",
   "admin.accounts.forge",
   "admin.accounts.instance",
   "admin.audit.action",
@@ -686,6 +694,9 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "admin.openTokens.actions",
   "admin.organisation.title",
   "admin.outposts.instances",
+  "shell.myRunners.col.machine",
+  "shell.myRunners.col.org",
+  "shell.myRunners.col.claude",
   "admin.refusal.alias",
   "admin.refusal.code",
   "agents.builder.minutes",
@@ -787,6 +798,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "partsB.modelCatalogue.refusedAgent",
   "partsB.modelCatalogue.via",
   "partsB.modelCatalogue.vision",
+  "partsB.modelProviders.kind.openrouter",
   "partsB.orgSwitcher.organisation",
   "partsB.runScripts.script",
   "partsB.runScripts.scriptWord",
@@ -814,6 +826,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.knowledge.base",
   "shell.knowledge.descIndex",
   "shell.knowledge.documents",
+  "shell.knowledge.sources",
   "shell.memories.descriptionLabel",
   "shell.nav.actions",
   "shell.nav.agents",

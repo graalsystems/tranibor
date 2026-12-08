@@ -98,8 +98,8 @@ contents:
   declares a `webhook`. **A server's procedure applies to `connector: mcp/<plugin>`** (a plugin with one
   server) **or `mcp/<server>`**: the server's connector is an `mcp/mcp` connector, and the console's
   setup panel on it asks `connector:mcp/<plugin>`, then `connector:mcp/<server>`, then the generic
-  `connector:mcp/mcp`, the first that has a procedure winning (ADR 0215). Library → Plugins opens each
-  procedure an installed plugin brought, by its id. The documentation site publishes one page per
+  `connector:mcp/mcp`, the first that has a procedure winning (ADR 0215). An installed plugin's page
+  (Library → Plugins, then its row) opens each procedure it brought, by its id. The documentation site publishes one page per
   procedure of the plugins' repository, under **Connector setup**, rebuilt daily from its `main`
   (`tools/procedures/export_docs.py --site … --plugins …`).
 - **Servers** match `plugin-server.schema.json`:
@@ -821,7 +821,9 @@ POST   /api/v1/orgs/{org}/plugin-approvals/{id}/approve
 ```
 
 In the console: **Library → Plugins** (sources, what they offer, what is installed, the requests waiting
-for a second administrator).
+for a second administrator). What is installed is a table (ADR 0265) whose rows open each plugin's page,
+`/library/plugins/installed?name=<plugin>`, where its contents, servers, upgrade and uninstall are; ticked
+rows can be uninstalled together, after one confirmation.
 
 **How a new version shows.** Each installed plugin's `latest` is the newest version its source's index
 offers to this core, as the API last read that index; the console shows it as "X available" with an
@@ -1007,7 +1009,7 @@ name), so a profile's `get_provider` can answer `{instance: ...}`. It is a reser
 `TRANIBOR_SERVER_TOKEN`: a server's `config_schema` or `x-env` cannot set it (any `TRANIBOR_*` name is refused at
 install). The eval fake and the in-process demo server get it too.
 
-In the console, Library → Plugins shows each installed plugin's servers with their instances and state
+In the console, each installed plugin's page (Library → Plugins, then its row) shows its servers with their instances and state
 (`unconfigured`, `starting`, `ready`, `failing`). **Add instance** asks for a name (checked against the pattern
 above before the API is asked, which stays the judge), creates the instance and opens its connector page to
 configure it; **Delete** is offered on a named instance only, after a confirmation. Both are an organisation

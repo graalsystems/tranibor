@@ -12820,6 +12820,8 @@ components:
             mode: { type: string }
         eval_set: { type: array, items: { $ref: "#/components/schemas/KnowledgeEvalCase" } }
         sources: { type: [array, "null"], items: { $ref: "#/components/schemas/KnowledgeSource" }, description: returned by the reading of one base }
+        sources_count: { type: integer, description: "how many sources the base is synced from; a listing carries it too" }
+        last_synced_at: { type: [string, "null"], format: date-time, description: "the latest sync across the base's sources (the most recent `last_synced_at` of one of them); null when none has synced" }
         owner_project: { type: [string, "null"], description: "the project this base was created from (S39-14): its owners curate it, never widen it; null for an organisation's base" }
         restricted: { type: boolean, description: "people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097)" }
         hidden_from_ask: { type: boolean, description: "an administrator opted it out of Ask: no conversation of a house assistant is served it (S63-71)" }

@@ -5,9 +5,9 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { egressFlag, useEgressGuard } from "@/components/egress/egress-provider";
 import { Button, ErrorNote, Input, Select } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { EgressCancelled } from "@/lib/egress";
-import { useMessages } from "@/lib/i18n";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import {
   DEFAULT_INSTANCES,
   PROVIDER_LABELS,
@@ -39,7 +39,45 @@ const EMPTY = {
   provider: "github" as ForgeProvider,
   baseUrl: "",
   login: "",
+  userId: "",
 };
+
+/** The forge's numeric user id, as the API takes it (`external_id`). */
+const USER_ID = /^[0-9]{1,20}$/;
+
+/** Where an administrator finds a member's numeric user id, per forge (#2709). */
+const USER_ID_WHERE: Record<ForgeProvider, MessageKey> = {
+  github: "admin.accounts.userIdWhere.github",
+  gitlab: "admin.accounts.userIdWhere.gitlab",
+  forgejo: "admin.accounts.userIdWhere.forgejo",
+};
+
+/**
+ * The refusal of a declaration by login the forge would not answer (#2709), in the reader's language: a
+ * forge that hides its profiles, one behind an authenticating proxy, a lookup token that cannot be read.
+ * Null for any other error, which is shown as the API wrote it.
+ */
+export function forgeRefusal(
+  cause: unknown,
+  t: (key: MessageKey, values?: Record<string, string>) => string,
+): string | null {
+  if (!(cause instanceof ApiError)) return null;
+  const { code, base_url: instance = "", connector } = cause.problem;
+  if (code === "forge_private") {
+    return connector
+      ? t("admin.accounts.refused.privateToken", { instance, connector })
+      : t("admin.accounts.refused.private", { instance });
+  }
+  if (code === "forge_behind_proxy") {
+    return t("admin.accounts.refused.proxy", { instance });
+  }
+  if (code === "forge_lookup_token_unusable") {
+    return t("admin.accounts.refused.tokenUnusable", {
+      connector: connector ?? "",
+    });
+  }
+  return null;
+}
 
 /**
  * A member's linked forge accounts, as an organisation administrator manages them (ADR 0161): the list with
@@ -76,6 +114,10 @@ export function MemberLinkedAccounts({
   const provider: ForgeProvider = draft.other ? draft.provider : "github";
   const baseUrl = draft.other ? draft.baseUrl.trim() : "";
   const needsInstance = !DEFAULT_INSTANCES[provider];
+  // The numeric user id is offered under "Another instance" only: an instance that hides its profiles from
+  // the platform is declared by id, and the forge is not asked (#2709). github.com profiles are public.
+  const forgeUserId = draft.other ? draft.userId.trim() : "";
+  const badUserId = forgeUserId !== "" && !USER_ID.test(forgeUserId);
 
   async function act(gesture: () => Promise<unknown>, reset = false) {
     setError(null);
@@ -86,7 +128,10 @@ export function MemberLinkedAccounts({
     } catch (cause) {
       // Closing the network modal without choosing is not a failure to report.
       if (cause instanceof EgressCancelled) return;
-      setError(cause instanceof Error ? cause.message : t("admin.ask.refused"));
+      setError(
+        forgeRefusal(cause, t) ??
+          (cause instanceof Error ? cause.message : t("admin.ask.refused")),
+      );
     }
   }
 
@@ -101,6 +146,7 @@ export function MemberLinkedAccounts({
               provider,
               base_url: baseUrl || null,
               login: draft.login.trim(),
+              ...(forgeUserId ? { external_id: forgeUserId } : {}),
               ...egressFlag(allow),
             }),
           {
@@ -197,12 +243,29 @@ export function MemberLinkedAccounts({
                     className="w-auto"
                   />
                 </label>
+                <label className="flex min-w-0 flex-col gap-1">
+                  <span className="text-xs text-ink-muted">
+                    {t("admin.accounts.userId")}
+                  </span>
+                  <Input
+                    value={draft.userId}
+                    inputMode="numeric"
+                    placeholder="583231"
+                    aria-invalid={badUserId || undefined}
+                    onChange={(event) =>
+                      setDraft({ ...draft, userId: event.target.value })
+                    }
+                    className="w-32"
+                  />
+                </label>
               </>
             )}
             <Button
               size="sm"
               tone="primary"
-              disabled={!draft.login.trim() || (needsInstance && !baseUrl)}
+              disabled={
+                !draft.login.trim() || (needsInstance && !baseUrl) || badUserId
+              }
               onClick={() => void declare()}
             >
               {t("admin.accounts.declare")}
@@ -218,6 +281,18 @@ export function MemberLinkedAccounts({
             />
             {t("admin.accounts.anotherInstance")}
           </label>
+          {draft.other && (
+            <p
+              className="text-xs text-ink-muted"
+              data-testid="linked-accounts-user-id-where"
+            >
+              {t("admin.accounts.userIdHint")}{" "}
+              {t(USER_ID_WHERE[provider], {
+                instance: baseUrl || DEFAULT_INSTANCES[provider] || "https://forge.example",
+              })}
+            </p>
+          )}
+          {badUserId && <ErrorNote>{t("admin.accounts.userIdInvalid")}</ErrorNote>}
           <p className="text-xs text-ink-muted">
             {t("admin.accounts.declareNote")}
           </p>

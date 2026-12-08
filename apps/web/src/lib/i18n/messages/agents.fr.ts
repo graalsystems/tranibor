@@ -643,6 +643,9 @@ export const agents: Record<keyof typeof english, string> = {
     "Trop de brouillons en une minute : patientez un instant, ou partez d'un formulaire vierge.", // lang: fr-ok
   "agents.newAgent.draftFailed":
     "Le brouillon a échoué : {error}. Vous pouvez partir d'un formulaire vierge.", // lang: fr-ok
+  "agents.newAgent.noDrafter":
+    "La rédaction assistée a besoin de l'agent agent-drafter, fourni par le plugin authoring, et cette organisation ne l'a pas. Un administrateur installe le plugin authoring ; d'ici là, partez d'un formulaire vierge ou d'un modèle.", // lang: fr-ok
+  "agents.newAgent.noDrafterLink": "Ouvrir la bibliothèque de plugins", // lang: fr-ok
   "agents.newAgent.unknownError": "erreur inconnue", // lang: fr-ok
   "agents.newAgent.describeLead":
     "Dites à quoi sert l'agent. Tout le reste a une valeur par défaut et peut attendre.", // lang: fr-ok
@@ -671,10 +674,8 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.page.description":
     "Un agent est un objet de l'organisation : ses consignes, son modèle, ses compétences et ses outils vivent dans des versions qui ne changent jamais ; un projet en épingle une et ne peut que la restreindre.", // lang: fr-ok
   "agents.page.addFromCatalogue": "Ajouter depuis le catalogue", // lang: fr-ok
-  "agents.page.find": "Trouver un agent", // lang: fr-ok
-  "agents.page.findPlaceholder": "Identifiant ou nom", // lang: fr-ok
+  "agents.page.findPlaceholder": "Identifiant, nom, propriétaire ou étiquette", // lang: fr-ok
   "agents.page.awaiting": "En attente d'approbation", // lang: fr-ok
-  "agents.page.mostStarred": "Les plus favoris d'abord", // lang: fr-ok
   "agents.page.showRetired": "Afficher les retirés", // lang: fr-ok
   "agents.page.registry": "Registre", // lang: fr-ok
   "agents.page.reading": "Lecture du registre…", // lang: fr-ok
@@ -696,6 +697,13 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.page.successRate": "Taux de réussite", // lang: fr-ok
   "agents.page.remote": "Distant · A2A", // lang: fr-ok
   "agents.page.external": "Externe", // lang: fr-ok
+  "agents.page.internal": "Interne", // lang: fr-ok
+  "agents.page.kind": "Type", // lang: fr-ok
+  "agents.page.created": "Créé", // lang: fr-ok
+  "agents.page.lastRun": "Dernière exécution", // lang: fr-ok
+  "agents.page.never": "jamais", // lang: fr-ok
+  "agents.page.revokeQuestion":
+    "Révoquer définitivement {n} agent(s) : {names} ? Le prochain appel de chacun est refusé, et un agent révoqué ne peut pas être réactivé.", // lang: fr-ok
   "agents.remote.endpoint": "Point d'accès", // lang: fr-ok
   "agents.remote.skill": "Compétence", // lang: fr-ok
   "agents.remote.any": "toutes", // lang: fr-ok
@@ -745,6 +753,9 @@ export const agents: Record<keyof typeof english, string> = {
     "Révoquer {name} ? Ses secrets scellés sont supprimés et aucune exécution ne peut plus l'utiliser. Les agents qui le nomment s'arrêtent jusqu'à ce qu'un autre identifiant soit défini.", // lang: fr-ok
   "agents.credentials.revokeConfirm": "Révoquer l'identifiant", // lang: fr-ok
   "agents.credentials.revoke": "Révoquer", // lang: fr-ok
+  "agents.credentials.search": "Rechercher un identifiant", // lang: fr-ok
+  "agents.credentials.revokeManyQuestion": "Révoquer ces {n} identifiants ? Leurs secrets scellés sont supprimés et aucun run ne peut plus les utiliser. Les agents qui en nomment un s’arrêtent jusqu’à ce qu’un autre identifiant soit défini.", // lang: fr-ok
+  "agents.credentials.back": "Retour aux agents distants", // lang: fr-ok
   "agents.credentials.add": "Ajouter un identifiant", // lang: fr-ok
   "agents.credentials.nameHint":
     "Minuscules, chiffres et tirets, par exemple atlassian-rovo", // lang: fr-ok
@@ -845,12 +856,17 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.skills.none": "Aucune compétence pour l'instant", // lang: fr-ok
   "agents.skills.browse": "Parcourir la bibliothèque", // lang: fr-ok
   "agents.skills.noneBody":
-    "Choisissez des compétences par défaut dans la bibliothèque, ou importez un zip ou un dépôt ci-dessous.", // lang: fr-ok
+    "Choisissez des compétences par défaut dans la bibliothèque, ou importez-en une depuis un dépôt ou un zip.", // lang: fr-ok
   "agents.skills.gate": "Contrôle", // lang: fr-ok
   "agents.skills.usedBy": "Utilisée par", // lang: fr-ok
   "agents.skills.importRepo": "Importer depuis un dépôt", // lang: fr-ok
   "agents.skills.import": "Importer une compétence", // lang: fr-ok
   "agents.skills.archive": "Archive", // lang: fr-ok
+  "agents.skills.search": "Identifiant, description ou agent", // lang: fr-ok
+  "agents.skills.importDescription":
+    "Depuis un dépôt, épinglée au commit que l'aperçu a résolu, ou depuis un zip du dossier. Chaque version est évaluée à l'entrée.", // lang: fr-ok
+  "agents.skills.allSkills": "Toutes les compétences", // lang: fr-ok
+  "agents.skills.noAgent": "aucun agent", // lang: fr-ok
   "agents.library.intro":
     "Des compétences par défaut issues de dépôts publics, chacune épinglée à un commit et sous licence ouverte. En installer une l'ajoute aux compétences installées ; elle est réévaluée à l'entrée, et une compétence à haut risque attend un second administrateur. Rien n'est installé à votre place et rien ne suit la source.", // lang: fr-ok
   "agents.library.bundledOnly": "Intégrées uniquement", // lang: fr-ok
@@ -1484,4 +1500,61 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.model.route": "Résolu par {route}", // lang: fr-ok
   "agents.model.unversioned":
     "La passerelle ne nomme pas le modèle du fournisseur derrière cet alias : son opérateur l'indique dans le model_info.provider_model du déploiement.", // lang: fr-ok
+  "agents.rules.group.deny": "Jamais", // lang: fr-ok
+  "agents.rules.group.denyHint": "Refusé, quel que soit le demandeur.", // lang: fr-ok
+  "agents.rules.group.ask": "Une personne décide", // lang: fr-ok
+  "agents.rules.group.askHint": "L'exécution attend qu'une personne approuve.", // lang: fr-ok
+  "agents.rules.group.allow": "Autorisé", // lang: fr-ok
+  "agents.rules.group.allowHint": "Personne n'est sollicité.", // lang: fr-ok
+  "agents.rules.level.ceiling": "organisation", // lang: fr-ok
+  "agents.rules.level.project": "projet", // lang: fr-ok
+  "agents.rules.level.agent": "agent", // lang: fr-ok
+  "agents.rules.level.platform": "plateforme", // lang: fr-ok
+  "agents.rules.locked": "(verrouillé : les niveaux inférieurs ne peuvent pas le modifier)", // lang: fr-ok
+  "agents.rules.none": "Aucune règle n'est écrite : les agents peuvent faire ce que permettent les outils qui leur sont donnés.", // lang: fr-ok
+  "agents.rules.legacy": "d'une ancienne liste", // lang: fr-ok
+  "agents.rules.kind.mcp": "Un outil d'un serveur MCP", // lang: fr-ok
+  "agents.rules.kind.connector": "Une opération d'un connecteur", // lang: fr-ok
+  "agents.rules.kind.shell": "Une commande shell", // lang: fr-ok
+  "agents.rules.kind.read": "La lecture de fichiers", // lang: fr-ok
+  "agents.rules.kind.write": "L'écriture de fichiers", // lang: fr-ok
+  "agents.rules.kind.egress": "L'accès à un hôte", // lang: fr-ok
+  "agents.rules.kind.model": "L'usage d'un modèle", // lang: fr-ok
+  "agents.rules.target.mcp": "Serveur", // lang: fr-ok
+  "agents.rules.target.connector": "Type de connecteur", // lang: fr-ok
+  "agents.rules.target.shell": "Commande", // lang: fr-ok
+  "agents.rules.target.read": "Chemin", // lang: fr-ok
+  "agents.rules.target.write": "Chemin", // lang: fr-ok
+  "agents.rules.target.egress": "Hôte", // lang: fr-ok
+  "agents.rules.target.model": "Fournisseur/modèle", // lang: fr-ok
+  "agents.rules.targetHint.mcp": "Serveur (ou * pour tous)", // lang: fr-ok
+  "agents.rules.targetHint.connector": "Type de connecteur (argocd, github, ...)", // lang: fr-ok
+  "agents.rules.targetHint.shell": "Commande (un préfixe se termine par *)", // lang: fr-ok
+  "agents.rules.targetHint.read": "Chemin (secrets/**)", // lang: fr-ok
+  "agents.rules.targetHint.write": "Chemin (dist/**)", // lang: fr-ok
+  "agents.rules.targetHint.egress": "Hôte (*.example.com)", // lang: fr-ok
+  "agents.rules.targetHint.model": "Fournisseur/modèle (openai/*)", // lang: fr-ok
+  "agents.rules.whatHappens": "Ce qui se passe", // lang: fr-ok
+  "agents.rules.neverAllowed": "Jamais autorisé", // lang: fr-ok
+  "agents.rules.whichKind": "Quel type d'appel", // lang: fr-ok
+  "agents.rules.toolHint": "Outil (delete_* pour une famille)", // lang: fr-ok
+  "agents.rules.operationHint": "Opération (sync, ...)", // lang: fr-ok
+  "agents.rules.argument": "Seulement quand cet argument ... (facultatif)", // lang: fr-ok
+  "agents.rules.pattern": "... correspond à (un motif avec *)", // lang: fr-ok
+  "agents.rules.previewEmpty": "Remplissez les champs : la phrase apparaît ici.", // lang: fr-ok
+  "agents.rules.add": "Ajouter cette règle", // lang: fr-ok
+  "agents.rules.verdict.allow": "Autorisé", // lang: fr-ok
+  "agents.rules.verdict.ask": "Une personne doit approuver", // lang: fr-ok
+  "agents.rules.verdict.deny": "Refusé", // lang: fr-ok
+  "agents.rules.tool": "Outil", // lang: fr-ok
+  "agents.rules.operation": "Opération", // lang: fr-ok
+  "agents.rules.arguments": "Arguments (nom=valeur, ...)", // lang: fr-ok
+  "agents.rules.argumentsBad": "Écrivez les arguments sous la forme nom=valeur, séparés par des virgules.", // lang: fr-ok
+  "agents.rules.try": "Essayer cet appel", // lang: fr-ok
+  "agents.rules.tryFailed": "L'appel n'a pas pu être essayé", // lang: fr-ok
+  "agents.rules.decidedBy": "Décidé par", // lang: fr-ok
+  "agents.rules.noRuleMatched": "Aucune règle ne correspond : la valeur par défaut a décidé", // lang: fr-ok
+  "agents.rules.atLevel": "au niveau {level}", // lang: fr-ok
+  "agents.rules.trailLabel": "Ce que chaque niveau a dit", // lang: fr-ok
+  "agents.rules.itsDefault": "(sa valeur par défaut)", // lang: fr-ok
 };

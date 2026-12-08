@@ -51,9 +51,11 @@ test("a train is approved and abandoned in the page, abandoning requires a reaso
   await expect(abandon).toBeEnabled();
   await confirmation.getByRole("button", { name: "Cancel" }).click();
 
-  await page.getByRole("button", { name: "Approve" }).click();
-  await expect(confirmation).toContainText("go to prod");
-  await confirmation.getByRole("button", { name: "Approve R-43" }).click();
+  // Approving is a gesture on the ticked batches of the history's table (OR-1204A-project-trains).
+  await page.getByRole("row", { name: /R-43/ }).getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(confirmation).toContainText("R-43 (prod");
+  await confirmation.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(confirmation).toHaveCount(0);
   expect(dialogues).toEqual([]);
 });
