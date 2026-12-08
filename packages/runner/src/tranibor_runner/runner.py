@@ -1711,8 +1711,9 @@ class Runner:
         self, client: Any, journal: Any, stage_input: StageInput, workspace: Workspace, context: Any
     ) -> RunOutcome | None:
         task = run_dir.path("task.md")
+        fields = await self._request_fields(client, journal)
         try:
-            workspace.write_context_files(stage_input, context, subscription=self.subscription)
+            workspace.write_context_files(stage_input, context, subscription=self.subscription, fields=fields)
             # Deliverables (S31-05) are artifacts, never commits; the task says which files to write.
             workspace.exclude([f"{folder}/" for folder in run_dir.excluded("outputs")])
             safe_files.write_text(workspace.path, task, outputs_markdown(stage_input), append=True)
@@ -1739,6 +1740,20 @@ class Runner:
             except safe_files.LinkRefusedError as exc:
                 return await self._refuse_tree_write(journal, "inputs", exc)
         return None
+
+    @staticmethod
+    async def _request_fields(client: Any, journal: Any) -> dict[str, Any]:
+        """The work item's fields, for the task's "Request fields" (#2837): the workflow's declared inputs
+        are part of the request, and an agent that was not given them invented them. A ticket that cannot
+        be read leaves the task without them, and the journal says why; a job reads them again, and stops
+        without them."""
+        try:
+            ticket = await client.fetch_ticket()
+        except Exception as exc:
+            await journal.record("task.fields", {"ok": False, "error": str(exc)[:300]})
+            return {}
+        fields = ticket.get("fields") if isinstance(ticket, dict) else None
+        return dict(fields) if isinstance(fields, dict) else {}
 
     async def _refuse_tree_write(
         self, journal: Any, phase: str, exc: safe_files.LinkRefusedError

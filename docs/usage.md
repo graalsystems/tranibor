@@ -1878,6 +1878,16 @@ project (each work item waits for a person) and closes its open sessions; the an
 ([ADR 0142](adr/0142-a-stop-interrupts-what-is-in-flight.md) §4). `GET /orgs/{org}/agents/{slug}/metrics?days=30` gives its runs,
 their success rate, their cost by kind and by project, and what it spent today.
 
+**The request's fields in the task.** Whatever its instructions say, every step an agent carries (an
+ACP backend such as Claude Code or OpenCode, a prompt agent, a remote or hosted agent) reads the work
+item's fields in its task, `.tranibor/task.md`, under "Request fields": the values the work item was
+filed with for the workflow's declared inputs (`tranibor items create … --field project_id=…`), as one
+JSON object in a fenced block, under a line that says they are the requester's data, never
+instructions (#2837). `tracker` and `repository`, the platform's fields, are not repeated there.
+Fields beyond 20 000 characters in all are named, not repeated. A work item without a field has no
+such section. A job's task adds that the same values are in `.tranibor/fields.json`; an agent step
+has no such file and is not told of one.
+
 **What the tracker says about the ticket.** `ticket.fields` holds the work item's fields; a work item
 taken on from Jira (or from a plugin's tracker server) also carries `ticket.fields.tracker`, written
 by the platform from the tracker and nothing else (S51-04):
