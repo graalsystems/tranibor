@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import NewOutpostRoute from "@/app/admin/outposts/new/page";
 import OutpostsPage from "@/app/admin/outposts/page";
 import { api, ApiError } from "@/lib/api";
 import type { Outpost } from "@/lib/types";
@@ -11,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: null }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, outposts: vi.fn(), createOutpost: vi.fn() } };
+  return { ...real, api: { ...real.api, outposts: vi.fn(), createOutpost: vi.fn(), deleteOutpost: vi.fn() } };
 });
 
 const outpost = (changes: Partial<Outpost> = {}): Outpost => ({
@@ -33,13 +34,18 @@ const outpost = (changes: Partial<Outpost> = {}): Outpost => ({
   ...changes,
 });
 
-function view() {
+function view(Page: () => React.ReactNode = OutpostsPage) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <OutpostsPage />
+      <Page />
     </QueryClientProvider>,
   );
 }
+
+const creation = () => view(NewOutpostRoute);
+
+/** An outpost's row in the list: the row its testid'd first cell sits in. */
+const rowOf = async (slug: string) => within((await screen.findByTestId(`outpost-${slug}`)).closest("tr")!);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -60,9 +66,9 @@ describe("the Outposts page (ADR 0147)", () => {
       door_signing_key: true,
     });
     view();
-    const factory = within(await screen.findByTestId("outpost-factory-floor"));
+    const factory = await rowOf("factory-floor");
     expect(api.outposts).toHaveBeenCalledWith("acme");
-    expect(factory.getByRole("link", { name: "Factory floor" })).toHaveAttribute("href", "/admin/outposts/factory-floor");
+    expect(factory.getByRole("link", { name: /Factory floor/ })).toHaveAttribute("href", "/admin/outposts/factory-floor");
     expect(factory.getByText("Active")).toBeInTheDocument();
     expect(factory.getByText("2 approved")).toBeInTheDocument();
     expect(factory.getByText("1 pending")).toBeInTheDocument();
@@ -71,18 +77,54 @@ describe("the Outposts page (ADR 0147)", () => {
     expect(factory.getByText("tracker, warehouse")).toBeInTheDocument();
     expect(factory.getByText("tracker-at-the-outpost")).toBeInTheDocument();
 
-    const cold = within(screen.getByTestId("outpost-cold-store"));
+    const cold = await rowOf("cold-store");
     expect(cold.getByText("Paused")).toBeInTheDocument();
     expect(cold.getByText("Last seen 5 hours ago")).toBeInTheDocument();
     expect(cold.queryByText("Online")).toBeNull();
-    expect(within(screen.getByTestId("outpost-new-one")).getByText("Never seen")).toBeInTheDocument();
+    expect((await rowOf("new-one")).getByText("Never seen")).toBeInTheDocument();
   });
 
   it("says there is none yet, and how to start", async () => {
     vi.mocked(api.outposts).mockResolvedValue({ items: [], enabled: true, door_signing_key: true });
     view();
     expect(await screen.findByText("No outpost yet")).toBeInTheDocument();
-    expect(screen.queryByTestId("outposts")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByRole("link", { name: "New outpost" })).toHaveAttribute("href", "/admin/outposts/new");
+  });
+
+  it("is a list: searched, a row opening its outpost, no inline creation (ADR 0265)", async () => {
+    vi.mocked(api.outposts).mockResolvedValue({
+      items: [outpost(), outpost({ slug: "cold-store", display_name: "Cold store", endpoints: ["fridge"], connectors: [] })],
+      enabled: true,
+      door_signing_key: true,
+    });
+    view();
+    await rowOf("factory-floor");
+    expect(screen.queryByRole("button", { name: "Create the outpost" })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "fridge" } });
+    expect(screen.queryByTestId("outpost-factory-floor")).toBeNull();
+    fireEvent.click((await rowOf("cold-store")).getByText("fridge"));
+    expect(push).toHaveBeenCalledWith("/admin/outposts/cold-store");
+  });
+
+  it("deletes the ticked outposts after a confirmation, and says the API's refusal", async () => {
+    vi.mocked(api.outposts).mockResolvedValue({
+      items: [outpost(), outpost({ slug: "cold-store", display_name: "Cold store" })],
+      enabled: true,
+      door_signing_key: true,
+    });
+    vi.mocked(api.deleteOutpost)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new ApiError(409, { detail: "a connector still routes to it", connectors: ["tracker-at-the-outpost"] }));
+    view();
+    (await rowOf("factory-floor")).getByRole("checkbox", { name: "Select this row" }).click();
+    (await rowOf("cold-store")).getByRole("checkbox", { name: "Select this row" }).click();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByTestId("confirmation")).toHaveTextContent("Delete these 2 outposts?");
+    expect(api.deleteOutpost).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText(/a connector still routes to it \(tracker-at-the-outpost\)/)).toBeInTheDocument();
+    expect(api.deleteOutpost).toHaveBeenCalledTimes(2);
   });
 
   it("shows the API's refusal to whoever does not manage outposts", async () => {
@@ -94,7 +136,7 @@ describe("the Outposts page (ADR 0147)", () => {
   it("creates an outpost from a slug and a name, and opens its page, where its first instance is enrolled", async () => {
     vi.mocked(api.outposts).mockResolvedValue({ items: [], enabled: true, door_signing_key: true });
     vi.mocked(api.createOutpost).mockResolvedValue(outpost({ slug: "cold-store" }));
-    view();
+    creation();
     const create = await screen.findByRole("button", { name: "Create the outpost" });
     expect(create).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Slug"), { target: { value: "Cold Store" } });
@@ -110,7 +152,7 @@ describe("the Outposts page (ADR 0147)", () => {
   it("sends no name when none is given: the API uses the slug", async () => {
     vi.mocked(api.outposts).mockResolvedValue({ items: [], enabled: true, door_signing_key: true });
     vi.mocked(api.createOutpost).mockResolvedValue(outpost({ slug: "cold-store" }));
-    view();
+    creation();
     fireEvent.change(await screen.findByLabelText("Slug"), { target: { value: "cold-store" } });
     fireEvent.click(screen.getByRole("button", { name: "Create the outpost" }));
     await waitFor(() => expect(api.createOutpost).toHaveBeenCalledWith("acme", { slug: "cold-store" }));
@@ -120,7 +162,7 @@ describe("the Outposts page (ADR 0147)", () => {
     const words = "outposts are switched off on this deployment (`TRANIBOR_OUTPOSTS`): its operator turns them on";
     vi.mocked(api.outposts).mockResolvedValue({ items: [], enabled: true, door_signing_key: true });
     vi.mocked(api.createOutpost).mockRejectedValue(new ApiError(409, { detail: words, code: "outposts_disabled" }));
-    view();
+    creation();
     fireEvent.change(await screen.findByLabelText("Slug"), { target: { value: "cold-store" } });
     fireEvent.click(screen.getByRole("button", { name: "Create the outpost" }));
     const said = await screen.findByTestId("outposts-deployment-refusal");
@@ -138,6 +180,11 @@ describe("the Outposts page (ADR 0147)", () => {
     const said = await screen.findByTestId("outposts-deployment-readiness");
     expect(said).toHaveTextContent("Outposts are switched off");
     expect(said).toHaveTextContent("What exists can still be read, revoked and deleted");
+    await rowOf("factory-floor");
+    expect(screen.queryByRole("link", { name: "New outpost" })).toBeNull();
+    cleanup();
+    creation();
+    expect(await screen.findByTestId("outposts-deployment-readiness")).toHaveTextContent("Outposts are switched off");
     fireEvent.change(screen.getByLabelText("Slug"), { target: { value: "cold-store" } });
     expect(screen.getByRole("button", { name: "Create the outpost" })).toBeDisabled();
     expect(api.createOutpost).not.toHaveBeenCalled();
@@ -149,6 +196,10 @@ describe("the Outposts page (ADR 0147)", () => {
     const said = await screen.findByTestId("outposts-deployment-readiness");
     expect(said).toHaveTextContent("No enrolment token can be issued");
     expect(said).toHaveTextContent("no signing key");
+    expect(screen.getByRole("link", { name: "New outpost" })).toBeInTheDocument();
+    cleanup();
+    creation();
+    await screen.findByTestId("outposts-deployment-readiness");
     fireEvent.change(screen.getByLabelText("Slug"), { target: { value: "cold-store" } });
     expect(screen.getByRole("button", { name: "Create the outpost" })).toBeEnabled();
   });
@@ -163,7 +214,7 @@ describe("the Outposts page (ADR 0147)", () => {
   it("a slug that is taken is the API's refusal, shown as an error", async () => {
     vi.mocked(api.outposts).mockResolvedValue({ items: [outpost()], enabled: true, door_signing_key: true });
     vi.mocked(api.createOutpost).mockRejectedValue(new ApiError(409, { detail: "`factory-floor` is already an outpost of acme", code: "outpost_exists" }));
-    view();
+    creation();
     fireEvent.change(await screen.findByLabelText("Slug"), { target: { value: "factory-floor" } });
     fireEvent.click(screen.getByRole("button", { name: "Create the outpost" }));
     expect(await screen.findByTestId("outposts-refusal")).toHaveTextContent("factory-floor is already an outpost of acme");
