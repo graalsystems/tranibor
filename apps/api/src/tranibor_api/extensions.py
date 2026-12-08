@@ -94,8 +94,11 @@ _SECTIONS: list[dict[str, Any]] = []
 # property of `format: "asset"` uploads its file to its `x-upload` path. `section_icon` (S42-15): a
 # section may name its navigation icon from the schema's closed `icon` vocabulary. `theme_preview`
 # (S91-31b): a `preview` block draws a mock of the console in light and dark from tokens it is given.
+# `table_list` (OR-1204A, ADR 0265): a `table` block is a list with search, pages and sortable columns, whose
+# rows open a page of their own; it may declare its `create` gesture (a Create button opening a page of its
+# own) and its `bulk_actions` (gestures on the ticked rows, never `reauth`).
 SECTION_FEATURES: frozenset[str] = frozenset(
-    {"block_permission", "asset_upload", "section_icon", "theme_preview"}
+    {"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list"}
 )
 
 #: The identity functions the core serves itself since ADR 0170, so that an extension that used to provide
@@ -159,8 +162,11 @@ def section_paths(manifest: dict[str, Any]) -> list[tuple[str, str]]:
             paths.extend(_uploads(block.get("schema")))
         elif kind in {"table", "preview"}:
             paths.append(("GET", str(block["list"])))
-            for row in block.get("row_actions", []):  # a preview has none
+            # A preview has none of these; a table's creation and bulk gestures are served as its row actions.
+            for row in [*block.get("row_actions", []), *block.get("bulk_actions", [])]:
                 action(row)
+            if "create" in block:
+                action(block["create"])
         elif kind in {"action", "secret_once"}:
             action(block)
     return paths

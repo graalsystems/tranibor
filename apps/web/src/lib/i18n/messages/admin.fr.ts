@@ -888,6 +888,17 @@ export const admin: Record<keyof typeof english, string> = {
     "Copiez-le maintenant : il n'est affiché qu'une fois, et Tranibor ne le conserve pas.", // lang: fr-ok
   "admin.sectionBlocks.theSecret": "{label} : le secret", // lang: fr-ok
   "admin.sectionBlocks.copied": "Je l'ai copié", // lang: fr-ok
+  "admin.sectionBlocks.search": "Rechercher dans {title}", // lang: fr-ok
+  "admin.sectionBlocks.create": "Créer", // lang: fr-ok
+  "admin.sectionBlocks.actions": "Gestes", // lang: fr-ok
+  "admin.sectionBlocks.bulkQuestion": "{label} : {n} lignes sélectionnées, un appel chacune.", // lang: fr-ok
+  "admin.sectionBlocks.bulkMissing": "À remplir : {fields}", // lang: fr-ok
+  "admin.sectionBlocks.bulkRefused": "{n} sur {total} refusées : {detail}", // lang: fr-ok
+  "admin.sectionBlocks.backToList": "Retour à {title}", // lang: fr-ok
+  "admin.sectionBlocks.noBlock": "Cette section n'a pas cette liste.", // lang: fr-ok
+  "admin.sectionBlocks.noCreate": "Cette liste ne déclare pas de création.", // lang: fr-ok
+  "admin.sectionBlocks.noRow": "Cette ligne n'est plus dans la liste.", // lang: fr-ok
+  "admin.sectionBlocks.reading": "Lecture de la liste…", // lang: fr-ok
   "admin.gateway.title": "Passerelle MCP", // lang: fr-ok
   "admin.gateway.timeoutError": "Un nombre entier de secondes, de 1 à 300.", // lang: fr-ok
   "admin.gateway.gesture": "Définir la passerelle MCP", // lang: fr-ok
