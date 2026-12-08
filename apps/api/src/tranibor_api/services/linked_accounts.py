@@ -12,8 +12,11 @@ both, exchanges the code under the organisation's egress allowlist, reads the fo
 `verified`. The access token is used for that one read and never stored.
 
 An administrator may still declare a link (ADR 0102): by login alone, the platform reading the forge's
-numeric id from the forge's public profile (`resolve_login`), or by numeric id and login. It is stored NOT
-verified. Whichever way it was written, only `external_id` is ever matched.
+numeric id from the forge's profile (`resolve_login`), or by numeric id and login. It is stored NOT
+verified. Whichever way it was written, only `external_id` is ever matched. The profile is read anonymously,
+or with the `lookup_token` of the organisation's connector for that instance when it carries one (#2709); a
+forge that hides its profiles, or sits behind an authenticating proxy, is a 422 with a `code`
+(`forge_private`, `forge_behind_proxy`) saying what the administrator can do instead.
 
 A chat account (connector kind `chat_account`: `slack-oidc`, `entra-oidc`, `notion-oidc`) is proven the same
 way, by the vendor's own sign-in, and is NEVER declared: `declare` refuses it. Slack by "Sign in with Slack";
@@ -58,7 +61,7 @@ from tranibor_core.secrets import SecretNotFound
 from ..audit import record
 from ..config import Settings, get_settings
 from ..db.models import LinkedAccount, Membership, Organization, OrgConnector
-from ..errors import conflict, not_found, unprocessable, upstream
+from ..errors import ApiError, conflict, not_found, unprocessable, upstream
 from ..rbac import Principal
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
 from ..security import read_session, sign_session
@@ -188,20 +191,105 @@ async def ensure_lookup_open(
     )
 
 
+#: The codes of a declaration by login the forge would not answer (#2709): the console says them in its
+#: own language, with what the administrator can do instead.
+FORGE_PRIVATE: Final = "forge_private"
+FORGE_BEHIND_PROXY: Final = "forge_behind_proxy"
+FORGE_LOOKUP_TOKEN_UNUSABLE: Final = "forge_lookup_token_unusable"  # noqa: S105 - a problem code
+
+
+async def lookup_token_of(
+    session: AsyncSession, organisation: Organization, provider: str, base_url: str
+) -> tuple[str | None, str | None]:
+    """`(token, connector name)`: the read-only `lookup_token` of the organisation's `forge_account`
+    connector for this instance (same provider, same base URL), or `(None, None)` when no connector of that
+    instance carries one. A token that cannot be resolved is a 422 naming the connector, never a silent
+    anonymous read."""
+    connectors = (
+        await session.execute(
+            select(OrgConnector)
+            .where(OrgConnector.org_id == organisation.id, OrgConnector.kind == KIND)
+            .order_by(OrgConnector.name)
+        )
+    ).scalars()
+    for connector in connectors:
+        instance = _instance_of(organisation, connector)
+        if instance is None or (instance.provider, instance.base_url) != (provider, base_url):
+            continue
+        if "lookup_token" not in (connector.secret_refs or {}):
+            continue
+        try:
+            resolved = await resolved_configuration(
+                session,
+                organisation.id,
+                connector.kind,
+                connector.type,
+                connector.config,
+                connector.secret_refs,
+            )
+        except (SecretNotFound, SecretStoreUnavailable, AdapterError) as failure:
+            detail = f"the lookup token of the connector `{connector.name}` cannot be read: {failure}"
+            raise unprocessable(
+                detail,
+                errors=[{"code": FORGE_LOOKUP_TOKEN_UNUSABLE, "msg": detail}],
+                extra={"code": FORGE_LOOKUP_TOKEN_UNUSABLE, "connector": connector.name},
+            ) from failure
+        token = str(resolved.get("lookup_token") or "").strip()
+        if token:
+            return token, connector.name
+    return None, None
+
+
+def _refusal(code: str, detail: str, base_url: str, connector: str | None) -> ApiError:
+    extra: dict[str, str] = {"code": code, "base_url": base_url}
+    if connector:
+        extra["connector"] = connector
+    return unprocessable(detail, errors=[{"code": code, "msg": detail}], extra=extra)
+
+
 async def resolve_login(
     session: AsyncSession, organisation: Organization, provider: str, base_url: str, login: str
 ) -> tuple[str, str]:
-    """`(numeric id, login as the forge spells it)` of the PUBLIC user `login` on the instance, read without
-    a token under the organisation's egress allowlist. What an administrator declares by login alone: the
-    forge says the account exists and which id it has, not that the member holds it (NOT verified)."""
+    """`(numeric id, login as the forge spells it)` of the user `login` on the instance, read under the
+    organisation's egress allowlist: anonymously, or with the instance connector's `lookup_token`. What an
+    administrator declares by login alone: the forge says the account exists and which id it has, not that
+    the member holds it (NOT verified)."""
+    token, connector = await lookup_token_of(session, organisation, provider, base_url)
     try:
         async with egress_scope(session, organisation, "api", f"forge-lookup:{base_url}"):
-            user = await lookup_user(provider, base_url, login, transport=_transport(get_settings()))
+            user = await lookup_user(
+                provider, base_url, login, token=token, transport=_transport(get_settings())
+            )
     except ConfigurationError as bad:
         raise unprocessable(str(bad)) from bad
     except ForgeAccountError as refused:
         if refused.code == "not_found":
-            raise unprocessable(f"no account `{login}` on {base_url}") from refused
+            raise unprocessable(
+                f"no account `{login}` on {base_url} (a forge that hides its profiles may answer so: "
+                "declare the account by its numeric user id)"
+            ) from refused
+        if refused.code == "private":
+            by_token = (
+                f"the lookup token of `{connector}` was refused" if connector else "it was read anonymously"
+            )
+            raise _refusal(
+                FORGE_PRIVATE,
+                f"{base_url} does not show the profile of `{login}` to the platform ({by_token}, HTTP "
+                f"{refused.status}): declare the account by its numeric user id, add a read-only "
+                "`lookup_token` to the instance's sign-in connector, or let the member link it from My "
+                "account by signing in to the forge",
+                base_url,
+                connector,
+            ) from refused
+        if refused.code == "proxy":
+            raise _refusal(
+                FORGE_BEHIND_PROXY,
+                f"{base_url} answered with a sign-in page or a redirect (HTTP {refused.status}): it sits "
+                "behind an authenticating proxy that the platform's calls cannot get through, so neither "
+                "a lookup nor a member's sign-in can reach it; declare the account by its numeric user id",
+                base_url,
+                connector,
+            ) from refused
         if refused.code == "egress_refused":
             # The organisation's rule is there (the gate above checked it): the deployment's network or
             # the organisation's bounds keep the host closed. Name the host the call goes to.

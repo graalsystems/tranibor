@@ -83,7 +83,27 @@ export const admin = {
   "admin.accounts.providers":
     "Supported forges: GitHub (github.com and GitHub Enterprise Server), GitLab (gitlab.com and self-managed) and Forgejo. Links on forges other than github.com are recorded and shown; nothing acts on them yet.",
   "admin.accounts.privateForges":
-    "Declaring by login reads the forge's public profile, without a token. A forge that hides its profiles (GitHub Enterprise Server in private mode, a GitLab that requires signing in) cannot be read this way: the person links the account themself from My account, by signing in to the forge, once an administrator has configured that forge under Connectors. A forge the platform cannot reach at all, such as one behind a single sign-on proxy, cannot be linked.",
+    "Declaring by login reads the forge's profile, without a token unless the forge's Member accounts connector carries a read-only lookup_token. A forge that hides its profiles (GitHub Enterprise Server in private mode, a GitLab that requires signing in) is declared by the account's numeric user id under Another instance, or the person links the account themself from My account, by signing in to the forge, once an administrator has configured that forge under Connectors. A forge behind an authenticating proxy (a single sign-on gateway in front of the forge) is not supported: only a declaration by user id works there.",
+  "admin.accounts.userId":
+    "User id (optional)",
+  "admin.accounts.userIdHint":
+    "If the instance hides its profiles from the platform, type the account's numeric user id: the forge is then not asked, and the login is only shown.",
+  "admin.accounts.userIdWhere.github":
+    "On GitHub Enterprise Server it is the \"id\" of {instance}/api/v3/users/<login>, read while signed in.",
+  "admin.accounts.userIdWhere.gitlab":
+    "On GitLab it is the User ID on the member's profile page, or the \"id\" of {instance}/api/v4/users?username=<login>, read while signed in.",
+  "admin.accounts.userIdWhere.forgejo":
+    "On Forgejo it is the \"id\" of {instance}/api/v1/users/<login>, read while signed in.",
+  "admin.accounts.userIdInvalid":
+    "A user id is a number, such as 583231.",
+  "admin.accounts.refused.private":
+    "{instance} does not show this profile to the platform (it hides its profiles from anonymous readers). Declare the account by its numeric user id under Another instance, add a read-only lookup_token to the forge's Member accounts connector, or ask the member to link it from My account by signing in to the forge.",
+  "admin.accounts.refused.privateToken":
+    "{instance} refused the lookup token of the connector {connector}. Check that token (a read-only token: read:user, or read_user on GitLab), or declare the account by its numeric user id under Another instance.",
+  "admin.accounts.refused.proxy":
+    "{instance} answered with a sign-in page or a redirect: it sits behind an authenticating proxy that the platform cannot get through, so neither a lookup nor the member's own sign-in can reach it. Declare the account by its numeric user id under Another instance.",
+  "admin.accounts.refused.tokenUnusable":
+    "The lookup token of the connector {connector} cannot be read: set it again under Connectors.",
   "admin.accounts.declareGesture": "Declare the forge account {login}",
   "admin.accounts.declareReason":
     "reading the public profile of {login} to link a member's account",

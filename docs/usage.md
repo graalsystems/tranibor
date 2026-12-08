@@ -3764,11 +3764,28 @@ for github.com, the instance itself otherwise) must be open there: when it is no
 the declaration goes on (`allow_egress`), and anyone else sees who decides and files a request (OR-1204-17).
 What a link does today, said on the card: a `/tranibor pause|resume|stop` comment from a linked **github.com**
 account runs with the member's rights; links on GitHub Enterprise Server, GitLab and Forgejo are recorded and shown,
-and nothing acts on them yet. A forge that hides its profiles from anonymous readers (GitHub Enterprise Server in
-private mode, a GitLab that requires signing in) cannot be declared by login; the member links it from **My
-account** through the forge's own sign-in.
-The API still accepts `external_id` for an instance that hides its users from anonymous readers. It is shown as
-**Declared**, not verified, until the member links it themself. One forge account belongs to one member of an organisation, whichever way it was
+and nothing acts on them yet.
+
+A forge that hides its profiles from anonymous readers (GitHub Enterprise Server in private mode, a GitLab whose
+restricted visibility levels include Public) answers the lookup 401 or 403: the API answers 422 with the code
+`forge_private`, and the console says the three ways out (#2709). The administrator types the account's numeric
+**User id** next to the login (the form's optional field; `external_id` in the API), which reaches no forge: on
+GitHub and GitHub Enterprise Server it is the `id` of `<api>/users/<login>` (`https://api.github.com/users/<login>`,
+or `<instance>/api/v3/users/<login>` read while signed in), on GitLab the **User ID** of the profile page (or
+`<instance>/api/v4/users?username=<login>`), on Forgejo the `id` of `<instance>/api/v1/users/<login>`. Or the
+instance's **Member accounts** connector carries an optional, sealed `lookup_token`: a read-only token of the
+forge (`read:user` on GitHub and Forgejo, `read_user` on GitLab) that the lookup sends as a bearer to that
+instance only (same provider and address), so a login is read there; a token the forge refuses is the same
+`forge_private` refusal, naming the connector. Or the member links the account from **My account** through the
+forge's own sign-in, which an SSO the forge itself runs (SAML or OIDC to GitLab, GHES with SAML) does not stand
+in the way of.
+
+A forge behind an **authenticating proxy** (an identity-aware proxy, oauth2-proxy, a corporate SSO gateway in front
+of the forge) is not supported for now: the platform's server-side calls cannot get through it, so neither a
+lookup nor a member's sign-in (whose code exchange and user read are server to server) can reach the forge. The
+lookup recognises it by a redirect or an HTML page where JSON was asked, and answers 422 `forge_behind_proxy`; the
+administrator can still declare the account by its numeric user id, which stays **Declared**, not verified. An
+account declared by id is shown as **Declared**, not verified, until the member links it themself. One forge account belongs to one member of an organisation, whichever way it was
 linked. Today a declared github.com link is honoured for the signed comments above like a verified one (it
 always was); requiring `verified` is a later switch. A verified link also makes the member the one a work item
 is **offered** to when its tracker assigns the issue to that forge account (GitHub, GitLab, a Forgejo tracker
