@@ -1370,6 +1370,9 @@ export const api = {
   runLogs: (runId: string) => request<RunLogs>(`/runs/${runId}/logs`),
 
   projects: (org: string = DEFAULT_ORG) => request<ProjectPage>(`/orgs/${org}/projects`),
+  /** Every project the caller may read, every page (ADR 0206): what the projects table searches and sorts (ADR 0265 §6). */
+  allProjects: (org: string) =>
+    everyRow((cursor) => request<ProjectPage>(`/orgs/${org}/projects${pageQuery({ cursor, limit: 200 })}`)),
   project: (id: string) => request<ProjectDto>(`/projects/${qualify(id)}`),
   /** What the project still lacks to run, computed by the API from stored state (S40-06). */
   projectReadiness: (id: string) => request<ProjectReadiness>(`/projects/${qualify(id)}/readiness`),

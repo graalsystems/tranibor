@@ -308,6 +308,15 @@ export const shell = {
   "shell.home.costThisMonth": "Cost this month",
   "shell.home.prsFirstPass": "PRs on first pass",
   "shell.home.trainsInFlight": "Trains in flight",
+  "shell.home.project": "Project",
+  "shell.home.status": "Status",
+  "shell.home.updated": "Updated",
+  "shell.home.created": "Created",
+  "shell.home.search": "Name, slug, workflow or policy",
+  "shell.home.suspendQuestion":
+    "Suspend {n} project(s): {names}? Runs in flight finish; no new one starts, and nothing is deleted.",
+  "shell.home.archiveQuestion":
+    "Archive {n} project(s): {names}? Their work stops and they leave the project lists. This is not undone from the console.",
   "shell.inboxPage.project": "Project",
   "shell.inboxPage.allProjects": "All projects",
   "shell.activityPage.title": "Activity",

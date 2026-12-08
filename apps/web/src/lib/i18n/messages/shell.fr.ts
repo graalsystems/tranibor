@@ -318,6 +318,15 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.home.costThisMonth": "Coût ce mois-ci", // lang: fr-ok
   "shell.home.prsFirstPass": "PR acceptées du premier coup", // lang: fr-ok
   "shell.home.trainsInFlight": "Trains en cours", // lang: fr-ok
+  "shell.home.project": "Projet", // lang: fr-ok
+  "shell.home.status": "État", // lang: fr-ok
+  "shell.home.updated": "Mis à jour", // lang: fr-ok
+  "shell.home.created": "Créé", // lang: fr-ok
+  "shell.home.search": "Nom, identifiant, workflow ou politique", // lang: fr-ok
+  "shell.home.suspendQuestion":
+    "Suspendre {n} projet(s) : {names} ? Les exécutions en cours se terminent ; aucune nouvelle ne démarre, et rien n'est supprimé.", // lang: fr-ok
+  "shell.home.archiveQuestion":
+    "Archiver {n} projet(s) : {names} ? Leur travail s'arrête et ils quittent les listes de projets. Ce n'est pas annulable depuis la console.", // lang: fr-ok
   "shell.inboxPage.project": "Projet", // lang: fr-ok
   "shell.inboxPage.allProjects": "Tous les projets", // lang: fr-ok
   "shell.activityPage.title": "Activité", // lang: fr-ok
