@@ -4134,6 +4134,10 @@ export type KnowledgeBase = {
   eval_set?: Array<KnowledgeEvalCase>;
   /** returned by the reading of one base */
   sources?: Array<KnowledgeSource> | null;
+  /** how many sources the base is synced from; a listing carries it too */
+  sources_count?: number;
+  /** the latest sync across the base's sources (the most recent `last_synced_at` of one of them); null when none has synced */
+  last_synced_at?: string | null;
   /** the project this base was created from (S39-14): its owners curate it, never widen it; null for an organisation's base */
   owner_project?: string | null;
   /** people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097) */

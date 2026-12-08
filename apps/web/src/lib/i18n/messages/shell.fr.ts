@@ -516,6 +516,9 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.andMore": "et {count} de plus", // lang: fr-ok
   "shell.knowledge.search":
     "Rechercher par nom, identifiant, projet, groupe, auteur", // lang: fr-ok
+  "shell.knowledge.sources": "Sources", // lang: fr-ok
+  "shell.knowledge.lastSync": "Dernière synchronisation", // lang: fr-ok
+  "shell.knowledge.neverSynced": "jamais", // lang: fr-ok
   "shell.knowledge.state": "État", // lang: fr-ok
   "shell.knowledge.stateActive": "En service", // lang: fr-ok
   "shell.knowledge.stateArchived": "Archivée", // lang: fr-ok

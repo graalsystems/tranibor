@@ -2531,7 +2531,8 @@ served to this project's runs only (there is no scope to choose), owned by the p
 where you upload documents or add a source. **From the organisation**: **Knowledge** (`/knowledge`) is
 the registry of every base, a table (ADR 0265): searchable by name, slug, project, group or author,
 filterable by scope (organisation-wide, project, group), sortable, 25 rows a page, with who uses each
-one, how it is served, its documents, its state, when and by whom it was created and when it last
+one, how it is served, its documents, how many sources it is synced from and when one of them last
+synced (*never* when none has), its state, when and by whom it was created and when it last
 changed; a click on a row opens the base. Tick bases to **Sync now** (every source of each), **Archive**
 (confirmed first) or **Restore** them; a base you may not edit or archive leaves the gesture disabled,
 and a refusal of the server is named per base. **Create** opens `/knowledge/new`, the page where a

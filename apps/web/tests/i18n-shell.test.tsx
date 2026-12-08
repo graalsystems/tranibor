@@ -139,6 +139,7 @@ describe("the shell in French (ADR 0241)", () => {
       "shell.knowledge.descIndex",
       "shell.knowledge.base",
       "shell.knowledge.documents",
+      "shell.knowledge.sources",
       "shell.common.workflow",
       "shell.common.sessions",
       "shell.notifications.title",

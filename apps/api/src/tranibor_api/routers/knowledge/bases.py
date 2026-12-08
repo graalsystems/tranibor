@@ -38,7 +38,16 @@ from ...schemas.knowledge import (
     ProjectKnowledgeBaseCreate,
 )
 from ...services.organisations import organisation_by_slug
-from ._common import _base, _dto, _grants_of, _known_projects, _manage, _member, _require
+from ._common import (
+    _base,
+    _dto,
+    _grants_of,
+    _known_projects,
+    _manage,
+    _member,
+    _require,
+    _source_sync,
+)
 from ._router import Slug, router
 
 
@@ -85,8 +94,16 @@ async def list_knowledge_bases(
         descending=False,
         keep=readable,
     )
+    # The sources count and the latest sync of the whole page: one aggregate query, not one per base.
+    sync = await _source_sync(session, [base.id for base in bases])
     return KnowledgeBasePage(
-        items=[await _dto(session, principal, org, base, grants=grants[base.id]) for base in bases], meta=meta
+        items=[
+            await _dto(
+                session, principal, org, base, grants=grants[base.id], sync=sync.get(base.id, (0, None))
+            )
+            for base in bases
+        ],
+        meta=meta,
     )
 
 
