@@ -738,6 +738,9 @@ export const agents = {
     "Revoke {name}? Its sealed secrets are deleted and no run can use it again. Agents that name it stop until another credential is set.",
   "agents.credentials.revokeConfirm": "Revoke the credential",
   "agents.credentials.revoke": "Revoke",
+  "agents.credentials.search": "Search the credentials",
+  "agents.credentials.revokeManyQuestion": "Revoke these {n} credentials? Their sealed secrets are deleted and no run can use them again. Agents that name one stop until another credential is set.",
+  "agents.credentials.back": "Back to the remote agents",
   "agents.credentials.add": "Add a credential",
   "agents.credentials.nameHint":
     "Lowercase letters, digits and dashes, e.g. atlassian-rovo",

@@ -643,6 +643,8 @@ export const admin = {
   "admin.audit.entries": "Audit entries",
   "admin.audit.action": "Action",
   "admin.audit.target": "Target",
+  "admin.audit.filters": "Filter the log on the server",
+  "admin.audit.search": "Search the loaded entries",
   "admin.githubApp.onlyPlatformAdmin":
     "Only a platform administrator manages the instance's GitHub App.",
   "admin.githubApp.createdTitle": "The GitHub App is created",

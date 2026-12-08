@@ -662,6 +662,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.entries": "Entrées d'audit", // lang: fr-ok
   "admin.audit.action": "Action", // lang: fr-ok
   "admin.audit.target": "Cible", // lang: fr-ok
+  "admin.audit.filters": "Filtrer le journal sur le serveur", // lang: fr-ok
+  "admin.audit.search": "Rechercher dans les entrées chargées", // lang: fr-ok
   "admin.githubApp.onlyPlatformAdmin":
     "Seul un administrateur de la plateforme gère la GitHub App de l'instance.", // lang: fr-ok
   "admin.githubApp.createdTitle": "La GitHub App est créée", // lang: fr-ok
