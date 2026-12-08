@@ -1489,4 +1489,61 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.model.route": "Résolu par {route}", // lang: fr-ok
   "agents.model.unversioned":
     "La passerelle ne nomme pas le modèle du fournisseur derrière cet alias : son opérateur l'indique dans le model_info.provider_model du déploiement.", // lang: fr-ok
+  "agents.rules.group.deny": "Jamais", // lang: fr-ok
+  "agents.rules.group.denyHint": "Refusé, quel que soit le demandeur.", // lang: fr-ok
+  "agents.rules.group.ask": "Une personne décide", // lang: fr-ok
+  "agents.rules.group.askHint": "L'exécution attend qu'une personne approuve.", // lang: fr-ok
+  "agents.rules.group.allow": "Autorisé", // lang: fr-ok
+  "agents.rules.group.allowHint": "Personne n'est sollicité.", // lang: fr-ok
+  "agents.rules.level.ceiling": "organisation", // lang: fr-ok
+  "agents.rules.level.project": "projet", // lang: fr-ok
+  "agents.rules.level.agent": "agent", // lang: fr-ok
+  "agents.rules.level.platform": "plateforme", // lang: fr-ok
+  "agents.rules.locked": "(verrouillé : les niveaux inférieurs ne peuvent pas le modifier)", // lang: fr-ok
+  "agents.rules.none": "Aucune règle n'est écrite : les agents peuvent faire ce que permettent les outils qui leur sont donnés.", // lang: fr-ok
+  "agents.rules.legacy": "d'une ancienne liste", // lang: fr-ok
+  "agents.rules.kind.mcp": "Un outil d'un serveur MCP", // lang: fr-ok
+  "agents.rules.kind.connector": "Une opération d'un connecteur", // lang: fr-ok
+  "agents.rules.kind.shell": "Une commande shell", // lang: fr-ok
+  "agents.rules.kind.read": "La lecture de fichiers", // lang: fr-ok
+  "agents.rules.kind.write": "L'écriture de fichiers", // lang: fr-ok
+  "agents.rules.kind.egress": "L'accès à un hôte", // lang: fr-ok
+  "agents.rules.kind.model": "L'usage d'un modèle", // lang: fr-ok
+  "agents.rules.target.mcp": "Serveur", // lang: fr-ok
+  "agents.rules.target.connector": "Type de connecteur", // lang: fr-ok
+  "agents.rules.target.shell": "Commande", // lang: fr-ok
+  "agents.rules.target.read": "Chemin", // lang: fr-ok
+  "agents.rules.target.write": "Chemin", // lang: fr-ok
+  "agents.rules.target.egress": "Hôte", // lang: fr-ok
+  "agents.rules.target.model": "Fournisseur/modèle", // lang: fr-ok
+  "agents.rules.targetHint.mcp": "Serveur (ou * pour tous)", // lang: fr-ok
+  "agents.rules.targetHint.connector": "Type de connecteur (argocd, github, ...)", // lang: fr-ok
+  "agents.rules.targetHint.shell": "Commande (un préfixe se termine par *)", // lang: fr-ok
+  "agents.rules.targetHint.read": "Chemin (secrets/**)", // lang: fr-ok
+  "agents.rules.targetHint.write": "Chemin (dist/**)", // lang: fr-ok
+  "agents.rules.targetHint.egress": "Hôte (*.example.com)", // lang: fr-ok
+  "agents.rules.targetHint.model": "Fournisseur/modèle (openai/*)", // lang: fr-ok
+  "agents.rules.whatHappens": "Ce qui se passe", // lang: fr-ok
+  "agents.rules.neverAllowed": "Jamais autorisé", // lang: fr-ok
+  "agents.rules.whichKind": "Quel type d'appel", // lang: fr-ok
+  "agents.rules.toolHint": "Outil (delete_* pour une famille)", // lang: fr-ok
+  "agents.rules.operationHint": "Opération (sync, ...)", // lang: fr-ok
+  "agents.rules.argument": "Seulement quand cet argument ... (facultatif)", // lang: fr-ok
+  "agents.rules.pattern": "... correspond à (un motif avec *)", // lang: fr-ok
+  "agents.rules.previewEmpty": "Remplissez les champs : la phrase apparaît ici.", // lang: fr-ok
+  "agents.rules.add": "Ajouter cette règle", // lang: fr-ok
+  "agents.rules.verdict.allow": "Autorisé", // lang: fr-ok
+  "agents.rules.verdict.ask": "Une personne doit approuver", // lang: fr-ok
+  "agents.rules.verdict.deny": "Refusé", // lang: fr-ok
+  "agents.rules.tool": "Outil", // lang: fr-ok
+  "agents.rules.operation": "Opération", // lang: fr-ok
+  "agents.rules.arguments": "Arguments (nom=valeur, ...)", // lang: fr-ok
+  "agents.rules.argumentsBad": "Écrivez les arguments sous la forme nom=valeur, séparés par des virgules.", // lang: fr-ok
+  "agents.rules.try": "Essayer cet appel", // lang: fr-ok
+  "agents.rules.tryFailed": "L'appel n'a pas pu être essayé", // lang: fr-ok
+  "agents.rules.decidedBy": "Décidé par", // lang: fr-ok
+  "agents.rules.noRuleMatched": "Aucune règle ne correspond : la valeur par défaut a décidé", // lang: fr-ok
+  "agents.rules.atLevel": "au niveau {level}", // lang: fr-ok
+  "agents.rules.trailLabel": "Ce que chaque niveau a dit", // lang: fr-ok
+  "agents.rules.itsDefault": "(sa valeur par défaut)", // lang: fr-ok
 };

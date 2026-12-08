@@ -1074,4 +1074,8 @@ export const project: Record<keyof typeof english, string> = {
   "project.workflows.confidence": ", confiance {value}", // lang: fr-ok
   "project.guardrails.addRule": "Ajouter une règle de permission", // lang: fr-ok
   "project.guardrails.pasteRule": "Collez ceci sous permissions: dans le YAML", // lang: fr-ok
+  "project.guardrails.permissions": "Permissions", // lang: fr-ok
+  "project.guardrails.noRule": "aucune règle écrite", // lang: fr-ok
+  "project.guardrails.rulesSummary": "{deny} jamais · {ask} sur décision d'une personne · {allow} autorisées", // lang: fr-ok
+  "project.guardrails.tryLead": "Demandez ce que les règles disent d'un appel, avant qu'un agent ne le fasse. Rien n'est exécuté.", // lang: fr-ok
 };
