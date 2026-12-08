@@ -41,6 +41,15 @@ the address. Through the API: `GET /api/v1/orgs/{org}/search?q=invoice&limit=5`.
 
 Three ways, same result: the web wizard (`/projects/new`), the CLI, or the API.
 
+The console's **Projects** page (`/projects`) keeps its three figures (projects, tickets in flight, spent
+this month) above the console's table (ADR 0265): project, status, workflow and policy, active tickets,
+cost this month against its budget, PRs on first pass, trains in flight (a column only when a project has
+a release train), updated and created; it reads every page of `GET /orgs/{org}/projects`, then
+searches, sorts and pages, a row opens the project and **New
+project** opens the wizard. Ticked projects can be **Suspended** (active ones) or **Archived**, each
+after a confirmation, one request per project as the project's danger zone sends it; a refusal is said
+per project.
+
 Sign in as yourself with `tranibor login --api-url https://api.example --org acme`: it opens your browser on the
 console (over SSH or without a display it prints the link instead) and shows a code; you approve the code in the
 console (signed in as you, through your organisation's identity provider), and the
