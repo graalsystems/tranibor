@@ -115,3 +115,26 @@ looked alike. A section may now carry an optional `icon` (`ui-manifest.schema.js
 - A new icon is a new name in the schema and the console's map, decided here; a test keeps the two
   equal. `SECTION_FEATURES` gains `"section_icon"`: a plugin declares `icon` only when it is present,
   since an older core refuses the property.
+
+## Addendum (OR-1204A): a table block is the console's list
+
+The product owner's review of 2026-12-04 (rule A, [ADR 0265](0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md))
+asks every list for a search box, pages, sortable columns, bulk gestures at the top, a Create button
+opening a page of its own, and rows opening their item. A plugin's `table` block is drawn that way.
+
+- Every `table` block renders through `DataTable`: search over every declared column, 25 rows a page,
+  every column sortable, the `row_actions` in a last cell. A row opens
+  `/admin/x/{section}/{block}/rows/{key}`, which shows every field the list returned for it (the
+  declared columns first) and its row actions; the row is read from the list, since a plugin serves no
+  route for one row. No manifest change is needed for this part.
+- `create` (optional, an `action` without a row key) is the table's creation gesture: a Create button
+  above the table opens `/admin/x/{section}/{block}/new`, which asks the action's parameters and goes
+  back to the list once done. A `reauth` creation comes back from the identity provider to that page,
+  filled in, and waits for a new confirmation, as any action does (S42-04b).
+- `bulk_actions` (optional, `action`s) are shown above the table once rows are ticked. The console calls
+  the action once per ticked row, `{…}` filled by its key; the confirmation and the parameters are asked
+  once for the whole selection; the refusals are listed, the other rows done. A bulk action never
+  carries `reauth` (the schema refuses `true`): one fresh sign-in would stand for a gesture on every row.
+- Their paths are checked at start-up like the others. `SECTION_FEATURES` gains `"table_list"`: a
+  plugin declares `create` and `bulk_actions` only when it is present, since an older core refuses the
+  properties, and keeps its sibling `action` block otherwise.
