@@ -31,6 +31,8 @@ export const en = {
   "dataTable.previous": "Previous",
   "dataTable.next": "Next",
   "dataTable.page": "Page {page} of {pages}",
+  "dataTable.bulkDone": "Done for {n}.",
+  "dataTable.bulkRefused": "{key}: {reason}",
   "common.resize": "Resize panel",
   "common.skipToContent": "Skip to content",
   "common.notifications": "Notifications",

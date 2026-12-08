@@ -32,6 +32,8 @@ export const fr: Messages = {
   "dataTable.previous": "Précédent", // lang: fr-ok
   "dataTable.next": "Suivant", // lang: fr-ok
   "dataTable.page": "Page {page} sur {pages}", // lang: fr-ok
+  "dataTable.bulkDone": "Fait pour {n}.", // lang: fr-ok
+  "dataTable.bulkRefused": "{key} : {reason}", // lang: fr-ok
   "common.resize": "Redimensionner le panneau", // lang: fr-ok
   "common.skipToContent": "Aller au contenu", // lang: fr-ok
   "common.notifications": "Notifications", // lang: fr-ok

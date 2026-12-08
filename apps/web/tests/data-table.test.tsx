@@ -155,4 +155,11 @@ describe("DataTable", () => {
     expect(screen.getByRole("link", { name: "New row" })).toHaveAttribute("href", "/rows/new");
     expect(screen.getByText("No rows yet.")).toBeInTheDocument();
   });
+
+  it("names the table and each row for the page's tests when asked", () => {
+    table({ testId: "rows", rowTestId: (r) => `row-${r.id}` });
+    expect(screen.getByTestId("rows").tagName).toBe("TABLE");
+    expect(screen.getByTestId("row-r0")).toHaveTextContent("even 0");
+    expect(screen.queryByTestId("row-r10")).toBeNull();
+  });
 });

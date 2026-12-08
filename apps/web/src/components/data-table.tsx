@@ -75,6 +75,9 @@ export interface DataTableProps<T> {
   empty?: ReactNode;
   caption?: string;
   initialSort?: { key: string; direction: "asc" | "desc" };
+  /** A `data-testid` for the table, and one per row: what a page's tests and its e2e find it by. */
+  testId?: string;
+  rowTestId?: (row: T) => string;
 }
 
 /** Rows found by every word of the query, in any order and any case. */
@@ -135,6 +138,8 @@ export function DataTable<T>({
   empty,
   caption,
   initialSort,
+  testId,
+  rowTestId,
 }: DataTableProps<T>) {
   const { t } = useMessages();
   const router = useRouter();
@@ -300,7 +305,7 @@ export function DataTable<T>({
       {rows.length === 0 ? (
         <Empty>{empty ?? t("dataTable.empty")}</Empty>
       ) : (
-        <Table aria-label={caption}>
+        <Table aria-label={caption} data-testid={testId}>
           <THead>
             <tr>
               {selectable && (
@@ -371,6 +376,7 @@ export function DataTable<T>({
                     onClick={(event) => open(event, row)}
                     className={cn(rowHref && "cursor-pointer")}
                     aria-selected={selectable ? selected.has(key) : undefined}
+                    data-testid={rowTestId?.(row)}
                   >
                     {selectable && (
                       <TD className="w-8">
