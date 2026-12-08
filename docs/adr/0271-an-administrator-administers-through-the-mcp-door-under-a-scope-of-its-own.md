@@ -79,5 +79,5 @@ for a team must not also hold the means to widen a ceiling.
 - The audit answers "through which client": `mcp.admin.write` carries the tool, the client and the arguments'
   names (never secret values: none are accepted).
 - Proved: announcement and -32602, each write through the service and audited, secrets refused, pending path,
-  waiver closed. Not proved here: a real identity provider granting the scope; the web token card's wording for
-  an `mcp:admin`-only token (it falls back to the read sentence).
+  waiver closed. Not proved here: a real identity provider granting the scope. The web token card names an
+  `mcp:admin` token as one that administers the organisation (`shell.tokensCard.scopeMcpAdmin`).
