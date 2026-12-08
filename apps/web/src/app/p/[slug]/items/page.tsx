@@ -287,6 +287,12 @@ export default function ProjectItemsPage({
                 >
                   {t("project.items.board")}
                 </Link>
+                <Link
+                  href={`${base}/runs`}
+                  className={buttonClasses("secondary", "md")}
+                >
+                  {t("project.runs.heading")}
+                </Link>
               </>
             }
           />

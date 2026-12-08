@@ -26,3 +26,13 @@ test("New work item opens its own page, with the board's form", async ({ page })
   await expect(page.getByLabel("Title")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("New work item");
 });
+
+test("the list leads to the project's runs, each opening its run", async ({ page }) => {
+  await page.goto("/p/billing-api/items");
+  await page.getByRole("link", { name: "Runs", exact: true }).click();
+  await expect(page).toHaveURL(/\/p\/billing-api\/runs$/);
+  const table = page.getByRole("table", { name: "Runs" });
+  await expect(table.getByRole("row")).toHaveCount(4);
+  await table.getByRole("row").nth(1).getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/p\/billing-api\/runs\/r3$/);
+});

@@ -121,6 +121,32 @@ export const project: Record<keyof typeof english, string> = {
   "project.board.allWorkflows": "Tous les workflows", // lang: fr-ok
   "project.board.default": "(par défaut)", // lang: fr-ok
   "project.findings.refused": "action refusée", // lang: fr-ok
+  "project.runs.heading": "Exécutions", // lang: fr-ok
+  "project.runs.read": "les exécutions", // lang: fr-ok
+  "project.runs.none": "Aucune exécution pour l'instant : les étapes d'un dossier s'exécutent ici dès qu'il démarre.", // lang: fr-ok
+  "project.runs.search": "Rechercher dans les exécutions : dossier, étape, agent, statut, modèle…", // lang: fr-ok
+  "project.runs.filter": "Statut", // lang: fr-ok
+  "project.runs.all": "Toutes", // lang: fr-ok
+  "project.runs.queued": "En file", // lang: fr-ok
+  "project.runs.running": "En cours", // lang: fr-ok
+  "project.runs.succeeded": "Réussies", // lang: fr-ok
+  "project.runs.failed": "Échouées", // lang: fr-ok
+  "project.runs.cancelled": "Annulées", // lang: fr-ok
+  "project.runs.timedOut": "Expirées", // lang: fr-ok
+  "project.runs.run": "Exécution", // lang: fr-ok
+  "project.runs.workItem": "Dossier", // lang: fr-ok
+  "project.runs.step": "Étape", // lang: fr-ok
+  "project.runs.attempt": "tentative {n}", // lang: fr-ok
+  "project.runs.agent": "L'agent", // lang: fr-ok
+  "project.runs.status": "Statut", // lang: fr-ok
+  "project.runs.started": "Démarrée", // lang: fr-ok
+  "project.runs.duration": "Durée", // lang: fr-ok
+  "project.runs.cost": "Coût", // lang: fr-ok
+  "project.runs.model": "Modèle", // lang: fr-ok
+  "project.runs.stop": "Arrêter", // lang: fr-ok
+  "project.runs.why": "Pourquoi", // lang: fr-ok
+  "project.runs.stopQuestion":
+    "Arrêter maintenant ces {n} exécution(s) : {runs} ? Leurs dossiers attendent alors une personne.", // lang: fr-ok
   "project.items.heading": "Dossiers", // lang: fr-ok
   "project.items.read": "les dossiers", // lang: fr-ok
   "project.items.none": "Aucun dossier pour l'instant : déposez-en un, ou laissez un déclencheur ou l'outil de suivi les apporter.", // lang: fr-ok

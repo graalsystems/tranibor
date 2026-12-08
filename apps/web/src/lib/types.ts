@@ -426,6 +426,8 @@ export type {
   RemoteCredentialPage,
   RunEventPage,
   RunPage,
+  ProjectRun,
+  ProjectRunPage,
   TimelinePage,
 } from "@tranibor/contracts/api";
 

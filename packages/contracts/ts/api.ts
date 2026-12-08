@@ -8258,6 +8258,18 @@ export type RunPage = {
   meta: PageMeta;
 };
 
+/** A run in a project's list of runs, with the work item it ran for (OR-1204A-project-runs). */
+export type ProjectRun = Run & {
+  work_item_key: string;
+  work_item_title: string;
+};
+
+/** One page of a project's runs, newest first (ADR 0206). */
+export type ProjectRunPage = {
+  items: Array<ProjectRun>;
+  meta: PageMeta;
+};
+
 export type AgentCredentialPage = {
   items: Array<AgentCredential>;
   meta: PageMeta;
@@ -8913,6 +8925,7 @@ export interface Operations {
   listProjectOperations: { method: "GET"; path: "/projects/{id}/operations"; body: never; response: ProjectOperationPage };
   listProjectOrgConnectors: { method: "GET"; path: "/projects/{id}/org-connectors"; body: never; response: ProjectOrgConnectorPage };
   listProjectRequirements: { method: "GET"; path: "/projects/{id}/requirements"; body: never; response: Array<ProjectRequirement> };
+  listProjectRuns: { method: "GET"; path: "/projects/{id}/runs"; body: never; response: ProjectRunPage };
   listProjects: { method: "GET"; path: "/orgs/{org}/projects"; body: never; response: ProjectPage };
   listReceivedEvents: { method: "GET"; path: "/projects/{id}/received-events"; body: never; response: ReceivedEventPage };
   listReleases: { method: "GET"; path: "/projects/{id}/releases"; body: never; response: ReleasePage };
