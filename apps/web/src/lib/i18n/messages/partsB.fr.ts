@@ -85,28 +85,25 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.membersTable.invite": "Inviter", // lang: fr-ok
   "partsB.membersTable.readWhat": "les membres", // lang: fr-ok
   "partsB.membersTable.empty": "Aucun membre", // lang: fr-ok
-  "partsB.membersTable.col.member": "Membre", // lang: fr-ok
   "partsB.membersTable.col.projectRole": "Rôle dans le projet", // lang: fr-ok
   "partsB.membersTable.col.orgRole": "Rôle dans l'organisation", // lang: fr-ok
-  "partsB.membersTable.col.projects": "Projets", // lang: fr-ok
-  "partsB.membersTable.col.actions": "Gestes", // lang: fr-ok
   "partsB.membersTable.roleOf": "Rôle de {email}", // lang: fr-ok
-  "partsB.membersTable.roleOfOn": "Rôle de {email} sur {project}", // lang: fr-ok
   "partsB.membersTable.projectRolesOnly": "Rôles de projet uniquement", // lang: fr-ok
   "partsB.membersTable.lowerSelf":
     "C'est vous : avec le rôle {role}, vous perdez ce que le rôle {current} vous permet, et ne pourrez pas vous le redonner.", // lang: fr-ok
   "partsB.membersTable.make": "Donner à {email} le rôle {role} ?", // lang: fr-ok
-  "partsB.membersTable.makeOn":
-    "Donner à {email} le rôle {role} sur {project} ?", // lang: fr-ok
   "partsB.membersTable.confirmMe": "Prendre le rôle {role}", // lang: fr-ok
   "partsB.membersTable.confirm": "Donner à {email} le rôle {role}", // lang: fr-ok
   "partsB.membersTable.isNow": "{email} a maintenant le rôle {role}", // lang: fr-ok
-  "partsB.membersTable.removed": "{email} retiré", // lang: fr-ok
-  "partsB.membersTable.removedFrom": "{email} retiré de {project}", // lang: fr-ok
-  "partsB.membersTable.confirmRemoval": "Confirmer le retrait", // lang: fr-ok
-  "partsB.membersTable.cancel": "Annuler", // lang: fr-ok
-  "partsB.membersTable.remove": "Retirer", // lang: fr-ok
-  "partsB.membersTable.more": "Plus", // lang: fr-ok
+  "partsB.membersTable.newRole": "Rôle de projet à donner", // lang: fr-ok
+  "partsB.membersTable.giveRole": "Donner ce rôle", // lang: fr-ok
+  "partsB.membersTable.giveRoleQuestion":
+    "Donner le rôle {role} sur {project} à ces {n} membre(s) : {emails} ?", // lang: fr-ok
+  "partsB.membersTable.lowersYou":
+    "Vous en faites partie : avec le rôle {role}, vous perdez ce que votre rôle actuel vous permet sur ce projet, sans pouvoir vous le rendre.", // lang: fr-ok
+  "partsB.membersTable.removeFromProject": "Retirer du projet", // lang: fr-ok
+  "partsB.membersTable.removeQuestion":
+    "Retirer ces {n} membre(s) de {project} : {emails} ? Leur rôle dans l'organisation reste.", // lang: fr-ok
   "partsB.membersList.col.id": "ID", // lang: fr-ok
   "partsB.membersList.col.familyName": "Nom", // lang: fr-ok
   "partsB.membersList.col.givenName": "Prénom", // lang: fr-ok
@@ -128,6 +125,11 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.memberInvite.forbidden":
     "Inviter des membres de {org} est réservé à ses administrateurs.", // lang: fr-ok
   "partsB.memberInvite.back": "Retour aux membres", // lang: fr-ok
+  "partsB.memberInvite.titleProject": "Inviter un membre au projet", // lang: fr-ok
+  "partsB.memberInvite.introProject":
+    "Donnez à une personne un rôle sur {project}. Elle rejoint en se connectant avec cette adresse ; jusqu'à sa première connexion, la liste des membres l'affiche comme Invitée.", // lang: fr-ok
+  "partsB.memberInvite.forbiddenProject":
+    "Inviter des membres de {project} revient à ses responsables de projet et aux administrateurs de l'organisation.", // lang: fr-ok
   "partsB.memberProfile.remove": "Retirer de l'organisation", // lang: fr-ok
   "partsB.memberProfile.removeQuestion":
     "Retirer {email} de {org} ? Son rôle dans l'organisation disparaît ; ses rôles de projet restent jusqu'à ce qu'ils soient retirés projet par projet.", // lang: fr-ok

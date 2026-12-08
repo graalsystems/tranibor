@@ -42,7 +42,8 @@ export interface DataColumn<T> {
 export interface BulkAction<T> {
   key: string;
   label: ReactNode;
-  run: (rows: T[]) => void | Promise<void>;
+  /** Runs the gesture; `reason` is what the confirmation asked for, when it asks one. */
+  run: (rows: T[], reason?: string) => void | Promise<void>;
   tone?: "default" | "danger";
   /** Refuses the gesture for this selection (a row it does not apply to). */
   disabled?: (rows: T[]) => boolean;
@@ -53,6 +54,8 @@ export interface BulkAction<T> {
   confirm?: (rows: T[]) => ReactNode;
   /** The label of that button: the verb. Defaults to `label` when it is text. */
   confirmLabel?: string;
+  /** A reason the confirmation asks for (stopping work, ADR 0142 §3), handed to `run`. */
+  reason?: { label: string; required?: boolean; maxLength?: number };
 }
 
 export interface DataTableProps<T> {
@@ -62,8 +65,11 @@ export interface DataTableProps<T> {
   /** The text a row is found by; without it, no search box. */
   searchText?: (row: T) => string;
   searchPlaceholder?: string;
-  /** The page a row opens: the whole row is clickable, its first cell a link. */
-  rowHref?: (row: T) => string;
+  /**
+   * The page a row opens: the whole row is clickable, its first cell a link. A row it answers nothing
+   * for (a workflow whose page a console route took) opens nothing.
+   */
+  rowHref?: (row: T) => string | null | undefined;
   bulkActions?: readonly BulkAction<T>[];
   /** The dedicated creation page (rule A of the console's lists, ADR 0265). */
   createHref?: string;
@@ -220,11 +226,12 @@ export function DataTable<T>({
     );
   }
   function open(event: MouseEvent<HTMLTableRowElement>, row: T) {
-    if (!rowHref) return;
+    const href = rowHref?.(row);
+    if (!href) return;
     if ((event.target as HTMLElement).closest(INTERACTIVE)) return;
     if (window.getSelection()?.toString()) return;
-    if (event.metaKey || event.ctrlKey) window.open(rowHref(row), "_blank");
-    else router.push(rowHref(row));
+    if (event.metaKey || event.ctrlKey) window.open(href, "_blank");
+    else router.push(href);
   }
   function onSearch(value: string) {
     setQuery(value);
@@ -315,8 +322,9 @@ export function DataTable<T>({
               : t("dataTable.confirm"))
           }
           ton={confirming.tone === "danger" ? "danger" : "primary"}
-          action={async () => {
-            await confirming.run(chosen);
+          reason={confirming.reason}
+          action={async (reason) => {
+            await confirming.run(chosen, confirming.reason ? reason : undefined);
             setSelected(new Set());
           }}
           onDone={() => setConfirming(null)}
@@ -391,12 +399,13 @@ export function DataTable<T>({
             ) : (
               visible.map((row) => {
                 const key = rowKey(row);
+                const href = rowHref?.(row);
                 return (
                   <TR
                     key={key}
-                    interactive={Boolean(rowHref)}
+                    interactive={Boolean(href)}
                     onClick={(event) => open(event, row)}
-                    className={cn(rowHref && "cursor-pointer")}
+                    className={cn(href && "cursor-pointer")}
                     aria-selected={selectable ? selected.has(key) : undefined}
                     data-testid={rowTestId?.(row)}
                   >
@@ -417,9 +426,9 @@ export function DataTable<T>({
                         align={column.align}
                         className={column.className}
                       >
-                        {index === 0 && rowHref ? (
+                        {index === 0 && href ? (
                           <Link
-                            href={rowHref(row)}
+                            href={href}
                             className="font-medium text-ink no-underline hover:underline"
                           >
                             {column.cell(row)}

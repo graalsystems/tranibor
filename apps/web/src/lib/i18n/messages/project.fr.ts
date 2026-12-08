@@ -121,6 +121,30 @@ export const project: Record<keyof typeof english, string> = {
   "project.board.allWorkflows": "Tous les workflows", // lang: fr-ok
   "project.board.default": "(par défaut)", // lang: fr-ok
   "project.findings.refused": "action refusée", // lang: fr-ok
+  "project.items.heading": "Dossiers", // lang: fr-ok
+  "project.items.read": "les dossiers", // lang: fr-ok
+  "project.items.none": "Aucun dossier pour l'instant : déposez-en un, ou laissez un déclencheur ou l'outil de suivi les apporter.", // lang: fr-ok
+  "project.items.search": "Rechercher dans les dossiers : clé, titre, workflow, état, détenteur…", // lang: fr-ok
+  "project.items.key": "Clé", // lang: fr-ok
+  "project.items.title": "Titre", // lang: fr-ok
+  "project.items.workflow": "Le workflow", // lang: fr-ok
+  "project.items.state": "État", // lang: fr-ok
+  "project.items.paused": "En pause", // lang: fr-ok
+  "project.items.holder": "Détenu par", // lang: fr-ok
+  "project.items.runs": "Exécutions", // lang: fr-ok
+  "project.items.duration": "Durée", // lang: fr-ok
+  "project.items.cost": "Coût", // lang: fr-ok
+  "project.items.created": "Créé", // lang: fr-ok
+  "project.items.closed": "Clos", // lang: fr-ok
+  "project.items.board": "Tableau", // lang: fr-ok
+  "project.items.list": "Liste", // lang: fr-ok
+  "project.items.back": "Retour aux dossiers", // lang: fr-ok
+  "project.items.pause": "Mettre en pause", // lang: fr-ok
+  "project.items.resume": "Reprendre", // lang: fr-ok
+  "project.items.stop": "Arrêter", // lang: fr-ok
+  "project.items.why": "Pourquoi", // lang: fr-ok
+  "project.items.stopQuestion":
+    "Arrêter ces {n} dossier(s) : {keys} ? Une exécution en cours est annulée avec votre motif, et le dossier se termine.", // lang: fr-ok
   "project.findings.title": "Constats", // lang: fr-ok
   "project.findings.filter": "Filtrer par statut", // lang: fr-ok
   "project.findings.all": "Tous", // lang: fr-ok
@@ -935,7 +959,6 @@ export const project: Record<keyof typeof english, string> = {
   "project.knowledgePage.refused": "Création refusée", // lang: fr-ok
   "project.knowledgePage.intro":
     "Les documents que lisent les exécutions de {name}, sans jamais les écrire. Les bases destinées à des groupes de personnes ne sont pas listées ici : une exécution n'en reçoit jamais.", // lang: fr-ok
-  "project.knowledgePage.own": "Les bases de connaissances de ce projet", // lang: fr-ok
   "project.knowledgePage.new": "Nouvelle base de connaissances", // lang: fr-ok
   "project.knowledgePage.reading": "Lecture des bases de connaissances…", // lang: fr-ok
   "project.knowledgePage.noOwnTitle":
@@ -944,15 +967,6 @@ export const project: Record<keyof typeof english, string> = {
     "Créez-en une : elle est servie aux seules exécutions de ce projet, et ses responsables l'entretiennent.", // lang: fr-ok
   "project.knowledgePage.askOwner":
     "Demandez à un responsable de ce projet, ou à un administrateur de l'organisation, d'en créer une.", // lang: fr-ok
-  "project.knowledgePage.also": "Également servies ici", // lang: fr-ok
-  "project.knowledgePage.alsoNote":
-    "Partagées avec plusieurs projets par l'organisation : entretenues depuis le registre de l'organisation.", // lang: fr-ok
-  "project.knowledgePage.shared": "Partagées avec tous les projets", // lang: fr-ok
-  "project.knowledgePage.nothingShared": "Rien de partagé", // lang: fr-ok
-  "project.knowledgePage.noOrgBase":
-    "L'organisation n'a pas de base de connaissances commune à toute l'organisation.", // lang: fr-ok
-  "project.knowledgePage.curated":
-    "Entretenues par l'organisation : voir le {registry}.", // lang: fr-ok
   "project.knowledgePage.registry": "registre de l'organisation", // lang: fr-ok
   "project.knowledgePage.servedOnly": "Servie aux seules exécutions de {name}.", // lang: fr-ok
   "project.knowledgePage.slug": "Identifiant", // lang: fr-ok
@@ -964,6 +978,17 @@ export const project: Record<keyof typeof english, string> = {
   "project.knowledgePage.create": "Créer", // lang: fr-ok
   "project.knowledgePage.base": "La base", // lang: fr-ok
   "project.knowledgePage.documents": "Les documents", // lang: fr-ok
+  "project.knowledgePage.served": "Servies aux exécutions de ce projet", // lang: fr-ok
+  "project.knowledgePage.source": "Provenance", // lang: fr-ok
+  "project.knowledgePage.sourceOwn": "Ce projet", // lang: fr-ok
+  "project.knowledgePage.sourceAlso": "Partagée avec quelques projets", // lang: fr-ok
+  "project.knowledgePage.sourceOrg": "Tous les projets", // lang: fr-ok
+  "project.knowledgePage.filterAll": "Toutes", // lang: fr-ok
+  "project.knowledgePage.filterLabel": "Montrer les bases par provenance", // lang: fr-ok
+  "project.knowledgePage.curated":
+    "Les bases de l'organisation se gèrent dans le {registry} ; celles de ce projet se gèrent ici.", // lang: fr-ok
+  "project.knowledgePage.slugReserved": "{slug} est l'adresse de cette page : choisissez un autre identifiant.", // lang: fr-ok
+  "project.knowledgePage.back": "Retour aux connaissances", // lang: fr-ok
   "project.workflows.strategyLabels": "Étiquettes et types", // lang: fr-ok
   "project.workflows.strategyLabelsSays":
     "Les règles seules ; une demande qui n'en satisfait aucune va au workflow par défaut.", // lang: fr-ok
@@ -990,10 +1015,6 @@ export const project: Record<keyof typeof english, string> = {
   "project.workflows.readWorkflows": "les workflows", // lang: fr-ok
   "project.workflows.howGood": "La qualité du routage", // lang: fr-ok
   "project.workflows.try": "Essayer le routage", // lang: fr-ok
-  "project.workflows.defaultCannot":
-    "Le workflow par défaut ne peut pas être désactivé — faites d'abord d'un autre le workflow par défaut", // lang: fr-ok
-  "project.workflows.ruleSends":
-    "Une règle de routage envoie des demandes ici — retirez-la d'abord", // lang: fr-ok
   "project.workflows.default": "Par défaut", // lang: fr-ok
   "project.workflows.activeVersion": "Version active", // lang: fr-ok
   "project.workflows.openItems": "Dossiers ouverts", // lang: fr-ok
@@ -1004,19 +1025,15 @@ export const project: Record<keyof typeof english, string> = {
   "project.workflows.published": "Publié", // lang: fr-ok
   "project.workflows.makeDefaultQuestion":
     "Faire de {name} le workflow par défaut ? Une demande qui ne nomme aucun workflow et ne satisfait aucune règle naît désormais dans {name} ; les dossiers déjà en cours restent où ils sont.", // lang: fr-ok
-  "project.workflows.makeDefaultConfirm":
-    "Faire de {name} le workflow par défaut", // lang: fr-ok
   "project.workflows.makeDefault": "Définir par défaut", // lang: fr-ok
-  "project.workflows.deactivateQuestionOne":
-    "Désactiver {name} ? Il ne prend plus de nouvelle demande ; son dossier ouvert ({count}) finit sur sa version. Le publier de nouveau le rétablit.", // lang: fr-ok
-  "project.workflows.deactivateQuestionMany":
-    "Désactiver {name} ? Il ne prend plus de nouvelle demande ; ses {count} dossiers ouverts finissent sur leur version. Le publier de nouveau le rétablit.", // lang: fr-ok
-  "project.workflows.deactivateConfirm": "Désactiver {name}", // lang: fr-ok
   "project.workflows.deactivate": "Désactiver", // lang: fr-ok
-  "project.workflows.shareQuestion":
-    "Partager {name} v{version} dans la bibliothèque de l'organisation ? Chaque projet de {org} pourra alors en adopter une copie ; les changements ultérieurs n'atteignent la bibliothèque que s'il est partagé de nouveau.", // lang: fr-ok
-  "project.workflows.shareConfirm": "Partager {name}", // lang: fr-ok
   "project.workflows.share": "Partager dans la bibliothèque", // lang: fr-ok
+  "project.workflows.name": "Nom", // lang: fr-ok
+  "project.workflows.search": "Rechercher dans les workflows : nom, version, routage, auteur…", // lang: fr-ok
+  "project.workflows.shareManyQuestion":
+    "Partager ces {n} workflow(s) dans la bibliothèque de l'organisation : {names} ? Chaque projet de {org} pourra alors en adopter une copie ; les changements ultérieurs n'atteignent la bibliothèque que s'il est partagé de nouveau.", // lang: fr-ok
+  "project.workflows.deactivateManyQuestion":
+    "Désactiver ces {n} workflow(s) : {names} ? Ils ne prennent plus de nouvelle demande ; leurs {count} dossier(s) ouvert(s) finissent sur leur version. En publier un de nouveau le rétablit.", // lang: fr-ok
   "project.workflows.nameTaken": "Un workflow nommé {name} existe déjà", // lang: fr-ok
   "project.workflows.renameRefused": "renommage refusé", // lang: fr-ok
   "project.workflows.renameLabel": "Renommer {name}", // lang: fr-ok

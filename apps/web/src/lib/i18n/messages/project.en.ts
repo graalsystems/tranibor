@@ -115,6 +115,30 @@ export const project = {
   "project.board.allWorkflows": "All workflows",
   "project.board.default": "(default)",
   "project.findings.refused": "action refused",
+  "project.items.heading": "Work items",
+  "project.items.read": "the work items",
+  "project.items.none": "No work item yet: file one, or let a trigger or the tracker bring them.",
+  "project.items.search": "Search the work items: key, title, workflow, state, holder…",
+  "project.items.key": "Key",
+  "project.items.title": "Title",
+  "project.items.workflow": "Workflow",
+  "project.items.state": "State",
+  "project.items.paused": "Paused",
+  "project.items.holder": "Held by",
+  "project.items.runs": "Runs",
+  "project.items.duration": "Duration",
+  "project.items.cost": "Cost",
+  "project.items.created": "Created",
+  "project.items.closed": "Closed",
+  "project.items.board": "Board",
+  "project.items.list": "List",
+  "project.items.back": "Back to the work items",
+  "project.items.pause": "Pause",
+  "project.items.resume": "Resume",
+  "project.items.stop": "Stop",
+  "project.items.why": "Why",
+  "project.items.stopQuestion":
+    "Stop these {n} work item(s): {keys}? A run in flight is cancelled with your reason, and the work item ends.",
   "project.findings.title": "Findings",
   "project.findings.filter": "Filter by status",
   "project.findings.all": "All",
@@ -917,7 +941,6 @@ export const project = {
   "project.knowledgePage.refused": "Creation refused",
   "project.knowledgePage.intro":
     "The documents the runs of {name} read, never write. Bases for groups of people are not listed here: a run is never served one.",
-  "project.knowledgePage.own": "This project's knowledge bases",
   "project.knowledgePage.new": "New knowledge base",
   "project.knowledgePage.reading": "Reading the knowledge bases…",
   "project.knowledgePage.noOwnTitle": "No knowledge base of its own yet",
@@ -925,15 +948,6 @@ export const project = {
     "Create one: it is served to the runs of this project only, and its owners curate it.",
   "project.knowledgePage.askOwner":
     "Ask an owner of this project, or an organisation administrator, to create one.",
-  "project.knowledgePage.also": "Also served here",
-  "project.knowledgePage.alsoNote":
-    "Shared with several projects by the organisation: curated from the organisation's registry.",
-  "project.knowledgePage.shared": "Shared with every project",
-  "project.knowledgePage.nothingShared": "Nothing shared",
-  "project.knowledgePage.noOrgBase":
-    "The organisation has no organisation-wide knowledge base.",
-  "project.knowledgePage.curated":
-    "Curated by the organisation: see the {registry}.",
   "project.knowledgePage.registry": "organisation's registry",
   "project.knowledgePage.servedOnly": "Served to the runs of {name} only.",
   "project.knowledgePage.slug": "Slug",
@@ -945,6 +959,17 @@ export const project = {
   "project.knowledgePage.create": "Create",
   "project.knowledgePage.base": "Base",
   "project.knowledgePage.documents": "Documents",
+  "project.knowledgePage.served": "Served to this project's runs",
+  "project.knowledgePage.source": "Source",
+  "project.knowledgePage.sourceOwn": "This project",
+  "project.knowledgePage.sourceAlso": "Shared with some projects",
+  "project.knowledgePage.sourceOrg": "Every project",
+  "project.knowledgePage.filterAll": "All",
+  "project.knowledgePage.filterLabel": "Show the bases by source",
+  "project.knowledgePage.curated":
+    "The organisation's bases are curated in the {registry}; this project's own are curated here.",
+  "project.knowledgePage.slugReserved": "{slug} is the address of this page: choose another slug.",
+  "project.knowledgePage.back": "Back to the knowledge",
   "project.workflows.strategyLabels": "Labels and types",
   "project.workflows.strategyLabelsSays":
     "The rules alone; a request that matches none goes to the default.",
@@ -971,10 +996,6 @@ export const project = {
   "project.workflows.readWorkflows": "the workflows",
   "project.workflows.howGood": "How good the routing is",
   "project.workflows.try": "Try the routing",
-  "project.workflows.defaultCannot":
-    "The default cannot be deactivated — make another one the default first",
-  "project.workflows.ruleSends":
-    "A routing rule sends requests here — remove it first",
   "project.workflows.default": "Default",
   "project.workflows.activeVersion": "Active version",
   "project.workflows.openItems": "Open items",
@@ -985,18 +1006,15 @@ export const project = {
   "project.workflows.published": "Published",
   "project.workflows.makeDefaultQuestion":
     "Make {name} the default? A request that names no workflow and matches no rule is born in {name} from now on; tickets already running stay where they are.",
-  "project.workflows.makeDefaultConfirm": "Make {name} the default",
   "project.workflows.makeDefault": "Make default",
-  "project.workflows.deactivateQuestionOne":
-    "Deactivate {name}? It takes no new request; its {count} open ticket finish on their version. Publishing it again brings it back.",
-  "project.workflows.deactivateQuestionMany":
-    "Deactivate {name}? It takes no new request; its {count} open tickets finish on their version. Publishing it again brings it back.",
-  "project.workflows.deactivateConfirm": "Deactivate {name}",
   "project.workflows.deactivate": "Deactivate",
-  "project.workflows.shareQuestion":
-    "Share {name} v{version} to the organisation's library? Every project of {org} can then adopt a copy; later changes here reach the library only when shared again.",
-  "project.workflows.shareConfirm": "Share {name}",
   "project.workflows.share": "Share to the library",
+  "project.workflows.name": "Name",
+  "project.workflows.search": "Search the workflows: name, version, routing, author…",
+  "project.workflows.shareManyQuestion":
+    "Share these {n} workflow(s) to the organisation's library: {names}? Every project of {org} can then adopt a copy; later changes here reach the library only when shared again.",
+  "project.workflows.deactivateManyQuestion":
+    "Deactivate these {n} workflow(s): {names}? They take no new request; their {count} open ticket(s) finish on their version. Publishing one again brings it back.",
   "project.workflows.nameTaken": "A workflow named {name} already exists",
   "project.workflows.renameRefused": "rename refused",
   "project.workflows.renameLabel": "Rename {name}",

@@ -173,10 +173,14 @@ test("members: a person appears once; a project has its members; org_admin is no
   await page.goto("/p/billing-api/members");
   const barre = page.getByRole("complementary", { name: "Sidebar" });
   await expect(barre.getByRole("link", { name: "Members" })).toHaveAttribute("aria-current", "page");
+  // A project's members are a read-only table since OR-1204A-project-members: roles change on ticked rows,
+  // inviting has its own page, which offers project roles only.
   await expect(page.getByTestId("members").getByRole("row")).toHaveCount(3);
-  const role = page.getByRole("combobox", { name: "Role of lea@acme.dev on billing-api" });
-  await expect(role).toHaveValue("project_owner");
-  await expect(role.locator("option[value=org_admin]")).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /lea@acme\.dev/ })).toContainText("Project owner");
+  await expect(page.getByLabel("Project role to give").locator("option[value=org_admin]")).toHaveCount(0);
+  await page.getByRole("link", { name: "Invite a member" }).click();
+  await expect(page).toHaveURL(/\/p\/billing-api\/members\/new$/);
+  await expect(page.getByLabel("Role", { exact: true }).locator("option[value=org_admin]")).toHaveCount(0);
 });
 
 test("administration: a section declared by an extension renders, and its secret shows only once", async ({
@@ -241,8 +245,10 @@ test("an ontology proposal is an action: a former link leads there, and it still
 
 test("workflows: a project carries several, each reads as a process and as a map", async ({ page }) => {
   await page.goto("/p/billing-api/workflows");
-  await expect(page.getByTestId("workflow-card-default-simple")).toContainText("Whatever no rule claims");
-  await expect(page.getByTestId("workflow-card-hotfix")).toContainText("labelled incident");
+  // The workflows are the console's table since OR-1204A-project-workflows: one row each.
+  const row = (name: string) => page.getByRole("row").filter({ has: page.getByTestId(`workflow-row-${name}`) });
+  await expect(row("default-simple")).toContainText("Whatever no rule claims");
+  await expect(row("hotfix")).toContainText("labelled incident");
   await page.getByRole("link", { name: "default-simple" }).click();
   await expect(page).toHaveURL(/\/p\/billing-api\/workflows\/default-simple$/);
   // A workflow opens on its graph (S55-06); its steps in words are one tab away.

@@ -51,7 +51,10 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.edition": "Édition", // lang: fr-ok
   "shell.nav.profile": "Profil", // lang: fr-ok
   "shell.nav.pageLibrary": "Bibliothèque", // lang: fr-ok
+  "shell.nav.pageNewKnowledgeBase": "Nouvelle base de connaissances", // lang: fr-ok
+  "shell.nav.pageNewWorkItem": "Nouveau dossier", // lang: fr-ok
   "shell.nav.pageNewWorkflow": "Nouveau workflow", // lang: fr-ok
+  "shell.nav.pageInviteMember": "Inviter un membre", // lang: fr-ok
   "shell.nav.pageGeneral": "Général", // lang: fr-ok
   "shell.nav.pageConnections": "Connexions", // lang: fr-ok
   "shell.nav.pageGuardrails": "Garde-fous", // lang: fr-ok
@@ -449,6 +452,14 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.memories.someProjects": "Certains projets", // lang: fr-ok
   "shell.memories.projectsReading": "Projets qui la lisent", // lang: fr-ok
   "shell.memories.create": "Créer", // lang: fr-ok
+  "shell.memories.created": "Créée", // lang: fr-ok
+  "shell.memories.search": "Nom, identifiant, projet ou agent", // lang: fr-ok
+  "shell.memories.allMemories": "Toutes les mémoires", // lang: fr-ok
+  "shell.memories.createDescription":
+    "Une mémoire que chaque projet de sa portée peut lire. Ce que les agents y écrivent attend un administrateur.", // lang: fr-ok
+  "shell.memories.adminOnly": "Seul un administrateur de l'organisation crée une mémoire d'organisation.", // lang: fr-ok
+  "shell.memories.archiveQuestion":
+    "Archiver {n} mémoire(s) : {names} ? Les agents cessent de les lire et rien n'y est plus écrit ; elles peuvent être restaurées.", // lang: fr-ok
   "shell.memory.decisionRefused": "décision refusée", // lang: fr-ok
   "shell.memory.changeRefused": "changement refusé", // lang: fr-ok
   "shell.memory.eyebrow": "Mémoire d'organisation", // lang: fr-ok
