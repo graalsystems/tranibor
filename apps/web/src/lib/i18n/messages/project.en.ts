@@ -917,7 +917,6 @@ export const project = {
   "project.knowledgePage.refused": "Creation refused",
   "project.knowledgePage.intro":
     "The documents the runs of {name} read, never write. Bases for groups of people are not listed here: a run is never served one.",
-  "project.knowledgePage.own": "This project's knowledge bases",
   "project.knowledgePage.new": "New knowledge base",
   "project.knowledgePage.reading": "Reading the knowledge bases…",
   "project.knowledgePage.noOwnTitle": "No knowledge base of its own yet",
@@ -925,15 +924,6 @@ export const project = {
     "Create one: it is served to the runs of this project only, and its owners curate it.",
   "project.knowledgePage.askOwner":
     "Ask an owner of this project, or an organisation administrator, to create one.",
-  "project.knowledgePage.also": "Also served here",
-  "project.knowledgePage.alsoNote":
-    "Shared with several projects by the organisation: curated from the organisation's registry.",
-  "project.knowledgePage.shared": "Shared with every project",
-  "project.knowledgePage.nothingShared": "Nothing shared",
-  "project.knowledgePage.noOrgBase":
-    "The organisation has no organisation-wide knowledge base.",
-  "project.knowledgePage.curated":
-    "Curated by the organisation: see the {registry}.",
   "project.knowledgePage.registry": "organisation's registry",
   "project.knowledgePage.servedOnly": "Served to the runs of {name} only.",
   "project.knowledgePage.slug": "Slug",
@@ -945,6 +935,17 @@ export const project = {
   "project.knowledgePage.create": "Create",
   "project.knowledgePage.base": "Base",
   "project.knowledgePage.documents": "Documents",
+  "project.knowledgePage.served": "Served to this project's runs",
+  "project.knowledgePage.source": "Source",
+  "project.knowledgePage.sourceOwn": "This project",
+  "project.knowledgePage.sourceAlso": "Shared with some projects",
+  "project.knowledgePage.sourceOrg": "Every project",
+  "project.knowledgePage.filterAll": "All",
+  "project.knowledgePage.filterLabel": "Show the bases by source",
+  "project.knowledgePage.curated":
+    "The organisation's bases are curated in the {registry}; this project's own are curated here.",
+  "project.knowledgePage.slugReserved": "{slug} is the address of this page: choose another slug.",
+  "project.knowledgePage.back": "Back to the knowledge",
   "project.workflows.strategyLabels": "Labels and types",
   "project.workflows.strategyLabelsSays":
     "The rules alone; a request that matches none goes to the default.",
