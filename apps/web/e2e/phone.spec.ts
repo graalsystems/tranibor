@@ -67,8 +67,8 @@ test("a phone pairs, makes a passkey, and approves a decision after a passkey st
     }),
   );
   await page.goto(at(`/pair#${CODE}`));
-  // `/` is the Ask home since S63-104 (it redirects to `/ask`): the phone lands there, on a page that rendered.
-  await expect(page).toHaveURL(at("/ask"));
+  // The phone lands on the home (`/`, OR-1205-02: no longer a redirect to `/ask`), on a page that rendered.
+  await expect(page).toHaveURL(at("/"));
   await expect(page.locator("html#__next_error__")).toHaveCount(0);
   const sent = JSON.parse((await page.evaluate(() => sessionStorage.getItem("pairing-writes"))) ?? "[]") as Write[];
   expect(sent.filter((write) => write.path === "/auth/device/session")).toEqual([
