@@ -1991,7 +1991,8 @@ export const api = {
   /** What fills the run's model context: the last call's sections and the series of totals (ADR 0141 §6). */
   runContext: (runId: string) => request<RunContext>(`/runs/${runId}/context-breakdown`),
 
-  releases: (id: string, env?: string) => request<ReleasePage>(`/projects/${qualify(id)}/releases${query(env ? { env } : undefined)}`),
+  releases: (id: string, env?: string, page: PageParams = {}) =>
+    request<ReleasePage>(`/projects/${qualify(id)}/releases${pageQuery(page, { env })}`),
   train: (id: string, env: string) => request<TrainStatus>(`/projects/${qualify(id)}/trains/${env}`),
   departTrain: (id: string, env: string) => request<unknown>(`/projects/${qualify(id)}/trains/${env}/depart`, { method: "POST" }),
   freezeTrain: (id: string, env: string, reason: string) =>

@@ -128,13 +128,22 @@ export const project = {
   "project.findings.evidence": "Evidence",
   "project.findings.origin": "Origin",
   "project.findings.status": "Status",
-  "project.findings.actions": "Actions",
-  "project.findings.createTicket": "Create the ticket",
   "project.findings.agentReady": "Make agent-ready",
   "project.findings.duplicate": "Duplicate",
   "project.findings.dismiss": "Dismiss",
   "project.findings.read": "the findings",
   "project.findings.none": "No finding",
+  "project.findings.found": "Found",
+  "project.findings.search": "Search the findings: title, type, evidence, ticket…",
+  "project.findings.bulkCreate": "Create the tickets",
+  "project.findings.createQuestion":
+    "Create a ticket in the tracker for each of these {n} finding(s): {titles}?",
+  "project.findings.agentReadyQuestion":
+    "Make the tickets of these {n} finding(s) agent-ready? Their workflow starts and its runs spend: {titles}.",
+  "project.findings.duplicateQuestion":
+    "Mark these {n} finding(s) as duplicates? They leave the triage: {titles}.",
+  "project.findings.dismissQuestion":
+    "Dismiss these {n} finding(s)? They are recorded as not relevant: {titles}.",
   "project.newWorkflow.refused": "publication refused",
   "project.newWorkflow.title": "New workflow",
   "project.newWorkflow.name": "Name",
@@ -199,9 +208,6 @@ export const project = {
   "project.trains.when": "When",
   "project.trains.verdict": "Verdict",
   "project.trains.actions": "Actions",
-  "project.trains.approveQuestion":
-    "Approve the production release of batch R-{batch}? Its {count} item(s) go to {env}.",
-  "project.trains.approveConfirm": "Approve R-{batch}",
   "project.trains.approve": "Approve",
   "project.trains.abortQuestion":
     "Abort batch R-{batch}? Nothing of it reaches {env}.",
@@ -210,6 +216,11 @@ export const project = {
   "project.trains.abort": "Abort",
   "project.trains.readBatches": "the batches",
   "project.trains.noBatch": "No batch",
+  "project.trains.duration": "Duration",
+  "project.trains.approvedBy": "Approved by",
+  "project.trains.search": "Search the batches: R-12, environment, ticket…",
+  "project.trains.approveBatchesQuestion":
+    "Approve these {n} batch(es)? Their tickets are promoted: {batches}.",
   "project.home.readProvisioning": "the provisioning",
   "project.home.provisioning": "Provisioning",
   "project.home.waitingFirstStep": "Waiting for the first step…",
