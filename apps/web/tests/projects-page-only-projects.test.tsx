@@ -8,7 +8,7 @@ import ProjectsPage from "@/app/projects/page";
  * box (greeting, composer, "Needs your OK", suggestions); the box now lives on the home, never here, even for a
  * signed-in person.
  */
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/projects" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/projects", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/lib/session", () => ({
   useSession: () => ({ org: "acme", me: { id: "u1", display_name: "Vincent Devillers", email: "v@acme.dev", memberships: [] } }),
 }));
@@ -18,10 +18,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     ...real,
     api: {
       ...real.api,
-      projects: vi.fn().mockResolvedValue({
-        items: [{ id: "1", slug: "billing-api", name: "Billing API", status: "active", stats: {} }],
-        meta: { has_more: false },
-      }),
+      allProjects: vi.fn().mockResolvedValue([{ id: "1", slug: "billing-api", name: "Billing API", status: "active", stats: {} }]),
     },
   };
 });
@@ -33,7 +30,7 @@ describe("the projects page", () => {
         <ProjectsPage />
       </QueryClientProvider>,
     );
-    expect(await screen.findByRole("heading", { name: "Billing API" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Billing API/ })).toHaveAttribute("href", "/p/billing-api");
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Projects"]);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByText(/Hello|Needs your OK/)).toBeNull();
