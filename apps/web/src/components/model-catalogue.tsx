@@ -3,8 +3,9 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Confirmation } from "@/components/confirmed-gesture";
+import { DataTable, type DataColumn } from "@/components/data-table";
 import {
   Alert,
   Badge,
@@ -12,14 +13,7 @@ import {
   Card,
   ErrorNote,
   ReadState,
-  Input,
   Select,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
 } from "@/components/ui";
 import { ProviderLogo } from "@/components/provider-logo";
 import { api } from "@/lib/api";
@@ -27,7 +21,6 @@ import { translate, useMessages } from "@/lib/i18n";
 import type { Translate } from "@/lib/next-step";
 import { useSession } from "@/lib/session";
 import type {
-  ModelCatalogue,
   ModelCatalogueEntry,
   ModelCuratePreview,
   ModelTiers,
@@ -73,9 +66,11 @@ export const NO_HARD_BUDGET = translate(
   "partsB.modelCatalogue.noHardBudget",
 );
 
-const when = (t: Translate, iso?: string | null) =>
+/** A date as the catalogue says it, or "never". */
+export const when = (t: Translate, iso?: string | null) =>
   iso ? new Date(iso).toLocaleDateString() : t("partsB.modelCatalogue.never");
-const price = (t: Translate, entry: ModelCatalogueEntry) =>
+/** The price per 1k tokens (in / out): the override, else the gateway's, else "no price". */
+export const price = (t: Translate, entry: ModelCatalogueEntry) =>
   entry.price_override
     ? `${entry.price_override.input_per_1k} / ${entry.price_override.output_per_1k}`
     : entry.gateway?.input_cost_per_1k != null ||
@@ -100,13 +95,6 @@ export function ModelCataloguePanel() {
   const { org, orgs } = useSession();
   const { t } = useMessages();
   const client = useQueryClient();
-  // The providers declared for this organisation, to name the one that serves a model (ADR 0258 §5).
-  const providers = useQuery({
-    queryKey: ["providers", org],
-    queryFn: () => api.orgProviders(org),
-    select: (page) => page.items.map((p) => p.name),
-    retry: false,
-  });
   const catalogue = useQuery({
     queryKey: ["model-catalogue", org],
     queryFn: () => api.modelCatalogue(org),
@@ -467,47 +455,20 @@ export function ModelCataloguePanel() {
         }
       >
         <div className="space-y-4">
-          {data.entries.length === 0 ? (
-            <p className="text-sm text-ink-muted" data-testid="no-models">
-              {t("partsB.modelCatalogue.noModels")}{" "}
-              {canEdit
-                ? t("partsB.modelCatalogue.noModelsAdmin")
-                : t("partsB.modelCatalogue.noModelsMember")}
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table data-testid="model-entries">
-                <THead>
-                  <TR>
-                    <TH>{t("partsB.modelCatalogue.col.enabled")}</TH>
-                    <TH>{t("partsB.modelCatalogue.col.model")}</TH>
-                    <TH>{t("partsB.modelCatalogue.col.price")}</TH>
-                    <TH>{t("partsB.modelCatalogue.col.roles")}</TH>
-                    <TH>{t("partsB.modelCatalogue.col.usages")}</TH>
-                    <TH>{t("partsB.modelCatalogue.col.seen")}</TH>
-                    <TH>
-                      <span className="sr-only">
-                        {t("partsB.modelCatalogue.col.actions")}
-                      </span>
-                    </TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {data.entries.map((entry) => (
-                    <EntryRow
-                      key={entry.id}
-                      entry={entry}
-                      canEdit={canEdit}
-                      org={org}
-                      act={act}
-                      providers={providers.data ?? []}
-                    />
-                  ))}
-                </TBody>
-              </Table>
-            </div>
-          )}
-          {canEdit && <AddModel org={org} act={act} />}
+          <ModelEntriesTable
+            entries={data.entries}
+            canEdit={canEdit}
+            org={org}
+            act={act}
+            empty={
+              <span data-testid="no-models">
+                {t("partsB.modelCatalogue.noModels")}{" "}
+                {canEdit
+                  ? t("partsB.modelCatalogue.noModelsAdmin")
+                  : t("partsB.modelCatalogue.noModelsMember")}
+              </span>
+            }
+          />
         </div>
       </Card>
 
@@ -607,334 +568,264 @@ function tiersBody(tiers: ModelTiers): ModelTiers {
   ) as ModelTiers;
 }
 
-function EntryRow({
-  entry,
+/** The page of one catalogue entry, where its settings are changed (rule A, ADR 0265). */
+export function modelEntryHref(id: string): string {
+  return `/admin/models/${encodeURIComponent(id)}`;
+}
+
+/** Where an administrator adds a model by hand: a page of its own (rule A, ADR 0265). */
+export const NEW_MODEL_HREF = "/admin/models/new";
+
+/** What serves an entry: the provider its entry names, else the organisation's gateway. */
+export function servedBy(t: Translate, entry: ModelCatalogueEntry): string {
+  return entry.provider_name ?? t("partsB.modelCatalogue.orgGateway");
+}
+
+/**
+ * The catalogue's models as a table (OR-1204A, ADR 0265): searchable, sortable, in pages. A row opens the
+ * entry's page, where its provider, price, roles and usages are changed; an administrator ticks rows to
+ * enable, disable or remove several at once (only a model added by hand can be removed: a synced one comes
+ * back at the next sync), and adds a model by hand on a page of its own.
+ */
+function ModelEntriesTable({
+  entries,
   canEdit,
   org,
   act,
-  providers,
+  empty,
 }: {
-  entry: ModelCatalogue["entries"][number];
+  entries: ModelCatalogueEntry[];
   canEdit: boolean;
   org: string;
-  providers: string[];
   act: (gesture: () => Promise<unknown>, done?: string) => Promise<void>;
+  empty: ReactNode;
 }) {
   const { t } = useMessages();
-  const [input, setInput] = useState(
-    entry.price_override?.input_per_1k?.toString() ?? "",
-  );
-  const [output, setOutput] = useState(
-    entry.price_override?.output_per_1k?.toString() ?? "",
-  );
-  const patch = (
-    body: Parameters<typeof api.updateModelCatalogueEntry>[2],
-    done: string,
-  ) => act(() => api.updateModelCatalogueEntry(org, entry.id, body), done);
-  const roles = entry.allowed_roles ?? [];
-  return (
-    <TR data-testid={`model-${entry.model_name}`}>
-      <TD>
-        <input
-          type="checkbox"
-          aria-label={t("partsB.modelCatalogue.enable", {
-            model: entry.model_name,
-          })}
-          checked={entry.enabled}
-          disabled={!canEdit}
-          onChange={(e) =>
-            void patch(
-              { enabled: e.target.checked },
-              t(
-                e.target.checked
-                  ? "partsB.modelCatalogue.enabled"
-                  : "partsB.modelCatalogue.disabled",
-                { model: entry.model_name },
-              ),
-            )
-          }
-        />
-      </TD>
-      <TD>
-        <span className="flex items-center gap-2">
-          <ProviderLogo provider={entry.gateway?.provider} size="sm" />
-          <span className="font-medium">
-            {entry.display_name || entry.model_name}
+  const client = useQueryClient();
+  const names = (rows: ModelCatalogueEntry[]) =>
+    rows.map((e) => e.model_name).join(", ");
+  const setEnabled = (rows: ModelCatalogueEntry[], enabled: boolean) =>
+    act(
+      () =>
+        Promise.all(
+          rows
+            .filter((e) => e.enabled !== enabled)
+            .map((e) => api.updateModelCatalogueEntry(org, e.id, { enabled })),
+        ),
+      t(
+        enabled
+          ? "partsB.modelCatalogue.bulkEnabled"
+          : "partsB.modelCatalogue.bulkDisabled",
+        { models: names(rows) },
+      ),
+    );
+  const columns: DataColumn<ModelCatalogueEntry>[] = [
+    {
+      key: "model",
+      header: t("partsB.modelCatalogue.col.model"),
+      cell: (entry) => (
+        <span data-testid={`model-${entry.model_name}`}>
+          <span className="flex items-center gap-2">
+            <ProviderLogo provider={entry.gateway?.provider} size="sm" />
+            <span>{entry.display_name || entry.model_name}</span>
           </span>
+          <span className="block font-mono text-xs font-normal text-ink-muted">
+            {entry.model_name}
+          </span>
+          {entry.source === "manual" && (
+            <Badge tone="neutral">{t("partsB.modelCatalogue.byHand")}</Badge>
+          )}
         </span>
-        <span className="block font-mono text-xs text-ink-muted">
-          {entry.model_name}
+      ),
+      sortValue: (entry) => entry.display_name || entry.model_name,
+    },
+    {
+      key: "upstream",
+      header: t("partsB.modelCatalogue.col.upstream"),
+      cell: (entry) => <UpstreamFacts entry={entry} />,
+      sortValue: (entry) => entry.gateway?.upstream_model,
+    },
+    {
+      key: "provider",
+      header: t("partsB.modelCatalogue.provider"),
+      cell: (entry) => (
+        <span className="text-xs" data-verbatim={entry.provider_name ? true : undefined}>
+          {servedBy(t, entry)}
         </span>
-        {entry.gateway?.upstream_model ? (
-          <span
-            className="block break-words text-xs"
-            data-testid={`upstream-${entry.model_name}`}
-          >
-            {t("partsB.modelCatalogue.runs")}{" "}
-            <span className="font-mono">{entry.gateway.upstream_model}</span>
-            {entry.gateway.provider
-              ? ` ${t("partsB.modelCatalogue.via", { provider: entry.gateway.provider })}`
-              : ""}
-          </span>
-        ) : (
-          entry.gateway?.provider && (
-            <span className="block text-xs text-ink-muted">
-              {t("partsB.modelCatalogue.via", {
-                provider: entry.gateway.provider,
-              })}
-            </span>
-          )
-        )}
-        {entry.gateway && (
-          <span className="mt-1 flex flex-wrap gap-1">
-            {entry.gateway.max_input_tokens != null && (
-              <Badge tone="neutral">
-                {contextWindow(entry.gateway.max_input_tokens, t)}
-              </Badge>
-            )}
-            {entry.gateway.supports_tool_calling && (
-              <Badge tone="neutral">{t("partsB.modelCatalogue.tools")}</Badge>
-            )}
-            {entry.gateway.supports_vision && (
-              <Badge tone="neutral">{t("partsB.modelCatalogue.vision")}</Badge>
-            )}
-          </span>
-        )}
-        {entry.source === "manual" && (
-          <Badge tone="neutral">{t("partsB.modelCatalogue.byHand")}</Badge>
-        )}
-        {canEdit || entry.provider_name ? (
-          <label className="mt-1 flex items-center gap-1 text-xs text-ink-muted">
-            {t("partsB.modelCatalogue.provider")}
-            <Select
-              aria-label={t("partsB.modelCatalogue.providerOf", {
-                model: entry.model_name,
-              })}
-              className="h-6 text-xs"
-              value={entry.provider_name ?? ""}
-              disabled={!canEdit}
-              onChange={(e) =>
-                void patch(
-                  e.target.value
-                    ? { provider_name: e.target.value }
-                    : { clear_provider_name: true },
-                  e.target.value
-                    ? t("partsB.modelCatalogue.nowRunsThrough", {
-                        model: entry.model_name,
-                        provider: e.target.value,
-                      })
-                    : t("partsB.modelCatalogue.backOnGateway", {
-                        model: entry.model_name,
-                      }),
-                )
-              }
-            >
-              <option value="">{t("partsB.modelCatalogue.orgGateway")}</option>
-              {[
-                ...new Set([
-                  ...providers,
-                  ...(entry.provider_name ? [entry.provider_name] : []),
-                ]),
-              ].map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </Select>
-          </label>
-        ) : null}
-      </TD>
-      <TD>
+      ),
+      sortValue: (entry) => entry.provider_name,
+    },
+    {
+      key: "enabled",
+      header: t("partsB.modelCatalogue.col.enabled"),
+      cell: (entry) => (
+        <Badge tone={entry.enabled ? "ok" : "neutral"} variant="soft">
+          {t(
+            entry.enabled
+              ? "partsB.modelCatalogue.stateOn"
+              : "partsB.modelCatalogue.stateOff",
+          )}
+        </Badge>
+      ),
+      sortValue: (entry) => (entry.enabled ? 1 : 0),
+    },
+    {
+      key: "price",
+      header: t("partsB.modelCatalogue.col.price"),
+      cell: (entry) => (
         <span className="text-xs text-ink-muted">{price(t, entry)}</span>
-        {canEdit && (
-          <span className="mt-1 flex items-center gap-1">
-            <Input
-              aria-label={t("partsB.modelCatalogue.inputPrice", {
-                model: entry.model_name,
-              })}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={t("partsB.modelCatalogue.in")}
-              className="w-16 min-w-0"
-            />
-            <Input
-              aria-label={t("partsB.modelCatalogue.outputPrice", {
-                model: entry.model_name,
-              })}
-              value={output}
-              onChange={(e) => setOutput(e.target.value)}
-              placeholder={t("partsB.modelCatalogue.out")}
-              className="w-16 min-w-0"
-            />
-            <Button
-              size="sm"
-              disabled={
-                input === "" ||
-                output === "" ||
-                Number.isNaN(Number(input)) ||
-                Number.isNaN(Number(output))
-              }
-              onClick={() =>
-                void patch(
-                  {
-                    price_override: {
-                      input_per_1k: Number(input),
-                      output_per_1k: Number(output),
-                    },
-                  },
-                  t("partsB.modelCatalogue.priceSaved"),
-                )
-              }
-            >
-              {t("partsB.modelCatalogue.override")}
-            </Button>
-            {entry.price_override && (
-              <Button
-                size="sm"
-                onClick={() =>
-                  void patch(
-                    { clear_price_override: true },
-                    t("partsB.modelCatalogue.overrideRemoved"),
-                  )
-                }
-              >
-                {t("partsB.modelCatalogue.clear")}
-              </Button>
-            )}
-          </span>
-        )}
-      </TD>
-      <TD>
-        <details>
-          <summary className="cursor-pointer text-xs">
-            {roles.length
-              ? roles.join(", ")
-              : t("partsB.modelCatalogue.allRoles")}
-          </summary>
-          <div className="mt-1 flex flex-col gap-1">
-            {STAGE_ROLES.map((role) => (
-              <label key={role} className="flex items-center gap-1 text-xs">
-                <input
-                  type="checkbox"
-                  aria-label={t("partsB.modelCatalogue.roleFor", {
-                    role,
-                    model: entry.model_name,
-                  })}
-                  checked={roles.includes(role)}
-                  disabled={!canEdit}
-                  onChange={(e) =>
-                    void patch(
-                      {
-                        allowed_roles: e.target.checked
-                          ? [...roles, role]
-                          : roles.filter((r) => r !== role),
-                      },
-                      t("partsB.modelCatalogue.rolesSaved"),
-                    )
-                  }
-                />
-                {role}
-              </label>
-            ))}
-          </div>
-        </details>
-      </TD>
-      <TD>
-        <span className="flex flex-col gap-1">
-          {USAGES.map((usage) => (
-            <label key={usage} className="flex items-center gap-1 text-xs">
-              <input
-                type="checkbox"
-                aria-label={t("partsB.modelCatalogue.usageOf", {
-                  usage,
-                  model: entry.model_name,
-                })}
-                checked={(entry.usages ?? []).includes(usage)}
-                disabled={!canEdit}
-                onChange={(e) =>
-                  void patch(
-                    {
-                      usages: e.target.checked
-                        ? [...(entry.usages ?? []), usage]
-                        : (entry.usages ?? []).filter((u) => u !== usage),
-                    },
-                    t("partsB.modelCatalogue.usagesSaved"),
-                  )
-                }
-              />
-              {usage}
-            </label>
-          ))}
+      ),
+      sortValue: (entry) =>
+        entry.price_override?.input_per_1k ??
+        entry.gateway?.input_cost_per_1k ??
+        null,
+    },
+    {
+      key: "roles",
+      header: t("partsB.modelCatalogue.col.roles"),
+      cell: (entry) => (
+        <span className="text-xs">
+          {(entry.allowed_roles ?? []).length
+            ? (entry.allowed_roles ?? []).join(", ")
+            : t("partsB.modelCatalogue.allRoles")}
         </span>
-      </TD>
-      <TD>
-        {entry.missing_since ? (
-          <Badge tone="warn" title={t("partsB.modelCatalogue.goneTitle")}>
-            {t("partsB.modelCatalogue.goneSince", {
-              when: when(t, entry.missing_since),
-            })}
-          </Badge>
-        ) : (
-          <span className="text-xs text-ink-muted">
-            {entry.source === "manual" ? "—" : when(t, entry.last_seen_at)}
-          </span>
-        )}
-      </TD>
-      <TD>
-        {canEdit && entry.source === "manual" && (
-          <Button
-            size="sm"
-            tone="danger"
-            onClick={() =>
-              void act(
-                () => api.deleteModelCatalogueEntry(org, entry.id),
-                t("partsB.modelCatalogue.removed", { model: entry.model_name }),
-              )
-            }
-          >
-            {t("partsB.modelCatalogue.remove")}
-          </Button>
-        )}
-      </TD>
-    </TR>
+      ),
+      sortValue: (entry) => (entry.allowed_roles ?? []).join(", "),
+    },
+    {
+      key: "usages",
+      header: t("partsB.modelCatalogue.col.usages"),
+      cell: (entry) => (
+        <span className="text-xs">{(entry.usages ?? []).join(", ") || "—"}</span>
+      ),
+      sortValue: (entry) => (entry.usages ?? []).join(", "),
+    },
+    {
+      key: "seen",
+      header: t("partsB.modelCatalogue.col.seen"),
+      cell: (entry) => <SeenState entry={entry} />,
+      sortValue: (entry) => entry.missing_since ?? entry.last_seen_at,
+    },
+  ];
+  return (
+    <DataTable
+      rows={entries}
+      columns={columns}
+      rowKey={(entry) => entry.id}
+      searchText={(entry) =>
+        [
+          entry.model_name,
+          entry.display_name,
+          entry.provider_name,
+          entry.gateway?.provider,
+          entry.gateway?.upstream_model,
+        ]
+          .filter(Boolean)
+          .join(" ")
+      }
+      searchPlaceholder={t("partsB.modelCatalogue.search")}
+      rowHref={(entry) => modelEntryHref(entry.id)}
+      createHref={canEdit ? NEW_MODEL_HREF : undefined}
+      createLabel={t("partsB.modelCatalogue.addModel")}
+      bulkActions={
+        canEdit
+          ? [
+              {
+                key: "enable",
+                label: t("partsB.modelCatalogue.bulkEnable"),
+                run: (rows) => setEnabled(rows, true),
+              },
+              {
+                key: "disable",
+                label: t("partsB.modelCatalogue.bulkDisable"),
+                run: (rows) => setEnabled(rows, false),
+              },
+              {
+                key: "remove",
+                label: t("partsB.modelCatalogue.remove"),
+                tone: "danger",
+                // A synced model comes back at the next sync: only one added by hand is removed.
+                disabled: (rows) => rows.some((e) => e.source !== "manual"),
+                confirm: (rows) =>
+                  t("partsB.modelCatalogue.removeQuestion", {
+                    models: names(rows),
+                  }),
+                run: async (rows) => {
+                  try {
+                    await Promise.all(
+                      rows.map((e) => api.deleteModelCatalogueEntry(org, e.id)),
+                    );
+                  } finally {
+                    await client.invalidateQueries({
+                      queryKey: ["model-catalogue", org],
+                    });
+                  }
+                },
+              },
+            ]
+          : undefined
+      }
+      empty={empty}
+      caption={t("partsB.modelCatalogue.models")}
+      initialSort={{ key: "model", direction: "asc" }}
+    />
   );
 }
 
-function AddModel({
-  org,
-  act,
-}: {
-  org: string;
-  act: (gesture: () => Promise<unknown>, done?: string) => Promise<void>;
-}) {
+/** What the gateway says an entry runs: its upstream model, context window and capabilities. */
+export function UpstreamFacts({ entry }: { entry: ModelCatalogueEntry }) {
   const { t } = useMessages();
-  const [name, setName] = useState("");
   return (
-    <form
-      className="flex flex-wrap items-end gap-2 text-sm"
-      aria-label={t("partsB.modelCatalogue.addManually")}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void act(
-          () => api.addModelCatalogueEntry(org, { model_name: name.trim() }),
-          t("partsB.modelCatalogue.added", { model: name.trim() }),
-        ).then(() => setName(""));
-      }}
-    >
-      <label className="flex min-w-0 flex-col gap-1">
-        <span className="text-xs text-ink-muted">
-          {t("partsB.modelCatalogue.addLabel")}
+    <span className="block text-xs">
+      {entry.gateway?.upstream_model ? (
+        <span
+          className="block break-words"
+          data-testid={`upstream-${entry.model_name}`}
+        >
+          {t("partsB.modelCatalogue.runs")}{" "}
+          <span className="font-mono">{entry.gateway.upstream_model}</span>
+          {entry.gateway.provider
+            ? ` ${t("partsB.modelCatalogue.via", { provider: entry.gateway.provider })}`
+            : ""}
         </span>
-        <Input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="provider/model-name"
-          className="w-64 min-w-0 font-mono"
-        />
-      </label>
-      <Button type="submit" disabled={!name.trim()}>
-        {t("partsB.modelCatalogue.addManually")}
-      </Button>
-    </form>
+      ) : entry.gateway?.provider ? (
+        <span className="block text-ink-muted">
+          {t("partsB.modelCatalogue.via", { provider: entry.gateway.provider })}
+        </span>
+      ) : (
+        <span className="text-ink-muted">—</span>
+      )}
+      {entry.gateway && (
+        <span className="mt-1 flex flex-wrap gap-1">
+          {entry.gateway.max_input_tokens != null && (
+            <Badge tone="neutral">
+              {contextWindow(entry.gateway.max_input_tokens, t)}
+            </Badge>
+          )}
+          {entry.gateway.supports_tool_calling && (
+            <Badge tone="neutral">{t("partsB.modelCatalogue.tools")}</Badge>
+          )}
+          {entry.gateway.supports_vision && (
+            <Badge tone="neutral">{t("partsB.modelCatalogue.vision")}</Badge>
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** When the gateway last listed an entry, or since when it no longer does. */
+export function SeenState({ entry }: { entry: ModelCatalogueEntry }) {
+  const { t } = useMessages();
+  return entry.missing_since ? (
+    <Badge tone="warn" title={t("partsB.modelCatalogue.goneTitle")}>
+      {t("partsB.modelCatalogue.goneSince", {
+        when: when(t, entry.missing_since),
+      })}
+    </Badge>
+  ) : (
+    <span className="text-xs text-ink-muted">
+      {entry.source === "manual" ? "—" : when(t, entry.last_seen_at)}
+    </span>
   );
 }

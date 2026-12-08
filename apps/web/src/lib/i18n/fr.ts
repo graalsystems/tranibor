@@ -767,6 +767,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "partsB.modelCatalogue.refusedAgent",
   "partsB.modelCatalogue.via",
   "partsB.modelCatalogue.vision",
+  "partsB.modelProviders.kind.openrouter",
   "partsB.orgSwitcher.organisation",
   "partsB.runScripts.script",
   "partsB.runScripts.scriptWord",
