@@ -108,14 +108,15 @@ describe("the gate of a skill, in the console (S32-06)", () => {
 });
 
 describe("a skill cannot take the slug of a console page (S55-17)", () => {
-  it("library and catalogue are reserved, a slug that only starts like one is free", () => {
-    expect(RESERVED_SKILL_SLUGS).toEqual(["library", "catalogue"]);
+  it("library, catalogue and new are reserved, a slug that only starts like one is free", () => {
+    expect(RESERVED_SKILL_SLUGS).toEqual(["library", "catalogue", "new"]);
+    expect(skillSlugError("new")).toMatch(/^new is reserved/);
     expect(skillSlugError("library")).toMatch(/^library is reserved/);
     expect(skillSlugError("catalogue")).toMatch(/^catalogue is reserved/);
     expect(skillSlugError("library-tools")).toBeUndefined();
   });
 
-  it.each(["library", "catalogue"])("a new skill named %s cannot be picked; one the organisation has can", (name) => {
+  it.each(["library", "catalogue", "new"])("a new skill named %s cannot be picked; one the organisation has can", (name) => {
     expect(importable(candidate({ name }))).toBe(false);
     expect(importable(candidate({ name, existing_version: 2 }))).toBe(true);
   });

@@ -1803,12 +1803,19 @@ owner (`skill:import`) imports new skills from the organisation's **allowlist**
 owners of your connected repositories); another source, or the next version of an existing skill,
 needs an administrator. Checking for an update never applies it: importing the proposed SHA does.
 
-`library` and `catalogue` are reserved skill slugs (S55-17): `/skills/library` is the skills library and
-`/skills/catalogue` redirects to it, so a skill of that name could never be opened. A new one is a 422
+`library`, `catalogue` and `new` are reserved skill slugs (S55-17): `/skills/library` is the skills library,
+`/skills/catalogue` redirects to it and `/skills/new` imports a skill, so a skill of that name could never
+be opened. A new one is a 422
 (`skill.slug_reserved` on `SKILL.md`'s `name`), whether a person publishes it or a plugin, a template or
 the agent catalogue installs it — the install is refused before anything is written (S55-18). A skill
 already published under one of them keeps its next versions; the skills list links it to
 `/skills?skill=<slug>`, which shows it in place of the list.
+
+In the console, **Skills** (`/skills`) is the console's table (ADR 0265): skill and description,
+version, gate, the agents that carry it; it searches, sorts and pages what it read (every page of
+`GET /orgs/{org}/skills`), and a row opens the skill. **Import a skill** opens `/skills/new`, where the
+repository import (preview, then the pinned commit) and the zip import are; a zip opens the skill's
+page once published, unless its version is high risk and waits for a second administrator.
 
 **The skills catalogue** ([ADR 0065](adr/0065-catalogues-of-mcp-servers-and-skills.md)) offers the
 most used skills of public repositories, so `/skills` is not empty on day one:

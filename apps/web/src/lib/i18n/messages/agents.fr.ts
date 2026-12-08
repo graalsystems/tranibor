@@ -853,12 +853,17 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.skills.none": "Aucune compétence pour l'instant", // lang: fr-ok
   "agents.skills.browse": "Parcourir la bibliothèque", // lang: fr-ok
   "agents.skills.noneBody":
-    "Choisissez des compétences par défaut dans la bibliothèque, ou importez un zip ou un dépôt ci-dessous.", // lang: fr-ok
+    "Choisissez des compétences par défaut dans la bibliothèque, ou importez-en une depuis un dépôt ou un zip.", // lang: fr-ok
   "agents.skills.gate": "Contrôle", // lang: fr-ok
   "agents.skills.usedBy": "Utilisée par", // lang: fr-ok
   "agents.skills.importRepo": "Importer depuis un dépôt", // lang: fr-ok
   "agents.skills.import": "Importer une compétence", // lang: fr-ok
   "agents.skills.archive": "Archive", // lang: fr-ok
+  "agents.skills.search": "Identifiant, description ou agent", // lang: fr-ok
+  "agents.skills.importDescription":
+    "Depuis un dépôt, épinglée au commit que l'aperçu a résolu, ou depuis un zip du dossier. Chaque version est évaluée à l'entrée.", // lang: fr-ok
+  "agents.skills.allSkills": "Toutes les compétences", // lang: fr-ok
+  "agents.skills.noAgent": "aucun agent", // lang: fr-ok
   "agents.library.intro":
     "Des compétences par défaut issues de dépôts publics, chacune épinglée à un commit et sous licence ouverte. En installer une l'ajoute aux compétences installées ; elle est réévaluée à l'entrée, et une compétence à haut risque attend un second administrateur. Rien n'est installé à votre place et rien ne suit la source.", // lang: fr-ok
   "agents.library.bundledOnly": "Intégrées uniquement", // lang: fr-ok
