@@ -837,12 +837,17 @@ export const agents = {
   "agents.skills.none": "No skill yet",
   "agents.skills.browse": "Browse the library",
   "agents.skills.noneBody":
-    "Pick default skills from the library, or import a zip or a repository below.",
+    "Pick default skills from the library, or import one from a repository or a zip.",
   "agents.skills.gate": "Gate",
   "agents.skills.usedBy": "Used by",
   "agents.skills.importRepo": "Import from a repository",
   "agents.skills.import": "Import a skill",
   "agents.skills.archive": "Archive",
+  "agents.skills.search": "Slug, description or agent",
+  "agents.skills.importDescription":
+    "From a repository, pinned to the commit its preview resolved, or from a zip of the folder. Each version is assessed on the way in.",
+  "agents.skills.allSkills": "All skills",
+  "agents.skills.noAgent": "no agent",
   "agents.library.intro":
     "Default skills from public repositories, each pinned to a commit and under an open licence. Installing one adds it to the installed skills; it is assessed again on the way in, and a high-risk one waits for a second administrator. Nothing is installed for you and nothing follows upstream.",
   "agents.library.bundledOnly": "Bundled only",

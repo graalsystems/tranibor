@@ -152,13 +152,14 @@ describe("a skill under a console page's slug opens on the list (S55-18)", () =>
   it("links to the list's view of it, never to its hidden page, and says why", async () => {
     expect(skillHref("library")).toBe("/skills?skill=library");
     expect(skillHref("catalogue")).toBe("/skills?skill=catalogue");
+    expect(skillHref("new")).toBe("/skills?skill=new");
     expect(skillHref("pdf")).toBe("/skills/pdf");
     await act(async () => {
       render(wrap(<SkillsPage />));
     });
     const table = await screen.findByTestId("installed-skills");
-    expect(within(table).getByRole("link", { name: "library" })).toHaveAttribute("href", "/skills?skill=library");
-    expect(within(table).getByRole("link", { name: "pdf" })).toHaveAttribute("href", "/skills/pdf");
+    expect(within(table).getByRole("link", { name: /^library/ })).toHaveAttribute("href", "/skills?skill=library");
+    expect(within(table).getByRole("link", { name: /^pdf/ })).toHaveAttribute("href", "/skills/pdf");
     expect(screen.getByTestId("skill-hidden-library")).toHaveTextContent("This name is now used by a console page");
     expect(screen.queryByTestId("skill-hidden-pdf")).toBeNull();
   });
