@@ -28,6 +28,7 @@ export const fr: Messages = {
   "dataTable.selectRow": "Sélectionner cette ligne", // lang: fr-ok
   "dataTable.noMatch": "Aucune ligne ne correspond à cette recherche.", // lang: fr-ok
   "dataTable.pages": "Pagination", // lang: fr-ok
+  "dataTable.pagesOf": "Pages de {caption}", // lang: fr-ok
   "dataTable.range": "{from}–{to} sur {total}", // lang: fr-ok
   "dataTable.previous": "Précédent", // lang: fr-ok
   "dataTable.next": "Suivant", // lang: fr-ok

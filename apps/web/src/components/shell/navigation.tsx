@@ -548,6 +548,7 @@ export function projectTrail(
 /** The fixed pages under a section, by their path below the project: named, never shown as a raw segment. */
 const PAGES_OF_A_SECTION: Record<string, MessageKey> = {
   "/workflows/library": "shell.nav.pageLibrary",
+  "/agents/pin": "shell.nav.pagePinAgent",
   "/knowledge/new": "shell.nav.pageNewKnowledgeBase",
   // `/items/new` sits under the board's section, which `/items` belongs to.
   "/board/new": "shell.nav.pageNewWorkItem",

@@ -47,6 +47,7 @@ export const shell = {
   "shell.nav.edition": "Edition",
   "shell.nav.profile": "Profile",
   "shell.nav.pageLibrary": "Library",
+  "shell.nav.pagePinAgent": "Pin an agent",
   "shell.nav.pageNewKnowledgeBase": "New knowledge base",
   "shell.nav.pageNewWorkItem": "New work item",
   "shell.nav.pageNewWorkflow": "New workflow",
