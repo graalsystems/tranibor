@@ -366,6 +366,27 @@ def fetch_registry(client: httpx.Client) -> list[dict[str, Any]]:
             return servers
 
 
+def awesome_candidates(
+    token: str, names: list[str], left_out: dict[str, int], transport: httpx.BaseTransport | None = None
+) -> list[Candidate]:
+    """The awesome-mcp-servers repositories by stars. GitHub refusing the stars leaves the
+    repositories out of the report (counted), never the hosted candidates already probed."""
+    try:
+        with httpx.Client(
+            headers={"Authorization": f"Bearer {token}"}, timeout=60, transport=transport
+        ) as client:
+            facts = _github.fetch_repo_facts(client, names)
+    except (httpx.HTTPError, _github.GitHubUnreadableError) as refused:
+        print(f"GitHub unreadable, repositories left out: {refused}", file=sys.stderr)
+        left_out["repositories GitHub did not let us read"] = len(names)
+        return []
+    ranked = sorted((f for f in facts.values() if f and not f.archived), key=lambda f: -f.stars)
+    return [
+        Candidate(source="awesome", title=f.full_name, url=None, repo=f.full_name, stars=f.stars)
+        for f in ranked
+    ]
+
+
 def discover(token: str | None, limit: int) -> str:
     seed = yaml.safe_load((SEED_DIR / "seed.yaml").read_text(encoding="utf-8"))
     overrides = yaml.safe_load((SEED_DIR / "overrides.yaml").read_text(encoding="utf-8"))
@@ -407,17 +428,8 @@ def discover(token: str | None, limit: int) -> str:
     for candidate in hosted:
         if candidate.status != "ok":
             left_out["no MCP answer"] = left_out.get("no MCP answer", 0) + 1
-    repositories: list[Candidate] = []
     names = awesome_repositories(awesome, known)
-    if token and names:
-        headers = {"Authorization": f"Bearer {token}"}
-        with httpx.Client(headers=headers, timeout=60) as gh_client:
-            facts = _github.fetch_repo_facts(gh_client, names)
-        ranked = sorted((f for f in facts.values() if f and not f.archived), key=lambda f: -f.stars)
-        repositories = [
-            Candidate(source="awesome", title=f.full_name, url=None, repo=f.full_name, stars=f.stars)
-            for f in ranked
-        ]
+    repositories = awesome_candidates(token, names, left_out) if token and names else []
     return render_report(hosted, repositories, left_out, limit)
 
 
