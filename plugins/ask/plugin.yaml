@@ -8,7 +8,7 @@ apiVersion: tranibor/v1
 kind: Plugin
 metadata:
   name: ask
-  version: 0.3.2
+  version: 0.3.4
   publisher: GRAAL.SYSTEMS SAS
   license: Apache-2.0
   description: >-

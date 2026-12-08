@@ -265,6 +265,18 @@
       "properties": {
         "name": { "$ref": "#/$defs/snake" },
         "description": { "type": "string", "maxLength": 1000 },
+        "i18n": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z]{2}(-[A-Z]{2})?$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "description": { "type": "string", "minLength": 1, "maxLength": 1000 }
+            }
+          },
+          "description": "the description translated, by language (S63-113): the console says it in the person's language on the card that proposes the task, the English `description` is the fallback; the name never is"
+        },
         "workflow": { "$ref": "#/$defs/path", "description": "a workflow file of the plugin, `tracker: internal`" },
         "triggers": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/trigger" } },
         "delegation": {

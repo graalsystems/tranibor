@@ -49,6 +49,24 @@ VALUE_MAX = 500
 LINES_MAX = 20
 TEXT_SHOWN = 300
 
+#: The verbs a connector's operation name starts with that the console can say in the person's language
+#: (`createIssue` -> "Create issue", S63-113): the verb is translated, the rest is the connector's own word.
+WRITE_VERBS: Final = (
+    "create",
+    "update",
+    "delete",
+    "add",
+    "remove",
+    "assign",
+    "close",
+    "reopen",
+    "comment",
+    "send",
+    "move",
+    "set",
+    "archive",
+)
+
 #: The keys of the sentences the server fixes: the web's catalogue holds one entry for each.
 PHRASES: Final = (
     "label.where",
@@ -68,6 +86,7 @@ PHRASES: Final = (
     "label.source",
     "label.copy_into",
     "label.to_adjust",
+    "label.would_change",
     "value.you",
     "value.project_happens",
     "value.copy_happens",
@@ -89,6 +108,19 @@ PHRASES: Final = (
     "title.start_task",
     "title.create_project",
     "title.copy_workflow",
+    "title.write.create",
+    "title.write.update",
+    "title.write.delete",
+    "title.write.add",
+    "title.write.remove",
+    "title.write.assign",
+    "title.write.close",
+    "title.write.reopen",
+    "title.write.comment",
+    "title.write.send",
+    "title.write.move",
+    "title.write.set",
+    "title.write.archive",
     "warning.restricted_content",
     "warning.restricted_mark",
     "warning.approval_in_console",
@@ -121,6 +153,16 @@ def humanise(name: str) -> str:
 def ph(key: str, /, **params: str) -> Phrase:
     """The phrase `key` with its parameters (names and values of the proposal)."""
     return Phrase(key=key, params=params)
+
+
+def _title_of_write(operation: str) -> tuple[str, Phrase | None]:
+    """A connector write's title (its operation in words) and, when it starts with a verb the console knows,
+    that title as a phrase: `title.write.<verb>` with the rest as `object` (the connector's own word)."""
+    title = humanise(operation)
+    verb, _, rest = title.lower().partition(" ")
+    if verb not in WRITE_VERBS or not rest:
+        return title, None
+    return title, ph(f"title.write.{verb}", object=rest)
 
 
 def _line(key: str, label: str, value: str, phrase: Phrase | None = None) -> ActionLine:
@@ -366,6 +408,12 @@ def _task_launch(action: ConversationAction) -> ActionPreview:
     captured card, file ids)."""
     target, arguments = _target(action), dict(action.arguments or {})
     description = str(target.get("description") or "").strip()
+    translated = target.get("description_i18n")
+    title_i18n = (
+        {str(lang): _clip(str(text), TEXT_SHOWN) for lang, text in translated.items() if text}
+        if description and isinstance(translated, dict)
+        else {}
+    )
     inputs = arguments.get("inputs")
     question = say(inputs.get("question")) if isinstance(inputs, dict) else ""
     key, happens = _TASK_HAPPENS.get(
@@ -374,6 +422,7 @@ def _task_launch(action: ConversationAction) -> ActionPreview:
     return ActionPreview(
         title=_clip(description, TEXT_SHOWN) if description else "Start a background task",
         title_phrase=None if description else ph("title.start_task"),
+        title_i18n=title_i18n,
         lines=[
             *([_line("question", "Question", question)] if question else []),
             _line("what_happens", "What happens", happens, ph(key)),
@@ -391,13 +440,20 @@ def _write(action: ConversationAction) -> ActionPreview:
         shown.append(_line("what_would_change", "What would change", _clip(diff["text"].strip())))
     else:
         shown += [
-            ActionLine(label=f"Would change: {line.label.lower()}", value=line.value)
+            ActionLine(
+                label=f"Would change: {line.label.lower()}",
+                value=line.value,
+                label_key="label.would_change",
+                label_params={"field": line.label.lower()},
+            )
             for line in _lines(diff, limit=LINES_MAX)
         ]
     governed = action.status == "governed"
     warnings = ["A person with the right approves it in the console before it runs."] if governed else []
+    title, title_phrase = _title_of_write(action.operation)
     return ActionPreview(
-        title=humanise(action.operation),
+        title=title,
+        title_phrase=title_phrase,
         lines=shown[:LINES_MAX],
         warnings=warnings,
         warning_phrases=[ph("warning.approval_in_console")] if governed else [],

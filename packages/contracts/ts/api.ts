@@ -5812,6 +5812,10 @@ export type ActionPreview = {
   title_phrase?: Phrase | null;
   /** `warnings` as phrases; `warning_phrases[i]` is `warnings[i]` (S63-95). */
   warning_phrases?: Array<Phrase>;
+  /** `title` translated by language, when the title is a task's own description and its manifest declares `i18n.<lang>.description`; the console picks the person's language, else `title` (S63-113). */
+  title_i18n?: {
+    [key: string]: string;
+  };
   /** The proposal inherits the mark of a restricted knowledge base the discussion read. */
   restricted?: boolean;
 };
@@ -5821,6 +5825,10 @@ export type ActionLine = {
   value: string;
   /** The key of a label the server fixed; null for a label made from a field's name (S63-95). */
   label_key?: string | null;
+  /** What fills the `{placeholders}` of the `label_key` message (`field`), when it has any (S63-113). */
+  label_params?: {
+    [key: string]: string;
+  };
   /** The value as a phrase when the server wrote it; null when it is the person's or the model's own words (S63-95). */
   value_phrase?: Phrase | null;
 };

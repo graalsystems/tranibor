@@ -29,6 +29,8 @@ class ActionLine(Dto):
     value: str
     #: The key of a label the server fixed ("Where"); `None` for a label made from a field's name.
     label_key: str | None = None
+    #: What fills the `{placeholders}` of `label_key`'s message ("Would change: {field}", S63-113).
+    label_params: dict[str, str] = Field(default_factory=dict)
     #: The value as a phrase, when the server wrote it ("You", "A ticket is created in …"); `None` when the
     #: value is the person's or the model's own words.
     value_phrase: Phrase | None = None
@@ -70,6 +72,10 @@ class ActionPreview(Dto):
     #: `None` when the title is the proposal's own summary.
     title_phrase: Phrase | None = None
     warning_phrases: list[Phrase] = Field(default_factory=list)
+    #: `title` translated by language (`{"fr": "…"}`) when it is a task's own description and the task's
+    #: manifest declares `i18n.<lang>.description` (S63-113); the console picks the person's language, else
+    #: `title`.
+    title_i18n: dict[str, str] = Field(default_factory=dict)
     #: The proposal inherits the mark of a restricted knowledge base the discussion read.
     restricted: bool = False
 
