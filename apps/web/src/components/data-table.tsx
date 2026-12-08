@@ -42,7 +42,8 @@ export interface DataColumn<T> {
 export interface BulkAction<T> {
   key: string;
   label: ReactNode;
-  run: (rows: T[]) => void | Promise<void>;
+  /** Runs the gesture; `reason` is what the confirmation asked for, when it asks one. */
+  run: (rows: T[], reason?: string) => void | Promise<void>;
   tone?: "default" | "danger";
   /** Refuses the gesture for this selection (a row it does not apply to). */
   disabled?: (rows: T[]) => boolean;
@@ -53,6 +54,8 @@ export interface BulkAction<T> {
   confirm?: (rows: T[]) => ReactNode;
   /** The label of that button: the verb. Defaults to `label` when it is text. */
   confirmLabel?: string;
+  /** A reason the confirmation asks for (stopping work, ADR 0142 §3), handed to `run`. */
+  reason?: { label: string; required?: boolean; maxLength?: number };
 }
 
 export interface DataTableProps<T> {
@@ -319,8 +322,9 @@ export function DataTable<T>({
               : t("dataTable.confirm"))
           }
           ton={confirming.tone === "danger" ? "danger" : "primary"}
-          action={async () => {
-            await confirming.run(chosen);
+          reason={confirming.reason}
+          action={async (reason) => {
+            await confirming.run(chosen, confirming.reason ? reason : undefined);
             setSelected(new Set());
           }}
           onDone={() => setConfirming(null)}
