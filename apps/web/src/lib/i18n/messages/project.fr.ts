@@ -990,10 +990,6 @@ export const project: Record<keyof typeof english, string> = {
   "project.workflows.readWorkflows": "les workflows", // lang: fr-ok
   "project.workflows.howGood": "La qualité du routage", // lang: fr-ok
   "project.workflows.try": "Essayer le routage", // lang: fr-ok
-  "project.workflows.defaultCannot":
-    "Le workflow par défaut ne peut pas être désactivé — faites d'abord d'un autre le workflow par défaut", // lang: fr-ok
-  "project.workflows.ruleSends":
-    "Une règle de routage envoie des demandes ici — retirez-la d'abord", // lang: fr-ok
   "project.workflows.default": "Par défaut", // lang: fr-ok
   "project.workflows.activeVersion": "Version active", // lang: fr-ok
   "project.workflows.openItems": "Dossiers ouverts", // lang: fr-ok
@@ -1004,19 +1000,15 @@ export const project: Record<keyof typeof english, string> = {
   "project.workflows.published": "Publié", // lang: fr-ok
   "project.workflows.makeDefaultQuestion":
     "Faire de {name} le workflow par défaut ? Une demande qui ne nomme aucun workflow et ne satisfait aucune règle naît désormais dans {name} ; les dossiers déjà en cours restent où ils sont.", // lang: fr-ok
-  "project.workflows.makeDefaultConfirm":
-    "Faire de {name} le workflow par défaut", // lang: fr-ok
   "project.workflows.makeDefault": "Définir par défaut", // lang: fr-ok
-  "project.workflows.deactivateQuestionOne":
-    "Désactiver {name} ? Il ne prend plus de nouvelle demande ; son dossier ouvert ({count}) finit sur sa version. Le publier de nouveau le rétablit.", // lang: fr-ok
-  "project.workflows.deactivateQuestionMany":
-    "Désactiver {name} ? Il ne prend plus de nouvelle demande ; ses {count} dossiers ouverts finissent sur leur version. Le publier de nouveau le rétablit.", // lang: fr-ok
-  "project.workflows.deactivateConfirm": "Désactiver {name}", // lang: fr-ok
   "project.workflows.deactivate": "Désactiver", // lang: fr-ok
-  "project.workflows.shareQuestion":
-    "Partager {name} v{version} dans la bibliothèque de l'organisation ? Chaque projet de {org} pourra alors en adopter une copie ; les changements ultérieurs n'atteignent la bibliothèque que s'il est partagé de nouveau.", // lang: fr-ok
-  "project.workflows.shareConfirm": "Partager {name}", // lang: fr-ok
   "project.workflows.share": "Partager dans la bibliothèque", // lang: fr-ok
+  "project.workflows.name": "Nom", // lang: fr-ok
+  "project.workflows.search": "Rechercher dans les workflows : nom, version, routage, auteur…", // lang: fr-ok
+  "project.workflows.shareManyQuestion":
+    "Partager ces {n} workflow(s) dans la bibliothèque de l'organisation : {names} ? Chaque projet de {org} pourra alors en adopter une copie ; les changements ultérieurs n'atteignent la bibliothèque que s'il est partagé de nouveau.", // lang: fr-ok
+  "project.workflows.deactivateManyQuestion":
+    "Désactiver ces {n} workflow(s) : {names} ? Ils ne prennent plus de nouvelle demande ; leurs {count} dossier(s) ouvert(s) finissent sur leur version. En publier un de nouveau le rétablit.", // lang: fr-ok
   "project.workflows.nameTaken": "Un workflow nommé {name} existe déjà", // lang: fr-ok
   "project.workflows.renameRefused": "renommage refusé", // lang: fr-ok
   "project.workflows.renameLabel": "Renommer {name}", // lang: fr-ok

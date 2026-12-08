@@ -192,4 +192,12 @@ describe("DataTable", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "odd" } });
     expect(screen.getByTestId("search-loaded-only")).toHaveTextContent("5 rows loaded");
   });
+
+  it("leaves a row its href answers nothing for unlinked and inert", () => {
+    table({ rowHref: (r) => (r.id === "r0" ? null : `/rows/${r.id}`) });
+    expect(screen.queryByRole("link", { name: "even 0" })).toBeNull();
+    fireEvent.click(within(nth(bodyRows(), 0)).getByText("0"));
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "odd 1" })).toHaveAttribute("href", "/rows/r1");
+  });
 });

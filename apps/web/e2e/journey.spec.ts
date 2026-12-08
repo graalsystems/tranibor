@@ -245,8 +245,10 @@ test("an ontology proposal is an action: a former link leads there, and it still
 
 test("workflows: a project carries several, each reads as a process and as a map", async ({ page }) => {
   await page.goto("/p/billing-api/workflows");
-  await expect(page.getByTestId("workflow-card-default-simple")).toContainText("Whatever no rule claims");
-  await expect(page.getByTestId("workflow-card-hotfix")).toContainText("labelled incident");
+  // The workflows are the console's table since OR-1204A-project-workflows: one row each.
+  const row = (name: string) => page.getByRole("row").filter({ has: page.getByTestId(`workflow-row-${name}`) });
+  await expect(row("default-simple")).toContainText("Whatever no rule claims");
+  await expect(row("hotfix")).toContainText("labelled incident");
   await page.getByRole("link", { name: "default-simple" }).click();
   await expect(page).toHaveURL(/\/p\/billing-api\/workflows\/default-simple$/);
   // A workflow opens on its graph (S55-06); its steps in words are one tab away.
