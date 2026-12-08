@@ -200,4 +200,29 @@ describe("DataTable", () => {
     expect(push).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "odd 1" })).toHaveAttribute("href", "/rows/r1");
   });
+
+  it("asks the reason a gesture needs, and hands it to the gesture", async () => {
+    const run = vi.fn().mockResolvedValue(undefined);
+    table({
+      bulkActions: [
+        {
+          key: "stop",
+          label: "Stop",
+          tone: "danger",
+          run,
+          confirm: (rows) => `Stop ${rows.length}?`,
+          reason: { label: "Why", required: true },
+        },
+      ],
+    });
+    fireEvent.click(nth(screen.getAllByRole("checkbox", { name: "Select this row" }), 0));
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    const confirmation = screen.getByTestId("confirmation");
+    const stop = within(confirmation).getByRole("button", { name: "Stop" });
+    expect(stop).toBeDisabled();
+    fireEvent.change(within(confirmation).getByLabelText(/Why/), { target: { value: "wrong ticket" } });
+    fireEvent.click(stop);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    expect(nth(run.mock.calls, 0)[1]).toBe("wrong ticket");
+  });
 });

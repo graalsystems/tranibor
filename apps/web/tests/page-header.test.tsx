@@ -95,6 +95,16 @@ describe("the trail below a section", () => {
       label: "New workflow",
     });
   });
+
+  it("names the page that files a work item, under the board; a ticket still writes its own trail", () => {
+    expect(projectTrail("fon", "/p/fon/items/new")).toEqual([
+      { href: "/p/fon/board", label: "Board" },
+      { label: "New work item" },
+    ]);
+    expect(projectTrail("fon", "/p/fon/items")).toEqual([{ label: "Board" }]);
+    expect(projectTrail("fon", "/p/fon/items/FON-12")).toBeNull();
+    expect(projectTrail("fon", "/p/fon/items/newsletter")).toBeNull();
+  });
 });
 
 describe("PageHeader", () => {

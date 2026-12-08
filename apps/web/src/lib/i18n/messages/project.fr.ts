@@ -121,6 +121,30 @@ export const project: Record<keyof typeof english, string> = {
   "project.board.allWorkflows": "Tous les workflows", // lang: fr-ok
   "project.board.default": "(par défaut)", // lang: fr-ok
   "project.findings.refused": "action refusée", // lang: fr-ok
+  "project.items.heading": "Dossiers", // lang: fr-ok
+  "project.items.read": "les dossiers", // lang: fr-ok
+  "project.items.none": "Aucun dossier pour l'instant : déposez-en un, ou laissez un déclencheur ou l'outil de suivi les apporter.", // lang: fr-ok
+  "project.items.search": "Rechercher dans les dossiers : clé, titre, workflow, état, détenteur…", // lang: fr-ok
+  "project.items.key": "Clé", // lang: fr-ok
+  "project.items.title": "Titre", // lang: fr-ok
+  "project.items.workflow": "Le workflow", // lang: fr-ok
+  "project.items.state": "État", // lang: fr-ok
+  "project.items.paused": "En pause", // lang: fr-ok
+  "project.items.holder": "Détenu par", // lang: fr-ok
+  "project.items.runs": "Exécutions", // lang: fr-ok
+  "project.items.duration": "Durée", // lang: fr-ok
+  "project.items.cost": "Coût", // lang: fr-ok
+  "project.items.created": "Créé", // lang: fr-ok
+  "project.items.closed": "Clos", // lang: fr-ok
+  "project.items.board": "Tableau", // lang: fr-ok
+  "project.items.list": "Liste", // lang: fr-ok
+  "project.items.back": "Retour aux dossiers", // lang: fr-ok
+  "project.items.pause": "Mettre en pause", // lang: fr-ok
+  "project.items.resume": "Reprendre", // lang: fr-ok
+  "project.items.stop": "Arrêter", // lang: fr-ok
+  "project.items.why": "Pourquoi", // lang: fr-ok
+  "project.items.stopQuestion":
+    "Arrêter ces {n} dossier(s) : {keys} ? Une exécution en cours est annulée avec votre motif, et le dossier se termine.", // lang: fr-ok
   "project.findings.title": "Constats", // lang: fr-ok
   "project.findings.filter": "Filtrer par statut", // lang: fr-ok
   "project.findings.all": "Tous", // lang: fr-ok
