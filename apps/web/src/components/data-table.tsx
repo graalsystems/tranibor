@@ -78,6 +78,19 @@ export interface DataTableProps<T> {
   /** A `data-testid` for the table, and one per row: what a page's tests and its e2e find it by. */
   testId?: string;
   rowTestId?: (row: T) => string;
+  /**
+   * The server holds more rows than were given (a list the API pages by cursor, ADR 0206): Next on the
+   * last page loads the server's next page and moves to it, the range says "of N+", and a search says
+   * it covers the rows loaded so far.
+   */
+  more?: ServerMore;
+}
+
+/** What a list the server pages says about the rows it has not sent yet. */
+export interface ServerMore {
+  hasMore: boolean;
+  loading?: boolean;
+  load: () => unknown;
 }
 
 /** Rows found by every word of the query, in any order and any case. */
@@ -140,6 +153,7 @@ export function DataTable<T>({
   initialSort,
   testId,
   rowTestId,
+  more,
 }: DataTableProps<T>) {
   const { t } = useMessages();
   const router = useRouter();
@@ -218,6 +232,14 @@ export function DataTable<T>({
   }
   function onSearchKey(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") onSearch("");
+  }
+
+  const unread = Boolean(more?.hasMore);
+  const onLastPage = current >= pages - 1;
+  function next() {
+    // On the last page of what was loaded, the next page is the server's: ask for it, then show it.
+    if (onLastPage && unread) void more?.load();
+    setPage(current + 1);
   }
 
   const from = found.length === 0 ? 0 : current * pageSize + 1;
@@ -421,9 +443,18 @@ export function DataTable<T>({
           className="flex items-center justify-between gap-2 text-xs text-ink-muted"
         >
           <span>
-            {t("dataTable.range", { from, to, total: found.length })}
+            {t(unread ? "dataTable.rangeMore" : "dataTable.range", {
+              from,
+              to,
+              total: found.length,
+            })}
+            {unread && query.trim() && (
+              <span className="ml-2" data-testid="search-loaded-only">
+                {t("dataTable.searchLoaded", { n: rows.length })}
+              </span>
+            )}
           </span>
-          {pages > 1 && (
+          {(pages > 1 || unread) && (
             <span className="flex items-center gap-2">
               <button
                 type="button"
@@ -433,11 +464,17 @@ export function DataTable<T>({
               >
                 {t("dataTable.previous")}
               </button>
-              <span>{t("dataTable.page", { page: current + 1, pages })}</span>
+              <span>
+                {t(unread ? "dataTable.pageMore" : "dataTable.page", {
+                  page: current + 1,
+                  pages,
+                })}
+              </span>
               <button
                 type="button"
-                onClick={() => setPage(current + 1)}
-                disabled={current >= pages - 1}
+                onClick={next}
+                disabled={(onLastPage && !unread) || Boolean(more?.loading)}
+                aria-busy={more?.loading || undefined}
                 className={buttonClasses("secondary", "sm")}
               >
                 {t("dataTable.next")}

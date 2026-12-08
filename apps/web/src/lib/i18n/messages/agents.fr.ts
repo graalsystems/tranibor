@@ -750,6 +750,9 @@ export const agents: Record<keyof typeof english, string> = {
     "Révoquer {name} ? Ses secrets scellés sont supprimés et aucune exécution ne peut plus l'utiliser. Les agents qui le nomment s'arrêtent jusqu'à ce qu'un autre identifiant soit défini.", // lang: fr-ok
   "agents.credentials.revokeConfirm": "Révoquer l'identifiant", // lang: fr-ok
   "agents.credentials.revoke": "Révoquer", // lang: fr-ok
+  "agents.credentials.search": "Rechercher un identifiant", // lang: fr-ok
+  "agents.credentials.revokeManyQuestion": "Révoquer ces {n} identifiants ? Leurs secrets scellés sont supprimés et aucun run ne peut plus les utiliser. Les agents qui en nomment un s’arrêtent jusqu’à ce qu’un autre identifiant soit défini.", // lang: fr-ok
+  "agents.credentials.back": "Retour aux agents distants", // lang: fr-ok
   "agents.credentials.add": "Ajouter un identifiant", // lang: fr-ok
   "agents.credentials.nameHint":
     "Minuscules, chiffres et tirets, par exemple atlassian-rovo", // lang: fr-ok

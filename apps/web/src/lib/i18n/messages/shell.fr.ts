@@ -206,6 +206,15 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.tokensCard.revoke": "Révoquer", // lang: fr-ok
   "shell.tokensCard.read": "vos jetons d'accès", // lang: fr-ok
   "shell.tokensCard.none": "Aucun jeton", // lang: fr-ok
+  "shell.tokensCard.col.opens": "Ouvre", // lang: fr-ok
+  "shell.tokensCard.col.expires": "Expiration", // lang: fr-ok
+  "shell.tokensCard.col.lastUsed": "Dernière utilisation", // lang: fr-ok
+  "shell.tokensCard.search": "Rechercher un jeton", // lang: fr-ok
+  "shell.tokensCard.revokeManyQuestion": "Révoquer ces {n} jetons ? Tout client qui en utilise un est refusé dès son prochain appel — un jeton ne revient pas.", // lang: fr-ok
+  "shell.tokensCard.new": "Nouveau jeton d’accès", // lang: fr-ok
+  "shell.tokensCard.nameHint": "À quoi sert le jeton (cli, claude-code…) : il expire dans 90 jours.", // lang: fr-ok
+  "shell.tokensCard.copied": "Je l’ai copié", // lang: fr-ok
+  "shell.tokensCard.back": "Retour à vos jetons d’accès", // lang: fr-ok
   "shell.common.more": "Plus", // lang: fr-ok
   "shell.tokensCard.scopeMcpWrite": "Client d'IA, peut ouvrir des dossiers", // lang: fr-ok
   "shell.tokensCard.scopeMcpAdmin": "Client d'IA, peut administrer l'organisation", // lang: fr-ok
@@ -285,6 +294,13 @@ export const shell: Record<keyof typeof english, string> = {
     "Mettre fin à cette session ({label}) ? Ce navigateur devra se reconnecter à son prochain clic.", // lang: fr-ok
   "shell.sessions.endConfirm": "Mettre fin à la session", // lang: fr-ok
   "shell.sessions.end": "Terminer", // lang: fr-ok
+  "shell.sessions.col.where": "Où", // lang: fr-ok
+  "shell.sessions.col.ip": "Adresse", // lang: fr-ok
+  "shell.sessions.col.signedIn": "Connexion", // lang: fr-ok
+  "shell.sessions.col.active": "Dernière activité", // lang: fr-ok
+  "shell.sessions.col.ends": "Fin", // lang: fr-ok
+  "shell.sessions.search": "Rechercher une session", // lang: fr-ok
+  "shell.sessions.endManyQuestion": "Terminer ces {n} sessions ? Chacun de ces navigateurs devra se reconnecter à son prochain clic.", // lang: fr-ok
   "shell.home.title": "Projets", // lang: fr-ok
   "shell.home.eyebrow": "Organisation {org}", // lang: fr-ok
   "shell.home.description":

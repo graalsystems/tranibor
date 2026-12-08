@@ -34,6 +34,9 @@ export const fr: Messages = {
   "dataTable.page": "Page {page} sur {pages}", // lang: fr-ok
   "dataTable.bulkDone": "Fait pour {n}.", // lang: fr-ok
   "dataTable.bulkRefused": "{key} : {reason}", // lang: fr-ok
+  "dataTable.rangeMore": "{from}–{to} sur {total}+", // lang: fr-ok
+  "dataTable.pageMore": "Page {page} sur {pages}+", // lang: fr-ok
+  "dataTable.searchLoaded": "(la recherche porte sur les {n} lignes chargées : Suivant en charge d'autres)", // lang: fr-ok
   "common.resize": "Redimensionner le panneau", // lang: fr-ok
   "common.skipToContent": "Aller au contenu", // lang: fr-ok
   "common.notifications": "Notifications", // lang: fr-ok
