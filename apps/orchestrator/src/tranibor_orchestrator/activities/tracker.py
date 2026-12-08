@@ -509,16 +509,26 @@ async def close_out(payload: dict[str, Any]) -> dict[str, Any]:
                 f"{len(runs)} runs, {attempts} attempt(s) at most, "
                 f"{float((item.totals or {}).get('cost_usd', 0.0)):.2f} USD."
             )
-            await bundle.adapters.memory.write_fact(
-                bundle.slug,
-                Fact(
-                    kind="ticket_summary",
-                    subject=f"ticket_summary:{item.tracker_key}",
-                    content=lesson,
-                    external_id=f"workitem:{item.tracker_key}",
-                    provenance=Provenance(source="orchestrator", work_item_key=item.tracker_key),
-                ),
-            )
+            # A courtesy, as for a finding: the lesson must not hold the work item open. In production, on
+            # 2026-12-05, the memory's embeddings answered 429 (no credits left at the model provider), the
+            # write ended in a `ReadTimeout`, and every `close_out` failed: a stopped work item stayed
+            # waiting for its approval and its tracker issue was never closed.
+            try:
+                await bundle.adapters.memory.write_fact(
+                    bundle.slug,
+                    Fact(
+                        kind="ticket_summary",
+                        subject=f"ticket_summary:{item.tracker_key}",
+                        content=lesson,
+                        external_id=f"workitem:{item.tracker_key}",
+                        provenance=Provenance(source="orchestrator", work_item_key=item.tracker_key),
+                    ),
+                )
+            # Deliberately broad: no memory failure may keep a work item from closing.
+            except Exception as exc:
+                activity.logger.warning(
+                    "work item %s closed, its lesson NOT written to memory: %s", item.tracker_key, exc
+                )
         tracker_closed = await _close_delivered_item(
             session, bundle, item
         ) or await _close_already_fixed_item(session, bundle, item)
