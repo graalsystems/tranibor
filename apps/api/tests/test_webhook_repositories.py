@@ -159,6 +159,32 @@ async def test_its_own_organisations_installation_still_routes(client: AsyncClie
     assert [i["tracker_key"] for i in await _items(client, project)] == ["acme/platform-agents#7"]
 
 
+async def test_another_organisations_installation_keeps_a_namesake_project_from_the_events(
+    client: AsyncClient, admin: str
+) -> None:
+    """#2764: a project whose slug is the repository's name does not receive `<owner>/<name>` when another
+    organisation claimed the owner's installation: a slug is unique per organisation, not per instance."""
+    project = await _project(
+        client, "billing-api", {"repo": {"url": "https://github.com/northwind/billing-api"}}
+    )
+    await claim_for(43, "Acme", await add_organisation("acme-org"))
+
+    await _opened(client, "acme/billing-api", "d-namesake")
+
+    assert await _items(client, project) == []
+
+
+async def test_its_own_organisations_installation_still_routes_by_slug(
+    client: AsyncClient, admin: str
+) -> None:
+    project = await _project(client, "billing-api", {"repo": {"url": "https://github.com/acme/billing-api"}})
+    await claim_for(44, "Acme", await _org_id("northwind"))
+
+    await _opened(client, "acme/billing-api", "d-own-slug")
+
+    assert [i["tracker_key"] for i in await _items(client, project)] == ["acme/billing-api#7"]
+
+
 async def _org_id(slug: str) -> str:
     from sqlalchemy import select
     from tranibor_api.db.models import Organization
