@@ -971,10 +971,6 @@ export const project = {
   "project.workflows.readWorkflows": "the workflows",
   "project.workflows.howGood": "How good the routing is",
   "project.workflows.try": "Try the routing",
-  "project.workflows.defaultCannot":
-    "The default cannot be deactivated — make another one the default first",
-  "project.workflows.ruleSends":
-    "A routing rule sends requests here — remove it first",
   "project.workflows.default": "Default",
   "project.workflows.activeVersion": "Active version",
   "project.workflows.openItems": "Open items",
@@ -985,18 +981,15 @@ export const project = {
   "project.workflows.published": "Published",
   "project.workflows.makeDefaultQuestion":
     "Make {name} the default? A request that names no workflow and matches no rule is born in {name} from now on; tickets already running stay where they are.",
-  "project.workflows.makeDefaultConfirm": "Make {name} the default",
   "project.workflows.makeDefault": "Make default",
-  "project.workflows.deactivateQuestionOne":
-    "Deactivate {name}? It takes no new request; its {count} open ticket finish on their version. Publishing it again brings it back.",
-  "project.workflows.deactivateQuestionMany":
-    "Deactivate {name}? It takes no new request; its {count} open tickets finish on their version. Publishing it again brings it back.",
-  "project.workflows.deactivateConfirm": "Deactivate {name}",
   "project.workflows.deactivate": "Deactivate",
-  "project.workflows.shareQuestion":
-    "Share {name} v{version} to the organisation's library? Every project of {org} can then adopt a copy; later changes here reach the library only when shared again.",
-  "project.workflows.shareConfirm": "Share {name}",
   "project.workflows.share": "Share to the library",
+  "project.workflows.name": "Name",
+  "project.workflows.search": "Search the workflows: name, version, routing, author…",
+  "project.workflows.shareManyQuestion":
+    "Share these {n} workflow(s) to the organisation's library: {names}? Every project of {org} can then adopt a copy; later changes here reach the library only when shared again.",
+  "project.workflows.deactivateManyQuestion":
+    "Deactivate these {n} workflow(s): {names}? They take no new request; their {count} open ticket(s) finish on their version. Publishing one again brings it back.",
   "project.workflows.nameTaken": "A workflow named {name} already exists",
   "project.workflows.renameRefused": "rename refused",
   "project.workflows.renameLabel": "Rename {name}",

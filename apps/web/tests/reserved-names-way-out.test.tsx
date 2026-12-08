@@ -92,9 +92,9 @@ describe("a workflow under a console page's name is renamed from the list (S55-1
     await act(async () => {
       render(wrap(<WorkflowsPage params={Promise.resolve({ slug: "hr" })} />));
     });
-    await screen.findByTestId("workflow-card-library");
-    const cards = screen.getByRole("list", { name: "Workflows" });
-    const hrefs = within(cards)
+    await screen.findByTestId("workflow-row-library");
+    const table = screen.getByRole("table", { name: "Workflows" });
+    const hrefs = within(table)
       .getAllByRole("link")
       .map((link) => link.getAttribute("href"));
     expect(hrefs).toContain("/p/hr/workflows/offboarding");
