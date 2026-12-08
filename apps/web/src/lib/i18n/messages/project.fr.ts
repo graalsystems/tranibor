@@ -935,7 +935,6 @@ export const project: Record<keyof typeof english, string> = {
   "project.knowledgePage.refused": "Création refusée", // lang: fr-ok
   "project.knowledgePage.intro":
     "Les documents que lisent les exécutions de {name}, sans jamais les écrire. Les bases destinées à des groupes de personnes ne sont pas listées ici : une exécution n'en reçoit jamais.", // lang: fr-ok
-  "project.knowledgePage.own": "Les bases de connaissances de ce projet", // lang: fr-ok
   "project.knowledgePage.new": "Nouvelle base de connaissances", // lang: fr-ok
   "project.knowledgePage.reading": "Lecture des bases de connaissances…", // lang: fr-ok
   "project.knowledgePage.noOwnTitle":
@@ -944,15 +943,6 @@ export const project: Record<keyof typeof english, string> = {
     "Créez-en une : elle est servie aux seules exécutions de ce projet, et ses responsables l'entretiennent.", // lang: fr-ok
   "project.knowledgePage.askOwner":
     "Demandez à un responsable de ce projet, ou à un administrateur de l'organisation, d'en créer une.", // lang: fr-ok
-  "project.knowledgePage.also": "Également servies ici", // lang: fr-ok
-  "project.knowledgePage.alsoNote":
-    "Partagées avec plusieurs projets par l'organisation : entretenues depuis le registre de l'organisation.", // lang: fr-ok
-  "project.knowledgePage.shared": "Partagées avec tous les projets", // lang: fr-ok
-  "project.knowledgePage.nothingShared": "Rien de partagé", // lang: fr-ok
-  "project.knowledgePage.noOrgBase":
-    "L'organisation n'a pas de base de connaissances commune à toute l'organisation.", // lang: fr-ok
-  "project.knowledgePage.curated":
-    "Entretenues par l'organisation : voir le {registry}.", // lang: fr-ok
   "project.knowledgePage.registry": "registre de l'organisation", // lang: fr-ok
   "project.knowledgePage.servedOnly": "Servie aux seules exécutions de {name}.", // lang: fr-ok
   "project.knowledgePage.slug": "Identifiant", // lang: fr-ok
@@ -964,6 +954,17 @@ export const project: Record<keyof typeof english, string> = {
   "project.knowledgePage.create": "Créer", // lang: fr-ok
   "project.knowledgePage.base": "La base", // lang: fr-ok
   "project.knowledgePage.documents": "Les documents", // lang: fr-ok
+  "project.knowledgePage.served": "Servies aux exécutions de ce projet", // lang: fr-ok
+  "project.knowledgePage.source": "Provenance", // lang: fr-ok
+  "project.knowledgePage.sourceOwn": "Ce projet", // lang: fr-ok
+  "project.knowledgePage.sourceAlso": "Partagée avec quelques projets", // lang: fr-ok
+  "project.knowledgePage.sourceOrg": "Tous les projets", // lang: fr-ok
+  "project.knowledgePage.filterAll": "Toutes", // lang: fr-ok
+  "project.knowledgePage.filterLabel": "Montrer les bases par provenance", // lang: fr-ok
+  "project.knowledgePage.curated":
+    "Les bases de l'organisation se gèrent dans le {registry} ; celles de ce projet se gèrent ici.", // lang: fr-ok
+  "project.knowledgePage.slugReserved": "{slug} est l'adresse de cette page : choisissez un autre identifiant.", // lang: fr-ok
+  "project.knowledgePage.back": "Retour aux connaissances", // lang: fr-ok
   "project.workflows.strategyLabels": "Étiquettes et types", // lang: fr-ok
   "project.workflows.strategyLabelsSays":
     "Les règles seules ; une demande qui n'en satisfait aucune va au workflow par défaut.", // lang: fr-ok

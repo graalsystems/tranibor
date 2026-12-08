@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Suspense, act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ProjectKnowledgePage from "@/app/p/[slug]/knowledge/page";
+import NewProjectKnowledgePage from "@/app/p/[slug]/knowledge/new/page";
 import { api } from "@/lib/api";
 import { alsoServedToProject, ownedByProject, servedToProject, usedByLabel } from "@/lib/knowledge";
 import type { KnowledgeBase } from "@/lib/types";
@@ -15,7 +16,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }), usePathname: ()
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: session.me }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, knowledgeBases: vi.fn(), createProjectKnowledgeBase: vi.fn(), project: vi.fn() } };
+  return { ...real, api: { ...real.api, knowledgeBases: vi.fn(), createProjectKnowledgeBase: vi.fn(), project: vi.fn(), updateKnowledgeBase: vi.fn() } };
 });
 
 const make = (slug: string, scope: KnowledgeBase["scope"], projects: string[] = [], owner?: string): KnowledgeBase => ({
@@ -69,6 +70,21 @@ describe("what a project's runs are served", () => {
   });
 });
 
+async function newPage() {
+  await act(async () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Suspense fallback="…">
+          <NewProjectKnowledgePage params={Promise.resolve({ slug: "billing-api" })} />
+        </Suspense>
+      </QueryClientProvider>,
+    );
+  });
+}
+
+const rowOf = (name: string) => screen.getByText(name).closest("tr")!;
+
+/** The project's knowledge is the console's table (rule A, ADR 0265, OR-1204A-project-knowledge). */
 describe("the project's Knowledge page (S39-14)", () => {
   beforeEach(() => {
     push.mockReset();
@@ -76,26 +92,54 @@ describe("the project's Knowledge page (S39-14)", () => {
     vi.mocked(api.project).mockResolvedValue({ slug: "billing-api", name: "Billing API" } as never);
     vi.mocked(api.knowledgeBases).mockResolvedValue([orgBase, mine, joint, theirs, people]);
     vi.mocked(api.createProjectKnowledgeBase).mockResolvedValue(make("handbook", "projects", ["billing-api"], "billing-api"));
+    vi.mocked(api.updateKnowledgeBase).mockReset();
+    vi.mocked(api.updateKnowledgeBase).mockResolvedValue({} as never);
   });
 
-  it("lists the project's own bases and the shared ones, and nothing else", async () => {
+  it("lists what the project's runs are served, each with its source, and nothing else", async () => {
     await page();
-    const own = await screen.findByTestId("project-knowledge-own");
-    expect(within(own).getByRole("link", { name: "Base runbooks" })).toHaveAttribute("href", "/p/billing-api/knowledge/runbooks");
-    expect(own).not.toHaveTextContent("Base policy");
-    expect(own).not.toHaveTextContent("Base shared-ops");
-    expect(screen.getByTestId("project-knowledge-also")).toHaveTextContent("Base shared-ops");
-    expect(screen.getByTestId("project-knowledge-shared")).toHaveTextContent("Base policy");
+    const table = await screen.findByTestId("project-knowledge");
+    expect(within(table).getByRole("link", { name: /Base runbooks/ })).toHaveAttribute("href", "/p/billing-api/knowledge/runbooks");
+    expect(rowOf("Base runbooks")).toHaveTextContent("This project");
+    expect(rowOf("Base shared-ops")).toHaveTextContent("Shared with some projects");
+    expect(rowOf("Base policy")).toHaveTextContent("Every project");
     expect(screen.queryByText("Base checkout-docs")).toBeNull();
     expect(screen.queryByText("Base audit")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "This project" }));
+    expect(screen.queryByText("Base policy")).toBeNull();
+    expect(screen.getByText("Base runbooks")).toBeInTheDocument();
   });
 
-  it("creates a base owned by the project, with no scope to choose, then opens it", async () => {
+  it("archives the project's own bases once confirmed, and refuses an organisation's", async () => {
     await page();
-    fireEvent.click(await screen.findByRole("button", { name: "New knowledge base" }));
-    const form = screen.getByRole("dialog");
+    await screen.findByTestId("project-knowledge");
+    const tick = (name: string) => fireEvent.click(within(rowOf(name)).getByRole("checkbox"));
+    tick("Base policy");
+    expect(screen.getByRole("button", { name: "Archive" })).toBeDisabled();
+    tick("Base policy");
+    tick("Base runbooks");
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    expect(api.updateKnowledgeBase).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Archive" }));
+    await waitFor(() =>
+      expect(api.updateKnowledgeBase).toHaveBeenCalledWith("acme", "runbooks", { status: "archived" }),
+    );
+    expect(await screen.findByTestId("project-knowledge-outcome")).toHaveTextContent("Done for 1.");
+  });
+
+  it("links Create to its own page, which creates a base owned by the project and opens it", async () => {
+    await page();
+    expect(await screen.findByRole("link", { name: "New knowledge base" })).toHaveAttribute(
+      "href",
+      "/p/billing-api/knowledge/new",
+    );
+    cleanup();
+    await newPage();
+    const form = await screen.findByRole("form", { name: "New knowledge base" });
     expect(within(form).queryByText("Scope")).toBeNull();
     expect(form).toHaveTextContent("Served to the runs of Billing API only");
+    fireEvent.change(within(form).getByPlaceholderText("runbooks"), { target: { value: "new" } });
+    expect(within(form).getByRole("button", { name: "Create" })).toBeDisabled();
     fireEvent.change(within(form).getByPlaceholderText("runbooks"), { target: { value: "handbook" } });
     fireEvent.click(within(form).getByRole("button", { name: "Create" }));
     await waitFor(() => expect(api.createProjectKnowledgeBase).toHaveBeenCalled());
@@ -109,17 +153,21 @@ describe("the project's Knowledge page (S39-14)", () => {
   it("offers the creation to an owner of this project, not to a developer or to another project's owner", async () => {
     session.me = { memberships: [{ org: "acme", role: "project_owner", project_slug: "billing-api" }] };
     await page();
-    await screen.findByTestId("project-knowledge-own");
-    expect(screen.getByRole("button", { name: "New knowledge base" })).toBeInTheDocument();
+    await screen.findByTestId("project-knowledge");
+    expect(screen.getByRole("link", { name: "New knowledge base" })).toBeInTheDocument();
   });
 
   it.each([
     ["a developer of the project", { org: "acme", role: "contributor", project_slug: "billing-api" }],
     ["the owner of another project", { org: "acme", role: "project_owner", project_slug: "checkout-web" }],
-  ])("offers no creation to %s", async (_who, membership) => {
+  ])("offers no creation and no gesture to %s", async (_who, membership) => {
     session.me = { memberships: [membership] };
     await page();
-    await screen.findByTestId("project-knowledge-own");
-    expect(screen.queryByRole("button", { name: "New knowledge base" })).toBeNull();
+    await screen.findByTestId("project-knowledge");
+    expect(screen.queryByRole("link", { name: "New knowledge base" })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    cleanup();
+    await newPage();
+    expect(screen.queryByRole("form", { name: "New knowledge base" })).toBeNull();
   });
 });

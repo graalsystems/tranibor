@@ -547,6 +547,7 @@ export function projectTrail(
 /** The fixed pages under a section, by their path below the project: named, never shown as a raw segment. */
 const PAGES_OF_A_SECTION: Record<string, MessageKey> = {
   "/workflows/library": "shell.nav.pageLibrary",
+  "/knowledge/new": "shell.nav.pageNewKnowledgeBase",
   "/workflows/new": "shell.nav.pageNewWorkflow",
   "/members/new": "shell.nav.pageInviteMember",
   // The settings' groups (S55-07, `components/project-settings/groups.tsx`).
