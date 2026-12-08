@@ -451,6 +451,11 @@ export type Problem = {
   refusal?: OutpostRefusalCode;
   /** Seconds before asking again, on a 429 (an outpost's quota at discovery, ADR 0148 §10). */
   retry_after?: number;
+  /** The forge instance a declaration's lookup refusal concerns (`forge_private`, `forge_behind_proxy`). */
+  base_url?: string;
+  /** The connector whose lookup token was sent or could not be read (`forge_private`,
+   * `forge_lookup_token_unusable`). */
+  connector?: string;
 };
 
 export class ApiError extends Error {
