@@ -79,6 +79,7 @@ import type {
   ProjectPage,
   ReleasePage,
   Run,
+  ProjectRun,
   RunEventDto,
   Artifact,
   RunLogs,
@@ -609,6 +610,12 @@ function run(id: string, role: string, status: string, cost: number, summary: st
       },
     },
   } as Run;
+}
+
+/** The demo project's runs as its list serves them: newest first, with the work item each ran for. */
+function projectRuns(): ProjectRun[] {
+  const item = workItems.items.find((i) => i.id === "w1") ?? workItems.items[0]!;
+  return [...runs].reverse().map((r) => ({ ...r, work_item_key: item.tracker_key, work_item_title: item.title }));
 }
 
 /**
@@ -5291,6 +5298,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/work-items\/[^/]+\/hand-offs$/, onePage(handOffs)],
     [/^\/work-items\/[^/]+\/artifacts$/, onePage(artifacts)],
     [/^\/work-items\/[^/]+\/runs$/, onePage(runs)],
+    // A project's runs, newest first, each with its work item (OR-1204A-project-runs).
+    [/^\/projects\/[^/]+\/runs$/, onePage(projectRuns())],
     [/^\/runs\/[^/]+\/events$/, onePage(runEvents)],
     [/^\/runs\/r-oom\/logs$/, runLogsOom],
     [/^\/runs\/[^/]+\/logs$/, runLogsLive],

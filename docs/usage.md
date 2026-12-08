@@ -3722,6 +3722,14 @@ instead, such as `item_type: incident` with `states: [New]`. The platform starts
 so a webhook delivered twice starts nothing twice. If a webhook is lost, a reconciliation
 pass every 60 seconds catches up.
 
+A project's work items are also a list: **List** on the board opens `/p/<slug>/items`, a table of keys,
+titles, workflows, states, holders, runs, durations and costs, searchable and sortable, where ticked work
+items are paused, resumed or stopped (stop asks a reason). The list reads 1000 work items at a time, as the
+board does; **Next** on its last page reads the next ones. **Runs** opens `/p/<slug>/runs`, every run of the
+project newest first with its work item, step, agent, status, duration, cost and model, narrowed by status
+(`GET /projects/{id}/runs`, paged by the server); ticked runs in flight are stopped with a reason. **New work
+item** in the list opens its own page, `/p/<slug>/items/new`, with the same form as the board's drawer.
+
 You can also file a work item yourself. On a project's board, **New work item** opens a drawer: the workflow, the inputs that workflow declares, a title, a description, a size and an optional budget (which only tightens the workflow's). MCP does the same with `create_work_item`. With
 an internal tracker (or none) the platform mints the key. With GitHub, Jira, Azure Boards, ServiceNow or GitLab it creates
 the issue there first (Azure Boards: a work item, tagged; ServiceNow: an incident, once per text, by its `correlation_id`, and without labels), labelled `source:tranibor` and never `agent-ready`, and records the work
