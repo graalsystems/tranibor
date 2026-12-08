@@ -208,6 +208,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.tokensCard.none": "Aucun jeton", // lang: fr-ok
   "shell.common.more": "Plus", // lang: fr-ok
   "shell.tokensCard.scopeMcpWrite": "Client d'IA, peut ouvrir des dossiers", // lang: fr-ok
+  "shell.tokensCard.scopeMcpAdmin": "Client d'IA, peut administrer l'organisation", // lang: fr-ok
   "shell.tokensCard.scopeMcpRead": "Client d'IA, lecture seule", // lang: fr-ok
   "shell.tokensCard.scopeApi": "API et CLI", // lang: fr-ok
   "shell.avatar.wrongType": "Une photo est une image PNG, JPEG ou WebP.", // lang: fr-ok

@@ -200,6 +200,7 @@ export const shell = {
   "shell.tokensCard.none": "No token",
   "shell.common.more": "More",
   "shell.tokensCard.scopeMcpWrite": "AI client, can open work items",
+  "shell.tokensCard.scopeMcpAdmin": "AI client, can administer the organisation",
   "shell.tokensCard.scopeMcpRead": "AI client, read-only",
   "shell.tokensCard.scopeApi": "API and CLI",
   "shell.avatar.wrongType": "A photo is a PNG, JPEG or WebP image.",

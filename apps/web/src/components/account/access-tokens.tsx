@@ -196,8 +196,10 @@ export function AccessTokensCard({ className }: { className?: string }) {
 function tokenScopeSentence(scopes: string[] | null | undefined): MessageKey {
   const scopeList = scopes ?? [];
   if (scopeList.length > 0 && scopeList.every((s) => s.startsWith("mcp:")))
-    return scopeList.includes("mcp:write")
-      ? "shell.tokensCard.scopeMcpWrite"
-      : "shell.tokensCard.scopeMcpRead";
+    return scopeList.includes("mcp:admin")
+      ? "shell.tokensCard.scopeMcpAdmin"
+      : scopeList.includes("mcp:write")
+        ? "shell.tokensCard.scopeMcpWrite"
+        : "shell.tokensCard.scopeMcpRead";
   return "shell.tokensCard.scopeApi";
 }
