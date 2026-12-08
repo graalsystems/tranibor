@@ -2300,8 +2300,11 @@ acceptance rule (`auto_accept_after_runs`) covers a project's memories — share
 named ones — and never a global memory.
 
 **In the console.** **Memories** (`/memories`, next to Knowledge) is the registry of the organisation's global
-memories: name, reach, status and the agents that use each; an administrator creates one from the **New
-memory** drawer. A memory's page searches it, lists what agents proposed (accept or reject, administrators
+memories, as the console's table (ADR 0265): name and slug, reach, status, the agents that use each, created
+when and by whom; it reads every page, searches, sorts and pages, and a row opens the memory. An
+administrator ticks rows to **Archive** them (after a confirmation) or **Restore** them, one `PATCH` each, and
+creates one on its own page, **New memory** → `/memories/new`, which opens the new memory (`new` is
+therefore refused as a global memory's slug, 422). A memory's page searches it, lists what agents proposed (accept or reject, administrators
 only), edits its reach with a project picker, archives it and links the agents that bind it. A project's
 **Memory** section picks which memory to read — the shared one, an agent's own, a named one, or an
 organisation memory that reaches it (read-only there) — and offers **New project memory** to its owners. In

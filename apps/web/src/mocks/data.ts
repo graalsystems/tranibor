@@ -4884,6 +4884,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const reqBody = (body ?? {}) as { slug: string; display_name: string; description?: string; reach?: "org" | "projects"; projects?: string[] };
     const project = memoryWrite[1] === "projects" ? bareSlug(memoryWrite[2]!) : null;
     if (["shared", "own"].includes(reqBody.slug)) throw new ApiError(422, { detail: `\`${reqBody.slug}\` is reserved for the implicit memories of every project` });
+    if (!project && reqBody.slug === "new") throw new ApiError(422, { detail: "`new` is reserved: the console's page `/memories/new` creates a memory" });
     if (memoryStores.some((m) => m.slug === reqBody.slug && m.scope === (project ? "project" : "global") && (project === null || m.project === project)))
       throw new ApiError(409, { detail: `memory \`${reqBody.slug}\` already exists` });
     const made: MemoryStore = {
