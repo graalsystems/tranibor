@@ -801,6 +801,7 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.knowledge.base",
   "shell.knowledge.descIndex",
   "shell.knowledge.documents",
+  "shell.knowledge.sources",
   "shell.memories.descriptionLabel",
   "shell.nav.actions",
   "shell.nav.agents",
