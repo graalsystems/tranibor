@@ -1051,4 +1051,8 @@ export const project = {
   "project.workflows.confidence": ", confidence {value}",
   "project.guardrails.addRule": "Add a permission rule",
   "project.guardrails.pasteRule": "Paste this under permissions: in the YAML",
+  "project.guardrails.permissions": "Permissions",
+  "project.guardrails.noRule": "no rule written",
+  "project.guardrails.rulesSummary": "{deny} never · {ask} a person decides · {allow} allowed",
+  "project.guardrails.tryLead": "Ask what the rules say of one call, before an agent makes it. Nothing is run.",
 } as const;

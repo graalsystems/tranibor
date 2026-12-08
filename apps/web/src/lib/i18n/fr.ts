@@ -643,6 +643,9 @@ export const fr: Messages = {
  * test refuses any other key left in English.
  */
 export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
+  "agents.rules.level.agent",
+  "agents.rules.level.ceiling",
+  "project.guardrails.permissions",
   "admin.accounts.forge",
   "admin.accounts.instance",
   "admin.audit.action",
