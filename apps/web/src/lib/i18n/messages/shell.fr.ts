@@ -52,6 +52,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.profile": "Profil", // lang: fr-ok
   "shell.nav.pageLibrary": "Bibliothèque", // lang: fr-ok
   "shell.nav.pageNewWorkflow": "Nouveau workflow", // lang: fr-ok
+  "shell.nav.pageInviteMember": "Inviter un membre", // lang: fr-ok
   "shell.nav.pageGeneral": "Général", // lang: fr-ok
   "shell.nav.pageConnections": "Connexions", // lang: fr-ok
   "shell.nav.pageGuardrails": "Garde-fous", // lang: fr-ok

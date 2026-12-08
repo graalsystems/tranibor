@@ -548,6 +548,7 @@ export function projectTrail(
 const PAGES_OF_A_SECTION: Record<string, MessageKey> = {
   "/workflows/library": "shell.nav.pageLibrary",
   "/workflows/new": "shell.nav.pageNewWorkflow",
+  "/members/new": "shell.nav.pageInviteMember",
   // The settings' groups (S55-07, `components/project-settings/groups.tsx`).
   "/settings/general": "shell.nav.pageGeneral",
   "/settings/connections": "shell.nav.pageConnections",

@@ -75,27 +75,25 @@ export const partsB = {
   "partsB.membersTable.invite": "Invite",
   "partsB.membersTable.readWhat": "the members",
   "partsB.membersTable.empty": "No member",
-  "partsB.membersTable.col.member": "Member",
   "partsB.membersTable.col.projectRole": "Project role",
   "partsB.membersTable.col.orgRole": "Organisation role",
-  "partsB.membersTable.col.projects": "Projects",
-  "partsB.membersTable.col.actions": "Actions",
   "partsB.membersTable.roleOf": "Role of {email}",
-  "partsB.membersTable.roleOfOn": "Role of {email} on {project}",
   "partsB.membersTable.projectRolesOnly": "Project roles only",
   "partsB.membersTable.lowerSelf":
     "This is you: as {role} you lose what {current} lets you do, and cannot give it back to yourself.",
   "partsB.membersTable.make": "Make {email} {role}?",
-  "partsB.membersTable.makeOn": "Make {email} {role} on {project}?",
   "partsB.membersTable.confirmMe": "Make me {role}",
   "partsB.membersTable.confirm": "Make {email} {role}",
   "partsB.membersTable.isNow": "{email} is now {role}",
-  "partsB.membersTable.removed": "{email} removed",
-  "partsB.membersTable.removedFrom": "{email} removed from {project}",
-  "partsB.membersTable.confirmRemoval": "Confirm removal",
-  "partsB.membersTable.cancel": "Cancel",
-  "partsB.membersTable.remove": "Remove",
-  "partsB.membersTable.more": "More",
+  "partsB.membersTable.newRole": "Project role to give",
+  "partsB.membersTable.giveRole": "Give this role",
+  "partsB.membersTable.giveRoleQuestion":
+    "Make these {n} member(s) {role} on {project}: {emails}?",
+  "partsB.membersTable.lowersYou":
+    "You are among them: as {role} you lose what your current role lets you do on this project, and cannot give it back to yourself.",
+  "partsB.membersTable.removeFromProject": "Remove from the project",
+  "partsB.membersTable.removeQuestion":
+    "Remove these {n} member(s) from {project}: {emails}? Their organisation role stays.",
   "partsB.membersList.col.id": "ID",
   "partsB.membersList.col.familyName": "Last name",
   "partsB.membersList.col.givenName": "First name",
@@ -117,6 +115,11 @@ export const partsB = {
   "partsB.memberInvite.forbidden":
     "Inviting members of {org} is for its administrators.",
   "partsB.memberInvite.back": "Back to the members",
+  "partsB.memberInvite.titleProject": "Invite a member to the project",
+  "partsB.memberInvite.introProject":
+    "Give a person a role on {project}. They join by signing in with this e-mail address; until their first sign-in, the members' list shows them as Invited.",
+  "partsB.memberInvite.forbiddenProject":
+    "Inviting members of {project} is for its project owners and the organisation's administrators.",
   "partsB.memberProfile.remove": "Remove from the organisation",
   "partsB.memberProfile.removeQuestion":
     "Remove {email} from {org}? Their organisation role goes; their project roles stay until they are removed on each project.",
