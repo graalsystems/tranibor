@@ -2053,8 +2053,14 @@ the registry hides retired agents behind **Show retired**.
 The registry is paged by the server (ADR 0206), like the agents' runs, clients, release history, the
 approvers' inbox and the feedback candidates: `GET /orgs/{org}/agents` answers `{items, meta}` by name
 (or `sort=stars`), filtered in the query by `q` (a part of the slug or name), `tag`, `scope`, `starred`,
-`retired=false` and `awaiting_approval=true`; **More** reads the next 50 with `meta.next_cursor`. The
-scope and tag chips show no counts, since only the rows read so far are known.
+`retired=false` and `awaiting_approval=true`, the next page by `meta.next_cursor`. The console's
+**Agents** page is the console's table (ADR 0265): the chips (scope, tags, starred, awaiting approval,
+show retired) are those query parameters, every page of the answer is read before the table, and the
+table searches (slug, name, owner, tags…), sorts on any column — the stars included — and shows 25
+rows a page; a row opens the agent, **New agent** opens `/agents/new`. Ticking rows offers **Suspend**,
+**Reactivate** and **Revoke** at the top right, each one request per agent with the same rights as the
+agent's page (refused on an agent the server says you may not manage), **Revoke** after a confirmation;
+a refusal is said per agent and does not stop the others.
 An agent with no run for 60 days says so (`unused`, `last_run_at`), and
 `POST …/agents/{slug}/owner {"email": …}` hands it to another member, credentials included.
 Agents are under the same

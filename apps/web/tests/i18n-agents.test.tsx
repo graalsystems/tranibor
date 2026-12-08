@@ -102,7 +102,7 @@ describe("the agents' registry, in French", () => {
       screen.getByRole("button", { name: frenchOf("agents.page.showRetired") }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("searchbox", { name: frenchOf("agents.page.find") }),
+      screen.getByRole("searchbox", { name: frenchOf("dataTable.search") }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("columnheader", { name: frenchOf("agents.page.runs") }),

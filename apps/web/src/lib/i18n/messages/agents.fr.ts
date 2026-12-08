@@ -671,10 +671,8 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.page.description":
     "Un agent est un objet de l'organisation : ses consignes, son modèle, ses compétences et ses outils vivent dans des versions qui ne changent jamais ; un projet en épingle une et ne peut que la restreindre.", // lang: fr-ok
   "agents.page.addFromCatalogue": "Ajouter depuis le catalogue", // lang: fr-ok
-  "agents.page.find": "Trouver un agent", // lang: fr-ok
-  "agents.page.findPlaceholder": "Identifiant ou nom", // lang: fr-ok
+  "agents.page.findPlaceholder": "Identifiant, nom, propriétaire ou étiquette", // lang: fr-ok
   "agents.page.awaiting": "En attente d'approbation", // lang: fr-ok
-  "agents.page.mostStarred": "Les plus favoris d'abord", // lang: fr-ok
   "agents.page.showRetired": "Afficher les retirés", // lang: fr-ok
   "agents.page.registry": "Registre", // lang: fr-ok
   "agents.page.reading": "Lecture du registre…", // lang: fr-ok
@@ -696,6 +694,13 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.page.successRate": "Taux de réussite", // lang: fr-ok
   "agents.page.remote": "Distant · A2A", // lang: fr-ok
   "agents.page.external": "Externe", // lang: fr-ok
+  "agents.page.internal": "Interne", // lang: fr-ok
+  "agents.page.kind": "Type", // lang: fr-ok
+  "agents.page.created": "Créé", // lang: fr-ok
+  "agents.page.lastRun": "Dernière exécution", // lang: fr-ok
+  "agents.page.never": "jamais", // lang: fr-ok
+  "agents.page.revokeQuestion":
+    "Révoquer définitivement {n} agent(s) : {names} ? Le prochain appel de chacun est refusé, et un agent révoqué ne peut pas être réactivé.", // lang: fr-ok
   "agents.remote.endpoint": "Point d'accès", // lang: fr-ok
   "agents.remote.skill": "Compétence", // lang: fr-ok
   "agents.remote.any": "toutes", // lang: fr-ok

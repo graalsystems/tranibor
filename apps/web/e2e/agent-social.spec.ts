@@ -27,7 +27,10 @@ test("the Forks tab lists the visible forks", async ({ page }) => {
 test("the registry shows the counters, sorts by stars and keeps the starred", async ({ page }) => {
   await page.goto("/agents");
   await expect(page.getByTestId("social-developer")).toHaveText("7 / 12 / 1");
-  await page.getByTestId("sort-stars").click();
+  // The stars are a sortable column (ADR 0265): a second click puts the most starred first.
+  const stars = page.getByRole("button", { name: "Watch / Stars / Forks" });
+  await stars.click();
+  await stars.click();
   const first = page.getByTestId("registry").locator("tbody tr").first();
   await expect(first).toHaveAttribute("data-testid", "agent-developer");
   await page.getByTestId("starred-chip").click();
