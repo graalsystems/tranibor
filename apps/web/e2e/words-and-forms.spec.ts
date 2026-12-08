@@ -18,7 +18,8 @@ test("a state reads in words, and an engine sentence has no backticks", async ({
 });
 
 const FIELDS: [string, string][] = [
-  ["/account", "Token name"],
+  // Creating a token has its own page since OR-1204A-account-lists: the tokens list is a table.
+  ["/account/tokens/new", "Token name"],
   // Inviting has its own page since OR-1204-14: the members list is a read-only table.
   ["/admin/members/new", "Member e-mail"],
   ["/p/billing-api/members/new", "Member e-mail"],

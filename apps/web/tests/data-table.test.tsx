@@ -230,4 +230,31 @@ describe("DataTable", () => {
     table();
     expect(screen.getByRole("navigation", { name: "Pages of Rows" })).toBeInTheDocument();
   });
+
+  it("says the verb of the selection on the confirm button, and gives the focus back on Escape", async () => {
+    const run = vi.fn();
+    table({
+      bulkActions: [
+        {
+          key: "del",
+          label: "Delete",
+          tone: "danger",
+          confirm: (picked) => `Delete ${picked.length}?`,
+          confirmLabel: (picked) => `Delete ${picked.length} rows`,
+          run,
+        },
+      ],
+    });
+    fireEvent.click(nth(screen.getAllByRole("checkbox", { name: "Select this row" }), 0));
+    fireEvent.click(nth(screen.getAllByRole("checkbox", { name: "Select this row" }), 1));
+    const opener = screen.getByRole("button", { name: "Delete" });
+    fireEvent.click(opener);
+    const confirmation = screen.getByTestId("confirmation");
+    const confirm = within(confirmation).getByRole("button", { name: "Delete 2 rows" });
+    expect(confirm).toHaveFocus();
+    fireEvent.keyDown(confirm, { key: "Escape" });
+    await vi.waitFor(() => expect(screen.queryByTestId("confirmation")).not.toBeInTheDocument());
+    expect(opener).toHaveFocus();
+    expect(run).not.toHaveBeenCalled();
+  });
 });

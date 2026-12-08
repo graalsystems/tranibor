@@ -137,7 +137,7 @@ describe("the account's token and session lists are lists (OR-1204A, ADR 0265)",
     fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
     expect(screen.getByTestId("confirmation")).toHaveTextContent("Revoke these 2 tokens?");
     expect(api.revokeToken).not.toHaveBeenCalled();
-    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Revoke 2 tokens" }));
     await waitFor(() => expect(api.revokeToken).toHaveBeenCalledTimes(2));
     expect(vi.mocked(api.revokeToken).mock.calls.map((c) => c[0])).toEqual(["1", "3"]);
   });

@@ -132,11 +132,15 @@ test("sign-in: the page exists and says what it expects", async ({ page }) => {
 test("administration: members have a screen, my tokens are on my account", async ({ page }) => {
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "Organisation" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Create an API token/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "New access token" })).toHaveCount(0);
   // What belongs to the person is in the menu under their name.
   await page.getByRole("button", { name: /^Account of / }).click();
   await page.getByRole("link", { name: "My access tokens" }).click();
   await expect(page).toHaveURL(/\/account#tokens$/);
+  // The tokens are a table; creating one has its own page since OR-1204A-account-lists (ADR 0265).
+  await expect(page.getByRole("table", { name: "Your access tokens" })).toBeVisible();
+  await page.getByRole("link", { name: "New access token" }).click();
+  await expect(page).toHaveURL(/\/account\/tokens\/new$/);
   await expect(page.getByRole("button", { name: /Create an API token/ })).toBeVisible();
   await page.goto("/admin");
   await page.getByRole("link", { name: "Members" }).click();
@@ -766,8 +770,10 @@ test("a token, a name, a place: the three pages speak of \"access token\" and le
   await page.goto("/account");
   const checklist = page.getByRole("heading", { name: "Access tokens" });
   await expect(checklist).toBeVisible();
-  // The list says what each token opens: the API, or a client's MCP door.
-  await expect(page.getByText(/^(API and CLI|AI client, (read-only|can open work items)) ·/).first()).toBeVisible();
+  // The list says what each token opens: the API, or a client's MCP door, in its own column (OR-1204A-account-lists).
+  const tokens = page.getByRole("table", { name: "Your access tokens" });
+  await expect(tokens.getByRole("columnheader", { name: "Opens" })).toBeVisible();
+  await expect(tokens.getByText(/^(API and CLI|AI client, (read-only|can open work items))$/).first()).toBeVisible();
 
   await page.goto("/integrations/claude-code");
   await expect(page.getByText(/Connected this way, Claude Code acts as you/)).toBeVisible();
