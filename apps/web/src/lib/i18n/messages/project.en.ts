@@ -44,7 +44,6 @@ export const project = {
   "project.agents.nothingPinned": "Nothing pinned",
   "project.agents.nothingPinnedText":
     "A workflow actor that names an agent runs its production version; pin one to hold a revision or follow a channel, and tighten it.",
-  "project.agents.more": "More",
   "project.agents.refused": "refused",
   "project.agents.channelTitle": "Which versions this project runs",
   "project.agents.runs": "This project runs:",
@@ -59,14 +58,19 @@ export const project = {
   "project.agents.followsProduction": "follows production",
   "project.agents.fixedRevision": "fixed revision",
   "project.agents.tightened": "Tightened",
-  "project.agents.unpinQuestion":
-    "Unpin {agent}? Its workflows run its production version from now on.",
-  "project.agents.unpinQuestionTightened":
-    "Unpin {agent}? Its workflows run its production version from now on, and the limits tightened here are lost.",
-  "project.agents.unpinConfirm": "Unpin {agent}",
   "project.agents.unpin": "Unpin",
   "project.agents.pinRefused": "pin refused",
   "project.agents.pinTitle": "Pin an agent",
+  "project.agents.effective": "What a run gets",
+  "project.agents.searchPins": "Search the pins: agent, revision, channel…",
+  "project.agents.searchRuns": "Search: actor, workflow, agent, role, model…",
+  "project.agents.unpinMany":
+    "Unpin these {n} agent(s): {agents}? Their workflows run their production version from now on.",
+  "project.agents.unpinManyTightened":
+    "Unpin these {n} agent(s): {agents}? Their workflows run their production version from now on, and the limits tightened here are lost.",
+  "project.agents.registry": "the agents registry",
+  "project.agents.nothingToPin": "No agent of the registry can be pinned to this project: register one, or create a project agent.",
+  "project.agents.back": "Back to the project's agents",
   "project.agents.agent": "Agent",
   "project.agents.follow": "Follow",
   "project.agents.followProduction": "Follow production",

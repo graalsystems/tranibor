@@ -71,6 +71,7 @@ const PAGES = [
   "/activity",
   "/skills/onboarding-procedure",
   "/p/billing-api/agents",
+  "/p/billing-api/agents/pin",
   "/p/billing-api/integrations/claude-desktop",
   "/p/billing-api/actions/pr1",
   "/p/billing-api/workflows/release-full",
