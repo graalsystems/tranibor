@@ -873,6 +873,8 @@ export const project = {
   "project.general.repositoryN": "repository {n}",
   "project.general.makePrimaryLabel": "Make {name} the primary",
   "project.general.makePrimary": "Make primary",
+  "project.general.makePrimaryReadOnly":
+    "A read-only repository cannot be the primary: the primary is always written to.",
   "project.general.removeLabel": "Remove {name}",
   "project.general.remove": "Remove",
   "project.general.addRepository": "Add a repository",

@@ -892,6 +892,8 @@ export const project: Record<keyof typeof english, string> = {
   "project.general.repositoryN": "dépôt {n}", // lang: fr-ok
   "project.general.makePrimaryLabel": "Faire de {name} le principal", // lang: fr-ok
   "project.general.makePrimary": "Rendre principal", // lang: fr-ok
+  "project.general.makePrimaryReadOnly":
+    "Un dépôt en lecture seule ne peut pas être le principal : le principal est toujours modifié.", // lang: fr-ok
   "project.general.removeLabel": "Retirer {name}", // lang: fr-ok
   "project.general.remove": "Retirer", // lang: fr-ok
   "project.general.addRepository": "Ajouter un dépôt", // lang: fr-ok

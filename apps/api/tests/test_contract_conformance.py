@@ -183,3 +183,19 @@ def test_the_sole_member_s_marks_are_optional_fields_the_contract_names() -> Non
         answered = marked.model_dump(mode="json")
         assert {mark: answered[mark] for mark in SOLE_MEMBER_MARKS} == alone, name
         validator.validate(answered)
+
+
+async def test_the_served_delivery_sections_keep_their_typed_shape(app: Any) -> None:
+    """A section that drops its defaults when written does so field by field (`exclude_if`), never with a
+    wrap serializer that the served OpenAPI reads as a bare object (S58-18, review of #2913)."""
+    schemas = app.openapi()["components"]["schemas"]
+    for name, fields in {
+        "StageDelivery": {"repo", "repositories", "commands"},
+        "ResultDelivery": {"branch", "commits", "repositories"},
+        "ProjectDelivery": {"repo", "repositories", "work_item_scope", "merge_order"},
+        "NamedRepository": {"name", "url", "access"},
+    }.items():
+        served = [v for k, v in schemas.items() if k == name or k.startswith(f"{name}-")]
+        assert served, name
+        for schema in served:
+            assert fields <= set(schema.get("properties", {})), (name, schema)
