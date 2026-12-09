@@ -60,6 +60,7 @@ import {
   routeRefusal,
   type OutpostRefusal,
 } from "@/lib/outposts";
+import { pluginHref } from "@/lib/plugins";
 import { connectorTargets, presetOfMcpUrl } from "@/lib/procedures";
 import type { ConnectorSecretState, OrgConnector } from "@/lib/types";
 
@@ -279,7 +280,7 @@ function About({
               t("admin.connectors.pluginServer", { version: plugin.version }),
               { plugin: <strong data-verbatim>{plugin.plugin}</strong> },
             )}{" "}
-            <Link href="/library/plugins" className="underline">
+            <Link href={pluginHref(plugin.plugin)} className="underline">
               {t("admin.connectors.plugins")}
             </Link>
           </p>
@@ -444,7 +445,10 @@ function Uninstall({ org, instance }: { org: string; instance: OrgConnector }) {
   // A plugin's server goes with its plugin: the API refuses it here (409), so the page says where instead.
   if (instance.server)
     return (
-      <Link href="/library/plugins" className="text-sm underline">
+      <Link
+        href={pluginHref(instance.server.plugin)}
+        className="text-sm underline"
+      >
         {t("admin.connectors.detail.uninstallWithPlugin")}
       </Link>
     );

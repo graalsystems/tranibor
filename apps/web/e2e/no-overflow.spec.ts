@@ -66,6 +66,8 @@ const PAGES = [
   "/connectors/mcp-servers",
   "/connectors/types",
   "/library/plugins",
+  "/library/plugins/servicenow",
+  "/library/plugins/hello",
   "/admin/egress",
   "/admin/outposts",
   "/admin/outposts/factory-floor",
