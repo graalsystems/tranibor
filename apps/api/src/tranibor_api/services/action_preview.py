@@ -417,6 +417,10 @@ def summary_phrase_of(action: ConversationAction) -> Phrase | None:
     target = _target(action)
     if not (action.kind == "launch" and target.get("task") and not target.get("workflow")):
         return None
+    if action.tainted_restricted:
+        # The stored summary ends with an English mark an approver must read (ADR 0238); the phrase is built
+        # from the description and the question, not from `summary`, so it would drop the mark.
+        return None
     inputs = (action.arguments or {}).get("inputs")
     question = say(inputs.get("question")) if isinstance(inputs, dict) else ""
     translated = target.get("description_i18n")
