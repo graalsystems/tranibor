@@ -3,16 +3,17 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { InstanceIdentityCard } from "@/components/admin/instance-identity";
-import { SectionRendue } from "@/components/admin/section";
+import { IdentityOverview } from "@/components/admin/identity-overview";
+import { IdentitySection } from "@/components/admin/identity-section";
 import { isIdentitySection } from "@/components/shell/navigation";
-import { ReadState, Heading, Lead } from "@/components/ui";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
+import { Empty, ReadState, Heading, Lead } from "@/components/ui";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
-import { withoutCoreRows } from "@/lib/identity";
+import { keptBlocks } from "@/lib/identity";
 
 /**
- * Identity, in one place (S44-04): how people sign in to the instance (the core's read-only card,
+ * Identity, in one place (S44-04; presentation cleanup OR-1209-identity): at a glance, how people sign in to the instance (the core's read-only card,
  * platform administrators only) and the identity sections a plugin declares (an icon of
  * `IDENTITY_ICONS`) — single sign-on, directory provisioning. They were three entries: this card on
  * the Platform page, and two plugin sections, one of them showing the same rows as the card.
@@ -24,15 +25,30 @@ export default function IdentityPage() {
     queryKey: ["admin-sections", org],
     queryFn: () => api.adminSections(org),
   });
+  const instance = useQuery({
+    queryKey: ["platform-identity"],
+    queryFn: () => api.platformIdentity(),
+    retry: false,
+  });
   const identity = (sections.data ?? [])
     .filter(isIdentitySection)
-    .map(withoutCoreRows)
-    .filter((section) => section.blocks.length > 0);
+    .filter((section) => keptBlocks(section).length > 0);
+  const nothing =
+    sections.data !== undefined &&
+    identity.length === 0 &&
+    instance.error instanceof ApiError &&
+    instance.error.status === 403;
   return (
     <div className="space-y-6">
       <Lead>{t("admin.identity.lead", { org })}</Lead>
+      <IdentityOverview sections={identity} org={org} />
       <InstanceIdentityCard />
       <ReadState lecture={sections} quoi={t("admin.identity.reading")} />
+      {nothing && (
+        <Empty title={t("admin.identity.empty.title")}>
+          {t("admin.identity.empty.body", { org })}
+        </Empty>
+      )}
       {identity.map((section) => (
         <section
           key={section.id}
@@ -43,7 +59,7 @@ export default function IdentityPage() {
           <Heading as="h2" size="lg" id={`${section.id}-title`}>
             {section.title}
           </Heading>
-          <SectionRendue section={section} org={org} />
+          <IdentitySection section={section} org={org} />
         </section>
       ))}
     </div>

@@ -45,6 +45,39 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.instanceIdentity.reading": "la configuration de connexion", // lang: fr-ok
   "admin.instanceIdentity.note":
     "Défini dans le déploiement (chart global.oidc / global.mcp.oauth) ; en lecture seule ici.", // lang: fr-ok
+  "admin.identity.overview.title": "En un coup d'œil", // lang: fr-ok
+  "admin.identity.overview.instance": "Connexion à l'instance", // lang: fr-ok
+  "admin.identity.overview.secret": "Secret client", // lang: fr-ok
+  "admin.identity.overview.devIssuer": "Émetteur de développement intégré", // lang: fr-ok
+  "admin.identity.overview.devLogin": "Connexion de développement", // lang: fr-ok
+  "admin.identity.overview.mcp": "MCP OAuth", // lang: fr-ok
+  "admin.identity.empty.title": "Aucun réglage d'identité à afficher", // lang: fr-ok
+  "admin.identity.empty.body":
+    "La connexion à l'instance est montrée aux administrateurs de la plateforme, et l'édition ne déclare aucune section d'authentification unique ou de provisionnement pour {org}.", // lang: fr-ok
+  "admin.identity.copy": "Copier {label}", // lang: fr-ok
+  "admin.identity.status.configured": "Configuré", // lang: fr-ok
+  "admin.identity.status.notSetUp": "Non configuré", // lang: fr-ok
+  "admin.identity.notSetUpBody": "Pas encore configuré.", // lang: fr-ok
+  "admin.identity.edit": "Modifier", // lang: fr-ok
+  "admin.identity.setUp": "Configurer", // lang: fr-ok
+  "admin.identity.editTitle": "Modifier {title}", // lang: fr-ok
+  "admin.identity.writeOnly": "écriture seule", // lang: fr-ok
+  "admin.identity.yes": "Oui", // lang: fr-ok
+  "admin.identity.no": "Non", // lang: fr-ok
+  "admin.identity.lines": "{n} lignes", // lang: fr-ok
+  "admin.identity.more": "{n} de plus", // lang: fr-ok
+  "admin.instanceIdentity.group.oidc": "OpenID Connect", // lang: fr-ok
+  "admin.instanceIdentity.group.mcp": "MCP OAuth", // lang: fr-ok
+  "admin.instanceIdentity.group.session": "Sessions et amorçage", // lang: fr-ok
+  "admin.instanceIdentity.group.other": "Autres", // lang: fr-ok
+  "admin.instanceIdentity.value.set": "défini", // lang: fr-ok
+  "admin.instanceIdentity.value.enabled": "activé", // lang: fr-ok
+  "admin.instanceIdentity.value.disabled": "désactivé", // lang: fr-ok
+  "admin.instanceIdentity.value.notConfigured": "non configuré", // lang: fr-ok
+  "admin.instanceIdentity.value.none": "aucun", // lang: fr-ok
+  "admin.instanceIdentity.source.default": "par défaut", // lang: fr-ok
+  "admin.instanceIdentity.source.derived": "déduit", // lang: fr-ok
+  "admin.instanceIdentity.readOnly": "Lecture seule", // lang: fr-ok
   "admin.accounts.title": "Comptes de forge liés", // lang: fr-ok
   "admin.accounts.linked": "Votre compte {provider} est lié.", // lang: fr-ok
   "admin.accounts.notLinked": "Le compte n'a pas été lié.", // lang: fr-ok

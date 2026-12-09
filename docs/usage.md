@@ -2163,11 +2163,27 @@ How people sign in to the instance is on **Administration → Identity** (below)
 ### Identity
 
 `/admin/identity` (**Administration → Identity**, S44-04) is the one page about who people are and how
-they sign in: the read-only card *How people sign in to this instance* (platform administrators), then
-every identity section an extension declares (an `icon` of `fingerprint` or `log-in`: single sign-on,
-directory provisioning), drawn on this page instead of as entries of their own. An extension block that
-reads `/platform/identity` again is not drawn a second time; an old `/admin/x/<section>` link to such
-a section opens this page.
+they sign in. It reads top to bottom:
+
+- **At a glance**: the instance's sign-in (the issuer's host, whether the client secret is set, the
+  development sign-in and MCP OAuth switches; platform administrators) and one fact per form or table
+  an identity section declares (a form's status, a table's row count).
+- **How people sign in to this instance** (platform administrators, read-only): the deployment's
+  sign-in rows grouped as *OpenID Connect*, *MCP OAuth* and *Sessions and bootstrap* (anything unknown
+  under *Other*). A state is a badge (`set`, `enabled`, `disabled`, `missing`), an absence is muted, and an
+  identifier (the issuer, the client id, the redirect URI to register at the identity provider) is on one
+  line, cut with an ellipsis, with its whole value in the tooltip and a copy button. A `default` or
+  `derived` marker says a value was not set by the deployment.
+- **Every identity section an extension declares** (an `icon` of `fingerprint` or `log-in`: single
+  sign-on, directory provisioning). A form block is a read-only summary: its status (*Configured* or *Not
+  set up*) and its values, a password shown as *write-only*, a certificate as its first line and its
+  length, a group mapping as one row per entry. **Edit** (or **Set up**) opens a drawer with the form and its
+  Save. A token table carries its token-creation button in its toolbar, and the token appears in a panel
+  above that table until you have copied it.
+
+An extension block that reads `/platform/identity` again is not drawn a second time; an old
+`/admin/x/<section>` link to such a section opens this page. A reader who sees neither the instance's
+sign-in nor an identity section gets an empty-state message. `/admin/x/<section>` is unchanged.
 
 ### Models
 
