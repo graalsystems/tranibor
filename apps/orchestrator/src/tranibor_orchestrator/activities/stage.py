@@ -15,7 +15,12 @@ from typing import Any
 import structlog
 from temporalio import activity
 from tranibor_api.db.models import Run
-from tranibor_api.services import persist_event, proposed_actions, task_instruction_values
+from tranibor_api.services import (
+    persist_event,
+    proposed_actions,
+    task_instruction_values,
+    unclaimed_owners,
+)
 from tranibor_api.services.artifacts import producing_runs
 from tranibor_api.services.hosted_builds import builds_for
 from tranibor_api.services.model_catalogue import load_policy
@@ -39,7 +44,6 @@ from tranibor_contracts import (
     WorkItemLinks,
     WorkItemRef,
 )
-from tranibor_contracts.delivery import Repository, stage_section
 from tranibor_core import (
     ModelResolutionError,
     ModelResolver,
@@ -85,7 +89,7 @@ from .outcome import collect_spend, record_run_outcome
 from .placement import hold_the_holder, place_run, record_placement, subscription_resolver
 from .plan import StagePlan
 from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget, remote_call
-from .repositories import fix, target_of, target_or_none
+from .repositories import refuse_unclaimed_owners, scope_urls
 from .run_key import reserve_key
 from .run_network import admit_network, network_permissions, rule_levels_of, run_network
 from .stage_backend import (
@@ -116,6 +120,7 @@ from .stage_refusals import (
     _run_id,
     _stage_cap,
 )
+from .stage_scope import _clones, _scope_section, _workspace_and_scope
 from .stage_tools import (
     MEMORY_DISABLED,
     ResolvedMemories,
@@ -203,29 +208,25 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         # runners (S39-22d) joins the run as implied hosts; every deny list still wins.
         # The workspace the agent declares (ADR 0119): `none` clones nothing and opens no repository
         # host, `read` clones what it cannot change, `write` (the default) is today's run.
-        # The work item's target repository (ADR 0124): refused here, before any budget, when it names
-        # one the project does not serve — unless the stage clones nothing, and so needs none.
-        workspace, found = _workspace_and_target(bundle, item, agent)
+        # The work item's scope (ADR 0275 §1), its lead first, the target of ADR 0124: refused here,
+        # before any budget, when it names one the project does not serve — unless the stage clones
+        # nothing, and so needs none. Every member's host is the run's (ADR 0275 §8).
+        workspace, members = _workspace_and_scope(bundle, item, agent)
         admit_network(
             bundle,
             agent,
             settings,
             org_hosts := await org_runner_hosts(session, bundle.project.org_id),
             with_repo=workspace != "none",
-            repo_url=found.repo.url if found is not None else None,
+            repo_url=members[0].repo.url if members else None,
+            repo_urls=scope_urls(members),
         )
         if agent is not None:
             plan = _agent_plan(plan, agent.spec)
-        # The runtime that carries the step, if not an ACP agent. `_hosted_call` refuses here, before
-        # any budget is reserved, a hosted image without a digest or a build not ready (ADR 0080).
-        # A zip version's build is read from its row (S41-08): the version keeps the `pending` it
-        # was published with.
-        builds = await builds_for(session, bundle.project.org_id, [agent.spec]) if agent is not None else {}
-        code_runtime, remote_runtime, hosted = (
-            _code_runtime(agent),
-            a2a_runtime(agent),
-            _hosted_call(agent, builds),
-        )
+        # The runtime that carries the step, if not an ACP agent; refused here, before any budget is
+        # reserved, a hosted image without a digest or a build not ready (ADR 0080), and a scope of an
+        # owner the organisation did not claim (ADR 0275 §8).
+        code_runtime, remote_runtime, hosted = await _runtimes(session, bundle, agent, workspace, members)
         backend = plan.backend or bundle.config.agent.default_backend
         # Placement first, before the model and the money (ADR 0262 §7): where the run executes, on which
         # credential, for whom; refused, never downgraded, when its work owner's runner cannot take it, a deny
@@ -352,8 +353,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         )
         # A `read` agent writes no repository file: its scope matches only its deliverables (ADR 0119).
         allowed_paths = write_paths_for(workspace, list(item.allowed_paths or []))
-        repo = _repo_ref(
-            bundle, item, plan, workspace, remote=remote_runtime is not None, hosted=hosted, found=found
+        delivery, repo = _scope_section(
+            bundle, item, plan, workspace, members, remote=remote_runtime is not None, hosted=hosted
         )
         stage_input = StageInput(
             run_id=run_id,
@@ -392,11 +393,9 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                 output_types=plan.output_types or {},
                 artifact_displays=await declared_artifact_displays(session, item, plan.outputs or []),
             ),
-            # The repository and the DoD commands of the one the work item works on (ADR 0124): the
-            # software-delivery plugin's section (ADR 0181 C2).
-            delivery=stage_section(
-                repo, found.repo if found is not None else bundle.config.delivery_section.repo
-            ),
+            # The repositories of the work item's scope and the DoD commands of its lead (ADR 0124, ADR
+            # 0275): the software-delivery plugin's section (ADR 0181 C2).
+            delivery=delivery,
             agent=AgentRef(
                 backend=backend,
                 launch=LaunchSpec(command=list(code_runtime.command)) if code_runtime else LaunchSpec(),
@@ -453,9 +452,10 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                     settings,
                     org_hosts,
                     # A run that clones nothing reaches no repository host (ADR 0119); one that clones
-                    # reaches its target's host, never another repository's (ADR 0124).
+                    # reaches its scope's hosts, never another repository's (ADR 0124, ADR 0275 §8).
                     with_repo=repo is not None,
                     repo_url=repo.url if repo is not None else None,
+                    repo_urls=[m.url for m in (delivery.repositories or [])] if delivery is not None else (),
                     # A run on its person's subscription reaches its provider itself (ADR 0264 §9).
                     provider_hosts=provider_hosts(placement.credential, placement.provider),
                 ),
@@ -542,47 +542,26 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         }
 
 
-def _repo_ref(
-    bundle: Any,
-    item: Any,
-    plan: StagePlan,
-    workspace: str,
-    *,
-    remote: bool,
-    hosted: HostedCall | None,
-    found: Any = None,
-) -> Repository | None:
-    """What the runner clones, or `None`: it then prepares an empty directory. A dummy repository, as
-    we used to send, faked a workspace that did not exist and promised a branch nobody would read.
+async def _runtimes(
+    session: Any, bundle: Any, agent: Any, workspace: str, members: list[Any]
+) -> tuple[Any, Any, HostedCall | None]:
+    """The runtimes of the step: its code runtime, its remote one and its hosted call, each `None` when it
+    has none. `_hosted_call` refuses a hosted image without a digest or a build not ready (ADR 0080); a zip
+    version's build is read from its row (S41-08): the version keeps the `pending` it was published with.
 
-    A remote agent edits no repository: nothing to clone, nothing to push (ADR 0062); nor does a
-    hosted one published with `workspace: none` (S41-18), nor any agent that declares
-    `workspace: none` (ADR 0119). What it clones is the work item's target (ADR 0124), `found`; the
-    first stage that clones it fixes the work item to it, unless it names the target itself."""
-    repo_config = found.repo if found is not None else None
-    if (
-        not repo_config
-        or workspace == "none"
-        or remote
-        or (hosted is not None and hosted.workspace == "none")
-    ):
-        return None
-    fix(bundle, item, found, plan.outputs or [])
-    return Repository(
-        url=repo_config.url,
-        base_branch=repo_config.default_branch
-        if plan.eval_cell is None
-        else str(plan.eval_cell["base_branch"]),
-        work_branch=bundle.config.delivery_section.branch_for(item.tracker_key, repo=repo_config),
-        clone_depth=repo_config.clone_depth,
+    A step that clones a scope of several repositories, one of them of a GitHub owner the organisation did
+    not claim, is refused here too, before placement, budget or key: no token would be minted for that
+    owner's repositories (ADR 0275 §8)."""
+    builds = await builds_for(session, bundle.project.org_id, [agent.spec]) if agent is not None else {}
+    code_runtime, remote_runtime, hosted = (
+        _code_runtime(agent),
+        a2a_runtime(agent),
+        _hosted_call(agent, builds),
     )
-
-
-def _workspace_and_target(bundle: Any, item: Any, agent: Any) -> tuple[str, Any]:
-    """The workspace the agent declares (ADR 0119) and the repository the work item works on (ADR
-    0124): `RepositoryRefused` for a target the project does not serve, unless nothing is cloned."""
-    workspace = agent.spec.effective_workspace() if agent is not None else "write"
-    return workspace, target_of(bundle, item) if workspace != "none" else target_or_none(bundle, item)
+    urls = scope_urls(members)
+    if urls and _clones(workspace, remote=remote_runtime is not None, hosted=hosted):
+        refuse_unclaimed_owners(await unclaimed_owners(session, bundle.project.org_id, urls))
+    return code_runtime, remote_runtime, hosted
 
 
 def _stage_budget(engine: Any, plan: StagePlan, item: Any, resolved: Any) -> Budget:

@@ -592,3 +592,99 @@ async def test_a_member_who_is_not_an_administrator_cannot_approve(
     await as_user(client, "dev@northwind.dev")
     denied = await client.post(f"{ORG}/plugin-approvals/{asked.json()['approval_id']}/approve")
     assert denied.status_code == 403, denied.text
+
+
+DNS_OVH = {
+    "config_schema": {
+        "type": "object",
+        "required": ["endpoint", "application_key", "application_secret", "consumer_key", "zones"],
+        "additionalProperties": False,
+        "properties": {
+            "endpoint": {"type": "string", "enum": ["ovh-eu", "ovh-ca", "ovh-us"], "x-env": "OVH_ENDPOINT"},
+            "application_key": {"type": "string", "minLength": 1, "x-env": "OVH_APPLICATION_KEY"},
+            "application_secret": {
+                "type": "string",
+                "minLength": 12,
+                "pattern": "^[a-z]+$",
+                "x-env": "OVH_APPLICATION_SECRET",
+            },
+            "consumer_key": {"type": "string", "minLength": 1, "x-env": "OVH_CONSUMER_KEY"},
+            "zones": {"type": "array", "minItems": 1, "items": {"type": "string"}, "x-env": "OVH_ZONES"},
+        },
+    },
+    "secret_fields": ["application_secret", "consumer_key"],
+}
+
+
+def test_configuration_problems_name_the_missing_fields_and_split_the_secrets() -> None:
+    from tranibor_api.services.plugin_servers import configuration_problems
+
+    problems = configuration_problems(DNS_OVH, {}, partial=False)
+    assert problems == [
+        "missing endpoint, application_key, zones; secrets not set: application_secret, consumer_key"
+    ]
+    assert configuration_problems(DNS_OVH, {}, partial=True) == []
+
+
+def test_configuration_problems_say_the_rule_broken_by_a_field() -> None:
+    from tranibor_api.services.plugin_servers import configuration_problems
+
+    full = {
+        "endpoint": "ovh-eu",
+        "application_key": "k",
+        "application_secret": "abcdefghijkl",
+        "consumer_key": "c",
+        "zones": ["example.com"],
+    }
+    assert configuration_problems(DNS_OVH, full, partial=False) == []
+    assert configuration_problems(DNS_OVH, {**full, "endpoint": "mars"}, partial=False) == [
+        "endpoint: must be one of ovh-eu, ovh-ca, ovh-us"
+    ]
+    assert configuration_problems(DNS_OVH, {**full, "zones": []}, partial=False) == ["zones: at least 1 item"]
+    assert configuration_problems(DNS_OVH, {**full, "oops": 1}, partial=False) == ["unknown field(s) oops"]
+
+
+def test_configuration_problems_never_carry_a_secret_value() -> None:
+    from tranibor_api.services.plugin_servers import configuration_problems
+
+    value = "Sh0rt-S3CRET"
+    problems = configuration_problems(
+        DNS_OVH,
+        {"application_secret": value, "consumer_key": "c", "endpoint": "ovh-eu", "zones": ["z"]},
+        partial=False,
+    )
+    assert problems, "the value breaks `pattern` and `minLength`"
+    assert value not in " ".join(problems)
+    assert all(p.startswith(("application_secret", "missing")) for p in problems)
+
+
+@pytest.fixture
+def secret_server(kube: FakeKubernetesApi, tmp_path: Path) -> FakeKubernetesApi:
+    """`hello` whose descriptor lists its secret among the schema's properties and its required fields,
+    as every published server does (dns-ovh among them)."""
+    path = tmp_path / "plugins" / "hello" / "1.0.0" / "servers" / "hello.yaml"
+    text = path.read_text().replace(
+        "    greeting: { type: string }\n",
+        "    greeting: { type: string }\n    token: { type: string, minLength: 8 }\n",
+    )
+    path.write_text(text.replace("  type: object\n", "  type: object\n  required: [greeting, token]\n", 1))
+    return kube
+
+
+async def test_a_server_whose_schema_requires_its_secret_is_configured_by_the_secret_not_the_config(
+    client: AsyncClient, admin: str, secret_server: FakeKubernetesApi
+) -> None:
+    await _install(client)
+    listed = (await client.get(f"{ORG}/connectors/hello")).json()
+    assert listed["status"] == "unconfigured"
+    assert listed["last_error"] == "configuration incomplete: missing greeting; secrets not set: token"
+    assert _only(secret_server, "deployments")["spec"]["replicas"] == 0
+    saved = await client.patch(
+        f"{ORG}/connectors/hello",
+        json={"config": {"greeting": "hi"}, "secret_values": {"token": "s3cr3t-value"}},
+    )
+    assert saved.status_code == 200, saved.text
+    after = (await client.get(f"{ORG}/connectors/hello")).json()
+    assert after["status"] == "deployed" and after["last_error"] is None
+    assert _only(secret_server, "deployments")["spec"]["replicas"] == 1
+    assert "s3cr3t-value" not in json.dumps(after)

@@ -70,7 +70,8 @@ def test_an_unknown_name_is_refused_with_the_names_the_project_holds() -> None:
     assert unknown(PLATFORM, "diamctl") is None and unknown(PLATFORM, None) is None
     assert "not a repository" in str(unknown(PLATFORM, "diamclt"))
     assert "holds no repository" in str(unknown(NONE, "diamctl"))
-    assert "a string" in str(unknown(PLATFORM, ["diamctl"]))
+    assert unknown(PLATFORM, ["diamctl"]) is None, "a list of names is a scope (ADR 0275)"
+    assert "a string" in str(unknown(PLATFORM, 3))
 
 
 def test_a_fixed_work_item_keeps_its_repository() -> None:

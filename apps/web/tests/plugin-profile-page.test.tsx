@@ -83,6 +83,8 @@ describe("Library → Plugins → a profile", () => {
     expect(screen.getByTestId("profile-tools")).toHaveTextContent("list_notes");
     expect(screen.getByTestId("profile-tools")).toHaveTextContent("add_note");
     expect(screen.getByRole("heading", { name: "Implementations (2)" })).toBeInTheDocument();
+    // The declaring plugin opens its own page.
+    expect(screen.getByRole("link", { name: "notes" })).toHaveAttribute("href", "/library/plugins/notes");
   });
 
   it("says plainly that nothing implements a profile", async () => {

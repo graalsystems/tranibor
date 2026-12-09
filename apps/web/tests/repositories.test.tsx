@@ -3,14 +3,12 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GeneralSection, repositoriesProblem } from "@/components/project-settings/general-section";
-import { TargetRepository } from "@/components/ticket/target-repository";
 import { api } from "@/lib/api";
 import { nameOfUrl, primaryName, repositoryNames } from "@/lib/repositories";
 
 /**
  * A project's repositories and a ticket's target (S58-03, ADR 0124): the settings list them, add, remove
- * and swap the primary; a ticket says which one it works on and can be pointed at another while no step
- * has touched it.
+ * and swap the primary. A ticket never picks a repository (ADR 0275 §10): see `change-set.test.tsx`.
  */
 const config = {
   slug: "platform",
@@ -123,59 +121,5 @@ describe("the project's repositories in its settings", () => {
     expect(sent.repositories).toEqual([
       expect.objectContaining({ name: "infra", url: "https://github.com/acme/infra.git", test_command: "make test" }),
     ]);
-  });
-});
-
-describe("a ticket's repository", () => {
-  const item = { id: "w1", workspace: "diamctl", workspace_fixed: false, closed_at: null };
-
-  it("is shown, and set to another one while no step has touched it", async () => {
-    const onDone = vi.fn();
-    wrap(
-      <dl>
-        <TargetRepository slug="platform" item={item} onDone={onDone} />
-      </dl>,
-    );
-    const choice = await screen.findByLabelText("Repository");
-    expect(choice).toHaveValue("diamctl");
-    expect(within(choice).getByRole("option", { name: "infra (primary)" })).toBeInTheDocument();
-    fireEvent.change(choice, { target: { value: "infra" } });
-    fireEvent.click(screen.getByRole("button", { name: "Set the repository" }));
-    await waitFor(() => expect(api.updateWorkItem).toHaveBeenCalledWith("w1", { repository: "infra" }));
-    await waitFor(() => expect(onDone).toHaveBeenCalled());
-  });
-
-  it("is only said once fixed", async () => {
-    wrap(
-      <dl>
-        <TargetRepository slug="platform" item={{ ...item, workspace_fixed: true }} onDone={vi.fn()} />
-      </dl>,
-    );
-    const facts = await screen.findByTestId("ticket-repository");
-    await waitFor(() => expect(facts).toHaveTextContent("Fixed: a step already worked on it."));
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-  });
-
-  it("shows the API's refusal", async () => {
-    vi.mocked(api.updateWorkItem).mockRejectedValue(new Error("the work item works on `diamctl` since its first step"));
-    wrap(
-      <dl>
-        <TargetRepository slug="platform" item={item} onDone={vi.fn()} />
-      </dl>,
-    );
-    fireEvent.change(await screen.findByLabelText("Repository"), { target: { value: "infra" } });
-    fireEvent.click(screen.getByRole("button", { name: "Set the repository" }));
-    expect(await screen.findByText(/since its first step/)).toBeInTheDocument();
-  });
-
-  it("is not offered to a viewer", async () => {
-    vi.mocked(api.me).mockResolvedValue({ ...developer, memberships: [{ org: "acme", role: "viewer" }] } as never);
-    wrap(
-      <dl>
-        <TargetRepository slug="platform" item={item} onDone={vi.fn()} />
-      </dl>,
-    );
-    expect(await screen.findByTestId("ticket-repository")).toHaveTextContent("diamctl");
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 });
