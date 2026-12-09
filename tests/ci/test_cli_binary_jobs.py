@@ -110,9 +110,14 @@ def test_the_images_wait_for_the_binaries_and_the_api_image_carries_them() -> No
     jobs = _jobs(RELEASE)
     assert jobs["images"]["needs"] == ["cli-release", "outpost-release"]
     build_step = next(s for s in jobs["images"]["steps"] if s.get("id") == "build")
-    assert build_step["with"]["build-contexts"] == (
-        "${{ matrix.image == 'api' && 'cli=dist/cli,outpost=dist/outpost' || '' }}"
-    )
+    contexts = build_step["with"]["build-contexts"].splitlines()
+    # build-push-action splits its list on newlines only: a comma would name one context `cli` at the path
+    # `dist/cli,outpost=dist/outpost`, which is how the 0.31.0 release's API image failed.
+    assert contexts == [
+        "${{ matrix.image == 'api' && 'cli=dist/cli' || '' }}",
+        "${{ matrix.image == 'api' && 'outpost=dist/outpost' || '' }}",
+    ]
+    assert all("," not in line.split("&&")[1] for line in contexts)
     download = next(
         s for s in jobs["images"]["steps"] if s.get("uses", "").startswith("actions/download-artifact")
     )

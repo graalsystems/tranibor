@@ -194,6 +194,28 @@ export default function KnowledgePage() {
       className: "text-xs",
     },
     {
+      key: "sources",
+      header: t("shell.knowledge.sources"),
+      cell: (base) => base.sources_count ?? 0,
+      sortValue: (base) => base.sources_count ?? 0,
+      className: "text-xs",
+    },
+    {
+      key: "lastSync",
+      header: t("shell.knowledge.lastSync"),
+      cell: (base) =>
+        base.last_synced_at ? (
+          <span className="text-xs" title={shortDate(base.last_synced_at)}>
+            {relative(base.last_synced_at)}
+          </span>
+        ) : (
+          <span className="text-xs text-ink-muted">
+            {t("shell.knowledge.neverSynced")}
+          </span>
+        ),
+      sortValue: (base) => base.last_synced_at,
+    },
+    {
       key: "state",
       header: t("shell.knowledge.state"),
       cell: (base) => (

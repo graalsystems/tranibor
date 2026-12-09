@@ -1828,7 +1828,8 @@
     "fields": {
       "base_url": "your Forgejo's address, https://forge.example",
       "client_id": "the OAuth2 application's Client ID",
-      "client_secret": "the OAuth2 application's Client secret, typed once"
+      "client_secret": "the OAuth2 application's Client secret, typed once",
+      "lookup_token": "optional: a read-only token with the `read:user` scope, used only to look up a login an administrator declares when the instance hides its profiles"
     },
     "vendor_docs": [
       {
@@ -1894,7 +1895,8 @@
     "fields": {
       "base_url": "https://github.com, or your GitHub Enterprise Server's address",
       "client_id": "the OAuth app's Client ID",
-      "client_secret": "a client secret of the OAuth app, typed once"
+      "client_secret": "a client secret of the OAuth app, typed once",
+      "lookup_token": "optional: a read-only token with the `read:user` scope, used only to look up a login an administrator declares when the instance hides its profiles; leave it empty on github.com"
     },
     "vendor_docs": [
       {
@@ -1967,7 +1969,8 @@
     "fields": {
       "base_url": "https://gitlab.com, or your self-managed instance's address",
       "client_id": "the application's Application ID",
-      "client_secret": "the application's Secret, typed once"
+      "client_secret": "the application's Secret, typed once",
+      "lookup_token": "optional: a read-only token with the `read_user` scope, used only to look up a login an administrator declares when the instance hides its profiles"
     },
     "vendor_docs": [
       {

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from weakref import WeakKeyDictionary
 
 from sqlalchemy import func, select
@@ -166,6 +167,7 @@ async def _dto(
     *,
     with_documents: bool = False,
     grants: list[KnowledgeGrant] | None = None,
+    sync: SourceSync | None = None,
 ) -> KnowledgeBaseDto:
     held = grants if grants is not None else await _load_grants(session, base)
     allowed = {action: decide(principal, org, base, action, held) for action in KnowledgeAction}
@@ -201,6 +203,9 @@ async def _dto(
                 )
             ).tuples()
         ]
+    sources_count, last_synced_at = (
+        sync if sync is not None else (await _source_sync(session, [base.id])).get(base.id, (0, None))
+    )
     return KnowledgeBaseDto(
         slug=base.slug,
         name=base.name,
@@ -222,6 +227,8 @@ async def _dto(
         sources=[await _source_dto(session, source) for source in await _sources(session, base)]
         if with_documents
         else None,
+        sources_count=sources_count,
+        last_synced_at=last_synced_at,
         distillation=base.distillation,
         owner_project=base.owner_project,
         restricted=base.restricted,
@@ -274,6 +281,22 @@ async def _used_by(
             for ref in (spec or {}).get("knowledge") or []
         )
     ]
+
+
+#: a base's sources: how many, and the latest sync across them (None when none has synced)
+SourceSync = tuple[int, datetime | None]
+
+
+async def _source_sync(session: AsyncSession, base_ids: list[str]) -> dict[str, SourceSync]:
+    """Each base's sources count and latest sync, in one query; a base without a source is absent."""
+    if not base_ids:
+        return {}
+    rows = await session.execute(
+        select(KnowledgeSource.knowledge_base_id, func.count(), func.max(KnowledgeSource.last_synced_at))
+        .where(KnowledgeSource.knowledge_base_id.in_(base_ids))
+        .group_by(KnowledgeSource.knowledge_base_id)
+    )
+    return {str(base_id): (int(count), latest) for base_id, count, latest in rows.tuples()}
 
 
 async def _sources(session: AsyncSession, base: KnowledgeBase) -> list[KnowledgeSource]:

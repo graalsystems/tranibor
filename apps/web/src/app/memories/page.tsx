@@ -1,101 +1,159 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import {
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
+import { BulkOutcomeNote } from "@/components/bulk-outcome";
 import {
-  Button,
-  Card,
-  Drawer,
-  Empty,
-  ErrorNote,
-  Input,
-  Select,
-} from "@/components/ui";
+  DataTable,
+  type BulkAction,
+  type DataColumn,
+} from "@/components/data-table";
+import { Badge, ErrorNote } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { MemoryAbReportCard } from "@/components/memory-ab-report";
 import { OrganisationMemoryStore } from "@/components/memory-store";
+import { ProjectMemoriesCard } from "@/components/project-memories";
 import { api } from "@/lib/api";
+import { onEach, type BulkOutcome } from "@/lib/bulk";
+import { shortDate } from "@/lib/format";
 import { reachLabel } from "@/lib/memories";
 import { useMessages } from "@/lib/i18n";
+import { nextCursor, useEveryPage } from "@/lib/paging";
 import { useSession } from "@/lib/session";
-import type { MemoryStoreCreate } from "@/lib/types";
+import type { MemoryStore } from "@/lib/types";
 
 /**
  * The organisation's global memories (S40-11, ADR 0075): facts learned from work that every project of
  * their reach may read. An organisation administrator curates them; what agents write to one is a
- * proposal waiting for an administrator. A project's own memories are in the project.
+ * proposal waiting for an administrator. A project's own memories are in the project. The list is the
+ * console's table (rule A, ADR 0265): search, sortable columns, pages, a row opening the memory, Archive
+ * and Restore on the ticked ones and New memory opening `/memories/new`, both an administrator's.
+ * The card below the table lists the projects' memories, with whether their memory answers (#2776).
  */
 export default function MemoriesPage() {
   const { org, me } = useSession();
   const { t } = useMessages();
   const client = useQueryClient();
-  // One page at a time (ADR 0206): "More" asks for the next by its cursor, nothing is cut in the browser.
+  // Every page (ADR 0265 §6): the table searches, sorts and pages what it holds.
   const memories = useInfiniteQuery({
     queryKey: ["memories", org, "global", "pages"],
     queryFn: ({ pageParam }) =>
-      api.memoriesPage(org, { scope: "global", cursor: pageParam, limit: 50 }),
+      api.memoriesPage(org, { scope: "global", cursor: pageParam, limit: 100 }),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) =>
-      last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined,
+    getNextPageParam: nextCursor,
   });
+  useEveryPage(memories);
   const rows = memories.data?.pages.flatMap((page) => page.items) ?? [];
-  const projects = useQuery({
-    queryKey: ["projects", org],
-    queryFn: () => api.projects(org),
-  });
   const admin = (me?.memberships ?? []).some(
     (m) => m.org === org && !m.project_slug && m.role === "org_admin",
   );
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<{
-    slug: string;
-    name: string;
-    description: string;
-    reach: "org" | "projects";
-    chosen: string[];
-  }>({
-    slug: "",
-    name: "",
-    description: "",
-    reach: "org",
-    chosen: [],
-  });
-  const [error, setError] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
 
-  async function create() {
-    setError(null);
-    const body: MemoryStoreCreate = {
-      slug: form.slug,
-      display_name: form.name || form.slug,
-      description: form.description || undefined,
-      reach: form.reach,
-      projects: form.reach === "projects" ? form.chosen : [],
-    };
-    try {
-      await api.createGlobalMemory(org, body);
-      await client.invalidateQueries({ queryKey: ["memories", org] });
-      setOpen(false);
-      setForm({
-        slug: "",
-        name: "",
-        description: "",
-        reach: "org",
-        chosen: [],
-      });
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : t("shell.memories.creationRefused"),
-      );
-    }
-  }
+  const setStatus = async (rows: MemoryStore[], status: "active" | "archived") => {
+    const result = await onEach(
+      rows,
+      (memory) => memory.slug,
+      (memory) => api.updateMemory(org, memory.slug, { status }),
+    );
+    setOutcome(result);
+    await client.invalidateQueries({ queryKey: ["memories", org] });
+  };
+  const archived = (memory: MemoryStore) => memory.status === "archived";
+  // The memory's page offers Archive and Restore to an administrator only.
+  const bulkActions: BulkAction<MemoryStore>[] = admin
+    ? [
+        {
+          key: "restore",
+          label: t("shell.memory.restore"),
+          run: (rows) => setStatus(rows, "active"),
+          disabled: (rows) => rows.some((memory) => !archived(memory)),
+        },
+        {
+          key: "archive",
+          label: t("shell.memory.archive"),
+          tone: "danger",
+          confirm: (rows) =>
+            t("shell.memories.archiveQuestion", {
+              n: rows.length,
+              names: rows.map((memory) => memory.slug).join(", "),
+            }),
+          run: (rows) => setStatus(rows, "archived"),
+          disabled: (rows) => rows.some(archived),
+        },
+      ]
+    : [];
+
+  const columns: DataColumn<MemoryStore>[] = [
+    {
+      key: "name",
+      header: t("shell.memories.memory"),
+      cell: (memory) => (
+        <span className="flex flex-col">
+          <span data-verbatim>{memory.display_name}</span>
+          <span className="font-mono text-xs font-normal text-ink-muted">
+            {memory.slug}
+          </span>
+        </span>
+      ),
+      sortValue: (memory) => memory.display_name,
+    },
+    {
+      key: "reach",
+      header: t("shell.memories.reach"),
+      className: "text-xs",
+      cell: (memory) => reachLabel(memory, { short: true }),
+      sortValue: (memory) => reachLabel(memory, { short: true }),
+    },
+    {
+      key: "status",
+      header: t("shell.memories.status"),
+      cell: (memory) => (
+        <Badge tone={archived(memory) ? "neutral" : "ok"}>
+          {archived(memory)
+            ? t("shell.knowledge.stateArchived")
+            : t("shell.knowledge.stateActive")}
+        </Badge>
+      ),
+      sortValue: (memory) => memory.status ?? "active",
+    },
+    {
+      key: "usedBy",
+      header: t("shell.memories.usedBy"),
+      className: "text-xs",
+      cell: (memory) =>
+        (memory.used_by ?? []).length === 0 ? (
+          <span className="text-ink-muted">{t("shell.memories.noAgent")}</span>
+        ) : (
+          <span className="flex flex-wrap gap-x-2">
+            {(memory.used_by ?? []).map((u) => (
+              <Link
+                key={u.agent}
+                href={`/agents/${u.agent}`}
+                className="underline"
+              >
+                {u.agent} v{u.version}
+              </Link>
+            ))}
+          </span>
+        ),
+      sortValue: (memory) => (memory.used_by ?? []).length,
+    },
+    {
+      key: "created",
+      header: t("shell.memories.created"),
+      cell: (memory) => (
+        <span className="flex flex-col text-xs">
+          <span>{memory.created_at ? shortDate(memory.created_at) : "—"}</span>
+          {memory.created_by && (
+            <span className="text-ink-muted">{memory.created_by}</span>
+          )}
+        </span>
+      ),
+      sortValue: (memory) => memory.created_at,
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -107,197 +165,55 @@ export default function MemoriesPage() {
         />
         <OrganisationMemoryStore org={org} />
       </div>
-      <Card
-        title={t("shell.memories.orgMemories")}
-        action={
-          admin ? (
-            <Button tone="primary" onClick={() => setOpen(true)}>
-              {t("shell.memories.newMemory")}
-            </Button>
-          ) : undefined
-        }
-      >
+      <section className="space-y-3" aria-labelledby="org-memories">
+        <h2 id="org-memories" className="text-lg font-semibold">
+          {t("shell.memories.orgMemories")}
+        </h2>
+        {outcome && (
+          <BulkOutcomeNote outcome={outcome} testId="memories-bulk-outcome" />
+        )}
         {memories.error ? (
           <ErrorNote>{String(memories.error)}</ErrorNote>
         ) : !memories.data ? (
-          <p className="text-sm text-ink-muted">
-            {t("shell.memories.reading")}
-          </p>
-        ) : rows.length === 0 ? (
-          <Empty title={t("shell.memories.none")}>
-            {admin
-              ? t("shell.memories.noneAdmin")
-              : t("shell.memories.noneOther")}
-          </Empty>
+          <p className="text-sm text-ink-muted">{t("shell.memories.reading")}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm" data-testid="memories">
-              <thead className="text-left text-xs text-ink-muted">
-                <tr>
-                  <th className="py-1 font-normal">
-                    {t("shell.memories.memory")}
-                  </th>
-                  <th className="py-1 font-normal">
-                    {t("shell.memories.reach")}
-                  </th>
-                  <th className="py-1 font-normal">
-                    {t("shell.memories.status")}
-                  </th>
-                  <th className="py-1 font-normal">
-                    {t("shell.memories.usedBy")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((memory) => (
-                  <tr
-                    key={memory.slug}
-                    className={`border-t border-line ${memory.status === "archived" ? "opacity-60" : ""}`}
-                  >
-                    <td className="py-2">
-                      <Link
-                        href={`/memories/${memory.slug}`}
-                        className="font-medium hover:underline"
-                      >
-                        {memory.display_name}
-                      </Link>
-                      <p className="font-mono text-xs text-ink-muted">
-                        {memory.slug}
-                      </p>
-                    </td>
-                    <td className="text-xs">
-                      {reachLabel(memory, { short: true })}
-                    </td>
-                    <td className="text-xs">{memory.status ?? "active"}</td>
-                    <td className="text-xs">
-                      {(memory.used_by ?? []).length === 0 ? (
-                        <span className="text-ink-muted">
-                          {t("shell.memories.noAgent")}
-                        </span>
-                      ) : (
-                        <span className="flex flex-wrap gap-x-2">
-                          {(memory.used_by ?? []).map((u) => (
-                            <Link
-                              key={u.agent}
-                              href={`/agents/${u.agent}`}
-                              className="underline"
-                            >
-                              {u.agent} v{u.version}
-                            </Link>
-                          ))}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            rows={rows}
+            columns={columns}
+            rowKey={(memory) => memory.slug}
+            searchText={(memory) =>
+              [
+                memory.slug,
+                memory.display_name,
+                memory.description ?? "",
+                reachLabel(memory, { short: true }),
+                ...(memory.projects ?? []),
+                ...(memory.used_by ?? []).map((u) => u.agent),
+                memory.status ?? "active",
+              ].join(" ")
+            }
+            searchPlaceholder={t("shell.memories.search")}
+            rowHref={(memory) => `/memories/${encodeURIComponent(memory.slug)}`}
+            bulkActions={bulkActions}
+            createHref={admin ? "/memories/new" : undefined}
+            createLabel={t("shell.memories.newMemory")}
+            caption={t("shell.memories.orgMemories")}
+            testId="memories"
+            rowTestId={(memory) => `memory-${memory.slug}`}
+            initialSort={{ key: "name", direction: "asc" }}
+            empty={
+              <>
+                <strong className="block">{t("shell.memories.none")}</strong>
+                {admin
+                  ? t("shell.memories.noneAdmin")
+                  : t("shell.memories.noneOther")}
+              </>
+            }
+          />
         )}
-        {memories.hasNextPage && (
-          <div className="mt-3">
-            <Button
-              size="sm"
-              onClick={() => void memories.fetchNextPage()}
-              disabled={memories.isFetchingNextPage}
-            >
-              {t("shell.common.more")}
-            </Button>
-          </div>
-        )}
-      </Card>
+      </section>
+      <ProjectMemoriesCard org={org} />
       <MemoryAbReportCard org={org} />
-      <Drawer
-        open={open}
-        onClose={() => setOpen(false)}
-        title={t("shell.memories.newOrgMemory")}
-      >
-        <form
-          className="space-y-3 text-sm"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void create();
-          }}
-        >
-          <label className="block space-y-1">
-            <span className="text-xs text-ink-muted">
-              {t("shell.memories.slug")}
-            </span>
-            <Input
-              required
-              pattern="^[a-z][a-z0-9-]{1,62}$"
-              value={form.slug}
-              onChange={(e) => setForm({ ...form, slug: e.target.value })}
-              placeholder="security-lessons"
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-xs text-ink-muted">
-              {t("shell.memories.name")}
-            </span>
-            <Input
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder={t("shell.memories.namePlaceholder")}
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-xs text-ink-muted">
-              {t("shell.memories.descriptionLabel")}
-            </span>
-            <Input
-              value={form.description}
-              onChange={(e) =>
-                setForm({ ...form, description: e.target.value })
-              }
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-xs text-ink-muted">
-              {t("shell.memories.reach")}
-            </span>
-            <Select
-              value={form.reach}
-              onChange={(e) =>
-                setForm({ ...form, reach: e.target.value as typeof form.reach })
-              }
-            >
-              <option value="org">{t("shell.memories.everyProject")}</option>
-              <option value="projects">
-                {t("shell.memories.someProjects")}
-              </option>
-            </Select>
-          </label>
-          {form.reach === "projects" && (
-            <fieldset className="space-y-1">
-              <legend className="text-xs text-ink-muted">
-                {t("shell.memories.projectsReading")}
-              </legend>
-              {(projects.data?.items ?? []).map((p) => (
-                <label key={p.slug} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={form.chosen.includes(p.slug)}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        chosen: e.target.checked
-                          ? [...form.chosen, p.slug]
-                          : form.chosen.filter((s) => s !== p.slug),
-                      })
-                    }
-                  />
-                  {p.name ?? p.slug}
-                </label>
-              ))}
-            </fieldset>
-          )}
-          <Button type="submit" tone="primary">
-            {t("shell.memories.create")}
-          </Button>
-          {error && <ErrorNote>{error}</ErrorNote>}
-        </form>
-      </Drawer>
     </div>
   );
 }

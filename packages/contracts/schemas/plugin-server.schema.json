@@ -26,6 +26,19 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]{0,63}$"
         },
+        "effects": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "destructive",
+              "external",
+              "exports_data"
+            ]
+          },
+          "description": "what the operation does beyond `access` (ADR 0253): `destructive` (removes or overwrites what no compensation restores), `external` (reaches people or systems outside the organisation), `exports_data` (sends the organisation's data out, which needs a person once the run read a restricted base). A floor an organisation may add to and never lower; `destructive` and `external` only on a write"
+        },
         "access": {
           "enum": [
             "read",
@@ -102,6 +115,13 @@
           "required": [
             "compensation"
           ]
+        },
+        "properties": {
+          "effects": {
+            "items": {
+              "const": "exports_data"
+            }
+          }
         }
       }
     }

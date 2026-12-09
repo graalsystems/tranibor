@@ -12,6 +12,7 @@ takes part.
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import time
 from collections.abc import AsyncIterator, Iterator
@@ -261,6 +262,10 @@ SOCKET = "WEBSOCKET"
 #: A surface session's bearer that nobody issued: what a runner session's bearer must amount to on a route
 #: that does not ask who calls.
 NOBODY = {"Authorization": "Bearer chs_issued-by-nobody"}
+#: The `software-delivery` plugin's webhooks (a sender's signature, never a session), served where the plugin
+#: is installed: the nightly's core-without-plugins job leaves it out (ADR 0181, round D).
+PLUGIN_WEBHOOKS = frozenset({"tektonWebhook", "jenkinsWebhook", "argocdWebhook"})
+SOFTWARE_DELIVERY = importlib.util.find_spec("tranibor_software_delivery") is not None
 #: Every route of the application that does not ask who calls, by what it answers instead of a person: a
 #: runner session's bearer is no credential there, and each must answer it as it answers a bearer nobody
 #: issued. A route is named by its `operationId`, or by its method and path when it has none. A route added
@@ -298,9 +303,6 @@ WHO_IS_NOT_ASKED: dict[str, frozenset[str]] = {
             "triggerWebhook",
             "taskEventWebhook",
             "receiveChatEvent",
-            "tektonWebhook",
-            "jenkinsWebhook",
-            "argocdWebhook",
         }
     ),
     # A run's, a hosted agent session's or the relay's own token (ADR 0144), never a person's session.
@@ -474,11 +476,22 @@ async def test_a_runner_session_opens_no_other_route(
     assert {"getMe", "endMySession", "createMyToken", "listMyRunners", "revokeMyRunner"} <= asking, (
         "the walk sees the routes that matter most"
     )
-    assert {"listReleases", "getProjectDora", "githubAppSetup"} <= asking, "a plugin's, and one asking itself"
+    assert "githubAppSetup" in asking, "a route asking itself who calls"
+    # The `software-delivery` plugin's routes, where it is installed: the nightly's core-without-plugins job
+    # leaves it out (ADR 0181, round D), and the core alone serves none of them.
+    plugin_routes = {"listReleases", "getProjectDora"} | PLUGIN_WEBHOOKS
+    if SOFTWARE_DELIVERY:
+        assert plugin_routes - PLUGIN_WEBHOOKS <= asking, "a plugin's routes are walked too"
+    else:
+        assert not plugin_routes & {name for _, _, name, _ in routes}, (
+            "the plugin's routes without the plugin"
+        )
     assert any(method == SOCKET for method, _, _, asks in routes if asks), "and the socket"
     assert asking & OPENED == OPENED
     unclassified = {name for _, _, name, asks in routes if not asks}
-    classified = frozenset().union(*WHO_IS_NOT_ASKED.values())
+    classified = frozenset().union(*WHO_IS_NOT_ASKED.values()) | (
+        PLUGIN_WEBHOOKS if SOFTWARE_DELIVERY else frozenset()
+    )
     assert unclassified == classified, (
         f"not classified: {sorted(unclassified - classified)}; gone: {sorted(classified - unclassified)}"
     )

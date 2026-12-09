@@ -810,6 +810,8 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
     ),
     # A forge's OAuth application, through which a member proves their own account (ADR 0161). No
     # operation: an agent calls nothing through it; the platform reads the signed-in person's user once.
+    # `lookup_token`, optional: a read-only token (`read:user` / `read_user`) the platform sends when an
+    # administrator declares an account by login on an instance that hides its profiles (#2709).
     **{
         (_FORGE_KIND, _forge_type(provider)): ConnectorTypeSpec(
             display,
@@ -828,7 +830,7 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                 },
                 ("client_id",) if provider in _FORGE_DEFAULTS else ("base_url", "client_id"),
             ),
-            ("client_secret",),
+            ("client_secret", "lookup_token"),
             egress=_forge_egress(provider),
             check_config=_forge_check(provider),
         )

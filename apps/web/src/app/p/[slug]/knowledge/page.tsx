@@ -3,33 +3,65 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { use, useState } from "react";
+import { BulkOutcomeNote } from "@/components/bulk-outcome";
 import {
-  Button,
-  Card,
-  Drawer,
-  Empty,
-  ErrorNote,
-  Input,
-  Select,
-} from "@/components/ui";
+  DataTable,
+  type BulkAction,
+  type DataColumn,
+} from "@/components/data-table";
+import { rich } from "@/components/project/rich";
+import { Badge, Card, ErrorNote, buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
+import { onEach, type BulkOutcome } from "@/lib/bulk";
+import { relative, shortDate } from "@/lib/format";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import {
   alsoServedToProject,
+  managesKnowledgeOf,
   ownedByProject,
   servedToProject,
   statusSummary,
 } from "@/lib/knowledge";
 import { useSession } from "@/lib/session";
 import type { KnowledgeBase } from "@/lib/types";
-import { rich } from "@/components/project/rich";
-import { useMessages } from "@/lib/i18n";
+
+/** Where a base served to the project comes from: its own, an organisation base naming it, or everyone's. */
+type Source = "own" | "also" | "org";
+
+const SOURCE_LABEL: Record<Source, MessageKey> = {
+  own: "project.knowledgePage.sourceOwn",
+  also: "project.knowledgePage.sourceAlso",
+  org: "project.knowledgePage.sourceOrg",
+};
+
+const FILTERS = ["all", "own", "also", "org"] as const;
+type Filter = (typeof FILTERS)[number];
+const FILTER_LABEL: Record<Filter, MessageKey> = {
+  all: "project.knowledgePage.filterAll",
+  own: "project.knowledgePage.sourceOwn",
+  also: "project.knowledgePage.sourceAlso",
+  org: "project.knowledgePage.sourceOrg",
+};
+
+function sourceOf(base: KnowledgeBase, slug: string): Source {
+  if (ownedByProject(base, slug)) return "own";
+  if (alsoServedToProject(base, slug)) return "also";
+  return "org";
+}
+
+/** What the server says the caller may do; a row without the answer is left to the server to refuse. */
+function may(base: KnowledgeBase, action: "edit" | "archive"): boolean {
+  return base.can ? Boolean(base.can[action]) : true;
+}
 
 /**
- * A project's knowledge (S39-14): what its runs are served — the bases scoped to it, then the
- * organisation-wide ones, read-only from here. A base created here is scoped to this project by
- * construction: there is no scope to choose. The organisation's registry stays at `/knowledge`.
+ * A project's knowledge (S39-14; rule A, ADR 0265): what its runs are served, in one table — its own
+ * bases, the organisation's bases that name it, and the organisation-wide ones — with where each comes
+ * from, how it is served, its documents, its state and when it changed; searchable, sortable, in pages,
+ * filtered by source. The project's own bases are synced, archived (confirmed first) or restored from
+ * the ticks; the others are curated in the organisation's registry. Create opens
+ * `/p/<slug>/knowledge/new`, which scopes the base to this project by construction.
  */
 export default function ProjectKnowledgePage({
   params,
@@ -39,7 +71,6 @@ export default function ProjectKnowledgePage({
   const { slug } = use(params);
   const { me, org } = useSession();
   const { t } = useMessages();
-  const router = useRouter();
   const client = useQueryClient();
   const project = useQuery({
     queryKey: ["project", slug],
@@ -50,251 +81,221 @@ export default function ProjectKnowledgePage({
     queryKey: ["knowledge", org],
     queryFn: () => api.knowledgeBases(org),
   });
-  // An organisation administrator, or an owner of this project: both may create a base for it.
-  const canCreate = (me?.memberships ?? []).some(
-    (m) =>
-      m.org === org &&
-      ((!m.project_slug && m.role === "org_admin") ||
-        (m.project_slug === slug && m.role === "project_owner")),
-  );
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<{
-    slug: string;
-    name: string;
-    description: string;
-    serving_mode: "files" | "index";
-  }>({
-    slug: "",
-    name: "",
-    description: "",
-    serving_mode: "files",
-  });
-  const [error, setError] = useState<string | null>(null);
+  const canCreate = managesKnowledgeOf(me?.memberships ?? [], org, slug);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
   const name = project.data?.name ?? slug;
 
-  async function create() {
-    setError(null);
-    try {
-      const created = await api.createProjectKnowledgeBase(slug, {
-        slug: form.slug,
-        name: form.name || form.slug,
-        description: form.description || undefined,
-        serving_mode: form.serving_mode,
-      });
-      await client.invalidateQueries({ queryKey: ["knowledge", org] });
-      setOpen(false);
-      router.push(
-        `/p/${encodeURIComponent(slug)}/knowledge/${created?.slug ?? form.slug}`,
-      );
-    } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : t("project.knowledgePage.refused"),
-      );
-    }
+  const served = (bases.data ?? []).filter((b) => servedToProject(b, slug));
+  const shown =
+    filter === "all"
+      ? served
+      : served.filter((b) => sourceOf(b, slug) === filter);
+  const notOwn = (rows: KnowledgeBase[]) =>
+    rows.some((b) => !ownedByProject(b, slug));
+
+  async function settle(
+    rows: KnowledgeBase[],
+    gesture: (b: KnowledgeBase) => Promise<unknown>,
+  ) {
+    setOutcome(null);
+    setOutcome(await onEach(rows, (b) => b.slug, gesture));
+    await client.invalidateQueries({ queryKey: ["knowledge", org] });
   }
 
-  const served = (bases.data ?? []).filter((b) => servedToProject(b, slug));
-  const own = served.filter((b) => ownedByProject(b, slug));
-  const shared = served.filter((b) => b.scope === "org");
-  const alsoServed = served.filter((b) => alsoServedToProject(b, slug));
+  const bulkActions: BulkAction<KnowledgeBase>[] = [
+    {
+      key: "sync",
+      label: t("shell.knowledge.syncNow"),
+      run: (rows) => settle(rows, (b) => api.syncKnowledgeBase(org, b.slug)),
+      disabled: (rows) => notOwn(rows) || rows.some((b) => !may(b, "edit")),
+    },
+    {
+      key: "restore",
+      label: t("shell.knowledge.restore"),
+      run: (rows) =>
+        settle(rows, (b) =>
+          api.updateKnowledgeBase(org, b.slug, { status: "active" }),
+        ),
+      disabled: (rows) =>
+        notOwn(rows) ||
+        rows.some((b) => b.status !== "archived" || !may(b, "archive")),
+    },
+    {
+      key: "archive",
+      label: t("shell.knowledge.archive"),
+      tone: "danger",
+      // Archiving takes a base away from every run and conversation of the project: it is confirmed first.
+      confirm: (rows) =>
+        t("shell.knowledge.archiveQuestion", {
+          n: rows.length,
+          names: rows.map((b) => b.slug).join(", "),
+        }),
+      run: (rows) =>
+        settle(rows, (b) =>
+          api.updateKnowledgeBase(org, b.slug, { status: "archived" }),
+        ),
+      disabled: (rows) =>
+        notOwn(rows) ||
+        rows.some((b) => b.status === "archived" || !may(b, "archive")),
+    },
+  ];
+
+  const columns: DataColumn<KnowledgeBase>[] = [
+    {
+      key: "name",
+      header: t("project.knowledgePage.base"),
+      cell: (base) => (
+        <span className="flex flex-col">
+          <span>{base.name}</span>
+          <span className="font-mono text-xs font-normal text-ink-muted">
+            {base.slug}
+          </span>
+        </span>
+      ),
+      sortValue: (base) => base.name,
+    },
+    {
+      key: "source",
+      header: t("project.knowledgePage.source"),
+      cell: (base) => t(SOURCE_LABEL[sourceOf(base, slug)]),
+      sortValue: (base) => sourceOf(base, slug),
+      className: "text-xs",
+    },
+    {
+      key: "servedAs",
+      header: t("project.knowledgePage.servedAs"),
+      cell: (base) => base.serving_mode,
+      sortValue: (base) => base.serving_mode,
+      className: "text-xs",
+    },
+    {
+      key: "documents",
+      header: t("project.knowledgePage.documents"),
+      cell: (base) => statusSummary(base.documents_by_status),
+      sortValue: (base) => base.document_count ?? 0,
+      className: "text-xs",
+    },
+    {
+      key: "state",
+      header: t("shell.knowledge.state"),
+      cell: (base) => (
+        <Badge tone={base.status === "active" ? "ok" : "neutral"}>
+          {base.status === "active"
+            ? t("shell.knowledge.stateActive")
+            : base.status === "archived"
+              ? t("shell.knowledge.stateArchived")
+              : base.status}
+        </Badge>
+      ),
+      sortValue: (base) => base.status,
+    },
+    {
+      key: "updated",
+      header: t("shell.knowledge.updated"),
+      cell: (base) => (
+        <span className="text-xs" title={shortDate(base.updated_at)}>
+          {relative(base.updated_at)}
+        </span>
+      ),
+      sortValue: (base) => base.updated_at,
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <p className="max-w-3xl text-sm text-ink-muted">
         {t("project.knowledgePage.intro", { name })}
       </p>
-      <Card
-        title={t("project.knowledgePage.own")}
-        action={
-          canCreate ? (
-            <Button tone="primary" onClick={() => setOpen(true)}>
-              {t("project.knowledgePage.new")}
-            </Button>
-          ) : undefined
-        }
-      >
+      <Card title={t("project.knowledgePage.served")}>
         {bases.error ? (
           <ErrorNote>{String(bases.error)}</ErrorNote>
         ) : !bases.data ? (
           <p className="text-sm text-ink-muted">
             {t("project.knowledgePage.reading")}
           </p>
-        ) : own.length === 0 ? (
-          <Empty title={t("project.knowledgePage.noOwnTitle")}>
-            {canCreate
-              ? t("project.knowledgePage.createOne")
-              : t("project.knowledgePage.askOwner")}
-          </Empty>
         ) : (
-          <BaseTable bases={own} slug={slug} testId="project-knowledge-own" />
-        )}
-      </Card>
-      {alsoServed.length > 0 && (
-        <Card title={t("project.knowledgePage.also")}>
-          <BaseTable
-            bases={alsoServed}
-            slug={slug}
-            testId="project-knowledge-also"
-          />
-          <p className="mt-3 text-xs text-ink-muted">
-            {t("project.knowledgePage.alsoNote")}
-          </p>
-        </Card>
-      )}
-      <Card title={t("project.knowledgePage.shared")}>
-        {!bases.data ? (
-          <p className="text-sm text-ink-muted">
-            {t("project.knowledgePage.reading")}
-          </p>
-        ) : shared.length === 0 ? (
-          <Empty title={t("project.knowledgePage.nothingShared")}>
-            {t("project.knowledgePage.noOrgBase")}
-          </Empty>
-        ) : (
-          <BaseTable
-            bases={shared}
-            slug={slug}
-            testId="project-knowledge-shared"
-          />
-        )}
-        <p className="mt-3 text-xs text-ink-muted">
-          {rich(t("project.knowledgePage.curated"), {
-            registry: (
-              <Link href="/knowledge" className="underline">
-                {t("project.knowledgePage.registry")}
-              </Link>
-            ),
-          })}
-        </p>
-      </Card>
-      <Drawer
-        open={open}
-        onClose={() => setOpen(false)}
-        title={t("project.knowledgePage.new")}
-      >
-        <form
-          className="space-y-3 text-sm"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void create();
-          }}
-        >
-          <p className="text-ink-muted">
-            {t("project.knowledgePage.servedOnly", { name })}
-          </p>
-          <label className="block space-y-1">
-            <span className="text-xs text-ink-muted">
-              {t("project.knowledgePage.slug")}
-            </span>
-            <Input
-              required
-              pattern="^[a-z][a-z0-9-]{1,62}$"
-              value={form.slug}
-              onChange={(e) => setForm({ ...form, slug: e.target.value })}
-              placeholder="runbooks"
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-xs text-ink-muted">
-              {t("project.knowledgePage.name")}
-            </span>
-            <Input
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Runbooks"
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-xs text-ink-muted">
-              {t("project.knowledgePage.description")}
-            </span>
-            <Input
-              value={form.description}
-              onChange={(e) =>
-                setForm({ ...form, description: e.target.value })
+          <div className="space-y-3" data-testid="project-knowledge">
+            {outcome && (
+              <BulkOutcomeNote
+                outcome={outcome}
+                testId="project-knowledge-outcome"
+              />
+            )}
+            <DataTable
+              rows={shown}
+              columns={columns}
+              rowKey={(base) => base.slug}
+              searchText={(base) =>
+                [
+                  base.slug,
+                  base.name,
+                  base.description ?? "",
+                  t(SOURCE_LABEL[sourceOf(base, slug)]),
+                  base.serving_mode,
+                  base.status,
+                ].join(" ")
               }
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-xs text-ink-muted">
-              {t("project.knowledgePage.servedAs")}
-            </span>
-            <Select
-              value={form.serving_mode}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  serving_mode: e.target.value as typeof form.serving_mode,
-                })
+              searchPlaceholder={t("shell.knowledge.search")}
+              rowHref={(base) =>
+                `/p/${encodeURIComponent(slug)}/knowledge/${encodeURIComponent(base.slug)}`
               }
-            >
-              <option value="files">{t("project.knowledgePage.files")}</option>
-              <option value="index">{t("project.knowledgePage.index")}</option>
-            </Select>
-          </label>
-          <Button type="submit" tone="primary">
-            {t("project.knowledgePage.create")}
-          </Button>
-          {error && <ErrorNote>{error}</ErrorNote>}
-        </form>
-      </Drawer>
-    </div>
-  );
-}
-
-function BaseTable({
-  bases,
-  slug,
-  testId,
-}: {
-  bases: KnowledgeBase[];
-  slug: string;
-  testId: string;
-}) {
-  const { t } = useMessages();
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm" data-testid={testId}>
-        <thead className="text-left text-xs text-ink-muted">
-          <tr>
-            <th className="py-1 font-normal">
-              {t("project.knowledgePage.base")}
-            </th>
-            <th className="py-1 font-normal">
-              {t("project.knowledgePage.servedAs")}
-            </th>
-            <th className="py-1 font-normal">
-              {t("project.knowledgePage.documents")}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {bases.map((base) => (
-            <tr
-              key={base.slug}
-              className={`border-t border-line ${base.status !== "active" ? "opacity-60" : ""}`}
-            >
-              <td className="py-2">
-                <Link
-                  href={`/p/${encodeURIComponent(slug)}/knowledge/${base.slug}`}
-                  className="font-medium hover:underline"
+              bulkActions={canCreate ? bulkActions : undefined}
+              createHref={
+                canCreate
+                  ? `/p/${encodeURIComponent(slug)}/knowledge/new`
+                  : undefined
+              }
+              createLabel={t("project.knowledgePage.new")}
+              caption={t("project.knowledgePage.served")}
+              initialSort={{ key: "name", direction: "asc" }}
+              empty={
+                filter === "all" ? (
+                  <>
+                    <strong>{t("project.knowledgePage.noOwnTitle")}</strong>{" "}
+                    {canCreate
+                      ? t("project.knowledgePage.createOne")
+                      : t("project.knowledgePage.askOwner")}
+                  </>
+                ) : (
+                  t("shell.knowledge.noneInScope")
+                )
+              }
+              toolbar={
+                <div
+                  role="group"
+                  aria-label={t("project.knowledgePage.filterLabel")}
+                  className="flex flex-wrap gap-2"
                 >
-                  {base.name}
-                </Link>
-                <p className="font-mono text-xs text-ink-muted">
-                  {base.slug}
-                  {base.status !== "active" && ` · ${base.status}`}
-                </p>
-              </td>
-              <td className="text-xs">{base.serving_mode}</td>
-              <td className="text-xs">
-                {statusSummary(base.documents_by_status)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                  {FILTERS.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={filter === f}
+                      onClick={() => setFilter(f)}
+                      className={buttonClasses(
+                        filter === f ? "primary" : "ghost",
+                        "sm",
+                      )}
+                    >
+                      {t(FILTER_LABEL[f])}
+                    </button>
+                  ))}
+                </div>
+              }
+            />
+            <p className="text-xs text-ink-muted">
+              {rich(t("project.knowledgePage.curated"), {
+                registry: (
+                  <Link href="/knowledge" className="underline">
+                    {t("project.knowledgePage.registry")}
+                  </Link>
+                ),
+              })}
+            </p>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

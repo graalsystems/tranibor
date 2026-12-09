@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-# The house assistant (ADR 0236, S63-50). It declares no need: the platform's readers, the knowledge tools and
-# the memory tools are offered to every conversation as the person who talks (ADR 0235). The one task it declares is
-# `research` (ADR 0239, S63-76), an on-demand run the person starts with the Research switch or confirms from a
-# proposal. Not here yet, each in its own story: `knowledge: reach person` (S63-71), `tools.web` (S63-72).
+# The house assistant (ADR 0236, S63-50). It declares no need: the platform's readers and the memory tools are
+# offered to every conversation as the person who talks (ADR 0235). It reads every knowledge base its person may
+# read (`knowledge: [{reach: person}]`, ADR 0238, S63-71): without that line a discussion is offered no base at all
+# (S63-89). The web is its agent's (`tools.web`, S63-72). The one task it declares is `research` (ADR 0239,
+# S63-76), an on-demand run the person starts with the Research switch or confirms from a proposal.
+# It declares no tool of its own: the MCP servers an organisation's administrator opens to Ask reach every
+# discussion by a platform rule, each read as the person (ADR 0277, S63-118), so no need is declared here.
 apiVersion: tranibor/v1
 kind: Assistant
 metadata:
@@ -14,6 +17,9 @@ metadata:
     fr:
       description: Posez vos questions sur votre travail. Ask lit ce que vous avez le droit de lire, dit d'où vient la réponse et ce qu'il n'a pas pu lire, et propose les changements que vous confirmez. Il ne change jamais rien de lui-même.  # lang: fr-ok (the French text of the description)
 agent: ask
+knowledge:
+  # Every base the person may read at this turn, minus the ones an administrator hid from Ask (ADR 0238 §1).
+  - reach: person
 tasks:
   # The research workflow (ADR 0239): a governed run in the personal space, one work item per run. Its inputs are
   # checked against the workflow's `metadata.inputs` (question, focus card, file references); a proposal of the
@@ -21,6 +27,9 @@ tasks:
   # the conversation. `max_cost_usd` tightens the workflow's own `budget.ticket_usd`.
   - name: research
     description: Research a question in the background and deliver a report with a Summary first and numbered sources.
+    i18n:
+      fr:
+        description: Rechercher une question en arrière-plan et livrer un rapport avec un résumé en tête et des sources numérotées.  # lang: fr-ok (the French text of the description)
     workflow: workflows/research.yaml
     triggers: [{ kind: on_demand }]
     delegation: none

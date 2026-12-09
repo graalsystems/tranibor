@@ -462,6 +462,59 @@ describe("a conversation", () => {
       }),
     );
 
+    it(
+      "says a task's title from the manifest's French description, else its English one (S63-113)",
+      inFrench(async () => {
+        const launch = preview("Research a question in the background.", {
+          title_phrase: null,
+          title_i18n: { fr: "Rechercher une question en arrière-plan." }, // lang: fr-ok
+          lines: [{ label: "Question", value: "Salaries in Lyon" }],
+          warnings: [],
+        });
+        mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+        mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: launch })] });
+        wrap(<ConversationView id="c1" />);
+        const card = await screen.findByTestId("proposal-card");
+        expect(card).toHaveTextContent("Rechercher une question en arrière-plan."); // lang: fr-ok
+        expect(card.textContent).not.toContain("Research a question");
+      }),
+    );
+
+    it("keeps a task's English description when its manifest has no text in the person's language (S63-113)", async () => {
+      const launch = preview("Research a question in the background.", {
+        title_phrase: null,
+        title_i18n: { de: "Eine Frage im Hintergrund recherchieren" }, // lang: fr-ok (another language, not ours)
+        lines: [],
+        warnings: [],
+      });
+      mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+      mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: launch })] });
+      wrap(<ConversationView id="c1" />);
+      expect(await screen.findByTestId("proposal-card")).toHaveTextContent("Research a question in the background.");
+    });
+
+    it(
+      "says a connector write's title and its 'Would change' lines from their keys (S63-113)",
+      inFrench(async () => {
+        const write = preview("Update issue", {
+          title_phrase: { key: "title.write.update", params: { object: "issue" } },
+          lines: [
+            { label: "Would change: points", value: "3", label_key: "label.would_change", label_params: { field: "points" } },
+            { label: "Would change: due date", value: "2026-12-24" }, // an older server: no key, English kept
+          ],
+          warnings: [],
+        });
+        mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+        mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: write })] });
+        wrap(<ConversationView id="c1" />);
+        const text = (await screen.findByTestId("proposal-card")).textContent ?? "";
+        expect(text).toContain("Mettre à jour issue"); // lang: fr-ok
+        expect(text).toContain("Changerait : points"); // lang: fr-ok
+        expect(text).not.toContain("Would change: points");
+        expect(text).toContain("Would change: due date");
+      }),
+    );
+
     it("keeps the server's English for a key the catalogue does not know, and when no key came", async () => {
       mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
       mocks.conversationActions.mockResolvedValue({

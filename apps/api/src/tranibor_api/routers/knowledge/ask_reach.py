@@ -9,7 +9,7 @@ from ...db.models import KnowledgeBase
 from ...deps import Db, Me
 from ...knowledge.access import is_personal
 from ...schemas.knowledge import AskKnowledge, AskKnowledgeBase
-from ...services.conversation_knowledge import MAX_SEARCHED_BASES
+from ...services.conversation_knowledge import MAX_SEARCHED_BASES, house_assistant_reach
 from ...services.organisations import organisation_by_slug
 from ._common import _grant_dtos, _grants_of, _manage, _member, _members_of
 from ._router import router
@@ -37,6 +37,9 @@ async def get_ask_knowledge(org: str, session: Db, principal: Me) -> AskKnowledg
         if not is_personal(base)
     ]
     grants = await _grants_of(session, [base.id for base in bases])
+    # S63-89: a base is searched only when the house assistant declares `reach: person`; a base it is not
+    # offered was shown as searched while every discussion said `knowledge_search` was not available.
+    installation, reaches = await house_assistant_reach(session, organisation.id)
     members = await _members_of(session, organisation)
     shown: list[AskKnowledgeBase] = []
     for base in bases:
@@ -51,7 +54,7 @@ async def get_ask_knowledge(org: str, session: Db, principal: Me) -> AskKnowledg
                 groups=list(base.groups or []),
                 projects=list(base.projects or []),
                 grants=await _grant_dtos(session, base, grants[base.id], members),
-                searched_by_ask=not base.hidden_from_ask,
+                searched_by_ask=reaches and not base.hidden_from_ask,
             )
         )
-    return AskKnowledge(max_bases_per_search=MAX_SEARCHED_BASES, bases=shown)
+    return AskKnowledge(max_bases_per_search=MAX_SEARCHED_BASES, bases=shown, ask_installation=installation)

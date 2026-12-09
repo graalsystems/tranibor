@@ -6,9 +6,17 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from temporalio import activity
-from tranibor_api.db.models import Finding, Release, Run, WorkItem
+from tranibor_api.db.models import (
+    Finding,
+    MemoryIngestionRecord,
+    Organization,
+    Project,
+    Release,
+    Run,
+    WorkItem,
+)
 from tranibor_core import Fact, Message, Provenance, memory_namespace, utcnow
 from tranibor_core.memory_scope import parse_namespace
 from tranibor_core.restricted import is_marked
@@ -150,10 +158,82 @@ async def _failed_runs_after(session: Any, project_id: str, cursor: str | None) 
 
 @activity.defn(name="ingest_sources")
 async def ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
-    """Build facts from the platform state and push them as an idempotent upsert."""
+    """Build facts from the platform state and push them as an idempotent upsert.
+
+    How the cycle went is kept on the project (#2776): a backend that refuses every ingestion (its
+    embedding provider out of credit, on dev) failed here for a week with no trace in the product."""
+    org = str(payload.get("org") or "")
+    key = str(payload["project_slug"])
+    try:
+        async with db() as session:
+            key = await project_key(session, payload)
+        result = await _ingest_sources(payload)
+    except Exception as error:
+        await _record_ingestion(key, org, error=error)
+        raise
+    if result.get("skipped") == "memory disabled":
+        # A memory switched off no longer learns, so a failure kept from before is not an alert any more.
+        await _record_ingestion(key, org, clear=True)
+    elif "skipped" not in result:
+        await _record_ingestion(key, org, facts=int(result["facts"]))
+    return result
+
+
+async def project_key(session: Any, payload: dict[str, Any]) -> str:
+    """What to load the payload's project by: its id when the payload names its organisation
+    (`project_org_id`, or `org`, its slug), else its slug. A slug alone may name a project in several
+    organisations, and `project_bundle` refuses it as ambiguous."""
+    slug = str(payload["project_slug"])
+    org_id, org = str(payload.get("project_org_id") or ""), str(payload.get("org") or "")
+    if not (org_id or org):
+        return slug
+    query = select(Project.id).where(Project.slug == slug)
+    if org_id:
+        query = query.where(Project.org_id == org_id)
+    else:
+        query = query.join(Organization, Organization.id == Project.org_id).where(Organization.slug == org)
+    found = (await session.execute(query)).scalars().all()
+    return found[0] if len(found) == 1 else slug
+
+
+async def _record_ingestion(
+    key: str,
+    org: str = "",
+    *,
+    facts: int | None = None,
+    error: BaseException | None = None,
+    clear: bool = False,
+) -> None:
+    """In its own session, so a failure is kept although the cycle's session rolled back. Never fails
+    the activity: the record is a reading, the ingestion is the work. The project is the organisation's
+    (`org` is its slug): a slug alone may name a project in several organisations."""
+    try:
+        async with db() as session:
+            project = await session.get(Project, key)
+            if project is None:
+                query = select(Project).where(Project.slug == key)
+                if org:
+                    query = query.join(Organization, Organization.id == Project.org_id).where(
+                        Organization.slug == org
+                    )
+                rows = (await session.execute(query)).scalars().all()
+                project = rows[0] if len(rows) == 1 else None
+            if project is None:
+                return
+            if clear:
+                await session.execute(
+                    delete(MemoryIngestionRecord).where(MemoryIngestionRecord.project_id == project.id)
+                )
+            else:
+                await MemoryIngestionRecord.record(session, project.id, facts=facts, error=error)
+    except Exception as failure:
+        activity.logger.warning("memory ingestion not recorded for %s: %s", key, failure)
+
+
+async def _ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
     sources: list[str] = payload.get("sources", [])
     async with db() as session:
-        bundle = await project_bundle(session, payload["project_slug"])
+        bundle = await project_bundle(session, await project_key(session, payload))
         if not bundle.engine.memory_enabled():
             return {"facts": 0, "skipped": "memory disabled"}
         events: list[dict[str, Any]] = []
@@ -274,7 +354,7 @@ async def ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
 @activity.defn(name="ingest_alert")
 async def ingest_alert(payload: dict[str, Any]) -> dict[str, Any]:
     async with db() as session:
-        bundle = await project_bundle(session, payload["project_slug"])
+        bundle = await project_bundle(session, await project_key(session, payload))
         if not bundle.engine.memory_enabled():  # the policy is authoritative (S51-01, S51-02)
             return {"ingested": False, "skipped": "memory disabled"}
         event = payload.get("event", {})
@@ -296,7 +376,7 @@ async def ingest_alert(payload: dict[str, Any]) -> dict[str, Any]:
 async def write_run_lesson(payload: dict[str, Any]) -> dict[str, Any]:
     """Governed writing: the orchestrator writes deterministic facts, the agent proposes."""
     async with db() as session:
-        bundle = await project_bundle(session, payload["project_slug"])
+        bundle = await project_bundle(session, await project_key(session, payload))
         if not bundle.engine.memory_enabled():
             return {"written": False}
         run = await session.get(Run, payload["run_id"]) if payload.get("run_id") else None
@@ -357,7 +437,7 @@ async def accept_pending_facts(payload: dict[str, Any]) -> dict[str, Any]:
     its named memories. A global memory's proposals wait for an administrator.
     """
     async with db() as session:
-        bundle = await project_bundle(session, payload["project_slug"])
+        bundle = await project_bundle(session, await project_key(session, payload))
         adapter = bundle.adapters.memory
         threshold = bundle.policy.memory.auto_accept_after_runs
         accepted = 0
@@ -388,7 +468,14 @@ async def memory_ab_report(payload: dict[str, Any]) -> dict[str, Any]:
 
     async with db() as session:
         report = await memory_ab_comparison(session, str(payload["org"]), int(payload.get("weeks", 4)))
-    projects = report["groups"]["with_memory"]["projects"] + report["groups"]["without_memory"]["projects"]
+    # A project with memory on whose runs received none (#2776) is measured too: it is the one the report
+    # most needs to reach, since nothing else says its memory gives nothing.
+    starved = list(report.get("starved", []))
+    projects = [
+        *report["groups"]["with_memory"]["projects"],
+        *report["groups"]["without_memory"]["projects"],
+        *starved,
+    ]
     if payload.get("notify") and projects:
         async with db() as session:
             bundle = await project_bundle(session, projects[0])
@@ -398,7 +485,9 @@ async def memory_ab_report(payload: dict[str, Any]) -> dict[str, Any]:
                 Message(
                     title=f"Memory: A/B report over {report['weeks']} weeks — {report['verdict']}",
                     body=str(report["detail"]),
-                    severity="warning" if report["verdict"] == "memory does not pay off" else "info",
+                    severity="warning"
+                    if report["verdict"] == "memory does not pay off" or starved
+                    else "info",
                 ),
             )
     return report

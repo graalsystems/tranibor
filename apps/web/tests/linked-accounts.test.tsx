@@ -203,6 +203,81 @@ describe("a member's linked accounts, for an administrator", () => {
   });
 });
 
+describe("a forge that hides its profiles or sits behind a proxy (#2709)", () => {
+  beforeEach(() => {
+    cleanup();
+    vi.resetAllMocks();
+  });
+
+  it("declares an account on another instance by its numeric user id, and says where to find it", async () => {
+    vi.mocked(api.memberLinkedAccounts).mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } });
+    vi.mocked(api.declareMemberLinkedAccount).mockResolvedValue(DECLARED);
+    wrap(<MemberLinkedAccounts org="acme" userId="u2" />);
+    fireEvent.click(await screen.findByLabelText(/Another instance/));
+    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    fireEvent.change(screen.getByLabelText("Instance"), { target: { value: "https://gitlab.acme.example" } });
+    expect(screen.getByTestId("linked-accounts-user-id-where").textContent).toContain(
+      "https://gitlab.acme.example/api/v4/users?username=<login>",
+    );
+    fireEvent.change(screen.getByLabelText("Login"), { target: { value: "devon" } });
+    fireEvent.change(screen.getByLabelText("User id (optional)"), { target: { value: "12a" } });
+    const declare = screen.getByRole("button", { name: "Declare" }) as HTMLButtonElement;
+    expect(declare.disabled).toBe(true);
+    expect(screen.getByText("A user id is a number, such as 583231.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("User id (optional)"), { target: { value: " 77 " } });
+    fireEvent.click(declare);
+    await waitFor(() =>
+      expect(api.declareMemberLinkedAccount).toHaveBeenCalledWith("acme", "u2", {
+        provider: "gitlab",
+        base_url: "https://gitlab.acme.example",
+        login: "devon",
+        external_id: "77",
+      }),
+    );
+  });
+
+  it("says why a private forge refused the lookup and what to do instead", async () => {
+    vi.mocked(api.memberLinkedAccounts).mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } });
+    vi.mocked(api.declareMemberLinkedAccount)
+      .mockRejectedValueOnce(
+        new ApiError(422, {
+          title: "Unprocessable entity",
+          detail: "english detail",
+          code: "forge_private",
+          base_url: "https://ghe.acme.example",
+        }),
+      )
+      .mockRejectedValueOnce(
+        new ApiError(422, {
+          title: "Unprocessable entity",
+          detail: "english detail",
+          code: "forge_private",
+          base_url: "https://ghe.acme.example",
+          connector: "ghe",
+        }),
+      )
+      .mockRejectedValueOnce(
+        new ApiError(422, {
+          title: "Unprocessable entity",
+          detail: "english detail",
+          code: "forge_behind_proxy",
+          base_url: "https://ghe.acme.example",
+        }),
+      );
+    wrap(<MemberLinkedAccounts org="acme" userId="u2" />);
+    fireEvent.change(await screen.findByLabelText("Login"), { target: { value: "devon" } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare" }));
+    expect(await screen.findByText(/hides its profiles from anonymous readers/)).toBeTruthy();
+    expect(screen.queryByText("english detail")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Login"), { target: { value: "devon" } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare" }));
+    expect(await screen.findByText(/refused the lookup token of the connector ghe/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Login"), { target: { value: "devon" } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare" }));
+    expect(await screen.findByText(/behind an authenticating proxy/)).toBeTruthy();
+  });
+});
+
 describe("a forge the organisation's network keeps closed (OR-1204-17)", () => {
   beforeEach(() => {
     cleanup();

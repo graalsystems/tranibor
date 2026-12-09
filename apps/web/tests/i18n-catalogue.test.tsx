@@ -10,7 +10,8 @@ import {
   useMessages,
 } from "@/lib/i18n";
 import { en } from "@/lib/i18n/en";
-import { fr, SAME_IN_FRENCH } from "@/lib/i18n/fr";
+import { fr } from "@/lib/i18n/fr";
+import { SAME_IN_FRENCH } from "@/lib/i18n/same-in-french";
 
 function Probe() {
   const { t, locale } = useMessages();

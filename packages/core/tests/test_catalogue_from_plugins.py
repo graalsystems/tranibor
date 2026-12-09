@@ -25,7 +25,8 @@ OFFLINE = ROOT / "plugins" / "offline"
 #: offline from 1.3.0, S83-04o); `compliance`, `secops` and `ux-designer` did not.
 UNMOVED_IN_1_2_0 = {"compliance", "secops", "ux-designer"}
 VERSION_THREE = {"architect", "prod-verifier", "spec-writer", "researcher"}
-VERSION_FOUR = {"netops"}
+#: requests 1.1.4 moved its two agents twice (catalogue versions 3 and 4: `.tranibor/knowledge/` only).
+VERSION_FOUR = {"netops", "brief-writer", "assistant"}
 PLUGINS = {
     "ask": 5,
     "software-delivery": 19,
@@ -37,15 +38,16 @@ PLUGINS = {
     "procurement-operations": 4,
 }
 #: The plugin version the offline directory holds, when it is not 1.0.0.
-#: authoring 1.1.2, netops 1.2.2, requests 1.1.2 and mcp-clients 1.0.1 are their 1.1.0, 1.2.0, 1.1.0 and
-#: 1.0.0 republished by the graalsystems source (#2140): the same agents' documents, a new publisher and
-#: README (mcp-clients 1.0.2 renames the product in its clients' descriptions without moving their version).
+#: authoring 1.1.2, netops 1.2.2 and mcp-clients 1.0.1 are their 1.1.0, 1.2.0 and 1.0.0 republished by the
+#: graalsystems source (#2140): the same agents' documents, a new publisher and README (mcp-clients 1.0.2
+#: renames the product in its clients' descriptions without moving their version). requests 1.1.4 is the
+#: one PP-01 requires (S89-31).
 PLUGIN_VERSIONS = {
-    "ask": "0.3.2",
+    "ask": "0.3.5",
     "software-delivery": "1.3.0",
     "netops": "1.2.2",
     "authoring": "1.1.2",
-    "requests": "1.1.2",
+    "requests": "1.1.4",
     "mcp-clients": "1.0.1",
     "procurement": "0.3.0",
     "procurement-operations": "0.3.4",

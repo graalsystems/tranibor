@@ -2,28 +2,20 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   SchemaForm,
   missingFields,
   defaultValues,
   type JsonSchema,
 } from "@/components/schema-form";
-import {
-  Badge,
-  Button,
-  Card,
-  Empty,
-  ErrorNote,
-  Input,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-} from "@/components/ui";
+import { Badge, Button, Card, ErrorNote, Input } from "@/components/ui";
 import { BlocApercu } from "@/components/admin/theme-preview";
+import {
+  DataTable,
+  type BulkAction,
+  type DataColumn,
+} from "@/components/data-table";
 import { api, ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -66,7 +58,14 @@ export function SectionRendue({
         if (bloc.kind === "form")
           return <BlocFormulaire key={index} bloc={bloc} org={org} />;
         if (bloc.kind === "table")
-          return <BlocTable key={index} bloc={bloc} org={org} />;
+          return (
+            <BlocTable
+              key={index}
+              bloc={bloc}
+              org={org}
+              href={sectionBlockHref(section.id, index)}
+            />
+          );
         if (bloc.kind === "preview")
           return <BlocApercu key={index} bloc={bloc} org={org} />;
         if (bloc.kind === "secret_once")
@@ -84,22 +83,34 @@ export function SectionRendue({
   );
 }
 
-function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
-  const { t } = useMessages();
-  const client = useQueryClient();
-  const schema = bloc.schema as JsonSchema;
-  const lu = useQuery({
+/** What a form block's route reads (one query per route: the page's other readers share it). */
+export function useFormRead(bloc: AdminForm, org: string) {
+  return useQuery({
     queryKey: ["admin-form", org, bloc.read],
     queryFn: () =>
       api.sectionCall<Record<string, unknown>>("GET", fillPath(bloc.read, org)),
   });
+}
+
+/**
+ * A form block's state: what its route reads, what is typed, and the save. Shared by the inline form
+ * (`BlocFormulaire`) and the Identity page's summary and edit drawer.
+ */
+export function useFormBlock(bloc: AdminForm, org: string) {
+  const { t } = useMessages();
+  const client = useQueryClient();
+  const schema = bloc.schema as JsonSchema;
+  const lu = useFormRead(bloc, org);
   const [saisie, setSaisie] = useState<Record<string, unknown> | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const values = saisie ?? { ...defaultValues(schema), ...(lu.data ?? {}) };
-  const manquants = missingFields(schema, values);
+  const missing = missingFields(schema, values);
 
-  async function enregistrer() {
+  /** Saves; true when the write went through. */
+  async function save(): Promise<boolean> {
     setMessage(null);
+    setError(null);
     try {
       // Only the schema's fields: the read may return more (a complete state), and a strict write
       // route would refuse the rest.
@@ -117,14 +128,41 @@ function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
       await lu.refetch();
       // A preview beside the form shows what this write changed.
       await client.invalidateQueries({ queryKey: ["admin-preview", org] });
+      return true;
     } catch (cause) {
-      setMessage(
+      const refusal =
         cause instanceof Error
           ? cause.message
-          : t("admin.policyCeiling.refused"),
-      );
+          : t("admin.policyCeiling.refused");
+      setMessage(refusal);
+      setError(refusal);
+      return false;
     }
   }
+
+  return {
+    schema,
+    read: lu,
+    values,
+    setSaisie,
+    missing,
+    dirty: saisie !== null,
+    save,
+    message,
+    error,
+    /** Drops what was typed and the messages: a cancelled edit. */
+    reset: () => {
+      setSaisie(null);
+      setMessage(null);
+      setError(null);
+    },
+  };
+}
+
+function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
+  const { t } = useMessages();
+  const form = useFormBlock(bloc, org);
+  const { schema, read: lu, values, setSaisie, message } = form;
 
   return (
     <Card
@@ -133,8 +171,8 @@ function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
         <Button
           size="sm"
           tone="primary"
-          onClick={enregistrer}
-          disabled={saisie === null || manquants.length > 0}
+          onClick={() => void form.save()}
+          disabled={!form.dirty || form.missing.length > 0}
         >
           {t("admin.group.save")}
         </Button>
@@ -163,9 +201,17 @@ function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
   );
 }
 
-function BlocTable({ bloc, org }: { bloc: AdminTable; org: string }) {
-  const { t } = useMessages();
-  const rows = useQuery({
+/** A row of a section's list, as the extension's route returns it. */
+export type SectionRow = Record<string, unknown>;
+
+/** The page of a section's table block: its creation page and its rows' pages hang under it. */
+export function sectionBlockHref(sectionId: string, index: number): string {
+  return `/admin/x/${encodeURIComponent(sectionId)}/${index}`;
+}
+
+/** The rows of a table block: an array, or `{items: [...]}`. */
+export function useSectionRows(bloc: AdminTable, org: string) {
+  return useQuery({
     queryKey: ["admin-table", org, bloc.list],
     queryFn: async () => {
       const response = await api.sectionCall<unknown>(
@@ -176,80 +222,234 @@ function BlocTable({ bloc, org }: { bloc: AdminTable; org: string }) {
         Array.isArray(response)
           ? response
           : ((response as { items?: unknown[] })?.items ?? [])
-      ) as Array<Record<string, unknown>>;
+      ) as SectionRow[];
     },
   });
-  const rowKey = bloc.row_key ?? "id";
+}
+
+/** A row's key, as the block's paths take it (`row_key`, `id` by default). */
+export function rowKeyOf(bloc: AdminTable, row: SectionRow): string {
+  const value = row[bloc.row_key ?? "id"];
+  return value === undefined || value === null ? "" : String(value);
+}
+
+/** A cell's value as words: what the search finds a row by. */
+function cellText(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+/** A cell's value as the column sorts it: numbers as numbers, the rest as text. */
+function cellSortValue(value: unknown): string | number | null {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value === "number") return value;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  return cellText(value);
+}
+
+/**
+ * A table block is the console's list (OR-1204A, ADR 0265): search over every column, pages, every column
+ * sortable, a row opening its own page, the declared row actions in a last cell, the declared bulk actions
+ * above the table once rows are ticked, and a Create button opening the creation page.
+ */
+export function BlocTable({
+  bloc,
+  org,
+  href,
+  toolbar,
+  above,
+}: {
+  bloc: AdminTable;
+  org: string;
+  /** The block's page (`sectionBlockHref`): where its rows and its creation open. */
+  href: string;
+  /** Beside the table's search (the Identity page puts its token-creation button there). */
+  toolbar?: ReactNode;
+  /** Between the description and the table. */
+  above?: ReactNode;
+}) {
+  const { t } = useMessages();
+  const client = useQueryClient();
+  const rows = useSectionRows(bloc, org);
+  // The parameters of a bulk action, asked once for the whole selection. A ref, read when the gesture runs:
+  // the table keeps the action it is confirming as it was when its button was pressed. The state redraws.
+  const bulkValues = useRef<Record<string, Record<string, unknown>>>({});
+  const [, redraw] = useState(0);
+  const setBulkValues = (key: string, next?: Record<string, unknown>) => {
+    if (next) bulkValues.current = { ...bulkValues.current, [key]: next };
+    else {
+      bulkValues.current = Object.fromEntries(
+        Object.entries(bulkValues.current).filter(([name]) => name !== key),
+      );
+    }
+    redraw((n) => n + 1);
+  };
+  const keyOf = (row: SectionRow) => rowKeyOf(bloc, row);
+  const rowActions = bloc.row_actions ?? [];
+
+  const columns: DataColumn<SectionRow>[] = bloc.columns.map((colonne) => ({
+    key: colonne.key,
+    header: colonne.label,
+    cell: (row) => (
+      <Cellule valeur={row[colonne.key]} format={colonne.format} />
+    ),
+    sortValue: (row) => cellSortValue(row[colonne.key]),
+  }));
+  if (rowActions.length > 0)
+    columns.push({
+      key: "__row_actions",
+      header: (
+        <span className="sr-only">{t("admin.sectionBlocks.actions")}</span>
+      ),
+      cell: (row) => (
+        // A click in an action's confirmation (its text, its form) stays there: it does not open the row.
+        // The keyboard never opens a row from here (only the first cell's link does): no key handler to pair.
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
+        <span
+          className="inline-flex flex-wrap gap-2"
+          onClick={(event) => event.stopPropagation()}
+        >
+          {rowActions.map((action) => (
+            <BoutonDAction
+              key={action.label}
+              action={action}
+              org={org}
+              itemKey={keyOf(row)}
+              onDone={() => void rows.refetch()}
+            />
+          ))}
+        </span>
+      ),
+    });
+
+  const bulkActions: BulkAction<SectionRow>[] = (bloc.bulk_actions ?? []).map(
+    (action, index) => {
+      const key = `bulk-${index}`;
+      const params = action.params as JsonSchema | undefined;
+      const values = () => bulkValues.current[key] ?? {};
+      return {
+        key,
+        label: action.label,
+        tone: action.danger ? "danger" : "default",
+        confirmLabel: t("admin.sectionBlocks.confirm", { label: action.label }),
+        confirm: (chosen) => (
+          <div className="space-y-2">
+            <p>
+              {t("admin.sectionBlocks.bulkQuestion", {
+                label: action.label,
+                n: chosen.length,
+              })}
+            </p>
+            {action.confirm && <p>{action.confirm}</p>}
+            {params && (
+              <SchemaForm
+                schema={params}
+                value={values()}
+                onChange={(next) => setBulkValues(key, next)}
+                org={org}
+              />
+            )}
+          </div>
+        ),
+        run: async (chosen) => {
+          const given = values();
+          if (params) {
+            const missing = missingFields(params, given);
+            if (missing.length > 0)
+              throw new Error(
+                t("admin.sectionBlocks.bulkMissing", {
+                  fields: missing.join(", "),
+                }),
+              );
+          }
+          // One call per row, one after the other: a refusal of one does not stop the others, and is said.
+          const refused: string[] = [];
+          for (const row of chosen) {
+            try {
+              await api.sectionCall(
+                action.method ?? "POST",
+                fillPath(action.path, org, keyOf(row)),
+                params ? given : undefined,
+              );
+            } catch (cause) {
+              refused.push(
+                `${keyOf(row)}: ${cause instanceof Error ? cause.message : t("admin.policyCeiling.refused")}`,
+              );
+            }
+          }
+          setBulkValues(key);
+          await client.invalidateQueries({ queryKey: ["admin-table", org] });
+          if (refused.length > 0)
+            throw new Error(
+              t("admin.sectionBlocks.bulkRefused", {
+                n: refused.length,
+                total: chosen.length,
+                detail: refused.join("; "),
+              }),
+            );
+        },
+      };
+    },
+  );
+
   return (
     <Card title={bloc.title}>
       {bloc.description && (
         <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>
       )}
+      {above}
       {rows.error && <ErrorNote>{String(rows.error)}</ErrorNote>}
-      {rows.data && rows.data.length === 0 && (
-        <Empty>{t("admin.sectionBlocks.nothingYet")}</Empty>
-      )}
-      {rows.data && rows.data.length > 0 && (
-        <Table aria-label={bloc.title}>
-          <THead>
-            <TR>
-              {bloc.columns.map((colonne) => (
-                <TH key={colonne.key}>{colonne.label}</TH>
-              ))}
-              {bloc.row_actions && bloc.row_actions.length > 0 && (
-                <TH>
-                  <span className="sr-only">
-                    {t("admin.openTokens.actions")}
-                  </span>
-                </TH>
-              )}
-            </TR>
-          </THead>
-          <TBody>
-            {rows.data.map((row, index) => (
-              <TR key={String(row[rowKey] ?? index)}>
-                {bloc.columns.map((colonne) => (
-                  <TD key={colonne.key}>
-                    <Cellule
-                      valeur={row[colonne.key]}
-                      format={colonne.format}
-                    />
-                  </TD>
-                ))}
-                {bloc.row_actions && bloc.row_actions.length > 0 && (
-                  <TD>
-                    <span className="inline-flex gap-2">
-                      {bloc.row_actions.map((action) => (
-                        <BoutonDAction
-                          key={action.label}
-                          action={action}
-                          org={org}
-                          itemKey={String(row[rowKey] ?? "")}
-                          onDone={() => void rows.refetch()}
-                        />
-                      ))}
-                    </span>
-                  </TD>
-                )}
-              </TR>
-            ))}
-          </TBody>
-        </Table>
+      {rows.data && (
+        <DataTable
+          toolbar={toolbar}
+          rows={rows.data}
+          columns={columns}
+          rowKey={(row) => keyOf(row) || JSON.stringify(row)}
+          searchText={(row) =>
+            bloc.columns.map((colonne) => cellText(row[colonne.key])).join(" ")
+          }
+          searchPlaceholder={t("admin.sectionBlocks.search", {
+            title: bloc.title,
+          })}
+          rowHref={(row) => `${href}/rows/${encodeURIComponent(keyOf(row))}`}
+          bulkActions={bulkActions.length > 0 ? bulkActions : undefined}
+          createHref={bloc.create ? `${href}/new` : undefined}
+          createLabel={bloc.create?.label}
+          empty={t("admin.sectionBlocks.nothingYet")}
+          caption={bloc.title}
+        />
       )}
     </Card>
   );
 }
 
-function Cellule({ valeur, format }: { valeur: unknown; format?: string }) {
+export function Cellule({
+  valeur,
+  format,
+}: {
+  valeur: unknown;
+  format?: string;
+}) {
   if (valeur === undefined || valeur === null || valeur === "")
     return <span className="text-ink-muted">—</span>;
   if (format === "date") return <>{shortDate(String(valeur))}</>;
   if (format === "badge") return <Badge tone="neutral">{String(valeur)}</Badge>;
   if (format === "code")
     return <code className="text-xs">{String(valeur)}</code>;
-  return (
-    <>{typeof valeur === "object" ? JSON.stringify(valeur) : String(valeur)}</>
-  );
+  return <>{cellWords(valeur)}</>;
+}
+
+/** An object cell as words: a list joined, a flat map as `a → b; c → d`; anything deeper stays JSON. */
+export function cellWords(value: unknown): string {
+  if (typeof value !== "object" || value === null) return String(value);
+  const simple = (v: unknown) =>
+    typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+  if (Array.isArray(value))
+    return value.every(simple) ? value.join(", ") : JSON.stringify(value);
+  const entries = Object.entries(value);
+  if (entries.every(([, v]) => simple(v)))
+    return entries.map(([k, v]) => `${k} → ${String(v)}`).join("; ");
+  return JSON.stringify(value);
 }
 
 /**
@@ -311,16 +511,22 @@ function pendingActionValues(
  * from it, the interrupted action opens again, filled in, and waits for a NEW confirmation: it is
  * never sent on its own (S42-04b).
  */
-function BoutonDAction({
+export function BoutonDAction({
   action,
   org,
   itemKey,
   onDone,
+  onCancel,
+  openAtFirst = false,
 }: {
   action: AdminAction;
   org: string;
   itemKey?: string;
   onDone?: () => void;
+  /** Cancel leaves (a creation page goes back to its list) instead of closing the form. */
+  onCancel?: () => void;
+  /** The form is shown at once: a creation page is nothing else. */
+  openAtFirst?: boolean;
 }) {
   const client = useQueryClient();
   const { t } = useMessages();
@@ -330,7 +536,7 @@ function BoutonDAction({
   const [resumed] = useState(() =>
     action.reauth ? pendingActionValues(method, path) : null,
   );
-  const [ouvert, setOuvert] = useState(resumed !== null);
+  const [ouvert, setOuvert] = useState(openAtFirst || resumed !== null);
   const [valeurs, setValeurs] = useState<Record<string, unknown>>(
     resumed ?? {},
   );
@@ -443,6 +649,7 @@ function BoutonDAction({
           size="sm"
           disabled={enCours}
           onClick={() => {
+            if (onCancel) return onCancel();
             setOuvert(false);
             setMessage(null);
             setRefus(null);
@@ -462,7 +669,13 @@ function BoutonDAction({
 }
 
 /** A secret shown once: displayed here, never kept, neither in request memory nor elsewhere. */
-function BlocSecret({ bloc, org }: { bloc: AdminSecretOnce; org: string }) {
+export function SecretOnceBody({
+  bloc,
+  org,
+}: {
+  bloc: AdminSecretOnce;
+  org: string;
+}) {
   const client = useQueryClient();
   const { t } = useMessages();
   const params = bloc.params as JsonSchema | undefined;
@@ -491,10 +704,7 @@ function BlocSecret({ bloc, org }: { bloc: AdminSecretOnce; org: string }) {
   }
 
   return (
-    <Card title={bloc.label}>
-      {bloc.description && (
-        <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>
-      )}
+    <>
       {secret ? (
         <div className="space-y-2" data-testid="secret-once">
           <p className="text-sm text-warn">
@@ -537,6 +747,24 @@ function BlocSecret({ bloc, org }: { bloc: AdminSecretOnce; org: string }) {
           {erreur && <ErrorNote>{erreur}</ErrorNote>}
         </div>
       )}
+    </>
+  );
+}
+
+/** A secret shown once, as a card of its own. */
+export function BlocSecret({
+  bloc,
+  org,
+}: {
+  bloc: AdminSecretOnce;
+  org: string;
+}) {
+  return (
+    <Card title={bloc.label}>
+      {bloc.description && (
+        <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>
+      )}
+      <SecretOnceBody bloc={bloc} org={org} />
     </Card>
   );
 }

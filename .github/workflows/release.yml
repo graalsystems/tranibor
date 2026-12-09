@@ -55,7 +55,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       # macOS and Windows build with the python.org-style interpreter of setup-python; Linux with
       # the manylinux image's own.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -204,7 +204,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         id: python
         with: { python-version: "3.12" }
@@ -331,7 +331,11 @@ jobs:
           context: .
           file: ${{ matrix.file }}
           target: ${{ matrix.target }}
-          build-contexts: ${{ matrix.image == 'api' && 'cli=dist/cli,outpost=dist/outpost' || '' }}
+          # One context per line: build-push-action splits this list on newlines only, so a comma would make one
+          # context named `cli` at the path `dist/cli,outpost=dist/outpost` (the 0.31.0 release failed so).
+          build-contexts: |
+            ${{ matrix.image == 'api' && 'cli=dist/cli' || '' }}
+            ${{ matrix.image == 'api' && 'outpost=dist/outpost' || '' }}
           platforms: linux/${{ matrix.platform }}
           # The About panel shows which commit the image was built from (S42-12, `GET /edition`).
           build-args: REVISION=${{ github.sha }}
@@ -682,7 +686,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: the tagged version is the repository's
         # No more `sed` at build time: versions are set BEFORE the tag, with
         # `tools/bump_version.py`, and the repository always tells the truth. A tag that does not
@@ -716,7 +720,7 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv build --package tranibor-contracts --package tranibor-agent-sdk --out-dir dist
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with: { packages-dir: dist }
@@ -730,7 +734,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: build the Python packages
         # An Apache 2.0 repository none of whose nine packages was distributable: the wheels
         # ship with the release (no PyPI until the names are reserved).
@@ -763,7 +767,7 @@ jobs:
         env:
           FULL_LIST: ${{ github.server_url }}/${{ github.repository }}/commits/${{ github.ref_name }}
         run: python3 tools/release_notes.py cap release-notes.md --max-bytes 60000 --full-list "$FULL_LIST"
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           body_path: release-notes.md
           # GitHub's own list only from an earlier release that is an ancestor: from a rewritten
@@ -990,7 +994,7 @@ jobs:
         with:
           name: desktop-dist
           path: dist
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: dist/desktop/*
       - name: the notes say what an unsigned installer costs

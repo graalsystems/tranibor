@@ -14,6 +14,8 @@ const sources: AgentSource[] = [
   { n: 2, kind: "work_item", title: "Tickets waiting for a person", title_key: "ask.source.tickets_waiting", url: "", read_at: at },
   { n: 3, kind: "work_item", title: "Project Billing API", title_key: "ask.source.project", params: { project: "Billing API" }, url: "/projects/p1", read_at: at },
   { n: 4, kind: "work_item", title: "What changed since 2026-12-01", title_key: "ask.source.changes_since", params: { since: "2026-12-01" }, url: "", read_at: at },
+  { n: 6, kind: "run", title: "Run triage (succeeded)", title_key: "ask.source.run", params: { stage: "triage", status: "succeeded" }, url: "/runs/r1", read_at: at },
+  { n: 7, kind: "run", title: "Run (failed)", title_key: "ask.source.run_no_stage", params: { status: "failed" }, url: "", read_at: at },
   { n: 5, kind: "work_item", title: "REC-13 — Late supplier", url: "/work-items/w1", read_at: at },
 ];
 
@@ -42,6 +44,9 @@ describe("the source titles", () => {
       expect(screen.getByText("Tickets qui attendent une personne")).toBeInTheDocument(); // lang: fr-ok
       expect(screen.getByText("Projet Billing API")).toBeInTheDocument(); // lang: fr-ok
       expect(screen.getByText("Ce qui a changé depuis le 2026-12-01")).toBeInTheDocument(); // lang: fr-ok
+      // A run: its status is said in words, not left as the code (S63-113).
+      expect(screen.getByText("Exécution triage (réussie)")).toBeInTheDocument(); // lang: fr-ok
+      expect(screen.getByText("Exécution (échouée)")).toBeInTheDocument(); // lang: fr-ok
       expect(screen.getByText("REC-13 — Late supplier")).toBeInTheDocument(); // a ticket's own name is kept
       const cards = [...container.querySelectorAll("[data-testid=source-card]")].map((c) => c.getAttribute("data-title"));
       expect(cards).toContain("Projet Billing API"); // lang: fr-ok

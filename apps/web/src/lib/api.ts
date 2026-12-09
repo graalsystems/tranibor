@@ -114,6 +114,8 @@ import type {
   SkillSources,
   SkillUpdate,
   SkillVersion,
+  AskConnector,
+  AskConnectorList,
   AskKnowledge,
   KnowledgeBase,
   KnowledgeDistillEstimate,
@@ -150,6 +152,7 @@ import type {
   Artifact,
   ArtifactRef,
   AdminSection,
+  AuditEntryDetail,
   AuditPage,
   ConnectorType,
   ExecutorInfo,
@@ -222,6 +225,8 @@ import type {
   PendingList,
   Memory,
   MemoryAbReport,
+  MemoryOverview,
+  ProjectMemorySummary,
   GatewayKeyPage,
   ActionPage,
   OrgConnectorPage,
@@ -248,6 +253,7 @@ import type {
   HandOffPage,
   RunEventPage,
   RunPage,
+  ProjectRunPage,
   TimelinePage,
   MemoryStore,
   MemoryStoreCreate,
@@ -451,6 +457,11 @@ export type Problem = {
   refusal?: OutpostRefusalCode;
   /** Seconds before asking again, on a 429 (an outpost's quota at discovery, ADR 0148 §10). */
   retry_after?: number;
+  /** The forge instance a declaration's lookup refusal concerns (`forge_private`, `forge_behind_proxy`). */
+  base_url?: string;
+  /** The connector whose lookup token was sent or could not be read (`forge_private`,
+   * `forge_lookup_token_unusable`). */
+  connector?: string;
 };
 
 export class ApiError extends Error {
@@ -1169,6 +1180,14 @@ export const api = {
     request<KnowledgeBase>(`/projects/${encodeURIComponent(project)}/knowledge`, { method: "POST", body: JSON.stringify(body) }),
   /** What Ask can read (S63-71): administrators only. */
   askKnowledge: (org: string) => request<AskKnowledge>(`/orgs/${org}/ask/knowledge`),
+  /** The MCP servers Ask can use (S63-118, ADR 0277): administrators only; every connector, why one cannot be opened. */
+  askConnectors: (org: string) => request<AskConnectorList>(`/orgs/${org}/ask/connectors`),
+  /** Opens a connector to Ask (idempotent): every member's discussion is offered its reads, each as the person. */
+  offerAskConnector: (org: string, name: string) =>
+    request<AskConnector>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, { method: "PUT" }),
+  /** Closes it to Ask again (idempotent, 204). */
+  withdrawAskConnector: (org: string, name: string) =>
+    request<void>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, { method: "DELETE" }),
   updateKnowledgeBase: (org: string, slug: string, body: KnowledgeBasePatch) =>
     request<KnowledgeBase>(`/orgs/${org}/knowledge/${slug}`, { method: "PATCH", body: JSON.stringify(body) }),
   /** Who holds a role on a base (S42-11): readable and replaceable by callers who can share it. */
@@ -1365,6 +1384,9 @@ export const api = {
   runLogs: (runId: string) => request<RunLogs>(`/runs/${runId}/logs`),
 
   projects: (org: string = DEFAULT_ORG) => request<ProjectPage>(`/orgs/${org}/projects`),
+  /** Every project the caller may read, every page (ADR 0206): what the projects table searches and sorts (ADR 0265 §6). */
+  allProjects: (org: string) =>
+    everyRow((cursor) => request<ProjectPage>(`/orgs/${org}/projects${pageQuery({ cursor, limit: 200 })}`)),
   project: (id: string) => request<ProjectDto>(`/projects/${qualify(id)}`),
   /** What the project still lacks to run, computed by the API from stored state (S40-06). */
   projectReadiness: (id: string) => request<ProjectReadiness>(`/projects/${qualify(id)}/readiness`),
@@ -1959,6 +1981,12 @@ export const api = {
   /** A ticket's runs, oldest first, every page: the table, the proposal and the journey fold the whole set. */
   runs: (itemId: string): Promise<Run[]> =>
     everyRow((cursor) => request<RunPage>(`/work-items/${itemId}/runs${pageQuery({ cursor, limit: 200 })}`)),
+  /**
+   * One page of a project's runs, newest first, each with its work item (OR-1204A-project-runs, ADR 0206):
+   * the list follows the cursor a page at a time, it does not read the whole history.
+   */
+  projectRuns: (id: string, page: PageParams & { status?: string } = {}) =>
+    request<ProjectRunPage>(`/projects/${qualify(id)}/runs${pageQuery(page, { status: page.status })}`),
   run: (runId: string) => request<Run>(`/runs/${runId}`),
   /**
    * Stops one run now, with a reason (ADR 0142 §2): its work item then waits for a person. 409 when the
@@ -1983,7 +2011,8 @@ export const api = {
   /** What fills the run's model context: the last call's sections and the series of totals (ADR 0141 §6). */
   runContext: (runId: string) => request<RunContext>(`/runs/${runId}/context-breakdown`),
 
-  releases: (id: string, env?: string) => request<ReleasePage>(`/projects/${qualify(id)}/releases${query(env ? { env } : undefined)}`),
+  releases: (id: string, env?: string, page: PageParams = {}) =>
+    request<ReleasePage>(`/projects/${qualify(id)}/releases${pageQuery(page, { env })}`),
   train: (id: string, env: string) => request<TrainStatus>(`/projects/${qualify(id)}/trains/${env}`),
   departTrain: (id: string, env: string) => request<unknown>(`/projects/${qualify(id)}/trains/${env}/depart`, { method: "POST" }),
   freezeTrain: (id: string, env: string, reason: string) =>
@@ -2035,6 +2064,14 @@ export const api = {
   /** Tickets with and without a memory over the last `weeks` (1-52): the report's verdict says whether memory helps. */
   memoryAbReport: (org: string = DEFAULT_ORG, weeks = 4) =>
     request<MemoryAbReport>(`/orgs/${org}/memory/ab-report${query({ weeks: String(weeks) })}`),
+  /** The project memories the caller reads: on or off, answering or not, the queue and the runs given a memory (#2776). */
+  projectMemoryOverview: (org: string = DEFAULT_ORG, weeks = 4) =>
+    request<MemoryOverview>(`/orgs/${org}/memory/projects${query({ weeks: String(weeks) })}`),
+  /** The same summary for one project, for its memory page (#2776). */
+  projectMemoryHealth: (id: string, weeks = 4) =>
+    request<ProjectMemorySummary>(`/projects/${qualify(id)}/memory/health${query({ weeks: String(weeks) })}`),
+  /** The readable projects whose memory loop's last cycle failed, for the inbox (#2776). */
+  memoryIngestionFailures: (org: string = DEFAULT_ORG) => request<MemoryOverview>(`/orgs/${org}/memory/failures`),
   /** Platform administrators only: the keys the model gateway minted for runs, never the secret. */
   gatewayKeys: (params: { q?: string; state?: "active" | "revoked"; cursor?: string; limit?: number } = {}) =>
     request<GatewayKeyPage>(
@@ -2109,10 +2146,21 @@ export const api = {
   costsCsvUrl: (id: string, groupBy = "day", filtre: CostFilter = {}) =>
     `${API_BASE}/projects/${qualify(id)}/costs.csv${query({ group_by: groupBy, ...compact(filtre) })}`,
   modelMatrix: (id: string) => request<ModelMatrix>(`/projects/${qualify(id)}/models/matrix`),
-  audit: (params?: { actor?: string; target_type?: string; cursor?: string; limit?: number }) => {
+  audit: (params?: {
+    actor?: string;
+    target_type?: string;
+    /** An action or a family: `org.connector` is `org.connector` and `org.connector.*`. */
+    action?: string;
+    since?: string;
+    until?: string;
+    cursor?: string;
+    limit?: number;
+  }) => {
     const filtres = Object.entries(params ?? {}).filter(([, valeur]) => valeur !== undefined && valeur !== "");
     return request<AuditPage>(`/audit${filtres.length ? `?${new URLSearchParams(filtres.map(([k, v]) => [k, String(v)]))}` : ""}`);
   },
+  /** One audit entry with its local integrity check (ADR 0276); 404 when it is not one this person may read. */
+  auditEntry: (id: string) => request<AuditEntryDetail>(`/audit/${encodeURIComponent(id)}`),
 };
 
 /** The fields of an `agent` actor that decide what its built-in agent runs (`GET /projects/{id}/builtin-agent`). */

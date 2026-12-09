@@ -450,11 +450,15 @@ async def _sync_operations(session: AsyncSession, instance: OrgConnector) -> Non
                     groups=[],
                     input_schema=op.get("input_schema"),
                     description=op.get("description") or None,
+                    effects=sorted(op.get("effects") or []),
                 )
             )
             continue
         if row.access != op["access"]:
             row.access, row.policy = str(op["access"]), floor_policy(op)
+        # The declared effects are a floor (ADR 0253 §2): an upgrade adds what it declares, and keeps what
+        # the organisation added.
+        row.effects = sorted(set(row.effects or []) | set(op.get("effects") or []))
         row.description = op.get("description") or row.description
         if op.get("input_schema") is not None:
             row.input_schema = op["input_schema"]
@@ -669,18 +673,82 @@ def egress_of(server: dict[str, Any], config: dict[str, Any]) -> tuple[tuple[str
     return tuple(sorted(found))
 
 
+def _where(path: Any) -> str:
+    return "/".join(str(p) for p in path)
+
+
+def _rule_of(error: Any) -> str:
+    """What an error says of its rule, from the rule alone: never the value, which may be a secret."""
+    rule, wanted = error.validator, error.validator_value
+    if rule == "enum" and isinstance(wanted, list):
+        return "must be one of " + ", ".join(str(v) for v in wanted)
+    if rule == "type":
+        kinds = wanted if isinstance(wanted, list) else [wanted]
+        return "must be of type " + " or ".join(str(k) for k in kinds)
+    if rule == "const":
+        return "has a fixed value that this one is not"
+    if rule == "minItems":
+        return f"at least {wanted} item{'' if wanted == 1 else 's'}"
+    if rule == "maxItems":
+        return f"at most {wanted} item{'' if wanted == 1 else 's'}"
+    if rule == "minLength":
+        return f"at least {wanted} character{'' if wanted == 1 else 's'}"
+    if rule == "maxLength":
+        return f"at most {wanted} character{'' if wanted == 1 else 's'}"
+    if rule == "pattern":
+        return "does not match the expected pattern"
+    if rule == "format":
+        return f"is not a valid {wanted}"
+    if rule in {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"}:
+        return f"breaks its {rule} of {wanted}"
+    if rule == "uniqueItems":
+        return "has duplicate items"
+    return f"breaks the rule `{rule}`"
+
+
 def configuration_problems(server: dict[str, Any], config: dict[str, Any], *, partial: bool) -> list[str]:
-    """What the configuration breaks of the server's schema; `partial`: required fields not asked."""
+    """What the configuration breaks of the server's schema, in words that name the field; `partial`:
+    required fields not asked.
+
+    The configuration an install reconciles is the resolved one, secrets included, so a message never
+    carries a value (`e.message` would quote it): the field and the rule only. A missing secret is
+    named apart from the settings, because it is sealed, not typed in the form."""
     import jsonschema
 
     schema = dict(server.get("config_schema") or {"type": "object"})
     if partial:
         schema.pop("required", None)
+    secrets = {str(f) for f in server.get("secret_fields") or ()}
     validator = jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker())
-    return [
-        f"{'/'.join(str(p) for p in e.absolute_path) or '(root)'}: {e.validator}"
-        for e in sorted(validator.iter_errors(config), key=lambda e: list(e.absolute_path))
-    ]
+    missing: dict[str, tuple[list[str], list[str]]] = {}
+    found: list[tuple[str, str]] = []
+    for e in validator.iter_errors(config):
+        path = _where(e.absolute_path)
+        if e.validator == "required" and isinstance(e.instance, dict):
+            fields, sealed = missing.setdefault(path, ([], []))
+            for name in e.validator_value:
+                if name not in e.instance:
+                    bucket = sealed if (not path and name in secrets) else fields
+                    if name not in bucket:
+                        bucket.append(str(name))
+        elif e.validator == "additionalProperties" and isinstance(e.instance, dict):
+            props = set((e.schema.get("properties") or {}).keys())
+            unknown = sorted(str(k) for k in e.instance if k not in props)
+            found.append((path, "unknown field(s) " + ", ".join(unknown)))
+        else:
+            found.append((path, _rule_of(e)))
+    lines: list[tuple[str, str]] = []
+    for path, (fields, sealed) in missing.items():
+        parts = []
+        if fields:
+            parts.append("missing " + ", ".join(fields))
+        if sealed:
+            parts.append("secrets not set: " + ", ".join(sealed))
+        if parts:
+            lines.append((path, "; ".join(parts)))
+    lines.extend(found)
+    lines.sort(key=lambda pair: (pair[0], pair[1]))
+    return [f"{path}: {text}" if path else text for path, text in lines]
 
 
 async def check_egress(session: AsyncSession, instance: OrgConnector, config: dict[str, Any]) -> None:

@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import {
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { use, useState } from "react";
 import {
@@ -16,27 +12,25 @@ import {
   type AgentImplicite,
 } from "@/components/agents/registry";
 import { ScopeBadge } from "@/components/agents/governance";
+import { BulkOutcomeNote } from "@/components/bulk-outcome";
+import {
+  DataTable,
+  type BulkAction,
+  type DataColumn,
+} from "@/components/data-table";
 import {
   Badge,
   Button,
   Card,
   Disclosure,
-  Empty,
   ErrorNote,
-  Input,
   Select,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-  Table,
   buttonClasses,
 } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
+import { onEach, type BulkOutcome } from "@/lib/bulk";
 import { useSession } from "@/lib/session";
 import type { Agent, ProjectAgent, WorkflowAgent } from "@/lib/types";
-import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { BuiltinAgentOfActor } from "@/components/agents/builtin-agent";
 import { rich } from "@/components/project/rich";
 import { useMessages } from "@/lib/i18n";
@@ -53,16 +47,13 @@ export default function ProjectAgentsPage({
   const { slug } = use(params);
   const { org } = useSession();
   const { t } = useMessages();
-  // The server pages the pins (ADR 0206): "More" asks for the next page by its cursor.
-  const pins = useInfiniteQuery({
+  // The server pages the pins (ADR 0206): every page is read before the table (ADR 0265 §6), a
+  // project pins a handful.
+  const pins = useQuery({
     queryKey: ["project-agents", slug],
-    queryFn: ({ pageParam }) =>
-      api.projectAgents(slug, { cursor: pageParam, limit: 50 }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) =>
-      last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined,
+    queryFn: () => allPins(slug),
   });
-  const pinned = pins.data?.pages.flatMap((page) => page.items);
+  const pinned = pins.data;
   const registre = useQuery({
     queryKey: ["agents", org],
     queryFn: () => api.agents(org),
@@ -74,12 +65,6 @@ export default function ProjectAgentsPage({
   // A project's own agents come first; a personal agent, or another project's, cannot be pinned here (ADR 0061).
   const own = (registre.data ?? []).filter(
     (a) => a.scope === "project" && a.project === slug,
-  );
-  const pinnable = (registre.data ?? []).filter(
-    (a) =>
-      a.status === "active" &&
-      a.scope !== "personal" &&
-      !(a.scope === "project" && a.project !== slug),
   );
   return (
     <div className="space-y-6">
@@ -162,34 +147,10 @@ export default function ProjectAgentsPage({
           <p className="text-sm text-ink-muted">
             {t("project.agents.reading")}
           </p>
-        ) : pinned.length === 0 ? (
-          <Empty title={t("project.agents.nothingPinned")}>
-            {t("project.agents.nothingPinnedText")}
-          </Empty>
         ) : (
-          <>
-            <ul className="space-y-3" data-testid="pins">
-              {pinned.map((pin) => (
-                <Pinned key={pin.agent} projet={slug} pin={pin} />
-              ))}
-            </ul>
-            {pins.hasNextPage && (
-              <div className="mt-3" data-testid="pins-more">
-                <Button
-                  size="sm"
-                  disabled={pins.isFetchingNextPage}
-                  onClick={() => void pins.fetchNextPage()}
-                >
-                  {pins.isFetchingNextPage
-                    ? t("project.agents.reading")
-                    : t("project.agents.more")}
-                </Button>
-              </div>
-            )}
-          </>
+          <PinsTable projet={slug} pins={pinned} />
         )}
       </Card>
-      <Epingler projet={slug} agents={pinnable} />
       <Implicites projet={slug} org={org} registre={registre.data ?? []} />
     </div>
   );
@@ -262,191 +223,132 @@ function ProjectChannel({ projet }: { projet: string }) {
   );
 }
 
-function Pinned({ projet, pin }: { projet: string; pin: ProjectAgent }) {
-  const client = useQueryClient();
-  const { t } = useMessages();
-  const resserre = Object.values(pin.overrides ?? {}).some(
-    (value) => value != null,
-  );
-  return (
-    <li className="flex flex-wrap items-center gap-3 text-sm">
-      <Link
-        href={`/agents/${pin.agent}`}
-        className="font-medium hover:underline"
-      >
-        {pin.agent}
-      </Link>
-      <Badge tone="neutral">v{pin.version}</Badge>
-      <Badge tone={pin.channel ? "agent" : "neutral"} data-testid="pin-mode">
-        {pin.channel === "candidate"
-          ? t("project.agents.followsTesting")
-          : pin.channel === "stable"
-            ? t("project.agents.followsProduction")
-            : t("project.agents.fixedRevision")}
-      </Badge>
-      {resserre && <Badge tone="warn">{t("project.agents.tightened")}</Badge>}
-      <span className="text-xs text-ink-muted">
-        {versionSummary(pin.effective, t)}
-      </span>
-      <span className="ml-auto">
-        <ConfirmedGesture
-          question={t(
-            resserre
-              ? "project.agents.unpinQuestionTightened"
-              : "project.agents.unpinQuestion",
-            { agent: pin.agent },
-          )}
-          confirmer={t("project.agents.unpinConfirm", { agent: pin.agent })}
-          action={async () => {
-            await api.unpinProjectAgent(projet, pin.agent);
-            await client.invalidateQueries({
-              queryKey: ["project-agents", projet],
-            });
-          }}
-        >
-          {t("project.agents.unpin")}
-        </ConfirmedGesture>
-      </span>
-    </li>
-  );
+/** Every pin of a project, page after page (ADR 0206). */
+async function allPins(slug: string): Promise<ProjectAgent[]> {
+  const rows: ProjectAgent[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await api.projectAgents(slug, { cursor, limit: 200 });
+    rows.push(...page.items);
+    if (!page.meta.has_more || !page.meta.next_cursor) return rows;
+    cursor = page.meta.next_cursor;
+  }
 }
 
-/** Pin a version; its limits and budgets can only be lowered (the API refuses otherwise). */
-function Epingler({ projet, agents }: { projet: string; agents: Agent[] }) {
+function tightened(pin: ProjectAgent): boolean {
+  return Object.values(pin.overrides ?? {}).some((value) => value != null);
+}
+
+/**
+ * The project's pins (rule A, ADR 0265): agent, revision, what it follows, whether the project tightened
+ * it, and what a run gets; searchable, sortable, in pages; a row opens the agent. Ticked pins are unpinned
+ * once confirmed (what is lost said first); Pin an agent opens `/p/<slug>/agents/pin`.
+ */
+function PinsTable({ projet, pins }: { projet: string; pins: ProjectAgent[] }) {
   const client = useQueryClient();
   const { t } = useMessages();
-  const [agent, setAgent] = useState("");
-  const [version, setVersion] = useState("");
-  const [mode, setMode] = useState<"stable" | "candidate" | "fixed">("stable");
-  const [quotidien, setQuotidien] = useState("");
-  const [tours, setTours] = useState("");
-  const [erreur, setErreur] = useState<string | null>(null);
-  const choisi = agents.find((a) => a.slug === agent);
-  async function epingler() {
-    setErreur(null);
-    try {
-      await api.pinProjectAgent(projet, agent, {
-        ...(mode === "fixed"
-          ? { version: Number(version || choisi?.latest_version || 1) }
-          : { channel: mode }),
-        overrides: {
-          ...(quotidien ? { budget: { daily_usd: Number(quotidien) } } : {}),
-          ...(tours ? { limits: { max_turns: Number(tours) } } : {}),
-        },
-      });
-      setAgent("");
-      setVersion("");
-      setMode("stable");
-      setQuotidien("");
-      setTours("");
-      await client.invalidateQueries({ queryKey: ["project-agents", projet] });
-    } catch (cause) {
-      setErreur(
-        cause instanceof Error ? cause.message : t("project.agents.pinRefused"),
-      );
-    }
-  }
-  if (agents.length === 0) return null;
+  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
+  const follows = (pin: ProjectAgent) =>
+    pin.channel === "candidate"
+      ? t("project.agents.followsTesting")
+      : pin.channel === "stable"
+        ? t("project.agents.followsProduction")
+        : t("project.agents.fixedRevision");
+  const columns: DataColumn<ProjectAgent>[] = [
+    {
+      key: "agent",
+      header: t("project.agents.agent"),
+      cell: (pin) => <span data-verbatim>{pin.agent}</span>,
+      sortValue: (pin) => pin.agent,
+    },
+    {
+      key: "version",
+      header: t("project.agents.revision"),
+      cell: (pin) => <Badge tone="neutral">v{pin.version}</Badge>,
+      sortValue: (pin) => pin.version,
+    },
+    {
+      key: "follows",
+      header: t("project.agents.follow"),
+      cell: (pin) => (
+        <Badge tone={pin.channel ? "agent" : "neutral"} data-testid="pin-mode">
+          {follows(pin)}
+        </Badge>
+      ),
+      sortValue: (pin) => follows(pin),
+    },
+    {
+      key: "tightened",
+      header: t("project.agents.tightened"),
+      cell: (pin) =>
+        tightened(pin) ? (
+          <Badge tone="warn">{t("project.agents.tightened")}</Badge>
+        ) : null,
+      sortValue: (pin) => (tightened(pin) ? 1 : 0),
+    },
+    {
+      key: "effective",
+      header: t("project.agents.effective"),
+      cell: (pin) => (
+        <span className="text-xs text-ink-muted">
+          {versionSummary(pin.effective, t)}
+        </span>
+      ),
+    },
+  ];
+  const bulkActions: BulkAction<ProjectAgent>[] = [
+    {
+      key: "unpin",
+      label: t("project.agents.unpin"),
+      tone: "danger",
+      confirm: (rows) =>
+        t(
+          rows.some(tightened)
+            ? "project.agents.unpinManyTightened"
+            : "project.agents.unpinMany",
+          { n: rows.length, agents: rows.map((pin) => pin.agent).join(", ") },
+        ),
+      run: async (rows) => {
+        setOutcome(null);
+        setOutcome(
+          await onEach(
+            rows,
+            (pin) => pin.agent,
+            (pin) => api.unpinProjectAgent(projet, pin.agent),
+          ),
+        );
+        await client.invalidateQueries({
+          queryKey: ["project-agents", projet],
+        });
+      },
+    },
+  ];
   return (
-    <Card title={t("project.agents.pinTitle")}>
-      <form
-        className="grid gap-3 md:grid-cols-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void epingler();
-        }}
-      >
-        <label className="space-y-1">
-          <span className="text-xs text-ink-muted">
-            {t("project.agents.agent")}
-          </span>
-          <Select
-            value={agent}
-            onChange={(e) => {
-              setAgent(e.target.value);
-              setVersion("");
-            }}
-          >
-            <option value="">—</option>
-            {agents.map((a) => (
-              <option key={a.slug} value={a.slug}>
-                {a.display_name}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="space-y-1">
-          <span className="text-xs text-ink-muted">
-            {t("project.agents.follow")}
-          </span>
-          <Select
-            value={mode}
-            onChange={(e) => setMode(e.target.value as typeof mode)}
-            disabled={!choisi}
-          >
-            <option value="stable">
-              {t("project.agents.followProduction")}
-            </option>
-            <option value="candidate">
-              {t("project.agents.followTesting")}
-            </option>
-            <option value="fixed">{t("project.agents.fixed")}</option>
-          </Select>
-        </label>
-        <label className="space-y-1">
-          <span className="text-xs text-ink-muted">
-            {t("project.agents.revision")}
-          </span>
-          <Select
-            value={version}
-            onChange={(e) => setVersion(e.target.value)}
-            disabled={!choisi || mode !== "fixed"}
-          >
-            {Array.from(
-              { length: choisi?.latest_version ?? 0 },
-              (_, i) => (choisi?.latest_version ?? 0) - i,
-            ).map((v) => (
-              <option key={v} value={v}>
-                v{v}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <label className="space-y-1">
-          <span className="text-xs text-ink-muted">
-            {t("project.agents.dailyBudget")}
-          </span>
-          <Input
-            type="number"
-            min={0}
-            step="0.5"
-            value={quotidien}
-            onChange={(e) => setQuotidien(e.target.value)}
-          />
-        </label>
-        <label className="space-y-1">
-          <span className="text-xs text-ink-muted">
-            {t("project.agents.maxTurns")}
-          </span>
-          <Input
-            type="number"
-            min={1}
-            value={tours}
-            onChange={(e) => setTours(e.target.value)}
-          />
-        </label>
-        <div className="md:col-span-4">
-          <Button type="submit" size="sm" disabled={!agent}>
-            {t("project.agents.pin")}
-          </Button>
-        </div>
-        {erreur && (
-          <div className="md:col-span-4">
-            <ErrorNote>{erreur}</ErrorNote>
-          </div>
-        )}
-      </form>
-    </Card>
+    <div className="space-y-3">
+      {outcome && <BulkOutcomeNote outcome={outcome} testId="pins-outcome" />}
+      <DataTable
+        rows={pins}
+        columns={columns}
+        rowKey={(pin) => pin.agent}
+        searchText={(pin) =>
+          [pin.agent, `v${pin.version}`, follows(pin)].join(" ")
+        }
+        searchPlaceholder={t("project.agents.searchPins")}
+        rowHref={(pin) => `/agents/${encodeURIComponent(pin.agent)}`}
+        bulkActions={bulkActions}
+        createHref={`/p/${encodeURIComponent(projet)}/agents/pin`}
+        createLabel={t("project.agents.pinTitle")}
+        caption={t("project.agents.pinned")}
+        testId="pins"
+        initialSort={{ key: "agent", direction: "asc" }}
+        empty={
+          <>
+            <strong>{t("project.agents.nothingPinned")}</strong>{" "}
+            {t("project.agents.nothingPinnedText")}
+          </>
+        }
+      />
+    </div>
   );
 }
 
@@ -635,6 +537,91 @@ function AgentsThisProjectRuns({ projet }: { projet: string }) {
     retry: false,
   });
   const parRef = new Map((resolu.data ?? []).map((r) => [r.ref, r]));
+  const whatRuns = (a: WorkflowAgent) => {
+    const slug = a.agent?.split("@")[0];
+    const resolution = a.agent ? parRef.get(a.agent) : undefined;
+    return (
+      <>
+        {slug && a.registered ? (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <Link href={`/agents/${slug}`} className="hover:underline">
+              {resolution?.display_name ?? slug}
+            </Link>
+            {resolution?.status === "resolved" && (
+              <Badge tone="neutral">
+                v{resolution.version}
+                {resolution.pinned ? t("project.agents.pinnedSuffix") : ""}
+              </Badge>
+            )}
+            {resolution && resolution.status !== "resolved" && (
+              <Badge tone="failed" variant="soft">
+                {resolution.reason ?? resolution.status}
+              </Badge>
+            )}
+          </span>
+        ) : slug ? (
+          <Badge tone="failed" variant="soft">
+            {t("project.agents.notInRegistry", { slug })}
+          </Badge>
+        ) : (
+          <span className="text-ink-muted">
+            {rich(t("project.agents.builtin"), {
+              playbook: a.role
+                ? t("project.agents.playbook", { role: a.role })
+                : "",
+              link: (
+                <a href="#implicit-agents" className="underline">
+                  {t("project.agents.seeWhat")}
+                </a>
+              ),
+            })}
+          </span>
+        )}
+      </>
+    );
+  };
+  const columns: DataColumn<WorkflowAgent>[] = [
+    {
+      key: "actor",
+      header: t("project.agents.actor"),
+      cell: (a) => <span data-verbatim>{a.actor}</span>,
+      sortValue: (a) => a.actor,
+    },
+    {
+      key: "workflow",
+      header: t("project.agents.workflow"),
+      cell: (a) => (
+        <Link
+          href={`/p/${projet}/workflows/${a.workflow}`}
+          className="hover:underline"
+        >
+          {a.workflow}
+        </Link>
+      ),
+      sortValue: (a) => a.workflow,
+    },
+    {
+      key: "whatRuns",
+      header: t("project.agents.whatRuns"),
+      cell: whatRuns,
+      sortValue: (a) => a.agent ?? a.role ?? "",
+    },
+    {
+      key: "model",
+      header: t("project.agents.model"),
+      cell: (a) => {
+        const slug = a.agent?.split("@")[0];
+        return (
+          <code className="text-xs">
+            {slug && a.registered
+              ? t("project.agents.agentOwn")
+              : (a.model ?? "profile:by_size")}
+          </code>
+        );
+      },
+      sortValue: (a) => a.model,
+    },
+  ];
   if (lu.error || !lu.data) return null;
   return (
     <Card title={t("project.agents.thisProjectRuns")}>
@@ -643,84 +630,30 @@ function AgentsThisProjectRuns({ projet }: { projet: string }) {
           {t("project.agents.noAgentStep")}
         </p>
       ) : (
-        <Table data-testid="project-agents">
-          <THead>
-            <TR>
-              <TH>{t("project.agents.actor")}</TH>
-              <TH>{t("project.agents.workflow")}</TH>
-              <TH>{t("project.agents.whatRuns")}</TH>
-              <TH>{t("project.agents.model")}</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {lu.data.map((a: WorkflowAgent) => {
-              const slug = a.agent?.split("@")[0];
-              const resolution = a.agent ? parRef.get(a.agent) : undefined;
-              return (
-                <TR key={`${a.workflow}/${a.actor}`}>
-                  <TD className="font-medium">{a.actor}</TD>
-                  <TD>
-                    <Link
-                      href={`/p/${projet}/workflows/${a.workflow}`}
-                      className="hover:underline"
-                    >
-                      {a.workflow}
-                    </Link>
-                  </TD>
-                  <TD>
-                    {slug && a.registered ? (
-                      <span className="inline-flex flex-wrap items-center gap-2">
-                        <Link
-                          href={`/agents/${slug}`}
-                          className="hover:underline"
-                        >
-                          {resolution?.display_name ?? slug}
-                        </Link>
-                        {resolution?.status === "resolved" && (
-                          <Badge tone="neutral">
-                            v{resolution.version}
-                            {resolution.pinned
-                              ? t("project.agents.pinnedSuffix")
-                              : ""}
-                          </Badge>
-                        )}
-                        {resolution && resolution.status !== "resolved" && (
-                          <Badge tone="failed" variant="soft">
-                            {resolution.reason ?? resolution.status}
-                          </Badge>
-                        )}
-                      </span>
-                    ) : slug ? (
-                      <Badge tone="failed" variant="soft">
-                        {t("project.agents.notInRegistry", { slug })}
-                      </Badge>
-                    ) : (
-                      <span className="text-ink-muted">
-                        {rich(t("project.agents.builtin"), {
-                          playbook: a.role
-                            ? t("project.agents.playbook", { role: a.role })
-                            : "",
-                          link: (
-                            <a href="#implicit-agents" className="underline">
-                              {t("project.agents.seeWhat")}
-                            </a>
-                          ),
-                        })}
-                      </span>
-                    )}
-                  </TD>
-                  <TD>
-                    <code className="text-xs">
-                      {slug && a.registered
-                        ? t("project.agents.agentOwn")
-                        : (a.model ?? "profile:by_size")}
-                    </code>
-                  </TD>
-                </TR>
-              );
-            })}
-          </TBody>
-        </Table>
+        <DataTable
+          rows={lu.data}
+          columns={columns}
+          rowKey={(a) => `${a.workflow}/${a.actor}`}
+          searchText={(a) =>
+            [
+              a.actor,
+              a.workflow,
+              a.agent ?? "",
+              a.role ?? "",
+              a.model ?? "",
+            ].join(" ")
+          }
+          searchPlaceholder={t("project.agents.searchRuns")}
+          rowHref={(a) => {
+            const slug = a.agent?.split("@")[0];
+            return slug && a.registered
+              ? `/agents/${encodeURIComponent(slug)}`
+              : null;
+          }}
+          caption={t("project.agents.thisProjectRuns")}
+          testId="project-agents"
+          initialSort={{ key: "workflow", direction: "asc" }}
+        />
       )}
     </Card>
   );

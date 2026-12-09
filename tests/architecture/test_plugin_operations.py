@@ -47,6 +47,8 @@ PLUGIN_PROPERTIES = {
     ("ProjectStats", "trains_pending"),
     # The organisation ceiling's diff bounds (S83-13).
     ("PolicyCeiling", "delivery"),
+    # The git tokens of a scope of several repositories, one per owner (ADR 0275 §8).
+    ("GitToken", "grants"),
 }
 
 

@@ -15,7 +15,17 @@ import { fr } from "@/lib/i18n/fr";
 import type { HandOffEvent, Membership, RunLogs } from "@/lib/types";
 
 vi.mock("@/lib/session", () => ({
-  useSession: () => ({ org: "acme", me: { email: "augustin@acme.dev" } }),
+  useSession: () => ({
+    org: "acme",
+    me: {
+      email: "augustin@acme.dev",
+      memberships: [{ org: "acme", role: "org_admin", project_slug: null }],
+    },
+  }),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/p/billing-api/members",
 }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -66,7 +76,7 @@ describe("the shared components m to z, in French", () => {
     for (const key of keys) expect(fr[key].trim()).not.toBe("");
   });
 
-  it("speaks French on the members of an organisation: headings, roles and gestures", async () => {
+  it("speaks French on the members of a project: headings, roles and gestures", async () => {
     vi.mocked(api.members).mockResolvedValue({
       items: [
         M("augustin@acme.dev", "org_admin"),
@@ -80,28 +90,30 @@ describe("the shared components m to z, in French", () => {
           new QueryClient({ defaultOptions: { queries: { retry: false } } })
         }
       >
-        <MembersTable />
+        <MembersTable project="billing-api" />
       </QueryClientProvider>,
     );
     const table = await screen.findByTestId("members");
     expect(
       screen.getByRole("heading", {
-        name: frenchOnly("partsB.membersTable.titleOrg", { org: "acme" }),
+        name: frenchOnly("partsB.membersTable.titleProject"),
       }),
     ).toBeInTheDocument();
     expect(
-      within(table).getByText(frenchOnly("partsB.membersTable.col.orgRole")),
+      within(table).getByText(frenchOnly("partsB.membersTable.col.projectRole")),
     ).toBeInTheDocument();
-    expect(screen.getByTestId("member-lea@acme.dev")).toHaveTextContent(
-      `billing-api · ${frenchOnly("partsB.members.role.projectOwner")}`,
-    );
+    expect(
+      within(table).getByText("lea@acme.dev").closest("tr"),
+    ).toHaveTextContent(frenchOnly("partsB.members.role.projectOwner"));
+    expect(
+      screen.getByRole("link", {
+        name: frenchOnly("partsB.membersList.invite"),
+      }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", {
-        name: frenchOnly("partsB.membersTable.invite"),
+        name: frenchOnly("partsB.membersTable.removeFromProject"),
       }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByLabelText(frenchOnly("partsB.membersTable.scope")),
     ).toBeInTheDocument();
     expect(screen.getByTestId("additive-roles")).toHaveTextContent(
       frenchOnly("partsB.members.additiveRoles"),

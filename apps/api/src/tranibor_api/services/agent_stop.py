@@ -102,6 +102,10 @@ async def stop_agent(
         turns_cancelled=len(stop.turns_cancelled),
         not_stopped=[{"kind": n.kind, "id": n.id, "detail": n.detail} for n in stop.not_stopped],
     )
+    # Its responsible person learns it (ADR 0252 §1), unless they stopped it themselves.
+    from .agent_social import notify
+
+    await notify(session, agent, "suspended", principal, reason="stopped", why=reason)
     return stop
 
 

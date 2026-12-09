@@ -7,6 +7,8 @@ import AdminPage from "@/app/admin/page";
 import { api } from "@/lib/api";
 import { ThemeProvider } from "@/lib/theme";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/account" }));
+
 /** The Roles card, on My account, lists roles by scope, not by repeating the organisation (S40-07). */
 const memberships = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock("@/lib/session", () => ({
@@ -124,9 +126,10 @@ describe("my account, your roles", () => {
     const tokens = screen.getByRole("heading", { name: "Access tokens" }).closest("section")!;
     expect(tokens.id).toBe("tokens");
     expect(await within(tokens).findByText("laptop-cli")).toBeTruthy();
-    expect(within(tokens).getByRole("button", { name: /Create an API token/ })).toBeTruthy();
+    // Creating a token opens its own page (ADR 0265 §4).
+    expect(within(tokens).getByRole("link", { name: "New access token" })).toHaveAttribute("href", "/account/tokens/new");
     // An expired token says so.
-    const old = within(tokens).getByText("old-ci").closest("li")!;
+    const old = within(tokens).getByText("old-ci").closest("tr")!;
     expect(within(old).getByText("Expired")).toBeTruthy();
   });
 });
@@ -175,12 +178,11 @@ describe("my account, your sessions (ADR 0130)", () => {
   it("lists each browser, this one marked, with its address", async () => {
     listSessions(SESSIONS);
     wrap();
-    const list = await screen.findByRole("list", { name: "Your sessions" });
-    const rows = await within(list).findAllByTestId("session");
+    const list = await screen.findByRole("table", { name: "Your sessions" });
+    const rows = (await within(list).findAllByTestId("session")).map((cell) => cell.closest("tr")!);
     expect(rows).toHaveLength(2);
     expect(within(rows[0]!).getByText("Chrome on Windows")).toBeTruthy();
     expect(within(rows[0]!).getByText("This session")).toBeTruthy();
-    expect(within(rows[0]!).queryByRole("button", { name: "End" })).toBeNull();
     expect(within(rows[1]!).getByText("Safari on iOS")).toBeTruthy();
     expect(rows[1]!.textContent).toContain("198.51.100.7");
   });
@@ -188,8 +190,11 @@ describe("my account, your sessions (ADR 0130)", () => {
   it("ends another session after a confirmation", async () => {
     listSessions(SESSIONS);
     wrap();
-    const rows = await within(await screen.findByRole("list", { name: "Your sessions" })).findAllByTestId("session");
-    fireEvent.click(within(rows[1]!).getByRole("button", { name: "End" }));
+    const rows = (await within(await screen.findByRole("table", { name: "Your sessions" })).findAllByTestId("session")).map(
+      (cell) => cell.closest("tr")!,
+    );
+    fireEvent.click(within(rows[1]!).getByRole("checkbox", { name: "Select this row" }));
+    fireEvent.click(within(sessionsCard()).getByRole("button", { name: "End" }));
     expect(api.endSession).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "End the session" }));
     await waitFor(() => expect(api.endSession).toHaveBeenCalledWith("s-phone"));

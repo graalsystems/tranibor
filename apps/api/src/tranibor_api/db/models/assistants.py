@@ -70,6 +70,11 @@ class AssistantToolBinding(Base, PkMixin, TimestampMixin):
     approval: Mapped[str | None] = mapped_column(String(16), nullable=True)
     #: False: an optional need the owners switched off.
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    #: True: an administrator made or confirmed this binding while its connector was `selected_projects`
+    #: (S63-89, ADR 0133 amendment): the installation's discussions and tasks reach the connector whatever
+    #: the projects it is turned on for. A binding made while the connector was open to every project, or
+    #: by an owner group's member, never lifts a restriction set later.
+    lifts_availability: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class AssistantKnowledgeBinding(Base, PkMixin, TimestampMixin):

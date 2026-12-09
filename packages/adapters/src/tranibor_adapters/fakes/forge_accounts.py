@@ -12,6 +12,10 @@ Forgejo, in memory (ADR 0161).
   bearer token, in the provider's own shape;
 - the public user lookup (`api.github.com/users/{login}`, `/api/v4/users?username=`, `/api/v1/users/{login}`)
   answers a user the test declared with `user(login, id)`, without a token, and 404 (GitLab: `[]`) otherwise.
+  `private = True` plays an instance that hides its profiles (GitHub Enterprise Server in private mode, a
+  GitLab that restricts the public level): the lookup answers 401 unless it carries one of `lookup_tokens`.
+  `behind_proxy = True` plays an authenticating proxy in front of the instance: every request is redirected
+  to a sign-in page (#2709).
 
 Any host is served: the fake is one transport for every instance a test declares. Every request is recorded.
 """
@@ -47,6 +51,12 @@ class FakeForge:
     tokens: dict[str, str] = field(default_factory=dict)
     requests: list[httpx.Request] = field(default_factory=list)
     issued: int = 0
+    #: the instance hides its profiles: a lookup without one of `lookup_tokens` is a 401
+    private: bool = False
+    #: the read-only tokens a private instance accepts for a lookup
+    lookup_tokens: set[str] = field(default_factory=set)
+    #: an authenticating proxy answers every request with a redirect to its sign-in page
+    behind_proxy: bool = False
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.respond)
@@ -79,10 +89,16 @@ class FakeForge:
     def respond(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         path = request.url.path
+        if self.behind_proxy:
+            return httpx.Response(302, headers={"location": "https://sso.example/login"})
         if request.method == "POST" and path.endswith(("/login/oauth/access_token", "/oauth/token")):
             return self._token(request)
         if request.method == "GET" and path.endswith("/user"):
             return self._user(request, path)
+        if request.method == "GET" and self.private and ("/users/" in path or path.endswith("/users")):
+            bearer = request.headers.get("authorization", "").removeprefix("Bearer ")
+            if bearer not in self.lookup_tokens:
+                return httpx.Response(401, json={"message": "Requires authentication"})
         if request.method == "GET" and path.endswith("/api/v4/users"):
             known = self._named(request.url.params.get("username", ""))
             return httpx.Response(200, json=[self._shape(request, path, known)] if known else [])

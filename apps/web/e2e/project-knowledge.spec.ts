@@ -17,8 +17,9 @@ test("the project's Knowledge section lists its bases, then the shared ones, and
   const bar = page.getByRole("navigation", { name: "Main navigation" });
   await bar.getByRole("link", { name: "Knowledge" }).click();
   await expect(page).toHaveURL(/\/p\/billing-api\/knowledge$/);
-  await expect(page.getByTestId("project-knowledge-own")).toContainText("Billing runbooks");
-  await expect(page.getByTestId("project-knowledge-shared")).toContainText("Architecture framework");
+  // One table since OR-1204A-project-knowledge, each base with where it comes from.
+  await expect(page.getByRole("row", { name: /Billing runbooks/ })).toContainText("This project");
+  await expect(page.getByRole("row", { name: /Architecture framework/ })).toContainText("Every project");
   await page.getByRole("link", { name: "Billing runbooks" }).click();
   await expect(page).toHaveURL(/\/p\/billing-api\/knowledge\/billing-runbooks$/);
   await expect(page.getByTestId("project-switcher")).toBeVisible();
@@ -27,8 +28,10 @@ test("the project's Knowledge section lists its bases, then the shared ones, and
 
 test("a base created from the project is scoped to it, with no scope to choose", async ({ page }) => {
   await page.goto("/p/billing-api/knowledge");
-  await page.getByRole("button", { name: "New knowledge base" }).click();
-  const form = page.getByRole("dialog");
+  // Creating has its own page since OR-1204A-project-knowledge.
+  await page.getByRole("link", { name: "New knowledge base" }).click();
+  await expect(page).toHaveURL(/\/p\/billing-api\/knowledge\/new$/);
+  const form = page.getByRole("form", { name: "New knowledge base" });
   await expect(form.getByText("Scope", { exact: true })).toHaveCount(0);
   await form.getByRole("textbox", { name: "Slug" }).fill("handbook");
   await form.getByRole("textbox", { name: "Name" }).fill("Handbook");
