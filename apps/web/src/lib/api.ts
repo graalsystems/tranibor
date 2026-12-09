@@ -352,6 +352,22 @@ export const API_BASE = "/api/v1";
 export function artifactDownloadUrl(id: string, ref: string): string {
   return `${API_BASE}/work-items/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(ref)}/content?download=true`;
 }
+/**
+ * Where an agent's definition is exported (ADR 0249, S90-22): the document (`json`, `yaml`) or the sheet
+ * (`markdown`), resolved in `project`. A plain link: the browser downloads the API's answer as served.
+ */
+export function agentExportUrl(
+  org: string,
+  slug: string,
+  format: "json" | "yaml" | "markdown",
+  project?: string | null,
+  version?: number,
+): string {
+  const query = new URLSearchParams({ format });
+  if (project) query.set("project", project);
+  if (version != null) query.set("version", String(version));
+  return `${API_BASE}/orgs/${encodeURIComponent(org)}/agents/${encodeURIComponent(slug)}/export?${query}`;
+}
 export const IS_MOCK = process.env.NEXT_PUBLIC_API_MODE === "mock";
 /**
  * The starting organisation, before the session says more (demo mode, first render). It is
