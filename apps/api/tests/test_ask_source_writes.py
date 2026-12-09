@@ -1,0 +1,410 @@
+"""Ask proposes the writes of the connectors an administrator opened to it, and the person confirms (S63-121).
+
+ADR 0277, phase 2. Each test names the link it holds and fails without it:
+
+- the reach: an `allowed` write of an opened connector is a proposal (a card), never a call; `approval`,
+  `forbidden`, group-restricted writes, a read-only discussion and any other assistant get none;
+- the identity: a confirmation runs as THE PERSON, `user_exchange` or `user_consent`, and is booked;
+- the confirmation reads the offer again, and sends once: a call the source may have received is not sent
+  again, one it never received (no account, no sign-in) is, and an `action_key` operation always may be;
+- ADR 0253: an `exports_data` write is withheld after a restricted read; the same call is one card.
+"""
+
+# ruff: noqa: F811 - fixtures imported from the kits are redefined by the parameters that name them
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from httpx import AsyncClient
+from sqlalchemy import select
+
+from .kits.assistant_rights import ME
+from .kits.conversations import taint
+from .kits.user_exchange import (  # noqa: F401
+    AUDIENCE,
+    SUBJECT,
+    _calls,
+    _declare,
+    _sign_in_sealed,
+    _tool_events,
+    idp,
+    source,
+)
+from .test_agent_sessions import Upstream, upstream  # noqa: F401
+from .test_ask_sources import (
+    ASK_CONNECTORS,
+    ORG,
+    SUPPLIER,
+    _ask_turn,
+    _open_to_ask,
+    _sent_tools,
+    _told,
+)
+from .test_conversation_runner_tokens import runner_http  # noqa: F401
+from .test_discussion_tools import _house, _offered, _runner_lists, plugins  # noqa: F401
+
+WRITE = f"{SUPPLIER}__commander_poste"
+ARGS = {"modele": "x14", "quantite": 2}
+OPERATION = f"{ORG}/connectors/{SUPPLIER}/operations/commander_poste"
+
+
+async def _ready(client: AsyncClient, policy: str = "allowed") -> None:
+    """The supplier declared, opened to Ask, its write `commander_poste` under `policy`."""
+    await _house(client)
+    await _declare(client)
+    await _open_to_ask(client)
+    assert (await client.patch(OPERATION, json={"policy": policy})).status_code == 200
+
+
+async def _proposed(
+    client: AsyncClient, upstream: Upstream, *calls: tuple[str, dict[str, Any]]
+) -> tuple[str, list[dict[str, Any]]]:
+    conversation, _ = await _ask_turn(client, upstream, *(calls or ((WRITE, ARGS),)))
+    listed = await client.get(f"{ME}/conversations/{conversation}/actions")
+    assert listed.status_code == 200, listed.text
+    return conversation, listed.json()["items"]
+
+
+def _confirm_url(conversation: str, action: str) -> str:
+    return f"{ME}/conversations/{conversation}/actions/{action}/confirm"
+
+
+async def _set_row(action_id: str, **fields: Any) -> None:
+    from tranibor_api.db.models import ConversationAction
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        row = await session.get(ConversationAction, action_id)
+        assert row is not None
+        for name, value in fields.items():
+            setattr(row, name, value)
+
+
+async def test_an_allowed_write_of_an_opened_connector_is_a_proposal_and_reaches_nothing(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    await _ready(client)
+    await _sign_in_sealed()
+    source.received.clear()
+
+    _, (action,) = await _proposed(client, upstream)
+    assert WRITE in _offered(upstream, 0), "the allowed write is offered, named like a read"
+    assert "awaits the person's confirmation" in _told(upstream)[0]
+    assert action["status"] == "proposed" and action["need"] == SUPPLIER
+    assert action["operation"] == "commander_poste" and action["target"]["source"] == SUPPLIER
+    assert action["arguments"] == ARGS and action["kind"] == "write"
+    assert action["preview"]["title"] == "Commander poste"
+    assert _calls(source) == [], "calling the tool proposed; nothing reached the source"
+
+
+async def test_a_confirmation_runs_it_once_as_the_person_and_books_it(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    from tranibor_adapters.token_exchange import claims_of
+    from tranibor_api.db.models import AuditLog, CostLedger
+    from tranibor_api.db.session import session_scope
+
+    await _ready(client)
+    await _sign_in_sealed()
+    conversation, (action,) = await _proposed(client, upstream)
+    source.received.clear()
+
+    confirmed = await client.post(_confirm_url(conversation, action["id"]))
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["status"] == "executed" and confirmed.json()["executed_at"] is not None
+    (headers,) = _calls(source)
+    claims = claims_of(headers["authorization"].removeprefix("Bearer "))
+    assert claims["sub"] == SUBJECT and claims["aud"] == AUDIENCE, "the person's token, never the service's"
+    (event,) = await _tool_events(conversation)
+    assert event["as"] == f"person:{SUBJECT}" and event["identity_mode"] == "user_exchange", event
+    async with session_scope() as session:
+        providers = (
+            await session.execute(select(CostLedger.provider).where(CostLedger.kind == "tool"))
+        ).scalars()
+        assert f"mcp:{SUPPLIER}" in set(providers)
+        audit = (
+            await session.execute(select(AuditLog).where(AuditLog.action == "assistant.action.confirm"))
+        ).scalar_one()
+        assert audit.payload["source"] == SUPPLIER and audit.payload["identity_mode"] == "user_exchange"
+        assert audit.payload["as"] == f"person:{SUBJECT}"
+
+    again = await client.post(_confirm_url(conversation, action["id"]))
+    assert again.status_code == 409 and again.json()["code"] == "action_executed", again.text
+    assert len(_calls(source)) == 1, "the source received it once"
+
+
+async def test_a_user_consent_write_runs_under_the_persons_connected_account_and_waits_for_it(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    plugins: Path,
+    upstream: Upstream,
+    source: Any,
+    monkeypatch: Any,
+) -> None:
+    """Ask declares no need, so the broker's identity table had no entry for a reached connector and the
+    confirmation fell back to `user_exchange`: a `user_consent` source answered `identity_unavailable`."""
+    import base64
+    from urllib.parse import urlparse
+
+    from tranibor_adapters.fakes.oauth_provider import AUTHORIZE, TOKEN, FakeOAuthProvider
+    from tranibor_api.db.models import OrgConnector
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.secret_store import SealedDbSecretStore, parse_keyring, set_secret_store
+    from tranibor_api.services.connected_accounts import set_consent_transport
+
+    ring = parse_keyring("k1:" + base64.b64encode(b"k" * 32).decode())
+    assert ring is not None
+    set_secret_store(SealedDbSecretStore(ring))
+    provider = FakeOAuthProvider(client_secret="oauth-secret")
+    set_consent_transport(provider.transport())
+    monkeypatch.setenv("CONNECTOR_TEST_OAUTH_SECRET", "oauth-secret")
+    try:
+        await _house(client)
+        await _declare(client, modes=["service", "user_consent"], audience=False)
+        async with session_scope(orgs="*") as session:
+            connector = (await session.execute(select(OrgConnector))).scalar_one()
+            connector.config = {
+                **connector.config,
+                "user_consent": {
+                    "authorization_endpoint": AUTHORIZE,
+                    "token_endpoint": TOKEN,
+                    "client_id": "choregos-client",
+                    "client_secret_ref": "env:CONNECTOR_TEST_OAUTH_SECRET",
+                    "scopes": ["read", "offline_access"],
+                },
+            }
+        await _open_to_ask(client)
+        assert (await client.patch(OPERATION, json={"policy": "allowed"})).status_code == 200
+        conversation, (action,) = await _proposed(client, upstream)
+        source.received.clear()
+
+        waiting = await client.post(_confirm_url(conversation, action["id"]))
+        assert waiting.status_code == 200 and waiting.json()["status"] == "confirmed", waiting.text
+        assert waiting.json()["result"]["body"]["type"] == "account_not_connected", waiting.text
+        assert _calls(source) == []
+
+        started = await client.post(
+            f"/api/v1/me/connected-accounts/{SUPPLIER}/connect", params={"org": "northwind"}
+        )
+        redirect = urlparse(provider.authorize(started.json()["authorization_url"], "person-at-the-source"))
+        assert (await client.get(f"{redirect.path}?{redirect.query}")).status_code == 303
+
+        # Nothing reached the source, so confirming again is safe and is allowed.
+        done = await client.post(_confirm_url(conversation, action["id"]))
+        assert done.status_code == 200 and done.json()["status"] == "executed", done.text
+        (headers,) = _calls(source)
+        assert (
+            provider.access_tokens[headers["authorization"].removeprefix("Bearer ")] == "person-at-the-source"
+        )
+    finally:
+        set_consent_transport(None)
+        set_secret_store(None)
+
+
+async def test_approval_forbidden_group_restricted_and_read_only_discussions_get_no_write(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+
+    await _ready(client)
+    for change in ({"policy": "approval"}, {"policy": "forbidden"}, {"policy": "allowed", "groups": ["x"]}):
+        assert (await client.patch(OPERATION, json=change)).status_code == 200
+        upstream.model.requests.clear()
+        await _ask_turn(client, upstream)
+        offered = _sent_tools(upstream)
+        assert f"{SUPPLIER}__suivi_commande" in offered and WRITE not in offered, (change, offered)
+        assert (await client.patch(OPERATION, json={"policy": "allowed", "groups": []})).status_code == 200
+
+    upstream.model.requests.clear()
+    conversation, _ = await _ask_turn(client, upstream)
+    assert WRITE in _sent_tools(upstream)
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        record.origin = {"project_id": None, "writes": False}  # opened with a read-only token (S63-48)
+    upstream.model.say("Done.")
+    sent = await client.post(f"{ME}/conversations/{conversation}/messages", json={"input": "Again"})
+    assert sent.status_code == 200, sent.text
+    offered = _offered(upstream, len(upstream.model.requests) - 1)
+    assert f"{SUPPLIER}__suivi_commande" in offered and WRITE not in offered
+
+
+async def test_a_write_closed_after_the_proposal_is_not_executed(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    await _ready(client)
+    await _sign_in_sealed()
+    conversation, (action,) = await _proposed(client, upstream)
+    source.received.clear()
+
+    assert (await client.patch(OPERATION, json={"policy": "approval"})).status_code == 200
+    refused = await client.post(_confirm_url(conversation, action["id"]))
+    assert refused.status_code == 409 and refused.json()["code"] == "not_available", refused.text
+
+    assert (await client.patch(OPERATION, json={"policy": "allowed"})).status_code == 200
+    assert (await client.delete(f"{ASK_CONNECTORS}/{SUPPLIER}")).status_code == 204
+    refused = await client.post(_confirm_url(conversation, action["id"]))
+    assert refused.status_code == 409 and refused.json()["code"] == "not_available", refused.text
+    assert _calls(source) == [], "the source received nothing"
+
+
+async def test_a_confirmation_in_flight_or_in_doubt_is_not_sent_again_unless_nothing_reached_the_source(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    await _ready(client)
+    await _sign_in_sealed()
+    conversation, (action,) = await _proposed(client, upstream)
+    source.received.clear()
+
+    # A double click, or a retry after an answer that is in doubt: the source may have it already.
+    for result in (None, {"status_code": 502, "body": {"error": "bad gateway"}}):
+        await _set_row(action["id"], status="confirmed", result=result)
+        refused = await client.post(_confirm_url(conversation, action["id"]))
+        assert refused.status_code == 409 and refused.json()["code"] == "action_confirmed", refused.text
+        assert _calls(source) == []
+
+    # Nothing reached the source before: sending again is safe.
+    await _set_row(
+        action["id"], status="confirmed", result={"status_code": 200, "body": {"type": "network_policy"}}
+    )
+    sent = await client.post(_confirm_url(conversation, action["id"]))
+    assert sent.status_code == 200 and sent.json()["status"] == "executed", sent.text
+    assert len(_calls(source)) == 1
+
+
+async def test_an_operation_that_takes_the_action_key_is_sent_again_with_the_same_key(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    await _ready(client)
+    await _sign_in_sealed()
+    from tranibor_api.db.models import ConnectorOperation
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:  # the operation declares the key and the rule names it
+        row = (
+            await session.execute(
+                select(ConnectorOperation).where(ConnectorOperation.name == "commander_poste")
+            )
+        ).scalar_one()
+        row.input_schema = {"type": "object", "properties": {"action_key": {"type": "string"}}}
+        row.platform_arguments = ["action_key"]
+    conversation, (action,) = await _proposed(client, upstream, (WRITE, {**ARGS, "action_key": "the-models"}))
+    source.received.clear()
+
+    keys = []
+    for _ in range(2):
+        await _set_row(action["id"], status="confirmed", result={"status_code": 502, "body": {}})
+        sent = await client.post(_confirm_url(conversation, action["id"]))
+        assert sent.status_code == 200, sent.text
+        call = [b for m, _, b in source.received if m == "tools/call"][-1]
+        keys.append(call["params"]["arguments"]["action_key"])
+    assert keys[0] == keys[1] != "the-models", "the platform's key, the same on every delivery"
+
+
+async def test_an_exports_data_write_is_withheld_after_a_restricted_read(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.ask_sources import reach
+    from tranibor_api.services.conversation_actions import EXPORT_REFUSED, propose, reached_proposable
+    from tranibor_api.services.conversation_web import taint as mark
+
+    await _ready(client)
+    changed = await client.patch(OPERATION, json={"policy": "allowed", "effects": ["exports_data"]})
+    assert changed.status_code == 200, changed.text
+
+    fresh, (proposal,) = await _proposed(client, upstream)
+    assert proposal["status"] == "proposed", "not tainted: offered and proposed"
+
+    # A discussion that read restricted content is not offered it on later turns...
+    await taint(fresh)
+    upstream.model.requests.clear()
+    upstream.model.say("Done.")
+    sent = await client.post(f"{ME}/conversations/{fresh}/messages", json={"input": "Again"})
+    assert sent.status_code == 200, sent.text
+    assert WRITE not in _offered(upstream, len(upstream.model.requests) - 1)
+
+    # ...and one that was offered it before the read is refused at the call, creating no row.
+    async with session_scope(orgs="*") as session:
+        from tranibor_api.db.models import Project
+
+        record = await session.get(AgentSessionRecord, fresh)
+        assert record is not None
+        project = await session.get(Project, record.project_id)
+        assert project is not None
+        record.context = {}
+        offered = reached_proposable(await reach(session, record, project))
+        assert WRITE in offered
+        mark(record, "restricted_passage")
+        told = await propose(session, record, offered, WRITE, {"modele": "other"})
+        assert told == EXPORT_REFUSED
+        from tranibor_api.db.models import ConversationAction
+
+        rows = (
+            await session.execute(
+                select(ConversationAction).where(ConversationAction.conversation_id == fresh)
+            )
+        ).scalars()
+        assert len(list(rows)) == 1, "no second row"
+
+
+async def test_the_same_write_called_twice_is_one_card(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    await _ready(client)
+    _, items = await _proposed(client, upstream, (WRITE, ARGS), (WRITE, {"quantite": 2, "modele": "x14"}))
+    assert len(items) == 1, items
+    assert any("already proposed" in told for told in _told(upstream))
+    _, items = await _proposed(client, upstream, (WRITE, ARGS), (WRITE, {**ARGS, "quantite": 3}))
+    assert len(items) == 2, "another ticket is another card"
+
+
+async def test_a_source_write_card_warns_it_cannot_be_undone(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    await _ready(client)
+    changed = await client.patch(
+        OPERATION, json={"policy": "allowed", "effects": ["destructive", "external"]}
+    )
+    assert changed.status_code == 200, changed.text
+    _, (action,) = await _proposed(client, upstream)
+    assert action["target"]["effects"] == ["destructive", "external"]
+    assert action["preview"]["warnings"] == [
+        "Cannot be undone.",
+        "Reaches people or systems outside the organisation.",
+    ]
+
+
+def test_the_cap_takes_each_connectors_reads_before_its_writes() -> None:
+    from tranibor_api.services.ask_sources import choose
+
+    chosen = choose({"a": ["r1", "r2"], "b": ["r1"]}, 3, writes={"a": ["w1"], "b": ["w1"]})
+    assert chosen.operations == {"a": ["r1", "r2"], "b": ["r1"]}
+    assert [(o.tool, o.reason) for c in chosen.left_out.values() for o in c] == [
+        ("a__w1", "over_cap"),
+        ("b__w1", "over_cap"),
+    ]
+    assert choose({}, 5, writes={"a": ["w1"]}).operations == {"a": ["w1"]}
+    assert choose({"launch": ["r"]}, 5, writes={"launch": ["w"]}).operations == {}
+
+
+async def test_the_runner_is_offered_the_write_too(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    plugins: Path,
+    upstream: Upstream,
+    source: Any,
+    idp: Any,
+    runner_http: AsyncClient,
+) -> None:
+    await _ready(client)
+    conversation, _ = await _ask_turn(client, upstream)
+    listed = await _runner_lists(runner_http, conversation)
+    assert WRITE in listed, listed
+    assert listed == _offered(upstream, len(upstream.model.requests) - 1)

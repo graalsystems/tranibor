@@ -21,7 +21,8 @@ Pure functions of the stored row: no query, no write. The kinds are the eight th
 - `launch` of `propose_work_item` (reserved need `tranibor`, operation `create_work_item`, with a form);
 - `write` of `propose_item_action` (operation `item_action`) and of `save_to_ticket` (`save_to_ticket`);
 - `write` of `propose_project` (operation `create_project`) and of `propose_workflow_copy` (`copy_workflow`);
-- `write` of a connector's operation, with the source's own preview when it serves one (`diff`).
+- `write` of a connector's operation, with the source's own preview when it serves one (`diff`); one of a
+  connector opened to Ask (`target.source`, S63-121) also warns when it cannot be undone or reaches outside.
 """
 
 from __future__ import annotations
@@ -128,6 +129,8 @@ PHRASES: Final = (
     "warning.restricted_content",
     "warning.restricted_mark",
     "warning.approval_in_console",
+    "warning.cannot_be_undone",
+    "warning.external",
     "warning.project_not_yet",
     "receipt.created",
     "receipt.created_bare",
@@ -473,17 +476,27 @@ def _write(action: ConversationAction) -> ActionPreview:
         ]
     governed = action.status == "governed"
     warnings = ["A person with the right approves it in the console before it runs."] if governed else []
+    phrases = [ph("warning.approval_in_console")] if governed else []
+    effects = _target(action).get("effects") or []  # a connector opened to Ask (S63-121, ADR 0253)
+    if "destructive" in effects:
+        warnings.append("Cannot be undone.")
+        phrases.append(ph("warning.cannot_be_undone"))
+    if "external" in effects:
+        warnings.append("Reaches people or systems outside the organisation.")
+        phrases.append(ph("warning.external"))
     title, title_phrase = _title_of_write(action.operation)
     return ActionPreview(
         title=title,
         title_phrase=title_phrase,
         lines=shown[:LINES_MAX],
         warnings=warnings,
-        warning_phrases=[ph("warning.approval_in_console")] if governed else [],
+        warning_phrases=phrases,
     )
 
 
 def _preview(action: ConversationAction) -> ActionPreview:
+    if _target(action).get("source"):  # a write of a connector opened to Ask, whatever the connector is named
+        return _write(action)
     if action.need == PLATFORM_NEED and action.operation == WORK_ITEM:
         return _work_item(action)
     if action.need == PLATFORM_NEED and action.operation == ITEM_ACTION:

@@ -262,3 +262,18 @@ def test_a_suite_may_name_the_platform_s_tools_and_only_those() -> None:
     problems.clear()
     check_suite(suite, "s.yaml", doc, problems)
     assert problems == []
+
+
+def test_the_instructions_say_a_source_write_is_a_card_the_person_confirms() -> None:
+    """S63-121: a source's write tool proposes; the model calls it once per ticket, never says it is filed."""
+    agent = (PLUGIN / "agents" / "ask.yaml").read_text(encoding="utf-8")
+    flat = " ".join(agent.split())
+    for phrase in (
+        "calling one proposes it",
+        "once per ticket",
+        "never call it again for the same ticket",
+        "Never say a ticket is filed before the person confirms its card",
+    ):
+        assert phrase in flat, phrase
+    suite = (PLUGIN / "evals" / "ask.yaml").read_text(encoding="utf-8")
+    assert "calling one proposes it" in suite and "once per ticket" in suite
