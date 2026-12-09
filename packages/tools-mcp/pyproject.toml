@@ -1,6 +1,6 @@
 [project]
 name = "tranibor-tools-mcp"
-version = "0.31.2"
+version = "0.31.3"
 description = "The tranibor-tools MCP sidecar"
 requires-python = ">=3.12,<3.13"
 license = { text = "Apache-2.0" }
