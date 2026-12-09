@@ -258,6 +258,8 @@ class OperationDto(Dto):
     #: a JSON Schema every call's arguments must also satisfy, whichever agent calls; `{project}` is the
     #: run's project slug (S60-06, ADR 0128)
     arguments: dict[str, Any] | None = None
+    #: a JSON Schema a call's arguments are tested against: a call that matches needs a person (ADR 0250)
+    approval_when: dict[str, Any] | None = None
     #: the arguments the organisation's rule says the platform fills, for a discovered tool; listing
     #: `action_key` for a write through an outpost says it takes the idempotency key (ADR 0149 §6)
     platform_arguments: list[PlatformArgument] = Field(default_factory=list)
@@ -450,6 +452,9 @@ class OperationPatch(Dto):
     #: null (sent) clears it; absent leaves it; refused when it is not a schema the platform reads or
     #: names an argument the operation does not have (S60-06, ADR 0128)
     arguments: dict[str, Any] | None = None
+    #: null (sent) clears it; absent leaves it; refused when it is not a schema the platform reads, names an
+    #: argument the operation does not have, or the operation's policy already needs a person (ADR 0250 §6)
+    approval_when: dict[str, Any] | None = None
     #: null or empty (sent) clears them; absent leaves them (S65-14, ADR 0149 §6)
     platform_arguments: list[PlatformArgument] | None = None
     #: null or false (sent) withdraws it; absent leaves it (S65-14, ADR 0149 §6)
@@ -474,6 +479,9 @@ class ProjectOperationDto(Dto):
     #: what the organisation binds of the call's arguments, and what this project binds on top (S60-06)
     org_arguments: dict[str, Any] | None = None
     project_arguments: dict[str, Any] | None = None
+    #: when a call needs a person: the organisation's condition, and what this project adds (ADR 0250)
+    org_approval_when: dict[str, Any] | None = None
+    project_approval_when: dict[str, Any] | None = None
 
 
 class ProjectOperationPage(Dto):
@@ -487,6 +495,9 @@ class ProjectOperationPut(Dto):
     policy: OperationPolicy
     #: binds the call's arguments on top of the organisation's; absent clears (S60-06, ADR 0128)
     arguments: dict[str, Any] | None = None
+    #: when a call of this project needs a person, on top of the organisation's condition; absent clears
+    #: (ADR 0250). Refused with a policy that already needs a person or refuses the call.
+    approval_when: dict[str, Any] | None = None
 
 
 class ConnectorDiscovery(Dto):

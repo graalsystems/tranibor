@@ -32,7 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role
 from tranibor_core import telemetry
-from tranibor_core.argument_grants import interpolate, narrowed, violation
+from tranibor_core.argument_grants import conditional_policy, interpolate, narrowed, violation
 from tranibor_core.mcp import data_once, serializes
 from tranibor_core.temporal_connection import organisation_scope
 
@@ -113,6 +113,15 @@ class ArgumentConstraint:
 
 
 @dataclass(frozen=True)
+class ApprovalCondition:
+    """When one level asks a person for a call (ADR 0250): `plugin` (the server's or the type's floor),
+    `organisation`, `project` or `agent`. `schema` has its `{project}` placeholders already replaced."""
+
+    level: Literal["plugin", "organisation", "project", "agent"]
+    schema: dict[str, Any]
+
+
+@dataclass(frozen=True)
 class BrokerTool:
     name: str
     connector: OrgConnector
@@ -122,6 +131,24 @@ class BrokerTool:
     #: Every level's constraint on the call's arguments: ALL must pass, on top of the operation's own
     #: input schema (intersection, S60-06).
     constraints: tuple[ArgumentConstraint, ...] = ()
+    #: Every level's condition (ADR 0250): ANY that matches a call's arguments sends THAT call to a person
+    #: (union). Moot while `needs_approval`, which already asks for every call.
+    conditions: tuple[ApprovalCondition, ...] = ()
+
+    @property
+    def conditional(self) -> bool:
+        """Some calls need a person, depending on their arguments (ADR 0250)."""
+        return bool(self.conditions) and not self.needs_approval
+
+    def approval_for(self, arguments: dict[str, Any]) -> dict[str, str] | None:
+        """Why THIS call needs a person — `{level, path}`: the level whose condition matched and what made
+        it match —, or `None` when the operation's policy decides it (ADR 0250 §4, `conditional_policy`)."""
+        policy, why = conditional_policy(
+            "approval" if self.needs_approval else "allowed",
+            [(condition.level, condition.schema) for condition in self.conditions],
+            arguments,
+        )
+        return why if policy == "approval" else None
 
     @property
     def is_write(self) -> bool:
@@ -142,6 +169,17 @@ class BrokerTool:
         description = self.operation.description or self.operation.name
         if self.needs_approval:
             description += " — needs a human approval: calling it proposes the action, it does not run it"
+        elif self.conditional:
+            # The model is told before it calls (ADR 0250 §5): which calls a person decides.
+            conditions = "; ".join(
+                f"{c.level}: {json.dumps(c.schema, sort_keys=True, ensure_ascii=False)}"
+                for c in self.conditions
+            )
+            description += (
+                " — needs a human approval when its arguments match the condition below: such a call proposes"
+                " the action, it does not run it. Condition (JSON Schema, any level that matches): "
+                f"{conditions}"
+            )
         elif self.is_write:
             description += " — runs as a governed action: journaled, done once, undone if a later step fails"
         return {
@@ -149,7 +187,7 @@ class BrokerTool:
             "description": f"[{self.connector.name}] {description}",
             # What the model reads is what the broker enforces: the operation's schema AND the bounds.
             "inputSchema": narrowed(self.operation.input_schema, [c.schema for c in self.constraints]),
-            "annotations": {"readOnlyHint": self.access == "read"},
+            "annotations": {"readOnlyHint": self.access == "read" and not self.conditional},
         }
 
 
@@ -396,8 +434,28 @@ async def _tools_of_connectors(
             operation,
             needs_approval=effective == "approval",
             constraints=tuple(constraints),
+            conditions=tuple(_conditions(connector, operation, project_rule, grants, project.slug)),
         )
     return tools
+
+
+def _conditions(
+    connector: OrgConnector,
+    operation: ConnectorOperation,
+    project_rule: ProjectOperationPolicy | None,
+    grants: list[Any],
+    slug: str,
+) -> list[ApprovalCondition]:
+    """Every level's `approval_when` for one operation (ADR 0250 §3), each with `{project}` replaced: the
+    plugin's or the type's floor, the organisation's rule, the project's, then each agent grant's."""
+    declared = declared_operation(connector, operation.name)
+    written: list[tuple[Literal["plugin", "organisation", "project", "agent"], Any]] = [
+        ("plugin", declared.approval_when if declared is not None else None),
+        ("organisation", operation.approval_when),
+        ("project", project_rule.approval_when if project_rule is not None else None),
+        *(("agent", g.get("approval_when")) for g in grants if isinstance(g, dict)),
+    ]
+    return [ApprovalCondition(level, interpolate(schema, slug)) for level, schema in written if schema]
 
 
 async def propose_call(
@@ -408,6 +466,7 @@ async def propose_call(
     arguments: dict[str, Any],
     *,
     reason: str | None = None,
+    approval_reason: dict[str, str] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """A tool under approval, called: a governed action, proposed in the name of the run's agent
     (`agent:<slug>`), or of its job step (`job:<actor>`, `proposer_of`). Nothing reaches the server
@@ -438,7 +497,9 @@ async def propose_call(
     action_id = call_id(run.id, tool.name, arguments)
     action = await session.get(Action, action_id)
     if action is None:
-        action = await _propose_tool_action(session, run, project, tool, arguments, action_id, reason=reason)
+        action = await _propose_tool_action(
+            session, run, project, tool, arguments, action_id, reason=reason, approval_reason=approval_reason
+        )
     return await _outcome_of_proposal(session, project, tool, action)
 
 
@@ -516,12 +577,16 @@ async def _propose_tool_action(
     action_id: str | None = None,
     *,
     reason: str | None = None,
+    approval_reason: dict[str, str] | None = None,
 ) -> Any:
     """A tool call's action: a `connector.call` effect, in the name of the run's proposer (`proposer_of`).
-    `reason` says why a person is asked when the operation's own policy would not ask one (ADR 0253 §1)."""
+    `reason` says why a person is asked when the operation's own policy would not ask one (ADR 0253 §1);
+    `approval_reason`, the condition that matched this call (ADR 0250 §5)."""
     proposed_by, justification = proposer_of(run)
     if reason:
         justification = f"{justification}; {reason}"
+    if approval_reason:
+        justification = f"{justification}; {condition_said(approval_reason)}"
     return await tool_action(
         session,
         project,
@@ -532,7 +597,14 @@ async def _propose_tool_action(
         justification=justification,
         run_id=run.id,
         work_item_id=run.work_item_id,
+        approval_reason=approval_reason,
     )
+
+
+def condition_said(why: dict[str, str]) -> str:
+    """Why a person decides this call, in words (ADR 0250 §5): the level whose condition matched, and
+    where."""
+    return f"a person approves it because the {why['level']}'s approval condition matched at {why['path']}"
 
 
 async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keyword-only
@@ -546,9 +618,11 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
     justification: str,
     run_id: str | None = None,
     work_item_id: str | None = None,
+    approval_reason: dict[str, str] | None = None,
 ) -> Any:
     """A governed action of one `connector.call` effect (ADR 0035), proposed by `proposed_by`: a run's
-    (`proposer_of`) or an assistant's conversation (S63-10, `conversation_actions`)."""
+    (`proposer_of`) or an assistant's conversation (S63-10, `conversation_actions`). `approval_reason`: the
+    condition that sent this call to a person, which the action records (`approval.reason`, ADR 0250 §5)."""
     from tranibor_contracts import ActionOrigin
 
     from ..rbac import SYSTEM
@@ -600,7 +674,7 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
         approval=approval,
         work_item_id=work_item_id,
     )
-    return await propose(
+    action = await propose(
         session,
         project,
         body,
@@ -610,6 +684,9 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
         run_id=run_id,
         action_id=action_id,
     )
+    if approval_reason:
+        action.approval = {**(action.approval or {}), "reason": dict(approval_reason)}
+    return action
 
 
 def proposer_of(run: Run) -> tuple[dict[str, Any], str]:

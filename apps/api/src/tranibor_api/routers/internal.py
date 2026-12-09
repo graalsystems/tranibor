@@ -1060,12 +1060,20 @@ def _announced(plugin: str, tool: dict[str, Any]) -> dict[str, Any]:
 
 
 def _run_tool(
-    entry: dict[str, Any], access: str, output_schema: dict[str, Any] | None = None
+    entry: dict[str, Any],
+    access: str,
+    output_schema: dict[str, Any] | None = None,
+    *,
+    conditional: bool = False,
 ) -> dict[str, Any]:
-    """An entry of the run's tool list: MCP's keys, MCP's `readOnlyHint` (true for a read only), the
-    access the platform knows, and the output schema the operation declares, when it declares one."""
+    """An entry of the run's tool list: MCP's keys, MCP's `readOnlyHint` (true for a read only, and not for
+    a read some of whose calls a person decides, ADR 0250 §5), the access the platform knows, and the output
+    schema the operation declares, when it declares one."""
     own = entry.get("annotations")
-    annotations = {**(own if isinstance(own, dict) else {}), "readOnlyHint": access == "read"}
+    annotations = {
+        **(own if isinstance(own, dict) else {}),
+        "readOnlyHint": access == "read" and not conditional,
+    }
     # Both keys for the window of ADR 0226: a runner of the previous release reads `x-choregos-access`.
     listed = {**entry, "annotations": annotations, **dict.fromkeys(ACCESS_KEYS, access)}
     if output_schema:
@@ -1119,7 +1127,12 @@ async def get_tools(id: str, session: Db, claims: OpenRunAuth) -> dict[str, Any]
             ),
             *(_announced(extension, tool) for extension, tool in from_extensions.values()),
             *(
-                _run_tool(tool.announcement(), tool.access, tool.operation.output_schema)
+                _run_tool(
+                    tool.announcement(),
+                    tool.access,
+                    tool.operation.output_schema,
+                    conditional=tool.conditional,
+                )
                 for tool in brokered.values()
             ),
             *(_run_tool(builtin, "read") for builtin in web),
@@ -1318,6 +1331,8 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
     # A call that sends data out from a run that read a restricted base needs a person, whatever the
     # operation's policy says (ADR 0253 §1, ADR 0114). Read before any connection is given back.
     restricted_export = await _restricted_export(session, run, brokered.get(name))
+    # A call whose arguments match a level's condition needs a person, this call only (ADR 0250 §4).
+    approval_reason = brokered[name].approval_for(body or {}) if name in brokered else None
     #: What the event says of a search query: its fingerprint and its length, never its text (ADR 0015).
     about_query: dict[str, Any] = {}
     trace_id: str | None = None
@@ -1349,14 +1364,23 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             )
             provider, price_eur = catalogue_tool.provider, catalogue_tool.price_eur
         elif name in brokered and (
-            brokered[name].needs_approval or restricted_export or permission.effect == "ask"
+            brokered[name].needs_approval
+            or restricted_export
+            or permission.effect == "ask"
+            or approval_reason is not None
         ):
             # Under approval (ADR 0035), a call that sends data out after a restricted read (ADR 0253
             # §1), or a rule of ADR 0257 that asks first: the call PROPOSES the action; nothing goes to
             # the server. The proposal counts against the run's cap, so that a loop does not fill the
             # inbox.
             code, result_body, suspicions = await _propose_by_the_broker(
-                session, run, project, brokered[name], body or {}, restricted_export=restricted_export
+                session,
+                run,
+                project,
+                brokered[name],
+                body or {},
+                restricted_export=restricted_export,
+                approval_reason=approval_reason,
             )
             provider, price_eur = f"mcp:{brokered[name].connector.name}", 0.0
         elif name in brokered and brokered[name].is_write:
@@ -1592,26 +1616,10 @@ async def _web_search(
 
 
 def _arguments_problem(refusal: Exception) -> ApiError:
-    """The 400 for arguments the broker refuses: a call outside a grant (S60-06) names the level and
-    the JSON path in a problem of its own, `arguments_outside_grant`; the schema's refusal stays plain."""
-    from ..services.broker import ArgumentsOutsideGrant
+    """The 400 for arguments the broker refuses (S60-06), as an approver's change gets it (S90-17)."""
+    from ..services.changed_arguments import arguments_problem
 
-    if isinstance(refusal, ArgumentsOutsideGrant):
-        return ApiError(
-            status.HTTP_400_BAD_REQUEST,
-            "Arguments outside the grant",
-            str(refusal),
-            type_=refusal.code,
-            errors=[
-                {
-                    "code": refusal.code,
-                    "loc": ["body", *refusal.path.strip("/").split("/")],
-                    "msg": str(refusal),
-                }
-            ],
-            extra={"code": refusal.code, "level": refusal.level, "path": refusal.path},
-        )
-    return ApiError(status.HTTP_400_BAD_REQUEST, "Arguments refused", str(refusal))
+    return arguments_problem(refusal)
 
 
 def _trace_id_sent(tool: Any, run: Run) -> str | None:
@@ -1647,7 +1655,14 @@ async def _read_by_the_broker(
 
 
 async def _propose_by_the_broker(
-    session: Any, run: Run, project: Project, tool: Any, arguments: dict[str, Any], *, restricted_export: bool
+    session: Any,
+    run: Run,
+    project: Project,
+    tool: Any,
+    arguments: dict[str, Any],
+    *,
+    restricted_export: bool,
+    approval_reason: dict[str, str] | None = None,
 ) -> tuple[int, Any, list[dict[str, str]]]:
     """A call that needs a person: arguments checked BEFORE (400, nothing proposed), then a governed action
     proposed, or the one this same call already proposed. It answers what became of it: still waiting
@@ -1665,7 +1680,9 @@ async def _propose_by_the_broker(
     except ArgumentsRefused as refusal:
         raise _arguments_problem(refusal) from refusal
     reason = EXPORTS_AFTER_RESTRICTED_READ if restricted_export else None
-    code, result_body = await propose_call(session, run, project, tool, arguments, reason=reason)
+    code, result_body = await propose_call(
+        session, run, project, tool, arguments, reason=reason, approval_reason=approval_reason
+    )
     if code != 200:
         return code, result_body, []
     return await _injection_guard(session, run, project, tool, code, result_body)

@@ -432,6 +432,21 @@ async def _candidate_gate_checks(
     return checks
 
 
+async def _tell_if_evals_refused(
+    session: AsyncSession, agent: Agent, principal: Any, version: int | None, failing: list[Any]
+) -> None:
+    """A release refused by the agent's evals is told to its responsible person (ADR 0252 §1); a release
+    refused by another check (a build, a newer version in production) is the releaser's business."""
+    from .agent_responsible import EVAL_CHECKS, tell_refused_by_evals
+
+    evals = [c.name for c in failing if c.name in EVAL_CHECKS]
+    organisation = await session.get(Organization, agent.org_id) if evals else None
+    if organisation is not None:
+        await tell_refused_by_evals(
+            organisation, agent, principal, version=version, gesture="promotion", failing=evals
+        )
+
+
 def failed_checks(checks: list[AgentReleaseCheck]) -> list[AgentReleaseCheck]:
     """The required checks about the revision that did not pass (the caller's own are 403 / 401)."""
     return [c for c in checks if c.required and c.passed is not True and c.name not in CALLER_CHECKS]
@@ -553,6 +568,7 @@ async def release(
     )
     failing = failed_checks(checks)
     if failing:
+        await _tell_if_evals_refused(session, agent, principal, version, failing)
         raise ApiError(
             409,
             "Release checks failed",
@@ -910,6 +926,7 @@ async def _apply(
     )
     failing = failed_checks(checks)
     if failing:
+        await _tell_if_evals_refused(session, agent, principal, row.version, failing)
         raise ApiError(
             409,
             "Release checks failed",
