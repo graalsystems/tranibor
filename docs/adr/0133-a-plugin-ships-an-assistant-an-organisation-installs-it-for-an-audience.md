@@ -1,5 +1,7 @@
 # 0133 — A plugin ships an assistant; an organisation installs it and publishes it to an audience
 
+> **Amended by [ADR 0277](0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)** (2026-12-09): §2, the house assistant's turn is also offered the read operations of the MCP connectors an administrator opened to Ask, with no need declared.
+
 > **Amended by [ADR 0236](0236-every-member-can-ask-a-house-assistant-installed-started.md)** (2026-11-30): §5 (an audience may be the reserved `@members`) and §7 (the core ships one bundled house assistant, still with no business vocabulary).
 
 > **Enforced (S63-39, 2026-11-30)**: point 6 holds for every tool call of a discussion, not only connector

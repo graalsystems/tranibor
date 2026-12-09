@@ -5,7 +5,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConversationView } from "@/components/assistants/conversation-view";
 import { AskThread } from "@/components/ask/ask-thread";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
+import { en } from "@/lib/i18n/en";
 import { hasReport, reportLinkOf } from "@/lib/research";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/conversations/c1" }));
@@ -175,6 +176,17 @@ describe("the live research card", () => {
     stop.mockRestore();
   });
 
+  it("says a failed stop in the catalogue's words, never the server's text (S63-113)", async () => {
+    const stop = vi.spyOn(api, "stopWorkItem").mockRejectedValue(new ApiError(404, { title: "Not found", detail: "work item w1 is gone (db shard 7)" }));
+    mocks.conversationJobs.mockResolvedValue({ items: [job()] });
+    wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Stop research" }));
+    const card = await screen.findByTestId("research-card");
+    await waitFor(() => expect(card).toHaveTextContent(en["ask.error.not_found"]));
+    expect(card.textContent).not.toContain("db shard");
+    stop.mockRestore();
+  });
+
   it("reads the discussion again when the job ends, so the report arrives", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     mocks.conversationJobs.mockResolvedValue({ items: [job()] });
@@ -211,7 +223,7 @@ describe("the suggested research", () => {
     return screen.findByTestId("research-suggestion");
   }
 
-  it("says how long it takes and starts nothing until Start is clicked", async () => {
+  it("says what Research reads and starts nothing until Start is clicked", async () => {
     const card = await open();
     expect(card).toHaveTextContent("Research reads the web and your documents")
     expect(card).not.toHaveTextContent(/\d+ minutes/);
@@ -239,6 +251,22 @@ describe("the suggested research", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Not now" }));
     await waitFor(() => expect(mocks.refuseAction).toHaveBeenCalledExactlyOnceWith("c1", "a9", "Not now"));
     expect(mocks.confirmAction).not.toHaveBeenCalled();
+  });
+
+  it("says a refused start in the catalogue's words, never the server's text (S63-113)", async () => {
+    const card = await open();
+    mocks.confirmAction.mockRejectedValue(new ApiError(403, { title: "Forbidden", detail: "caller lacks scope research:start" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Start research" }));
+    await waitFor(() => expect(card).toHaveTextContent(en["ask.error.no_access"]));
+    expect(card.textContent).not.toContain("caller lacks scope");
+  });
+
+  it("says the research could not be started for a failure with no code of its own (S63-113)", async () => {
+    const card = await open();
+    mocks.confirmAction.mockRejectedValue(new Error("socket hang up: ECONNRESET 10.1.2.3"));
+    fireEvent.click(within(card).getByRole("button", { name: "Start research" }));
+    await waitFor(() => expect(card).toHaveTextContent("The research could not be started."));
+    expect(card.textContent).not.toContain("ECONNRESET");
   });
 
   it("is a normal proposal card for any other launch", async () => {

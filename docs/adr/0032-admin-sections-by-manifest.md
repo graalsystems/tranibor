@@ -138,3 +138,24 @@ opening a page of its own, and rows opening their item. A plugin's `table` block
 - Their paths are checked at start-up like the others. `SECTION_FEATURES` gains `"table_list"`: a
   plugin declares `create` and `bulk_actions` only when it is present, since an older core refuses the
   properties, and keeps its sibling `action` block otherwise.
+
+## Addendum (OR-1209-identity): the Identity page summarises its form blocks
+
+The owner's review of 2026-12-09 found `/admin/identity` cluttered: every form block of an identity
+section was an always-open, full-width form with its own Save, two large ones (SAML and OIDC, which
+exclude each other) shown even when neither was set up, and the token-creation block sat apart from
+the table it feeds. This is a rule for how the console draws a plugin-declared section on that page; the
+manifest, the contract and `/admin/x/<section>` are unchanged.
+
+- On `/admin/identity` a `form` block is a read-only summary card: a status (*Configured* when its
+  required fields are filled, or, with none required, when any field has a value; else *Not set up*) and its
+  values read by the schema (a `password` format is "write-only", a `multiline` value its first line and
+  length, an object with `additionalProperties` one row per entry, a URL copyable). **Edit** opens the same
+  `SchemaForm` in a drawer, with the same write (only the schema's fields, the block's `write_method`).
+- A `secret_once` block whose `path` is the `list` of a `table` block of the same section is drawn with
+  that table (a button in its toolbar, a panel above it): a token is listed where it is minted. Any other
+  block kind is drawn as on `/admin/x`.
+- A table's row pages keep the block's index as declared, even when a block in front of it (one that only
+  repeats the core's sign-in card) is not drawn.
+- Not decided here: showing what a form's read returns beyond its schema (an ACS URL, a redirect URI) needs
+  a field in the manifest, a `contract-change`.

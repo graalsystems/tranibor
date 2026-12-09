@@ -16,7 +16,7 @@ WORKFLOW_ID = "mem-replay"
 PAYLOAD = {"project_slug": "replay", "sources": ["closed_issues", "adr"]}
 
 
-async def play() -> tuple[dict[str, Any], dict[str, list[Any]], Any]:
+async def play(payload: dict[str, Any] = PAYLOAD) -> tuple[dict[str, Any], dict[str, list[Any]], Any]:
     """The workflow against stub activities: its result, what each activity was asked, its history."""
     from temporalio.api.enums.v1 import EventType
     from temporalio.testing import WorkflowEnvironment
@@ -36,7 +36,7 @@ async def play() -> tuple[dict[str, Any], dict[str, list[Any]], Any]:
             environment.client, activities=[ingest_sources], workflows=[MemoryIngestion]
         ):
             handle = await environment.client.start_workflow(
-                "MemoryIngestion", PAYLOAD, id=WORKFLOW_ID, task_queue="test"
+                "MemoryIngestion", payload, id=WORKFLOW_ID, task_queue="test"
             )
             # `stop` sent before the first task has run would be applied before `run` starts, and
             # the loop would run no cycle: it is sent once the loop waits on its first timer. The
@@ -81,3 +81,10 @@ if __name__ == "__main__":  # `python -m` from the repository root: records the 
         HISTORY.write_text(history.to_json(), encoding="utf-8")
 
     asyncio.run(_record())
+
+
+async def test_the_organisation_of_the_project_goes_to_every_cycle() -> None:
+    """A slug alone may name a project in two organisations: the cycle loads it by its organisation."""
+    _, asked, _ = await play({**PAYLOAD, "project_org_id": "org-1"})
+    assert [request["project_org_id"] for request in asked["ingest"]] == ["org-1"]
+    assert "org" not in asked["ingest"][0], "`org` would also make the loop post the weekly report"

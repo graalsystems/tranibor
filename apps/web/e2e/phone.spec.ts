@@ -67,8 +67,8 @@ test("a phone pairs, makes a passkey, and approves a decision after a passkey st
     }),
   );
   await page.goto(at(`/pair#${CODE}`));
-  // `/` is the Ask home since S63-104 (it redirects to `/ask`): the phone lands there, on a page that rendered.
-  await expect(page).toHaveURL(at("/ask"));
+  // The phone lands on the home (`/`, OR-1205-02: no longer a redirect to `/ask`), on a page that rendered.
+  await expect(page).toHaveURL(at("/"));
   await expect(page.locator("html#__next_error__")).toHaveCount(0);
   const sent = JSON.parse((await page.evaluate(() => sessionStorage.getItem("pairing-writes"))) ?? "[]") as Write[];
   expect(sent.filter((write) => write.path === "/auth/device/session")).toEqual([
@@ -89,10 +89,13 @@ test("a phone pairs, makes a passkey, and approves a decision after a passkey st
 
   // 3. A decision waits in the inbox (a client navigation from here on keeps the demo's state).
   await page.goto(at("/inbox"));
-  const inbox = page.getByTestId("inbox");
-  await expect(inbox).toContainText("Order Léa's laptop");
-  await fitsAPhone(page, "/inbox", inbox.getByRole("link", { name: /Order Léa's laptop/ }));
-  await inbox.getByRole("link", { name: /Order Léa's laptop/ }).click();
+  // The inbox is one list and one detail: the action's row is chosen, then its detail leads to its page.
+  const row = page.getByTestId("inbox-list").getByRole("button", { name: /Order Léa's laptop/ });
+  await fitsAPhone(page, "/inbox", row);
+  await row.click();
+  const action = page.getByTestId("action-act-poste").getByRole("link", { name: /Order Léa's laptop/ });
+  await fitsAPhone(page, "/inbox (the action chosen)", action);
+  await action.click();
   await expect(page).toHaveURL(/\/p\/billing-api\/actions\/act-poste$/);
   const approve = page.getByRole("button", { name: "Approve" });
   await fitsAPhone(page, "the action", approve, page.getByRole("button", { name: "Reject" }), page.getByLabel("Reason to reject"));

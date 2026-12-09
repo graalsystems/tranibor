@@ -52,6 +52,12 @@ class IdentityUnavailable(Exception):  # noqa: N818 - a named lack, rendered as 
     """The call cannot go out in the person's mode: it is refused, never made under another identity."""
 
 
+class SignInAgain(IdentityUnavailable):
+    """The person's own sealed sign-in token is missing or the provider no longer renews it: they must sign
+    in again (ADR 0277). Unlike a refusal of the exchange, which is a rights decision, this is a connection to
+    make, so the broker answers it as `account_not_connected` with a link."""
+
+
 def door_bearer(user_id: str, bearer: str) -> None:
     """The MCP door validated `bearer` as `user_id`'s: a call in this request may exchange it."""
     _DOOR.set((user_id, bearer))
@@ -166,11 +172,11 @@ async def subject_token(
     except SecretNotFound:
         sealed = None
     if not sealed:
-        raise IdentityUnavailable("no token of the person is available: they must sign in again")
+        raise SignInAgain("no token of the person is available: they must sign in again")
     try:
         drawn: ExchangedToken = await (await _client(settings)).refresh(sealed)
     except (AdapterError, httpx.HTTPError) as failure:
-        raise IdentityUnavailable("the identity provider did not renew the person's token") from failure
+        raise SignInAgain("the identity provider did not renew the person's token") from failure
     remember_secret(drawn.access_token)
     if drawn.refresh_token:
         remember_secret(drawn.refresh_token)

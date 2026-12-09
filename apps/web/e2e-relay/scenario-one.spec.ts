@@ -73,6 +73,8 @@ test("a phone files a request, approves its brief and its deliverable with a pas
   for (const [waiting, next] of APPROVALS) {
     await waitForState(page, item.id, waiting);
     await page.goto("/inbox");
+    // The inbox is one list and one detail: the ticket's row is chosen, its detail carries the decision.
+    await page.getByTestId("inbox-list").getByRole("button", { name: title }).click();
     const entry = page.getByTestId(`waiting-${item.id}`);
     await expect(entry).toContainText(title);
     await fitsAPhone(page, `/inbox (${waiting})`);
@@ -94,6 +96,7 @@ test("a phone files a request, approves its brief and its deliverable with a pas
       await page.getByRole("button", { name: "Confirm with a passkey" }).click();
       await expect(page).not.toHaveURL(/\/login/);
       await page.goto("/inbox");
+      await page.getByTestId("inbox-list").getByRole("button", { name: title }).click();
       await page.getByTestId(`waiting-${item.id}`).getByRole("button", { name: "Approve" }).click();
       await waitForState(page, item.id, next);
     }

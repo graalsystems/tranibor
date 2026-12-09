@@ -205,10 +205,18 @@ async def transfer_agent_ownership(
     )
     if new_owner is None or not is_member:
         raise unprocessable(f"`{body.email}` is not a member of {org}: the owner must be one")
+    from ...services.agent_responsible import can_manage, who_may_be
+
+    if not await can_manage(session, organisation.id, agent, new_owner.id):
+        # The owner is the agent's responsible person: someone who can act on it (ADR 0252 §2).
+        raise unprocessable(
+            f"`{body.email}` cannot manage agent `{slug}`: its responsible person must be {who_may_be(agent)}"
+        )
     previous_owner = await session.get(User, agent.owner_id) if agent.owner_id else None
     agent.owner_id = new_owner.id
     await session.flush()
     await auto_watch(session, agent, new_owner.id)
+    await notify(session, agent, "now_responsible", principal, only=new_owner.id, reason="transfer")
     credential_count = (
         await session.execute(
             select(func.count(AgentCredential.id)).where(

@@ -112,6 +112,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // add about 6 kB: the build measures 3788 kB with main at #2802, under this line. No new dependency.
 // 2026-12-06 (S63-92): 3800 -> 3825 kB. The model chip of the composer (its popover of choosable models, the
 // default first) and its catalogue lines add about 12 kB: the build measures 3801 kB with main at fb4fb8e0b. No new dependency.
+// 2026-12-06 (inbox-list-and-detail): no change. The inbox as one list and one detail (the classing by need, the
+// filters and search, the keyboard, the paged list, one detail per kind of entry) adds about 11 kB: the build
+// measures 3812 kB with main at d08e242, under this line. No new dependency.
 // 2026-12-06 (S89, PR #2841): 3825 -> 3900 kB. Stream S89's console pages and cards (the personal runner and
 // its placement line, relay pairing, passkeys, linked chat accounts, event rules, event proposals, notice
 // channels, web push, the triggers' chat connector) and their English and French messages: the `web` job of the

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /** English messages of the shell, the top-level pages, activity, spend and account (ADR 0241). Keys start with `shell.`; `shell.fr.ts` holds the same keys. */
 export const shell = {
+  "shell.nav.home": "Home",
   "shell.nav.ask": "Ask",
   "shell.nav.projects": "Projects",
   "shell.nav.agents": "Agents",
@@ -453,6 +454,24 @@ export const shell = {
   "shell.memories.adminOnly": "Only an organisation administrator creates an organisation memory.",
   "shell.memories.archiveQuestion":
     "Archive {n} memory(ies): {names}? Agents stop reading them and nothing is written to them; they can be restored.",
+  "shell.memories.projectMemories": "Project memories",
+  "shell.memories.noProject": "No project you can read",
+  "shell.memories.noProjectHint": "What agents learn in a project is kept in that project's memory.",
+  "shell.memories.project": "Project",
+  "shell.memories.health": "Memory",
+  "shell.memories.healthOk": "answers",
+  "shell.memories.healthFailing": "not answering",
+  "shell.memories.healthOff": "off",
+  "shell.memories.pending": "To review",
+  "shell.memories.fedRuns": "Runs given a memory ({weeks} wk)",
+  "shell.memories.lastFed": "Last given",
+  "shell.memories.failing":
+    "The memory of {projects} does not answer: runs receive no memory and what they learn is not recorded. Hover the status for the error.",
+  "shell.memories.learningStopped": "Memory not learning",
+  "shell.memories.learningStoppedHint":
+    "The last time these projects' runs were written to memory, it failed: what agents learn is lost until it works again.",
+  "shell.memories.learningStoppedSince": "failed {when}; last success {last}",
+  "shell.memories.never": "never",
   "shell.memory.decisionRefused": "decision refused",
   "shell.memory.changeRefused": "change refused",
   "shell.memory.eyebrow": "Organisation memory",

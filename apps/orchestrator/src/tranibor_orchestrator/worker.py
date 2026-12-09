@@ -75,13 +75,15 @@ async def start_memory_loops() -> list[str]:
     from tranibor_api.services.projects import active_projects
     from tranibor_core.temporal_connection import organisation_scope
 
-    from .train_client import start_memory_loop
+    from .train_client import retire_legacy_memory_loop, start_memory_loop
 
     slugs = await active_projects(keeping_memory=True)
     started: list[str] = []
     for slug, org_id in slugs:
         with organisation_scope(org_id):
-            fresh = await start_memory_loop(slug)
+            fresh = await start_memory_loop(slug, org_id)
+            # A loop started before the id carried the organisation would run beside the new one.
+            await retire_legacy_memory_loop(slug, org_id)
         if fresh:
             started.append(slug)
     logger.info("memory loops", projects=len(slugs), started=len(started))

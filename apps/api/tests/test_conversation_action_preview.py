@@ -106,6 +106,13 @@ def test_a_connectors_write_reads_as_lines_and_the_sources_own_preview() -> None
     assert_plain(preview)
     structured = preview_of(_row(need="jira", operation="create_issue", diff={"points": 3, "state": "open"}))
     assert {line.label: line.value for line in structured.lines}["Would change: points"] == "3"
+    # S63-113: the label and the title are keyed too, English kept as the fallback.
+    changed = next(line for line in structured.lines if line.label == "Would change: points")
+    assert (changed.label_key, changed.label_params) == ("label.would_change", {"field": "points"})
+    assert structured.title_phrase == Phrase(key="title.write.create", params={"object": "issue"})
+    unknown = preview_of(_row(need="jira", operation="reticulateSplines"))
+    assert unknown.title_phrase is None, "an unknown verb"
+    assert preview_of(_row(need="jira", operation="archive")).title_phrase is None, "a verb with no object"
     assert_plain(structured)
 
 
@@ -161,6 +168,19 @@ def test_a_task_launch_reads_as_its_description_its_question_and_where_it_comes_
     for never in ("focus", "card", "workflow", "project", "ticket", "title", "`", "f-1"):
         assert never not in shown, f"{never!r} on the card: {shown}"
     assert_plain(here)
+
+    translated = preview_of(
+        task(
+            description="Research a question in the background.",
+            description_i18n={"fr": "Rechercher une question en arrière-plan."},  # lang: fr-ok
+            back="conversation",
+        )
+    )
+    assert translated.title == "Research a question in the background."
+    assert translated.title_i18n == {"fr": "Rechercher une question en arrière-plan."}  # lang: fr-ok
+    assert here.title_i18n == {}, "a proposal stored before S63-113 has no translation"
+    # Without a description there is no title to translate: the keyed fallback stands alone.
+    assert preview_of(task(description_i18n={"fr": "x"}, back="inbox")).title_i18n == {}
 
     inbox = preview_of(task(back="inbox"))
     assert (inbox.title, inbox.title_phrase) == ("Start a background task", Phrase(key="title.start_task"))
@@ -322,7 +342,8 @@ def test_the_fixed_sentences_carry_a_key_and_their_parameters_next_to_the_englis
     governed = preview_of(
         _row(need="jira", operation="create_issue", status="proposed", arguments={"summary": "x"})
     )
-    assert governed.title == "Create issue" and governed.title_phrase is None, "the model's own words"
+    assert governed.title == "Create issue"
+    assert governed.title_phrase == Phrase(key="title.write.create", params={"object": "issue"})
     assert len(governed.warning_phrases) == len(governed.warnings)
 
 
@@ -392,6 +413,7 @@ async def test_an_action_and_a_save_are_served_with_their_preview(
         "label": "Ticket",
         "value": item["tracker_key"],
         "label_key": "label.ticket",
+        "label_params": {},
         "value_phrase": None,
     }
     saved = await _propose(
@@ -429,3 +451,11 @@ async def test_a_cancel_reason_is_kept_on_the_action(
     listed = (await client.get(f"{ME}/{conversation}/actions")).json()["items"]
     assert [a["refusal_reason"] for a in listed] == [reason], "stored, not only echoed"
     assert (await client.post(f"{ME}/{conversation}/actions/{action['id']}/confirm")).status_code == 409
+
+
+def test_every_verb_a_write_title_can_start_with_is_a_phrase_key() -> None:
+    """S63-113: `WRITE_VERBS` and the keys `PHRASES` lists (a literal the catalogue guard reads) agree."""
+    from tranibor_api.services.action_preview import PHRASES, WRITE_VERBS
+
+    keyed = {key for key in PHRASES if key.startswith("title.write.")}
+    assert keyed == {f"title.write.{v}" for v in WRITE_VERBS}

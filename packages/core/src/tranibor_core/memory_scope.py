@@ -151,3 +151,12 @@ __all__ = [
     "project_store_namespace",
     "split_namespace",
 ]
+
+
+def memory_loop_id(project_slug: str, org_id: str = "") -> str:
+    """The id of a project's memory loop (`MemoryIngestion`), the one place that builds it.
+
+    A slug alone may name a project in several organisations: with the organisation's id the loops are
+    distinct. Without it, the id before that fix (`mem-<slug>`), which loops already running still carry.
+    """
+    return f"mem-{org_id}-{project_slug}" if org_id else f"mem-{project_slug}"

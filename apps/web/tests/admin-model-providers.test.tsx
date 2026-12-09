@@ -13,9 +13,9 @@ import { pageOf } from "./page";
 /** Models > Providers as a list (OR-1204A, ADR 0265): a table, a page per provider, a creation page. */
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => "/admin/models/providers" }));
-const session = vi.hoisted(() => ({ role: "org_admin" }));
+const session = vi.hoisted(() => ({ role: "org_admin", loading: false }));
 vi.mock("@/lib/session", () => ({
-  useSession: () => ({ org: "acme", orgs: [{ slug: "acme", name: "Acme", role: session.role }] }),
+  useSession: () => ({ org: "acme", orgs: session.loading ? undefined : [{ slug: "acme", name: "Acme", role: session.role }] }),
 }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -74,6 +74,7 @@ const rowOf = (name: string) => screen.getByTestId(`provider-${name}`).closest("
 
 beforeEach(() => {
   session.role = "org_admin";
+  session.loading = false;
   vi.mocked(api.orgProviders).mockResolvedValue(pageOf([provider(), local, shared]));
   vi.mocked(api.platformProviders).mockRejectedValue(new Error("403"));
   vi.mocked(api.updateOrgProvider).mockClear();
@@ -171,6 +172,28 @@ describe("the new provider's page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add the provider" }));
     expect(await screen.findByRole("link", { name: "Open it in Network" })).toHaveAttribute("href", "/admin/egress");
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("declares at the organisation's level when the role arrives after the first render (#2909)", async () => {
+    vi.mocked(api.platformProviders).mockResolvedValue(pageOf([shared]));
+    vi.mocked(api.createOrgProvider).mockResolvedValue(provider({ name: "late-gw" }));
+    vi.mocked(api.createPlatformProvider).mockClear();
+    session.loading = true;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = () => (
+      <QueryClientProvider client={client}>
+        <NewModelProviderPage />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page());
+    expect(await screen.findByLabelText("Level")).toHaveValue("platform");
+    session.loading = false;
+    rerender(page());
+    await waitFor(() => expect(screen.getByLabelText("Level")).toHaveValue("organisation"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "late-gw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add the provider" }));
+    await waitFor(() => expect(api.createOrgProvider).toHaveBeenCalledWith("acme", { name: "late-gw", kind: "openrouter" }));
+    expect(api.createPlatformProvider).not.toHaveBeenCalled();
   });
 
   it("refuses a member", async () => {
