@@ -77,6 +77,13 @@
     "operation_id": "getAgentAccess"
   },
   {
+    "path": "/orgs/{org}/agents/{slug}/export",
+    "methods": [
+      "GET"
+    ],
+    "operation_id": "exportAgent"
+  },
+  {
     "path": "/orgs/{org}/agents/{slug}/metrics",
     "methods": [
       "GET"

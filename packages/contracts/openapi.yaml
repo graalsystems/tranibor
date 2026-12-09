@@ -6125,7 +6125,7 @@ paths:
         `project`, it is computed by the function `getAgentAccess` and a run's tool listing share, so it cannot say a
         run is offered what it would not be; without it, the components that depend on a project are listed in
         `unresolved`. `markdown` is a sheet rendered from the same document. Rights as `getAgentAccess`; audited
-        `agent.export`. Contract only until S90-20 serves it.
+        `agent.export`.
       parameters:
         - { name: project, in: query, required: false, description: "The project to resolve it in; absent: the version alone", schema: { type: string } }
         - { name: version, in: query, required: false, description: "Absent: the version a run of the project takes, or the latest without a project", schema: { type: integer, minimum: 1 } }
