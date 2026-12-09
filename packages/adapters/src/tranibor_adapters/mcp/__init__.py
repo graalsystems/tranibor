@@ -10,6 +10,8 @@ from .client import (
     McpResource,
     McpTool,
     calling_with,
+    definition_digest,
+    definition_of,
     schema_digest,
 )
 from .client_credentials import CONNECTOR_TOKENS, ClientCredentials, TokenCache, TokenRefused
@@ -27,5 +29,7 @@ __all__ = [
     "TokenCache",
     "TokenRefused",
     "calling_with",
+    "definition_digest",
+    "definition_of",
     "schema_digest",
 ]

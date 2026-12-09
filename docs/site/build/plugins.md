@@ -141,8 +141,9 @@ Declaring the source and its trust is your operator's part:
 
 ## 4. Install it in an organisation
 
-**In the console:** sidebar **Plugins** lists the sources, what each offers, what is installed, and
-the requests waiting for a second administrator. Choose the plugin and its version, then install.
+**In the console:** sidebar **Plugins** lists every plugin: what is installed, what each source offers,
+and the requests waiting for a second administrator (a filter shows them). Open a plugin to install it at
+a version; several ticked plugins can also be installed, upgraded or uninstalled together.
 
 **By API:**
 

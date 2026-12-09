@@ -3,7 +3,7 @@
 # detect. Everything here is reviewed by hand, like the seed.
 
 # CalVer of the shipped file; bump it when a refresh is merged.
-catalogue_version: 2026.12.0
+catalogue_version: 2026.12.1
 
 # Hosted remotes the registry does not list or lists differently. Every URL was answered with an
 # MCP-shaped reply (a 200 or a 401 asking for credentials) on 2026-10-15.

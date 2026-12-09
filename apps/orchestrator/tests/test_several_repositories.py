@@ -39,6 +39,7 @@ async def _scene(
     fields: dict[str, Any] | None = None,
     documents: dict[str, Any] | None = None,
     repositories: list[dict[str, Any]] | None = None,
+    work_item_scope: str | None = None,
 ) -> None:
     """The project holds `repositories` beside its primary; the work item says `fields`."""
     from tranibor_api.db.models import Project, WorkItem
@@ -50,6 +51,8 @@ async def _scene(
         assert project is not None and item is not None
         delivery = dict(project.config["delivery"])
         delivery["repositories"] = [DIAMCTL] if repositories is None else repositories
+        if work_item_scope is not None:
+            delivery["work_item_scope"] = work_item_scope
         project.config = {**project.config, "delivery": delivery}
         item.fields = dict(fields or {})
         item.documents = dict(documents or {})
@@ -105,7 +108,9 @@ async def test_a_work_item_that_names_no_repository_works_on_the_primary(setup: 
     assert stage_input["delivery"]["repo"]["base_branch"] == "main"
     assert stage_input["delivery"]["repo"]["work_branch"] == "choregos/123"
     assert stage_input["delivery"]["commands"]["test"] == "make test"
-    assert (await _item(setup)).documents["repository_fixed"] == "billing-api", "fixed at its first clone"
+    assert (await _item(setup)).documents["repository_fixed"] == ["billing-api", "diamctl"], (
+        "the whole scope, every repository of the project, is fixed at its first clone (ADR 0275 §1-2)"
+    )
 
 
 async def test_a_work_item_on_diamctl_clones_diamctl_with_its_branch_commands_and_host(
@@ -136,6 +141,45 @@ async def test_a_project_with_one_repository_is_unchanged(setup: Fixture) -> Non
     assert stage_input["delivery"]["repo"]["work_branch"] == "choregos/123"
     assert "github.com" in stage_input["permissions"]["allow_domains"]
     assert "repository_fixed" not in ((await _item(setup)).documents or {}), "nothing to choose, nothing kept"
+
+
+# ───────────────────────── the scope (ADR 0275) ─────────────────────────
+
+
+async def test_a_project_whose_work_items_take_the_primary_fixes_the_primary_alone(setup: Fixture) -> None:
+    await _scene(setup, work_item_scope="primary")
+    stage_input = await _prepared(setup)
+    assert stage_input["delivery"]["repo"]["url"] == PRIMARY_URL
+    assert (await _item(setup)).documents["repository_fixed"] == "billing-api", "as before ADR 0275"
+
+
+async def test_a_work_item_fixed_to_one_repository_keeps_it_when_its_project_gained_another(
+    setup: Fixture,
+) -> None:
+    await _scene(setup, documents={"repository_fixed": "billing-api"})
+    stage_input = await _prepared(setup)
+    assert stage_input["delivery"]["repo"]["url"] == PRIMARY_URL
+    assert (await _item(setup)).documents["repository_fixed"] == "billing-api", (
+        "a fixed work item keeps its one repository: the default `all` does not widen it (ADR 0275 §1)"
+    )
+
+
+async def test_a_list_of_names_is_the_scope_and_its_lead_is_the_primary(setup: Fixture) -> None:
+    await _scene(setup, fields={"repository": ["diamctl", "billing-api"]})
+    stage_input = await _prepared(setup)
+    assert stage_input["delivery"]["repo"]["url"] == PRIMARY_URL, "the lead is the primary, a member"
+    assert (await _item(setup)).documents["repository_fixed"] == ["billing-api", "diamctl"]
+
+
+async def test_a_list_that_names_an_unknown_repository_refuses_the_stage(setup: Fixture) -> None:
+    from tranibor_orchestrator.activities.stage import prepare_stage
+
+    await _scene(setup, fields={"repository": ["diamctl", "diamclt"]})
+    with pytest.raises(ApplicationError) as refused:
+        await prepare_stage(_plan(setup))
+    assert refused.value.type == "RepositoryRefused" and refused.value.non_retryable
+    assert "`diamclt` is not a repository" in str(refused.value)
+    assert await _runs(setup) == 0
 
 
 async def test_an_unknown_repository_refuses_the_stage_before_anything_runs(setup: Fixture) -> None:

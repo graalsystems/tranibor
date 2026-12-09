@@ -55,15 +55,26 @@ import type {
 
 /**
  * An installed plugin (S43-08, ADR 0093): what it brought, its profiles, its servers and their instances,
- * its upgrade and its uninstall. It sat as a card in Library → Plugins; the installed plugins are now a
- * table there (rule A, ADR 0265) and each opens its own page, `/library/plugins/installed?name=<name>`,
- * which shows this. The outcome of a gesture and the administrator's gesture button are shared with the
- * library page.
+ * its upgrade and its uninstall. It is the "Installed" section of a plugin's own page,
+ * `/library/plugins/<name>` (rule A, ADR 0265, OR-1209-plugins). The outcome of a gesture and the
+ * administrator's gesture button are shared with the list.
  */
 
-/** Where an installed plugin's page is: its name in the query, like a profile's page. */
-export function installedPluginHref(name: string): string {
-  return `/library/plugins/installed?name=${encodeURIComponent(name)}`;
+/** What a gesture changes: the lists of plugins, their sources, approvals, profiles, instances and connectors. */
+export function usePluginsRefresh(org: string): () => Promise<void> {
+  const client = useQueryClient();
+  return async () => {
+    await Promise.all(
+      [
+        "plugins",
+        "plugin-sources",
+        "plugin-approvals",
+        "plugin-profiles",
+        "plugin-instances",
+        "org-connectors",
+      ].map((key) => client.invalidateQueries({ queryKey: [key, org] })),
+    );
+  };
 }
 
 /** The icon of each kind of content: the navigation's own (Agents, Skills, Workflows, MCP servers…). */

@@ -18,6 +18,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -79,6 +80,18 @@ def project_repo_host(project: Project) -> str | None:
     return repo_host(repo if isinstance(repo, str) else None)
 
 
+def _repo_hosts(project: Project, repo_url: str | None, repo_urls: Iterable[str]) -> list[str]:
+    """The hosts of the repositories a run clones: every member's for a scope of several (ADR 0275 §8),
+    else its one repository's, the primary's when it names none."""
+    urls = [url for url in repo_urls if url]
+    hosts = (
+        [repo_host(url) for url in urls]
+        if urls
+        else [repo_host(repo_url) if repo_url else project_repo_host(project)]
+    )
+    return list(dict.fromkeys(host for host in hosts if host))
+
+
 async def project_effective_network(
     session: AsyncSession,
     project: Project,
@@ -86,19 +99,22 @@ async def project_effective_network(
     *,
     with_repo: bool = True,
     repo_url: str | None = None,
+    repo_urls: Iterable[str] = (),
     provider_hosts: Iterable[str] = (),
 ) -> tuple[EffectiveNetwork, PolicyCeiling | None]:
     """The network a run of this project gets (with the agent's narrowing, when it has one).
     `with_repo`: whether the run clones the repository; one that does not gets no repository host.
     `repo_url`: the repository it clones, the work item's target (ADR 0124); the primary when absent.
+    `repo_urls`: every repository of a scope of several (ADR 0275 §8), whose hosts all join; `repo_url`
+    then plays no part.
     `provider_hosts`: a subscription run's provider's hosts (ADR 0264 §9); empty for any other run."""
     policy = await effective_policy(session, project.id)
     ceiling = ceiling_of(await session.get(Organization, project.org_id))
-    # The repository's host, and what the organisation opened for its runners (S39-22d): the same
+    # The repositories' hosts, and what the organisation opened for its runners (S39-22d): the same
     # implied hosts the orchestrator writes into the run's permissions (ADR 0070, amended). A run
     # that clones nothing (`workspace: none`, ADR 0119) gets no repository host.
-    repo = (repo_host(repo_url) if repo_url else project_repo_host(project)) if with_repo else None
-    implied = [*([repo] if repo else []), *await org_runner_hosts(session, project.org_id), *provider_hosts]
+    repos = _repo_hosts(project, repo_url, repo_urls) if with_repo else []
+    implied = [*repos, *await org_runner_hosts(session, project.org_id), *provider_hosts]
     effective = effective_network(
         policy.sandbox.network,
         agent_net,
@@ -149,6 +165,13 @@ def run_clones_the_repository(run: Run) -> bool:
     return not stage_input or (stage_input.get("delivery") or {}).get("repo") is not None
 
 
+def scope_urls(delivery: dict[str, Any]) -> list[str]:
+    """The URLs of a scope of several repositories, from a recorded `delivery` section (ADR 0275); empty
+    for a scope of one, which `delivery.repo` says alone."""
+    members = delivery.get("repositories") or []
+    return [str(m["url"]) for m in members if isinstance(m, dict) and isinstance(m.get("url"), str)]
+
+
 def run_provider_hosts(run: Run) -> tuple[str, ...]:
     """The provider's hosts the run's egress implies (ADR 0264 §9): its backend's provider's, when placement
     recorded it on its person's subscription; nothing for a gateway run or a run placed before S89-18."""
@@ -185,15 +208,17 @@ async def run_network(session: AsyncSession, run: Run) -> RunNetwork:
     project = await session.get(Project, run.project_id)
     assert project is not None
     organisation = await session.get(Organization, project.org_id)
-    # The host of the repository the run clones, as its `StageInput` recorded it: the work item's
-    # target (ADR 0124), never another repository of the project.
-    cloned = (((run.stage_input or {}).get("delivery") or {}).get("repo") or {}).get("url")
+    # The hosts of the repositories the run clones, as its `StageInput` recorded them: the work item's
+    # target (ADR 0124), or every member of its scope (ADR 0275 §8), never another repository's.
+    delivery = (run.stage_input or {}).get("delivery") or {}
+    cloned = (delivery.get("repo") or {}).get("url")
     effective, _ = await project_effective_network(
         session,
         project,
         await _agent_network_of(session, run, project.org_id),
         with_repo=run_clones_the_repository(run),
         repo_url=cloned if isinstance(cloned, str) else None,
+        repo_urls=scope_urls(delivery),
         # Its vendor CLI's own way to its provider, for a run on its person's subscription only.
         provider_hosts=run_provider_hosts(run),
     )

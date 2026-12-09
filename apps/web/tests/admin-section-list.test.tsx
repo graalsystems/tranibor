@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SectionRendue } from "@/components/admin/section";
+import { Cellule, SectionRendue } from "@/components/admin/section";
 import { SectionCreatePage, SectionRowPage } from "@/components/admin/section-pages";
 import { api } from "@/lib/api";
 import type { AdminSection } from "@/lib/types";
@@ -183,5 +183,16 @@ describe("the creation and row pages of a section's list (OR-1204A)", () => {
     expect(await screen.findByText("This row is no longer listed.")).toBeInTheDocument();
     mount(<SectionCreatePage id="acme-tenants" index="3" />);
     expect(await screen.findByText("This section has no such list.")).toBeInTheDocument();
+  });
+});
+
+describe("a cell holding an object reads as words, not JSON (OR-1209-identity)", () => {
+  it("joins a list and writes a flat map as a → b", () => {
+    const { container, rerender } = render(<Cellule valeur={["a.com", "b.org"]} />);
+    expect(container.textContent).toBe("a.com, b.org");
+    rerender(<Cellule valeur={{ eng: "admins", ops: "owners" }} />);
+    expect(container.textContent).toBe("eng → admins; ops → owners");
+    rerender(<Cellule valeur={{ deep: { x: 1 } }} />);
+    expect(container.textContent).toBe('{"deep":{"x":1}}');
   });
 });

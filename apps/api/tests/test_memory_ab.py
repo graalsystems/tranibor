@@ -36,8 +36,9 @@ async def _project(client: AsyncClient, slug: str, *, memory: bool) -> str:
     return project_id
 
 
-async def _tickets(project_id: str, *, count: int, attempts: int, cost: float) -> None:
-    """`count` closed work items, each with its implementation in `attempts` attempt(s)."""
+async def _tickets(project_id: str, *, count: int, attempts: int, cost: float, fed: bool = False) -> None:
+    """`count` closed work items, each with its implementation in `attempts` attempt(s); `fed`: each run's
+    context pack carried a memory."""
     from tranibor_api.db.models import Run, WorkItem
     from tranibor_api.db.session import session_scope
     from tranibor_core import utcnow
@@ -62,6 +63,7 @@ async def _tickets(project_id: str, *, count: int, attempts: int, cost: float) -
                         attempt=attempt,
                         status="succeeded",
                         cost_usd=cost / attempts,
+                        context_pack={"memories": [{"subject": "lesson", "content": "x"}]} if fed else None,
                     )
                 )
 
@@ -78,7 +80,7 @@ async def test_without_enough_work_items_the_report_refuses_to_conclude(
 async def test_memory_pays_off_when_it_improves_the_first_pass(client: AsyncClient, admin: str) -> None:
     with_memory = await _project(client, "with-memory", memory=True)
     without_memory = await _project(client, "without-memory", memory=False)
-    await _tickets(with_memory, count=12, attempts=1, cost=1.0)
+    await _tickets(with_memory, count=12, attempts=1, cost=1.0, fed=True)
     await _tickets(without_memory, count=12, attempts=2, cost=2.0)
 
     report = (await client.get("/api/v1/orgs/northwind/memory/ab-report")).json()
@@ -96,7 +98,7 @@ async def test_memory_does_not_pay_off_when_it_costs_more_without_gain(
 ) -> None:
     with_memory = await _project(client, "with-memory", memory=True)
     without_memory = await _project(client, "without-memory", memory=False)
-    await _tickets(with_memory, count=12, attempts=1, cost=6.0)
+    await _tickets(with_memory, count=12, attempts=1, cost=6.0, fed=True)
     await _tickets(without_memory, count=12, attempts=1, cost=2.0)
 
     report = (await client.get("/api/v1/orgs/northwind/memory/ab-report")).json()
@@ -114,7 +116,26 @@ async def test_an_unknown_organisation_claims_nothing(client: AsyncClient, admin
 
 async def test_the_window_is_adjustable(client: AsyncClient, admin: str) -> None:
     with_memory = await _project(client, "with-memory", memory=True)
-    await _tickets(with_memory, count=3, attempts=1, cost=1.0)
+    await _tickets(with_memory, count=3, attempts=1, cost=1.0, fed=True)
     report = (await client.get("/api/v1/orgs/northwind/memory/ab-report", params={"weeks": 1})).json()
     assert report["weeks"] == 1
     assert report["with_memory"]["tickets"] == 3, "three days is within the week"
+
+
+async def test_a_project_whose_runs_received_no_memory_counts_in_neither_group(
+    client: AsyncClient, admin: str
+) -> None:
+    """Memory on in the policy is not memory in the runs (#2776): a backend that fails, or an empty
+    memory, leaves every context pack empty, and such a project must not stand for "with memory"."""
+    starved = await _project(client, "starved", memory=True)
+    without_memory = await _project(client, "without-memory", memory=False)
+    await _tickets(starved, count=12, attempts=1, cost=1.0)
+    await _tickets(without_memory, count=12, attempts=2, cost=2.0)
+
+    report = (await client.get("/api/v1/orgs/northwind/memory/ab-report")).json()
+
+    assert report["with_memory"]["projects"] == []
+    assert report["with_memory"]["tickets"] == 0
+    assert report["starved_projects"] == ["starved"]
+    assert report["verdict"] == "not enough data"
+    assert "counted in neither group: starved" in report["detail"]
