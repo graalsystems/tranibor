@@ -741,7 +741,7 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
             code = "budget_exceeded" if budget_refusal(str(exc)) else "model_error"
             error = AgentResponseError(code=code, message=str(exc)[:500])
         await meter.close()
-        await finished(observer)
+        await finished(observer, outcome.text if outcome is not None else "")
         return await _book_the_response(session, record, response_id, messages, outcome, error)
     except Exception as failure:
         # Calls were made (and the journal may hold their lines) but the response is not booked:

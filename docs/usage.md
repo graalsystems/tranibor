@@ -3487,6 +3487,13 @@ organisation's queries per backend (`429`, `retry_after_s`). Each search counts 
 emits `tranibor.tool.called` with the query's SHA-256 and length, never its text. Snippets are
 third-party text and go through the prompt-injection guard.
 
+In a discussion (Ask), each result carries the number `n` the answer cites it by, and a result the answer
+cites, by `[n]` or by its link, is a `web` source of the turn with the result's title and link, counted in
+`reach.web_pages`; a result the answer leaves aside is not a source. `web_fetch` reads a page only on a host
+the network of the person's space allows ([ADR 0238](adr/0238-the-house-assistant-reads-what-its-person-may-read-and-the-web-when-allowed.md)
+§4): a result on any other host says so to the model, which answers from its snippet and says the answer
+rests on a snippet, never that it tried to open the page.
+
 **Turn and loop limits are enforced by the runner**, not only written in the prompt. Each tool call
 the agent makes counts as a turn: past the stage's `max_turns`, the runner cancels the ACP session
 and the stage fails with `reason: max_turns`. The same tool with the same arguments
