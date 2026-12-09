@@ -8085,6 +8085,40 @@ export type MemoryAbReport = {
   without_memory?: MemoryAbGroup;
   verdict: string;
   detail?: string;
+  /** Projects with memory on whose runs received no memory over the window (#2776): counted in neither group */
+  starved_projects?: Array<string>;
+};
+
+export type ProjectMemorySummary = {
+  project: string;
+  name?: string;
+  enabled?: boolean;
+  /** the caller may change this memory; only they get the provider's raw error */
+  can_manage?: boolean;
+  /** `ok`: the memory loop's last cycle did not fail; `failing`: it did (no search is made to tell); `off`: memory is off for the project */
+  health?: "ok" | "failing" | "off";
+  /** the raw error, for who can manage the memory; empty otherwise */
+  health_detail?: string;
+  /** proposals waiting for review, counted up to 100; null when the queue could not be read */
+  pending?: number;
+  pending_more?: boolean;
+  /** runs created over the window */
+  runs?: number;
+  /** those whose context pack carried at least one memory */
+  runs_fed?: number;
+  last_fed_at?: string;
+  /** the memory loop's last cycle failed, and none succeeded since */
+  ingestion_failing?: boolean;
+  last_ingested_at?: string;
+  ingestion_failed_at?: string;
+  /** the raw error, for who can manage the memory; empty otherwise */
+  ingestion_error?: string;
+};
+
+export type MemoryOverview = {
+  org: string;
+  weeks?: number;
+  projects?: Array<ProjectMemorySummary>;
 };
 
 export type CrossBackendArm = {
@@ -8829,6 +8863,7 @@ export interface Operations {
   getMemberProfile: { method: "GET"; path: "/orgs/{org}/members/{user_id}/profile"; body: never; response: MemberProfile };
   getMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}"; body: never; response: MemoryStore };
   getMemoryAbReport: { method: "GET"; path: "/orgs/{org}/memory/ab-report"; body: never; response: MemoryAbReport };
+  getMemoryIngestionFailures: { method: "GET"; path: "/orgs/{org}/memory/failures"; body: never; response: MemoryOverview };
   getModelCatalogue: { method: "GET"; path: "/orgs/{org}/models"; body: never; response: ModelCatalogue };
   getModelMatrix: { method: "GET"; path: "/projects/{id}/models/matrix"; body: never; response: ModelMatrix };
   getMyAssistantMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: never; response: MemorySpace };
@@ -8863,6 +8898,8 @@ export interface Operations {
   getProjectCosts: { method: "GET"; path: "/projects/{id}/costs"; body: never; response: CostReport };
   getProjectCrossBackend: { method: "GET"; path: "/projects/{id}/metrics/cross-backend"; body: never; response: CrossBackendReport };
   getProjectDora: { method: "GET"; path: "/projects/{id}/metrics/dora"; body: never; response: DoraReport };
+  getProjectMemoryHealth: { method: "GET"; path: "/projects/{id}/memory/health"; body: never; response: ProjectMemorySummary };
+  getProjectMemoryOverview: { method: "GET"; path: "/orgs/{org}/memory/projects"; body: never; response: MemoryOverview };
   getProjectModels: { method: "GET"; path: "/projects/{id}/models"; body: never; response: ProjectModels };
   getProjectNetwork: { method: "GET"; path: "/projects/{id}/network"; body: never; response: ProjectNetwork };
   getProjectReadiness: { method: "GET"; path: "/projects/{id}/readiness"; body: never; response: ProjectReadiness };

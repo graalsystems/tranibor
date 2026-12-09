@@ -14,6 +14,7 @@ import { Badge, ErrorNote } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { MemoryAbReportCard } from "@/components/memory-ab-report";
 import { OrganisationMemoryStore } from "@/components/memory-store";
+import { ProjectMemoriesCard } from "@/components/project-memories";
 import { api } from "@/lib/api";
 import { onEach, type BulkOutcome } from "@/lib/bulk";
 import { shortDate } from "@/lib/format";
@@ -29,6 +30,7 @@ import type { MemoryStore } from "@/lib/types";
  * proposal waiting for an administrator. A project's own memories are in the project. The list is the
  * console's table (rule A, ADR 0265): search, sortable columns, pages, a row opening the memory, Archive
  * and Restore on the ticked ones and New memory opening `/memories/new`, both an administrator's.
+ * The card below the table lists the projects' memories, with whether their memory answers (#2776).
  */
 export default function MemoriesPage() {
   const { org, me } = useSession();
@@ -210,6 +212,7 @@ export default function MemoriesPage() {
           />
         )}
       </section>
+      <ProjectMemoriesCard org={org} />
       <MemoryAbReportCard org={org} />
     </div>
   );

@@ -10,6 +10,7 @@ import Link from "next/link";
 import { use, useState } from "react";
 import { MemoryExport } from "@/components/memory-export";
 import { MemoryReimport } from "@/components/memory-reimport";
+import { ProjectMemoryHealthNote } from "@/components/project-memories";
 import {
   Button,
   Card,
@@ -144,6 +145,7 @@ export default function MemoryPage({
 
   return (
     <div className="space-y-4">
+      <ProjectMemoryHealthNote project={slug} />
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex min-w-0 flex-col gap-1">
           <span className="text-xs text-ink-muted">
