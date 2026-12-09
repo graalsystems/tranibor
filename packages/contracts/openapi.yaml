@@ -8673,6 +8673,25 @@ paths:
       parameters: [{ name: tail, in: query, schema: { type: integer, default: 500, maximum: 5000 } }]
       responses:
         "200": { description: Logs, content: { application/json: { schema: { type: object, properties: { logs: { type: string }, ref: { type: string } } } } } }
+  /internal/runs/{id}/actions/{action}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: action, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      tags: [internal]
+      security: [{ runToken: [] }]
+      operationId: getRunAction
+      description: >-
+        An action THIS run proposed through a tool, and what became of it (ADR 0251 §2): the frame tool `get_action`.
+        Its status, its decisions (who decided is a role: `approver`, or `policy` for an action born approved), the
+        reason of a rejection, the result or the error once settled. Any other action is a 404, whoever proposed it.
+        A person's reason and a server's result are read by the injection guard as a tool's result is; under
+        `block` they are withheld.
+      responses:
+        "200": { description: The action, content: { application/json: { schema: { $ref: "#/components/schemas/RunAction" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /internal/runs/{id}/egress-token:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -15889,6 +15908,26 @@ components:
       properties:
         type: { type: string, description: "The tracker connector's type: jira, github-issues, gitlab-issues, plugin…" }
         account: { type: [string, "null"] }
+    RunAction:
+      type: object
+      required: [action, status, title]
+      properties:
+        action: { type: string }
+        status: { type: string, enum: [pending_approval, rejected, approved, running, awaiting_evidence, succeeded, failed, in_doubt] }
+        title: { type: string }
+        decisions: { type: array, default: [], items: { $ref: "#/components/schemas/RunActionDecision" } }
+        reason: { type: [string, "null"], description: "the reason the person wrote, once rejected: data from outside the frame" }
+        result: { type: [object, "null"], additionalProperties: true, description: "what the write returned, once succeeded, bounded as a tool result is" }
+        error: { type: [string, "null"], description: "the error, once failed or in doubt" }
+        suspicions: { type: array, default: [], items: { type: object, additionalProperties: { type: string } }, description: "what the injection guard suspected in the reason, the result or the error" }
+    RunActionDecision:
+      type: object
+      required: [decision, by]
+      properties:
+        decision: { type: string }
+        by: { type: string, enum: [approver, policy], description: "a role, never a person's name" }
+        at: { type: [string, "null"] }
+        reason: { type: [string, "null"] }
     EgressToken:
       type: object
       required: [token, expires_at]

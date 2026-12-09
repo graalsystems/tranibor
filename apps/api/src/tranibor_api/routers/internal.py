@@ -65,6 +65,7 @@ from ..schemas import (
     FindingAck,
     GitToken,
     QuestionIn,
+    RunAction,
     RunEventsBatch,
     RunInputFile,
     RunInputFilePage,
@@ -1035,6 +1036,31 @@ async def get_ci_logs(
     documents = item.documents or {}
     logs = str(documents.get("ci_logs", ""))
     return CiLogs(logs="\n".join(logs.splitlines()[-tail:]), ref=documents.get("ci_ref"))
+
+
+#: The frame tool that reads what the run proposed (ADR 0251 §2), as the injection guard names its source.
+GET_ACTION = SimpleNamespace(name="get_action")
+
+
+@router.get("/runs/{id}/actions/{action}", response_model=RunAction, operation_id="getRunAction")
+async def get_run_action(id: str, action: str, session: Db, claims: OpenRunAuth) -> RunAction:
+    """An action THIS run proposed through a tool, and what became of it (ADR 0251 §2, the frame tool
+    `get_action`): its status, its decisions (who decided is a role), a rejection's reason, the result or
+    the error once settled. Any other action answers 404, whoever proposed it. A person's reason and a
+    server's result are text from outside the frame: the injection guard reads them like a tool's result,
+    and `block` withholds them."""
+    from ..services.broker import proposed_by_run
+
+    run, _item, project = await _run_and_item(session, id)
+    seen = await proposed_by_run(session, run, action)
+    if seen is None:
+        raise not_found("Action", action)
+    outside = {"reason": seen["reason"], "result": seen["result"], "error": seen["error"]}
+    code, _guarded, suspicions = await _injection_guard(session, run, project, GET_ACTION, 200, outside)
+    if code == 451:
+        withheld = f"withheld: suspected injection in what {GET_ACTION.name} would show — a human reviews it"
+        seen.update(reason=withheld if seen["reason"] else None, result=None, error=withheld)
+    return RunAction(**seen, suspicions=suspicions)
 
 
 # ───────────────────────── tool catalogue ─────────────────────────

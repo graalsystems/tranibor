@@ -7074,6 +7074,33 @@ export type TrackerWrite = {
   account?: string | null;
 };
 
+export type RunAction = {
+  action: string;
+  status: "pending_approval" | "rejected" | "approved" | "running" | "awaiting_evidence" | "succeeded" | "failed" | "in_doubt";
+  title: string;
+  decisions?: Array<RunActionDecision>;
+  /** the reason the person wrote, once rejected: data from outside the frame */
+  reason?: string | null;
+  /** what the write returned, once succeeded, bounded as a tool result is */
+  result?: {
+    [key: string]: unknown;
+  } | null;
+  /** the error, once failed or in doubt */
+  error?: string | null;
+  /** what the injection guard suspected in the reason, the result or the error */
+  suspicions?: Array<{
+    [key: string]: string;
+  }>;
+};
+
+export type RunActionDecision = {
+  decision: string;
+  /** a role, never a person's name */
+  by: "approver" | "policy";
+  at?: string | null;
+  reason?: string | null;
+};
+
 export type EgressToken = {
   /** Accepted by `getRunNetwork` and `postRunNetworkDecisions` only. */
   token: string;
@@ -8782,6 +8809,7 @@ export interface Operations {
     reasons?: Array<string>;
   }>;
 } };
+  getRunAction: { method: "GET"; path: "/internal/runs/{id}/actions/{action}"; body: never; response: RunAction };
   getRunCiLogs: { method: "GET"; path: "/internal/runs/{id}/ci-logs"; body: never; response: {
   logs?: string;
   ref?: string;
