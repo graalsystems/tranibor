@@ -36,6 +36,9 @@ class FakeScm:
         self.merged_at: dict[tuple[str, int], str] = {}
         # Scriptable hooks, called when a merge arrives, before the forge looks at it: a push that races it.
         self.before_merge: list[Any] = []
+        #: A forge whose merges go through a merge queue (S58-14): a merge asked is queued, and the pull
+        #: request reads merged only once `merge` lands it. By default a merge asked is merged at once.
+        self.queues_merges = False
         self.tokens_minted: list[tuple[str, int]] = []
         self._next_number = 1
         self._diffs: dict[tuple[str, str, str], DiffSummary] = {}
@@ -187,6 +190,7 @@ class FakeScm:
         pr.head_sha = (
             self.merged_at.get(key) or self.heads.get((pr.ref.repo, pr.ref.head or "")) or pr.head_sha
         )
+        pr.merged = pr.merged or (key in self.merged_at and not self.queues_merges)
         return pr
 
     async def request_review(self, ref: PrRef, reviewers: list[str]) -> None:

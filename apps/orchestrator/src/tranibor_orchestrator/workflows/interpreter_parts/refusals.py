@@ -12,7 +12,7 @@ from temporalio.exceptions import ActivityError, ApplicationError
 
 with workflow.unsafe.imports_passed_through():
     from tranibor_core import WorkflowEngine
-    from tranibor_core.step_effects import NO_BRANCH
+    from tranibor_core.step_effects import NO_BRANCH, PARTIALLY_MERGED
 
     from ...activities.execution import START_REFUSED
     from ...activities.interpretation import (
@@ -20,6 +20,7 @@ with workflow.unsafe.imports_passed_through():
     )
 
 from ..interpreter import (
+    CHANGE_SET_MERGE,
     OPEN_PR_WITHOUT_BRANCH_ESCALATES,
     STAGE_CONFIG_REFUSAL_ESCALATES,
     START_REFUSAL_ESCALATES,
@@ -116,6 +117,28 @@ class RefusalsMixin(InterpreterBase):
                 question=f"`{transition.key}` cannot open a pull request: {detail}. "
                 "Check the work item (already fixed?), then close it or replay the implementation.",
                 kind="no_branch",
+            ),
+        )
+
+    async def _partially_merged(
+        self, params: InterpreterInput, engine: WorkflowEngine, transition: Any, error: ActivityError
+    ) -> Any:
+        """`enqueue_merge` stopped a change of several repositories after merging some of them (ADR 0275
+        §7, S58-14): a merged member is never reverted, and the work item escalates with the message that
+        names what merged and what did not. Any other error is `None`, and fails the interpreter as
+        before; a work item of one repository never raises this one."""
+        detail = message_of(error)
+        return await self._refusal_escalates(
+            params,
+            engine,
+            transition,
+            error,
+            Refusal(
+                types=frozenset({PARTIALLY_MERGED}),
+                marker=CHANGE_SET_MERGE,
+                reason=detail,
+                question=f"`{transition.key}` merged part of the change: {detail}",
+                kind="partially_merged",
             ),
         )
 
