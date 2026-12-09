@@ -2307,6 +2307,8 @@ export type StageResult = {
     /** What the platform measured itself (ADR 0045): `facts.<name>` for a fact it ran or computed (the software-delivery plugin's tests, lint, typecheck and diff are facts too, ADR 0181 C2). Written by the runner, never by the agent: an agent that sets it is overwritten. A fact not listed comes from the agent's own account; null means a runner too old to say. */
     measured?: Array<string> | null;
   };
+  /** With `needs_human`: the actions this run proposed through a tool that the step waits for (ADR 0251 §3). The work item waits for each to settle, bounded by the step's human SLA, then resumes as after an answer, telling the resumed step what became of each. An id this run did not propose is ignored. */
+  awaits_actions?: Array<string>;
   questions?: Array<{
     text: string;
     options?: Array<string>;

@@ -619,6 +619,10 @@ class StageResult(Strict):
     artifacts: Artifacts = Field(default_factory=Artifacts)
     evidence: Evidence = Field(default_factory=Evidence)
     questions: list[Question] = Field(default_factory=list)
+    #: With `needs_human`: the actions this run proposed that the step waits for (ADR 0251 §3)
+    awaits_actions: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
+        default_factory=list, max_length=10
+    )
     findings: list[Finding] = Field(default_factory=list)
     scope_changes_requested: list[ScopeChangeRequest] = Field(default_factory=list)
     diagnostics: Diagnostics = Field(default_factory=Diagnostics)

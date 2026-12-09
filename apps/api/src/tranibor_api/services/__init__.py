@@ -63,7 +63,7 @@ from .projects import (
     project_dto,
     project_stats,
 )
-from .proposed_actions import proposed_actions
+from .proposed_actions import awaited_actions, awaited_by_its_run, proposed_actions
 from .recurrence import (
     came_back_since,
     reopen_work_item,
@@ -119,6 +119,8 @@ __all__ = [
     "active_policy",
     "active_workflow",
     "active_workflow_named",
+    "awaited_actions",
+    "awaited_by_its_run",
     "came_back_since",
     "choose_workflow",
     "create_work_item",
