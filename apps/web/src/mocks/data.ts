@@ -3982,7 +3982,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (method === "GET" && /^\/orgs\/[^/]+\/ask\/connectors$/.test(bare)) {
     return structuredClone({
       items: [
-        { name: "insights360", description: "Group figures", identity: "user_exchange", not_offerable: null, availability: "all_projects", offered: true, read_operations: 24, offered_operations: 24, left_out: [] },
+        { name: "figures", description: "Group figures", identity: "user_exchange", not_offerable: null, availability: "all_projects", offered: true, read_operations: 24, offered_operations: 24, left_out: [] },
         { name: "jira", description: "Tickets", identity: "user_consent", not_offerable: null, availability: "selected_projects", offered: false, read_operations: 9, offered_operations: 0, left_out: [] },
         { name: "github", description: null, identity: null, not_offerable: "own_identity_only", availability: "all_projects", offered: false, read_operations: 0, offered_operations: 0, left_out: [] },
       ],
@@ -3993,7 +3993,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "GET" && bare === "/me/conversations/sources") {
     return structuredClone({
-      items: [{ connector: "insights360", title: "Insights360", identity: "user_exchange", state: "ready", connect_url: null, tools: 24 }],
+      items: [{ connector: "figures", title: "Group figures", identity: "user_exchange", state: "ready", connect_url: null, tools: 24 }],
     }) as T;
   }
   if (method === "GET" && bare === "/me/conversations") {

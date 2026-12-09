@@ -24,8 +24,8 @@ vi.mock("@/lib/assistants-api", async (importOriginal) => {
 
 const items = [
   {
-    connector: "insights360",
-    title: "Insights360",
+    connector: "figures",
+    title: "Group figures",
     identity: "user_exchange",
     state: "ready",
     connect_url: null,
@@ -86,12 +86,12 @@ describe("Sources Ask can use, on my connected accounts (S63-119)", () => {
     expect(within(jira).getByText("Your own account")).toBeInTheDocument();
     expect(within(jira).getByText("Not connected")).toBeInTheDocument();
     expect(
-      within(screen.getByTestId("my-source-insights360")).getByText(
+      within(screen.getByTestId("my-source-figures")).getByText(
         "Connected",
       ),
     ).toBeInTheDocument();
     expect(
-      within(screen.getByTestId("my-source-insights360")).queryByRole("button"),
+      within(screen.getByTestId("my-source-figures")).queryByRole("button"),
     ).toBeNull();
     expect(
       screen.getByRole("button", { name: "Connect Jira" }),

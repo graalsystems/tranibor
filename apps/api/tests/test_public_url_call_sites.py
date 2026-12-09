@@ -81,8 +81,9 @@ AMBIGUOUS = {
         "return after a remote credential callback",
     ),
     "apps/api/src/tranibor_api/services/connected_accounts.py": (
-        1,
-        "the consent's start page (`connect_url`)",
+        2,
+        "the consent's start page (`connect_url`) and, for a `user_exchange` source (ADR 0277), the page the "
+        "platform sign-in returns to (`/auth/login` answers at the instance's address)",
     ),
     "apps/api/src/tranibor_api/routers/procedures.py": (
         1,
