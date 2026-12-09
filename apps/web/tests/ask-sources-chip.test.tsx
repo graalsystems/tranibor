@@ -78,7 +78,7 @@ describe("the sources chip", () => {
       conversation: "c1",
       org: null,
     });
-    expect(chip).toHaveAccessibleName("Sources Ask can use: 1");
+    expect(chip).toHaveAccessibleName("Sources 1, usable by Ask");
     expect(screen.queryByTestId("sources-warning")).toBeNull();
   });
 
@@ -99,7 +99,7 @@ describe("the sources chip", () => {
     show({ conversation: "c1" });
     const chip = await screen.findByTestId("sources-chip");
     expect(screen.getByTestId("sources-warning")).toBeInTheDocument();
-    expect(chip).toHaveAccessibleName("Sources Ask can use: 4, 3 to connect");
+    expect(chip).toHaveAccessibleName("Sources 4, usable by Ask, 3 to connect");
     fireEvent.click(chip);
     const list = within(screen.getByTestId("sources-list"));
     expect(

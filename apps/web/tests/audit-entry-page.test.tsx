@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuditEntryResult, AuditEntryView } from "@/components/admin/audit/audit-entry-view";
+import { adminGroups, adminTrail, sectionOf } from "@/components/shell/navigation";
 import { ApiError, api } from "@/lib/api";
 import type { AuditEntryDetail } from "@/lib/types";
 
@@ -33,7 +34,6 @@ const entry = (extra: Partial<AuditEntryDetail> = {}): AuditEntryDetail => ({
 function showResult(error: unknown) {
   render(
     <AuditEntryResult
-      id={ID}
       org="acme"
       read={{ data: undefined, error, fetchStatus: "idle", refetch: () => undefined }}
     />,
@@ -70,8 +70,20 @@ describe("one audit entry's page (ADR 0276)", () => {
     expect(screen.getByText("member.add")).toBeInTheDocument();
     expect(screen.getByText("contributor")).toBeInTheDocument();
     expect(screen.getAllByText("req-1").length).toBeGreaterThan(0);
-    expect(screen.getByRole("link", { name: "Audit log" })).toHaveAttribute("href", "/admin/audit");
     expect(screen.getAllByRole("button", { name: "Copy" }).length).toBeGreaterThan(1);
+    // The administration's layout draws the trail: a second one named "Breadcrumb" broke axe's landmark-unique.
+    expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
+  });
+
+  it("is a page of the Audit section: the entry stays current, the trail names it by its short id", () => {
+    const groups = adminGroups([]);
+    const path = `/admin/audit/${ID}`;
+    const section = sectionOf(path, groups);
+    expect(section?.href).toBe("/admin/audit");
+    const trail = adminTrail(path, section);
+    expect(trail[0]).toEqual({ href: "/admin/audit", label: "Audit" });
+    render(<>{trail[1]?.label}</>);
+    expect(screen.getByText("01a25b4d")).toBeInTheDocument();
   });
 
   it("links the actor and the target to the member pages only inside the session's organisation", async () => {

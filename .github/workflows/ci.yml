@@ -485,7 +485,10 @@ jobs:
 
   web:
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    # Always on main (finding #2909): main's runs waiting behind the one in progress are cancelled at
+    # each merge, and the filter of the run that does go compares only with the commit before it, so
+    # a web change in a cancelled run was never checked on main. Twelve e2e specs stayed red there.
+    if: needs.changes.outputs.web == 'true' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run: { working-directory: apps/web }
