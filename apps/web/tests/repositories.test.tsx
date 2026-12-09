@@ -122,4 +122,15 @@ describe("the project's repositories in its settings", () => {
       expect.objectContaining({ name: "infra", url: "https://github.com/acme/infra.git", test_command: "make test" }),
     ]);
   });
+
+  it("never makes a read-only repository the primary, which is always written to (ADR 0275 §4)", async () => {
+    const readOnly = structuredClone(project);
+    readOnly.config.delivery.repositories[0] = { ...readOnly.config.delivery.repositories[0]!, access: "read" } as never;
+    vi.mocked(api.project).mockResolvedValue(readOnly as never);
+    wrap(<GeneralSection slug="platform" />);
+    const button = await screen.findByRole("button", { name: "Make diamctl the primary" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(screen.getByLabelText("Repository URL")).toHaveValue("https://github.com/acme/infra.git");
+  });
 });

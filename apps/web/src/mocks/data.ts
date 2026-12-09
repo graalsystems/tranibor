@@ -3355,6 +3355,10 @@ function mockMemberProfile(org: string, userId: string): MemberProfile {
 }
 
 /** The forge accounts the mock holds (ADR 0161): one verified by its member, the others declared. */
+const MOCK_MEMBER_SECRET_SPEC = { name: "user_token", title: "Your BoondManager user token", description: "In BoondManager, Settings > Security > API access." };
+const MOCK_MEMBER_SECRET_FIELD = { ...MOCK_MEMBER_SECRET_SPEC };
+let mockMemberSecretSetAt: string | null = null;
+
 const mockLinkedAccounts: LinkedAccount[] = [
   {
     id: "la-1",
@@ -4004,6 +4008,36 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const found = mockDiscussions.find((d) => d.id === myDiscussion[1]);
     if (found) return structuredClone({ ...found, messages: [] }) as T;
   }
+  // The secrets a plugin's server asks of each member (ADR 0278): the demo's server asks one, never shows it.
+  if (method === "GET" && bare === "/me/connector-secrets") {
+    return structuredClone({
+      items: [
+        {
+          org: "acme",
+          connector: "boondmanager",
+          plugin: "boondmanager",
+          fields: [{ ...MOCK_MEMBER_SECRET_FIELD, set: mockMemberSecretSetAt !== null, updated_at: mockMemberSecretSetAt }],
+        },
+      ],
+    }) as T;
+  }
+  const mySecret = /^\/me\/connector-secrets\/([^/]+)\/([^/?]+)/.exec(bare);
+  if (mySecret && method === "PUT") {
+    mockMemberSecretSetAt = new Date().toISOString();
+    return { ...MOCK_MEMBER_SECRET_FIELD, set: true, updated_at: mockMemberSecretSetAt } as T;
+  }
+  if (mySecret && method === "DELETE") {
+    mockMemberSecretSetAt = null;
+    return undefined as T;
+  }
+  if (method === "GET" && /^\/orgs\/[^/]+\/connectors\/[^/]+\/member-secrets$/.test(bare)) {
+    return structuredClone({
+      connector: "boondmanager",
+      fields: [MOCK_MEMBER_SECRET_SPEC],
+      members: [{ user_id: "u2", email: "claire@acme.dev", display_name: "Claire", fields: [{ name: "user_token", updated_at: "2026-12-08T09:00:00Z" }] }],
+    }) as T;
+  }
+  if (method === "DELETE" && /^\/orgs\/[^/]+\/connectors\/[^/]+\/member-secrets\/[^/]+\/[^/]+$/.test(bare)) return undefined as T;
   if (method === "GET" && bare === "/me/linked-accounts") {
     return structuredClone({ items: mockLinkedAccounts.filter((a) => a.user_id === "u1"), instances: [...mockForgeInstances] }) as T;
   }

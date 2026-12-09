@@ -298,10 +298,14 @@ function GeneralForm({
   const primary = hasRepo ? (blank(repoName) ?? nameOfUrl(url)) : null;
   const othersProblem = repositoriesProblem(primary, others, t);
 
-  /** The other repository at `index` becomes the primary, and the primary takes its place in the list. */
+  /**
+   * The other repository at `index` becomes the primary, and the primary takes its place in the list.
+   * Never a read-only one (`access: read`, ADR 0275 §4): the primary is always written to, and the swap
+   * would drop its access and make it writable without anybody saying so.
+   */
   function makePrimary(index: number) {
     const row = others[index];
-    if (!row || primary === null) return;
+    if (!row || primary === null || row.rest.access === "read") return;
     const former: RepoRow = {
       name: primary,
       url,
@@ -612,7 +616,12 @@ function GeneralForm({
                         t("project.general.repositoryN", { n: index + 1 }),
                     })}
                     onClick={() => makePrimary(index)}
-                    disabled={primary === null}
+                    disabled={primary === null || row.rest.access === "read"}
+                    title={
+                      row.rest.access === "read"
+                        ? t("project.general.makePrimaryReadOnly")
+                        : undefined
+                    }
                   >
                     {t("project.general.makePrimary")}
                   </Button>

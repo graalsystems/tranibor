@@ -130,9 +130,21 @@ def unknown(config: ProjectConfig, value: Any) -> str | None:
 
 
 def _lead_first(config: ProjectConfig, names: list[str]) -> list[str]:
-    """`names` with its lead first: the primary when it is one of them, else the first."""
+    """`names` with its lead first: the primary when it is one of them, else the first the work item may
+    change. The lead of a scope of several is the member a reader of a single repository pushes to, so
+    never a read-only one (`access: read`); a scope of several read-only members alone is refused."""
     primary = str(config.delivery_section.primary_name)
-    return [primary, *(n for n in names if n != primary)] if primary in names else names
+    if primary in names:
+        return [primary, *(n for n in names if n != primary)]
+    if len(names) < 2:
+        return names
+    lead = next((n for n in names if _member(config, n).access == "write"), None)
+    if lead is None:
+        raise RepositoryRefusedError(
+            f"the work item names only read-only repositories ({_quoted(names)}) of the project "
+            f"{config.slug}: it changes at least one, name it in `fields.repository`"
+        )
+    return [lead, *(n for n in names if n != lead)]
 
 
 def _chosen(
@@ -161,7 +173,7 @@ def _chosen(
         names = [*kept, *(n for n in (wanted or []) if n not in kept)]
     elif wanted is not None:
         names = wanted
-    elif repos.work_item_scope == "all":
+    elif repos.effective_work_item_scope == "all":
         names = repos.repository_names()
     else:
         names = [str(repos.primary_name)]
@@ -275,6 +287,21 @@ def fixed_name(
     return asked(fields) or repos.primary_name
 
 
+def in_every_member(patterns: Sequence[str], members: Sequence[str]) -> list[str]:
+    """`patterns` (the policy's denied paths, written from a repository's root: `.github/workflows/**`)
+    as they read in a scope of several repositories, whose paths are prefixed with each member's directory
+    (ADR 0275 §3, §6): each pattern as it was, then once under every member. A pattern that already names
+    a member's directory is kept as it is. A scope of one gets `patterns` unchanged."""
+    if len(members) < 2:
+        return list(patterns)
+    found = list(patterns)
+    for pattern in patterns:
+        if pattern.split("/", 1)[0] in members:
+            continue
+        found += [f"{member}/{pattern}" for member in members if f"{member}/{pattern}" not in found]
+    return found
+
+
 def from_labels(labels: Any) -> str | None:
     """The repository a `repository:<name>` label names, the first one; `None` without such a label."""
     for label in labels or ():
@@ -297,6 +324,7 @@ __all__ = [
     "fixing",
     "fixing_scope",
     "from_labels",
+    "in_every_member",
     "narrowing_removes",
     "scope",
     "target",

@@ -373,6 +373,7 @@ export const shell = {
   "shell.device.refuse": "Refuse",
   "shell.accountPage.profile": "Profile",
   "shell.accountPage.tokens": "Access tokens",
+  "shell.accountPage.connectorSecrets": "Connector secrets",
   "shell.accountPage.linkedAccounts": "Linked accounts",
   "shell.accountPage.roles": "Roles",
   "shell.accountPage.preferences": "Preferences",
