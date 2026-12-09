@@ -874,6 +874,19 @@ the merge, and the `tranibor/scope` and `tranibor/evidence` checks are marked on
 own head, with that repository's files. A read-only member, or one the change left untouched, is not
 judged. A ticket of one repository is judged exactly as before.
 
+**Merging a change across several repositories** (ADR 0275 §7, S58-14). No forge merges pull requests of
+several repositories at once: the merge step takes them one by one, each at the commit its gates judged in
+that repository. The order is `delivery.merge_order` (repository names; the ones it leaves out follow), by
+default the other repositories in the order the project declares them and the primary last — a library
+before the service that uses it. The first refusal stops the merge: a head that moved since the gates
+judged it, a conflict, a pull request the forge will not merge. A pull request already merged is never
+reverted: the change set reads `partially_merged` and the ticket escalates with a message that names what
+merged, at which commit, and what did not. Settle the pull request it stopped at, then start the ticket
+again: its gates judge again and the merge goes on from there, skipping the members already merged. When
+the forge queues merges (a GitHub merge queue), the merge waits for each member to land before the next,
+asking again every five minutes up to the step's `timeout_hours` (24 h without one), then escalates the
+same way. A ticket of one repository merges exactly as before.
+
 A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
 To make one ticket work on another repository, pick it in the ticket's *Repository* selector, give
