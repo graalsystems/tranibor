@@ -66,7 +66,8 @@ describe("the console's input fields", () => {
       .filter(([, text]) => mayHoldAField(text))
       .flatMap(([path, text]) => rawFields(relative(ROOT, path), text));
     expect(raw).toEqual([]);
-  });
+    // It reads every source file of the console: past 5 s on a loaded CI runner (PR #2833), not a slow test.
+  }, 30_000);
 
   it("the guard sees a raw field, and lets a checkbox through (it does not pass vacuously)", () => {
     const source = `export const A = () => (<form>

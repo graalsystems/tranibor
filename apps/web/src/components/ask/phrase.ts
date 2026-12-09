@@ -37,8 +37,28 @@ export function sayPhrase(t: Say, phrase: Phrase | null | undefined, english: st
 }
 
 /** A label the server fixed (`label_key`), in the person's language, else its English text. */
-export function sayLabel(t: Say, labelKey: string | null | undefined, english: string): string {
-  return labelKey ? sayPhrase(t, { key: labelKey }, english) : english;
+export function sayLabel(
+  t: Say,
+  labelKey: string | null | undefined,
+  english: string,
+  params?: Record<string, string> | null,
+): string {
+  return labelKey ? sayPhrase(t, { key: labelKey, params: params ?? {} }, english) : english;
+}
+
+/**
+ * A title the manifest of a task translated (`title_i18n`, S63-113) in the person's language, else the
+ * phrase, else the English text: the language is the locale's code (`fr`), and a region (`fr-CA`) falls back
+ * to its language.
+ */
+export function sayTitle(
+  t: Say,
+  locale: string,
+  preview: { title: string; title_phrase?: Phrase | null; title_i18n?: Record<string, string> | null },
+): string {
+  const translated = preview.title_i18n ?? {};
+  const own = translated[locale] ?? translated[locale.split("-")[0] ?? ""];
+  return own ?? sayPhrase(t, preview.title_phrase, preview.title);
 }
 
 /**

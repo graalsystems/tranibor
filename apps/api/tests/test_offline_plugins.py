@@ -46,7 +46,7 @@ def test_the_api_reads_the_offline_directory_against_its_lock() -> None:
     index = offline_index(OFFLINE)
     assert {name: sorted(v) for name, v in index.releases.items()} == {
         # The house assistant (S63-50, ADR 0236): packed from plugins/ask, not pulled.
-        "ask": ["0.3.3"],
+        "ask": ["0.3.5"],
         "authoring": ["1.1.2"],
         # The investment research template's plugin (S83-07), from the graalsystems index.
         "investment-research": ["0.1.2"],
@@ -55,7 +55,9 @@ def test_the_api_reads_the_offline_directory_against_its_lock() -> None:
         "procurement": ["0.3.0"],
         # The operations half of the split (plugin repository pull request 27, #2134): the server.
         "procurement-operations": ["0.3.4"],
-        "requests": ["1.1.2"],
+        # The starter of a personal installation (PP-01, S89-31), and the `requests` 1.1.4 it requires.
+        "personal-assistant": ["0.1.0"],
+        "requests": ["1.1.4"],
         "software-delivery": ["1.3.0"],
     }
 
@@ -67,15 +69,15 @@ def test_the_api_reads_the_offline_directory_against_its_lock() -> None:
 def deployment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     """The chart's configuration: the `tranibor` source, the offline directory, these defaults; the core
     reports a release every offline plugin admits (software-delivery 1.3.0, which names its extension,
-    requires `>=0.28.1`)."""
+    requires `>=0.28.1`; requests 1.1.4, which writes `apiVersion: tranibor/v1`, `>=0.30.0`)."""
     from tranibor_api.config import reset_settings_cache
     from tranibor_api.services import plugin_sources
     from tranibor_core.plugins import versions
 
     fake = plugin_sources.FakePluginSource()
     plugin_sources.set_backend(fake)
-    monkeypatch.setattr(plugin_sources, "core_version", lambda: "0.28.1")
-    monkeypatch.setattr(versions, "core_version", lambda: "0.28.1")
+    monkeypatch.setattr(plugin_sources, "core_version", lambda: "0.30.0")
+    monkeypatch.setattr(versions, "core_version", lambda: "0.30.0")
 
     def write(defaults: list[dict[str, Any]], offline: Path = OFFLINE) -> Any:
         path = tmp_path / "plugins.yaml"
@@ -177,11 +179,11 @@ async def test_requests_is_installed_without_a_second_administrator(
     outcomes = await plugin_defaults.reconcile_all()
     assert [(o.plugin, o.outcome) for o in outcomes] == [("requests", "installed")]
     assert fake.calls == [], "taken from the offline directory: no network at start-up"
-    assert (await _rows())["requests"].version == "1.1.2"
+    assert (await _rows())["requests"].version == "1.1.4"
     assert await _audit("plugin.default.preapproved") == []
     for slug in ("brief-writer", "assistant"):
         agent = (await client.get(f"{ORG}/agents/{slug}")).json()
-        assert agent["versions"][0]["created_by"] == f"plugin:requests/{slug}@2", agent
+        assert agent["versions"][0]["created_by"] == f"plugin:requests/{slug}@4", agent
 
 
 async def test_the_api_never_takes_a_preapproval(

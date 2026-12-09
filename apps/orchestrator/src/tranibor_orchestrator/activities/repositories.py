@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The repository an activity talks to: the work item's target (ADR 0124), never `delivery.repo` as such.
+"""The repositories an activity talks to: the work item's scope (ADR 0275) and its lead, the target
+(ADR 0124), never `delivery.repo` as such.
 
-`tranibor_core.repositories.target` decides; this module turns its refusal into what the workflow
-reads — a non-retryable `RepositoryRefused` the interpreter escalates like any configuration refusal —
-and records the target the first time git is touched, so a work item keeps one repository.
+`tranibor_core.repositories.scope` and `target` decide; this module turns their refusal into what the
+workflow reads — a non-retryable `RepositoryRefused` the interpreter escalates like any configuration
+refusal — and records the scope the first time git is touched, so a work item keeps its repositories.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from typing import Any
 
 from temporalio.exceptions import ApplicationError
 from tranibor_core.domain import REPOSITORY_FIELD
-from tranibor_core.repositories import RepositoryRefusedError, Target, fixing, target
+from tranibor_core.repositories import RepositoryRefusedError, Target, fixing_scope, scope, target
 
 #: The error type of a target the project cannot serve: a name it does not hold, or another than the
 #: one the work item is fixed to. A person sets the field right, then replays the stage.
@@ -61,16 +62,36 @@ def refuse_unclaimed_owners(owners: Iterable[str]) -> None:
         )
 
 
+def scope_of(bundle: Any, item: Any) -> list[Target]:
+    """The work item's scope, its lead first (ADR 0275 §1), empty for a project without a repository;
+    refused, non-retryable, when the work item names a repository its project does not serve, leaves
+    out a member of its fixed scope, or names more than a scope holds."""
+    try:
+        return scope(bundle.config, item.fields, item.documents)
+    except RepositoryRefusedError as refused:
+        raise ApplicationError(str(refused), type=REPOSITORY_REFUSED, non_retryable=True) from refused
+
+
+def scope_or_none(bundle: Any, item: Any) -> list[Target] | None:
+    """The scope, or `None` when there is none to read: a guarantee then refuses for want of a diff."""
+    try:
+        return scope(bundle.config, item.fields, item.documents)
+    except RepositoryRefusedError:
+        return None
+
+
 def fix(bundle: Any, item: Any, found: Target, declared: Iterable[str] = ()) -> None:
-    """Record the target at the work item's first git activity (ADR 0124 §3); a no-op afterwards and
-    on a project with one repository.
+    """Record the work item's whole scope at its first git activity (ADR 0124 §3, ADR 0275 §2): a
+    string for one repository, a list for several; a no-op afterwards (unless its field widened it) and
+    on a project with one repository. `found` is the target the caller works on, the scope's lead.
 
     A no-op too for a step that declares `repository` among its outputs (`declared`): it names the
     target itself. It reads the current one without fixing it, or the one it names would be refused
     at the next step."""
     if REPOSITORY_FIELD in set(declared):
         return
-    documents = fixing(bundle.config, item.documents, found)
+    members = scope_of(bundle, item) or [found]
+    documents = fixing_scope(bundle.config, item.documents, members)
     if documents is not None:
         item.documents = documents
 
@@ -99,6 +120,8 @@ __all__ = [
     "fix",
     "refuse_unclaimed_owners",
     "repo_slug",
+    "scope_of",
+    "scope_or_none",
     "target_of",
     "target_or_none",
 ]

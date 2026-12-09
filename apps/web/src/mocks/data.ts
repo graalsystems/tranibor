@@ -1744,6 +1744,68 @@ export const sectionScim = {
     },
   ],
 };
+/** An identity section an edition declares (icon `fingerprint`): single sign-on forms and SCIM tokens (OR-1209-identity). */
+export const sectionIdentity = {
+  id: "ee-identity",
+  title: "Single sign-on and provisioning",
+  icon: "fingerprint",
+  description:
+    "SAML metadata is served at /api/v1/saml/<slug>/metadata and the sign-in link at /login?org=<slug>. SAML and OIDC exclude each other.",
+  scope: "organisation",
+  permission: "member:manage",
+  blocks: [
+    {
+      kind: "form",
+      title: "SAML",
+      description: "Your identity provider signs your people in with SAML 2.0.",
+      schema: {
+        type: "object",
+        required: ["idp_entity_id", "idp_sso_url", "idp_certificate"],
+        properties: {
+          idp_entity_id: { type: "string", title: "IdP entity id" },
+          idp_sso_url: { type: "string", format: "uri", title: "IdP sign-on URL" },
+          idp_certificate: { type: "string", format: "multiline", title: "IdP certificate" },
+          group_map: { type: "object", additionalProperties: { type: "string" }, title: "IdP group to role group" },
+        },
+      },
+      read: "/orgs/{org}/saml",
+      write: "/orgs/{org}/saml",
+    },
+    {
+      kind: "form",
+      title: "OIDC",
+      description: "Your identity provider signs your people in with OpenID Connect.",
+      schema: {
+        type: "object",
+        required: ["issuer", "client_id"],
+        properties: {
+          issuer: { type: "string", format: "uri", title: "Issuer" },
+          client_id: { type: "string", title: "Client ID" },
+          client_secret: { type: "string", format: "password", title: "Client secret" },
+          email_domains: { type: "array", items: { type: "string" }, title: "E-mail domains" },
+        },
+      },
+      read: "/orgs/{org}/oidc",
+      write: "/orgs/{org}/oidc",
+    },
+    {
+      kind: "table",
+      title: "SCIM tokens",
+      list: "/orgs/{org}/scim/tokens",
+      columns: [
+        { key: "name", label: "name" },
+        { key: "created_at", label: "created", format: "date" },
+      ],
+    },
+    {
+      kind: "secret_once",
+      label: "create a SCIM token",
+      path: "/orgs/{org}/scim/tokens",
+      secret_field: "token",
+      params: { type: "object", required: ["name"], properties: { name: { type: "string" } } },
+    },
+  ],
+};
 /** One screen, two levels (S42-02): an organisation form, and a block only a platform administrator sees. */
 export const sectionAcmeLayered = {
   id: "acme-layered",
@@ -3751,6 +3813,34 @@ function mockSearch(q: string, limit: number): SearchResults {
   };
 }
 
+/** The demo person's discussions (S63-HOME), latest first: the home's "Pick up where you left off" and the Ask list. */
+const mockDiscussions = [
+  { id: "c-credit-notes", title: "Credit notes migration plan", scope_kind: "project", scope_ref: "p1", scope_name: "Billing API", needs_ok: true, pinned: false, last: 12, turns: 6, cost: 0.42 },
+  { id: "c-scope-gate", title: "Why did the scope gate refuse BILL-142?", scope_kind: "organisation", scope_ref: null, scope_name: null, needs_ok: false, pinned: true, last: 120, turns: 3, cost: 0.11 },
+  { id: "c-onboarding", title: "Onboarding checklist for the new joiner", scope_kind: "project", scope_ref: "p3", scope_name: "People Ops", needs_ok: false, pinned: false, last: 60 * 26, turns: 4, cost: 0.18 },
+  { id: "c-release-notes", title: "Draft the release notes for 0.31", scope_kind: "organisation", scope_ref: null, scope_name: null, needs_ok: false, pinned: false, last: 60 * 50, turns: 2, cost: 0.07 },
+].map((d) => ({
+  id: d.id,
+  title: d.title,
+  agent: "ask",
+  agent_version: 1,
+  org: "acme",
+  assistant: null,
+  scope_kind: d.scope_kind as "organisation" | "project",
+  scope_ref: d.scope_ref,
+  scope_name: d.scope_name,
+  pending_proposals: d.needs_ok ? 1 : 0,
+  needs_ok: d.needs_ok,
+  pinned: d.pinned,
+  status: "idle" as const,
+  turns: d.turns,
+  cost_usd: d.cost,
+  created_at: iso(d.last + 30),
+  last_activity_at: iso(d.last),
+  retention_days_left: 30,
+  retention_days: 30,
+}));
+
 export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   await new Promise((resolve) => setTimeout(resolve, 40));
@@ -3835,6 +3925,57 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       .filter((a) => a.org === org && a.user_id === userId)
       .sort((a, b) => a.provider.localeCompare(b.provider) || a.base_url.localeCompare(b.base_url));
     return structuredClone(pageInOrder(mine, path)) as T;
+  }
+  // The home's reads (S63-HOME): what waits for the demo's person, the questions offered, their discussions.
+  if (method === "GET" && bare === "/me/waiting") {
+    const items = [...workItems.items, peopleOpsFixtures.waitingForBadge]
+      .filter((w) => w.pending_request && !w.pending_request.decided_at)
+      .map((w) => ({
+        kind: "decision" as const,
+        source: "human_step" as const,
+        id: w.pending_request?.id ?? w.id,
+        what: w.title,
+        where: { org: "northwind", project_slug: w.project_slug, work_item_id: w.id, work_item_key: w.tracker_key },
+        since: w.pending_request?.requested_at ?? iso(0),
+        open_path: `/p/${w.project_slug}/items/${w.id}`,
+      }));
+    return structuredClone({ count: items.length, items }) as T;
+  }
+  if (method === "GET" && bare === "/me/suggestions") {
+    return structuredClone({
+      about: "organisation",
+      items: [
+        { key: "waiting", params: { count: 2 } },
+        { key: "changed_everywhere", params: {} },
+        { key: "find_in_documents", params: {} },
+      ],
+    }) as T;
+  }
+  // The MCP servers Ask can use (S63-119): what an administrator opened, and what a member may use as themselves.
+  if (method === "GET" && /^\/orgs\/[^/]+\/ask\/connectors$/.test(bare)) {
+    return structuredClone({
+      items: [
+        { name: "insights360", description: "Group figures", identity: "user_exchange", not_offerable: null, availability: "all_projects", offered: true, read_operations: 24, offered_operations: 24, left_out: [] },
+        { name: "jira", description: "Tickets", identity: "user_consent", not_offerable: null, availability: "selected_projects", offered: false, read_operations: 9, offered_operations: 0, left_out: [] },
+        { name: "github", description: null, identity: null, not_offerable: "own_identity_only", availability: "all_projects", offered: false, read_operations: 0, offered_operations: 0, left_out: [] },
+      ],
+      tool_cap: 96,
+      can_change: true,
+      ask_installation: "ask",
+    }) as T;
+  }
+  if (method === "GET" && bare === "/me/conversations/sources") {
+    return structuredClone({
+      items: [{ connector: "insights360", title: "Insights360", identity: "user_exchange", state: "ready", connect_url: null, tools: 24 }],
+    }) as T;
+  }
+  if (method === "GET" && bare === "/me/conversations") {
+    return structuredClone({ items: mockDiscussions, meta: { has_more: false } }) as T;
+  }
+  const myDiscussion = /^\/me\/conversations\/([^/]+)$/.exec(bare);
+  if (method === "GET" && myDiscussion) {
+    const found = mockDiscussions.find((d) => d.id === myDiscussion[1]);
+    if (found) return structuredClone({ ...found, messages: [] }) as T;
   }
   if (method === "GET" && bare === "/me/linked-accounts") {
     return structuredClone({ items: mockLinkedAccounts.filter((a) => a.user_id === "u1"), instances: [...mockForgeInstances] }) as T;
@@ -5171,7 +5312,33 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/orgs\/[^/]+\/knowledge\/[^/]+$/, { ...withWrittenGrants(knowledgeBase), documents: knowledgeBase.documents!.map((d) => ({ ...d, markdown: null })) }],
     [/^\/orgs\/[^/]+\/skills\/[^/]+\/versions\/\d+$/, skillVersion],
     [/^\/orgs\/[^/]+\/skills\/[^/]+$/, skills[0]],
-    [/^\/ui\/admin-sections$/, [sectionScim, sectionAcmeLayered, sectionAppearance]],
+    [/^\/ui\/admin-sections$/, [sectionScim, sectionAcmeLayered, sectionAppearance, sectionIdentity]],
+    [
+      /^\/platform\/identity$/,
+      {
+        items: [
+          { key: "oidc.issuer", label: "OIDC issuer", value: "https://sso.example.test/realms/a-very-long-realm-name-that-must-not-overflow", source: "settings" },
+          { key: "oidc.client_id", label: "OIDC client id", value: "tranibor-console-0123456789abcdef0123456789abcdef", source: "settings" },
+          { key: "oidc.client_secret", label: "OIDC client secret", value: "set", source: "settings" },
+          { key: "oidc.scopes", label: "OIDC scopes", value: "openid email profile", source: "default" },
+          { key: "oidc.redirect_uri", label: "Redirect URI to register at the identity provider", value: "https://tranibor.example.test/api/v1/auth/callback", source: "derived" },
+          { key: "mcp.oauth.enabled", label: "MCP door accepts OAuth tokens", value: "disabled", source: "default" },
+          { key: "session.max_age", label: "Session lifetime", value: "8 h", source: "default" },
+          { key: "dev_login.enabled", label: "Development sign-in", value: "disabled", source: "default" },
+          { key: "bootstrap.org", label: "Bootstrap organisation", value: "none", source: "default" },
+        ],
+      },
+    ],
+    [
+      /^\/orgs\/[^/]+\/saml$/,
+      {
+        idp_entity_id: "https://idp.example.test/saml/metadata",
+        idp_sso_url: "https://idp.example.test/saml/sso",
+        idp_certificate: "-----BEGIN CERTIFICATE-----\nMIIC8DCCAdigAwIBAgIQ\n-----END CERTIFICATE-----",
+        group_map: { "eng-admins": "org-admins", "eng-readers": "viewers" },
+      },
+    ],
+    [/^\/orgs\/[^/]+\/oidc$/, { issuer: "", client_id: "", email_domains: [] }],
     [/^\/orgs\/[^/]+\/scim\/settings$/, { enabled: true, default_role: "viewer" }],
     [/^\/orgs\/[^/]+\/scim\/tokens$/, { items: [{ id: "t1", name: "okta", created_at: iso(60 * 24 * 12) }] }],
     [/^\/orgs\/[^/]+\/members$/, membersOf(path)],
@@ -5308,7 +5475,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/runs\/[^/]+\/context-breakdown$/, runContext],
     [/^\/runs\/trial-run-\d+$/, trialRun],
     [/^\/runs\/[^/]+$/, runs[2]],
-    [/^\/audit$/, { items: [], meta: { has_more: false } }],
+    // Three traces, so the audit log is not empty in the demo and each family has a page to open (ADR 0276).
+    [/^\/audit\/[^/]+$/, auditEntries[0]],
+    [/^\/audit$/, { items: auditEntries, meta: { has_more: false } }],
     // The models a discussion may use (S63-92): one, so the Ask home shows no model chip. Without this route the demo
     // answered `{}` and the chip read `items.length` of nothing: the home, where a paired phone lands, fell to the
     // error page.
@@ -5351,3 +5520,49 @@ function connectorsFiltered<T extends { name: string; kind: string; type: string
     .filter((c) => (!needle || c.name.toLowerCase().includes(needle)) && (!kind || c.kind === kind) && (!type || c.type === type))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** Demo audit entries (ADR 0276): one per shape the entry page draws, newest first. */
+const auditEntries = [
+  {
+    id: "01a25b4d-a11c-7614-b87a-69fc671160de",
+    ts: "2026-12-08T10:12:00Z",
+    org: "acme",
+    actor_id: "u-1",
+    actor_kind: "user",
+    actor_email: "lea@acme.dev",
+    actor_name: "Léa Martin",
+    action: "org.connector.availability",
+    target_type: "org_connector",
+    target_id: "c-1",
+    payload: { name: "jira", previous: "projects", availability: "organisation" },
+    integrity: null,
+  },
+  {
+    id: "01a25b4c-6f20-7a31-9c1d-0b7a5e2f9a10",
+    ts: "2026-12-08T09:40:00Z",
+    org: "acme",
+    actor_id: "u-1",
+    actor_kind: "user",
+    actor_email: "lea@acme.dev",
+    actor_name: "Léa Martin",
+    action: "member.add",
+    target_type: "user",
+    target_id: "u-2",
+    payload: { role: "contributor" },
+    integrity: null,
+  },
+  {
+    id: "01a25b4b-0c11-7e52-8d4f-3a1c6d7b2e55",
+    ts: "2026-12-07T16:05:00Z",
+    org: "acme",
+    actor_id: "agent-triager",
+    actor_kind: "agent",
+    actor_email: null,
+    actor_name: null,
+    action: "run.cancel",
+    target_type: "run",
+    target_id: "r-1",
+    payload: { reason: "superseded", work_item_id: "wi-1" },
+    integrity: null,
+  },
+];

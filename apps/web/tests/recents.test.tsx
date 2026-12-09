@@ -53,6 +53,23 @@ describe("the recents store", () => {
     expect(() => recordRecent(scope, agent(1))).not.toThrow();
   });
 
+  it("stamps each visit with its time, and a revisit after a while moves the time on (OR-1205-02)", () => {
+    recordRecent(scope, { ...agent(1), at: "2026-12-05T10:00:00.000Z" });
+    expect(readRecents(scope)[0]!.at).toBe("2026-12-05T10:00:00.000Z");
+    recordRecent(scope, { ...agent(1), at: "2026-12-05T10:00:30.000Z" });
+    expect(readRecents(scope)[0]!.at).toBe("2026-12-05T10:00:00.000Z");
+    recordRecent(scope, { ...agent(1), at: "2026-12-05T11:00:00.000Z" });
+    expect(readRecents(scope)).toHaveLength(1);
+    expect(readRecents(scope)[0]!.at).toBe("2026-12-05T11:00:00.000Z");
+  });
+
+  it("reads an entry written before the time was kept, without a time", () => {
+    window.localStorage.setItem(recentsKey(scope), JSON.stringify([agent(1)]));
+    expect(readRecents(scope)[0]).toEqual(agent(1));
+    recordRecent(scope, agent(1));
+    expect(typeof readRecents(scope)[0]!.at).toBe("string");
+  });
+
   it("ignores garbage and unsafe addresses", () => {
     window.localStorage.setItem(recentsKey(scope), "{not json");
     expect(readRecents(scope)).toEqual([]);
@@ -78,7 +95,7 @@ describe("recording a visit", () => {
     const { rerender } = render(<Visit name={undefined} />);
     expect(readRecents(scope)).toEqual([]);
     rerender(<Visit name="s1" />);
-    expect(readRecents(scope)).toEqual([{ kind: "skill", href: "/skills/s1", name: "s1" }]);
+    expect(readRecents(scope).map(({ kind, href, name }) => ({ kind, href, name }))).toEqual([{ kind: "skill", href: "/skills/s1", name: "s1" }]);
   });
 
   it("records nothing without a person", () => {
@@ -115,8 +132,8 @@ describe("the sidebar list", () => {
 });
 
 describe("the home", () => {
-  it("redirects / to /ask without caching the choice", async () => {
+  it("is a page again: / no longer redirects to /ask (OR-1205-02)", async () => {
     const redirects = await nextConfig.redirects!();
-    expect(redirects).toContainEqual({ source: "/", destination: "/ask", permanent: false });
+    expect(redirects.some((r) => r.source === "/")).toBe(false);
   });
 });

@@ -1315,6 +1315,9 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
 
     suspicions: list[dict[str, str]] = []
     price_usd = 0.0
+    # A call that sends data out from a run that read a restricted base needs a person, whatever the
+    # operation's policy says (ADR 0253 §1, ADR 0114). Read before any connection is given back.
+    restricted_export = await _restricted_export(session, run, brokered.get(name))
     #: What the event says of a search query: its fingerprint and its length, never its text (ADR 0015).
     about_query: dict[str, Any] = {}
     trace_id: str | None = None
@@ -1345,12 +1348,15 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
                 session, run, project, catalogue_tool, body or {}
             )
             provider, price_eur = catalogue_tool.provider, catalogue_tool.price_eur
-        elif name in brokered and (brokered[name].needs_approval or permission.effect == "ask"):
-            # Under approval (ADR 0035), or a rule of ADR 0257 that asks first: the call PROPOSES the
-            # action; nothing goes to the server. The
-            # proposal counts against the run's cap, so that a loop does not fill the inbox.
+        elif name in brokered and (
+            brokered[name].needs_approval or restricted_export or permission.effect == "ask"
+        ):
+            # Under approval (ADR 0035), a call that sends data out after a restricted read (ADR 0253
+            # §1), or a rule of ADR 0257 that asks first: the call PROPOSES the action; nothing goes to
+            # the server. The proposal counts against the run's cap, so that a loop does not fill the
+            # inbox.
             code, result_body, suspicions = await _propose_by_the_broker(
-                session, run, project, brokered[name], body or {}
+                session, run, project, brokered[name], body or {}, restricted_export=restricted_export
             )
             provider, price_eur = f"mcp:{brokered[name].connector.name}", 0.0
         elif name in brokered and brokered[name].is_write:
@@ -1641,22 +1647,38 @@ async def _read_by_the_broker(
 
 
 async def _propose_by_the_broker(
-    session: Any, run: Run, project: Project, tool: Any, body: dict[str, Any]
+    session: Any, run: Run, project: Project, tool: Any, arguments: dict[str, Any], *, restricted_export: bool
 ) -> tuple[int, Any, list[dict[str, str]]]:
-    """A call under approval proposes its action. It may find the action it already proposed and what became
-    of it since: still waiting (202), done (200, the server's result, which goes through the guard), rejected
-    or failed (422), or in doubt (504, ADR 0149 §5) — never a settled action told as pending (ADR 0251 §1,
-    #2535)."""
-    from ..services.broker import ArgumentsRefused, check_arguments, propose_call
+    """A call that needs a person: arguments checked BEFORE (400, nothing proposed), then a governed action
+    proposed, or the one this same call already proposed. It answers what became of it: still waiting
+    (202), done (200, the server's result, which goes through the guard), rejected or failed (422), or in
+    doubt (504, ADR 0149 §5), never a settled action told as pending (ADR 0251 §1, #2535)."""
+    from ..services.broker import (
+        EXPORTS_AFTER_RESTRICTED_READ,
+        ArgumentsRefused,
+        check_arguments,
+        propose_call,
+    )
 
     try:
-        check_arguments(tool, body)
+        check_arguments(tool, arguments)
     except ArgumentsRefused as refusal:
         raise _arguments_problem(refusal) from refusal
-    code, result_body = await propose_call(session, run, project, tool, body)
-    if code == 200:
-        return await _injection_guard(session, run, project, tool, code, result_body)
-    return code, result_body, []
+    reason = EXPORTS_AFTER_RESTRICTED_READ if restricted_export else None
+    code, result_body = await propose_call(session, run, project, tool, arguments, reason=reason)
+    if code != 200:
+        return code, result_body, []
+    return await _injection_guard(session, run, project, tool, code, result_body)
+
+
+async def _restricted_export(session: Any, run: Run, tool: Any) -> bool:
+    """Whether a brokered call that its policy does not already send to a person sends data out from a run
+    that read a restricted base (ADR 0253 §1, ADR 0114): it then needs one."""
+    if tool is None or tool.needs_approval:
+        return False
+    from ..services.broker import exports_after_restricted_read
+
+    return await exports_after_restricted_read(session, run, tool)
 
 
 async def _write_by_the_broker(

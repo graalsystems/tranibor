@@ -11,9 +11,9 @@ import {
   THEME_STYLE_ID,
 } from "@/components/served-theme";
 import { Container, Wordmark } from "@/components/ui";
-import { EditionFooterLine, FooterText } from "@/components/edition";
 import { GlobalSearchProvider } from "@/components/search/global-search";
 import { Sidebar } from "@/components/shell/sidebar";
+import { StatusBar } from "@/components/shell/status-bar";
 import {
   loadCatalogue,
   LOCALE_KEY,
@@ -142,12 +142,10 @@ export default async function RootLayout({
                       <footer className="border-t border-line">
                         <Container
                           size="wide"
-                          className="flex min-h-12 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3 text-xs text-ink-muted"
+                          className="flex min-h-9 items-center py-2"
                         >
-                          <FooterText />
-                          {/* The publisher is named here, and only here (ADR 0048). A theme cannot remove this
-                        line; a renamed instance says what it is built on (ADR 0064). */}
-                          <EditionFooterLine />
+                          {/* The attribution line is in the bar and a theme cannot remove it (ADR 0048, ADR 0064). */}
+                          <StatusBar />
                         </Container>
                       </footer>
                     </div>
