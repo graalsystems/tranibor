@@ -58,6 +58,9 @@ class OperationSpec:
     #: What a write does beyond `access`, declared by the type or the plugin's server: a floor an
     #: organisation may add to and never lower (ADR 0253): `destructive`, `external`, `exports_data`.
     effects: tuple[str, ...] = ()
+    #: A JSON Schema the call's arguments are tested against: a call that matches needs a person (ADR
+    #: 0250), a floor an organisation cannot remove. `None`: every call follows the operation's policy.
+    approval_when: dict[str, Any] | None = None
 
     @property
     def default_policy(self) -> str:

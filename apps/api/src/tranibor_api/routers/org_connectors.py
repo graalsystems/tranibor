@@ -50,7 +50,7 @@ from ..schemas import (
 )
 from ..secret_store import secret_states
 from ..services import connector_view, outpost_writes, plugin_servers
-from ..services.argument_grants import refuse_constraint
+from ..services.argument_grants import refuse_condition, refuse_constraint
 from ..services.catalogue_rights import (
     SELECTED_PROJECTS,
     CatalogueAction,
@@ -77,6 +77,7 @@ from ..services.connectors import (
     check_type_config,
     consent_env_reference,
     declared_operation,
+    human_floor,
     spec_to_declare,
     stricter,
     type_spec,
@@ -694,10 +695,7 @@ async def update_operation(
                 f" platform's ceiling ({ceiling} bytes, TRANIBOR_BROKER_RESULT_CEILING_BYTES)"
             )
         op_row.result_max_bytes = body.result_max_bytes
-    if "arguments" in body.model_fields_set:
-        if body.arguments is not None:
-            refuse_constraint(operation, op_row.input_schema, body.arguments, f"{name}.{operation}")
-        op_row.arguments = body.arguments
+    _bind_arguments(instance, op_row, body, f"{name}.{operation}")
     await record(
         session,
         principal,
@@ -710,6 +708,22 @@ async def update_operation(
         **body.model_dump(exclude_unset=True),
     )
     return operation_dto(op_row)
+
+
+def _bind_arguments(
+    instance: OrgConnector, op_row: ConnectorOperation, body: OperationPatch, where: str
+) -> None:
+    """What the organisation binds of a call's arguments (ADR 0128) and when a call needs a person (ADR 0250),
+    each refused when it is written (ADR 0101); sent null clears it, absent leaves it."""
+    if "arguments" in body.model_fields_set:
+        if body.arguments is not None:
+            refuse_constraint(op_row.name, op_row.input_schema, body.arguments, where)
+        op_row.arguments = body.arguments
+    if "approval_when" in body.model_fields_set:
+        if body.approval_when is not None:
+            policy = human_floor(instance, op_row.name, op_row.policy)
+            refuse_condition(op_row.name, op_row.input_schema, body.approval_when, where, policy)
+        op_row.approval_when = body.approval_when
 
 
 async def _discovery_identity(
@@ -867,6 +881,7 @@ async def _operation_dtos(
     )
     tightened = {p.operation_id: p.policy for p in tightened_rows}
     narrowed_by = {p.operation_id: p.arguments for p in tightened_rows}
+    added_by = {p.operation_id: p.approval_when for p in tightened_rows}
     return [
         ProjectOperationDto(
             connector=org_connector,
@@ -878,6 +893,8 @@ async def _operation_dtos(
             description=operation.description,
             org_arguments=operation.arguments,
             project_arguments=narrowed_by.get(operation.id),
+            org_approval_when=operation.approval_when,
+            project_approval_when=added_by.get(operation.id),
         )
         for operation, org_connector in rows
     ]
@@ -958,9 +975,9 @@ async def tighten_operation(
             f"{connector}/{operation} is `{actuelle.org_policy}` in the organisation: a project can "
             f"only narrow it, not move it to `{body.policy}`"
         )
-    op_row = (
+    op_row, instance = (
         await session.execute(
-            select(ConnectorOperation)
+            select(ConnectorOperation, OrgConnector)
             .join(OrgConnector, OrgConnector.id == ConnectorOperation.connector_id)
             .where(
                 OrgConnector.org_id == ctx.project.org_id,
@@ -968,9 +985,14 @@ async def tighten_operation(
                 ConnectorOperation.name == operation,
             )
         )
-    ).scalar_one()
+    ).one()
     if body.arguments is not None:
         refuse_constraint(operation, op_row.input_schema, body.arguments, f"{connector}.{operation}")
+    if body.approval_when is not None:
+        policy = human_floor(instance, operation, stricter(op_row.policy, body.policy))
+        refuse_condition(
+            operation, op_row.input_schema, body.approval_when, f"{connector}.{operation}", policy
+        )
     resserre = (
         await session.execute(
             select(ProjectOperationPolicy).where(
@@ -985,6 +1007,7 @@ async def tighten_operation(
         session.add(resserre)
     resserre.policy = body.policy
     resserre.arguments = body.arguments
+    resserre.approval_when = body.approval_when
     await session.flush()
     await record(
         session,
@@ -997,6 +1020,7 @@ async def tighten_operation(
         operation=operation,
         policy=body.policy,
         arguments=body.arguments,
+        approval_when=body.approval_when,
     )
     return ProjectOperationDto(
         connector=connector,
@@ -1008,6 +1032,8 @@ async def tighten_operation(
         description=op_row.description,
         org_arguments=op_row.arguments,
         project_arguments=body.arguments,
+        org_approval_when=op_row.approval_when,
+        project_approval_when=body.approval_when,
     )
 
 

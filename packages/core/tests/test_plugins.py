@@ -156,6 +156,29 @@ def test_a_compensation_names_an_operation_of_the_server(plugin: Path) -> None:
     assert "compensated by `undo`" in _problems(plugin)
 
 
+def test_an_approval_condition_is_checked_when_the_plugin_loads(plugin: Path) -> None:
+    """ADR 0250 §6: a server's `approval_when` names only arguments its `input_schema` declares, is a schema
+    the platform reads, and is never beside `human_approval`, which already asks for every call."""
+    schema = {"type": "object", "properties": {"amount": {"type": "number"}}}
+
+    def condition(op: int, written: dict[str, Any], **more: Any) -> None:
+        _edit(
+            plugin / "servers" / "hello.yaml",
+            lambda d: d["operations"][op].update(input_schema=schema, approval_when=written, **more),
+        )
+
+    condition(2, {"properties": {"currency": {"const": "USD"}}})
+    assert "names currency, which its input_schema does not declare" in _problems(plugin)
+    condition(2, {"$ref": "#/x"})
+    assert "an approval condition reads nothing but itself" in _problems(plugin)
+    condition(1, {"properties": {"amount": {"minimum": 1000}}})
+    assert "`human_approval` already asks a person for every call" in _problems(plugin)
+    condition(1, {"properties": {"amount": {"minimum": 1000}}}, human_approval=False)
+    condition(2, {"properties": {"amount": {"minimum": 1000}}})
+    loaded = load_directory(plugin)
+    assert loaded is not None
+
+
 def test_an_operation_is_declared_once(plugin: Path) -> None:
     _edit(plugin / "servers" / "hello.yaml", lambda d: d["operations"].append(dict(d["operations"][0])))
     assert "operation `say_hello` is declared twice" in _problems(plugin)

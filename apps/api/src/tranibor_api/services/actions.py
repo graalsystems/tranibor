@@ -72,11 +72,12 @@ async def action_policy(
     project (ADR 0034), and what imposes it. `forbidden` refuses the action; `approval` asks for a
     person; `allowed`: the organisation's policy is enough."""
     from ..effects import EffectRefused, effect_policy, render
-    from .connectors import RANK, policy_for_project
+    from .connectors import RANK, policy_for_call
 
     worst, reasons = "allowed", []
     for spec in [*effects, *(dict(e["compensate"]) for e in effects if e.get("compensate"))]:
         name = str(spec.get("effect"))
+        why: dict[str, str] | None = None
         if name == "connector.call":
             try:
                 call = render(dict(spec.get("with") or {}), {"params": params, "effects": []})
@@ -86,12 +87,18 @@ async def action_policy(
                 # a person decides.
                 connector, operation, policy = "?", "?", "approval"
             else:
-                policy = await policy_for_project(session, project, connector, operation)
+                # The rendered arguments decide too (ADR 0250 §4): a transition that pays 5,000 waits for a
+                # person as an agent's call would.
+                arguments = call.get("arguments")
+                policy, why = await policy_for_call(
+                    session, project, connector, operation, arguments if isinstance(arguments, dict) else {}
+                )
             subject = f"{connector}/{operation}"
         else:
             policy, subject = effect_policy(name), name
         if policy != "allowed":
-            reasons.append(f"{subject}: {policy}")
+            said = f" ({why['level']}'s approval condition matched at {why['path']})" if why else ""
+            reasons.append(f"{subject}: {policy}{said}")
         if RANK[policy] > RANK[worst]:
             worst = policy
     return worst, reasons

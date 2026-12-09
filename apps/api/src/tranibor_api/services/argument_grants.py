@@ -10,7 +10,7 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_core.argument_grants import constraint_error, properties_named
+from tranibor_core.argument_grants import condition_error, constraint_error, properties_named
 
 from ..db.models import ConnectorOperation, OrgConnector
 from ..errors import unprocessable
@@ -19,10 +19,15 @@ from ..schemas.agents import AgentToolGrant
 
 
 def refuse_constraint(
-    operation_name: str, input_schema: dict[str, Any] | None, schema: Any, where: str
+    operation_name: str,
+    input_schema: dict[str, Any] | None,
+    schema: Any,
+    where: str,
+    field: str = "arguments",
 ) -> None:
-    """422 unless `schema` is a constraint the platform reads and names only arguments the operation has."""
-    problem = constraint_error(schema)
+    """422 unless `schema` is a constraint the platform reads and names only arguments the operation has.
+    `field` is where it was written: `arguments` (ADR 0128) or `approval_when` (ADR 0250)."""
+    problem = constraint_error(schema) if field == "arguments" else condition_error(schema)
     if problem is None:
         declared = set((input_schema or {}).get("properties") or {})
         unknown = sorted(properties_named(schema) - declared)
@@ -32,8 +37,22 @@ def refuse_constraint(
                 f"(its input schema declares: {', '.join(sorted(declared)) or 'none'})"
             )
     if problem is not None:
+        raise unprocessable(f"{where}: {problem}", [{"loc": [*where.split("."), field], "msg": problem}])
+
+
+def refuse_condition(
+    operation_name: str, input_schema: dict[str, Any] | None, schema: Any, where: str, policy: str
+) -> None:
+    """422 unless `schema` is an approval condition the platform reads, naming only arguments the operation
+    has, written at a level whose own policy may still let a call through (ADR 0250 §6): beside `approval`
+    or `forbidden` it would never decide anything."""
+    refuse_constraint(operation_name, input_schema, schema, where, "approval_when")
+    if policy in ("approval", "forbidden"):
+        problem = (
+            f"the operation's policy here is already `{policy}`: a condition would never decide anything"
+        )
         raise unprocessable(
-            f"{where}: {problem}", [{"loc": [*where.split("."), "arguments"], "msg": problem}]
+            f"{where}: {problem}", [{"loc": [*where.split("."), "approval_when"], "msg": problem}]
         )
 
 
@@ -58,6 +77,14 @@ async def check_agent_grants(session: AsyncSession, org_id: str, spec: AgentSpec
                     [{"loc": ["mcp_servers", index, "tools"], "msg": "no operation to bind"}],
                 )
             for operation in matched:
+                if grant.approval_when is not None:
+                    # The agent's author may make its own calls stricter (ADR 0250 §3); the operation's
+                    # own policy is judged when the version is read, which may move: not here.
+                    refuse_constraint(
+                        operation.name, operation.input_schema, grant.approval_when, where, "approval_when"
+                    )
+                if grant.arguments is None:
+                    continue
                 refuse_constraint(operation.name, operation.input_schema, grant.arguments, where)
                 if operation.name in taken:
                     raise unprocessable(
@@ -82,4 +109,4 @@ async def _operations(session: AsyncSession, org_id: str, connector: str) -> Ite
     )
 
 
-__all__ = ["check_agent_grants", "refuse_constraint"]
+__all__ = ["check_agent_grants", "refuse_condition", "refuse_constraint"]

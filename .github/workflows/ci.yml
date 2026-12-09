@@ -846,7 +846,8 @@ jobs:
       || github.ref == 'refs/heads/main'
       || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # The gated steps build the runner the API image serves (Nuitka, about 22 min).
+    timeout-minutes: 105
     env:
       TRANIBOR_RELAY_E2E_IMAGE: tranibor-relay:e2e
     steps:
@@ -876,11 +877,17 @@ jobs:
           echo '{"features": {"containerd-snapshotter": true}}' | sudo tee /etc/docker/daemon.json
           sudo systemctl restart docker
           docker info --format '{{ .DriverStatus }}'
+      - name: the runner binary for this machine, and the manifest the stack serves for it
+        if: vars.PERSONAL_INSTALL_READY == 'true'
+        run: |
+          python3 tools/cli_binary/build.py --manylinux --target outpost
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' packages/outpost/pyproject.toml)"
+          python3 tools/cli_binary/release.py dist/outpost --version "$version" --kind outpost --partial
       - name: build the images, name them by digest
         if: vars.PERSONAL_INSTALL_READY == 'true'
         run: |
           version=$(uv run python -c 'import tranibor_cli; print(tranibor_cli.__version__)')
-          uv run python tools/personal_install_check.py images --version "$version"
+          uv run python tools/personal_install_check.py images --version "$version" --outpost-dir dist/outpost
           uv run python tools/personal_install_check.py manifest --version "$version"
       - name: scenario 1, the phone to a finished work item, the canary at home
         if: vars.PERSONAL_INSTALL_READY == 'true'
@@ -923,7 +930,8 @@ jobs:
       || github.ref == 'refs/heads/main'
       || github.event_name == 'merge_group')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # About 22 min of it is the Nuitka build of the runner the API image serves.
+    timeout-minutes: 90
     env:
       TRANIBOR_DATA_DIR: ${{ github.workspace }}/../personal-data
     steps:
@@ -937,10 +945,17 @@ jobs:
           echo '{"features": {"containerd-snapshotter": true}}' | sudo tee /etc/docker/daemon.json
           sudo systemctl restart docker
           docker info --format '{{ .DriverStatus }}'
+      - name: the runner binary for this machine (manylinux_2_28, Nuitka), and the manifest the stack serves for it
+        # `tranibor local up` fetches the runner from the stack's `/downloads/outpost/` (S89-29): without it in the
+        # API image the stack serves no runner manifest (404) and the job stops at `up` (main's run 48294789853).
+        run: |
+          python3 tools/cli_binary/build.py --manylinux --target outpost
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' packages/outpost/pyproject.toml)"
+          python3 tools/cli_binary/release.py dist/outpost --version "$version" --kind outpost --partial
       - name: build the images, name them by digest
         run: |
           version=$(uv run python -c 'import tranibor_cli; print(tranibor_cli.__version__)')
-          uv run python tools/personal_install_check.py images --version "$version"
+          uv run python tools/personal_install_check.py images --version "$version" --outpost-dir dist/outpost
           uv run python tools/personal_install_check.py manifest --version "$version"
       - name: the owner's request, from init to done
         run: uv run python tools/personal_install_check.py run --tranibor "uv run tranibor" --data-dir "$TRANIBOR_DATA_DIR" --stage-timeout 600
@@ -1407,7 +1422,9 @@ jobs:
       && (needs.changes.outputs.desktop-e2e == 'true'
       || github.ref == 'refs/heads/main'
       || github.event_name == 'merge_group')
-    runs-on: ubuntu-latest
+    # Pinned: `ubuntu-latest` became 26.04 (image 20261129), where `webkit2gtk-driver`, the WebKitWebDriver that
+    # tauri-driver drives, is replaced by `webkitgtk-webdriver` and apt refused the install (#2934's run).
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
       DESKTOP_E2E_MODE: real
