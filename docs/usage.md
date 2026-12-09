@@ -3591,8 +3591,20 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
 - **Waiting for a person**: the console's **inbox** (`/inbox`, top bar, with a count) lists what
   cannot move until someone decides, across the organisation's projects: tickets stopped on a human
   request (approval, question, scope change, task — overdue first, then the nearest due date, then
-  the oldest), decided in place as on the board, and the actions waiting for approval. Its tickets
-  come in two tabs: **Addressed to you**, the requests the decision route would let you answer (your
+  the oldest), decided in place as on the board, the actions waiting for approval, the hosts
+  waiting to be opened and the budgets crossed. It is one list and one detail: each entry is classed
+  by what it expects of you — **To fix** (an approval the orchestrator raised because a stage cannot
+  start or finish on its configuration, `payload.reason` `configuration` or `no_branch`: approving it
+  does not unblock it, fixing the configuration and replaying the stage does), **To decide** (an
+  approval, a scope change, a governed action, a host, an MCP server a member asked an administrator
+  to install), **To answer** (a question), **To do** (a task,
+  whose whole form is shown in the detail) and **To acknowledge** (a budget) — with a filter for each
+  need, a search over titles, ticket keys and projects, and the chosen entry shown whole on the right,
+  where it is decided; once decided, the next one takes its place. J and K, or the arrows, move through
+  the list while it has the focus; A approves the chosen entry when one gesture decides it (an approval
+  or a scope change addressed to you, a host for an administrator; never a stage to fix), and R goes to
+  the decision's first field (the reason for sending back, the answer, the task's form). The chosen
+  entry is in the address (`?item=`), and the list renders a hundred rows at a time (**Show more**). Its entries come in two tabs: **Addressed to you**, the requests the decision route would let you answer (your
   group, or you, after the SLA your group too; read from `GET /me/pending`), each with its decision
   gestures; and **Addressed to others**, which names the group or the person and offers no gesture.
   The API refuses a decision from anyone the request does not name (403, the group or person named),
@@ -3605,8 +3617,8 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   it out of everyone's inbox, so it needs the **project owner** role or above: on that project for a
   project's alert, in the organisation for an agent's. Every member still sees it; the
   **Acknowledge** button appears only to those who may (`can_acknowledge` on each alert), the
-  others read who can. The budget alerts come fifty at a time, newest first: **More** under the
-  card asks the next fifty, and a project's inbox asks the server for that project's alerts only
+  others read who can. The budget alerts come fifty at a time, newest first: **More budget alerts**
+  under the list asks the next fifty, and a project's inbox asks the server for that project's alerts only
   (ADR 0206).
 
 The core ships four effects. `connector.call` is an operation of a connector of the organisation,
