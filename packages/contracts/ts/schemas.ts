@@ -1240,6 +1240,10 @@ export type PluginServerOperation = {
   description?: string;
   /** a floor: an organisation may raise it, never lower it */
   human_approval?: boolean;
+  /** a JSON Schema (2020-12, no `$ref`, `$id` or `$anchor`, at most 8 KiB) the call's arguments are tested against: a call that matches needs a person, for that call only (ADR 0250). A floor an organisation cannot remove; it may name only arguments the operation's `input_schema` declares, and is moot beside `human_approval`. `{project}` is the run's project slug. Write what is free as "not": `{not: {properties: {amount: {type: number, maximum: 1000}}, required: [amount]}}` */
+  approval_when?: {
+    [key: string]: unknown;
+  };
   /** what undoes this write: an operation of the same server, called with `arguments` rendered from the write's own `result` (`{{ result.sys_id }}`), as a connector type declares it (ADR 0035, ADR 0052); a write only */
   compensation?: {
     operation: string;

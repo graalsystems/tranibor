@@ -325,6 +325,22 @@ valid schema, uses `$ref`, names an argument the operation does not have, or is 
 no operation of an organisation connector is refused (`422`) when it is written. Not covered: catalogue,
 extension and web tools, and an application addressed by another argument than the one constrained.
 
+**A call's arguments can ask a person** ([ADR 0250](adr/0250-an-operation-s-approval-may-depend-on-its-arguments.md)). An operation that is
+`allowed` may still need a person for some calls: a payment above 1 000, a deployment to `prod`. Each level
+writes an `approval_when`, a JSON Schema over the call's arguments with the rules of `arguments` above: the
+plugin's server on the operation (`approval_when` in `servers/*.yaml`, refused at load when it names an
+argument the `input_schema` does not declare or sits beside `human_approval`), the organisation
+(`PATCH …/operations/{op}` `{"approval_when": {...}}`), the project (`PUT /projects/{id}/operations/{connector}/{op}`)
+and the agent's grant (`{"name": "pay", "approval_when": {"properties": {"amount": {"minimum": 1000}}}}`). A call
+that satisfies **any** of them is proposed as a governed action instead of being made, whatever the policy says,
+and the action's `approval.reason` names the level and the JSON path that matched. A condition only adds a
+person: it never frees a call that is `approval` or `forbidden`, and writing one on such an operation is refused
+(`422`). A condition the platform cannot evaluate asks a person, and a property the call omits satisfies
+`properties`, so `{"properties": {"env": {"const": "prod"}}}` also asks for a call with no `env`: write what is
+free as `{"not": ...}` with `required` to fail toward a person. The tool the run is announced says that some of
+its calls ask a person and is never `readOnlyHint`. A chat session has no one to ask: a matching call is refused
+`403` with `approval_required`. Not covered: the access view (`/access`, S90-18) does not show the conditions yet.
+
 **The catalogues, and who may do what** ([ADR 0074](adr/0074-catalogue-rights.md)). Two read-only
 catalogues list what the platform offers (*Connectors → MCP servers* and *Connectors → Connector types* in the console; installing from either lands in *Connectors → Installed*): `GET /orgs/{org}/mcp-catalogue` and `GET /orgs/{org}/connector-catalogue`
 (the registry's connector types by family, organisation or project scope, where each is installed or

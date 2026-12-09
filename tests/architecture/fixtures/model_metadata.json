@@ -4486,6 +4486,13 @@
     "server_default": null
    },
    {
+    "name": "approval_when",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "platform_arguments",
     "type": "Json()",
     "nullable": true,
@@ -14464,6 +14471,13 @@
    {
     "default": null,
     "name": "arguments",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "approval_when",
     "nullable": true,
     "server_default": null,
     "type": "Json()"

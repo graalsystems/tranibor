@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from tranibor_core.argument_grants import (
+    condition_match,
+    conditional_policy,
     constraint_error,
     interpolate,
     narrowed,
@@ -58,3 +62,40 @@ def test_the_announced_schema_is_the_operations_and_every_bound() -> None:
     assert narrowed(base, []) == base
     assert narrowed(None, []) == {"type": "object"}
     assert narrowed(base, [ONLY_SHOP]) == {"type": "object", "allOf": [base, ONLY_SHOP]}
+
+
+PAYMENT = {"not": {"properties": {"amount": {"type": "number", "maximum": 1000}}, "required": ["amount"]}}
+
+
+@pytest.mark.parametrize(
+    ("arguments", "path"),
+    [({"amount": "50"}, "/amount"), ({"amount": 1500}, "/amount"), ({}, "/amount"), ({"amount": 50}, None)],
+)
+def test_a_condition_written_as_not_free_fails_toward_a_person(
+    arguments: dict[str, Any], path: str | None
+) -> None:
+    """ADR 0250 §2: only a call that positively satisfies what was written as free is free."""
+    assert condition_match(PAYMENT, arguments) == path
+
+
+def test_a_property_the_call_omits_matches() -> None:
+    """`properties` hold vacuously: `{env: {const: prod}}` matches a call without `env`, named as absent."""
+    prod = {"properties": {"env": {"const": "prod"}}}
+    assert condition_match(prod, {}) == "/env"
+    assert condition_match(prod, {"env": "prod"}) == "/env"
+    assert condition_match(prod, {"env": "staging"}) is None
+
+
+def test_a_condition_that_cannot_be_evaluated_asks_a_person() -> None:
+    assert condition_match({"type": "no-such-type"}, {"a": 1}) == "/"
+
+
+def test_each_level_only_adds_a_person_and_a_decided_policy_is_not_judged() -> None:
+    prod = {"properties": {"env": {"const": "prod"}}}
+    staging = {"properties": {"env": {"const": "staging"}}}
+    levels = [("organisation", staging), ("agent", prod)]
+    asked = ("approval", {"level": "agent", "path": "/env"})
+    assert conditional_policy("allowed", levels, {"env": "prod"}) == asked
+    assert conditional_policy("allowed", levels, {"env": "dev"}) == ("allowed", None)
+    assert conditional_policy("forbidden", levels, {"env": "prod"}) == ("forbidden", None)
+    assert conditional_policy("approval", levels, {"env": "dev"}) == ("approval", None)
