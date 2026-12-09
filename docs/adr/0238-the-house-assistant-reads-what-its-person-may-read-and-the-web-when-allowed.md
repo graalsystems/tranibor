@@ -1,5 +1,7 @@
 # 0238 — The house assistant reads what its person may read, and the web when the organisation allows it
 
+> **Amended by [ADR 0277](0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)** (2026-12-09): what the house assistant reads includes the MCP connectors opened to Ask, as the person; a source read does not taint the discussion (to confirm).
+
 - **Status**: accepted, 2026-11-30 (product owner's decisions of 2026-11-30, after the chat redesign
   review, decision "scope"; story S63-68, built by the S63 stories that follow)
 - **Concerns**: the assistant manifest (`knowledge`, a new additive value `reach: person`),

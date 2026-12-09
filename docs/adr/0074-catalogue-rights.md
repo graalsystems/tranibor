@@ -1,5 +1,7 @@
 # 0074 — Catalogue rights: who sees, installs, enables and uses an MCP server or a connector
 
+> **Amended by [ADR 0277](0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)** (2026-12-09): opening a connector to Ask lifts its `selected_projects` availability for Ask's discussions; it is a `SET_AVAILABILITY` gesture.
+
 - **Status**: accepted, 2026-10-17
 - **Concerns**: `services/catalogue_rights.py`, `services/connector_catalogue.py`, the routes
   `GET /orgs/{org}/mcp-catalogue`, `GET /orgs/{org}/connector-catalogue` and
