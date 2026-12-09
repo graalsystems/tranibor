@@ -117,6 +117,7 @@ FROZEN_PATHS = {
 } | {
     # A `.d.ts` is a TypeScript declaration file: the `d` is English.
     "apps/web/next.config.d.mts": "`.d.mts` is TypeScript's declaration suffix",
+    "apps/web/scripts/catalogue-loader.d.mts": "`.d.mts` is TypeScript's declaration suffix",
     "apps/web/src/types/assets.d.ts": "`.d.ts` is TypeScript's declaration suffix",
     # `a_d` is the letter range of the file names it covers, not French words.
     "apps/api/tests/test_api_tests_a_d_in_english.py": "`a_d` is the range of letters a to d",
