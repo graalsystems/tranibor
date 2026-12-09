@@ -1293,6 +1293,14 @@ export type PluginServer = {
   };
   /** sealed (ADR 0058), delivered to the server's pod from a Secret, never to a run; `_server_token` is the platform's own */
   secret_fields?: Array<string>;
+  /** secrets each MEMBER types for themself, next to the organisation's `secret_fields` (ADR 0278): sealed (ADR 0058) in the member's name, never read back, never delivered to the pod. On a call made by or for a person who has set one, the platform sends it to the server for that call only, in the header `X-Tranibor-Member-Secret-<name>` (underscores written as hyphens); a call with no person, or a person who has set none, sends nothing and the server answers. A name is neither a `secret_fields` name nor a `config_schema` property, and is declared once */
+  member_secret_fields?: Array<{
+    name: string;
+    /** what the console labels the field with */
+    title: string;
+    /** where the member finds the value */
+    description?: string;
+  }>;
   /** where the server may connect: hosts read from configuration fields, or fixed hosts */
   egress?: {
     from_fields?: Array<string>;
