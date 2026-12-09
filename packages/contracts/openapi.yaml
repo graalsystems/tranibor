@@ -9798,6 +9798,8 @@ components:
         version: { type: [string, "null"], description: "the version its server announced (`serverInfo.version`) at its last discovery, else its plugin's version" }
         url: { type: [string, "null"], description: "the address the platform calls it at (an MCP server's endpoint, a plugin server's Service), when it has one" }
         auth_mode: { $ref: "#/components/schemas/ConnectorAuthMode" }
+        manager_groups: { type: array, items: { type: string }, description: "the groups whose members may configure this connector (its settings, secrets, description and discovery) besides the organisation's administrator (ADR 0279); empty: the administrator only" }
+        user_groups: { type: array, items: { type: string }, description: "the groups whose members may use its tools (ADR 0279); empty: every member. A run or a discussion acting for none of them, or for nobody, is not offered it" }
     ConnectorAuthMode:
       type: string
       enum: [none, token, basic, oauth_client_credentials, oauth_per_person, identity_exchange, gateway, outpost, platform]
@@ -10229,6 +10231,8 @@ components:
         availability: { oneOf: [{ $ref: "#/components/schemas/ConnectorAvailability" }, { type: "null" }], description: "the organisation's administrator only; switching to selected_projects turns it on for no project (ADR 0074)" }
         description: { type: [string, "null"], maxLength: 500, description: "what it is for, in one sentence (OR-1204-22); an empty text clears it, and the plugin's or the server's description shows again. Alone, it changes nothing else: the configuration, the secrets and the state stay" }
         allow_egress: { type: boolean, default: false, description: "open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required`" }
+        manager_groups: { type: [array, "null"], items: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the groups whose members may configure this connector (ADR 0279); the organisation's administrator only; `[]` clears them" }
+        user_groups: { type: [array, "null"], items: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the groups whose members may use its tools (ADR 0279); the organisation's administrator only; `[]` is every member. A group is the organisation's own (ADR 0160) or the identity provider's" }
     OperationPatch:
       type: object
       properties:
@@ -12970,6 +12974,7 @@ components:
         read_operations: { type: integer, description: "the read operations the organisation's policy leaves `allowed`, not restricted to groups" }
         offered_operations: { type: integer, description: "of those, the ones Ask is offered (0 when not offered)" }
         left_out: { type: array, items: { $ref: "#/components/schemas/AskLeftOut" } }
+        user_groups: { type: array, items: { type: string }, description: "the groups the connector's tools are restricted to (ADR 0279); empty: every member. Ask offers it only to the discussions of a member of one of them" }
     AskConnectorList:
       type: object
       required: [items, tool_cap, can_change]

@@ -828,14 +828,21 @@ def tool_parameters(tool: BrokerTool) -> dict[str, Any]:
     return dict(schema) if isinstance(schema, dict) else {"type": "object", "properties": {}}
 
 
-async def session_tools(session: AsyncSession, spec: AgentSpec, project: Project) -> dict[str, BrokerTool]:
+async def session_tools(
+    session: AsyncSession, spec: AgentSpec, project: Project, person: frozenset[str] | None = None
+) -> dict[str, BrokerTool]:
     """The read tools the agent's `mcp_servers` grant in the project: a write or an approval is a
-    governed action, which needs a work item, so a session is not offered one."""
+    governed action, which needs a work item, so a session is not offered one. `person` is the groups of
+    the session's user (ADR 0279): a connector restricted to groups is offered to a member only."""
     from .broker import profile_entries_of_spec, selection_of_spec, tools_of_selection
 
     stored = spec.model_dump(mode="json")
     granted = await tools_of_selection(
-        session, selection_of_spec(stored), project, profiles=profile_entries_of_spec(stored)
+        session,
+        selection_of_spec(stored),
+        project,
+        profiles=profile_entries_of_spec(stored),
+        person=person,
     )
     return {name: tool for name, tool in granted.items() if not tool.is_write and not tool.needs_approval}
 

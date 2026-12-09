@@ -30,6 +30,7 @@ from ..db.models import (
     AgentVersion,
     KnowledgeBase,
     ModelProfileRow,
+    OrgConnector,
     Project,
     ProjectAgent,
     Run,
@@ -57,9 +58,11 @@ from .broker import (
     selection_of_spec,
     tools_of_selection,
 )
+from .connector_persons import groups_of_run
 from .extension_tools import extension_access, extension_tools
 from .guardrails import guardrails_of
 from .mcp_gateway import OUTPOST_TYPE
+from .org_connector_access import may_use
 from .permission_rules import levels_for, tool_call
 from .web_caller import WebCaller
 
@@ -123,8 +126,34 @@ def _why_not_catalogue(name: str, config: dict[str, Any]) -> str:
     return "the project's `tools` does not open it"
 
 
+async def _restricted_connectors(
+    session: AsyncSession, project: Project, selection: dict[str, Any], person: frozenset[str] | None
+) -> list[AgentAccessTool]:
+    """A refusal line for each named connector restricted to groups the run's person is not in (ADR 0279), or
+    for a run with nobody behind it."""
+    if not selection:
+        return []
+    rows = (
+        await session.execute(
+            select(OrgConnector.name, OrgConnector.user_groups).where(
+                OrgConnector.org_id == project.org_id, OrgConnector.name.in_(list(selection))
+            )
+        )
+    ).all()
+    why = "nobody acts for this run" if person is None else "the person this run acts for is not in them"
+    return [
+        _refusal(name, "connector", f"restricted to the groups {', '.join(sorted(groups))}: {why}")
+        for name, groups in rows
+        if not may_use(groups, person)
+    ]
+
+
 async def _task_need_tools(
-    session: AsyncSession, run: Run, spec: dict[str, Any], project: Project
+    session: AsyncSession,
+    run: Run,
+    spec: dict[str, Any],
+    project: Project,
+    person: frozenset[str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, BrokerTool]]:
     """A step of an assistant's task names NEEDS in its `mcp_servers`, as the installation's conversations do
     (ADR 0133 point 2): each bound need's read tools, `<need>__<operation>`, through the connector it is
@@ -135,7 +164,7 @@ async def _task_need_tools(
     found = await task_run_of(session, run) if run.work_item_id else None
     if found is None:
         return spec, {}
-    return await task_need_tools(session, found.installation.id, spec, project)
+    return await task_need_tools(session, found.installation.id, spec, project, person)
 
 
 async def tool_reach(
@@ -189,10 +218,17 @@ async def tool_reach(
 
     note = ProfileReport()
     if spec is not None:
-        plain, from_needs = await _task_need_tools(session, run, spec, project)
+        person = await groups_of_run(session, run, project)
+        plain, from_needs = await _task_need_tools(session, run, spec, project, person)
         reach.brokered = await tools_of_selection(
-            session, selection_of_spec(plain), project, profiles=profile_entries_of_spec(plain), report=note
+            session,
+            selection_of_spec(plain),
+            project,
+            profiles=profile_entries_of_spec(plain),
+            report=note,
+            person=person,
         )
+        reach.refused += await _restricted_connectors(session, project, selection_of_spec(plain), person)
         reach.brokered.update(from_needs)
     else:
         reach.brokered = await broker_tools(session, run, project, note)

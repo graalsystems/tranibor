@@ -137,18 +137,16 @@ export const admin = {
     "Supported forges: GitHub (github.com and GitHub Enterprise Server), GitLab (gitlab.com and self-managed) and Forgejo. Links on forges other than github.com are recorded and shown; nothing acts on them yet.",
   "admin.accounts.privateForges":
     "Declaring by login reads the forge's profile, without a token unless the forge's Member accounts connector carries a read-only lookup_token. A forge that hides its profiles (GitHub Enterprise Server in private mode, a GitLab that requires signing in) is declared by the account's numeric user id under Another instance, or the person links the account themself from My account, by signing in to the forge, once an administrator has configured that forge under Connectors. A forge behind an authenticating proxy (a single sign-on gateway in front of the forge) is not supported: only a declaration by user id works there.",
-  "admin.accounts.userId":
-    "User id (optional)",
+  "admin.accounts.userId": "User id (optional)",
   "admin.accounts.userIdHint":
     "If the instance hides its profiles from the platform, type the account's numeric user id: the forge is then not asked, and the login is only shown.",
   "admin.accounts.userIdWhere.github":
-    "On GitHub Enterprise Server it is the \"id\" of {instance}/api/v3/users/<login>, read while signed in.",
+    'On GitHub Enterprise Server it is the "id" of {instance}/api/v3/users/<login>, read while signed in.',
   "admin.accounts.userIdWhere.gitlab":
-    "On GitLab it is the User ID on the member's profile page, or the \"id\" of {instance}/api/v4/users?username=<login>, read while signed in.",
+    'On GitLab it is the User ID on the member\'s profile page, or the "id" of {instance}/api/v4/users?username=<login>, read while signed in.',
   "admin.accounts.userIdWhere.forgejo":
-    "On Forgejo it is the \"id\" of {instance}/api/v1/users/<login>, read while signed in.",
-  "admin.accounts.userIdInvalid":
-    "A user id is a number, such as 583231.",
+    'On Forgejo it is the "id" of {instance}/api/v1/users/<login>, read while signed in.',
+  "admin.accounts.userIdInvalid": "A user id is a number, such as 583231.",
   "admin.accounts.refused.private":
     "{instance} does not show this profile to the platform (it hides its profiles from anonymous readers). Declare the account by its numeric user id under Another instance, add a read-only lookup_token to the forge's Member accounts connector, or ask the member to link it from My account by signing in to the forge.",
   "admin.accounts.refused.privateToken":
@@ -266,10 +264,13 @@ export const admin = {
   "admin.groups.create": "Create the group",
   "admin.groups.search": "Search the groups",
   "admin.groups.delete": "Delete",
-  "admin.groups.deleteQuestion": "Delete {n} group(s): {names}? Steps and approvals that name them no longer find anyone in them.",
-  "admin.groups.slugReserved": "\"new\" is the address of this page: choose another slug.",
+  "admin.groups.deleteQuestion":
+    "Delete {n} group(s): {names}? Steps and approvals that name them no longer find anyone in them.",
+  "admin.groups.slugReserved":
+    '"new" is the address of this page: choose another slug.',
   "admin.groups.back": "Back to the groups",
-  "admin.groups.forbidden": "Only an administrator of {org} creates its groups.",
+  "admin.groups.forbidden":
+    "Only an administrator of {org} creates its groups.",
   "admin.egressProvider.refused": "the request was refused",
   "admin.group.reading": "the group",
   "admin.group.scimTitle": "This group comes from the identity provider",
@@ -515,7 +516,8 @@ export const admin = {
     "Lower case letters, digits and hyphens, 63 at most, not starting with a hyphen.",
   "admin.outposts.create": "Create the outpost",
   "admin.outposts.search": "Search the outposts",
-  "admin.outposts.deleteManyQuestion": "Delete these {n} outposts? Their instances, the memory of their keys and what is left of their calls go with them, and none of it comes back. An outpost is deleted once it is revoked and no connector routes to it.",
+  "admin.outposts.deleteManyQuestion":
+    "Delete these {n} outposts? Their instances, the memory of their keys and what is left of their calls go with them, and none of it comes back. An outpost is deleted once it is revoked and no connector routes to it.",
   "admin.outposts.back": "Back to the outposts",
   "admin.connectorFields.notForTools": "not enabled for tools",
   "admin.connectorFields.revoked": "revoked",
@@ -736,13 +738,15 @@ export const admin = {
   "admin.audit.outcome.failed": "Failed",
   "admin.audit.outcome.refused": "Refused",
   "admin.audit.integrity.title": "Integrity",
-  "admin.audit.integrity.none": "Not chained (SQLite, or an entry outside the chain).",
+  "admin.audit.integrity.none":
+    "Not chained (SQLite, or an entry outside the chain).",
   "admin.audit.integrity.previous": "previous",
   "admin.audit.integrity.contentOk": "Content matches its hash",
   "admin.audit.integrity.contentBad": "Content no longer matches its hash",
   "admin.audit.integrity.linkOk": "Links to the previous entry",
   "admin.audit.integrity.linkBad": "Does not link to the previous entry",
-  "admin.audit.integrity.note": "A check of this entry alone. The whole chain is verified by `tranibor-admin audit verify`.",
+  "admin.audit.integrity.note":
+    "A check of this entry alone. The whole chain is verified by `tranibor-admin audit verify`.",
   "admin.audit.family.connector": "Connectors",
   "admin.audit.family.member": "Members and sign-ins",
   "admin.audit.family.plugin": "Plugins and assistants",
@@ -790,7 +794,8 @@ export const admin = {
   "admin.audit.filter.since": "From",
   "admin.audit.filter.until": "To",
   "admin.audit.detail.notFoundTitle": "Entry not found",
-  "admin.audit.detail.notFound": "This entry does not exist, or it is not one you may read.",
+  "admin.audit.detail.notFound":
+    "This entry does not exist, or it is not one you may read.",
   "admin.audit.detail.what": "the audit entry",
   "admin.audit.detail.body": "What happened",
   "admin.audit.detail.changes": "Changes",
@@ -1001,7 +1006,8 @@ export const admin = {
   "admin.sectionBlocks.search": "Search {title}",
   "admin.sectionBlocks.create": "Create",
   "admin.sectionBlocks.actions": "Actions",
-  "admin.sectionBlocks.bulkQuestion": "{label}: {n} selected rows, one call each.",
+  "admin.sectionBlocks.bulkQuestion":
+    "{label}: {n} selected rows, one call each.",
   "admin.sectionBlocks.bulkMissing": "Fill in: {fields}",
   "admin.sectionBlocks.bulkRefused": "{n} of {total} refused: {detail}",
   "admin.sectionBlocks.backToList": "Back to {title}",
@@ -1108,7 +1114,8 @@ export const admin = {
   "admin.connectors.col.resultCap": "Result cap",
   "admin.connectors.changeSettingsGesture": "Change the settings of {name}",
   "admin.connectors.needed.title": "Configuration needed",
-  "admin.connectors.needed.intro": "This connector stays unconfigured until the following are provided.",
+  "admin.connectors.needed.intro":
+    "This connector stays unconfigured until the following are provided.",
   "admin.connectors.needed.secret": "secret, sealed",
   "admin.connectors.needed.configure": "Configure",
   "admin.connectors.secretsTitle": "Secrets and settings",
@@ -1239,6 +1246,15 @@ export const admin = {
   "admin.connectors.detail.url": "URL",
   "admin.connectors.detail.noUrl": "None: the platform reaches it another way.",
   "admin.connectors.detail.auth": "Authentication",
+  "admin.connectors.access.label": "Access",
+  "admin.connectors.access.managedBy": "Managed by (groups)",
+  "admin.connectors.access.managedByHint":
+    "Empty: organisation administrators only",
+  "admin.connectors.access.usedBy": "Used by (groups)",
+  "admin.connectors.access.usedByHint": "Empty: every member",
+  "admin.connectors.access.help":
+    "Members of a managing group configure this connector: its settings, secrets, description and discovery. When a group is named under Used by, only people in it get the tools, in their runs and discussions. Groups are the organisation's own or the identity provider's. Availability, these lists, deleting and the operations' policies stay with the organisation's administrator.",
+  "admin.connectors.access.save": "Save access",
   "admin.connectors.detail.installed": "Installed",
   "admin.connectors.detail.installedOnBy": "{date} by {who}",
   "admin.connectors.detail.fromCatalogue": "From the catalogue",
@@ -1259,12 +1275,16 @@ export const admin = {
   "admin.connectors.detail.tools": "Tools ({count})",
   "admin.connectors.detail.operations": "Operations ({count})",
   "admin.outposts.personalTitle": "People's own runners",
-  "admin.outposts.personalNote": "Each is enrolled and approved by its owner in My runner, never here: you can pause or revoke one, and nothing more.",
+  "admin.outposts.personalNote":
+    "Each is enrolled and approved by its owner in My runner, never here: you can pause or revoke one, and nothing more.",
   "admin.outpost.personalTitle": "A person's own runner",
-  "admin.outpost.personal": "Its owner enrols and approves its machines. An administrator cannot enrol, approve or read the calls of one: only pause, revoke or delete it.",
+  "admin.outpost.personal":
+    "Its owner enrols and approves its machines. An administrator cannot enrol, approve or read the calls of one: only pause, revoke or delete it.",
   "admin.askSources.title": "MCP servers Ask can use",
-  "admin.askSources.intro": "Open a server to Ask and every member's discussion can use its read tools, each member as themselves: what a member may see there is what Ask sees for them. Write tools stay closed.",
-  "admin.askSources.limit": "At most {n} tools are offered to one discussion across all open servers.",
+  "admin.askSources.intro":
+    "Open a server to Ask and every member's discussion can use its read tools, each member as themselves: what a member may see there is what Ask sees for them. Write tools stay closed.",
+  "admin.askSources.limit":
+    "At most {n} tools are offered to one discussion across all open servers.",
   "admin.askSources.source": "Server",
   "admin.askSources.readsAs": "Reads as",
   "admin.askSources.availability": "Availability",
@@ -1280,16 +1300,23 @@ export const admin = {
   "admin.askSources.leftOutReason.bad_name": "name Ask cannot use",
   "admin.askSources.leftOutReason.reserved": "reserved name",
   "admin.askSources.availabilityValue.all_projects": "All projects",
-  "admin.askSources.availabilityValue.selected_projects": "Selected projects (lifted for Ask)",
-  "admin.askSources.notOfferable.own_identity_only": "Answers under its own identity only: it cannot be read as a member.",
-  "admin.askSources.notOfferable.outpost": "Reached through an outpost: not available to Ask.",
-  "admin.askSources.notOfferable.gateway": "Reached through the MCP gateway: not available to Ask.",
+  "admin.askSources.availabilityValue.selected_projects":
+    "Selected projects (lifted for Ask)",
+  "admin.askSources.notOfferable.own_identity_only":
+    "Answers under its own identity only: it cannot be read as a member.",
+  "admin.askSources.notOfferable.outpost":
+    "Reached through an outpost: not available to Ask.",
+  "admin.askSources.notOfferable.gateway":
+    "Reached through the MCP gateway: not available to Ask.",
   "admin.askSources.notOfferable.not_mcp": "Not an MCP server.",
-  "admin.askSources.cannotChange": "Only an administrator who can grant tools may open or close a server.",
-  "admin.askSources.noTools": "No read tool is open on this server yet: open its tools on its connector page first.",
+  "admin.askSources.cannotChange":
+    "Only an administrator who can grant tools may open or close a server.",
+  "admin.askSources.noTools":
+    "No read tool is open on this server yet: open its tools on its connector page first.",
   "admin.askSources.manage": "Manage tools",
   "admin.askSources.empty": "No connector in this organisation.",
   "admin.askSources.search": "Search servers",
   "admin.askSources.error": "The servers could not be read.",
-  "admin.askSources.notInstalled": "Ask is not installed: opened servers are used once it is.",
+  "admin.askSources.notInstalled":
+    "Ask is not installed: opened servers are used once it is.",
 } as const;

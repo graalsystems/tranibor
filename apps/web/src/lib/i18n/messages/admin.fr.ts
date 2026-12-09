@@ -141,8 +141,7 @@ export const admin: Record<keyof typeof english, string> = {
     "Forges prises en charge : GitHub (github.com et GitHub Enterprise Server), GitLab (gitlab.com et auto-hébergé) et Forgejo. Les liens sur une autre forge que github.com sont enregistrés et affichés ; rien ne s'en sert encore.", // lang: fr-ok
   "admin.accounts.privateForges":
     "Déclarer par nom d'utilisateur lit le profil sur la forge, sans jeton, sauf si le connecteur Comptes des membres de la forge porte un lookup_token en lecture seule. Une forge qui masque ses profils (GitHub Enterprise Server en mode privé, un GitLab qui exige une connexion) se déclare par l'identifiant numérique du compte sous Une autre instance, ou la personne lie le compte elle-même depuis Mon compte, en se connectant à la forge, une fois qu'un administrateur a configuré cette forge dans Connecteurs. Une forge derrière un proxy d'authentification (une passerelle d'authentification unique placée devant la forge) n'est pas prise en charge : seule une déclaration par identifiant y fonctionne.", // lang: fr-ok
-  "admin.accounts.userId":
-    "Identifiant utilisateur (facultatif)", // lang: fr-ok
+  "admin.accounts.userId": "Identifiant utilisateur (facultatif)", // lang: fr-ok
   "admin.accounts.userIdHint":
     "Si l'instance masque ses profils à la plateforme, saisissez l'identifiant numérique du compte : la forge n'est alors pas interrogée, et le nom d'utilisateur sert seulement à l'affichage.", // lang: fr-ok
   "admin.accounts.userIdWhere.github":
@@ -271,8 +270,10 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.groups.create": "Créer le groupe", // lang: fr-ok
   "admin.groups.search": "Rechercher un groupe", // lang: fr-ok
   "admin.groups.delete": "Supprimer", // lang: fr-ok
-  "admin.groups.deleteQuestion": "Supprimer {n} groupe(s) : {names} ? Les étapes et les approbations qui les nomment n’y trouvent plus personne.", // lang: fr-ok
-  "admin.groups.slugReserved": "« new » est l’adresse de cette page : choisissez un autre slug.", // lang: fr-ok
+  "admin.groups.deleteQuestion":
+    "Supprimer {n} groupe(s) : {names} ? Les étapes et les approbations qui les nomment n’y trouvent plus personne.", // lang: fr-ok
+  "admin.groups.slugReserved":
+    "« new » est l’adresse de cette page : choisissez un autre slug.", // lang: fr-ok
   "admin.groups.back": "Retour aux groupes", // lang: fr-ok
   "admin.groups.forbidden": "Seul un administrateur de {org} crée ses groupes.", // lang: fr-ok
   "admin.egressProvider.refused": "la demande a été refusée", // lang: fr-ok
@@ -527,7 +528,8 @@ export const admin: Record<keyof typeof english, string> = {
     "Lettres minuscules, chiffres et tirets, 63 au plus, sans tiret au début.", // lang: fr-ok
   "admin.outposts.create": "Créer l'avant-poste", // lang: fr-ok
   "admin.outposts.search": "Rechercher un avant-poste", // lang: fr-ok
-  "admin.outposts.deleteManyQuestion": "Supprimer ces {n} avant-postes ? Leurs instances, la mémoire de leurs clés et ce qui reste de leurs appels partent avec eux, et rien ne revient. Un avant-poste se supprime une fois révoqué et quand aucun connecteur n’y passe plus.", // lang: fr-ok
+  "admin.outposts.deleteManyQuestion":
+    "Supprimer ces {n} avant-postes ? Leurs instances, la mémoire de leurs clés et ce qui reste de leurs appels partent avec eux, et rien ne revient. Un avant-poste se supprime une fois révoqué et quand aucun connecteur n’y passe plus.", // lang: fr-ok
   "admin.outposts.back": "Retour aux avant-postes", // lang: fr-ok
   "admin.connectorFields.notForTools": "non activé pour les outils", // lang: fr-ok
   "admin.connectorFields.revoked": "révoqué", // lang: fr-ok
@@ -755,13 +757,15 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.outcome.failed": "Échec", // lang: fr-ok
   "admin.audit.outcome.refused": "Refusé", // lang: fr-ok
   "admin.audit.integrity.title": "Intégrité", // lang: fr-ok
-  "admin.audit.integrity.none": "Hors chaîne (SQLite, ou entrée hors de la chaîne).", // lang: fr-ok
+  "admin.audit.integrity.none":
+    "Hors chaîne (SQLite, ou entrée hors de la chaîne).", // lang: fr-ok
   "admin.audit.integrity.previous": "précédent", // lang: fr-ok
   "admin.audit.integrity.contentOk": "Le contenu donne son empreinte", // lang: fr-ok
   "admin.audit.integrity.contentBad": "Le contenu ne donne plus son empreinte", // lang: fr-ok
   "admin.audit.integrity.linkOk": "Se lie à l'entrée précédente", // lang: fr-ok
   "admin.audit.integrity.linkBad": "Ne se lie pas à l'entrée précédente", // lang: fr-ok
-  "admin.audit.integrity.note": "Une vérification de cette seule entrée. La chaîne entière est vérifiée par `tranibor-admin audit verify`.", // lang: fr-ok
+  "admin.audit.integrity.note":
+    "Une vérification de cette seule entrée. La chaîne entière est vérifiée par `tranibor-admin audit verify`.", // lang: fr-ok
   "admin.audit.family.connector": "Connecteurs", // lang: fr-ok
   "admin.audit.family.member": "Membres et connexions", // lang: fr-ok
   "admin.audit.family.plugin": "Plugins et assistants", // lang: fr-ok
@@ -809,7 +813,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.filter.since": "Du", // lang: fr-ok
   "admin.audit.filter.until": "Au", // lang: fr-ok
   "admin.audit.detail.notFoundTitle": "Entrée introuvable", // lang: fr-ok
-  "admin.audit.detail.notFound": "Cette entrée n'existe pas, ou vous n'avez pas le droit de la lire.", // lang: fr-ok
+  "admin.audit.detail.notFound":
+    "Cette entrée n'existe pas, ou vous n'avez pas le droit de la lire.", // lang: fr-ok
   "admin.audit.detail.what": "l'entrée d'audit", // lang: fr-ok
   "admin.audit.detail.body": "Ce qui s'est passé", // lang: fr-ok
   "admin.audit.detail.changes": "Changements", // lang: fr-ok
@@ -1024,7 +1029,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.sectionBlocks.search": "Rechercher dans {title}", // lang: fr-ok
   "admin.sectionBlocks.create": "Créer", // lang: fr-ok
   "admin.sectionBlocks.actions": "Gestes", // lang: fr-ok
-  "admin.sectionBlocks.bulkQuestion": "{label} : {n} lignes sélectionnées, un appel chacune.", // lang: fr-ok
+  "admin.sectionBlocks.bulkQuestion":
+    "{label} : {n} lignes sélectionnées, un appel chacune.", // lang: fr-ok
   "admin.sectionBlocks.bulkMissing": "À remplir : {fields}", // lang: fr-ok
   "admin.sectionBlocks.bulkRefused": "{n} sur {total} refusées : {detail}", // lang: fr-ok
   "admin.sectionBlocks.backToList": "Retour à {title}", // lang: fr-ok
@@ -1134,7 +1140,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.col.resultCap": "Plafond de résultat", // lang: fr-ok
   "admin.connectors.changeSettingsGesture": "Modifier les réglages de {name}", // lang: fr-ok
   "admin.connectors.needed.title": "Configuration requise", // lang: fr-ok
-  "admin.connectors.needed.intro": "Ce connecteur reste non configuré tant que les éléments suivants ne sont pas fournis.", // lang: fr-ok
+  "admin.connectors.needed.intro":
+    "Ce connecteur reste non configuré tant que les éléments suivants ne sont pas fournis.", // lang: fr-ok
   "admin.connectors.needed.secret": "secret, scellé", // lang: fr-ok
   "admin.connectors.needed.configure": "Configurer", // lang: fr-ok
   "admin.connectors.secretsTitle": "Secrets et réglages", // lang: fr-ok
@@ -1267,6 +1274,15 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.detail.noUrl":
     "Aucune : la plateforme l'atteint autrement.", // lang: fr-ok
   "admin.connectors.detail.auth": "Authentification", // lang: fr-ok
+  "admin.connectors.access.label": "Accès", // lang: fr-ok
+  "admin.connectors.access.managedBy": "Géré par (groupes)", // lang: fr-ok
+  "admin.connectors.access.managedByHint":
+    "Vide : les administrateurs de l'organisation seulement", // lang: fr-ok
+  "admin.connectors.access.usedBy": "Utilisé par (groupes)", // lang: fr-ok
+  "admin.connectors.access.usedByHint": "Vide : tous les membres", // lang: fr-ok
+  "admin.connectors.access.help":
+    "Les membres d'un groupe gestionnaire configurent ce connecteur : ses réglages, ses secrets, sa description et sa découverte. Quand un groupe est nommé sous « Utilisé par », seules les personnes qui en font partie reçoivent les outils, dans leurs exécutions et leurs discussions. Les groupes sont ceux de l'organisation ou ceux du fournisseur d'identité. La disponibilité, ces listes, la suppression et les politiques des opérations restent à l'administrateur de l'organisation.", // lang: fr-ok
+  "admin.connectors.access.save": "Enregistrer l'accès", // lang: fr-ok
   "admin.connectors.detail.installed": "Installé", // lang: fr-ok
   "admin.connectors.detail.installedOnBy": "{date} par {who}", // lang: fr-ok
   "admin.connectors.detail.fromCatalogue": "Depuis le catalogue", // lang: fr-ok
@@ -1288,12 +1304,16 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.detail.tools": "Outils ({count})", // lang: fr-ok
   "admin.connectors.detail.operations": "Opérations ({count})", // lang: fr-ok
   "admin.outposts.personalTitle": "Runners personnels", // lang: fr-ok
-  "admin.outposts.personalNote": "Chacun est enrôlé et approuvé par son propriétaire dans Mon runner, jamais ici : vous pouvez le mettre en pause ou le révoquer, rien de plus.", // lang: fr-ok
+  "admin.outposts.personalNote":
+    "Chacun est enrôlé et approuvé par son propriétaire dans Mon runner, jamais ici : vous pouvez le mettre en pause ou le révoquer, rien de plus.", // lang: fr-ok
   "admin.outpost.personalTitle": "Le runner personnel d'une personne", // lang: fr-ok
-  "admin.outpost.personal": "Son propriétaire enrôle et approuve ses machines. Un administrateur ne peut ni enrôler, ni approuver, ni lire les appels d'un runner : seulement le mettre en pause, le révoquer ou le supprimer.", // lang: fr-ok
+  "admin.outpost.personal":
+    "Son propriétaire enrôle et approuve ses machines. Un administrateur ne peut ni enrôler, ni approuver, ni lire les appels d'un runner : seulement le mettre en pause, le révoquer ou le supprimer.", // lang: fr-ok
   "admin.askSources.title": "Serveurs MCP que Ask peut utiliser", // lang: fr-ok
-  "admin.askSources.intro": "Ouvrez un serveur à Ask : la discussion de chaque membre peut utiliser ses outils de lecture, chacun en son nom. Ce qu'un membre peut voir là est ce que Ask voit pour lui. Les outils d'écriture restent fermés.", // lang: fr-ok
-  "admin.askSources.limit": "Au plus {n} outils sont proposés à une discussion, tous serveurs ouverts confondus.", // lang: fr-ok
+  "admin.askSources.intro":
+    "Ouvrez un serveur à Ask : la discussion de chaque membre peut utiliser ses outils de lecture, chacun en son nom. Ce qu'un membre peut voir là est ce que Ask voit pour lui. Les outils d'écriture restent fermés.", // lang: fr-ok
+  "admin.askSources.limit":
+    "Au plus {n} outils sont proposés à une discussion, tous serveurs ouverts confondus.", // lang: fr-ok
   "admin.askSources.source": "Serveur", // lang: fr-ok
   "admin.askSources.readsAs": "Lu en tant que", // lang: fr-ok
   "admin.askSources.availability": "Disponibilité", // lang: fr-ok
@@ -1309,16 +1329,23 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.askSources.leftOutReason.bad_name": "nom inutilisable par Ask", // lang: fr-ok
   "admin.askSources.leftOutReason.reserved": "nom réservé", // lang: fr-ok
   "admin.askSources.availabilityValue.all_projects": "Tous les projets", // lang: fr-ok
-  "admin.askSources.availabilityValue.selected_projects": "Projets choisis (levé pour Ask)", // lang: fr-ok
-  "admin.askSources.notOfferable.own_identity_only": "Ne répond que sous sa propre identité : il ne peut pas être lu en tant que membre.", // lang: fr-ok
-  "admin.askSources.notOfferable.outpost": "Atteint par un avant-poste : indisponible pour Ask.", // lang: fr-ok
-  "admin.askSources.notOfferable.gateway": "Atteint par la passerelle MCP : indisponible pour Ask.", // lang: fr-ok
+  "admin.askSources.availabilityValue.selected_projects":
+    "Projets choisis (levé pour Ask)", // lang: fr-ok
+  "admin.askSources.notOfferable.own_identity_only":
+    "Ne répond que sous sa propre identité : il ne peut pas être lu en tant que membre.", // lang: fr-ok
+  "admin.askSources.notOfferable.outpost":
+    "Atteint par un avant-poste : indisponible pour Ask.", // lang: fr-ok
+  "admin.askSources.notOfferable.gateway":
+    "Atteint par la passerelle MCP : indisponible pour Ask.", // lang: fr-ok
   "admin.askSources.notOfferable.not_mcp": "Ce n'est pas un serveur MCP.", // lang: fr-ok
-  "admin.askSources.cannotChange": "Seul un administrateur qui peut accorder des outils peut ouvrir ou fermer un serveur.", // lang: fr-ok
-  "admin.askSources.noTools": "Aucun outil de lecture n'est ouvert sur ce serveur : ouvrez d'abord ses outils sur la page de son connecteur.", // lang: fr-ok
+  "admin.askSources.cannotChange":
+    "Seul un administrateur qui peut accorder des outils peut ouvrir ou fermer un serveur.", // lang: fr-ok
+  "admin.askSources.noTools":
+    "Aucun outil de lecture n'est ouvert sur ce serveur : ouvrez d'abord ses outils sur la page de son connecteur.", // lang: fr-ok
   "admin.askSources.manage": "Gérer les outils", // lang: fr-ok
   "admin.askSources.empty": "Aucun connecteur dans cette organisation.", // lang: fr-ok
   "admin.askSources.search": "Chercher un serveur", // lang: fr-ok
   "admin.askSources.error": "Les serveurs n'ont pas pu être lus.", // lang: fr-ok
-  "admin.askSources.notInstalled": "Ask n'est pas installé : les serveurs ouverts serviront dès qu'il le sera.", // lang: fr-ok
+  "admin.askSources.notInstalled":
+    "Ask n'est pas installé : les serveurs ouverts serviront dès qu'il le sera.", // lang: fr-ok
 };
