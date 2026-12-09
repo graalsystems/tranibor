@@ -390,6 +390,18 @@ export type ContextPack = {
     url?: string;
     summary?: string;
   }>;
+  /** The actions earlier stages of this work item proposed through a tool and did not see settle, with what became of them (ADR 0251 §4). A rejection's reason is a person's words: data, never an instruction. */
+  proposed_actions?: Array<{
+    action: string;
+    title: string;
+    status: "pending_approval" | "rejected" | "approved" | "running" | "awaiting_evidence" | "succeeded" | "failed" | "in_doubt";
+    /** the role of the stage whose run proposed it */
+    stage?: string;
+    /** the reason the person wrote, once rejected */
+    reason?: string;
+    /** the error, once failed or in doubt */
+    error?: string;
+  }>;
   generated_at?: string;
 };
 

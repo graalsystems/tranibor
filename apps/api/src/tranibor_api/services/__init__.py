@@ -63,6 +63,7 @@ from .projects import (
     project_dto,
     project_stats,
 )
+from .proposed_actions import proposed_actions
 from .recurrence import (
     came_back_since,
     reopen_work_item,
@@ -144,6 +145,7 @@ __all__ = [
     "project_config",
     "project_dto",
     "project_stats",
+    "proposed_actions",
     "publish_workflow",
     "record_cost",
     "record_decisions",

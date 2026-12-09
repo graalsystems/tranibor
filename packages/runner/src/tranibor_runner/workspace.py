@@ -905,6 +905,14 @@ def _context_markdown(context: ContextPack | None) -> str:
         lines.append(f"- **incident** · {incident.subject} — {incident.content}{_from(incident.memory)}")
     for related in context.related_items:
         lines.append(f"- **related item** · {related.key} — {related.title}")
+    if context.proposed_actions:
+        # ADR 0251 §4: what earlier stages proposed and did not see settle. A reason is a person's words.
+        lines += ["", "## Actions earlier stages proposed, and what became of them", ""]
+        for proposed in context.proposed_actions:
+            said = f" — reason given: {proposed.reason}" if proposed.reason else ""
+            said += f" — error: {proposed.error}" if proposed.error else ""
+            stage = f" ({proposed.stage})" if proposed.stage else ""
+            lines.append(f"- `{proposed.action}` · {proposed.title}{stage}: **{proposed.status}**{said}")
     return "\n".join(lines) + "\n"
 
 

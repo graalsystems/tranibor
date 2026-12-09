@@ -19,5 +19,9 @@
     { "key": "acme/billing-api#87", "title": "Avoirs partiels sur commande multi-lignes", "state": "deployed_prod",
       "url": "https://github.com/acme/billing-api/issues/87", "summary": "Ajout du champ credit_note_id." }
   ],
+  "proposed_actions": [
+    { "action": "act_01JA", "title": "billing__issue_credit_note", "status": "rejected", "stage": "implement",
+      "reason": "credit notes above 500 EUR go through finance" }
+  ],
   "generated_at": "2026-09-18T09:14:02Z"
 }

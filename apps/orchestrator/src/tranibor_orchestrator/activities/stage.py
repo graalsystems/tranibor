@@ -15,7 +15,7 @@ from typing import Any
 import structlog
 from temporalio import activity
 from tranibor_api.db.models import Run
-from tranibor_api.services import persist_event, task_instruction_values
+from tranibor_api.services import persist_event, proposed_actions, task_instruction_values
 from tranibor_api.services.artifacts import producing_runs
 from tranibor_api.services.hosted_builds import builds_for
 from tranibor_api.services.model_catalogue import load_policy
@@ -662,13 +662,16 @@ def _playbook_ref(plan: StagePlan, agent: Any, prompt: str) -> str:
 async def _memories_and_pack(
     session: Any, bundle: Any, item: Any, plan: StagePlan, agent: Any, *, remote: bool
 ) -> tuple[ResolvedMemories, ContextPack]:
-    """The memories this run binds and the context pack read from them. A remote agent is sent what the
-    step is about, never a memory (ADR 0062 §4)."""
+    """The memories this run binds and the context pack read from them, with what earlier stages proposed and
+    did not see settle (ADR 0251 §4), which the injection guard then reads. A remote agent is sent what the
+    step is about, never a memory nor a person's reason (ADR 0062 §4)."""
     if remote:
         resolved = ResolvedMemories([], [])
         return resolved, await _context_pack(bundle, item, plan, resolved, None)
     resolved = await _memory_bindings(session, bundle, agent)
-    return resolved, await _context_pack(bundle, item, plan, resolved, await org_memory(session, bundle))
+    pack = await _context_pack(bundle, item, plan, resolved, await org_memory(session, bundle))
+    pack.proposed_actions = await proposed_actions(session, item.id, _run_id(plan))
+    return resolved, pack
 
 
 async def _record_chain(
