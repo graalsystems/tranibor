@@ -20,8 +20,18 @@ from typing import Any
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from .kits.ask_sources import (
+    ASK_CONNECTORS,
+    ORG,
+    SUPPLIER,
+    _ask_turn,
+    _open_to_ask,
+    _sent_tools,
+    _told,
+)
 from .kits.assistant_rights import ME
 from .kits.conversations import taint
+from .kits.discussion_offers import _house, _offered, _runner_lists, plugins  # noqa: F401
 from .kits.user_exchange import (  # noqa: F401
     AUDIENCE,
     SUBJECT,
@@ -33,17 +43,7 @@ from .kits.user_exchange import (  # noqa: F401
     source,
 )
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_ask_sources import (
-    ASK_CONNECTORS,
-    ORG,
-    SUPPLIER,
-    _ask_turn,
-    _open_to_ask,
-    _sent_tools,
-    _told,
-)
 from .test_conversation_runner_tokens import runner_http  # noqa: F401
-from .test_discussion_tools import _house, _offered, _runner_lists, plugins  # noqa: F401
 
 WRITE = f"{SUPPLIER}__commander_poste"
 ARGS = {"modele": "x14", "quantite": 2}

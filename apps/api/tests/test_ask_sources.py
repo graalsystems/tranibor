@@ -27,6 +27,15 @@ from sqlalchemy import select
 from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
 
 from .agent_scopes_kit import as_user
+from .kits.ask_sources import (
+    ASK_CONNECTORS,
+    ORG,
+    SUPPLIER,
+    _ask_turn,
+    _open_to_ask,
+    _sent_tools,
+    _told,
+)
 from .kits.assistant_rights import ME, _as
 from .kits.discussion_offers import (  # noqa: F401
     ADMIN,
@@ -53,39 +62,7 @@ from .kits.user_exchange import (  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 from .test_conversation_runner_tokens import runner_http  # noqa: F401
 
-ORG = "/api/v1/orgs/northwind"
-ASK_CONNECTORS = f"{ORG}/ask/connectors"
 SOURCES = f"{ME}/conversations/sources"
-SUPPLIER = "fournisseur"
-
-
-async def _open_to_ask(client: AsyncClient, name: str = SUPPLIER) -> None:
-    opened = await client.put(f"{ASK_CONNECTORS}/{name}")
-    assert opened.status_code == 200, opened.text
-    assert opened.json()["offered"] is True and opened.json()["name"] == name
-
-
-async def _ask_turn(client: AsyncClient, upstream: Upstream, *calls: tuple[str, dict[str, Any]]) -> Any:
-    """One turn of the house assistant for whoever `client` is; the model makes `calls`, then answers."""
-    opened = await client.post(f"{ME}/conversations", json={"about": {"kind": "organisation"}})
-    assert opened.status_code == 201, opened.text
-    assert opened.json()["assistant"] == "ask"
-    script = upstream.model
-    for tool, arguments in calls:
-        script = script.call(tool, arguments)
-    script.say("Done.")
-    turn = await client.post(f"{ME}/conversations/{opened.json()['id']}/messages", json={"input": "Go"})
-    assert turn.status_code == 200, turn.text
-    return opened.json()["id"], turn.json()
-
-
-def _sent_tools(upstream: Upstream) -> set[str]:
-    return _offered(upstream, 0)
-
-
-def _told(upstream: Upstream) -> list[str]:
-    (_, last) = upstream.model.requests[-1]
-    return [m["content"] for m in last["messages"] if m["role"] == "tool"]
 
 
 async def _exchange_connector(
