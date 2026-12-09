@@ -572,9 +572,11 @@ def _loop_payload(project_slug: str, org_id: str | None) -> dict[str, Any]:
     return {"project_slug": project_slug, **({"project_org_id": org_id} if org_id else {})}
 
 
-def memory_loop_id(project_slug: str) -> str:
+def memory_loop_id(project_slug: str, org_id: str | None = "") -> str:
     """The id of a project's memory loop (`MemoryIngestion`), the one the orchestrator's worker starts."""
-    return f"mem-{project_slug}"
+    from tranibor_core.memory_scope import memory_loop_id as build
+
+    return build(project_slug, org_id or "")
 
 
 async def start_memory_ingestion(project_slug: str, org_id: str = "") -> None:
@@ -587,18 +589,18 @@ async def start_memory_ingestion(project_slug: str, org_id: str = "") -> None:
     """
     try:
         await get_temporal().start_memory_ingestion(
-            memory_loop_id(project_slug), _loop_payload(project_slug, org_id)
+            memory_loop_id(project_slug, org_id), _loop_payload(project_slug, org_id)
         )
     except Exception as exc:  # the activation is saved; the worker start catches up
         logger.warning("memory loop not started", project=project_slug, reason=str(exc))
 
 
-async def stop_memory_ingestion(project_slug: str) -> None:
+async def stop_memory_ingestion(project_slug: str, org_id: str = "") -> None:
     """Stop an archived project's memory loop. A loop that does not run is fine."""
     from temporalio.service import RPCError, RPCStatusCode
 
     try:
-        await get_temporal().signal(memory_loop_id(project_slug), "stop", {})
+        await get_temporal().signal(memory_loop_id(project_slug, org_id), "stop", {})
     except RPCError as exc:
         if exc.status != RPCStatusCode.NOT_FOUND:
             logger.warning("memory loop not stopped", project=project_slug, reason=str(exc))
@@ -627,7 +629,7 @@ async def signal_memory_loop(
     """
     from temporalio.service import RPCError, RPCStatusCode
 
-    workflow_id = memory_loop_id(project_slug)
+    workflow_id = memory_loop_id(project_slug, org_id)
     try:
         await get_temporal().signal(workflow_id, name, payload)
         return

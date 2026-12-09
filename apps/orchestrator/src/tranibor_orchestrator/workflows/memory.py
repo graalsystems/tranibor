@@ -119,7 +119,7 @@ class MemoryIngestion:
             if workflow.info().get_current_history_length() > 10_000:
                 workflow.continue_as_new(self._carried(payload))
         if not self.stopped and workflow.patched(LOOP_CONTINUES):
-            # The loop is a project's for its whole life (S51-02): a completed `mem-<slug>` cannot be
+            # The loop is a project's for its whole life (S51-02): a completed `mem-<org id>-<slug>` cannot be
             # started again under its id (the start reuses only a FAILED id), so after `max_cycles` it
             # carries on as a new run instead of returning. Only `stop` (the project archived) ends it.
             workflow.continue_as_new(self._carried(payload))

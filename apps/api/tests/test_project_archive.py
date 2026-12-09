@@ -126,6 +126,18 @@ async def _disable_memory(project_id: str) -> None:
         }
 
 
+async def _loop_id(slug: str) -> str:
+    """The id of the project's memory loop: it carries its organisation (two may share a slug)."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.temporal import memory_loop_id
+
+    async with session_scope(orgs="*") as session:
+        org_id = (await session.execute(select(Project.org_id).where(Project.slug == slug))).scalar_one()
+    return memory_loop_id(slug, org_id)
+
+
 async def test_activation_starts_the_memory_loop_and_archiving_stops_it(
     client: AsyncClient, admin: str
 ) -> None:
@@ -134,12 +146,12 @@ async def test_activation_starts_the_memory_loop_and_archiving_stops_it(
 
     project = await _project(client, "remembers")
     assert (await client.post(f"/api/v1/projects/{project['id']}/provision", json={})).status_code == 202
-    started = get_temporal().started["mem-remembers"]
+    started = get_temporal().started[await _loop_id("remembers")]
     # The loop loads its project by its organisation: a slug alone may name two projects.
     assert started["project_slug"] == "remembers" and started.get("project_org_id")
 
     assert (await client.delete(f"/api/v1/projects/{project['id']}")).status_code == 204
-    assert ("mem-remembers", "stop", {}) in get_temporal().signals
+    assert (await _loop_id("remembers"), "stop", {}) in get_temporal().signals
 
 
 async def test_a_policy_without_memory_starts_no_memory_loop(client: AsyncClient, admin: str) -> None:
@@ -151,7 +163,7 @@ async def test_a_policy_without_memory_starts_no_memory_loop(client: AsyncClient
 
     assert await _status(client, project["id"]) == "active"
     assert "reconcile-forgets" in get_temporal().started
-    assert "mem-forgets" not in get_temporal().started
+    assert not [k for k in get_temporal().started if k.startswith("mem-")]
 
 
 async def test_a_memory_loop_that_does_not_run_does_not_stop_the_archive(
@@ -160,7 +172,7 @@ async def test_a_memory_loop_that_does_not_run_does_not_stop_the_archive(
     from tranibor_api.temporal import get_temporal
 
     project = await _project(client, "never-remembered")
-    get_temporal().gone.add("mem-never-remembered")  # Temporal answers NOT_FOUND to the signal
+    get_temporal().gone.add(await _loop_id("never-remembered"))  # Temporal answers NOT_FOUND to the signal
 
     assert (await client.delete(f"/api/v1/projects/{project['id']}")).status_code == 204
     assert await _status(client, project["id"]) == "archived"

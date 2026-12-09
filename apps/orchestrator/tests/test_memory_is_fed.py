@@ -52,7 +52,9 @@ async def test_the_memory_loop_of_a_project_starts_once(setup: Fixture) -> None:
     clear_fake_signals()
     assert await start_memory_loop("billing-api") is True
     assert await start_memory_loop("billing-api") is False, "one loop per project"
-    assert fake_starts() == {"mem-billing-api": {"project_slug": "billing-api"}}
+    assert fake_starts() == {"mem-billing-api": {"project_slug": "billing-api"}}, (
+        "no organisation: the old id"
+    )
 
 
 async def test_the_memory_loop_carries_its_organisation(setup: Fixture) -> None:
@@ -60,7 +62,19 @@ async def test_the_memory_loop_carries_its_organisation(setup: Fixture) -> None:
 
     clear_fake_signals()
     assert await start_memory_loop("billing-api", "org-1") is True
-    assert fake_starts() == {"mem-billing-api": {"project_slug": "billing-api", "project_org_id": "org-1"}}
+    assert fake_starts() == {
+        "mem-org-1-billing-api": {"project_slug": "billing-api", "project_org_id": "org-1"}
+    }
+
+
+async def test_two_organisations_with_a_same_slug_project_get_two_memory_loops(setup: Fixture) -> None:
+    from tranibor_orchestrator.train_client import start_memory_loop
+
+    clear_fake_signals()
+    assert await start_memory_loop("billing-api", "org-1") is True
+    assert await start_memory_loop("billing-api", "org-2") is True, "not the first one's loop"
+    assert await start_memory_loop("billing-api", "org-1") is False
+    assert set(fake_starts()) == {"mem-org-1-billing-api", "mem-org-2-billing-api"}
 
 
 async def test_the_worker_starts_a_loop_per_active_project_that_keeps_memory(
@@ -79,7 +93,10 @@ async def test_the_worker_starts_a_loop_per_active_project_that_keeps_memory(
 
     monkeypatch.setattr("tranibor_orchestrator.train_client.start_workflow_once", capture)
     assert await worker.start_memory_loops() == ["billing-api"]
-    assert asked == [("MemoryIngestion", "mem-billing-api", True)], "a loop that died in failure restarts"
+    assert [(n, i.startswith("mem-") and i.endswith("-billing-api"), r) for n, i, r in asked] == [
+        ("MemoryIngestion", True, True)
+    ], "a loop that died in failure restarts"
+    assert asked[0][1] != "mem-billing-api", "its id carries the organisation"
 
     asked.clear()
     await _disable_memory(setup)
@@ -101,7 +118,7 @@ async def test_a_project_activated_by_its_provisioning_gets_its_memory_loop(
 
     await finish_provisioning({"project_id": setup.project_id})
 
-    assert ("mem-billing-api" in fake_starts()) is memory
+    assert any(i.startswith("mem-") and i != "mem-billing-api" for i in fake_starts()) is memory
 
 
 async def _failed_run(setup: Fixture, run_id: str = "run-failed") -> str:

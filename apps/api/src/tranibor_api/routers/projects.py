@@ -527,7 +527,7 @@ async def delete_project(ctx: ProjectCtx, session: Db) -> None:
     from ..temporal import stop_memory_ingestion, stop_tracker_reconciliation
 
     await stop_tracker_reconciliation(ctx.slug)
-    await stop_memory_ingestion(ctx.slug)
+    await stop_memory_ingestion(ctx.slug, ctx.project.org_id)
 
 
 @router.post("/projects/{id}/suspend", response_model=ProjectDto, operation_id="suspendProject")
