@@ -78,17 +78,13 @@ test("browse, filter, install and land on the connector", async ({ page }) => {
   await expect(page.getByRole("dialog")).toContainText("on in billing-api");
 });
 
-test("the detail drawer says when a hosted server last answered, only when it did", async ({ page }) => {
+test("the detail drawer says when a hosted server last answered", async ({ page }) => {
   await page.goto("/connectors/mcp-servers");
-  // attio was probed by the 2026-12-02 record; github predates it and has no date.
+  // The day changes with each weekly refresh: its shape is what holds. The never-probed case nulls
+  // the date itself, in tests/mcp-catalogue.test.tsx, so no refresh can take it away.
   await page.getByLabel("Search the library").fill("attio");
   await page.getByTestId("open-attio").click();
-  await expect(page.getByRole("dialog").getByTestId("mcp-probed-at")).toHaveText("Probed on 2026-12-02");
-  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-  await page.getByLabel("Search the library").fill("github");
-  await page.getByTestId("open-github").click();
-  await expect(page.getByRole("dialog")).toContainText("About GitHub");
-  await expect(page.getByRole("dialog").getByTestId("mcp-probed-at")).toHaveCount(0);
+  await expect(page.getByRole("dialog").getByTestId("mcp-probed-at")).toHaveText(/^Probed on \d{4}-\d{2}-\d{2}$/);
 });
 
 test("the old paths redirect to the Connectors space", async ({ page }) => {

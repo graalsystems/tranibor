@@ -276,7 +276,10 @@ async def test_an_outpost_nobody_polls_is_a_refusal_at_once_that_writes_and_book
     await daemon_kit.change(OutpostInstance, str(daemon.instance_id), last_seen_at=long_ago)
     started = time.monotonic()
     answer = await _search(client, headers)
-    assert time.monotonic() - started < TIMEOUT_S, "it did not wait for a claim that could not come"
+    # The connector waits `SETUP_TIMEOUT_S` for a claim; a loaded runner answered past `TIMEOUT_S` all the
+    # same (#2858), so the bound takes the margin the other timing tests of this file allow.
+    waited = time.monotonic() - started
+    assert waited < TIMEOUT_S + LOADED_RUNNER_MARGIN_S, "it did not wait for a claim that could not come"
     _refused(answer, 503, "outpost_offline", "network_policy")
     assert len(await route.calls()) == placed, "nothing was written"
     assert await route.ledger() == [], "a call that reached no server is not booked"

@@ -26,6 +26,8 @@ test.describe("the remembered organisation's theme, drawn by the server", () => 
     await context.addCookies([{ name: "choregos_org", value: "..%2F..%2Fadmin", url: baseURL! }]);
     await page.goto("/projects");
     await expect(page.getByTestId("footer-foundation")).toContainText("Tranibor by GRAAL.SYSTEMS SAS");
+    // The default tagline is no longer shown; only a theme's own footer text is (ADR 0064).
+    await expect(page.getByTestId("footer-text")).toHaveCount(0);
     await expect(page.getByText("Acme Labs")).toHaveCount(0);
   });
 

@@ -49,14 +49,17 @@ async def test_a_connector_whose_host_is_absent_is_a_409_with_the_verdicts(
     assert refused.status_code == 409, refused.text
     body = refused.json()
     assert body["code"] == "egress_required" and body["status"] == 409
-    (verdict,) = body["verdicts"]
-    assert (verdict["host"], verdict["port"], verdict["org"], verdict["can_allow"]) == (
-        "mcp.example.test",
-        443,
-        "absent",
-        True,
-    )
-    assert verdict["used_by"] == "api"
+    # one verdict per family that calls the connector: the API (broker, discovery) and the workers (a job
+    # step's tool call, a governed action's effect), never the runners (#2835)
+    assert [v["used_by"] for v in body["verdicts"]] == ["api", "workers"]
+    for verdict in body["verdicts"]:
+        assert (verdict["host"], verdict["port"], verdict["org"], verdict["can_allow"]) == (
+            "mcp.example.test",
+            443,
+            "absent",
+            True,
+        )
+    verdict = body["verdicts"][0]
     assert any(a["email"] == "root@northwind.dev" for a in verdict["approvers"])
     assert (await client.get(f"{ORG}/connectors/vendor")).status_code == 404, "nothing was created"
     assert await rules_in_db() == []
@@ -72,7 +75,7 @@ async def test_allow_egress_opens_the_host_and_creates_the_connector_in_one_tran
         "mcp.example.test",
         "org-connector:vendor",
         admin,
-        ["api"],
+        ["api", "workers"],
     )
     assert "egress.rule.create" in await audit_actions()
     # the host is open now: the same add needs no flag
@@ -165,8 +168,11 @@ async def test_the_ceiling_is_reported_and_the_platform_change_is_rendered(
     )
     reset_settings_cache()
     refused = await client.post(f"{ORG}/connectors", json=VENDOR)
-    (verdict,) = refused.json()["verdicts"]
-    assert verdict["ceiling"] == "outside"
+    verdict, workers = refused.json()["verdicts"]
+    assert (verdict["used_by"], verdict["ceiling"]) == ("api", "outside")
+    assert (workers["used_by"], workers["ceiling"]) == ("workers", "unknown"), (
+        "the ceiling names the API only"
+    )
     change = verdict["platform_change"]
     assert change["needed"] and change["owner"] == "the platform team"
     assert change["snippet"].startswith("entry api-github add:\n  - mcp.example.test\nfor ")

@@ -272,7 +272,9 @@ export function NewProviderPanel() {
   const canEditOrg = useCanEditProviders();
   const platform = usePlatformProviders();
   const platformAdmin = Boolean(platform.data);
-  const [level, setLevel] = useState<Level>(canEditOrg ? "organisation" : "platform");
+  // Null until the administrator picks one: the default follows the session's role, which may still be
+  // loading on the first render of a page opened directly (it was frozen at "platform" then, #2909).
+  const [level, setLevel] = useState<Level | null>(null);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ModelProviderKind>("openrouter");
   const [displayName, setDisplayName] = useState("");
@@ -282,7 +284,7 @@ export function NewProviderPanel() {
   const [error, setError] = useState<string | null>(null);
   const needsUrl = kind !== "openrouter";
   const valid = /^[a-z0-9][a-z0-9-]{0,62}$/.test(name) && (!needsUrl || baseUrl.trim() !== "");
-  const chosen: Level = platformAdmin ? level : "organisation";
+  const chosen: Level = platformAdmin ? (level ?? (canEditOrg ? "organisation" : "platform")) : "organisation";
 
   if (!canEditOrg && !platformAdmin) {
     if (platform.isLoading) return <ReadState lecture={platform} quoi={t("partsB.modelProviders.readWhat")} />;

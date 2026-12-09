@@ -234,7 +234,10 @@ async def test_a_drift_withdraws_what_was_stated(client: AsyncClient, project: d
     """A tool whose schema drifts is closed again (ADR 0034): what was stated of its delivery was
     said of the operation that was. Whoever opens it again says it again."""
     served, fake = kit.outpost()
-    daemon, _headers = await kit.prepared(client, project, fake, opened={"create_ticket": KEYED})
+    # The second discovery is served, and must not lapse on a loaded runner (#2858).
+    daemon, _headers = await kit.prepared(
+        client, project, fake, opened={"create_ticket": KEYED}, timeout_s=SERVED_TIMEOUT_S
+    )
     ticket = next(tool for tool in served.tools if tool["name"] == "create_ticket")
     ticket["inputSchema"] = {"type": "object", "properties": {"title": {"type": "string"}}}
     async with route.serving(client, daemon, fake):
@@ -423,12 +426,15 @@ async def test_a_write_nobody_claimed_is_retried_and_succeeds_once_the_outpost_i
     from tranibor_adapters.outpost import OutpostOffline
 
     served, fake = kit.outpost()
-    daemon, _headers = await kit.prepared(client, project, fake, opened={"create_issue": ACCEPTED})
+    daemon, _headers = await kit.prepared(
+        client, project, fake, opened={"create_issue": ACCEPTED}, timeout_s=SERVED_TIMEOUT_S
+    )
     action_id = await kit.action(project["id"], [kit.call("create_issue", TITLE)])
     fake.go_offline()
     async with route.serving(client, daemon, fake):
-        with pytest.raises(OutpostOffline):
-            await kit.play(action_id)
+        async with kit.lapsing(client):
+            with pytest.raises(OutpostOffline):
+                await kit.play(action_id)
         (delivery,) = await kit.deliveries()
         assert (delivery.state, delivery.claimed_at) == ("expired", None)
         (effect,) = await kit.journal(action_id)
@@ -522,13 +528,16 @@ async def test_an_operation_that_takes_the_key_is_delivered_again_with_the_same_
     never handed over twice under one id."""
     served, fake = kit.outpost()
     both = {"platform_arguments": ["action_key", "work_item_key"]}
-    daemon, _headers = await kit.prepared(client, project, fake, opened={"create_ticket": both})
+    daemon, _headers = await kit.prepared(
+        client, project, fake, opened={"create_ticket": both}, timeout_s=SERVED_TIMEOUT_S
+    )
     written = TITLE | {"action_key": "what-the-agent-wrote"}
     action_id = await kit.action(project["id"], [kit.call("create_ticket", written)])
     fake.lose_lease()
     async with route.serving(client, daemon, fake):
-        with pytest.raises(ApplicationError) as doubt:
-            await kit.play(action_id)
+        async with kit.lapsing(client):
+            with pytest.raises(ApplicationError) as doubt:
+                await kit.play(action_id)
         _is_in_doubt(doubt, final=False)
         (effect,) = await kit.journal(action_id)
         assert (effect.status, effect.result["again"]) == ("in_doubt", True)
@@ -725,12 +734,13 @@ async def test_a_compensation_whose_lease_is_lost_says_so_and_is_not_played_agai
 
     served, fake = kit.outpost()
     opened = {"create_issue": ACCEPTED, "delete_issue": ACCEPTED}
-    daemon, _headers = await kit.prepared(client, project, fake, opened=opened)
+    daemon, _headers = await kit.prepared(client, project, fake, opened=opened, timeout_s=SERVED_TIMEOUT_S)
     action_id = await kit.action(project["id"], [kit.call("create_issue", TITLE, compensate=UNDO)])
     async with route.serving(client, daemon, fake):
         await kit.play(action_id)
         fake.lose_lease()
-        undone = await compensate_effect({"action_id": action_id, "position": 0})
+        async with kit.lapsing(client):
+            undone = await compensate_effect({"action_id": action_id, "position": 0})
     assert undone["undone"] is False and "EffectInDoubt" in undone["reason"], undone
     (effect,) = await kit.journal(action_id)
     assert effect.status == "compensation_failed", "what it could not undo, it says"
@@ -812,7 +822,9 @@ async def test_the_action_of_a_write_whose_lease_is_lost_ends_in_doubt_and_nothi
 
     served, fake = kit.outpost()
     opened = dict.fromkeys(("create_issue", "update_issue", "delete_issue"), ACCEPTED)
-    daemon, _headers = await kit.prepared(client, project, fake, opened=opened)
+    # One workflow plays the write that is answered and the one whose lease is lost, under one timeout:
+    # the served one's, so that a loaded runner does not lose the first (#2858). The second lapses after it.
+    daemon, _headers = await kit.prepared(client, project, fake, opened=opened, timeout_s=SERVED_TIMEOUT_S)
 
     def answered_too_late(arguments: dict[str, Any]) -> dict[str, Any]:
         fake.lose_lease()  # the server executes the write, and its answer never leaves the outpost
@@ -893,6 +905,9 @@ async def test_the_workflow_retries_a_write_nobody_claimed_until_the_outpost_is_
             await asyncio.sleep(0.05)
         (effect,) = await kit.journal(action_id)
         assert (effect.status, effect.attempts) == ("started", 1) and "offline" in effect.error
+        # The retry starts 5 s later (the policy's first interval) and is served: under the served
+        # timeout, so that a loaded runner does not leave it in doubt (#2858).
+        await route.set_timeout(client, SERVED_TIMEOUT_S)
         fake.come_back()
         result = await asyncio.wait_for(handle.result(), timeout=60)
     assert result == {"status": "succeeded", "effects": [0]}

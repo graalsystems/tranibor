@@ -1,6 +1,6 @@
 # 0271 — An administrator administers through the MCP door, under a scope of its own
 
-- **Status**: proposed, 2026-12-06
+- **Status**: accepted, 2026-12-09 (proposed 2026-12-06), as written: agents keep no admin tool, the second administrator and the 0231 boundary stay
 - **Concerns**: the MCP door (`mcp/admin_tools.py`, `mcp/tools.py` `announced_tools`, `mcp/caller.py`,
   `mcp/oauth.py`), the `TokenScope` contract (`openapi.yaml`, `mcp:admin`), `docs/integrations.md`,
   `docs/security.md`, `docs/usage.md`; applies [ADR 0030](0030-an-mcp-door-for-external-clients.md) points 3 and 5
