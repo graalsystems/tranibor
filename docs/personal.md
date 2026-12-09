@@ -343,12 +343,9 @@ after 30 days without a visit to the console.
   (`api.anthropic.com`) and no other run's. No test has a real run's tunnel cross the edge, the proxy and
   the provider (S89-32), and a runner on another machine than this bundle has no egress proxy on its runs
   network.
-- The core's `plugins/offline/plugins.lock` has no `personal-assistant` entry yet: the plugin (PP-01, in
-  the agents repository) is not published, so every start logs `personal_seed.starter_unavailable`
-  and the owner's personal space gets no starter until a release's lock carries it. Locking it moves
-  `requests` too, from 1.1.2 to 1.1.4, the first version PP-01 accepts (`uv run python -m
-  tools.plugins.update_lock --plugin personal-assistant@0.1.0 --plugin requests@1.1.4`, with cosign v3);
-  with `requests` 1.1.2 the seed is refused, and says so.
+- The core's `plugins/offline/plugins.lock` carries the starter, `personal-assistant` 0.1.0 (PP-01, signed by the
+  agents repository's publishing workflow), with the `requests` 1.1.4 it requires: the owner's personal space
+  gets the starter at the first start after the owner exists.
 - `tranibor local init|up|down|status|doctor|open|logs` are built (S89-28); the runner beside the stack is S89-29
   (`status` reports it `not_installed`, `up` does not start it); backups and their restore are built (S89-30);
   `tranibor local relay enable|disable|status` are built (S89-43). The release workflow does not yet write the release manifest (`release-images.json`) into the
