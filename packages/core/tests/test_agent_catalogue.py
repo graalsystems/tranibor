@@ -30,7 +30,7 @@ RECORDED_DIGESTS = {
     # instructions use, offline from 1.3.0, S83-04o): an installed one is offered the update.
     # The agents of procurement 0.3.0 and procurement-operations 0.3.4 (S85, ADR 0202) were born there.
     # requests 1.1.4 (S89-31, the floor PP-01 asks) moved its two agents twice: `.tranibor/knowledge/` beside
-    # `.choregos/knowledge/` (1.1.3), then the new name only (1.1.4).
+    # the former name's directory (1.1.3), then the new name only (1.1.4).
     "agent-drafter": "sha256:28d4c5df5d91ed095358fe7990760eaa4b30f47ca3ed04c0d384ef39ed129734",
     "architect": "sha256:88ecc0245b687fa1eeb2da7c39dd6e9d6818ada400a1370f275e6eb9030865dc",
     "assistant": "sha256:39790dea5ea9745edb76b62134b90b7785048399209bc6e59ec795653a7757df",
