@@ -47,6 +47,7 @@ from ..schemas.assistants import (
     AssistantUpdate,
 )
 from . import (
+    assistant_discussion_warnings,
     assistant_embed,
     assistant_knowledge_bindings,
     assistant_launches,
@@ -55,6 +56,7 @@ from . import (
     plugin_files,
 )
 from .assistant_access import MEMBERS, holds
+from .catalogue_rights import SELECTED_PROJECTS, CatalogueAction, decide
 from .connector_identity import supports_identity
 
 INCOMPLETE = "incomplete"
@@ -259,7 +261,7 @@ async def readiness_items(session: AsyncSession, row: AssistantInstallation) -> 
         if tool.get("required", True):
             closed = await assistant_reach.closed_operations(session, connector, tool)
             if closed:
-                items.append(assistant_reach.closed_item(need, connector, closed, str(tool.get("access"))))
+                items.append(assistant_reach.closed_item(need, connector, closed))
     # ADR 0158: a required launch unbound, or a bound workflow that no longer serves it.
     items.extend(await assistant_launches.readiness_items(session, row, document, owners))
     # A required knowledge need bound to no active base (ADR 0159 point 5).
@@ -432,30 +434,33 @@ async def refresh(
 async def readiness_warnings(
     session: AsyncSession, row: AssistantInstallation
 ) -> list[AssistantReadinessItem]:
-    """What does not hold the installation back but leaves some conversations without a need's tools
-    (S63-89): a `selected_projects` connector some audience members' spaces cannot reach, and an optional
-    need's closed operations. Warnings never change the status (`assistant_reach`)."""
+    """What does not hold the installation back but leaves its discussions without a tool its assistant
+    declares (S63-89): an optional need's closed operations, a `selected_projects` connector a binding does
+    not lift, and the console writes a discussion does not propose (`assistant_reach`), the web its agent
+    names and the knowledge the house assistant does not reach (`assistant_discussion_warnings`). Warnings
+    never change the status."""
     document = await manifest(session, row)
     if document is None:
         return []
     bound = {b.need: (b, c) for b, c in await bindings_of(session, row) if b.enabled}
-    if not bound:
-        return []
-    people, _ = await assistant_reach.audience_spaces(session, row)
     warnings: list[AssistantReadinessItem] = []
     for tool in _tools(document):
         need = str(tool["need"])
         if need not in bound:
             continue
-        _, connector = bound[need]
+        binding, connector = bound[need]
         if not tool.get("required", True):
             closed = await assistant_reach.closed_operations(session, connector, tool)
             if closed:
-                warnings.append(assistant_reach.closed_item(need, connector, closed, str(tool.get("access"))))
-        unreachable = await assistant_reach.unreachable_item(session, need, connector, people)
-        if unreachable is not None:
-            warnings.append(unreachable)
-    return warnings
+                warnings.append(assistant_reach.closed_item(need, connector, closed))
+        unlifted = await assistant_reach.unlifted_item(session, row, binding, connector)
+        if unlifted is not None:
+            warnings.append(unlifted)  # it covers every tool of the need, a governed write included
+        elif assistant_reach.governed_by_service(binding, tool):
+            unproposable = await assistant_reach.unproposable_item(session, row, need, connector)
+            if unproposable is not None:
+                warnings.append(unproposable)
+    return warnings + await assistant_discussion_warnings.discussion_warnings(session, row, document)
 
 
 async def readiness(session: AsyncSession, row: AssistantInstallation) -> AssistantReadiness:
@@ -603,7 +608,10 @@ async def update(
             _check_config(document, changes["config"])
         row.config = dict(changes["config"])
     if "audience_groups" in changes:
-        row.audience_groups = list(dict.fromkeys(changes["audience_groups"]))
+        audience = list(dict.fromkeys(changes["audience_groups"]))
+        if set(audience) != set(row.audience_groups):
+            await _check_audience_of_lifts(session, org, row, principal)
+        row.audience_groups = audience
     if "channel" in changes:
         row.channel = changes["channel"]
     if "policy_overrides" in changes:
@@ -653,6 +661,76 @@ def _approval_of_binding(tool: dict[str, Any], asked: str | None, need: str) -> 
     return asked
 
 
+async def _check_audience_of_lifts(
+    session: AsyncSession, org: str, row: AssistantInstallation, principal: Principal
+) -> None:
+    """Changing the audience of an installation that lifts a restriction is the administrator's (S63-89).
+
+    An administrator's binding to a `selected_projects` connector lifts the restriction for the
+    installation's audience (`lifts_availability`): who that audience is decides who reaches the connector.
+    An owner group's member may set the audience (ADR 0133) but not widen a lift (SET_AVAILABILITY, ADR 0074),
+    so while such a binding is stored (switched off or not, its connector restricted or reopened for now,
+    since either comes back with the stored lift), a change of audience is refused to them. The audience is
+    compared as a set: reordering it is not a change."""
+    if decide(principal, org, CatalogueAction.SET_AVAILABILITY).allowed:
+        return
+    lifted = (
+        (
+            await session.execute(
+                select(OrgConnector.name)
+                .join(AssistantToolBinding, AssistantToolBinding.connector_id == OrgConnector.id)
+                .where(
+                    AssistantToolBinding.installation_id == row.id,
+                    # Every stored lift counts, switched off or its connector reopened for now: switching the
+                    # need back on, or restricting the connector again, brings the lift back as it was.
+                    AssistantToolBinding.lifts_availability.is_(True),
+                )
+                .order_by(OrgConnector.name)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if lifted:
+        names = ", ".join(f"`{name}`" for name in lifted)
+        raise forbidden(
+            f"{names} is restricted to selected projects and `{row.slug}` reaches it for its audience: "
+            f"only the administrator of {org} changes who that audience is"
+        )
+
+
+def _lift_of_binding(
+    principal: Principal,
+    org: str,
+    row: AssistantInstallation,
+    connector: OrgConnector,
+    binding: AssistantToolBinding | None,
+    *,
+    enabled: bool,
+) -> bool:
+    """Whether the binding lifts its connector's `selected_projects` restriction (S63-89).
+
+    The binding reaches a restricted connector from every discussion and task of the installation
+    (`conversation_needs`): lifting it is the administrator's gesture (SET_AVAILABILITY, ADR 0074), not the
+    owner groups'. An administrator's binding to a restricted connector records the lift
+    (`lifts_availability`), so a restriction set after an owner's binding is not lifted by it. An owner
+    group's member who saves the same connector again (an approval raised, an optional need switched off or
+    on) keeps what is stored, lifting or not: only a new lift, a restricted connector they bind enabled, is
+    refused."""
+    if connector.availability != SELECTED_PROJECTS:
+        return False
+    if decide(principal, org, CatalogueAction.SET_AVAILABILITY).allowed:
+        return True
+    if binding is not None and binding.connector_id == connector.id:
+        return bool(binding.lifts_availability)
+    if not enabled:
+        return False
+    raise forbidden(
+        f"`{connector.name}` is restricted to selected projects, and binding it would reach it from "
+        f"every discussion of `{row.slug}`: only the administrator of {org} binds it"
+    )
+
+
 async def bind(
     session: AsyncSession,
     org_id: str,
@@ -679,13 +757,6 @@ async def bind(
     approval = _approval_of_binding(tool, body.approval, need)
     if not body.enabled and tool.get("required", True):
         raise unprocessable(f"`{need}` is a required need: it cannot be switched off")
-    if body.enabled:
-        problems = await binding_problems(session, connector, tool)
-        if problems:
-            raise unprocessable(
-                f"`{body.connector}` cannot satisfy the need `{need}`",
-                [{"loc": ["need", need], "msg": p.message} for p in problems],
-            )
     binding = (
         await session.execute(
             select(AssistantToolBinding).where(
@@ -693,6 +764,17 @@ async def bind(
             )
         )
     ).scalar_one_or_none()
+    lifts = _lift_of_binding(principal, org, row, connector, binding, enabled=body.enabled)
+    # What the binding lifted before this save, for the audit row: an owner's save that carries an
+    # administrator's lift forward reads `previous_lift: true`, a new lift `false` (`null`: no binding yet).
+    previous_lift = None if binding is None else bool(binding.lifts_availability)
+    if body.enabled:
+        problems = await binding_problems(session, connector, tool)
+        if problems:
+            raise unprocessable(
+                f"`{body.connector}` cannot satisfy the need `{need}`",
+                [{"loc": ["need", need], "msg": p.message} for p in problems],
+            )
     if binding is None:
         binding = AssistantToolBinding(org_id=org_id, installation_id=row.id, need=need)
         session.add(binding)
@@ -701,10 +783,16 @@ async def bind(
     binding.identity = str(tool["identity"])
     binding.approval = approval
     binding.enabled = body.enabled
+    binding.lifts_availability = lifts
     await session.flush()
     await refresh(session, row)
+    # S63-89: a binding that lifts a `selected_projects` restriction reaches the connector from every
+    # discussion and task of the audience, the effect of SET_AVAILABILITY (audited as
+    # `org.connector.availability`): the row says so, with the connector's availability and the prior lift.
     await record(session, principal, "assistant.bind", org_id=org_id, target_type="assistant",
-                 target_id=row.slug, need=need, connector=connector.name, enabled=body.enabled)  # fmt: skip
+                 target_id=row.slug, need=need, connector=connector.name, enabled=body.enabled,
+                 availability=connector.availability, lifts_availability=lifts,
+                 previous_lift=previous_lift)  # fmt: skip
     return row
 
 

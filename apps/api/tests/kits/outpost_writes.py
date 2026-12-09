@@ -10,6 +10,8 @@ when opening them, an approved action whose effects call them, and the activitie
 
 from __future__ import annotations
 
+import contextlib
+from collections.abc import AsyncIterator
 from typing import Any
 
 from httpx import AsyncClient
@@ -111,6 +113,21 @@ async def prepared(
         done = await state(client, name, policy=policy, **statement)
         assert done.status_code == 200, done.text
     return daemon, await route.agent_and_run(client, project, [CONNECTOR])
+
+
+@contextlib.asynccontextmanager
+async def lapsing(client: AsyncClient) -> AsyncIterator[None]:
+    """The connector waits `TIMEOUT_S` for the calls of the block, and `SERVED_TIMEOUT_S` again after it.
+
+    A test that serves some writes and lets one lapse is prepared with `SERVED_TIMEOUT_S` and lets only
+    that one lapse here: a loaded CI runner does not hand a served call over, make it and answer it
+    within `TIMEOUT_S`, and the write meant to succeed ended in doubt instead of the one meant to (#2858).
+    The connector's timeout is read at each call, so the change holds from the next one."""
+    await route.set_timeout(client, TIMEOUT_S)
+    try:
+        yield
+    finally:
+        await route.set_timeout(client, SERVED_TIMEOUT_S)
 
 
 def call(

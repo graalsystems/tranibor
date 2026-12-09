@@ -2456,6 +2456,12 @@ export type UiManifestTable = {
   row_key?: string;
   columns: Array<UiManifestColumn>;
   row_actions?: Array<UiManifestAction>;
+  /** optional (OR-1204A, ADR 0265 §4): the gesture that creates a row. The console shows a Create button above the table that opens a page of its own with the action's parameters, and returns to the list once it is done. Its path has no row key. Announced by `table_list` in `SECTION_FEATURES`. */
+  create?: UiManifestAction;
+  /** optional (OR-1204A, ADR 0265 §3): gestures on the ticked rows, shown above the table on the right. The console calls the action once per ticked row, its `{…}` filled by that row's key; its confirmation and its parameters are asked once for the whole selection. A gesture that needs a fresh sign-in (`reauth`) is a row action, never a bulk one. Announced by `table_list` in `SECTION_FEATURES`. */
+  bulk_actions?: Array<UiManifestAction & {
+    reauth?: false;
+  }>;
 };
 
 export type UiManifestAction = {

@@ -2,108 +2,226 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
-import { useState } from "react";
-import { Confirmation } from "@/components/confirmed-gesture";
-import { InviteMemberForm } from "@/components/invite-member-form";
+import { useEffect, useState } from "react";
+import { BulkOutcomeNote } from "@/components/bulk-outcome";
+import { onEach, type BulkOutcome } from "@/lib/bulk";
+import {
+  DataTable,
+  type BulkAction,
+  type DataColumn,
+} from "@/components/data-table";
 import {
   AdditiveRolesNote,
   PROJECT_ROLES,
   ROLE_LABEL_KEYS,
-  ROLES,
   peopleOf,
   rank,
+  type Person,
   type Role,
 } from "@/components/members";
-import {
-  Button,
-  Card,
-  Empty,
-  ErrorNote,
-  ReadState,
-  Select,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-} from "@/components/ui";
+import { memberHref } from "@/components/org-members-list";
+import { Badge, Card, ErrorNote, ReadState, Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { relative, shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useMemberPages } from "@/lib/member-pages";
 import { useSession } from "@/lib/session";
+import type { Membership } from "@/lib/types";
+
+/** A person on a project's page: the role is the project's. */
+type ProjectMember = Person & { role: Role | null };
+
+/** An organisation administrator, or an owner of this project: both manage its members (S30-06). */
+export function managesProject(
+  memberships: readonly Membership[],
+  org: string,
+  project: string,
+): boolean {
+  return memberships.some(
+    (m) =>
+      m.org === org &&
+      ((!m.project_slug && m.role === "org_admin") ||
+        (m.project_slug === project && m.role === "project_owner")),
+  );
+}
+
+/** The page that invites someone to the project (rule A, ADR 0265 §4). */
+export function inviteHref(project: string): string {
+  return `/p/${encodeURIComponent(project)}/members/new`;
+}
 
 /**
- * The members of a scope (S30-06, plan item 9): the organisation — one row per person, their
- * organisation role and the projects they belong to — or one project — its members and their
- * project role. The roles offered are those of the scope: no `org_admin` on a project row. A role
- * chosen in a list applies once confirmed (S23-07).
+ * A project's members (S30-06; rule A, ADR 0265): one read-only row per person — e-mail, last name,
+ * first name, project role, last sign-in, active or not — searchable, sortable, in pages; a row opens the
+ * member's page. Whoever manages the project ticks people to give them another project role or to remove
+ * them from it, each confirmed first and each refusal named, and invites someone on
+ * `/p/<slug>/members/new`. Every page of the memberships is read before the table (ADR 0265 §6).
  */
-export function MembersTable({ project }: { project?: string }) {
+export function MembersTable({ project }: { project: string }) {
   const { org, me } = useSession();
   const { t } = useMessages();
   const label = (role: Role) => t(ROLE_LABEL_KEYS[role]);
   const client = useQueryClient();
   const members = useMemberPages(org, { project });
-  const roles: readonly Role[] = project ? PROJECT_ROLES : ROLES;
-  const [toRemove, setToRemove] = useState<string | null>(null);
-  const [newRole, setNewRole] = useState<{ key: string; role: Role } | null>(
-    null,
-  );
-  const [message, setMessage] = useState<string | null>(null);
-  const self = (email: string) => Boolean(me?.email && email === me.email);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = members;
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const [newRole, setNewRole] = useState<Role>("contributor");
+  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
+  const canManage = managesProject(me?.memberships ?? [], org, project);
+  const self = (person: Person) =>
+    Boolean(me?.email && person.email === me.email);
 
-  async function refresh() {
+  const people: ProjectMember[] = peopleOf(members.rows)
+    .map((person) => ({
+      ...person,
+      role: person.projects.find((p) => p.slug === project)?.role ?? null,
+    }))
+    .filter((person) => person.userId && person.role != null);
+
+  async function settle(result: BulkOutcome) {
+    setOutcome(result);
     await client.invalidateQueries({ queryKey: ["members", org] });
   }
-  async function act(gesture: () => Promise<unknown>, done: string) {
-    setMessage(null);
-    try {
-      await gesture();
-      setMessage(done);
-      await refresh();
-    } catch (cause) {
-      setMessage(
-        cause instanceof Error
-          ? cause.message
-          : t("partsB.membersTable.refused"),
-      );
-    }
-  }
+  const emails = (rows: ProjectMember[]) => rows.map((p) => p.email).join(", ");
 
-  const people = peopleOf(members.rows).map((person) => ({
-    ...person,
-    // On a project's page, the role shown is the project's.
-    role: project
-      ? (person.projects.find((p) => p.slug === project)?.role ?? null)
-      : person.orgRole,
-  }));
+  const bulkActions: BulkAction<ProjectMember>[] = [
+    {
+      key: "role",
+      label: t("partsB.membersTable.giveRole"),
+      disabled: (rows) => rows.every((p) => p.role === newRole),
+      confirm: (rows) => {
+        const lowering = rows.some(
+          (p) => self(p) && p.role != null && rank(newRole) < rank(p.role),
+        );
+        return (
+          <>
+            {t("partsB.membersTable.giveRoleQuestion", {
+              n: rows.length,
+              role: label(newRole),
+              project,
+              emails: emails(rows),
+            })}
+            {lowering && (
+              <strong className="mt-1 block text-danger">
+                {t("partsB.membersTable.lowersYou", { role: label(newRole) })}
+              </strong>
+            )}
+          </>
+        );
+      },
+      run: async (rows) => {
+        setOutcome(null);
+        await settle(
+          await onEach(
+            rows.filter((p) => p.role !== newRole),
+            (p) => p.email,
+            (p) =>
+              api.addMember(org, {
+                email: p.email,
+                role: newRole,
+                project_slug: project,
+              }),
+          ),
+        );
+      },
+    },
+    {
+      key: "remove",
+      label: t("partsB.membersTable.removeFromProject"),
+      tone: "danger",
+      confirm: (rows) =>
+        t("partsB.membersTable.removeQuestion", {
+          n: rows.length,
+          project,
+          emails: emails(rows),
+        }),
+      run: async (rows) => {
+        setOutcome(null);
+        await settle(
+          await onEach(
+            rows,
+            (p) => p.email,
+            (p) => api.removeMember(org, p.userId, project),
+          ),
+        );
+      },
+    },
+  ];
+
+  const dash = <span className="text-ink-muted">—</span>;
+  const columns: DataColumn<ProjectMember>[] = [
+    {
+      key: "email",
+      header: t("partsB.membersList.col.email"),
+      cell: (p) => <span data-verbatim>{p.email}</span>,
+      sortValue: (p) => p.email,
+    },
+    {
+      key: "familyName",
+      header: t("partsB.membersList.col.familyName"),
+      cell: (p) =>
+        p.familyName ? <span data-verbatim>{p.familyName}</span> : dash,
+      sortValue: (p) => p.familyName,
+    },
+    {
+      key: "givenName",
+      header: t("partsB.membersList.col.givenName"),
+      cell: (p) =>
+        p.givenName ? <span data-verbatim>{p.givenName}</span> : dash,
+      sortValue: (p) => p.givenName,
+    },
+    {
+      key: "role",
+      header: t("partsB.membersTable.col.projectRole"),
+      cell: (p) => (p.role ? label(p.role) : dash),
+      sortValue: (p) => (p.role ? rank(p.role) : null),
+    },
+    {
+      key: "lastLogin",
+      header: t("partsB.membersList.col.lastLogin"),
+      cell: (p) =>
+        p.lastLoginAt ? (
+          <span title={shortDate(p.lastLoginAt)}>
+            {relative(p.lastLoginAt)}
+          </span>
+        ) : p.active === false ? (
+          <span className="text-ink-muted">
+            {t("partsB.membersList.never")}
+          </span>
+        ) : (
+          dash
+        ),
+      sortValue: (p) => p.lastLoginAt,
+    },
+    {
+      key: "active",
+      header: t("partsB.membersList.col.active"),
+      cell: (p) =>
+        p.active == null ? (
+          dash
+        ) : p.active ? (
+          <Badge tone="ok" variant="soft">
+            {t("partsB.membersList.active")}
+          </Badge>
+        ) : (
+          <Badge
+            tone="neutral"
+            variant="soft"
+            title={t("partsB.membersList.invitedTitle")}
+          >
+            {t("partsB.membersList.invited")}
+          </Badge>
+        ),
+      sortValue: (p) => (p.active == null ? null : p.active ? 1 : 0),
+    },
+  ];
 
   return (
-    <Card
-      title={
-        project
-          ? t("partsB.membersTable.titleProject")
-          : t("partsB.membersTable.titleOrg", { org })
-      }
-    >
+    <Card title={t("partsB.membersTable.titleProject")}>
       <div className="space-y-4">
         <AdditiveRolesNote />
-        <InviteMemberForm
-          org={org}
-          project={project}
-          onInvited={async (_, said) => {
-            setMessage(said);
-            await refresh();
-          }}
-          onRefused={setMessage}
-        />
-        {message && (
-          <p className="text-sm" role="status">
-            {message}
-          </p>
-        )}
         {members.error ? (
           <ErrorNote>{String(members.error)}</ErrorNote>
         ) : !members.data ? (
@@ -111,214 +229,65 @@ export function MembersTable({ project }: { project?: string }) {
             lecture={members}
             quoi={t("partsB.membersTable.readWhat")}
           />
-        ) : people.length === 0 ? (
-          <Empty>{t("partsB.membersTable.empty")}</Empty>
+        ) : hasNextPage ? (
+          // The next pages are on their way: the table waits for the whole list (ADR 0265 §6).
+          <p className="text-sm text-ink-muted" role="status">
+            {t("partsB.ui.reading", {
+              what: t("partsB.membersTable.readWhat"),
+            })}
+          </p>
         ) : (
-          <Table
-            aria-label={
-              project
-                ? t("partsB.membersTable.titleProject")
-                : t("partsB.membersTable.titleOrg", { org })
-            }
-            data-testid="members"
-          >
-            <THead>
-              <TR>
-                <TH>{t("partsB.membersTable.col.member")}</TH>
-                <TH>
-                  {project
-                    ? t("partsB.membersTable.col.projectRole")
-                    : t("partsB.membersTable.col.orgRole")}
-                </TH>
-                {!project && <TH>{t("partsB.membersTable.col.projects")}</TH>}
-                <TH>
-                  <span className="sr-only">
-                    {t("partsB.membersTable.col.actions")}
-                  </span>
-                </TH>
-              </TR>
-            </THead>
-            <TBody>
-              {people.map((person) => {
-                const key = person.userId || person.email;
-                const shown = newRole?.key === key ? newRole.role : person.role;
-                const lowering =
-                  person.role != null &&
-                  newRole?.key === key &&
-                  rank(newRole.role) < rank(person.role);
-                return (
-                  <TR key={key} data-testid={`member-${person.email}`}>
-                    <TD>
-                      {person.userId ? (
-                        <Link
-                          href={`/admin/members/${encodeURIComponent(person.userId)}`}
-                          data-verbatim
-                        >
-                          {person.email}
-                        </Link>
-                      ) : (
-                        person.email
-                      )}
-                    </TD>
-                    <TD>
-                      <Select
-                        aria-label={
-                          project
-                            ? t("partsB.membersTable.roleOfOn", {
-                                email: person.email,
-                                project,
-                              })
-                            : t("partsB.membersTable.roleOf", {
-                                email: person.email,
-                              })
-                        }
-                        value={shown ?? ""}
-                        onChange={(event) => {
-                          const role = event.target.value as Role;
-                          setNewRole(
-                            role === person.role ? null : { key, role },
-                          );
-                        }}
-                        className="w-auto"
-                      >
-                        {shown == null && (
-                          <option value="">
-                            {t("partsB.membersTable.projectRolesOnly")}
-                          </option>
-                        )}
-                        {roles.map((role) => (
-                          <option key={role} value={role}>
-                            {label(role)}
-                          </option>
-                        ))}
-                      </Select>
-                      {newRole?.key === key && (
-                        <div className="mt-2 max-w-sm">
-                          <Confirmation
-                            ton={
-                              self(person.email) && lowering
-                                ? "danger"
-                                : "primary"
-                            }
-                            question={
-                              self(person.email) && lowering
-                                ? t("partsB.membersTable.lowerSelf", {
-                                    role: label(newRole.role),
-                                    current: label(person.role!),
-                                  })
-                                : project
-                                  ? t("partsB.membersTable.makeOn", {
-                                      email: person.email,
-                                      role: label(newRole.role),
-                                      project,
-                                    })
-                                  : t("partsB.membersTable.make", {
-                                      email: person.email,
-                                      role: label(newRole.role),
-                                    })
-                            }
-                            confirmer={
-                              self(person.email)
-                                ? t("partsB.membersTable.confirmMe", {
-                                    role: label(newRole.role),
-                                  })
-                                : t("partsB.membersTable.confirm", {
-                                    email: person.email,
-                                    role: label(newRole.role),
-                                  })
-                            }
-                            action={async () => {
-                              await api.addMember(org, {
-                                email: person.email,
-                                role: newRole.role,
-                                project_slug: project ?? null,
-                              });
-                              setMessage(
-                                t("partsB.membersTable.isNow", {
-                                  email: person.email,
-                                  role: label(newRole.role),
-                                }),
-                              );
-                              await refresh();
-                            }}
-                            onDone={() => setNewRole(null)}
-                            onAnnuler={() => setNewRole(null)}
-                          />
-                        </div>
-                      )}
-                    </TD>
-                    {!project && (
-                      <TD
-                        className="text-xs text-ink-muted"
-                        title={person.projects
-                          .map((p) => `${p.slug}: ${label(p.role)}`)
-                          .join(", ")}
-                      >
-                        {person.projects.length === 0
-                          ? "—"
-                          : person.projects.map((p) => (
-                              <span key={p.slug} className="mr-2 inline-block">
-                                <span data-verbatim className="font-mono">
-                                  {p.slug}
-                                </span>{" "}
-                                · {label(p.role)}
-                              </span>
-                            ))}
-                      </TD>
-                    )}
-                    <TD>
-                      {person.role == null ? null : toRemove === key ? (
-                        <span className="inline-flex gap-2">
-                          <Button
-                            size="sm"
-                            tone="danger"
-                            onClick={() =>
-                              void act(
-                                () =>
-                                  api.removeMember(
-                                    org,
-                                    person.userId,
-                                    project ?? null,
-                                  ),
-                                project
-                                  ? t("partsB.membersTable.removedFrom", {
-                                      email: person.email,
-                                      project,
-                                    })
-                                  : t("partsB.membersTable.removed", {
-                                      email: person.email,
-                                    }),
-                              ).then(() => setToRemove(null))
-                            }
-                          >
-                            {t("partsB.membersTable.confirmRemoval")}
-                          </Button>
-                          <Button size="sm" onClick={() => setToRemove(null)}>
-                            {t("partsB.membersTable.cancel")}
-                          </Button>
-                        </span>
-                      ) : (
-                        <Button size="sm" onClick={() => setToRemove(key)}>
-                          {t("partsB.membersTable.remove")}
-                          <span className="sr-only"> {person.email}</span>
-                        </Button>
-                      )}
-                    </TD>
-                  </TR>
-                );
-              })}
-            </TBody>
-          </Table>
-        )}
-        {members.hasMore && (
-          <div>
-            <Button
-              size="sm"
-              onClick={() => void members.fetchNextPage()}
-              disabled={members.isFetchingNextPage}
-            >
-              {t("partsB.membersTable.more")}
-            </Button>
+          <div className="space-y-3" data-testid="members">
+            {outcome && (
+              <BulkOutcomeNote outcome={outcome} testId="members-outcome" />
+            )}
+            <DataTable
+              rows={people}
+              columns={columns}
+              rowKey={(p) => p.userId}
+              searchText={(p) =>
+                [
+                  p.userId,
+                  p.email,
+                  p.givenName,
+                  p.familyName,
+                  p.displayName,
+                  p.role ? label(p.role) : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")
+              }
+              searchPlaceholder={t("partsB.membersList.search")}
+              rowHref={(p) => memberHref(p.userId)}
+              bulkActions={canManage ? bulkActions : undefined}
+              createHref={canManage ? inviteHref(project) : undefined}
+              createLabel={t("partsB.membersList.invite")}
+              empty={t("partsB.membersTable.empty")}
+              caption={t("partsB.membersTable.titleProject")}
+              initialSort={{ key: "email", direction: "asc" }}
+              toolbar={
+                canManage ? (
+                  <label className="flex items-center gap-2">
+                    <span className="text-xs text-ink-muted">
+                      {t("partsB.membersTable.newRole")}
+                    </span>
+                    <Select
+                      value={newRole}
+                      onChange={(event) =>
+                        setNewRole(event.target.value as Role)
+                      }
+                      className="w-auto"
+                    >
+                      {PROJECT_ROLES.map((role) => (
+                        <option key={role} value={role}>
+                          {label(role)}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                ) : undefined
+              }
+            />
           </div>
         )}
       </div>

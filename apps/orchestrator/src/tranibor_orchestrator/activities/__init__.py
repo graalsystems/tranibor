@@ -73,6 +73,7 @@ ALL_ACTIVITIES = [
     tracker.mirror_state,
     tracker.update_status_comment,
     tracker.record_status_comment_missed,
+    tracker.note_held_step,
     tracker.create_human_request,
     tracker.close_human_request,
     tracker.notify,

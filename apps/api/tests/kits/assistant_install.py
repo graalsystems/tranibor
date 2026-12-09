@@ -89,3 +89,19 @@ async def _member(client: AsyncClient, email: str, groups: list[str]) -> None:
     async with session_scope() as session:
         user = (await session.execute(select(User).where(User.email == email))).scalar_one()
         user.groups = groups
+
+
+def _type_keeps_under_approval(monkeypatch: pytest.MonkeyPatch, operation: str) -> None:
+    """The `mcp` type declares `operation` a read never below `approval` (`human_approval`, ADR 0052): the
+    floor `connectors.human_floor` puts on it whatever the organisation's policy says."""
+    import tranibor_adapters
+    from tranibor_adapters import OperationSpec
+
+    original = tranibor_adapters.operation_spec
+
+    def declared(kind: str, type_name: str, name: str) -> OperationSpec | None:
+        if (kind, type_name, name) == ("mcp", "mcp", operation):
+            return OperationSpec(name, "read", "", None, human_approval=True)
+        return original(kind, type_name, name)
+
+    monkeypatch.setattr(tranibor_adapters, "operation_spec", declared)

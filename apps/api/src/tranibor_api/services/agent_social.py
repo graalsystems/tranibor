@@ -176,9 +176,21 @@ async def social_of(
     )
 
 
+def _responsible_keeps_watching(user_id: str, agent: Agent, level: str | None) -> None:
+    """The responsible person watches the agent at level `all` while responsible (ADR 0252 §1)."""
+    from ..errors import conflict
+
+    if agent.owner_id == user_id and level != "all":
+        raise conflict(
+            f"you are responsible for agent `{agent.slug}`: you watch everything it does while you are; "
+            "transfer it to stop"
+        )
+
+
 async def watch(session: AsyncSession, principal: Principal, agent: Agent, level: WatchLevel) -> bool:
     """Starts (or retunes) the caller's watch. True when it is a new watch."""
     user_id = require_person(principal)
+    _responsible_keeps_watching(user_id, agent, level)
     row = (
         await session.execute(
             select(AgentWatch).where(AgentWatch.agent_id == agent.id, AgentWatch.user_id == user_id)
@@ -195,6 +207,7 @@ async def watch(session: AsyncSession, principal: Principal, agent: Agent, level
 
 async def unwatch(session: AsyncSession, principal: Principal, agent: Agent) -> bool:
     user_id = require_person(principal)
+    _responsible_keeps_watching(user_id, agent, None)
     gone = await session.execute(
         delete(AgentWatch).where(AgentWatch.agent_id == agent.id, AgentWatch.user_id == user_id)
     )
@@ -236,6 +249,13 @@ async def auto_watch(session: AsyncSession, agent: Agent, user_id: str | None = 
     if exists is None:
         session.add(AgentWatch(org_id=agent.org_id, agent_id=agent.id, user_id=user_id, level="all"))
         await session.flush()
+    elif user_id == agent.owner_id:
+        # The responsible person watches everything (ADR 0252 §1), whatever level they chose before.
+        await session.execute(
+            update(AgentWatch)
+            .where(AgentWatch.agent_id == agent.id, AgentWatch.user_id == user_id)
+            .values(level="all")
+        )
 
 
 # ───────────────────────────── what watching delivers ─────────────────────────────

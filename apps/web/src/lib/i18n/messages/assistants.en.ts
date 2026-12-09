@@ -265,6 +265,9 @@ export const assistants = {
   "assistants.detail.readinessReading": "the readiness",
   "assistants.detail.nothingMissing": "Nothing missing",
   "assistants.detail.toFix": "to fix: {who}",
+  "assistants.detail.notOffered":
+    "Declared, but not offered in discussions (the assistant stays ready)",
+  "assistants.detail.giveConnector": "Give {connector} to the assistant",
   "assistants.detail.anAdmin": "an administrator",
   "assistants.detail.theOwners": "the owners",
   "assistants.detail.connectorFor": "Connector for {need}",
@@ -763,6 +766,13 @@ export const assistants = {
   "assistants.plugins.intro":
     "A plugin packages agents and what they need: skills, templates, evals, setup procedures and MCP servers the platform runs. It comes from a source the deployment declares and trusts by its signature. A plugin that brings a server or a high-risk skill waits for a second administrator before anything is installed.",
   "assistants.plugins.installedTitle": "Installed ({count})",
+  "assistants.plugins.searchInstalled": "Name, source, publisher or content",
+  "assistants.plugins.uninstallMany":
+    "Uninstall {n} plugin(s): {names}? What each brought and nobody changed is removed and its servers stop; what the organisation changed or a project pins stays as the organisation's own.",
+  "assistants.plugins.allPlugins": "All plugins",
+  "assistants.plugins.notInstalled": "{name} is not installed in this organisation.",
+  "assistants.plugins.pageDescription":
+    "What the plugin brought, the profiles it declares, its servers and their instances, its upgrade and its uninstall.",
   "assistants.plugins.checking": "Checking…",
   "assistants.plugins.check": "Check for updates",
   "assistants.plugins.checkNote":

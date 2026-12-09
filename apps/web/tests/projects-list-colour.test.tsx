@@ -8,6 +8,7 @@ import { hueOf } from "@/lib/workflow-hue";
  * The projects list tells its projects apart (S55-10, ADR 0120): each wears its initial on the hue of
  * its slug, the same on every visit; the figures above carry their icons.
  */
+vi.mock("next/navigation", () => ({ usePathname: () => "/projects", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: null }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -15,13 +16,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
     ...real,
     api: {
       ...real.api,
-      projects: vi.fn().mockResolvedValue({
-        items: [
-          { id: "1", slug: "billing-api", name: "Billing API", status: "active", stats: {} },
-          { id: "2", slug: "fon", name: "fondation", status: "active", stats: {} },
-        ],
-        meta: { has_more: false },
-      }),
+      allProjects: vi.fn().mockResolvedValue([
+        { id: "1", slug: "billing-api", name: "Billing API", status: "active", stats: {} },
+        { id: "2", slug: "fon", name: "fondation", status: "active", stats: {} },
+      ]),
     },
   };
 });
@@ -37,6 +35,6 @@ describe("the projects list", () => {
     expect(billing).toHaveTextContent("B");
     expect(billing.className).toContain(`bg-cat-${hueOf("billing-api")}-soft`);
     expect(screen.getByTestId("project-avatar-fon")).toHaveTextContent("F");
-    expect(screen.getByRole("heading", { name: "Billing API" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Billing API/ })).toHaveAttribute("href", "/p/billing-api");
   });
 });

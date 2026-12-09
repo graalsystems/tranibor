@@ -8,13 +8,18 @@ test("the project's sidebar Inbox opens the project's inbox, without another pro
   const bar = page.getByRole("complementary", { name: "Sidebar" });
   await bar.getByRole("link", { name: "Inbox" }).click();
   await expect(page).toHaveURL(/\/p\/checkout-web\/inbox$/);
-  await expect(page.getByText("No budget crossed")).toBeVisible();
-  await expect(page.getByText(/Project billing-api has spent/)).toHaveCount(0);
+  // Read, then nothing of billing-api's: its budget alert is not this project's.
+  await expect(page.getByTestId("inbox-summary")).toBeVisible();
+  await expect(page.getByText("Reading…")).toHaveCount(0);
+  await expect(page.getByTestId("entry-budget:ba1")).toHaveCount(0);
+  await expect(page.getByText(/Project billing-api/)).toHaveCount(0);
   await expect(bar.getByTestId("project-switcher")).toBeVisible();
 });
 
 test("the organisation's inbox can be narrowed to a project", async ({ page }) => {
   await page.goto("/inbox?project=billing-api");
-  await expect(page.getByTestId("budgets-exceeded").getByText(/Project billing-api has spent/)).toBeVisible();
-  await expect(page.getByTestId("budgets-exceeded").getByText(/^Agent /)).toHaveCount(0);
+  await page.getByTestId("need-acknowledge").click();
+  const list = page.getByTestId("inbox-list");
+  await expect(list.getByText(/Project billing-api: 80 %/)).toBeVisible();
+  await expect(list.getByText(/^Agent /)).toHaveCount(0);
 });

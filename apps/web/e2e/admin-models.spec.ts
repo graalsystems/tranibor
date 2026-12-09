@@ -1,19 +1,24 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 /**
  * The Models page of the administration (S39-07c, ADR 0060), on the mock API: a model disabled there
- * leaves the agent builder's picker. Navigation stays inside the page (no reload), as the mock's state
- * lives for the length of the page.
+ * leaves the agent builder's picker. The catalogue is a table whose row opens the model's own page
+ * (OR-1204A, ADR 0265), where it is enabled and given a provider. Navigation stays inside the page (no
+ * reload), as the mock's state lives for the length of the page.
  */
+const rowOf = (page: Page, model: string) =>
+  page.getByRole("row").filter({ has: page.getByTestId(`model-${model}`) });
 test("a model disabled in /admin/models is not offered when creating an agent", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/admin/models");
   await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();
-  const row = page.getByTestId("model-platform/cheap");
+  const row = rowOf(page, "platform/cheap");
   await expect(row).toBeVisible();
   await expect(row.getByTestId("upstream-platform/cheap")).toContainText("runs anthropic/claude-haiku-4-5");
   await expect(row).toContainText("200k tokens");
-  await row.getByLabel("Enable platform/cheap").click();
+  await row.getByRole("link").click();
+  await expect(page.getByTestId("model-entry-platform/cheap")).toBeVisible();
+  await page.getByLabel("Enable platform/cheap").click();
   await expect(page.getByText("platform/cheap disabled")).toBeVisible();
 
   await page.getByRole("link", { name: "All of acme" }).click();
@@ -30,8 +35,8 @@ test("a model disabled in /admin/models is not offered when creating an agent", 
 test("a model is served by a declared provider the administrator names, and can be moved back", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/admin/models");
-  const row = page.getByTestId("model-platform/standard");
-  const provider = row.getByLabel("Provider of platform/standard");
+  await rowOf(page, "platform/standard").getByRole("link").click();
+  const provider = page.getByTestId("model-entry-platform/standard").getByLabel("Provider of platform/standard");
   await expect(provider).toHaveValue("");
   await provider.selectOption("openrouter");
   await expect(page.getByText("platform/standard now runs through openrouter")).toBeVisible();

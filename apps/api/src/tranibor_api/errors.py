@@ -96,8 +96,12 @@ def run_closed(run_id: str) -> ApiError:
     )
 
 
-def unprocessable(detail: str, errors: list[dict[str, Any]] | None = None) -> ApiError:
-    return ApiError(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unprocessable entity", detail, errors=errors)
+def unprocessable(
+    detail: str, errors: list[dict[str, Any]] | None = None, *, extra: dict[str, Any] | None = None
+) -> ApiError:
+    return ApiError(
+        status.HTTP_422_UNPROCESSABLE_ENTITY, "Unprocessable entity", detail, errors=errors, extra=extra
+    )
 
 
 def upstream(service: str, detail: str, retry_after: int | None = None) -> ApiError:

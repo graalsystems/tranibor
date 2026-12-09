@@ -256,6 +256,15 @@ def targets_of_hosts(hosts: Iterable[tuple[str, int]], family: str = "api") -> l
     return out
 
 
+#: The pod families that call an organisation connector's hosts (#2835). The API: the broker (every
+#: agent step's tool call, a runner reaching the broker over the internal API, never the host
+#: itself), a test, a discovery. The workers: a governed action's `connector.call` effect, a job
+#: step's tool call (`effects._connector_call`), a documents connector's sync. Never `runners`: a run
+#: never reaches a connector's host directly (the key is resolved in the broker, ADR 0035), so
+#: opening it to the runs would widen every run's network for nothing.
+CONNECTOR_FAMILIES: tuple[str, ...] = ("api", "workers")
+
+
 def targets_of_connector(kind: str, type_name: str, config: dict[str, Any]) -> list[Target]:
     from tranibor_adapters import egress_hosts
 
@@ -269,10 +278,7 @@ def targets_of_connector(kind: str, type_name: str, config: dict[str, Any]) -> l
                 found = (parsed.hostname, parsed.port or (80 if parsed.scheme == "http" else 443))
                 if found not in hosts:
                     hosts = [*hosts, found]
-    # the broker, a test and a discovery call out from the API; a documents connector is also
-    # synced by the workers
-    families = ("api", "workers") if kind == "documents" else ("api",)
-    return [t for family in families for t in targets_of_hosts(hosts, family)]
+    return [t for family in CONNECTOR_FAMILIES for t in targets_of_hosts(hosts, family)]
 
 
 async def verdicts(

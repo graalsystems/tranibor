@@ -6,6 +6,7 @@ import { Lock } from "lucide-react";
 import { useState } from "react";
 import { Alert, Badge, Button, Field, Input, LEGENDE, Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { type MessageKey, useMessages } from "@/lib/i18n";
 import {
   ASKABLE,
   addRuleToYaml,
@@ -30,36 +31,39 @@ import type { TriedCall, TryAnswer } from "@/lib/types";
 
 export type ShownRule = { effect: Effect; rule: RuleIn; level: Level; locked?: boolean; legacy?: boolean };
 
-const GROUPS: Array<{ effect: Effect; title: string; hint: string }> = [
-  { effect: "deny", title: "Never", hint: "Refused, whoever asks." },
-  { effect: "ask", title: "A person decides", hint: "The run pauses until someone approves." },
-  { effect: "allow", title: "Allowed", hint: "No one is asked." },
+const GROUPS: Array<{ effect: Effect; title: MessageKey; hint: MessageKey }> = [
+  { effect: "deny", title: "agents.rules.group.deny", hint: "agents.rules.group.denyHint" },
+  { effect: "ask", title: "agents.rules.group.ask", hint: "agents.rules.group.askHint" },
+  { effect: "allow", title: "agents.rules.group.allow", hint: "agents.rules.group.allowHint" },
 ];
 
-export const LEVEL_WORDS: Record<Level | "platform", string> = {
-  ceiling: "organisation",
-  project: "project",
-  agent: "agent",
-  platform: "platform",
+/** The level's word, a catalogue key: read it with `t`. */
+export const LEVEL_KEYS: Record<Level | "platform", MessageKey> = {
+  ceiling: "agents.rules.level.ceiling",
+  project: "agents.rules.level.project",
+  agent: "agents.rules.level.agent",
+  platform: "agents.rules.level.platform",
 };
 
 export function LevelBadge({ level, locked }: { level: Level | "platform"; locked?: boolean }) {
+  const { t } = useMessages();
   return (
     <Badge tone={locked ? "warn" : "neutral"} data-testid={`level-${level}`}>
       {locked && <Lock aria-hidden="true" className="mr-1 inline size-3" />}
-      {LEVEL_WORDS[level]}
-      {locked && <span className="sr-only"> (locked: lower levels cannot change it)</span>}
+      {t(LEVEL_KEYS[level])}
+      {locked && <span className="sr-only"> {t("agents.rules.locked")}</span>}
     </Badge>
   );
 }
 
 /** The rules as sentences, grouped. `defaults` are the levels' `default`s that are not `allow`. */
 export function RuleSentences({ rules, defaults = [] }: { rules: ShownRule[]; defaults?: Array<{ level: Level; value: Effect }> }) {
+  const { t } = useMessages();
   const said = defaults.filter((d) => d.value !== "allow");
   if (rules.length === 0 && said.length === 0) {
     return (
       <p className="text-sm text-ink-muted" data-testid="rules-none">
-        No rule is written: agents may do what the tools they are given allow.
+        {t("agents.rules.none")}
       </p>
     );
   }
@@ -67,23 +71,23 @@ export function RuleSentences({ rules, defaults = [] }: { rules: ShownRule[]; de
     <div className="space-y-4" data-testid="rule-sentences">
       {said.map((d) => (
         <p key={d.level} className="text-sm font-medium" data-testid="default-sentence">
-          {defaultSentence(d.value, d.level)} <LevelBadge level={d.level} />
+          {defaultSentence(d.value, d.level, t)} <LevelBadge level={d.level} />
         </p>
       ))}
       {GROUPS.map((g) => {
         const own = rules.filter((r) => r.effect === g.effect);
         if (own.length === 0) return null;
         return (
-          <section key={g.effect} data-testid={`group-${g.effect}`} aria-label={g.title}>
+          <section key={g.effect} data-testid={`group-${g.effect}`} aria-label={t(g.title)}>
             <h4 className="text-sm font-semibold">
-              {g.title} <span className="font-normal text-ink-muted">· {g.hint}</span>
+              {t(g.title)} <span className="font-normal text-ink-muted">· {t(g.hint)}</span>
             </h4>
             <ul className="mt-1 space-y-1.5">
               {own.map((r, i) => (
                 <li key={`${r.level}:${ruleText(r.rule)}:${i}`} className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                  <span data-testid="rule-sentence">{ruleSentence(r.effect, r.rule, r.level)}</span>
+                  <span data-testid="rule-sentence">{ruleSentence(r.effect, r.rule, r.level, t)}</span>
                   <LevelBadge level={r.level} locked={r.locked} />
-                  {r.legacy && <span className={LEGENDE}>from an older list</span>}
+                  {r.legacy && <span className={LEGENDE}>{t("agents.rules.legacy")}</span>}
                   <code className="text-xs text-ink-muted">{ruleText(r.rule)}</code>
                 </li>
               ))}
@@ -95,28 +99,42 @@ export function RuleSentences({ rules, defaults = [] }: { rules: ShownRule[]; de
   );
 }
 
-const KIND_LABEL: Record<RuleKind, string> = {
-  mcp: "A tool of an MCP server",
-  connector: "An operation of a connector",
-  shell: "A shell command",
-  read: "Reading files",
-  write: "Writing files",
-  egress: "Reaching a host",
-  model: "Using a model",
+const KINDS: RuleKind[] = ["mcp", "connector", "shell", "read", "write", "egress", "model"];
+
+const KIND_LABEL: Record<RuleKind, MessageKey> = {
+  mcp: "agents.rules.kind.mcp",
+  connector: "agents.rules.kind.connector",
+  shell: "agents.rules.kind.shell",
+  read: "agents.rules.kind.read",
+  write: "agents.rules.kind.write",
+  egress: "agents.rules.kind.egress",
+  model: "agents.rules.kind.model",
 };
 
-const TARGET_LABEL: Record<RuleKind, string> = {
-  mcp: "Server (or * for any)",
-  connector: "Connector type (argocd, github, ...)",
-  shell: "Command (a prefix ends in *)",
-  read: "Path (secrets/**)",
-  write: "Path (dist/**)",
-  egress: "Host (*.example.com)",
-  model: "Provider/model (openai/*)",
+/** What the target field asks for: short in the tester, with an example in the builder. */
+const TARGET_LABEL: Record<RuleKind, MessageKey> = {
+  mcp: "agents.rules.target.mcp",
+  connector: "agents.rules.target.connector",
+  shell: "agents.rules.target.shell",
+  read: "agents.rules.target.read",
+  write: "agents.rules.target.write",
+  egress: "agents.rules.target.egress",
+  model: "agents.rules.target.model",
+};
+
+const TARGET_HINT: Record<RuleKind, MessageKey> = {
+  mcp: "agents.rules.targetHint.mcp",
+  connector: "agents.rules.targetHint.connector",
+  shell: "agents.rules.targetHint.shell",
+  read: "agents.rules.targetHint.read",
+  write: "agents.rules.targetHint.write",
+  egress: "agents.rules.targetHint.egress",
+  model: "agents.rules.targetHint.model",
 };
 
 /** Builds one rule from pickers and shows the sentence as it is built. */
 export function RuleBuilder({ onAdd }: { onAdd: (effect: Effect, rule: string) => void }) {
+  const { t } = useMessages();
   const [draft, setDraft] = useState<RuleDraft>(EMPTY_DRAFT);
   const [effect, setEffect] = useState<Effect>("deny");
   const rule = draftRule(draft);
@@ -126,16 +144,16 @@ export function RuleBuilder({ onAdd }: { onAdd: (effect: Effect, rule: string) =
   return (
     <div className="space-y-3" data-testid="rule-builder">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="What happens">
+        <Field label={t("agents.rules.whatHappens")}>
           {(p) => (
             <Select {...p} value={effect} onChange={(e) => setEffect(e.target.value as Effect)}>
-              <option value="deny">Never allowed</option>
-              {askable && <option value="ask">A person decides</option>}
-              <option value="allow">Allowed</option>
+              <option value="deny">{t("agents.rules.neverAllowed")}</option>
+              {askable && <option value="ask">{t("agents.rules.group.ask")}</option>}
+              <option value="allow">{t("agents.rules.group.allow")}</option>
             </Select>
           )}
         </Field>
-        <Field label="Which kind of call">
+        <Field label={t("agents.rules.whichKind")}>
           {(p) => (
             <Select
               {...p}
@@ -146,36 +164,36 @@ export function RuleBuilder({ onAdd }: { onAdd: (effect: Effect, rule: string) =
                 if (!ASKABLE.includes(kind) && effect === "ask") setEffect("deny");
               }}
             >
-              {(Object.keys(KIND_LABEL) as RuleKind[]).map((k) => (
+              {KINDS.map((k) => (
                 <option key={k} value={k}>
-                  {KIND_LABEL[k]}
+                  {t(KIND_LABEL[k])}
                 </option>
               ))}
             </Select>
           )}
         </Field>
-        <Field label={TARGET_LABEL[draft.kind]}>{(p) => <Input {...p} value={draft.target} onChange={(e) => set({ target: e.target.value })} />}</Field>
+        <Field label={t(TARGET_HINT[draft.kind])}>{(p) => <Input {...p} value={draft.target} onChange={(e) => set({ target: e.target.value })} />}</Field>
         {pair && (
-          <Field label={draft.kind === "mcp" ? "Tool (delete_* for a family)" : "Operation (sync, ...)"}>
+          <Field label={t(draft.kind === "mcp" ? "agents.rules.toolHint" : "agents.rules.operationHint")}>
             {(p) => <Input {...p} value={draft.name} onChange={(e) => set({ name: e.target.value })} />}
           </Field>
         )}
         {draft.kind === "connector" && (
           <>
-            <Field label="Only when this argument ... (optional)">
+            <Field label={t("agents.rules.argument")}>
               {(p) => <Input {...p} value={draft.argument} onChange={(e) => set({ argument: e.target.value })} />}
             </Field>
-            <Field label="... matches (a * glob)">{(p) => <Input {...p} value={draft.pattern} onChange={(e) => set({ pattern: e.target.value })} />}</Field>
+            <Field label={t("agents.rules.pattern")}>{(p) => <Input {...p} value={draft.pattern} onChange={(e) => set({ pattern: e.target.value })} />}</Field>
           </>
         )}
       </div>
       <p className="text-sm" data-testid="rule-preview" aria-live="polite">
         {rule ? (
           <>
-            <span>{ruleSentence(effect, rule)}</span> <code className="text-xs text-ink-muted">{rule}</code>
+            <span>{ruleSentence(effect, rule, "project", t)}</span> <code className="text-xs text-ink-muted">{rule}</code>
           </>
         ) : (
-          <span className="text-ink-muted">Fill in the fields: the sentence appears here.</span>
+          <span className="text-ink-muted">{t("agents.rules.previewEmpty")}</span>
         )}
       </p>
       <Button
@@ -187,20 +205,21 @@ export function RuleBuilder({ onAdd }: { onAdd: (effect: Effect, rule: string) =
           setDraft(EMPTY_DRAFT);
         }}
       >
-        Add this rule
+        {t("agents.rules.add")}
       </Button>
     </div>
   );
 }
 
-const VERDICT: Record<Effect, { words: string; tone: "ok" | "warn" | "danger" }> = {
-  allow: { words: "Allowed", tone: "ok" },
-  ask: { words: "A person must approve", tone: "warn" },
-  deny: { words: "Refused", tone: "danger" },
+const VERDICT: Record<Effect, { words: MessageKey; tone: "ok" | "warn" | "danger" }> = {
+  allow: { words: "agents.rules.verdict.allow", tone: "ok" },
+  ask: { words: "agents.rules.verdict.ask", tone: "warn" },
+  deny: { words: "agents.rules.verdict.deny", tone: "danger" },
 };
 
 /** Try a call: the API's decision for one call, and what each level said. Nothing runs. */
 export function TryCall({ org, project, agent, version }: { org: string; project: string; agent?: string; version?: number }) {
+  const { t } = useMessages();
   const [kind, setKind] = useState<RuleKind>("mcp");
   const [target, setTarget] = useState("");
   const [name, setName] = useState("");
@@ -217,7 +236,7 @@ export function TryCall({ org, project, agent, version }: { org: string; project
       for (const term of args.split(",")) {
         const [k = "", ...v] = term.split("=");
         if (!k.trim() || v.length === 0) {
-          setBad("Write the arguments as name=value, separated by commas.");
+          setBad(t("agents.rules.argumentsBad"));
           return;
         }
         parsed[k.trim()] = v.join("=").trim();
@@ -230,50 +249,50 @@ export function TryCall({ org, project, agent, version }: { org: string; project
   return (
     <div className="space-y-3" data-testid="try-call">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Which kind of call">
+        <Field label={t("agents.rules.whichKind")}>
           {(p) => (
             <Select {...p} value={kind} onChange={(e) => setKind(e.target.value as RuleKind)}>
-              {(Object.keys(KIND_LABEL) as RuleKind[]).map((k) => (
+              {KINDS.map((k) => (
                 <option key={k} value={k}>
-                  {KIND_LABEL[k]}
+                  {t(KIND_LABEL[k])}
                 </option>
               ))}
             </Select>
           )}
         </Field>
-        <Field label={TARGET_LABEL[kind].replace(/ \(.*/, "")}>{(p) => <Input {...p} value={target} onChange={(e) => setTarget(e.target.value)} />}</Field>
-        {pair && <Field label={kind === "mcp" ? "Tool" : "Operation"}>{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} />}</Field>}
+        <Field label={t(TARGET_LABEL[kind])}>{(p) => <Input {...p} value={target} onChange={(e) => setTarget(e.target.value)} />}</Field>
+        {pair && <Field label={t(kind === "mcp" ? "agents.rules.tool" : "agents.rules.operation")}>{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} />}</Field>}
         {kind === "connector" && (
-          <Field label="Arguments (name=value, ...)" error={bad}>
+          <Field label={t("agents.rules.arguments")} error={bad}>
             {(p) => <Input {...p} value={args} onChange={(e) => setArgs(e.target.value)} />}
           </Field>
         )}
       </div>
       <Button onClick={submit} disabled={!target.trim() || run.isPending}>
-        Try this call
+        {t("agents.rules.try")}
       </Button>
-      {run.isError && <Alert tone="danger" title="The call could not be tried">{(run.error as Error).message}</Alert>}
+      {run.isError && <Alert tone="danger" title={t("agents.rules.tryFailed")}>{(run.error as Error).message}</Alert>}
       {answer && (
         <div className="space-y-2 rounded border border-line p-3" data-testid="try-answer">
           <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">
-            <Badge tone={VERDICT[answer.effect].tone}>{VERDICT[answer.effect].words}</Badge>
+            <Badge tone={VERDICT[answer.effect].tone}>{t(VERDICT[answer.effect].words)}</Badge>
             <span data-testid="try-sentence">{answer.sentence}</span>
           </p>
           <p className="text-xs text-ink-muted" data-testid="try-why">
             {answer.rule ? (
               <>
-                Decided by <code>{answer.rule}</code>
+                {t("agents.rules.decidedBy")} <code>{answer.rule}</code>
               </>
             ) : (
-              "No rule matched: the default decided"
+              t("agents.rules.noRuleMatched")
             )}
-            {answer.level ? ` at the ${LEVEL_WORDS[answer.level]} level` : ""}.
+            {answer.level ? ` ${t("agents.rules.atLevel", { level: t(LEVEL_KEYS[answer.level]) })}` : ""}.
           </p>
-          <ol className="space-y-0.5 text-xs" aria-label="What each level said">
+          <ol className="space-y-0.5 text-xs" aria-label={t("agents.rules.trailLabel")}>
             {answer.trail.map((v) => (
               <li key={v.level} data-testid={`trail-${v.level}`}>
-                {LEVEL_WORDS[v.level]}: {VERDICT[v.effect].words.toLowerCase()}
-                {v.rule ? ` (${v.rule})` : " (its default)"}
+                {t(LEVEL_KEYS[v.level])}: {t(VERDICT[v.effect].words).toLowerCase()}
+                {v.rule ? ` (${v.rule})` : ` ${t("agents.rules.itsDefault")}`}
               </li>
             ))}
           </ol>

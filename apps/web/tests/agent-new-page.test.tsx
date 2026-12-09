@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import NewAgentPage from "@/app/agents/new/page";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 
 /**
  * A new agent on a full page (S39-05): a short first step, then the builder with its advanced
@@ -203,6 +203,25 @@ describe("the new agent's page", () => {
       expect(await screen.findByText(/The draft failed: the gateway answered 500/)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Start from a blank form" })).toBeEnabled();
       expect(nav.push).not.toHaveBeenCalled();
+    });
+
+    it("names the plugin to install when the organisation has no drafter, not a gateway failure (#2703)", async () => {
+      vi.mocked(api.draftAgent).mockRejectedValue(
+        new ApiError(409, {
+          title: "State conflict",
+          detail: "no `agent-drafter` agent: install the plugin `authoring`, which ships it",
+          code: "draft_no_drafter",
+        }),
+      );
+      show();
+      fillStepOne();
+      fireEvent.click(screen.getByRole("button", { name: "Draft it for me" }));
+      const note = await screen.findByTestId("draft-no-drafter");
+      expect(note).toHaveTextContent(/agent-drafter agent, which the authoring plugin ships/);
+      expect(within(note).getByRole("link", { name: "Open the plugin library" })).toHaveAttribute("href", "/library/plugins");
+      expect(screen.queryByText(/The draft failed/)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Draft it for me" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Start from a blank form" })).toBeEnabled();
     });
   });
 });

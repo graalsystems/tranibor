@@ -3964,12 +3964,15 @@ export type AskKnowledgeBase = {
   groups: Array<string>;
   projects: Array<string>;
   grants: Array<KnowledgeGrant>;
+  /** Whether Ask searches the base for the people who may read it: false when it is hidden from Ask, or when the house assistant does not declare `knowledge: [{reach: person}]` (S63-89). */
   searched_by_ask: boolean;
 };
 
 export type AskKnowledge = {
   max_bases_per_search: number;
   bases: Array<AskKnowledgeBase>;
+  /** The slug of the house assistant's installation, whose readiness says why a base is not searched (`knowledge_not_offered`, S63-89); null when Ask is not installed. */
+  ask_installation?: string | null;
 };
 
 /** A role on one knowledge base given to a person, a group or a project. Never serves a run (ADR 0081). */
@@ -4146,6 +4149,10 @@ export type KnowledgeBase = {
   eval_set?: Array<KnowledgeEvalCase>;
   /** returned by the reading of one base */
   sources?: Array<KnowledgeSource> | null;
+  /** how many sources the base is synced from; a listing carries it too */
+  sources_count?: number;
+  /** the latest sync across the base's sources (the most recent `last_synced_at` of one of them); null when none has synced */
+  last_synced_at?: string | null;
   /** the project this base was created from (S39-14): its owners curate it, never widen it; null for an organisation's base */
   owner_project?: string | null;
   /** people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097) */
@@ -6221,7 +6228,7 @@ export type AssistantNeedConnector = {
   type: string;
   /** the binding is switched on */
   enabled: boolean;
-  /** the person's conversations can reach it: it serves every project, or it is turned on for the person's own space */
+  /** the person's conversations can reach it: it serves every project, it is turned on for the person's own space, or an administrator bound it while it was `selected_projects`, which lifts the restriction for the installation (S63-89, ADR 0133 amendment) */
   reachable: boolean;
   /** the person may open the connector's page */
   link: boolean;
@@ -6509,7 +6516,7 @@ export type ConversationScope = {
 };
 
 export type AssistantReadinessItem = {
-  kind: "assistant_missing" | "config_missing" | "need_unbound" | "need_not_served" | "identity_unsupported" | "need_closed" | "need_unreachable" | "launch_unbound" | "launch_workflow_missing" | "launch_inputs_mismatch" | "knowledge_unbound";
+  kind: "assistant_missing" | "config_missing" | "need_unbound" | "need_not_served" | "identity_unsupported" | "need_closed" | "need_unreachable" | "web_not_offered" | "knowledge_not_offered" | "launch_unbound" | "launch_workflow_missing" | "launch_inputs_mismatch" | "knowledge_unbound";
   /** The tool need, or for `knowledge_unbound` the knowledge need's name. */
   need?: string | null;
   /** The launch, for the `launch_*` kinds (ADR 0158). */
@@ -6520,6 +6527,8 @@ export type AssistantReadinessItem = {
   /** `owners`: an organisation administrator or a member of `groups`; `org_admin`: the organisation administrator. */
   fix_by: "owners" | "org_admin";
   groups: Array<string>;
+  /** An administrator fixes it by binding the need again to the connector it is bound to (S63-89): a `need_unreachable` warning for a binding that does not lift its connector's `selected_projects` restriction. The console offers that gesture beside the warning. */
+  rebind?: boolean;
 };
 
 export type KnowledgeUpdate = {
@@ -6553,7 +6562,7 @@ export type KnowledgeUpdateDecision = {
 export type AssistantReadiness = {
   status: "incomplete" | "ready" | "suspended";
   items: Array<AssistantReadinessItem>;
-  /** What leaves some conversations without a need's tools but never changes `status` (S63-89): a `selected_projects` connector an audience member's personal space cannot reach (`need_unreachable`), an optional need's closed operations (`need_closed`). */
+  /** What leaves some discussions without a tool the assistant declares but never changes `status` (S63-89): an optional need's closed operations (`need_closed`: forbidden, under approval for a read need, or restricted to groups, which a discussion's personal space never carries), the web the organisation's governed search does not serve to a personal space (`web_not_offered`), the knowledge a house assistant older than `ask` 0.3.3 does not reach (`knowledge_not_offered`), and the audience members whose discussions and tasks do not reach a need's `selected_projects` connector because it is not turned on for their personal space (`need_unreachable`): every tool of the need when no administrator bound it while it was restricted (it was restricted after an owner's binding), or a write approved in the console under the connector's own identity, which a binding never lifts. An administrator's binding to a `selected_projects` connector reaches it from the installation's discussions and tasks for the need's reads and inline writes. */
   warnings?: Array<AssistantReadinessItem>;
 };
 
@@ -8264,6 +8273,18 @@ export type RunPage = {
   meta: PageMeta;
 };
 
+/** A run in a project's list of runs, with the work item it ran for (OR-1204A-project-runs). */
+export type ProjectRun = Run & {
+  work_item_key: string;
+  work_item_title: string;
+};
+
+/** One page of a project's runs, newest first (ADR 0206). */
+export type ProjectRunPage = {
+  items: Array<ProjectRun>;
+  meta: PageMeta;
+};
+
 export type AgentCredentialPage = {
   items: Array<AgentCredential>;
   meta: PageMeta;
@@ -8919,6 +8940,7 @@ export interface Operations {
   listProjectOperations: { method: "GET"; path: "/projects/{id}/operations"; body: never; response: ProjectOperationPage };
   listProjectOrgConnectors: { method: "GET"; path: "/projects/{id}/org-connectors"; body: never; response: ProjectOrgConnectorPage };
   listProjectRequirements: { method: "GET"; path: "/projects/{id}/requirements"; body: never; response: Array<ProjectRequirement> };
+  listProjectRuns: { method: "GET"; path: "/projects/{id}/runs"; body: never; response: ProjectRunPage };
   listProjects: { method: "GET"; path: "/orgs/{org}/projects"; body: never; response: ProjectPage };
   listReceivedEvents: { method: "GET"; path: "/projects/{id}/received-events"; body: never; response: ReceivedEventPage };
   listReleases: { method: "GET"; path: "/projects/{id}/releases"; body: never; response: ReleasePage };

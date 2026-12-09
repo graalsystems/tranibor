@@ -24,7 +24,9 @@ test("routing rules are changed in a draft and saved in one gesture", async ({ p
   await expect(rules.getByRole("listitem").first()).toContainText("of type Bug → hotfix");
   await page.getByRole("button", { name: "Save the routing" }).click();
   await expect(page.getByRole("status")).toContainText("Routing saved");
-  await expect(page.getByTestId("workflow-card-hotfix")).toContainText("of type Bug; labelled incident");
+  await expect(page.getByRole("row").filter({ has: page.getByTestId("workflow-row-hotfix") })).toContainText(
+    "of type Bug; labelled incident",
+  );
 });
 
 test("a routing rule is edited in place, labels_all included", async ({ page }) => {
@@ -59,22 +61,27 @@ test("a small model routes what no rule claims, and the routing can be tried (AD
 
 test("the default is chosen, and a workflow with neither rule nor default is deactivated", async ({ page }) => {
   await page.goto("/p/billing-api/workflows");
-  const card = (name: string) => page.getByRole("listitem").filter({ has: page.getByTestId(`workflow-card-${name}`) });
-  // hotfix is the target of a rule: no deactivation, and the reason is given.
-  await expect(card("hotfix")).toContainText("A routing rule sends requests here — remove it first");
-  await expect(card("hotfix").getByRole("button", { name: "Deactivate" })).toHaveCount(0);
-  await expect(card("default-simple").getByRole("button", { name: "Make default" })).toHaveCount(0);
-
-  await card("hotfix").getByRole("button", { name: "Make default" }).click();
-  await expect(page.getByTestId("confirmation")).toContainText("tickets already running stay where they are");
-  await page.getByRole("button", { name: "Make hotfix the default" }).click();
-  await expect(card("hotfix").getByText("Default", { exact: true })).toBeVisible();
+  // The workflows are the console's table since OR-1204A-project-workflows: gestures act on the ticked rows.
+  const row = (name: string) => page.getByRole("row").filter({ has: page.getByTestId(`workflow-row-${name}`) });
+  const confirmation = page.getByTestId("confirmation");
+  // hotfix is the target of a rule: Deactivate is refused for it.
+  await row("hotfix").getByRole("checkbox").check();
+  await expect(page.getByRole("button", { name: "Deactivate", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Make default", exact: true }).click();
+  await expect(confirmation).toContainText("tickets already running stay where they are");
+  await confirmation.getByRole("button", { name: "Make default" }).click();
+  await expect(row("hotfix").getByText("Default", { exact: true })).toBeVisible();
+  // The table clears its ticks once the gesture has finished, which may come after the refreshed rows:
+  // a tick placed before that is wiped (#2909), so wait for hotfix to be unticked.
+  await expect(row("hotfix").getByRole("checkbox")).not.toBeChecked();
 
   // default-simple is neither the default nor a target any more: it is deactivated, after confirmation.
-  await card("default-simple").getByRole("button", { name: "Deactivate" }).click();
-  await expect(page.getByTestId("confirmation")).toContainText("its 2 open tickets finish on their version");
-  await page.getByRole("button", { name: "Deactivate default-simple" }).click();
-  await expect(page.getByTestId("workflow-card-default-simple")).toHaveCount(0);
+  await row("default-simple").getByRole("checkbox").check();
+  await expect(row("default-simple").getByRole("checkbox")).toBeChecked();
+  await page.getByRole("button", { name: "Deactivate", exact: true }).click();
+  await expect(confirmation).toContainText("their 2 open ticket(s) finish on their version");
+  await confirmation.getByRole("button", { name: "Deactivate" }).click();
+  await expect(page.getByTestId("workflow-row-default-simple")).toHaveCount(0);
 });
 
 test("a step is added from the process view, without going through the map (S23-13)", async ({ page }) => {

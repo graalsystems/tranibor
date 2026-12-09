@@ -22,6 +22,19 @@ export function ownedByProject(base: Pick<KnowledgeBase, "owner_project">, slug:
   return base.owner_project === slug;
 }
 
+/** Who may create and curate a project's bases: an organisation administrator, or an owner of this project. */
+export function managesKnowledgeOf(
+  memberships: readonly { org?: string | null; role?: string | null; project_slug?: string | null }[],
+  org: string,
+  slug: string,
+): boolean {
+  return memberships.some(
+    (m) =>
+      m.org === org &&
+      ((!m.project_slug && m.role === "org_admin") || (m.project_slug === slug && m.role === "project_owner")),
+  );
+}
+
 /** A base the project is served without owning: an organisation's base scoped to several projects. */
 export function alsoServedToProject(base: Pick<KnowledgeBase, "scope" | "projects" | "owner_project">, slug: string): boolean {
   return base.scope === "projects" && (base.projects ?? []).includes(slug) && !ownedByProject(base, slug);

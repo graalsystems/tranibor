@@ -71,6 +71,10 @@ or external: the external aliases' window closed with 0.23.0 and S45-49 removed 
   effect (ADR 0008). No PR on `workflows/` without a replayed history (`tests/replay/`).
 - Security: no hard-coded secret; never a broad token in a runner; every tracker write goes through
   the internal API.
+- A made-up value shaped like a secret (a test's token, key or signing secret) carries `gitleaks:allow` in a
+  comment on its own line. The nightly's `secrets-all-branches` scans every branch, with or without a pull
+  request: a bare fixture turned it red five times from 2026-11-30 to 2026-12-06, each fixed by one more
+  value in `.gitleaks.toml`.
 - Logs: JSON, with the keys `project`, `work_item`, `run_id`, `stage` when they exist.
 - Ratchets and allowlists: a PR from any track that adds or removes a crossing import, a
   router-private import, an organisation lookup or an API path updates, in the same PR, the CEILING

@@ -6,6 +6,10 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -66,10 +70,11 @@ fun AgentList(graph: Graph, org: String, open: (Agent) -> Unit) {
  * gestures a phone does well: talk to it, stop it, follow it.
  */
 @Composable
-fun AgentDetail(graph: Graph, org: String, agent: Agent, chat: () -> Unit, talk: () -> Unit) {
+fun AgentDetail(graph: Graph, org: String, agent: Agent, chat: (project: String) -> Unit, talk: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var social by remember { mutableStateOf(agent.social ?: AgentSocial()) }
+    var chosen by remember(org) { mutableStateOf(graph.prefs.get("project:$org")) }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmStop by remember { mutableStateOf(false) }
     var reason by remember { mutableStateOf("") }
@@ -111,14 +116,17 @@ fun AgentDetail(graph: Graph, org: String, agent: Agent, chat: () -> Unit, talk:
             val runtime = version.spec.runtime
             val kind = runtime?.kind ?: "prompt"
             Labelled("Runtime", kind)
-            val project = agent.project
-            when {
-                kind == "voice" && project != null -> Primary("Talk") {
-                    startVoice(VoiceConfig(org, agent.slug, project, agent.displayName, runtime?.audio?.sampleRate ?: Pcm.DEFAULT_RATE))
+            if (agent.project == null && (kind == "voice" || kind == "prompt")) {
+                ProjectPicker(graph, org, chosen) { chosen = it; graph.prefs.put("project:$org", it) }
+            }
+            when (val use = agentUse(kind, agent.project, chosen)) {
+                is AgentUse.Talk -> Primary("Talk") {
+                    startVoice(VoiceConfig(org, agent.slug, use.project, agent.displayName, runtime?.audio?.sampleRate ?: Pcm.DEFAULT_RATE))
                 }
-                kind == "prompt" && project != null -> Primary("Chat", onClick = chat)
-                kind == "hosted" -> Text("A hosted agent runs in the platform's sandbox; its sessions show in Activity.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else -> Text("This agent cannot be used from the phone.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                is AgentUse.Chat -> Primary("Chat") { chat(use.project) }
+                AgentUse.PickProject -> Text("Choose the project to work in.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AgentUse.Hosted -> Text("A hosted agent runs in the platform's sandbox; its sessions show in Activity.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AgentUse.None -> Text("This agent cannot be used from the phone.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -167,5 +175,21 @@ fun AgentDetail(graph: Graph, org: String, agent: Agent, chat: () -> Unit, talk:
             },
             dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Cancel") } },
         )
+    }
+}
+
+/** The project an organisation-wide agent is used in; the last one picked in this organisation is remembered. */
+@Composable
+private fun ProjectPicker(graph: Graph, org: String, current: String?, pick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Load(graph, key = "projects:$org", fetch = { it.projects(org) }) { projects, _ ->
+        LaunchedEffect(projects) { if (current == null && projects.size == 1) pick(projects.first().slug) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Project", Modifier.weight(1f))
+            TextButton(onClick = { open = true }) { Text(projects.firstOrNull { it.slug == current }?.name?.ifBlank { null } ?: current ?: "Choose") }
+            DropdownMenu(open, { open = false }) {
+                projects.forEach { p -> DropdownMenuItem(text = { Text(p.name.ifBlank { p.slug }) }, onClick = { open = false; pick(p.slug) }) }
+            }
+        }
     }
 }

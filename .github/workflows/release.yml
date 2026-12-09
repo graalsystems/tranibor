@@ -331,7 +331,11 @@ jobs:
           context: .
           file: ${{ matrix.file }}
           target: ${{ matrix.target }}
-          build-contexts: ${{ matrix.image == 'api' && 'cli=dist/cli,outpost=dist/outpost' || '' }}
+          # One context per line: build-push-action splits this list on newlines only, so a comma would make one
+          # context named `cli` at the path `dist/cli,outpost=dist/outpost` (the 0.31.0 release failed so).
+          build-contexts: |
+            ${{ matrix.image == 'api' && 'cli=dist/cli' || '' }}
+            ${{ matrix.image == 'api' && 'outpost=dist/outpost' || '' }}
           platforms: linux/${{ matrix.platform }}
           # The About panel shows which commit the image was built from (S42-12, `GET /edition`).
           build-args: REVISION=${{ github.sha }}

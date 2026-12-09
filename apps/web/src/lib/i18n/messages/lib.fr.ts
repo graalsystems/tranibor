@@ -630,4 +630,66 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.agentDiff.case": "Cas {name}", // lang: fr-ok
   "lib.agentDiff.caseDetail": "son entrée ou ses assertions", // lang: fr-ok
   "lib.agentDiff.field": "Champ {key}", // lang: fr-ok
+  "lib.rules.glob.any": "n'importe quoi", // lang: fr-ok
+  "lib.rules.glob.is": "vaut {value}", // lang: fr-ok
+  "lib.rules.glob.endsIn": "se termine par {value}", // lang: fr-ok
+  "lib.rules.glob.startsWith": "commence par {value}", // lang: fr-ok
+  "lib.rules.glob.contains": "contient {value}", // lang: fr-ok
+  "lib.rules.glob.matches": "correspond à {value}", // lang: fr-ok
+  "lib.rules.tools.any": "n'importe quel outil", // lang: fr-ok
+  "lib.rules.tools.one": "l'outil {name}", // lang: fr-ok
+  "lib.rules.tools.family": "les outils {prefix}", // lang: fr-ok
+  "lib.rules.tools.matching": "les outils correspondant à {name}", // lang: fr-ok
+  "lib.rules.mcp.ofAny": "de n'importe quel serveur MCP", // lang: fr-ok
+  "lib.rules.mcp.ofServer": "du serveur {server}", // lang: fr-ok
+  "lib.rules.mcp.everyTool": "tous les outils {of}", // lang: fr-ok
+  "lib.rules.connector.ofAny": "de n'importe quel connecteur", // lang: fr-ok
+  "lib.rules.connector.ofType": "du connecteur {type}", // lang: fr-ok
+  "lib.rules.connector.anyOperation": "n'importe quelle opération", // lang: fr-ok
+  "lib.rules.connector.operation": "l'opération {name}", // lang: fr-ok
+  "lib.rules.condition.not": "{argument} ne correspond pas à : {pattern}", // lang: fr-ok
+  "lib.rules.when": "quand {conditions}", // lang: fr-ok
+  "lib.rules.and": "et", // lang: fr-ok
+  "lib.rules.shell.startsWith": "les commandes shell qui commencent par `{prefix}`", // lang: fr-ok
+  "lib.rules.shell.matching": "les commandes shell correspondant à `{pattern}`", // lang: fr-ok
+  "lib.rules.files.under": "les fichiers sous {path}", // lang: fr-ok
+  "lib.rules.files.named": "les fichiers nommés {name}", // lang: fr-ok
+  "lib.rules.files.matching": "les fichiers correspondant à `{glob}`", // lang: fr-ok
+  "lib.rules.host.any": "n'importe quel hôte", // lang: fr-ok
+  "lib.rules.host.under": "n'importe quel hôte sous {domain}", // lang: fr-ok
+  "lib.rules.host.one": "l'hôte {host}", // lang: fr-ok
+  "lib.rules.model.any": "n'importe quel modèle", // lang: fr-ok
+  "lib.rules.model.anyOf": "n'importe quel modèle {provider}", // lang: fr-ok
+  "lib.rules.model.one": "le modèle {model}", // lang: fr-ok
+  "lib.rules.action.call": "appeler {what}", // lang: fr-ok
+  "lib.rules.action.reach": "joindre {what}", // lang: fr-ok
+  "lib.rules.action.run": "exécuter {what}", // lang: fr-ok
+  "lib.rules.action.read": "lire {what}", // lang: fr-ok
+  "lib.rules.action.write": "écrire dans {what}", // lang: fr-ok
+  "lib.rules.action.use": "utiliser {what}", // lang: fr-ok
+  "lib.rules.may.ceiling": "Les agents de cette organisation peuvent {action}", // lang: fr-ok
+  "lib.rules.mayNot.ceiling": "Interdit aux agents de cette organisation : {action}", // lang: fr-ok
+  "lib.rules.may.project": "Les agents de ce projet peuvent {action}", // lang: fr-ok
+  "lib.rules.mayNot.project": "Interdit aux agents de ce projet : {action}", // lang: fr-ok
+  "lib.rules.may.agent": "Cet agent peut {action}", // lang: fr-ok
+  "lib.rules.mayNot.agent": "Interdit à cet agent : {action}", // lang: fr-ok
+  "lib.rules.runsMay.ceiling": "Les exécutions de cette organisation peuvent {action}", // lang: fr-ok
+  "lib.rules.runsMayNot.ceiling": "Interdit aux exécutions de cette organisation : {action}", // lang: fr-ok
+  "lib.rules.runsMay.project": "Les exécutions de ce projet peuvent {action}", // lang: fr-ok
+  "lib.rules.runsMayNot.project": "Interdit aux exécutions de ce projet : {action}", // lang: fr-ok
+  "lib.rules.runsMay.agent": "Les exécutions de cet agent peuvent {action}", // lang: fr-ok
+  "lib.rules.runsMayNot.agent": "Interdit aux exécutions de cet agent : {action}", // lang: fr-ok
+  "lib.rules.ask.calls": "Une personne doit approuver tout appel visant {what}", // lang: fr-ok
+  "lib.rules.ask.writes": "Une personne doit approuver toute écriture dans {what}", // lang: fr-ok
+  "lib.rules.withSchema": "quand les arguments de l'appel satisfont la condition écrite à côté", // lang: fr-ok
+  "lib.rules.effect.deny": "Refuser", // lang: fr-ok
+  "lib.rules.effect.ask": "Demander", // lang: fr-ok
+  "lib.rules.effect.allow": "Autoriser", // lang: fr-ok
+  "lib.rules.unreadable": "{effect} : {rule}", // lang: fr-ok
+  "lib.rules.default.onlyAllowed.ceiling": "Les agents de cette organisation ne peuvent faire que ce que les règles ci-dessous autorisent.", // lang: fr-ok
+  "lib.rules.default.onlyAllowed.project": "Les agents de ce projet ne peuvent faire que ce que les règles ci-dessous autorisent.", // lang: fr-ok
+  "lib.rules.default.onlyAllowed.agent": "Cet agent ne peut faire que ce que les règles ci-dessous autorisent.", // lang: fr-ok
+  "lib.rules.default.mustAsk.ceiling": "Les agents de cette organisation doivent demander à une personne avant tout ce que les règles ci-dessous n'autorisent pas.", // lang: fr-ok
+  "lib.rules.default.mustAsk.project": "Les agents de ce projet doivent demander à une personne avant tout ce que les règles ci-dessous n'autorisent pas.", // lang: fr-ok
+  "lib.rules.default.mustAsk.agent": "Cet agent doit demander à une personne avant tout ce que les règles ci-dessous n'autorisent pas.", // lang: fr-ok
 };

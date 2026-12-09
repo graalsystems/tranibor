@@ -35,6 +35,19 @@ def test_only_inline_outputs_are_asked_for_in_the_result(stage_input: StageInput
     assert not missing.ok and "`deck`" in (missing.error or "")
 
 
+def test_a_result_with_no_outputs_at_all_says_it_was_probably_cut(tmp_path: Path) -> None:
+    # tranibor#2807: a call cut at the output limit keeps `status` and `summary`, and loses `outputs`.
+    path = tmp_path / "result.json"
+    path.write_text(json.dumps({"status": "done", "summary": "weekly note"}), encoding="utf-8")
+    cut = load_result(path, ["note_markdown"])
+    assert not cut.ok and "no `outputs` at all" in (cut.error or "") and "`write_output`" in (cut.error or "")
+    path.write_text(
+        json.dumps({"status": "done", "summary": "s", "outputs": {"other": "x"}}), encoding="utf-8"
+    )
+    partial = load_result(path, ["note_markdown"])
+    assert not partial.ok and "no `outputs` at all" not in (partial.error or "")
+
+
 def test_the_task_does_not_ask_for_a_file_as_a_key_of_outputs(stage_input: StageInput) -> None:
     task = _task_markdown(_typed(stage_input))
     assert "`summary_markdown`" in task
