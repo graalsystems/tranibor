@@ -26,16 +26,24 @@ What is offered, and why not more:
 - an operation whose organisation policy is `approval` (a governed action already) is not offered either.
 - the diff: when the need also serves a read operation `<operation>_preview` (`conversation_needs.previews`),
   the proposal calls it with the same arguments, as the person, and keeps what it returned in `diff`.
+- ADR 0277 amendment (S63-121): the writes of the connectors an administrator opened to Ask
+  (`ask_sources.reach`) are proposed the same way, one card per call, under `<connector>__<operation>`: the
+  row is `need` = the connector and `target = {"source": <connector>, "effects": [...]}`. Only writes the
+  organisation's policy leaves `allowed`; an `approval` write stays out (its effect would run under the
+  connector's own identity). The confirmation reads the offer again and runs the call as THE PERSON
+  (`user_consent` or `user_exchange`, never the service's), and a call that may have reached the source is not
+  sent twice (`_confirm_reached`).
 - a confirmed call is booked like any tool call of a conversation (`_book`): a ledger line (installation and
   person named), the conversation's tool-call count, and a `tool.called` event.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -61,18 +69,31 @@ from .broker import (
     call,
     call_id,
     check_arguments,
+    effects_of,
     member_audit,
     tool_action,
 )
+from .connected_accounts import NOT_CONNECTED
 from .conversation_needs import need_identities, previews, write_tools
 from .conversation_web import MARKED_SUMMARY, carry_mark, is_tainted
 from .events import persist_event
-from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
+from .identity_exchange import SERVICE, UNAVAILABLE, USER_CONSENT, USER_EXCHANGE, Acting
 from .mcp_gateway import RouteRefusal, route_of
+from .outpost_writes import IDEMPOTENCY_KEY, platform_arguments_of
+
+if TYPE_CHECKING:
+    from .ask_sources import Reach
 
 #: A proposal nobody decided in this time is `expired`.
 EXPIRES_AFTER = timedelta(hours=24)
 SUMMARY_CHARS = 300
+#: What a confirmed call's stored answer says when nothing reached the source: sending it again is safe.
+_SENT_NOTHING = frozenset({NOT_CONNECTED, UNAVAILABLE, "network_policy", "rate_limited"})
+#: Said to the model when a source write would send data out of a discussion that read restricted content.
+EXPORT_REFUSED = (
+    "action not proposed: this write sends data out of the organisation and the discussion already read "
+    "restricted content (ADR 0253)"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +107,8 @@ class Proposable:
     governed: bool = False
     #: The read operation that previews this write at the source, when it serves one.
     preview: BrokerTool | None = None
+    #: A connector opened to Ask (S63-121): the identity it is called under, the person's.
+    reached_as: str | None = None
 
     def loop_tool(self) -> LoopTool:
         how = (
@@ -97,7 +120,24 @@ class Proposable:
             f"{self.tool.operation.description or self.tool.operation.name} - a WRITE: calling it does not "
             f"run it, it proposes it: {how}"
         )
+        if self.reached_as:
+            description = f"[{self.tool.connector.name}] {description}"
         return LoopTool(self.name, description, tool_parameters(self.tool))
+
+
+def reached_proposable(found: Reach) -> dict[str, Proposable]:
+    """The writes of the connectors opened to Ask, as proposals (S63-121)."""
+    return {
+        name: Proposable(
+            name,
+            tool.connector.name,
+            tool,
+            preview=found.previews.get(name),
+            reached_as=found.identities.get(tool.connector.name),
+        )
+        for name, tool in found.writes.items()
+        if tool.connector.name in found.identities
+    }
 
 
 def summary_of(need: str, operation: str, arguments: dict[str, Any]) -> str:
@@ -150,10 +190,13 @@ async def offered_writes(
     }
 
 
-async def _acting(session: AsyncSession, record: AgentSessionRecord, connector: str) -> Acting:
+async def _acting(
+    session: AsyncSession, record: AgentSessionRecord, connector: str, mode: str | None = None
+) -> Acting:
     """The person of the conversation: through the identity exchange, or under their connected account when
-    the need's binding says `user_consent` (the broker serves both, `acting=`)."""
-    mode = (await need_identities(session, record)).get(connector, USER_EXCHANGE)
+    the need's binding says `user_consent` (the broker serves both, `acting=`). A connector opened to Ask has
+    no binding: `mode` is the identity it was reached under (`ask_sources.reach_identity`)."""
+    mode = mode or (await need_identities(session, record)).get(connector, USER_EXCHANGE)
     user = await session.get(User, record.user_id) if record.user_id else None
     return Acting(
         USER_CONSENT if mode == USER_CONSENT else USER_EXCHANGE,
@@ -220,7 +263,7 @@ async def _diff(
     project = await session.get(Project, record.project_id) if record.project_id else None
     if project is None:
         return None
-    acting = await _acting(session, record, entry.preview.connector.name)
+    acting = await _acting(session, record, entry.preview.connector.name, entry.reached_as)
     code, body = await call(session, entry.preview, arguments, project=project, acting=acting)
     await _book(session, record, project, entry.preview, code, body, acting)
     if code != 200 or not isinstance(body, dict):
@@ -270,6 +313,29 @@ async def _propose_governed(
     return row
 
 
+def _canonical(arguments: dict[str, Any]) -> str:
+    return json.dumps(arguments, sort_keys=True, ensure_ascii=False, default=str)
+
+
+async def _same_proposal(
+    session: AsyncSession, record: AgentSessionRecord, entry: Proposable, arguments: dict[str, Any]
+) -> ConversationAction | None:
+    """The same call already made in this discussion (connector, operation, arguments) and not refused or
+    expired: the same call is the same action (#1379), so a model that repeats it files no second card."""
+    rows = (
+        await session.execute(
+            select(ConversationAction).where(
+                ConversationAction.conversation_id == record.id,
+                ConversationAction.need == entry.need,
+                ConversationAction.operation == entry.tool.operation.name,
+                ConversationAction.status.in_(("proposed", "confirmed", "executed")),
+            )
+        )
+    ).scalars()
+    wanted = _canonical(arguments)
+    return next((r for r in rows if _canonical(dict(r.arguments)) == wanted), None)
+
+
 async def propose(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -284,6 +350,15 @@ async def propose(
     except (ArgumentsRefused, ArgumentsOutsideGrant) as refusal:
         return f"action not proposed: {refusal}"
     operation = entry.tool.operation.name
+    if entry.reached_as:
+        if "exports_data" in effects_of(entry.tool) and is_tainted(record):
+            return EXPORT_REFUSED
+        same = await _same_proposal(session, record, entry, arguments)
+        if same is not None:
+            return (
+                f"Action `{same.id}` is already proposed ({same.status}): {same.summary}. Nothing new was "
+                "proposed; do not call the tool again for it."
+            )
     diff = await _diff(session, record, entry, arguments)
     if entry.governed:
         proposed = await _propose_governed(session, record, entry, arguments)
@@ -319,6 +394,9 @@ async def propose(
         arguments=arguments,
         summary=summary_of(entry.need, operation, arguments),
         diff=diff,
+        target=(
+            {"source": entry.need, "effects": sorted(effects_of(entry.tool))} if entry.reached_as else None
+        ),
     )
     marked = carry_mark(record, action)
     session.add(action)
@@ -332,6 +410,7 @@ async def propose(
             "need": entry.need,
             "operation": operation,
             "summary": action.summary,
+            **({"source": entry.need} if entry.reached_as else {}),
             **marked,
         },
     )
@@ -460,6 +539,11 @@ async def confirm(
         action.status = "expired"
         await session.commit()
         raise _typed(f"action {action.id} expired: the assistant must propose it again", "action_expired")
+    source = str((action.target or {}).get("source") or "") if action.kind == "write" else ""
+    if source:  # S63-121: a write of a connector opened to Ask, run as the person (even one named `tranibor`)
+        if edits is not None:
+            raise _typed("only a proposal with a form takes edits", "no_form")
+        return await _confirm_reached(session, record, action, principal, source)
     from .conversation_platform import NEED as PLATFORM_NEED
 
     if action.need == PLATFORM_NEED:  # S63-61/62: a platform proposal (a work item, an action on one, a save)
@@ -500,10 +584,28 @@ async def confirm(
             "not_available",
         )
     acting = await _acting(session, record, entry.tool.connector.name)
+    return await _execute(
+        session, record, project, action, entry.tool, acting, principal, arguments=dict(action.arguments)
+    )
+
+
+async def _execute(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    action: ConversationAction,
+    tool: BrokerTool,
+    acting: Acting,
+    principal: Principal,
+    *,
+    arguments: dict[str, Any],
+) -> ConversationAction:
+    """The call of a confirmed action through the broker, as `acting`, booked, journaled and audited."""
+    source = str((action.target or {}).get("source") or "") if action.kind == "write" else ""
     action.confirmed_by, action.confirmed_at, action.status = principal.user_id, utcnow(), "confirmed"
-    code, body = await call(session, entry.tool, dict(action.arguments), project=project, acting=acting)
+    code, body = await call(session, tool, arguments, project=project, acting=acting)
     action.result = {"status_code": code, "body": body}
-    await _book(session, record, project, entry.tool, code, body, acting)
+    await _book(session, record, project, tool, code, body, acting)
     if code == 200:
         action.status, action.executed_at = "executed", utcnow()
     await journal(
@@ -514,7 +616,7 @@ async def confirm(
             "action_id": action.id,
             "status": action.status,
             "status_code": code,
-            **acting.audit(entry.tool.connector.name),
+            **acting.audit(tool.connector.name),
             **member_audit(),
         },
     )
@@ -526,15 +628,67 @@ async def confirm(
         target_type="conversation_action",
         target_id=action.id,
         status=action.status,
+        **({"source": source, **acting.audit(tool.connector.name)} if source else {}),
     )
-    outcome = (
-        "it was executed." if action.status == "executed" else f"the source answered {code}: not executed."
-    )
+    not_connected = isinstance(body, dict) and body.get("type") == NOT_CONNECTED
+    if action.status == "executed":
+        outcome = "it was executed."
+    elif not_connected:
+        outcome = "not executed: their account is not connected, they connect it and confirm again."
+    else:
+        outcome = f"the source answered {code}: not executed."
     _tell_the_conversation(
         record, f"The person confirmed the action `{action.id}` ({action.summary}): {outcome}"
     )
     await session.flush()
     return action
+
+
+def _sent_nothing(result: dict[str, Any] | None) -> bool:
+    body = (result or {}).get("body")
+    return isinstance(body, dict) and body.get("type") in _SENT_NOTHING
+
+
+async def _confirm_reached(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    action: ConversationAction,
+    principal: Principal,
+    source: str,
+) -> ConversationAction:
+    """A write of a connector opened to Ask, confirmed (S63-121): read again (the offer may have closed), run
+    as the person (`user_consent` or `user_exchange`, never the connector's own identity) and, once confirmed,
+    sent again only when nothing reached the source or the operation takes the platform's `action_key`."""
+    from .ask_sources import reached_write
+
+    project = await session.get(Project, record.project_id) if record.project_id else None
+    if project is None:
+        raise _typed("the conversation has no space to act in", "no_project")
+    reached = await reached_write(session, record, project, source, action.operation)
+    if reached is None:
+        raise _typed(
+            f"`{source}` no longer offers this write to Ask: the action is not executed", "not_available"
+        )
+    tool, mode = reached
+    names = platform_arguments_of(tool.connector, action.operation, tool.operation.platform_arguments)
+    takes_key = IDEMPOTENCY_KEY in names
+    if action.status == "confirmed" and not (
+        action.result is not None and (_sent_nothing(action.result) or takes_key)
+    ):
+        raise _typed(
+            f"action {action.id} was already confirmed and the source may have received it: "
+            "it is not sent again",
+            "action_confirmed",
+        )
+    arguments = dict(action.arguments)
+    for name in names:  # the platform's, never the model's
+        arguments.pop(name, None)
+    if takes_key:
+        arguments[IDEMPOTENCY_KEY] = hashlib.sha256(
+            f"{action.id}:{action.operation}:{_canonical(arguments)}".encode()
+        ).hexdigest()[:24]
+    acting = await _acting(session, record, source, mode)
+    return await _execute(session, record, project, action, tool, acting, principal, arguments=arguments)
 
 
 async def refuse(

@@ -39,6 +39,23 @@ export function connectLinksOf(text: string, extra: { connect_url?: string }[] =
   return [...links.values()];
 }
 
+/**
+ * The account a confirmed write could not reach the source with (S63-121): the action stays `confirmed` without
+ * `executed_at` and its stored answer is `account_not_connected` with the console's connect URL. `null` for any
+ * other action.
+ */
+export function unsentForAccount(action: {
+  status: string;
+  executed_at?: string | null;
+  result?: unknown;
+}): ConnectLink | null {
+  if (action.status !== "confirmed" || action.executed_at) return null;
+  const body = (action.result as { body?: { type?: unknown; connect_url?: unknown } } | null | undefined)?.body;
+  if (!body || body.type !== "account_not_connected") return null;
+  const link = connectLinksOf("", [{ connect_url: typeof body.connect_url === "string" ? body.connect_url : undefined }])[0];
+  return link ?? null;
+}
+
 /** A connector's name in words: `microsoft-365` is `Microsoft 365` (the server says the same in its step label). */
 export function serviceName(connector: string): string {
   const words = connector.replace(/[-_.]+/g, " ").trim();

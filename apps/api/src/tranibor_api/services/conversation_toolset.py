@@ -183,9 +183,9 @@ async def turn_toolset(
     conversation tells its model beside its tools (the citation rule, what is remembered) is added to it, so a
     caller that only lists the tools passes a copy."""
     from .agent_sessions import session_tools
-    from .ask_sources import reach_tools
+    from .ask_sources import reach
     from .connector_persons import groups_of_user
-    from .conversation_actions import offered_writes
+    from .conversation_actions import offered_writes, reached_proposable
     from .conversation_extras import conversation_extras
     from .conversation_needs import identities_of, need_tools
     from .conversation_web import offered as offered_web
@@ -198,10 +198,15 @@ async def turn_toolset(
     extras.web = await offered_web(session, record, spec, project)
     identities = await identities_of(session, record, spec)
     # ADR 0277: the house assistant is also offered the reads of the connectors an administrator opened to
-    # it, each as the person. A name the turn already serves (a need's tool, a proposal) is never replaced.
-    reached, reached_as = await reach_tools(session, record, project)
-    for name, tool in reached.items():
+    # it, each as the person, and (S63-121) the writes it may propose for the person to confirm. A name the
+    # turn already serves (a need's tool, a proposal) is never replaced.
+    found = await reach(session, record, project)
+    for name, tool in found.reads.items():
         if name not in tools and not extras.serves(name):
             tools[name] = tool
-            identities.setdefault(tool.connector.name, reached_as[tool.connector.name])
+            identities.setdefault(tool.connector.name, found.identities[tool.connector.name])
+    for name, entry in reached_proposable(found).items():
+        if name not in tools and not extras.serves(name):
+            extras.actions[name] = entry
+            identities.setdefault(entry.tool.connector.name, entry.reached_as or "")
     return TurnToolset(tools, extras, identities)
