@@ -121,6 +121,32 @@ def test_a_governed_write_says_it_waits_for_an_approval() -> None:
     assert preview.warnings == ["A person with the right approves it in the console before it runs."]
 
 
+def test_a_source_write_warns_it_cannot_be_undone_and_reaches_outside() -> None:
+    """A write of a connector opened to Ask (S63-121) carries its effects (ADR 0253) as warnings, keyed."""
+    both = preview_of(
+        _row(
+            need="jira",
+            operation="delete_issue",
+            target={"source": "jira", "effects": ["destructive", "external"]},
+        )
+    )
+    assert both.warnings == ["Cannot be undone.", "Reaches people or systems outside the organisation."]
+    assert [p.key for p in both.warning_phrases] == ["warning.cannot_be_undone", "warning.external"]
+    plain = preview_of(_row(need="jira", operation="create_issue", target={"source": "jira", "effects": []}))
+    assert plain.warnings == [] and plain.title == "Create issue"
+
+
+def test_a_source_named_tranibor_is_previewed_as_a_write() -> None:
+    action = _row(
+        need="tranibor",
+        operation="create_work_item",
+        arguments={"summary": "x"},
+        target={"source": "tranibor", "effects": []},
+    )
+    preview = preview_of(action)
+    assert preview.form is None and preview.lines[0].value == "Tranibor", "not the platform's work item card"
+
+
 def test_a_bound_launch_reads_as_a_start_with_its_inputs() -> None:
     action = _row(
         need="legal_review",

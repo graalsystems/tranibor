@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.31.4
+  version: 0.31.5
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -1062,7 +1062,7 @@ paths:
     get:
       tags: [connectors]
       operationId: listConnectorMemberSecrets
-      description: "The fields the connector's plugin server asks of each member (`member_secret_fields`) and, for each member who has set at least one, which and when (ADR 0278). Never a value. `connector:write`."
+      description: "The fields the connector's plugin server asks of each member (`member_secret_fields`) and, for each member who has set at least one, which and when (ADR 0278). Never a value. The organisation's administrator (`tools:grant`)."
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConnectorMemberSecrets" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1076,7 +1076,7 @@ paths:
     delete:
       tags: [connectors]
       operationId: deleteMemberConnectorSecret
-      description: "An administrator deletes a member's secret for the field (ADR 0278): a member who left, a token that leaked. An administrator never writes or reads one. Audited as `member_secret.admin_delete`. `connector:write`."
+      description: "An administrator deletes a member's secret for the field (ADR 0278): a member who left, a token that leaked. An administrator never writes or reads one. Audited as `member_secret.admin_delete`. The organisation's administrator (`tools:grant`)."
       responses:
         "204": { description: Deleted }
         "403": { $ref: "#/components/responses/Forbidden" }

@@ -4211,7 +4211,11 @@ that server holds, **each as themselves**, so the server's own rights decide wha
 that answers under its own identity only, an outpost, the MCP gateway and a non-MCP connector cannot be opened;
 the page says why. The page also names the tools Ask is not offered (past the cap, or a name the model APIs
 refuse), and a link to the connector opens the operations still closed in the organisation's policy: only the
-`allowed` reads are offered.
+`allowed` operations are offered. Reads are called. A write is a proposal (S63-121): Ask proposes each ticket
+through the source's write operation, the member confirms each card (the card warns when the write cannot be
+undone or reaches outside the organisation), and the source then writes as that member. A card that says
+**Not sent** asks the member to connect their account, then confirm again. To keep a write out of Ask, leave it
+under `approval` or `forbidden`.
 
 A member sees, in the composer next to the model, a **Sources** chip: the number of sources Ask can use, a dot when
 one needs a connection, and a list with a **Connect**, **Sign in again** or **Reconnect** button for it; the same
