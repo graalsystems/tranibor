@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -94,7 +95,12 @@ def _public_facts(client: httpx.Client, owner: str, name: str) -> RepoFacts | No
     )
 
 
-def fetch_repo_facts(client: httpx.Client, repos: list[str]) -> dict[str, RepoFacts | None]:
+def fetch_repo_facts(
+    client: httpx.Client,
+    repos: list[str],
+    *,
+    refused: Callable[[list[str], str], None] | None = None,
+) -> dict[str, RepoFacts | None]:
     """Facts for each `owner/name`, `None` for a repository GitHub does not know (renamed away, deleted).
 
     Only GitHub's `NOT_FOUND` makes a repository unknown. Any other error on one repository
@@ -102,14 +108,24 @@ def fetch_repo_facts(client: httpx.Client, repos: list[str]) -> dict[str, RepoFa
     raises `GitHubUnreadableError` if that fails too: a refusal is not an absence, and an entry
     dropped on it would leave the catalogue for nothing.
 
+    With `refused` (a best-effort reader: discovery), a batch or a repository GitHub does not
+    answer is handed to it with the reason and left out of the result, and the other batches are
+    still read: one refused batch does not cost the thousands read around it.
+
     The batches are sorted so the request bodies, hence the recordings, are stable.
     """
     parsed = sorted({p for r in repos if (p := parse_repo(r))})
     result: dict[str, RepoFacts | None] = {}
     for start in range(0, len(parsed), BATCH):
         batch = parsed[start : start + BATCH]
-        response = client.post(GRAPHQL_URL, json={"query": _query(batch)})
-        response.raise_for_status()
+        try:
+            response = client.post(GRAPHQL_URL, json={"query": _query(batch)})
+            response.raise_for_status()
+        except httpx.HTTPError as error:
+            if refused is None:
+                raise
+            refused([f"{owner}/{name}" for owner, name in batch], _reason(error))
+            continue
         payload: dict[str, Any] = response.json()
         data = payload.get("data") or {}
         errors = {
@@ -124,6 +140,18 @@ def fetch_repo_facts(client: httpx.Client, repos: list[str]) -> dict[str, RepoFa
                 result[key] = _facts_of(node)
             elif errors.get(f"r{i}", "NOT_FOUND") == "NOT_FOUND":
                 result[key] = None
-            else:
+            elif refused is None:
                 result[key] = _public_facts(client, owner, name)
+            else:
+                try:
+                    result[key] = _public_facts(client, owner, name)
+                except (httpx.HTTPError, GitHubUnreadableError) as error:
+                    refused([key], _reason(error))
     return result
+
+
+def _reason(error: Exception) -> str:
+    """What GitHub said, short enough for a log line (a 403's body names the limit it hit)."""
+    if isinstance(error, httpx.HTTPStatusError):
+        return f"{error.response.status_code} {error.response.text[:200]}"
+    return str(error)[:200]
