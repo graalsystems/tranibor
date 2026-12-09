@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import gzip
 import json
 import pathlib
 from typing import Any
@@ -264,6 +265,24 @@ def test_a_recording_is_replayed_without_its_authorization_header(tmp_path: path
         assert client.post("https://api.example/graphql", json={"q": 1}).json() == {"ok": True}
         with pytest.raises(_recording.RecordingMissError):
             client.post("https://api.example/graphql", json={"q": 2})
+
+
+def test_a_compressed_answer_is_recorded_and_handed_back_once_decoded(tmp_path: pathlib.Path) -> None:
+    body = json.dumps({"full_name": "a/b"}).encode()
+
+    class Gzipped(httpx.BaseTransport):
+        def handle_request(self, request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                headers={"Content-Encoding": "gzip", "Content-Type": "application/json"},
+                content=gzip.compress(body),
+                request=request,
+            )
+
+    with httpx.Client(transport=_recording.RecordTransport(tmp_path, Gzipped())) as client:
+        assert client.get("https://api.github.com/repos/a/b").json() == {"full_name": "a/b"}
+    with _recording.make_client(tmp_path, record=False) as client:
+        assert client.get("https://api.github.com/repos/a/b").json() == {"full_name": "a/b"}
 
 
 def test_the_graphql_query_is_batched_and_a_missing_repository_is_none(tmp_path: pathlib.Path) -> None:
