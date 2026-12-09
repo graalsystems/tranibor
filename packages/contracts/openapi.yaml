@@ -15556,6 +15556,30 @@ components:
           description: >-
             Whether the workspace is fixed (ADR 0124 §3): a step touched it, so `fields.repository` may
             no longer name another one.
+        workspaces:
+          type: array
+          items: { type: string }
+          maxItems: 10
+          description: >-
+            Every workspace the work item works on (ADR 0275 §1): its scope, `workspace` first, then the
+            others in the project's order. One entry for a scope of one, empty for a project without one.
+        change_set:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/ChangeSetMember" }
+          description: >-
+            The change requests the work item proposes, one per workspace it changed (ADR 0275 §5), in the
+            order they were opened. `links` still holds the lead's as `change_request`. Empty before the
+            first one opens.
+        change_set_state:
+          type: [string, "null"]
+          enum: [open, merged, partially_merged, closed, null]
+          description: >-
+            The change set as a whole (ADR 0275 §7), derived from its members' states: `open` while none
+            is merged and one is still open; `merged` when every member is merged; `partially_merged` when
+            at least one is merged and another is not (a merge in progress, or one that stopped at a
+            failure: merged members are never reverted); `closed` when every member is closed unmerged.
+            Null while `change_set` is empty.
         totals: { $ref: "#/components/schemas/Totals" }
         budget_usd: { type: [number, "null"], description: "The budget given at launch or by the workflow (ADR 0047); the policy's applies otherwise." }
         estimate: { oneOf: [{ $ref: "#/components/schemas/CostEstimate" }, { type: "null" }] }
@@ -15594,6 +15618,18 @@ components:
             `workflow_version`, `url`, dates and `restricted_knowledge` are filled; everything else is empty.
         created_at: { type: string, format: date-time }
         closed_at: { type: [string, "null"], format: date-time }
+    ChangeSetMember:
+      type: object
+      description: >-
+        One change request of a work item's change set (ADR 0275 §5): the workspace it changes, where it
+        can be seen, the work ref it proposes and its state. `partially_merged` is the change set's state
+        (`WorkItem.change_set_state`), never a member's.
+      required: [workspace, url, ref, state]
+      properties:
+        workspace: { type: string, description: "The workspace's name in its project (ADR 0124)." }
+        url: { type: string, description: "Where the change request can be seen." }
+        ref: { type: string, description: "The work ref the change request proposes to bring in." }
+        state: { type: string, enum: [open, merged, closed] }
     Responsible:
       type: object
       description: >-
@@ -15900,6 +15936,29 @@ components:
         token: { type: [string, "null"] }
         expires_at: { type: [string, "null"], format: date-time }
         repository: { type: [string, "null"], description: "`owner/name`: the only repository the token opens." }
+        grants:
+          x-plugin: software-delivery
+          type: array
+          maxItems: 10
+          description: >-
+            A scope of several repositories (ADR 0275 §8): one token per owner, opening that owner's
+            repositories of the scope and no other. Absent for a scope of one, where `token`, `expires_at`
+            and `repository` say everything as before; when present, `token`, `expires_at` and `repository`
+            are the lead member's owner's grant, so a reader of one token still reads one.
+          items:
+            type: object
+            additionalProperties: false
+            required: [owner, repositories, token, expires_at]
+            properties:
+              owner: { type: string, description: "The account or organisation that owns the repositories." }
+              repositories:
+                type: array
+                minItems: 1
+                maxItems: 10
+                items: { type: string }
+                description: "`owner/name` of each repository the token opens."
+              token: { type: string }
+              expires_at: { type: string, format: date-time }
     WorkItemJourney:
       type: object
       description: >-
