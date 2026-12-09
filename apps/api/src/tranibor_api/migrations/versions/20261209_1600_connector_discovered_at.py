@@ -8,7 +8,7 @@
 The downgrade drops the column; the schedule then discovers every connector again at its next round.
 
 Revision ID: 5c8e1a3d7b42
-Revises: 9e4b6d8f0a21
+Revises: 3d8f1b6a4c92
 Create Date: 2026-12-09 16:00:00+00:00
 """
 
@@ -20,7 +20,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "5c8e1a3d7b42"
-down_revision: str | None = "9e4b6d8f0a21"
+down_revision: str | None = "3d8f1b6a4c92"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
