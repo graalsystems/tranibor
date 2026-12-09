@@ -11,6 +11,10 @@ import { builtinAgentDemo } from "@/mocks/data";
  * its built-in agents were a name and a role at the bottom of the page: nothing said they run, nor
  * what. The empty sentence now points to them, and each says its prompt, model and tools.
  */
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/p/foundation/agents",
+}));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: { email: "lea@acme.dev", memberships: [] } }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -26,6 +30,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       workflowAgents: vi.fn(),
       resolveProjectAgents: vi.fn(),
       createAgent: vi.fn().mockResolvedValue({}),
+      unpinProjectAgent: vi.fn(),
     },
   };
 });
@@ -107,7 +112,7 @@ describe("the project's built-in agents", () => {
     expect(await within(list).findByRole("status")).toHaveTextContent("with the implement playbook as its instructions");
   });
 
-  it("reads the pins a page at a time: More asks for the next page by its cursor (ADR 0206)", async () => {
+  it("reads every page of the pins before the table (ADR 0206, ADR 0265 §6)", async () => {
     const pin = (agent: string) => ({ agent, channel: "stable", version: 1, overrides: {} }) as never;
     vi.mocked(api.projectAgents)
       .mockResolvedValueOnce({ items: [pin("alpha")], meta: { has_more: true, next_cursor: "after-alpha" } })
@@ -121,11 +126,38 @@ describe("the project's built-in agents", () => {
         </QueryClientProvider>,
       );
     });
-    const list = await screen.findByTestId("pins");
-    expect(list.children).toHaveLength(1);
-    fireEvent.click(within(await screen.findByTestId("pins-more")).getByRole("button", { name: "More" }));
-    await waitFor(() => expect(screen.getByTestId("pins").children).toHaveLength(2));
-    expect(api.projectAgents).toHaveBeenLastCalledWith("foundation", { cursor: "after-alpha", limit: 50 });
-    expect(screen.queryByTestId("pins-more")).toBeNull();
+    const table = await screen.findByTestId("pins");
+    expect(within(table).getByText("alpha")).toBeInTheDocument();
+    expect(within(table).getByText("beta")).toBeInTheDocument();
+    expect(api.projectAgents).toHaveBeenLastCalledWith("foundation", { cursor: "after-alpha", limit: 200 });
+  });
+
+  it("unpins the ticked agents once confirmed, saying what is lost, and links Pin an agent to its page", async () => {
+    const pin = (agent: string, overrides = {}) => ({ agent, channel: "stable", version: 2, overrides }) as never;
+    vi.mocked(api.projectAgents).mockResolvedValue({
+      items: [pin("alpha", { limits: { max_turns: 5 } }), pin("beta")],
+      meta: { has_more: false, next_cursor: null },
+    });
+    vi.mocked(api.unpinProjectAgent).mockResolvedValue(undefined as never);
+    await act(async () => {
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <Suspense fallback="…">
+            <ProjectAgentsPage params={Promise.resolve({ slug: "foundation" })} />
+          </Suspense>
+        </QueryClientProvider>,
+      );
+    });
+    const table = await screen.findByTestId("pins");
+    expect(screen.getByRole("link", { name: "Pin an agent" })).toHaveAttribute("href", "/p/foundation/agents/pin");
+    expect(within(table).getByRole("link", { name: "alpha" })).toHaveAttribute("href", "/agents/alpha");
+    fireEvent.click(within(within(table).getByText("alpha").closest("tr")!).getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Unpin" }));
+    expect(api.unpinProjectAgent).not.toHaveBeenCalled();
+    const confirmation = screen.getByTestId("confirmation");
+    expect(confirmation).toHaveTextContent("the limits tightened here are lost");
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Unpin" }));
+    await waitFor(() => expect(api.unpinProjectAgent).toHaveBeenCalledWith("foundation", "alpha"));
+    expect(await screen.findByTestId("pins-outcome")).toHaveTextContent("Done for 1.");
   });
 });

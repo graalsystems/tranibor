@@ -7,6 +7,7 @@
  * of the seven forms. The grammar is the API's (`tranibor_contracts.permissions`): the console reads a rule
  * with the same forms and never decides anything itself, the decision is the API's (`POST /permissions/try`).
  */
+import { type MessageKey, tl } from "./i18n";
 
 export type RuleKind = "mcp" | "connector" | "shell" | "read" | "write" | "egress" | "model";
 export type Effect = "deny" | "ask" | "allow";
@@ -64,116 +65,124 @@ const BRANDS: Record<string, string> = {
 };
 const brand = (name: string): string => BRANDS[name.toLowerCase()] ?? name;
 
+/** A translator: `t` of `useMessages` in a component, `tl` (the rendered locale) by default. */
+export type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
+
 /** A glob said as a phrase about a text: `*-prod` ends in -prod, `prod-*` starts with prod-. */
-export function globPhrase(pattern: string): string {
-  if (pattern === "*" || pattern === "**") return "anything";
+export function globPhrase(pattern: string, t: Translate = tl): string {
+  if (pattern === "*" || pattern === "**") return t("lib.rules.glob.any");
   const stars = pattern.split("*").length - 1;
-  if (stars === 0) return `is ${pattern}`;
-  if (stars === 1 && pattern.startsWith("*")) return `ends in ${pattern.slice(1)}`;
-  if (stars === 1 && pattern.endsWith("*")) return `starts with ${pattern.slice(0, -1)}`;
-  if (stars === 2 && pattern.startsWith("*") && pattern.endsWith("*")) return `contains ${pattern.slice(1, -1)}`;
-  return `matches ${pattern}`;
+  if (stars === 0) return t("lib.rules.glob.is", { value: pattern });
+  if (stars === 1 && pattern.startsWith("*")) return t("lib.rules.glob.endsIn", { value: pattern.slice(1) });
+  if (stars === 1 && pattern.endsWith("*")) return t("lib.rules.glob.startsWith", { value: pattern.slice(0, -1) });
+  if (stars === 2 && pattern.startsWith("*") && pattern.endsWith("*")) return t("lib.rules.glob.contains", { value: pattern.slice(1, -1) });
+  return t("lib.rules.glob.matches", { value: pattern });
 }
 
-const asTools = (name: string): string => {
-  if (name === "*") return "any tool";
-  if (!name.includes("*")) return `the tool ${name}`;
+function asTools(name: string, t: Translate): string {
+  if (name === "*") return t("lib.rules.tools.any");
+  if (!name.includes("*")) return t("lib.rules.tools.one", { name });
   if (name.endsWith("*") && !name.slice(0, -1).includes("*")) {
-    return `the ${name.slice(0, -1).replace(/[_.-]+$/, "")} tools`;
+    return t("lib.rules.tools.family", { prefix: name.slice(0, -1).replace(/[_.-]+$/, "") });
   }
-  return `the tools matching ${name}`;
-};
+  return t("lib.rules.tools.matching", { name });
+}
 
 /** What a rule covers, without the verb: a noun phrase. */
-function covers(parsed: ParsedRule): string {
+function covers(parsed: ParsedRule, t: Translate): string {
   switch (parsed.kind) {
     case "mcp": {
-      const where = parsed.target === "*" ? "any MCP server" : `the ${brand(parsed.target)} server`;
-      return parsed.name === "*" ? `every tool of ${where}` : `${asTools(parsed.name)} of ${where}`;
+      const of = parsed.target === "*" ? t("lib.rules.mcp.ofAny") : t("lib.rules.mcp.ofServer", { server: brand(parsed.target) });
+      return parsed.name === "*" ? t("lib.rules.mcp.everyTool", { of }) : `${asTools(parsed.name, t)} ${of}`;
     }
     case "connector": {
-      const type = parsed.target === "*" ? "any connector" : `the ${brand(parsed.target)} connector`;
-      const operation = parsed.name === "*" ? "any operation" : `the ${parsed.name} operation`;
-      const when = parsed.conditions.map((c) => `${c.argument} ${c.negated ? "does not match: " : ""}${negatedPhrase(c)}`);
-      return `${operation} of ${type}${when.length > 0 ? ` when ${when.join(" and ")}` : ""}`;
+      const of = parsed.target === "*" ? t("lib.rules.connector.ofAny") : t("lib.rules.connector.ofType", { type: brand(parsed.target) });
+      const operation = parsed.name === "*" ? t("lib.rules.connector.anyOperation") : t("lib.rules.connector.operation", { name: parsed.name });
+      const when = parsed.conditions.map((c) =>
+        c.negated ? t("lib.rules.condition.not", { argument: c.argument, pattern: c.pattern }) : `${c.argument} ${globPhrase(c.pattern, t)}`,
+      );
+      const said = `${operation} ${of}`;
+      return when.length > 0 ? `${said} ${t("lib.rules.when", { conditions: when.join(` ${t("lib.rules.and")} `) })}` : said;
     }
     case "shell":
       return parsed.target.endsWith("*") && !parsed.target.slice(0, -1).includes("*")
-        ? `shell commands that start with \`${parsed.target.slice(0, -1).trimEnd()}\``
-        : `shell commands matching \`${parsed.target}\``;
+        ? t("lib.rules.shell.startsWith", { prefix: parsed.target.slice(0, -1).trimEnd() })
+        : t("lib.rules.shell.matching", { pattern: parsed.target });
     case "read":
     case "write":
-      return `files ${filesPhrase(parsed.target)}`;
+      return filesPhrase(parsed.target, t);
     case "egress": {
-      if (parsed.target === "*") return "any host";
-      if (parsed.target.startsWith("*.")) return `any host under ${parsed.target.slice(2)}`;
-      return `the host ${parsed.target}`;
+      if (parsed.target === "*") return t("lib.rules.host.any");
+      if (parsed.target.startsWith("*.")) return t("lib.rules.host.under", { domain: parsed.target.slice(2) });
+      return t("lib.rules.host.one", { host: parsed.target });
     }
     case "model": {
-      if (parsed.target === "*") return "any model";
+      if (parsed.target === "*") return t("lib.rules.model.any");
       const [provider, ...rest] = parsed.target.split("/");
       const id = rest.join("/");
-      return id === "*" ? `any model of ${brand(provider ?? "")}` : `the model ${parsed.target}`;
+      return id === "*" ? t("lib.rules.model.anyOf", { provider: brand(provider ?? "") }) : t("lib.rules.model.one", { model: parsed.target });
     }
   }
 }
 
-function negatedPhrase(c: { negated: boolean; pattern: string }): string {
-  if (!c.negated) return globPhrase(c.pattern);
-  return c.pattern;
+function filesPhrase(glob: string, t: Translate): string {
+  if (glob.endsWith("/**")) return t("lib.rules.files.under", { path: glob.slice(0, -2) });
+  if (!glob.includes("*")) return t("lib.rules.files.named", { name: glob });
+  return t("lib.rules.files.matching", { glob });
 }
 
-function filesPhrase(glob: string): string {
-  if (glob.endsWith("/**")) return `under ${glob.slice(0, -2)}`;
-  if (!glob.includes("*")) return `named ${glob}`;
-  return `matching \`${glob}\``;
-}
-
-const SUBJECT: Record<Level, string> = {
-  ceiling: "Agents in this organisation",
-  project: "Agents in this project",
-  agent: "This agent",
+/** The verb of a rule's kind, said after "may" or "may not". */
+const ACTION: Record<Exclude<RuleKind, "mcp" | "connector">, MessageKey> = {
+  egress: "lib.rules.action.reach",
+  shell: "lib.rules.action.run",
+  read: "lib.rules.action.read",
+  write: "lib.rules.action.write",
+  model: "lib.rules.action.use",
 };
 
-const SUBJECT_RUNS: Record<Level, string> = {
-  ceiling: "Runs in this organisation",
-  project: "Runs in this project",
-  agent: "Runs of this agent",
+/** "{subject} may {action}" and "{subject} may not {action}" per level: a whole clause, so each language agrees its verb. */
+const MAY: Record<Level, Record<"allow" | "deny", MessageKey>> = {
+  ceiling: { allow: "lib.rules.may.ceiling", deny: "lib.rules.mayNot.ceiling" },
+  project: { allow: "lib.rules.may.project", deny: "lib.rules.mayNot.project" },
+  agent: { allow: "lib.rules.may.agent", deny: "lib.rules.mayNot.agent" },
 };
 
-const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+/** The same of runs, for the network: a run reaches a host, not an agent. */
+const RUNS_MAY: Record<Level, Record<"allow" | "deny", MessageKey>> = {
+  ceiling: { allow: "lib.rules.runsMay.ceiling", deny: "lib.rules.runsMayNot.ceiling" },
+  project: { allow: "lib.rules.runsMay.project", deny: "lib.rules.runsMayNot.project" },
+  agent: { allow: "lib.rules.runsMay.agent", deny: "lib.rules.runsMayNot.agent" },
+};
 
-/** One rule as one sentence. A rule the grammar cannot read is said as written. */
-export function ruleSentence(effect: Effect, rule: RuleIn, level: Level = "project"): string {
+const EFFECT_WORD: Record<Effect, MessageKey> = {
+  deny: "lib.rules.effect.deny",
+  ask: "lib.rules.effect.ask",
+  allow: "lib.rules.effect.allow",
+};
+
+/** One rule as one sentence, in the reader's language. A rule the grammar cannot read is said as written. */
+export function ruleSentence(effect: Effect, rule: RuleIn, level: Level = "project", t: Translate = tl): string {
   const text = ruleText(rule);
   const parsed = parseRule(text);
-  if (!parsed) return `${capital(effect)}: ${text}`;
-  const withSchema = typeof rule !== "string" && rule.when != null ? ", when the call's arguments match the condition written beside it" : "";
-  const what = covers(parsed);
+  if (!parsed) return t("lib.rules.unreadable", { effect: t(EFFECT_WORD[effect]), rule: text });
+  const withSchema = typeof rule !== "string" && rule.when != null ? `, ${t("lib.rules.withSchema")}` : "";
+  const what = covers(parsed, t);
   let sentence: string;
   if (effect === "ask") {
-    sentence = `A person must approve ${parsed.kind === "connector" ? `calls of ${what}` : parsed.kind === "write" ? `writes to ${what.replace(/^files /, "files ")}` : `calls of ${what}`}`;
-  } else if (parsed.kind === "egress") {
-    sentence = `${SUBJECT_RUNS[level]} ${effect === "deny" ? "may not" : "may"} reach ${what}`;
-  } else if (parsed.kind === "shell") {
-    sentence = `${SUBJECT[level]} ${effect === "deny" ? "may not" : "may"} run ${what}`;
-  } else if (parsed.kind === "read") {
-    sentence = `${SUBJECT[level]} ${effect === "deny" ? "may not" : "may"} read ${what}`;
-  } else if (parsed.kind === "write") {
-    sentence = `${SUBJECT[level]} ${effect === "deny" ? "may not" : "may"} write ${what}`;
-  } else if (parsed.kind === "model") {
-    sentence = `${SUBJECT[level]} ${effect === "deny" ? "may not" : "may"} use ${what}`;
+    sentence = t(parsed.kind === "write" ? "lib.rules.ask.writes" : "lib.rules.ask.calls", { what });
+  } else if (parsed.kind === "mcp" || parsed.kind === "connector") {
+    sentence = t(MAY[level][effect], { action: t("lib.rules.action.call", { what }) });
   } else {
-    sentence = `${SUBJECT[level]} ${effect === "deny" ? "may not" : "may"} call ${what}`;
+    const clauses = parsed.kind === "egress" ? RUNS_MAY : MAY;
+    sentence = t(clauses[level][effect], { action: t(ACTION[parsed.kind], { what }) });
   }
   return `${sentence}${withSchema}.`;
 }
 
 /** A level's `default`, said. `allow` says nothing: it is what no rule changes. */
-export function defaultSentence(value: Effect, level: Level = "project"): string | null {
+export function defaultSentence(value: Effect, level: Level = "project", t: Translate = tl): string | null {
   if (value === "allow") return null;
-  const who = SUBJECT[level];
-  return value === "deny" ? `${who} may only do what the rules below allow.` : `${who} must ask a person before anything the rules below do not allow.`;
+  return t(value === "deny" ? `lib.rules.default.onlyAllowed.${level}` : `lib.rules.default.mustAsk.${level}`);
 }
 
 // ───────────────────────── the builder ─────────────────────────

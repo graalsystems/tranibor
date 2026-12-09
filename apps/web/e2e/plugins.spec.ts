@@ -15,20 +15,26 @@ test("install waits for a second administrator, who approves; a server links to 
   await expect(page.getByText("hello 1.0.0 is installed.")).toBeVisible();
   await expect(page.getByTestId("installed-hello")).toBeVisible();
 
+  // The installed plugins are a table (ADR 0265); a row opens the plugin's page, where its gestures are.
+  await page.getByTestId("installed-servicenow").getByRole("link", { name: /^servicenow/ }).click();
+  await expect(page).toHaveURL(/\/library\/plugins\/installed\?name=servicenow$/);
   // An upgrade of the default servicenow brings a server: it waits, and its asker cannot approve it.
   await page.getByTestId("installed-servicenow").getByRole("button", { name: "Upgrade to 0.2.0" }).click();
   await expect(page.getByTestId("outcome-pending")).toContainText("it brings the server `servicenow`");
+  await page.getByRole("link", { name: "All plugins" }).click();
   const mine = page.locator("[data-testid^=approval-]").filter({ hasText: "You asked for it" });
   await mine.getByRole("button", { name: "Approve and install" }).click();
   await expect(mine.getByRole("alert")).toContainText("the administrator who asked cannot approve");
 
-  // Uninstalling triage keeps what the organisation changed.
+  // Uninstalling triage, from its page, keeps what the organisation changed.
+  await page.getByTestId("installed-triage").getByRole("link", { name: /^triage/ }).click();
   const triage = page.getByTestId("installed-triage");
   await triage.getByRole("button", { name: "Uninstall" }).click();
   await triage.getByTestId("confirmation").getByRole("button", { name: "Uninstall" }).click();
   await expect(page.getByTestId("outcome-uninstalled")).toContainText("agents: triage-lead; skills: sizing.");
 
   // The server is unconfigured; Configure opens its connector with its own settings.
+  await page.goto("/library/plugins/installed?name=servicenow");
   const server = page.getByTestId("installed-servicenow").getByTestId("server-servicenow");
   await expect(server).toContainText("unconfigured");
   await server.getByRole("link", { name: "Configure" }).click();

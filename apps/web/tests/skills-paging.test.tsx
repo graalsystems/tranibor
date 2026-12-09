@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import SkillsPage from "@/app/skills/page";
 import { api } from "@/lib/api";
 
-/** The installed skills are read one page at a time and "More" asks for the next (ADR 0206). */
+/** The installed skills are the table of the console (ADR 0265): every page read, searched, imported elsewhere. */
 vi.mock("next/navigation", () => ({
   usePathname: () => "/skills",
   useRouter: () => ({ push: vi.fn() }),
@@ -27,22 +27,33 @@ beforeEach(() => {
   );
 });
 
-describe("the installed skills", () => {
-  it("shows the first page, and More reads the next by its cursor", async () => {
-    await act(async () => {
-      render(
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <SkillsPage />
-        </QueryClientProvider>,
-      );
-    });
+function page() {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <SkillsPage />
+    </QueryClientProvider>,
+  );
+}
+
+describe("the installed skills (ADR 0265)", () => {
+  it("reads every page before the table, which links each skill and the import page", async () => {
+    await act(async () => void page());
     const table = await screen.findByTestId("installed-skills");
-    expect(within(table).getByRole("link", { name: "alpha" })).toBeInTheDocument();
-    expect(within(table).queryByRole("link", { name: "beta" })).toBeNull();
-    expect(api.skillsPage).toHaveBeenCalledWith("acme", { cursor: undefined, limit: 50 });
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
-    await waitFor(() => expect(within(table).getByRole("link", { name: "beta" })).toBeInTheDocument());
-    expect(within(table).getByRole("link", { name: "alpha" })).toBeInTheDocument();
+    await waitFor(() => expect(within(table).getByRole("link", { name: /beta/ })).toBeInTheDocument());
+    expect(within(table).getByRole("link", { name: /alpha/ })).toHaveAttribute("href", "/skills/alpha");
+    expect(api.skillsPage).toHaveBeenCalledWith("acme", { cursor: undefined, limit: 100 });
+    expect(api.skillsPage).toHaveBeenCalledWith("acme", { cursor: "alpha", limit: 100 });
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Import a skill" })).toHaveAttribute("href", "/skills/new");
+    // The import forms left the list for their own page.
+    expect(screen.queryByText("Import from a repository")).toBeNull();
+  });
+
+  it("searches the skills it holds", async () => {
+    await act(async () => void page());
+    await screen.findByTestId("skill-beta");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search" }), { target: { value: "about alpha" } });
+    await waitFor(() => expect(screen.queryByTestId("skill-beta")).toBeNull());
+    expect(screen.getByTestId("skill-alpha")).toBeInTheDocument();
   });
 });

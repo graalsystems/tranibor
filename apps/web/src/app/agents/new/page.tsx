@@ -45,6 +45,8 @@ function BuilderLoading() {
 }
 
 const MIN_DESCRIPTION = 10;
+/** The 409's code when the organisation has no `agent-drafter` agent (finding #2703). */
+const NO_DRAFTER = "draft_no_drafter";
 
 /**
  * A new agent, on a full page (S39-05). Step 1 asks for two things only — a name and what the agent
@@ -73,6 +75,8 @@ function NewAgent() {
   const [notes, setNotes] = useState<string[]>([]);
   const [drafting, setDrafting] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
+  // The organisation has no `agent-drafter` (finding #2703): a plugin to install, not a gateway failure.
+  const [noDrafter, setNoDrafter] = useState(false);
   const { org, me } = useSession();
   // `?scope=project&project=dev`: the project page's "New project agent" says where it starts.
   const wantedScope = search.get("scope");
@@ -119,6 +123,7 @@ function NewAgent() {
   /** One model call; nothing is saved. The form opens pre-filled and a person reviews it. */
   async function draftIt() {
     setDraftError(null);
+    setNoDrafter(false);
     setDrafting(true);
     try {
       const draft = await api.draftAgent(org, {
@@ -135,6 +140,10 @@ function NewAgent() {
       setNotes(draft.notes ?? []);
       router.push(configureUrl);
     } catch (cause) {
+      if (cause instanceof ApiError && cause.problem.code === NO_DRAFTER) {
+        setNoDrafter(true);
+        return;
+      }
       setDraftError(
         cause instanceof ApiError && cause.status === 429
           ? t("agents.newAgent.tooMany")
@@ -214,7 +223,7 @@ function NewAgent() {
               <Button
                 type="button"
                 tone="primary"
-                disabled={!ready || drafting || !org}
+                disabled={!ready || drafting || !org || noDrafter}
                 onClick={() => void draftIt()}
               >
                 {drafting
@@ -261,6 +270,16 @@ function NewAgent() {
               </p>
             )}
             {draftError && <ErrorNote>{draftError}</ErrorNote>}
+            {noDrafter && (
+              <ErrorNote>
+                <span data-testid="draft-no-drafter">
+                  {t("agents.newAgent.noDrafter")}{" "}
+                  <Link href="/library/plugins" className="underline">
+                    {t("agents.newAgent.noDrafterLink")}
+                  </Link>
+                </span>
+              </ErrorNote>
+            )}
           </form>
         </Card>
         <TemplateGallery org={org} onPick={fromTemplate} />

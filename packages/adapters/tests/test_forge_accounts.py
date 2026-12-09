@@ -178,7 +178,7 @@ async def test_a_forge_that_does_not_answer_a_lookup_is_an_error_naming_it() -> 
         return httpx.MockTransport(lambda request: httpx.Response(status, json=body))
 
     for transport, code in (
-        (answer(403, {"message": "rate limited"}), "unreadable"),
+        (answer(500, {"message": "boom"}), "unreadable"),
         (answer(200, ["not", "an", "object"]), "unreadable"),
         (answer(200, {"id": "583231", "login": "octo"}), "no_numeric_user_id"),
     ):
@@ -192,6 +192,52 @@ async def test_a_forge_that_does_not_answer_a_lookup_is_an_error_naming_it() -> 
     with pytest.raises(ForgeAccountError) as down:
         await lookup_user("github", "https://github.com", "octo", transport=httpx.MockTransport(unreachable))
     assert down.value.code == "unreachable"
+
+
+async def test_a_forge_that_hides_its_profiles_is_named_private_unless_a_lookup_token_opens_it() -> None:
+    """#2709: GHES in private mode or a restricted GitLab answers 401/403 to an anonymous lookup: `private`,
+    not a forge failure; the instance connector's read-only token is sent as a bearer and opens it."""
+    fake = FakeForge(private=True, lookup_tokens={"read-only"})
+    fake.user("octo", 583231)
+    for provider, base in (("github", "https://ghe.corp.example"), ("gitlab", "https://gitlab.corp.example")):
+        with pytest.raises(ForgeAccountError) as hidden:
+            await lookup_user(provider, base, "octo", transport=fake.transport())
+        assert (hidden.value.code, hidden.value.status) == ("private", 401)
+        with pytest.raises(ForgeAccountError) as wrong:
+            await lookup_user(provider, base, "octo", token="stale", transport=fake.transport())
+        assert wrong.value.code == "private"
+        user = await lookup_user(provider, base, "octo", token="read-only", transport=fake.transport())
+        assert user.external_id == "583231"
+    assert fake.requests[-1].headers["authorization"] == "Bearer read-only"
+
+    forbidden = httpx.MockTransport(lambda request: httpx.Response(403, json={"message": "Forbidden"}))
+    with pytest.raises(ForgeAccountError) as refused:
+        await lookup_user("gitlab", "https://gitlab.corp.example", "octo", transport=forbidden)
+    assert refused.value.code == "private"
+    spent = httpx.MockTransport(
+        lambda request: httpx.Response(403, json={}, headers={"x-ratelimit-remaining": "0"})
+    )
+    with pytest.raises(ForgeAccountError) as limited:
+        await lookup_user("github", "https://github.com", "octo", transport=spent)
+    assert limited.value.code == "rate_limited"
+
+
+async def test_a_forge_behind_an_authenticating_proxy_is_named_proxy() -> None:
+    """#2709: a redirect to a sign-in page, or an HTML page where JSON was asked, is a proxy no server-side
+    call gets through; the redirect is never followed."""
+    fake = FakeForge(behind_proxy=True)
+    with pytest.raises(ForgeAccountError) as redirected:
+        await lookup_user("gitlab", "https://gitlab.corp.example", "octo", transport=fake.transport())
+    assert (redirected.value.code, redirected.value.status) == ("proxy", 302)
+    assert len(fake.requests) == 1, "the sign-in page is not followed"
+    page = httpx.MockTransport(
+        lambda request: httpx.Response(
+            200, text="<html>Sign in</html>", headers={"content-type": "text/html; charset=utf-8"}
+        )
+    )
+    with pytest.raises(ForgeAccountError) as html:
+        await lookup_user("forgejo", "https://forge.corp.example", "octo", transport=page)
+    assert html.value.code == "proxy"
 
 
 def test_the_base_url_is_one_spelling_per_instance() -> None:

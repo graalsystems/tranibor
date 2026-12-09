@@ -62,7 +62,9 @@ jobs:
       - name: candidates outside the seed
         if: env.UNCHANGED != '1'
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          # The stars of ~5 000 repositories: the workflow's own token met a 403 halfway on
+          # 2026-12-09, a personal token reads them all. The refresh token, when there is one.
+          GITHUB_TOKEN: ${{ secrets.CATALOGUE_REFRESH_TOKEN || github.token }}
         # A source that cannot be read leaves the candidates out, never the refresh.
         run: uv run python -m tools.catalogues.discover_mcp --report "$RUNNER_TEMP/candidates.md" || echo "discovery failed" > "$RUNNER_TEMP/candidates.md"
       - name: the pull request

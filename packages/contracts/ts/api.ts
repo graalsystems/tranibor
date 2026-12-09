@@ -4134,6 +4134,10 @@ export type KnowledgeBase = {
   eval_set?: Array<KnowledgeEvalCase>;
   /** returned by the reading of one base */
   sources?: Array<KnowledgeSource> | null;
+  /** how many sources the base is synced from; a listing carries it too */
+  sources_count?: number;
+  /** the latest sync across the base's sources (the most recent `last_synced_at` of one of them); null when none has synced */
+  last_synced_at?: string | null;
   /** the project this base was created from (S39-14): its owners curate it, never widen it; null for an organisation's base */
   owner_project?: string | null;
   /** people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097) */
@@ -8254,6 +8258,18 @@ export type RunPage = {
   meta: PageMeta;
 };
 
+/** A run in a project's list of runs, with the work item it ran for (OR-1204A-project-runs). */
+export type ProjectRun = Run & {
+  work_item_key: string;
+  work_item_title: string;
+};
+
+/** One page of a project's runs, newest first (ADR 0206). */
+export type ProjectRunPage = {
+  items: Array<ProjectRun>;
+  meta: PageMeta;
+};
+
 export type AgentCredentialPage = {
   items: Array<AgentCredential>;
   meta: PageMeta;
@@ -8909,6 +8925,7 @@ export interface Operations {
   listProjectOperations: { method: "GET"; path: "/projects/{id}/operations"; body: never; response: ProjectOperationPage };
   listProjectOrgConnectors: { method: "GET"; path: "/projects/{id}/org-connectors"; body: never; response: ProjectOrgConnectorPage };
   listProjectRequirements: { method: "GET"; path: "/projects/{id}/requirements"; body: never; response: Array<ProjectRequirement> };
+  listProjectRuns: { method: "GET"; path: "/projects/{id}/runs"; body: never; response: ProjectRunPage };
   listProjects: { method: "GET"; path: "/orgs/{org}/projects"; body: never; response: ProjectPage };
   listReceivedEvents: { method: "GET"; path: "/projects/{id}/received-events"; body: never; response: ReceivedEventPage };
   listReleases: { method: "GET"; path: "/projects/{id}/releases"; body: never; response: ReleasePage };

@@ -116,6 +116,12 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // its placement line, relay pairing, passkeys, linked chat accounts, event rules, event proposals, notice
 // channels, web push, the triggers' chat connector) and their English and French messages: the `web` job of the
 // pull request measured 3876 kB. No new dependency.
+// 2026-12-08 (#2717): no change, and 203 kB less. Main measured 3888 kB at 9f07bd9a2, then 3949 kB at
+// 86a5f054c once the day's list pages and messages had landed. The chunking at 1 byte
+// (`next.config.mjs`: small modules were still copied into two to eight chunks, 26 kB), the catalogue test's list
+// of keys out of the French chunk (5 kB) and the French message modules shipped without their keys (ADR 0274,
+// `scripts/catalogue-loader.mjs`, 170 kB) bring 86a5f054c to 3746 kB. Lazy loading does not move this total: it counts
+// every chunk served, the ones fetched on demand included.
 const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3900);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 

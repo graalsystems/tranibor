@@ -83,7 +83,27 @@ export const admin = {
   "admin.accounts.providers":
     "Supported forges: GitHub (github.com and GitHub Enterprise Server), GitLab (gitlab.com and self-managed) and Forgejo. Links on forges other than github.com are recorded and shown; nothing acts on them yet.",
   "admin.accounts.privateForges":
-    "Declaring by login reads the forge's public profile, without a token. A forge that hides its profiles (GitHub Enterprise Server in private mode, a GitLab that requires signing in) cannot be read this way: the person links the account themself from My account, by signing in to the forge, once an administrator has configured that forge under Connectors. A forge the platform cannot reach at all, such as one behind a single sign-on proxy, cannot be linked.",
+    "Declaring by login reads the forge's profile, without a token unless the forge's Member accounts connector carries a read-only lookup_token. A forge that hides its profiles (GitHub Enterprise Server in private mode, a GitLab that requires signing in) is declared by the account's numeric user id under Another instance, or the person links the account themself from My account, by signing in to the forge, once an administrator has configured that forge under Connectors. A forge behind an authenticating proxy (a single sign-on gateway in front of the forge) is not supported: only a declaration by user id works there.",
+  "admin.accounts.userId":
+    "User id (optional)",
+  "admin.accounts.userIdHint":
+    "If the instance hides its profiles from the platform, type the account's numeric user id: the forge is then not asked, and the login is only shown.",
+  "admin.accounts.userIdWhere.github":
+    "On GitHub Enterprise Server it is the \"id\" of {instance}/api/v3/users/<login>, read while signed in.",
+  "admin.accounts.userIdWhere.gitlab":
+    "On GitLab it is the User ID on the member's profile page, or the \"id\" of {instance}/api/v4/users?username=<login>, read while signed in.",
+  "admin.accounts.userIdWhere.forgejo":
+    "On Forgejo it is the \"id\" of {instance}/api/v1/users/<login>, read while signed in.",
+  "admin.accounts.userIdInvalid":
+    "A user id is a number, such as 583231.",
+  "admin.accounts.refused.private":
+    "{instance} does not show this profile to the platform (it hides its profiles from anonymous readers). Declare the account by its numeric user id under Another instance, add a read-only lookup_token to the forge's Member accounts connector, or ask the member to link it from My account by signing in to the forge.",
+  "admin.accounts.refused.privateToken":
+    "{instance} refused the lookup token of the connector {connector}. Check that token (a read-only token: read:user, or read_user on GitLab), or declare the account by its numeric user id under Another instance.",
+  "admin.accounts.refused.proxy":
+    "{instance} answered with a sign-in page or a redirect: it sits behind an authenticating proxy that the platform cannot get through, so neither a lookup nor the member's own sign-in can reach it. Declare the account by its numeric user id under Another instance.",
+  "admin.accounts.refused.tokenUnusable":
+    "The lookup token of the connector {connector} cannot be read: set it again under Connectors.",
   "admin.accounts.declareGesture": "Declare the forge account {login}",
   "admin.accounts.declareReason":
     "reading the public profile of {login} to link a member's account",
@@ -174,7 +194,7 @@ export const admin = {
   "admin.groups.reading": "the groups",
   "admin.groups.emptyTitle": "No group yet",
   "admin.groups.emptyManage":
-    "Create one below, then add members of the organisation to it.",
+    "Create one with New group, then add members of the organisation to it.",
   "admin.groups.emptyRead":
     "An administrator of the organisation creates them.",
   "admin.groups.title": "Groups",
@@ -191,6 +211,12 @@ export const admin = {
   "admin.groups.name": "Name",
   "admin.groups.nameHint": "What people read; the slug when left empty.",
   "admin.groups.create": "Create the group",
+  "admin.groups.search": "Search the groups",
+  "admin.groups.delete": "Delete",
+  "admin.groups.deleteQuestion": "Delete {n} group(s): {names}? Steps and approvals that name them no longer find anyone in them.",
+  "admin.groups.slugReserved": "\"new\" is the address of this page: choose another slug.",
+  "admin.groups.back": "Back to the groups",
+  "admin.groups.forbidden": "Only an administrator of {org} creates its groups.",
   "admin.egressProvider.refused": "the request was refused",
   "admin.group.reading": "the group",
   "admin.group.scimTitle": "This group comes from the identity provider",
@@ -417,7 +443,7 @@ export const admin = {
   "admin.outposts.switchedOff": "Outposts are switched off",
   "admin.outposts.emptyTitle": "No outpost yet",
   "admin.outposts.empty":
-    "Create one below, then enrol its first instance with a token.",
+    "Create one with New outpost, then enrol its first instance with a token.",
   "admin.outposts.title": "Outposts",
   "admin.outposts.status": "Status",
   "admin.outposts.instances": "Instances",
@@ -435,6 +461,9 @@ export const admin = {
   "admin.outposts.slugError":
     "Lower case letters, digits and hyphens, 63 at most, not starting with a hyphen.",
   "admin.outposts.create": "Create the outpost",
+  "admin.outposts.search": "Search the outposts",
+  "admin.outposts.deleteManyQuestion": "Delete these {n} outposts? Their instances, the memory of their keys and what is left of their calls go with them, and none of it comes back. An outpost is deleted once it is revoked and no connector routes to it.",
+  "admin.outposts.back": "Back to the outposts",
   "admin.connectorFields.notForTools": "not enabled for tools",
   "admin.connectorFields.revoked": "revoked",
   "admin.connectorFields.createInOutposts": "Create one in Outposts",
@@ -643,6 +672,8 @@ export const admin = {
   "admin.audit.entries": "Audit entries",
   "admin.audit.action": "Action",
   "admin.audit.target": "Target",
+  "admin.audit.filters": "Filter the log on the server",
+  "admin.audit.search": "Search the loaded entries",
   "admin.githubApp.onlyPlatformAdmin":
     "Only a platform administrator manages the instance's GitHub App.",
   "admin.githubApp.createdTitle": "The GitHub App is created",
@@ -834,6 +865,17 @@ export const admin = {
     "Copy it now: it is shown once, and Tranibor does not keep it.",
   "admin.sectionBlocks.theSecret": "{label}: the secret",
   "admin.sectionBlocks.copied": "I have copied it",
+  "admin.sectionBlocks.search": "Search {title}",
+  "admin.sectionBlocks.create": "Create",
+  "admin.sectionBlocks.actions": "Actions",
+  "admin.sectionBlocks.bulkQuestion": "{label}: {n} selected rows, one call each.",
+  "admin.sectionBlocks.bulkMissing": "Fill in: {fields}",
+  "admin.sectionBlocks.bulkRefused": "{n} of {total} refused: {detail}",
+  "admin.sectionBlocks.backToList": "Back to {title}",
+  "admin.sectionBlocks.noBlock": "This section has no such list.",
+  "admin.sectionBlocks.noCreate": "This list declares no creation.",
+  "admin.sectionBlocks.noRow": "This row is no longer listed.",
+  "admin.sectionBlocks.reading": "Reading the list…",
   "admin.gateway.title": "MCP gateway",
   "admin.gateway.timeoutError": "A whole number of seconds, 1 to 300.",
   "admin.gateway.gesture": "Set the MCP gateway",

@@ -155,4 +155,79 @@ describe("DataTable", () => {
     expect(screen.getByRole("link", { name: "New row" })).toHaveAttribute("href", "/rows/new");
     expect(screen.getByText("No rows yet.")).toBeInTheDocument();
   });
+
+  it("names the table and each row for the page's tests when asked", () => {
+    table({ testId: "rows", rowTestId: (r) => `row-${r.id}` });
+    expect(screen.getByTestId("rows").tagName).toBe("TABLE");
+    expect(screen.getByTestId("row-r0")).toHaveTextContent("even 0");
+    expect(screen.queryByTestId("row-r10")).toBeNull();
+  });
+
+  it("asks the server for its next page from the last loaded one, and says the total is open", () => {
+    const load = vi.fn();
+    const { rerender } = table({ rows: rows.slice(0, 20), more: { hasMore: true, load } });
+    expect(screen.getByText("1–10 of 20+")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(load).not.toHaveBeenCalled();
+    expect(screen.getByText("Page 2 of 2+")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(load).toHaveBeenCalledTimes(1);
+    rerender(
+      <DataTable
+        rows={rows}
+        columns={columns}
+        rowKey={(r) => r.id}
+        searchText={(r) => r.name}
+        pageSize={10}
+        more={{ hasMore: false, load }}
+      />,
+    );
+    expect(screen.getByText("21–30 of 30")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+  });
+
+  it("says a search covers only the rows loaded while the server holds more", () => {
+    table({ rows: rows.slice(0, 5), more: { hasMore: true, load: vi.fn() } });
+    expect(screen.queryByTestId("search-loaded-only")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "odd" } });
+    expect(screen.getByTestId("search-loaded-only")).toHaveTextContent("5 rows loaded");
+  });
+
+  it("leaves a row its href answers nothing for unlinked and inert", () => {
+    table({ rowHref: (r) => (r.id === "r0" ? null : `/rows/${r.id}`) });
+    expect(screen.queryByRole("link", { name: "even 0" })).toBeNull();
+    fireEvent.click(within(nth(bodyRows(), 0)).getByText("0"));
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "odd 1" })).toHaveAttribute("href", "/rows/r1");
+  });
+
+  it("asks the reason a gesture needs, and hands it to the gesture", async () => {
+    const run = vi.fn().mockResolvedValue(undefined);
+    table({
+      bulkActions: [
+        {
+          key: "stop",
+          label: "Stop",
+          tone: "danger",
+          run,
+          confirm: (rows) => `Stop ${rows.length}?`,
+          reason: { label: "Why", required: true },
+        },
+      ],
+    });
+    fireEvent.click(nth(screen.getAllByRole("checkbox", { name: "Select this row" }), 0));
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    const confirmation = screen.getByTestId("confirmation");
+    const stop = within(confirmation).getByRole("button", { name: "Stop" });
+    expect(stop).toBeDisabled();
+    fireEvent.change(within(confirmation).getByLabelText(/Why/), { target: { value: "wrong ticket" } });
+    fireEvent.click(stop);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    expect(nth(run.mock.calls, 0)[1]).toBe("wrong ticket");
+  });
+
+  it("names its pages after its table, so two lists on one page keep distinct landmarks", () => {
+    table();
+    expect(screen.getByRole("navigation", { name: "Pages of Rows" })).toBeInTheDocument();
+  });
 });

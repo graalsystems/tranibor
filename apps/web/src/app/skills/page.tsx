@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useRef, useState } from "react";
+import { Suspense } from "react";
+import { DataTable, type DataColumn } from "@/components/data-table";
 import { Glossary } from "@/components/glossary";
-import { GitImport, RiskBadge } from "@/components/skills/gate";
+import { RiskBadge } from "@/components/skills/gate";
 import { SkillView } from "@/components/skills/skill-view";
 import { SkillTabs } from "@/components/skills/tabs";
-import { Button, Card, Empty, ErrorNote } from "@/components/ui";
+import { Empty, ErrorNote } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
+import { nextCursor, useEveryPage } from "@/lib/paging";
 import { useSession } from "@/lib/session";
 import { RESERVED_SKILL_SLUGS, skillHref } from "@/lib/skill-slug";
+import type { Skill } from "@/lib/types";
+
+/** Where a skill is imported, from a repository or a zip: a page of its own (rule A, ADR 0265). */
+const NEW_SKILL_HREF = "/skills/new";
 
 /**
  * The organisation's skill library (ADR 0033): a folder whose `SKILL.md` says when
@@ -39,47 +45,86 @@ function SkillsOrOne() {
   return shown ? <SkillView slug={shown} /> : <Skills />;
 }
 
+/**
+ * The installed skills as the console's table (rule A, ADR 0265): search, sortable columns, pages, a row
+ * opening the skill, and Import opening `/skills/new`. Every page of the API is read first (ADR 0265 §6).
+ * A skill has no gesture that applies to several at once (its versions are approved one by one, on its
+ * page), so the rows carry no tick.
+ */
 function Skills() {
   const { t } = useMessages();
   const { org } = useSession();
-  const client = useQueryClient();
-  // One page at a time (ADR 0206): "More" asks for the next by its cursor, nothing is cut in the browser.
   const skills = useInfiniteQuery({
     queryKey: ["skills", org, "pages"],
     queryFn: ({ pageParam }) =>
-      api.skillsPage(org, { cursor: pageParam, limit: 50 }),
+      api.skillsPage(org, { cursor: pageParam, limit: 100 }),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) =>
-      last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined,
+    getNextPageParam: nextCursor,
   });
+  useEveryPage(skills);
   const rows = skills.data?.pages.flatMap((page) => page.items) ?? [];
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [erreur, setErreur] = useState<string | null>(null);
-  const [fait, setFait] = useState<string | null>(null);
-  async function importer(archive: File) {
-    setErreur(null);
-    try {
-      const skill = await api.importSkill(org, archive);
-      setFait(
-        t("agents.skills.published", {
-          slug: skill.slug,
-          version: skill.latest_version,
-        }) +
-          (skill.review_status === "pending_review"
-            ? t("agents.skills.highRisk")
-            : ""),
-      );
-      await client.invalidateQueries({ queryKey: ["skills", org] });
-    } catch (cause) {
-      setErreur(
-        cause instanceof Error
-          ? cause.message
-          : t("agents.skills.importRefused"),
-      );
-    } finally {
-      if (fileInput.current) fileInput.current.value = "";
-    }
-  }
+  const columns: DataColumn<Skill>[] = [
+    {
+      key: "slug",
+      header: t("agents.remote.skill"),
+      cell: (skill) => (
+        <span className="flex flex-col">
+          <span data-verbatim>{skill.slug}</span>
+          {skill.description && (
+            <span className="text-xs font-normal text-ink-muted" data-verbatim>
+              {skill.description}
+            </span>
+          )}
+          {RESERVED_SKILL_SLUGS.includes(skill.slug) && (
+            <span
+              className="text-xs font-normal text-ink-muted"
+              data-testid={`skill-hidden-${skill.slug}`}
+            >
+              {t("agents.skills.reserved")}
+            </span>
+          )}
+        </span>
+      ),
+      sortValue: (skill) => skill.slug,
+    },
+    {
+      key: "version",
+      header: t("agents.definition.version"),
+      cell: (skill) => <span className="font-mono">v{skill.latest_version}</span>,
+      sortValue: (skill) => skill.latest_version,
+    },
+    {
+      key: "gate",
+      header: t("agents.skills.gate"),
+      cell: (skill) => (
+        <RiskBadge risk={skill.risk} reviewStatus={skill.review_status} />
+      ),
+      sortValue: (skill) =>
+        `${skill.review_status ?? "approved"} ${skill.risk ?? ""}`,
+    },
+    {
+      key: "usedBy",
+      header: t("agents.skills.usedBy"),
+      className: "text-xs",
+      cell: (skill) =>
+        (skill.used_by ?? []).length === 0 ? (
+          <span className="text-ink-muted">{t("agents.skills.noAgent")}</span>
+        ) : (
+          <span className="flex flex-wrap gap-x-2">
+            {(skill.used_by ?? []).map((agent) => (
+              <Link
+                key={agent}
+                href={`/agents/${agent.split("@")[0]}`}
+                className="underline"
+              >
+                {agent}
+              </Link>
+            ))}
+          </span>
+        ),
+      sortValue: (skill) => (skill.used_by ?? []).length,
+    },
+  ];
   return (
     <div className="space-y-6">
       <div className="space-y-2">
@@ -97,135 +142,41 @@ function Skills() {
         <Glossary ici="skills" />
         <SkillTabs active="installed" />
       </div>
-      <Card title={t("agents.skillTabs.installed")}>
-        {skills.error ? (
-          <ErrorNote>{String(skills.error)}</ErrorNote>
-        ) : !skills.data ? (
-          <p className="text-sm text-ink-muted">
-            {t("agents.skills.readingInstalled")}
-          </p>
-        ) : rows.length === 0 ? (
-          <Empty
-            title={t("agents.skills.none")}
-            action={
-              <Link href="/skills/library" className="text-sm underline">
+      {skills.error ? (
+        <ErrorNote>{String(skills.error)}</ErrorNote>
+      ) : !skills.data ? (
+        <p className="text-sm text-ink-muted">
+          {t("agents.skills.readingInstalled")}
+        </p>
+      ) : (
+        <DataTable
+          rows={rows}
+          columns={columns}
+          rowKey={(skill) => skill.slug}
+          searchText={(skill) =>
+            [skill.slug, skill.description ?? "", ...(skill.used_by ?? [])].join(
+              " ",
+            )
+          }
+          searchPlaceholder={t("agents.skills.search")}
+          rowHref={(skill) => skillHref(skill.slug)}
+          createHref={NEW_SKILL_HREF}
+          createLabel={t("agents.skills.import")}
+          caption={t("agents.skillTabs.installed")}
+          testId="installed-skills"
+          rowTestId={(skill) => `skill-${skill.slug}`}
+          initialSort={{ key: "slug", direction: "asc" }}
+          empty={
+            <>
+              <strong className="block">{t("agents.skills.none")}</strong>
+              {t("agents.skills.noneBody")}{" "}
+              <Link href="/skills/library" className="underline">
                 {t("agents.skills.browse")}
               </Link>
-            }
-          >
-            {t("agents.skills.noneBody")}
-          </Empty>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm" data-testid="installed-skills">
-              <thead className="text-left text-xs text-ink-muted">
-                <tr>
-                  <th className="py-1 font-normal">
-                    {t("agents.remote.skill")}
-                  </th>
-                  <th className="py-1 font-normal">
-                    {t("agents.definition.version")}
-                  </th>
-                  <th className="py-1 font-normal">
-                    {t("agents.skills.gate")}
-                  </th>
-                  <th className="py-1 font-normal">
-                    {t("agents.skills.usedBy")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((skill) => (
-                  <tr key={skill.slug} className="border-t border-line">
-                    <td className="py-2">
-                      <Link
-                        href={skillHref(skill.slug)}
-                        className="font-medium hover:underline"
-                      >
-                        {skill.slug}
-                      </Link>
-                      {skill.description && (
-                        <p className="text-xs text-ink-muted">
-                          {skill.description}
-                        </p>
-                      )}
-                      {RESERVED_SKILL_SLUGS.includes(skill.slug) && (
-                        <p
-                          className="text-xs text-ink-muted"
-                          data-testid={`skill-hidden-${skill.slug}`}
-                        >
-                          {t("agents.skills.reserved")}
-                        </p>
-                      )}
-                    </td>
-                    <td>v{skill.latest_version}</td>
-                    <td>
-                      <RiskBadge
-                        risk={skill.risk}
-                        reviewStatus={skill.review_status}
-                      />
-                    </td>
-                    <td className="text-xs">
-                      {(skill.used_by ?? []).length === 0
-                        ? "—"
-                        : (skill.used_by ?? []).map((agent) => (
-                            <Link
-                              key={agent}
-                              href={`/agents/${agent.split("@")[0]}`}
-                              className="mr-2 underline"
-                            >
-                              {agent}
-                            </Link>
-                          ))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {skills.hasNextPage && (
-          <div className="mt-3">
-            <Button
-              size="sm"
-              onClick={() => void skills.fetchNextPage()}
-              disabled={skills.isFetchingNextPage}
-            >
-              {t("agents.common.more")}
-            </Button>
-          </div>
-        )}
-      </Card>
-      <Card title={t("agents.skills.importRepo")}>
-        <GitImport
-          org={org}
-          onImported={() =>
-            void client.invalidateQueries({ queryKey: ["skills", org] })
+            </>
           }
         />
-      </Card>
-      <Card title={t("agents.skills.import")}>
-        <div className="space-y-2 text-sm">
-          <p className="text-ink-muted">{t("agents.skills.importHint")}</p>
-          <label className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-ink-muted">
-              {t("agents.skills.archive")}
-            </span>
-            <input
-              className="min-w-0 max-w-full"
-              ref={fileInput}
-              type="file"
-              accept=".zip,application/zip"
-              onChange={(event) => {
-                const archive = event.target.files?.[0];
-                if (archive) void importer(archive);
-              }}
-            />
-          </label>
-          {fait && <p role="status">{fait}</p>}
-          {erreur && <ErrorNote>{erreur}</ErrorNote>}
-        </div>
-      </Card>
+      )}
     </div>
   );
 }

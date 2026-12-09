@@ -51,9 +51,11 @@ test("a train is approved and abandoned in the page, abandoning requires a reaso
   await expect(abandon).toBeEnabled();
   await confirmation.getByRole("button", { name: "Cancel" }).click();
 
-  await page.getByRole("button", { name: "Approve" }).click();
-  await expect(confirmation).toContainText("go to prod");
-  await confirmation.getByRole("button", { name: "Approve R-43" }).click();
+  // Approving is a gesture on the ticked batches of the history's table (OR-1204A-project-trains).
+  await page.getByRole("row", { name: /R-43/ }).getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(confirmation).toContainText("R-43 (prod");
+  await confirmation.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(confirmation).toHaveCount(0);
   expect(dialogues).toEqual([]);
 });
@@ -85,6 +87,8 @@ test("loosening an operation's policy is confirmed, tightening it is not", async
 
 test("unpinning an agent says what is lost", async ({ page }) => {
   await page.goto("/p/billing-api/agents");
-  await page.getByTestId("pins").getByRole("button", { name: "Unpin" }).first().click();
-  await expect(page.getByTestId("confirmation")).toContainText("Its workflows run its production version from now on");
+  // Unpinning acts on the ticked pins of the table since OR-1204A-project-agents.
+  await page.getByTestId("pins").getByRole("checkbox", { name: "Select this row" }).first().check();
+  await page.getByRole("button", { name: "Unpin", exact: true }).click();
+  await expect(page.getByTestId("confirmation")).toContainText("Their workflows run their production version from now on");
 });

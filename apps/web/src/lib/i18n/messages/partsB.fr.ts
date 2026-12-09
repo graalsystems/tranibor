@@ -85,28 +85,25 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.membersTable.invite": "Inviter", // lang: fr-ok
   "partsB.membersTable.readWhat": "les membres", // lang: fr-ok
   "partsB.membersTable.empty": "Aucun membre", // lang: fr-ok
-  "partsB.membersTable.col.member": "Membre", // lang: fr-ok
   "partsB.membersTable.col.projectRole": "Rôle dans le projet", // lang: fr-ok
   "partsB.membersTable.col.orgRole": "Rôle dans l'organisation", // lang: fr-ok
-  "partsB.membersTable.col.projects": "Projets", // lang: fr-ok
-  "partsB.membersTable.col.actions": "Gestes", // lang: fr-ok
   "partsB.membersTable.roleOf": "Rôle de {email}", // lang: fr-ok
-  "partsB.membersTable.roleOfOn": "Rôle de {email} sur {project}", // lang: fr-ok
   "partsB.membersTable.projectRolesOnly": "Rôles de projet uniquement", // lang: fr-ok
   "partsB.membersTable.lowerSelf":
     "C'est vous : avec le rôle {role}, vous perdez ce que le rôle {current} vous permet, et ne pourrez pas vous le redonner.", // lang: fr-ok
   "partsB.membersTable.make": "Donner à {email} le rôle {role} ?", // lang: fr-ok
-  "partsB.membersTable.makeOn":
-    "Donner à {email} le rôle {role} sur {project} ?", // lang: fr-ok
   "partsB.membersTable.confirmMe": "Prendre le rôle {role}", // lang: fr-ok
   "partsB.membersTable.confirm": "Donner à {email} le rôle {role}", // lang: fr-ok
   "partsB.membersTable.isNow": "{email} a maintenant le rôle {role}", // lang: fr-ok
-  "partsB.membersTable.removed": "{email} retiré", // lang: fr-ok
-  "partsB.membersTable.removedFrom": "{email} retiré de {project}", // lang: fr-ok
-  "partsB.membersTable.confirmRemoval": "Confirmer le retrait", // lang: fr-ok
-  "partsB.membersTable.cancel": "Annuler", // lang: fr-ok
-  "partsB.membersTable.remove": "Retirer", // lang: fr-ok
-  "partsB.membersTable.more": "Plus", // lang: fr-ok
+  "partsB.membersTable.newRole": "Rôle de projet à donner", // lang: fr-ok
+  "partsB.membersTable.giveRole": "Donner ce rôle", // lang: fr-ok
+  "partsB.membersTable.giveRoleQuestion":
+    "Donner le rôle {role} sur {project} à ces {n} membre(s) : {emails} ?", // lang: fr-ok
+  "partsB.membersTable.lowersYou":
+    "Vous en faites partie : avec le rôle {role}, vous perdez ce que votre rôle actuel vous permet sur ce projet, sans pouvoir vous le rendre.", // lang: fr-ok
+  "partsB.membersTable.removeFromProject": "Retirer du projet", // lang: fr-ok
+  "partsB.membersTable.removeQuestion":
+    "Retirer ces {n} membre(s) de {project} : {emails} ? Leur rôle dans l'organisation reste.", // lang: fr-ok
   "partsB.membersList.col.id": "ID", // lang: fr-ok
   "partsB.membersList.col.familyName": "Nom", // lang: fr-ok
   "partsB.membersList.col.givenName": "Prénom", // lang: fr-ok
@@ -128,6 +125,11 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.memberInvite.forbidden":
     "Inviter des membres de {org} est réservé à ses administrateurs.", // lang: fr-ok
   "partsB.memberInvite.back": "Retour aux membres", // lang: fr-ok
+  "partsB.memberInvite.titleProject": "Inviter un membre au projet", // lang: fr-ok
+  "partsB.memberInvite.introProject":
+    "Donnez à une personne un rôle sur {project}. Elle rejoint en se connectant avec cette adresse ; jusqu'à sa première connexion, la liste des membres l'affiche comme Invitée.", // lang: fr-ok
+  "partsB.memberInvite.forbiddenProject":
+    "Inviter des membres de {project} revient à ses responsables de projet et aux administrateurs de l'organisation.", // lang: fr-ok
   "partsB.memberProfile.remove": "Retirer de l'organisation", // lang: fr-ok
   "partsB.memberProfile.removeQuestion":
     "Retirer {email} de {org} ? Son rôle dans l'organisation disparaît ; ses rôles de projet restent jusqu'à ce qu'ils soient retirés projet par projet.", // lang: fr-ok
@@ -273,6 +275,93 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.added": "{model} ajouté", // lang: fr-ok
   "partsB.modelCatalogue.addLabel":
     "Un modèle que la passerelle route sans le lister", // lang: fr-ok
+  "partsB.modelCatalogue.col.upstream": "Modèle en amont", // lang: fr-ok
+  "partsB.modelCatalogue.stateOn": "activé", // lang: fr-ok
+  "partsB.modelCatalogue.stateOff": "désactivé", // lang: fr-ok
+  "partsB.modelCatalogue.search": "Rechercher un modèle", // lang: fr-ok
+  "partsB.modelCatalogue.addModel": "Ajouter un modèle", // lang: fr-ok
+  "partsB.modelCatalogue.bulkEnable": "Activer", // lang: fr-ok
+  "partsB.modelCatalogue.bulkDisable": "Désactiver", // lang: fr-ok
+  "partsB.modelCatalogue.bulkEnabled": "Activés : {models}", // lang: fr-ok
+  "partsB.modelCatalogue.bulkDisabled": "Désactivés : {models}", // lang: fr-ok
+  "partsB.modelCatalogue.removeQuestion": "Retirer {models} du catalogue ? Les agents et les paliers qui les nomment ne peuvent plus s'en servir ; ajoutez-les de nouveau à la main pour les retrouver.", // lang: fr-ok
+  "partsB.modelCatalogue.providersBefore": "Le fournisseur qui sert un modèle se choisit dans", // lang: fr-ok
+  "partsB.modelCatalogue.providersLink": "Modèles › Fournisseurs", // lang: fr-ok
+  "partsB.modelEntry.notFoundTitle": "Modèle introuvable", // lang: fr-ok
+  "partsB.modelEntry.notFound": "Ce catalogue ne contient pas ce modèle : il a peut-être été retiré.", // lang: fr-ok
+  "partsB.modelEntry.back": "Retour aux modèles", // lang: fr-ok
+  "partsB.modelEntry.newForbidden": "Seul un administrateur de l'organisation ajoute un modèle au catalogue.", // lang: fr-ok
+  "partsB.modelEntry.newTitle": "Ajouter un modèle à la main", // lang: fr-ok
+  "partsB.modelEntry.newIntro": "Pour un modèle que la passerelle route sans le lister. Une fois ajouté, sa page s'ouvre : choisissez-y son fournisseur, son prix, et les rôles et usages qu'il sert.", // lang: fr-ok
+  "partsB.modelProviders.kind.litellm": "Passerelle LiteLLM", // lang: fr-ok
+  "partsB.modelProviders.kind.litellmNote": "Un proxy LiteLLM : une clé par exécution, un budget ferme, la dépense relue.", // lang: fr-ok
+  "partsB.modelProviders.kind.openai": "Passerelle compatible OpenAI", // lang: fr-ok
+  "partsB.modelProviders.kind.openaiNote": "Toute passerelle qui liste /v1/models. Les budgets ne sont tenus que par Tranibor.", // lang: fr-ok
+  "partsB.modelProviders.kind.openrouter": "OpenRouter", // lang: fr-ok
+  "partsB.modelProviders.kind.openrouterNote": "Saisissez une clé de gestion : Tranibor crée une clé par exécution avec une limite de crédit. L'hôte est fixé.", // lang: fr-ok
+  "partsB.modelProviders.kind.direct": "API directe d'un fournisseur", // lang: fr-ok
+  "partsB.modelProviders.kind.directNote": "Sans intermédiaire. Refusée en préproduction et en production.", // lang: fr-ok
+  "partsB.modelProviders.status.ok": "Fonctionne", // lang: fr-ok
+  "partsB.modelProviders.status.error": "Dernier test en échec", // lang: fr-ok
+  "partsB.modelProviders.status.noKey": "Pas de clé", // lang: fr-ok
+  "partsB.modelProviders.status.disabled": "Désactivé", // lang: fr-ok
+  "partsB.modelProviders.status.untested": "Non testé", // lang: fr-ok
+  "partsB.modelProviders.addressHidden": "connue des administrateurs de la plateforme", // lang: fr-ok
+  "partsB.modelProviders.titleOrg": "Fournisseurs de {org}", // lang: fr-ok
+  "partsB.modelProviders.titlePlatform": "Fournisseurs de la plateforme", // lang: fr-ok
+  "partsB.modelProviders.readWhat": "les fournisseurs de modèles", // lang: fr-ok
+  "partsB.modelProviders.refused": "Refusé", // lang: fr-ok
+  "partsB.modelProviders.col.name": "Nom", // lang: fr-ok
+  "partsB.modelProviders.col.status": "État", // lang: fr-ok
+  "partsB.modelProviders.kind": "Type", // lang: fr-ok
+  "partsB.modelProviders.platform": "Plateforme", // lang: fr-ok
+  "partsB.modelProviders.address": "Adresse", // lang: fr-ok
+  "partsB.modelProviders.key": "Clé", // lang: fr-ok
+  "partsB.modelProviders.keySetShort": "saisie", // lang: fr-ok
+  "partsB.modelProviders.keyNotSet": "non saisie", // lang: fr-ok
+  "partsB.modelProviders.keySet": "saisie le {when}", // lang: fr-ok
+  "partsB.modelProviders.keySetBy": "saisie le {when} par {who}", // lang: fr-ok
+  "partsB.modelProviders.never": "jamais", // lang: fr-ok
+  "partsB.modelProviders.models": "Modèles", // lang: fr-ok
+  "partsB.modelProviders.inCatalogue": "{count} dans le catalogue", // lang: fr-ok
+  "partsB.modelProviders.can": "Sait faire", // lang: fr-ok
+  "partsB.modelProviders.lastError": "Dernière erreur", // lang: fr-ok
+  "partsB.modelProviders.intro": "Plusieurs fournisseurs peuvent servir la même organisation. Un modèle passe par le fournisseur que nomme son entrée du catalogue, et ne bascule jamais sur un autre. Les clés sont saisies une fois, scellées, et plus jamais montrées.", // lang: fr-ok
+  "partsB.modelProviders.search": "Rechercher un fournisseur", // lang: fr-ok
+  "partsB.modelProviders.add": "Ajouter un fournisseur", // lang: fr-ok
+  "partsB.modelProviders.enable": "Activer", // lang: fr-ok
+  "partsB.modelProviders.disable": "Désactiver", // lang: fr-ok
+  "partsB.modelProviders.remove": "Retirer", // lang: fr-ok
+  "partsB.modelProviders.removeQuestion": "Retirer {names} et sa clé scellée ? Un fournisseur que des entrées du catalogue nomment encore ne peut pas être retiré.", // lang: fr-ok
+  "partsB.modelProviders.removeConfirm": "Retirer le fournisseur", // lang: fr-ok
+  "partsB.modelProviders.none": "Aucun fournisseur pour l'instant.", // lang: fr-ok
+  "partsB.modelProviders.notFoundTitle": "Fournisseur introuvable", // lang: fr-ok
+  "partsB.modelProviders.notFound": "Aucun fournisseur visible ne porte ce nom : il a peut-être été retiré.", // lang: fr-ok
+  "partsB.modelProviders.back": "Retour aux fournisseurs", // lang: fr-ok
+  "partsB.modelProviders.testOk": "ok : {count} modèles, {ms} ms", // lang: fr-ok
+  "partsB.modelProviders.testFailed": "échec : {reason}", // lang: fr-ok
+  "partsB.modelProviders.noReason": "aucune raison donnée", // lang: fr-ok
+  "partsB.modelProviders.noHardBudget": "Les budgets ne sont tenus que par Tranibor : ce fournisseur ne sait pas plafonner une clé.", // lang: fr-ok
+  "partsB.modelProviders.replaceKey": "Remplacer la clé", // lang: fr-ok
+  "partsB.modelProviders.keyHint": "Saisie une fois, scellée, plus jamais montrée.", // lang: fr-ok
+  "partsB.modelProviders.saveKey": "Enregistrer la clé", // lang: fr-ok
+  "partsB.modelProviders.test": "Tester", // lang: fr-ok
+  "partsB.modelProviders.removeKey": "Retirer la clé", // lang: fr-ok
+  "partsB.modelProviders.removeKeyQuestion": "Retirer la clé de ce fournisseur ? Ses modèles deviennent inutilisables jusqu'à ce qu'une clé soit de nouveau saisie.", // lang: fr-ok
+  "partsB.modelProviders.removeKeyConfirm": "Retirer la clé", // lang: fr-ok
+  "partsB.modelProviders.newForbidden": "Seul un administrateur de l'organisation, ou de la plateforme, ajoute un fournisseur de modèles.", // lang: fr-ok
+  "partsB.modelProviders.newTitle": "Ajouter un fournisseur de modèles", // lang: fr-ok
+  "partsB.modelProviders.level": "Niveau", // lang: fr-ok
+  "partsB.modelProviders.levelOrg": "L'organisation {org}", // lang: fr-ok
+  "partsB.modelProviders.levelPlatform": "Plateforme : toutes les organisations le voient", // lang: fr-ok
+  "partsB.modelProviders.nameHint": "Minuscules, chiffres et tirets. Unique parmi les niveaux que vous voyez.", // lang: fr-ok
+  "partsB.modelProviders.displayName": "Nom affiché", // lang: fr-ok
+  "partsB.modelProviders.baseUrl": "URL de base", // lang: fr-ok
+  "partsB.modelProviders.baseUrlHint": "http ou https, sans identifiants. La clé se saisit ensuite, à part.", // lang: fr-ok
+  "partsB.modelProviders.addIt": "Ajouter le fournisseur", // lang: fr-ok
+  "partsB.modelProviders.egressBefore": "L'hôte de ce fournisseur n'est pas encore ouvert.", // lang: fr-ok
+  "partsB.modelProviders.egressLink": "Ouvrez-le dans Réseau", // lang: fr-ok
+  "partsB.modelProviders.egressAfter": ", puis ajoutez de nouveau le fournisseur.", // lang: fr-ok
   "partsB.memoryAb.title": "La mémoire aide-t-elle ?", // lang: fr-ok
   "partsB.memoryAb.period": "Période", // lang: fr-ok
   "partsB.memoryAb.weeks": "{n} semaines", // lang: fr-ok

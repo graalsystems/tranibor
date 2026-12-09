@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import AgentsPage from "@/app/agents/page";
 import { McpClients } from "@/components/agents/mcp-clients";
@@ -21,6 +21,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...real.api,
       agentsPage: vi.fn(),
+      updateAgent: vi.fn(),
       agentMetricsList: vi.fn(),
       agentMetrics: vi.fn(),
       orgAgentReleases: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false } }),
@@ -83,7 +84,7 @@ describe("the agents' page", () => {
     query.current = new URLSearchParams();
     wrap(<AgentsPage />);
     // S39-05: a link to a page, not a button opening a 672 px drawer.
-    expect(screen.getByRole("link", { name: "New agent" })).toHaveAttribute("href", "/agents/new");
+    expect(await screen.findByRole("link", { name: "New agent" })).toHaveAttribute("href", "/agents/new");
     expect(screen.queryByRole("button", { name: "New agent" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Add from catalogue" }));
@@ -177,33 +178,46 @@ describe("the agents' channels (S40-02c)", () => {
 });
 
 
-describe("the registry is paged by the server (ADR 0206)", () => {
+describe("the registry is the console's table (ADR 0265)", () => {
   const many = Array.from({ length: 120 }, (_, n) => agent(`agent-${String(n).padStart(3, "0")}`));
 
-  it("shows a page, and More reads the next one", async () => {
+  it("reads every page of the server before the table, which shows 25 rows a page", async () => {
     vi.mocked(api.agentsPage).mockImplementation(fakeAgentsPage(many));
     vi.mocked(api.agentMetricsList).mockResolvedValue({ items: [], meta: { has_more: false } });
     wrap(<AgentsPage />);
-    await screen.findByTestId("agent-agent-000");
-    expect(screen.getAllByTestId(/^agent-agent-/)).toHaveLength(50);
-    expect(screen.queryByTestId("agent-agent-050")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
-    expect(await screen.findByTestId("agent-agent-050")).toBeInTheDocument();
-    expect(screen.getAllByTestId(/^agent-agent-/)).toHaveLength(100);
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
-    await waitFor(() => expect(screen.getAllByTestId(/^agent-agent-/)).toHaveLength(120));
+    expect(await screen.findByText("1–25 of 120")).toBeInTheDocument();
+    expect(api.agentsPage).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByTestId(/^agent-agent-/)).toHaveLength(25);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByTestId("agent-agent-025")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
   });
 
-  it("sends what is typed to the server instead of filtering the rows it holds", async () => {
+  it("searches every agent read, without asking the server again", async () => {
     vi.mocked(api.agentsPage).mockImplementation(fakeAgentsPage(many));
     vi.mocked(api.agentMetricsList).mockResolvedValue({ items: [], meta: { has_more: false } });
     wrap(<AgentsPage />);
-    await screen.findByTestId("agent-agent-000");
-    fireEvent.change(screen.getByLabelText("Find an agent"), { target: { value: "agent-119" } });
-    fireEvent.submit(screen.getByLabelText("Find an agent"));
-    await waitFor(() => expect(api.agentsPage).toHaveBeenLastCalledWith("acme", expect.objectContaining({ q: "agent-119" })));
+    await screen.findByText("1–25 of 120");
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search" }), { target: { value: "agent-119" } });
     await waitFor(() => expect(screen.getAllByTestId(/^agent-agent-/)).toHaveLength(1));
+    expect(screen.getByTestId("agent-agent-119")).toBeInTheDocument();
+    expect(api.agentsPage).toHaveBeenCalledTimes(2);
+    expect(api.agentsPage).not.toHaveBeenCalledWith("acme", expect.objectContaining({ q: expect.anything() }));
+  });
+
+  it("sorts on the stars, the most starred first on a second click", async () => {
+    vi.mocked(api.agentsPage).mockImplementation(fakeAgentsPage([
+      { ...agent("alpha"), social: { watchers: 0, stars: 1, forks: 0 } },
+      { ...agent("beta"), social: { watchers: 0, stars: 9, forks: 0 } },
+    ] as Agent[]));
+    vi.mocked(api.agentMetricsList).mockResolvedValue({ items: [], meta: { has_more: false } });
+    wrap(<AgentsPage />);
+    await screen.findByTestId("agent-alpha");
+    const header = screen.getByRole("button", { name: "Watch / Stars / Forks" });
+    fireEvent.click(header);
+    fireEvent.click(header);
+    const rows = within(screen.getByTestId("registry")).getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveAttribute("data-testid", "agent-beta");
   });
 
   it("reads the metrics pages as far as the agents shown", async () => {
@@ -215,5 +229,53 @@ describe("the registry is paged by the server (ADR 0206)", () => {
     const row = await screen.findByTestId("agent-agent-002");
     await waitFor(() => expect(row).toHaveTextContent("7"));
     expect(api.agentMetricsList).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the registry's bulk gestures (ADR 0265)", () => {
+  const managed = (slug: string, status = "active", manage = true): Agent =>
+    ({ ...agent(slug), status, can: { manage, publish: manage, pin: manage, fork_scopes: [] } }) as Agent;
+  const tick = (slug: string) =>
+    fireEvent.click(within(screen.getByTestId(`agent-${slug}`)).getByRole("checkbox"));
+
+  it("suspends the ticked agents, each by its own request, and says what it did", async () => {
+    vi.mocked(api.agentsPage).mockImplementation(fakeAgentsPage([managed("one"), managed("two"), managed("three")]));
+    vi.mocked(api.agentMetricsList).mockResolvedValue({ items: [], meta: { has_more: false } });
+    vi.mocked(api.updateAgent).mockReset().mockImplementation(async (_org, slug) => {
+      if (slug === "two") throw new Error("not yours");
+      return managed(slug, "suspended");
+    });
+    wrap(<AgentsPage />);
+    await screen.findByTestId("agent-one");
+    tick("one");
+    tick("two");
+    fireEvent.click(screen.getByRole("button", { name: "Suspend" }));
+    const outcome = await screen.findByTestId("agents-bulk-outcome");
+    expect(outcome).toHaveTextContent("Done for 1.");
+    expect(outcome).toHaveTextContent("two: not yours");
+    expect(api.updateAgent).toHaveBeenCalledTimes(2);
+    expect(api.updateAgent).toHaveBeenCalledWith("acme", "one", { status: "suspended" });
+    expect(api.updateAgent).not.toHaveBeenCalledWith("acme", "three", expect.anything());
+  });
+
+  it("asks before revoking, and refuses the gesture on an agent the caller may not manage", async () => {
+    vi.mocked(api.agentsPage).mockImplementation(fakeAgentsPage([managed("one"), managed("locked", "active", false)]));
+    vi.mocked(api.agentMetricsList).mockResolvedValue({ items: [], meta: { has_more: false } });
+    vi.mocked(api.updateAgent).mockReset().mockResolvedValue(managed("one", "revoked"));
+    wrap(<AgentsPage />);
+    await screen.findByTestId("agent-one");
+    tick("locked");
+    expect(screen.getByRole("button", { name: "Suspend" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Revoke" })).toBeDisabled();
+    tick("locked");
+    tick("one");
+    // Reactivate applies to a suspended agent only.
+    expect(screen.getByRole("button", { name: "Reactivate" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    expect(api.updateAgent).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Revoke 1 agent\(s\) for good: one\?/)).toBeInTheDocument();
+    const buttons = screen.getAllByRole("button", { name: "Revoke" });
+    fireEvent.click(buttons[buttons.length - 1]!);
+    await waitFor(() => expect(api.updateAgent).toHaveBeenCalledWith("acme", "one", { status: "revoked" }));
   });
 });
