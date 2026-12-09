@@ -1012,6 +1012,18 @@
           "repo"
         ]
       },
+      "if": {
+        "required": [
+          "repositories"
+        ]
+      },
+      "then": {
+        "properties": {
+          "repo": {
+            "type": "object"
+          }
+        }
+      },
       "properties": {
         "repo": {
           "type": [
@@ -1042,7 +1054,7 @@
           }
         },
         "repositories": {
-          "description": "The work item's scope when it holds several repositories (ADR 0275), and only then: a scope of one is `repo` alone and this field is not written. Each member is cloned into `<root>/<path>/` with its own git directory; `repo` is the lead member (the project's primary when it is a member, else the first). Names, URLs and paths are each unique; `path` is never `.` here.",
+          "description": "The work item's scope when it holds several repositories (ADR 0275), and only then: a scope of one is `repo` alone and this field is not written. Each member is cloned into `<root>/<path>/` with its own git directory; `repo` is the lead member (the project's primary when it is a member, else the first the work item may change), never a `read` one, and it is not null. Names and URLs are each unique and each `path` is its member's `name`; JSON Schema cannot say all of this (uniqueness, the lead's membership, `path` equal to `name`): the `StageDelivery` model checks it.",
           "type": "array",
           "minItems": 2,
           "maxItems": 10,
@@ -1086,9 +1098,9 @@
                 "default": "write"
               },
               "path": {
-                "description": "The directory the member is cloned into, relative to the workspace's root: its name. `.` (the root) is only what a scope of one is read as.",
+                "description": "The directory the member is cloned into, relative to the workspace's root: its name, never `.` (the root is only what a scope of one is read as, and a scope of one carries no `repositories`).",
                 "type": "string",
-                "pattern": "^(\\.|[a-z0-9][a-z0-9-]{0,62})$"
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
               }
             }
           }

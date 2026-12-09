@@ -227,5 +227,41 @@ def test_a_scope_s_lead_is_one_of_its_members() -> None:
 
 
 def test_a_member_of_several_is_cloned_into_its_own_directory() -> None:
-    _refused(_delivery([_member("api", path="."), _member("web")]), "never `.`", by_schema=False)
+    _refused(_delivery([_member("api", path="."), _member("web")]), "never `.`")
     _refused(_delivery([_member("api", path="../api"), _member("web")]), "path")
+
+
+def test_a_member_of_several_is_cloned_into_the_directory_of_its_name() -> None:
+    """Allowed paths, diffs and gates read `<name>/...`: two members swapping directories would put a write
+    rule of one in the other's tree (S58-18, review of #2913)."""
+    swapped = _delivery([_member("api", path="web"), _member("web", path="api", access="read")])
+    _refused(swapped, "not cloned into the directory of its name", by_schema=False)
+
+
+def test_a_scope_s_lead_is_a_member_the_work_item_may_change() -> None:
+    """`repo` is what a reader of a single repository pushes to: never a read-only member (S58-18)."""
+    _refused(_delivery([_member("docs", access="read"), _member("web")]), "read-only", by_schema=False)
+    StageDelivery.model_validate(_delivery([_member("web"), _member("docs", access="read")]))
+
+
+def test_the_schema_refuses_a_null_lead_beside_a_scope() -> None:
+    section = _delivery([_member("api"), _member("web")])
+    _refused({**section, "repo": None}, "without `delivery.repo`")
+
+
+def _project_of(count: int, **delivery: Any) -> dict[str, Any]:
+    others = [{"name": f"repo-{i}", "url": f"https://github.com/acme/repo-{i}"} for i in range(count - 1)]
+    return {"repo": REPO, "repositories": others, **delivery}
+
+
+def test_a_project_of_more_than_ten_repositories_works_on_its_primary_unless_told() -> None:
+    """The default `all` would give every work item a scope over the cap (S58-18): a project that leaves
+    `work_item_scope` out works on its primary alone; one that sets `all` there is refused."""
+    large = ProjectDelivery.model_validate(_project_of(MAX_SCOPE + 1))
+    assert large.effective_work_item_scope == "primary"
+    assert "work_item_scope" not in large.model_dump(mode="json")
+    assert ProjectDelivery.model_validate(_project_of(MAX_SCOPE)).effective_work_item_scope == "all"
+    with pytest.raises(ValidationError, match="work_item_scope: all` on a project of 11"):
+        ProjectDelivery.model_validate(_project_of(MAX_SCOPE + 1, work_item_scope="all"))
+    told = ProjectDelivery.model_validate(_project_of(MAX_SCOPE + 1, work_item_scope="primary"))
+    assert told.effective_work_item_scope == "primary"
