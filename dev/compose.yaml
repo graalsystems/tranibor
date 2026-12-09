@@ -90,9 +90,9 @@ services:
 
   ecphoria:
     # `:memory` does not exist — the memory edition's tag is suffixed, not named:
-    # `0.2.9-memory`, `0.2-memory`, `latest-memory`. Pinned rather than `latest-memory`,
+    # `0.2.10-memory`, `0.2-memory`, `latest-memory`. Pinned rather than `latest-memory`,
     # so the development stack is the same from one machine to the next.
-    image: ghcr.io/graalsystems/ecphoria:0.2.9-memory@sha256:2810efd8d104a14a70c12ef9cc54025fc7703c7c9f9cae22507e3edcdc00ea48
+    image: ghcr.io/graalsystems/ecphoria:0.2.10-memory@sha256:eea8ae6dcd6c7c6b4898a034b2d05f5ee56db7b65e3c798c68fbda249841d399
     environment:
       ECPHORIA_EMBEDDING__PROVIDER: openai_compatible
       # `OPENAI_BASE_URL`, not `BASE_URL`: the field is called `openai_base_url`. With the

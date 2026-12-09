@@ -2,7 +2,7 @@ image:
   # Published by graalsystems/ecphoria since 0.2.6 (`-memory` is the memory edition). The tag is the
   # one `compose.yaml` runs: `tests/charts/test_ecphoria_image.py` keeps the chart on it.
   repository: ghcr.io/graalsystems/ecphoria
-  tag: "0.2.9-memory"
+  tag: "0.2.10-memory"
 # Adopt a Deployment that already runs (#2150). Empty: `<release>-ecphoria`. The volume keeps its own name
 # (`persistence.existingClaim`), and the Service its own (`global.memory.serviceName`).
 deploymentName: ""
