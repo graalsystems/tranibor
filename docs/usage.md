@@ -807,8 +807,10 @@ not sent to a target the repository lacks (S59-04). The runner image carries `uv
 manages beside its own 3.12, so a project that develops with uv is checked as its CI checks it
 (`uv run pytest -q test/unit`, `uv run ruff check .`); no interpreter is downloaded during a run.
 
-**A ticket works on one repository: `fields.repository`.** The field holds a repository's name; absent, the
-ticket works on the primary. Everything that talks to git follows it: what the run clones, its branch (with
+**A ticket's repositories: `fields.repository`.** The field holds a repository's name, or a list of names
+(ADR 0275); absent, the ticket works on every repository of the project (`delivery.work_item_scope: all`,
+the default) or on the primary alone (`work_item_scope: primary`). A ticket of one repository is the case
+this paragraph describes; one of several is walked through below. Everything that talks to git follows it: what the run clones, its branch (with
 that repository's prefix) and its pull request, the checks and the review the guarantees read, the diff of
 `scope_respected` and `diff_size_max`, the DoD commands the runner measures, the App token (minted for that
 repository, through the installation the organisation claimed on its owner) and the repository host the run's
@@ -819,8 +821,8 @@ network implies — never another repository's. The field is the platform's, lik
 - **at birth**, from whoever files it: the console, the API, the MCP and A2A doors, an HTTP trigger
   (`fields: {repository: /finding/repository}`), a schedule's `fields`, a fan-out child
   (`fields: {repository: "{{ item.repository }}"}`). Since ADR 0275 the field may also be a list of names,
-  `["billing-api", "diamctl"]`: the ticket's scope (S58-08 accepts and shows it; what clones and pushes
-  every member is S58-11 and S58-12). A name the project does not hold, or more than 10, is refused (`422`);
+  `["billing-api", "diamctl"]`: the ticket's scope. A name the project does not hold, or more than 10, is
+  refused (`422`);
 - **from its tracker**, with a label `repository:<name>` when its fields say nothing;
 - **from a step**: an agent or job transition that declares `outputs: [repository]`, or a decision step with
   a question named `repository`, sets it when the step succeeds;
@@ -835,11 +837,12 @@ there; dropping one it has changed is refused (`409`, `code: narrowing_removes`,
 `PATCH` that clears the field keeps the fixed scope (ADR 0275 §2). A tracker label or a step's output
 cannot be answered, so an unknown name from them, or one that differs from the fixed repository, is refused
 at the next stage instead: the ticket escalates with a configuration refusal that names the repositories the
-project holds; set the field, then replay the stage. A change across several repositories is one child per
-repository ([One child work item per element](#one-child-work-item-per-element-then-a-join)).
+project holds; set the field, then replay the stage. A change across several repositories is one ticket
+(below); a fan-out ([One child work item per element](#one-child-work-item-per-element-then-a-join)) stays the
+way to split work that is independent.
 
 **The runner's workspace for a scope of several repositories** (ADR 0275
-§3-4, S58-09; what sends such a stage input is S58-11). A stage input whose `delivery.repositories` lists
+§3-4, S58-09, S58-11). A stage input whose `delivery.repositories` lists
 several repositories is cloned member by member into `<workspace>/<path>/`, each its own git repository
 (the workspace's root is none), and the agent works at the root; `task.md` lists the directories. The
 project's checks run in each `write` member's directory (the stage's commands: the stage input carries no
@@ -887,16 +890,43 @@ the forge queues merges (a GitHub merge queue), the merge waits for each member 
 asking again every five minutes up to the step's `timeout_hours` (24 h without one), then escalates the
 same way. A ticket of one repository merges exactly as before.
 
+**One ticket, several repositories, from end to end** (ADR 0275, S58-17). The project `platform` holds
+`acme/platform` (its primary), `acme/platform-agents` and `acme/platform-ee`, and says nothing of
+`work_item_scope`. Someone files a business need, "Add field X end to end", naming no repository:
+
+1. The ticket's scope is the three repositories (`workspaces: ["platform", "platform-agents",
+   "platform-ee"]`); the refiner frames it with workspace-relative paths (`platform/src/**`, ...).
+2. The implement stage is handed the three (`delivery.repositories`), each cloned in its own folder. The
+   agent changes `platform` and `platform-agents` and leaves `platform-ee` alone: the runner pushes one
+   branch in each of the two, nothing in the third.
+3. `open_pr` opens two pull requests, each naming the other. The ticket shows its change set (two
+   members, `open`) and one `change_request` link per pull request, the primary's first.
+4. The merge's gates judge the whole change. A red CI on `platform-agents` fails `ci_green` with
+   "CI failure in `platform-agents`" and sends the ticket back to verification; once green, the change set
+   merges in order, `platform-agents` first and `platform` last, each at the commit its gates judged.
+5. Each pull request's merge webhook reaches the ticket; `scm.pr.merged` is delivered once for the whole
+   change set, and the release train takes the ticket to production.
+
+Had the forge refused the primary's merge, `platform-agents` would stay merged, the change set would read
+`partially_merged`, and the ticket would wait for a person with a message naming both. The test
+`plugins/software-delivery/tests/orchestrator/test_multi_repository_end_to_end.py` plays both runs in
+memory, with the real interpreter and the real runner. What it does not play: the network between the
+runner and GitHub (each URL is mapped to a local bare repository, and no token is minted), the runner's
+HTTP calls to the API (an in-memory client stands in), the forge (`FakeScm`, onto which each push is
+mirrored at the commit the runner made), the release train (Argo's `cd.rollout.completed` is signalled),
+and the refine and verify agents (scripted).
+
 A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
-To make one ticket work on another repository, pick it in the ticket's *Repository* selector, give
-`fields.repository` when filing it, or label the tracker issue `repository:<name>`. A webhook from any of the
+To narrow one ticket to some of the repositories, give `fields.repository` when filing it, `PATCH` it, or
+label the tracker issue `repository:<name>`: the ticket's page shows its scope ("All 3 repositories") and its
+change set, and has no repository picker (ADR 0275 §10). A webhook from any of the
 project's repositories reaches the project (since ADR 0275 §11 the issue of a secondary repository no longer
 narrows its ticket to that repository: its scope is the project's default); a repository declared by two
 projects routes to neither.
 
-Not covered: a run sees its target only (no read-only mount of the others); the readiness, a template's
-knowledge bases and the eval cells use the primary.
+Not covered: the readiness, a template's knowledge bases and the eval cells use the primary; a release
+train follows the lead's pull request (`pr_url`).
 
 ### Several workflows in one project
 

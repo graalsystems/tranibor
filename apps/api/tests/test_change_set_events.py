@@ -194,6 +194,34 @@ async def test_the_last_merged_member_signals_the_merge_once(client: AsyncClient
     assert read["change_set_state"] == "merged"
 
 
+async def test_a_change_set_the_platform_merged_delivers_its_merge_once(
+    client: AsyncClient, admin: str
+) -> None:
+    """The orchestrator merged both members itself and recorded each as it landed (S58-14): each member's
+    merge webhook then finds the whole set merged, and only the first reaches the work item and boards its
+    train (S58-17's end to end found it delivered twice)."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import ChangeRequest
+    from tranibor_api.db.session import session_scope
+
+    item = await _work_item(client)
+    await _opened(item["id"], "platform", "https://github.com/acme/platform", 30)
+    await _opened(item["id"], "agents", "git@github.com:Acme/platform-agents.git", 31)
+    async with session_scope(orgs="*") as session:
+        await session.execute(update(ChangeRequest).values(state="merged", merged_sha="judged"))
+
+    await _pull_request(
+        client, "acme/platform-agents", "closed", "merge-agents", merged=True, merge_commit_sha="m-agents"
+    )
+    await _pull_request(
+        client, "acme/platform", "closed", "merge-platform", merged=True, merge_commit_sha="m-platform"
+    )
+
+    (merged,) = _inbound("scm.pr.merged")
+    assert merged["payload"]["repository"] == "acme/platform-agents", "the first one delivered"
+    assert len(_boarded()) == 1, "the work item boards its train once"
+
+
 async def test_a_closed_member_is_recorded_and_the_event_delivered(client: AsyncClient, admin: str) -> None:
     item = await _work_item(client)
     await _opened(item["id"], "platform", "https://github.com/acme/platform", 30)
