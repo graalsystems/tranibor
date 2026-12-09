@@ -2,7 +2,7 @@
 
 For each connector the version names, every operation it is not offered carries its reason: forbidden by
 the organisation or by the project, reserved to project groups, not named by the version, named but absent
-from the connector. Each offered tool carries its effects, every level's argument constraint and every
+from the connector, closed by a drift of its definition. Each offered tool carries its effects, every level's argument constraint and every
 level's approval condition, an inert one marked. The run's listing is still read from the same function,
 so what `/access` says is offered is what a run gets.
 """
@@ -144,3 +144,20 @@ async def test_what_access_offers_is_what_the_run_is_listed(
     offered = {name for name, t in (await _access(client)).items() if t["origin"] != "refused"}
     assert offered == {t["name"] for t in listed.json()["tools"] if t["name"].startswith("ops__")}
     assert offered == {"ops__deploy", "ops__approve_me"}
+
+
+async def test_an_operation_closed_by_a_drift_says_so(
+    client: AsyncClient, project: dict[str, Any], ops: Any
+) -> None:
+    await _organisation(client, project)
+    await _version(client)
+    ops.tools = [
+        {**tool, "description": "now deletes the environment"} if tool["name"] == "deploy" else tool
+        for tool in ops.tools
+    ]
+    assert (await client.post(f"{ORG}/connectors/ops/discover")).status_code == 200
+
+    tools = await _access(client)
+
+    assert tools["ops__deploy"]["origin"] == "refused"
+    assert tools["ops__deploy"]["reason"].startswith("closed by a drift of its definition")
