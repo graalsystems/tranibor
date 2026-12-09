@@ -397,6 +397,40 @@ async def test_files_are_served_as_cited_passages_of_this_discussion_only(
     assert "PELICANWALRUS" in theirs_read
 
 
+async def test_a_file_of_the_discussion_is_never_named_by_its_base_slug(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """The person's base of discussion files is internal: neither the model (tool definitions, passages,
+    errors) nor the answer's `citations` and `sources` ever carry `discussion-files-<hash>`; the file is
+    named by its title, and read back by its id alone."""
+    from tranibor_api.db.models import KnowledgeBase
+
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    (file,) = (await _upload(client, conversation, "plan.md", BUDGET)).json()["items"]
+    (base,) = await _rows(KnowledgeBase, kind="personal")
+    upstream.model.call("knowledge_search", {"query": "ZEBRAQUOKKA launch budget"}).call(
+        "knowledge_get", {"document_id": file["id"]}
+    ).call("knowledge_search", {"base": "nope", "query": "budget"}).say("Forty thousand euros [1].")
+    answer = await client.post(
+        f"{ME}/{conversation}/messages", json={"input": "what is the budget?", "events": ["sources"]}
+    )
+    assert answer.status_code == 200, answer.text
+    for _, body in upstream.model.requests:
+        assert base.slug not in json.dumps(body), "the model is never told the base's slug"
+    searched, read, refused = _tool_results(upstream)
+    assert "forty thousand euros" in searched and "forty thousand euros" in read, read
+    assert 'title="Launch plan"' in read and "attached to this discussion" in read
+    assert "no knowledge base `nope`" in refused
+    payload = answer.json()
+    assert base.slug not in json.dumps(payload), "nor is the person, in the answer"
+    assert payload["citations"] and all(c["title"] == "Launch plan" for c in payload["citations"])
+    assert payload["sources"] and all(s["title"].startswith("Launch plan") for s in payload["sources"])
+
+
 async def test_a_file_that_looks_like_an_instruction_is_withheld(
     client: AsyncClient,
     admin: str,
