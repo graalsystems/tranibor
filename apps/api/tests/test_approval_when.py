@@ -230,15 +230,15 @@ async def test_the_model_is_told_before_it_calls(
 async def test_a_workflow_action_paying_5000_waits_for_a_person(
     client: AsyncClient, project: dict[str, Any], argo: Any
 ) -> None:
-    """`action_policy` asks the same function on the rendered arguments: a transition that pays 5,000 waits for
-    a person, as an agent's call would; one that pays 50 is decided by the policy."""
+    """`action_policy` asks the same function on the rendered arguments: a transition that pays 5,000 waits
+    for a person, as an agent's call would; one that pays 50 is decided by the policy."""
     from tranibor_api.db.models import Project
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.actions import action_policy
 
     await _connector(client, pay=ABOVE_1000)
-    effects = [{"effect": "connector.call", "with": {"connector": "argo", "operation": "pay",
-                                                    "arguments": {"amount": 5000, "to": "acme"}}}]  # fmt: skip
+    call = {"connector": "argo", "operation": "pay", "arguments": {"amount": 5000, "to": "acme"}}
+    effects = [{"effect": "connector.call", "with": call}]
     async with session_scope() as session:
         row = await session.get(Project, project["id"])
         assert row is not None

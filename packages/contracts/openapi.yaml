@@ -7919,10 +7919,27 @@ paths:
       parameters:
         - { name: actor, in: query, schema: { type: string } }
         - { name: target_type, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string }, description: "An action or a family: `org.connector` matches `org.connector` and `org.connector.*`." }
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: until, in: query, schema: { type: string, format: date-time } }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AuditPage" } } } }
+  /audit/{id}:
+    get:
+      tags: [admin]
+      operationId: getAuditEntry
+      description: >-
+        One audit entry, with the local check of its place in the hash chain (ADR 0276). The scope is exactly the
+        list's; an entry that does not exist or is outside it is a 404, never a 403. 403 only when the caller reads
+        the audit of no organisation.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AuditEntryDetail" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /webhooks/github:
     post:
       tags: [webhooks]
@@ -9565,6 +9582,19 @@ components:
         hinted_access: { type: [string, "null"], enum: [read, write, null], description: "what the server's `readOnlyHint` said at the last discovery: a suggestion that decides nothing once a person opened the operation, and what a drift is judged against (ADR 0253 §3-4)" }
         hinted_effects: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/OperationEffect" }, default: [], description: "the effects the server's `destructiveHint` and `openWorldHint` suggest (ADR 0253 §3)" }
         access_set_by_person: { type: boolean, default: false, description: "a person set `access` and `effects`: a discovery never overwrites them (ADR 0253 §2)" }
+        definition_digest: { type: [string, "null"], description: "the sha256 of the tool's whole definition in force: its input schema, description, title and four MCP hints (ADR 0254 §1). Null until the first discovery after an upgrade, which learns it without closing anything" }
+        definition: { type: [object, "null"], additionalProperties: true, description: "the definition in force: `inputSchema`, `description`, `title`, `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`)" }
+        pending_definition: { oneOf: [{ $ref: "#/components/schemas/HeldDefinition" }, { type: "null" }], description: "what the server changed the tool to, held while the operation is closed: the description the model reads stays the one in force until a person accepts it (ADR 0254 §3)" }
+    HeldDefinition:
+      type: object
+      required: [definition_digest, definition, access]
+      properties:
+        definition_digest: { type: string, description: "what `definition_digest` of `OperationPatch` names to accept it" }
+        definition: { type: object, additionalProperties: true, description: "the held definition, shaped as `definition` of `ConnectorOperation`" }
+        access: { type: string, enum: [read, write], description: "the access that comes into force when it is accepted, unless a person set it (ADR 0253 §2)" }
+        effects: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/OperationEffect" }, default: [], description: "the effects that come into force when it is accepted, unless a person set them" }
+        changed: { type: array, items: { type: string, enum: [inputSchema, description, title, annotations, access, effects] }, default: [], description: "the parts that differ from the definition in force" }
+        orphaned_arguments: { type: array, items: { type: string }, default: [], description: "the arguments the operation's constraint (`arguments`) names that the held input schema no longer declares: accepting is refused (422) until the constraint is changed" }
     OperationEffect:
       type: string
       enum: [destructive, external, exports_data]
@@ -9988,6 +10018,7 @@ components:
         policy: { type: [string, "null"], enum: [allowed, approval, forbidden, null] }
         access: { type: [string, "null"], enum: [read, write, null], description: "the organisation's classification (ADR 0253 §2). Refused (422) to lower what a plugin or a type declares; a write turned into a read asks for a fresh authentication (401 `step_up_required`). Once set, a discovery never overwrites it; absent leaves it" }
         effects: { type: [array, "null"], uniqueItems: true, items: { $ref: "#/components/schemas/OperationEffect" }, description: "the operation's effects (ADR 0253). Refused (422) to remove a declared one, and `destructive` or `external` on a read; null or empty clears the ones the organisation added; absent leaves them" }
+        definition_digest: { type: [string, "null"], maxLength: 80, description: "accepts the held definition (`pending_definition`) by its digest, which then comes into force (ADR 0254 §3). Required to reopen (a policy other than `forbidden`) an operation whose server changed the tool: without it, or naming another digest, 409 `definition_held` with the held digest. With nothing held, a digest other than the one in force is a 409" }
         groups: { type: [array, "null"], items: { type: string } }
         price_usd: { type: [number, "null"], minimum: 0 }
         approver_group: { type: [string, "null"], description: "an identity-provider group; null clears it" }
@@ -17314,6 +17345,25 @@ components:
         target_id: { type: [string, "null"] }
         payload: { type: object, additionalProperties: true }
         ts: { type: string, format: date-time }
+        org: { type: [string, "null"], description: "The organisation's slug; null for a platform entry." }
+        actor_email: { type: [string, "null"] }
+        actor_name: { type: [string, "null"] }
+    AuditEntryIntegrity:
+      type: object
+      description: The local check of one entry; the whole chain is verified by `tranibor-admin audit verify`.
+      required: [seq, prev_hash, hash, content_matches, links_to_previous]
+      properties:
+        seq: { type: integer }
+        prev_hash: { type: string }
+        hash: { type: string }
+        content_matches: { type: boolean }
+        links_to_previous: { type: boolean }
+    AuditEntryDetail:
+      allOf:
+        - { $ref: "#/components/schemas/AuditEntry" }
+        - type: object
+          properties:
+            integrity: { oneOf: [{ $ref: "#/components/schemas/AuditEntryIntegrity" }, { type: "null" }] }
     AuditPage:
       type: object
       required: [items, meta]

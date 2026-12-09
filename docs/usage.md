@@ -374,7 +374,7 @@ page).
 
 In the console, **Connectors → MCP servers** (`/connectors/mcp-servers`; `/library/mcp-servers`, `/catalogue/mcp-servers` and the former administration path redirect) shows each entry's Install button disabled, with the server's reason, for anyone who may not install. The install panel asks whether the server is available to *selected projects* (the default) or *every project*; an installed server says where it is on ("on in billing-api", "on in no project yet"; past three projects "on in a, b and 6 more") and **Projects…** opens a panel that turns it on or off per project — sorted, with how many are on, and a filter from six projects on; an entry installed twice names each installation on its button ("Projects of github-eu…"). Every organisation page that names projects follows the same rule (ADR 0240): three names at most on a card, a row or a badge, the full list in a panel, on the entry's page or in its title. **Connectors → Connector types** (`/connectors/types`) lists every connector type of the registry by family (source code, work trackers, CI, deployment, documents, directory, network operations, notifications), each with its icon, whether it is an organisation or a project connector, where it is installed or configured, and what the caller may do as the server decided: *Declare* (administrator, lands on the declare form with the type chosen), *Configure…* (the project's owner: a panel lists the projects where the type is configured and those where the caller may configure it, each linking to the project's *Settings › Connections*; a single project is linked directly as *Configure in <project>*, and `?project=<slug>` — the link from a project's Connections — puts that project first with *Other projects…* for the rest), *Projects…* (turn an installed connector on per project), or the server's reason. A card never grows with the number of projects: it names three at most ("on in a, b and 6 more"). *List* (`?view=list`) shows the same entries and actions as a table. *Administration → Connectors* sets each connector's availability, after a confirmation that every project loses it until it is enabled.
 
-**Library → Plugins** (`/library/plugins`, S43-08) shows the deployment's plugin sources (index, trust: keyless identity and issuer, key fingerprint, or the offline directory; a source whose index cannot be read with the reason), what each offers with its versions (one outside this core's range is struck through and not offered), the plugins installed in the organisation as the console's table (ADR 0265: plugin, version with the newer one available, source and *Default*, publisher and licence, what each brought by kind, installed when and by whom; searched, sorted, paged; ticked rows are *Uninstalled* after one confirmation, one request each, with each refusal named), each row opening the plugin's own page `/library/plugins/installed?name=<plugin>` (short content digest, what it brought, its profiles, servers and instances, the newer version → *Upgrade*, *Uninstall* after a confirmation, then what was removed and what was kept as the organisation's own), and the installs and upgrades waiting for a second administrator with their reasons. An install or upgrade answered 202 says *Waiting for a second administrator* and why; the administrator who asked sees the API's refusal if they approve it themselves. Each server of a plugin shows its connector's state (`unconfigured` until its settings satisfy the server's schema, then `deployed`) and *Configure* opens *Administration → Connectors* on it (`?connector=<server>`) with the server's own settings and secret fields. Members read everything; the gestures are disabled for them with the reason ([plugins](plugins.md)).
+**Library → Plugins** (`/library/plugins`, S43-08, OR-1209-plugins) is the console's table (ADR 0265) with a row per plugin of the organisation: the ones installed, the ones the deployment's sources offer and the ones with an install waiting for a second administrator. Columns: plugin and description, status (installed or not, the newer version available, *Waiting for approval*, *Default*), installed version, version offered (per source when several offer it), source, publisher and licence, what it brought by kind, installed when and by whom. It is searched (name, description, source, publisher, licence, content, version), sorted (rows that need someone come first), paged, and filtered by status (*All*, *Installed*, *Updates*, *Waiting for approval*, *Not installed*) and by source; both filters are in the address (`?status=updates&source=<source>`), so they can be linked. *Check for updates* reads the sources now. Ticked rows are *Installed* (at the version the one source offering an admissible version gives), *Upgraded* (to the newer version) or *Uninstalled*, each after one confirmation, one request each, with each refusal named; a request answered 202 is not counted as done: the outcome names each plugin that waits for a second administrator and why. There is no Create button (a plugin is published to a source) and no bulk approval (the second administrator reads each request's reason and digest). Below the table, **Sources** lists the deployment's plugin sources as a second table (index, trust: keyless identity and issuer, key fingerprint, or the offline directory; the plugins offered; read, or the reason the index could not be read); a row opens the table filtered on that source, and a source that did not answer says that its plugins are missing from the list. Each row opens the plugin's own page, `/library/plugins/<plugin>`, installed or not: the requests waiting for a second administrator with their reasons (*Approve and install*; the administrator who asked sees the API's refusal if they approve it themselves), what is installed (short content digest, what it brought, its profiles, servers and instances, the newer version → *Upgrade*, *Uninstall* after a confirmation, then what was removed and what was kept as the organisation's own), and each source's versions with the version to install (one outside this core's range is struck through and not offered). A plugin named `installed` or `profile` opens at `/library/plugins/installed?name=<plugin>`, which is also the address the page had before. An install or upgrade answered 202 says *Waiting for a second administrator* and why. Each server of a plugin shows its connector's state (`unconfigured` until its settings satisfy the server's schema, then `deployed`) and *Configure* opens the connector's own page on its settings (`/connectors/installed/<server>?settings=open`) with the server's own settings and secret fields; a server that is `unconfigured` lists there, field by field, what it still needs (a **Configuration needed** panel: the settings to fill, then the secrets, which are sealed and never typed in the settings form). Members read everything; the gestures are disabled for them with the reason ([plugins](plugins.md)).
 
 **The MCP catalogue** ([ADR 0065](adr/0065-catalogues-of-mcp-servers-and-skills.md)) is a list
 of well-known MCP servers shipped in the image, so an administrator does not need to know a
@@ -2179,11 +2179,27 @@ How people sign in to the instance is on **Administration → Identity** (below)
 ### Identity
 
 `/admin/identity` (**Administration → Identity**, S44-04) is the one page about who people are and how
-they sign in: the read-only card *How people sign in to this instance* (platform administrators), then
-every identity section an extension declares (an `icon` of `fingerprint` or `log-in`: single sign-on,
-directory provisioning), drawn on this page instead of as entries of their own. An extension block that
-reads `/platform/identity` again is not drawn a second time; an old `/admin/x/<section>` link to such
-a section opens this page.
+they sign in. It reads top to bottom:
+
+- **At a glance**: the instance's sign-in (the issuer's host, whether the client secret is set, the
+  development sign-in and MCP OAuth switches; platform administrators) and one fact per form or table
+  an identity section declares (a form's status, a table's row count).
+- **How people sign in to this instance** (platform administrators, read-only): the deployment's
+  sign-in rows grouped as *OpenID Connect*, *MCP OAuth* and *Sessions and bootstrap* (anything unknown
+  under *Other*). A state is a badge (`set`, `enabled`, `disabled`, `missing`), an absence is muted, and an
+  identifier (the issuer, the client id, the redirect URI to register at the identity provider) is on one
+  line, cut with an ellipsis, with its whole value in the tooltip and a copy button. A `default` or
+  `derived` marker says a value was not set by the deployment.
+- **Every identity section an extension declares** (an `icon` of `fingerprint` or `log-in`: single
+  sign-on, directory provisioning). A form block is a read-only summary: its status (*Configured* or *Not
+  set up*) and its values, a password shown as *write-only*, a certificate as its first line and its
+  length, a group mapping as one row per entry. **Edit** (or **Set up**) opens a drawer with the form and its
+  Save. A token table carries its token-creation button in its toolbar, and the token appears in a panel
+  above that table until you have copied it.
+
+An extension block that reads `/platform/identity` again is not drawn a second time; an old
+`/admin/x/<section>` link to such a section opens this page. A reader who sees neither the instance's
+sign-in nor an identity section gets an empty-state message. `/admin/x/<section>` is unchanged.
 
 ### Models
 
@@ -3225,6 +3241,19 @@ outpost, the outpost and the alias, and says *Online* or *Offline*: online when 
 alias polled within the poll window, the presence the call's own route reads. An offline tool's call fails at
 once, so the tab says it before a run does. A paused or revoked outpost says so beside it, and a connector that
 routes to no outpost of the organisation names none. A tool of a direct connector is listed as before.
+
+**Audit log.** *Administration → Audit* lists what was done, newest first: the trace's id (its first eight
+characters, with a button that copies the whole id), when, who (the name or e-mail, with the id as a tooltip),
+the action as a family and a verb with its code beneath, the target, an outcome when the entry says one, and the
+organisation when the rows span several. The filters run on the server: the actor by id or e-mail, the action
+family (a prefix: `org.connector` is `org.connector` and `org.connector.*`), the kind of target, and a date range;
+the search box and the CSV export cover the rows loaded so far. A row opens the entry's own page,
+`/admin/audit/{id}` (`GET /audit/{id}`, same scope as the list: an entry of an organisation you do not read is
+"not found"). Its body depends on the action: a change of availability shows previous and new, a plugin upgrade
+the versions and digest, a run's cancellation links to the run, and an action the console does not know shows
+every field and the raw JSON, so nothing is hidden. On PostgreSQL the page also says whether the entry's content
+still gives its hash and whether it links to the previous entry; that is a check of the one entry, and the whole
+chain is verified with `tranibor-admin audit verify`.
 
 **Network activity.** What the egress proxy and the runner let through or refused is journaled per run;
 `GET /orgs/{org}/network-activity` (`audit:read`: the organisation's administrators and owners) groups

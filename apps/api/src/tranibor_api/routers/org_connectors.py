@@ -34,6 +34,7 @@ from ..keyset import keyset_page
 from ..rbac import Permission
 from ..schemas import (
     ConnectorDiscovery,
+    HeldDefinition,
     OperationDto,
     OperationPatch,
     OrgConnectorCreate,
@@ -143,7 +144,7 @@ async def _dto(
     )
     dto = OrgConnectorDto.model_validate(instance)
     dto.operation_count = len(operations)
-    dto.operations = [] if summary else [OperationDto.model_validate(o) for o in operations]
+    dto.operations = [] if summary else [operation_dto(o) for o in operations]
     if plugins is None:
         plugins = await connector_view.plugin_descriptions(session, [instance])
     dto.description, dto.description_source = connector_view.description_of(instance, plugins)
@@ -646,6 +647,7 @@ async def update_operation(
     ).scalar_one_or_none()
     if op_row is None:
         raise not_found("Operation", operation)
+    _accept_definition(op_row, body, f"{name}/{operation}")
     if "access" in body.model_fields_set or "effects" in body.model_fields_set:
         _classify(instance, op_row, f"{name}/{operation}", body, principal)
     if body.policy == "allowed":
@@ -700,7 +702,7 @@ async def update_operation(
         operation=operation,
         **body.model_dump(exclude_unset=True),
     )
-    return OperationDto.model_validate(op_row)
+    return operation_dto(op_row)
 
 
 def _bind_arguments(
@@ -780,7 +782,7 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
     that suddenly accepts a quantity is no longer the operation that was opened. A tool the
     server no longer offers disappears, along with what the projects tightened on it."""
     import httpx
-    from tranibor_adapters.mcp import McpError, schema_digest
+    from tranibor_adapters.mcp import McpError, definition_digest, definition_of, schema_digest
     from tranibor_core import utcnow
     from tranibor_core.redaction import redact
     from tranibor_core.secrets import SecretNotFound
@@ -836,6 +838,8 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
     undeclared_tools: list[str] = []
     for tool in tools:
         input_digest = schema_digest(tool.input_schema)
+        definition = definition_of(tool)
+        digest = definition_digest(definition)
         access_kind = "read" if tool.read_only else "write"
         # What the server says, kept apart: a suggestion that decides nothing once a person opened the
         # operation, and what a drift is judged against (ADR 0253 §3-4).
@@ -865,6 +869,8 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
                     effects=declared_effects(declared, tool.name, hinted_effects),
                     hinted_access=hinted_access,
                     hinted_effects=hinted_effects,
+                    definition_digest=digest,
+                    definition=definition,
                 )
             )
             diff.added.append(tool.name)
@@ -878,9 +884,10 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
             # drift — the plugin's declaration opened it at its floor (ADR 0096).
             operation.schema_digest, operation.input_schema = input_digest, tool.input_schema
             operation.description = operation.description or tool.description or None
+            operation.definition_digest, operation.definition = digest, definition
             diff.unchanged += 1
             continue
-        if _drifted(operation, tool, declared, input_digest, access_kind):
+        if _drifted(operation, tool, declared, (input_digest, digest, definition), access_kind):
             diff.changed.append(tool.name)
         else:
             diff.unchanged += 1
@@ -1262,6 +1269,39 @@ async def disable_org_connector(ctx: ProjectCtx, connector: Name, session: Db) -
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def operation_dto(operation: ConnectorOperation) -> OperationDto:
+    """An operation as the organisation reads it, with the definition its server changed to and how it differs
+    from the one in force (ADR 0254 §3)."""
+    from tranibor_core.argument_grants import properties_named
+
+    dto = OperationDto.model_validate(operation)
+    held = operation.pending_definition
+    if held is None:
+        dto.pending_definition = None
+        return dto
+    definition: dict[str, Any] = held["definition"]
+    in_force = operation.definition or {
+        "inputSchema": operation.input_schema or {},
+        "description": operation.description or "",
+    }
+    changed = [part for part in in_force if in_force[part] != definition.get(part)]
+    if held["access"] != operation.access:
+        changed.append("access")
+    if sorted(held.get("effects") or []) != sorted(operation.effects or []):
+        changed.append("effects")
+    declared = set((definition.get("inputSchema") or {}).get("properties") or {})
+    orphaned = sorted(properties_named(operation.arguments) - declared) if operation.arguments else []
+    dto.pending_definition = HeldDefinition(
+        definition_digest=held["definition_digest"],
+        definition=definition,
+        access=held["access"],
+        effects=list(held.get("effects") or []),
+        changed=changed,
+        orphaned_arguments=orphaned,
+    )
+    return dto
+
+
 def hinted_effects_of(tool: Any) -> list[str]:
     """The effects a server's annotations suggest (ADR 0253 §3): `destructiveHint` and `openWorldHint`,
     each only when the server says true. `idempotentHint` names no effect the platform reads."""
@@ -1285,35 +1325,90 @@ def _drifted(
     operation: ConnectorOperation,
     tool: Any,
     declared: dict[str, Any] | None,
-    input_digest: str,
+    pinned: tuple[str, str, dict[str, Any]],
     access_kind: str,
 ) -> bool:
     """Whether an operation the server lists again drifted, closing it if it did.
 
-    A drift is the server's: its schema, or, for a discovered tool, its hint against the hint it gave before,
-    never against what a person chose (ADR 0253 §4). A row written before the hint was kept compares with
-    `access`, which stood for it. A plugin's declared access is the plugin's: it drifts only when the row no
-    longer holds it and no person raised it. The server's hints are refreshed either way.
+    `pinned` is what the server lists now: the digest of its input schema, the digest of its whole
+    definition, and the definition (ADR 0254 §1). A drift is the server's: its definition, or, for a row
+    pinned before the whole definition was, its schema or its hint against the hint it gave before, never
+    against what a person chose (ADR 0253 §4). A plugin's declared access is the plugin's: it drifts only
+    when the row no longer holds it and no person raised it. The server's hints are refreshed either way.
+
+    A drift closes the operation and HOLDS the new definition: the schema the broker checks and the
+    description the model reads stay the former ones until a person reopens the operation naming the held
+    digest (ADR 0254 §3). A definition already held is not a new drift; a server back to the definition in
+    force drops what was held, and the operation stays closed until a person reopens it.
     """
+    input_digest, digest, definition = pinned
     hinted_access, hinted_effects = ("read" if tool.read_only else "write"), hinted_effects_of(tool)
     if declared is None:
         hint_moved = (operation.hinted_access or operation.access) != hinted_access
     else:
         hint_moved = not operation.access_set_by_person and operation.access != access_kind
     operation.hinted_access, operation.hinted_effects = hinted_access, hinted_effects
-    if operation.schema_digest == input_digest and not hint_moved:
+    held = operation.pending_definition
+    if held is not None and held.get("definition_digest") == digest:
         return False
-    operation.policy, operation.schema_digest = "forbidden", input_digest
-    if not operation.access_set_by_person:
-        operation.access = access_kind
-        operation.effects = declared_effects(declared, tool.name, hinted_effects)
+    if operation.definition_digest is None:
+        # Pinned before the whole definition (ADR 0254 §2): only what was pinned then can drift; the rest is
+        # learnt, so an upgraded platform closes nothing at its first discovery.
+        moved = operation.schema_digest != input_digest or hint_moved
+    else:
+        moved = operation.definition_digest != digest or (declared is not None and hint_moved)
+    if not moved:
+        if operation.definition_digest is None:
+            operation.definition_digest, operation.definition = digest, definition
+        operation.pending_definition = None
+        return False
+    operation.policy = "forbidden"
+    operation.pending_definition = {
+        "definition_digest": digest,
+        "definition": definition,
+        "access": access_kind,
+        "effects": declared_effects(declared, tool.name, hinted_effects),
+    }
     # What the organisation stated of its delivery was said of the operation that was: an idempotency key
     # the tool may no longer take, a doubt accepted for another write. Whoever opens it again says it again
     # (ADR 0149 §6).
     operation.platform_arguments, operation.in_doubt_accepted = None, False
-    operation.input_schema = tool.input_schema
-    operation.description = tool.description or operation.description
     return True
+
+
+def _accept_definition(operation: ConnectorOperation, body: OperationPatch, where: str) -> None:
+    """A person accepts the definition its server changed the tool to by naming its digest, and must to
+    reopen the operation (ADR 0254 §3): reopening without it, or naming another, is a 409 that says which is
+    held. An argument constraint that names an argument the new schema no longer declares is refused (422)
+    until it is changed, in this same request or before. The held definition then comes into force: the
+    schema the broker checks, the description the model reads, and the access and effects the server
+    suggests, unless a person set them."""
+    from tranibor_adapters.mcp import schema_digest
+
+    held = operation.pending_definition
+    if held is None:
+        if body.definition_digest not in (None, operation.definition_digest):
+            raise conflict(f"{where}: `{body.definition_digest}` is not the definition in force")
+        return
+    if body.definition_digest is None and body.policy in (None, "forbidden"):
+        return  # neither reopened nor accepted: the operation stays closed, the definition held
+    if body.definition_digest != held.get("definition_digest"):
+        raise conflict(
+            f"{where}: its server changed the tool; reopening it accepts the held definition"
+            f" `{held.get('definition_digest')}` by naming it in `definition_digest`",
+            extra={"code": "definition_held", "definition_digest": held.get("definition_digest")},
+        )
+    definition = held["definition"]
+    constraint = body.arguments if "arguments" in body.model_fields_set else operation.arguments
+    if constraint is not None:
+        refuse_constraint(operation.name, definition["inputSchema"], constraint, where.replace("/", "."))
+    operation.input_schema = definition["inputSchema"]
+    operation.schema_digest = schema_digest(definition["inputSchema"])
+    operation.description = definition["description"] or operation.description
+    if not operation.access_set_by_person:
+        operation.access, operation.effects = str(held["access"]), list(held.get("effects") or [])
+    operation.definition_digest, operation.definition = held["definition_digest"], definition
+    operation.pending_definition = None
 
 
 #: The effects only a write may have (ADR 0253 §1): a read removes nothing and reaches nobody.

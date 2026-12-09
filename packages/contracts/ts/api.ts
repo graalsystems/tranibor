@@ -710,6 +710,31 @@ export type ConnectorOperation = {
   hinted_effects?: Array<OperationEffect>;
   /** a person set `access` and `effects`: a discovery never overwrites them (ADR 0253 §2) */
   access_set_by_person?: boolean;
+  /** the sha256 of the tool's whole definition in force: its input schema, description, title and four MCP hints (ADR 0254 §1). Null until the first discovery after an upgrade, which learns it without closing anything */
+  definition_digest?: string | null;
+  /** the definition in force: `inputSchema`, `description`, `title`, `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) */
+  definition?: {
+    [key: string]: unknown;
+  } | null;
+  /** what the server changed the tool to, held while the operation is closed: the description the model reads stays the one in force until a person accepts it (ADR 0254 §3) */
+  pending_definition?: HeldDefinition | null;
+};
+
+export type HeldDefinition = {
+  /** what `definition_digest` of `OperationPatch` names to accept it */
+  definition_digest: string;
+  /** the held definition, shaped as `definition` of `ConnectorOperation` */
+  definition: {
+    [key: string]: unknown;
+  };
+  /** the access that comes into force when it is accepted, unless a person set it (ADR 0253 §2) */
+  access: "read" | "write";
+  /** the effects that come into force when it is accepted, unless a person set them */
+  effects?: Array<OperationEffect>;
+  /** the parts that differ from the definition in force */
+  changed?: Array<"inputSchema" | "description" | "title" | "annotations" | "access" | "effects">;
+  /** the arguments the operation's constraint (`arguments`) names that the held input schema no longer declares: accepting is refused (422) until the constraint is changed */
+  orphaned_arguments?: Array<string>;
 };
 
 /** What a write does beyond `access` (ADR 0253). `destructive`: it removes or overwrites what no compensation restores. `external`: it reaches people or systems outside the organisation. `exports_data`: it sends the organisation's data out; such a call needs a person once its run read a restricted base. `destructive` and `external` only on a write. */
@@ -1199,6 +1224,8 @@ export type OperationPatch = {
   access?: "read" | "write" | null;
   /** the operation's effects (ADR 0253). Refused (422) to remove a declared one, and `destructive` or `external` on a read; null or empty clears the ones the organisation added; absent leaves them */
   effects?: Array<OperationEffect> | null;
+  /** accepts the held definition (`pending_definition`) by its digest, which then comes into force (ADR 0254 §3). Required to reopen (a policy other than `forbidden`) an operation whose server changed the tool: without it, or naming another digest, 409 `definition_held` with the held digest. With nothing held, a digest other than the one in force is a 409 */
+  definition_digest?: string | null;
   groups?: Array<string> | null;
   price_usd?: number | null;
   /** an identity-provider group; null clears it */
@@ -8409,6 +8436,23 @@ export type AuditEntry = {
     [key: string]: unknown;
   };
   ts: string;
+  /** The organisation's slug; null for a platform entry. */
+  org?: string | null;
+  actor_email?: string | null;
+  actor_name?: string | null;
+};
+
+/** The local check of one entry; the whole chain is verified by `tranibor-admin audit verify`. */
+export type AuditEntryIntegrity = {
+  seq: number;
+  prev_hash: string;
+  hash: string;
+  content_matches: boolean;
+  links_to_previous: boolean;
+};
+
+export type AuditEntryDetail = AuditEntry & {
+  integrity?: AuditEntryIntegrity | null;
 };
 
 export type AuditPage = {
@@ -8716,6 +8760,7 @@ export interface Operations {
   getAssistantInstallationMemory: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/memory/{space}"; body: never; response: MemorySpace };
   getAssistantMadeOf: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/made-of"; body: never; response: AssistantMadeOf };
   getAssistantReadiness: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/readiness"; body: never; response: AssistantReadiness };
+  getAuditEntry: { method: "GET"; path: "/audit/{id}"; body: never; response: AuditEntryDetail };
   getAuthMethods: { method: "GET"; path: "/auth/methods"; body: never; response: AuthMethods };
   getDeviceRequest: { method: "GET"; path: "/auth/device/requests/{user_code}"; body: never; response: DeviceRequest };
   getGitHubAppStatus: { method: "GET"; path: "/orgs/{org}/github"; body: never; response: GitHubAppStatus };

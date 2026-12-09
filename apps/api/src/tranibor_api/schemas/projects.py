@@ -223,6 +223,24 @@ OperationPolicy = Literal["allowed", "approval", "forbidden"]
 PlatformArgument = Literal["action_key", "work_item_key"]
 
 
+class HeldDefinition(Dto):
+    """A tool's definition its server changed to, held until a person reopens the operation (ADR 0254 §3)."""
+
+    #: what a reopening names in `definition_digest` to accept it
+    definition_digest: str
+    #: the held definition: `inputSchema`, `description`, `title`, `annotations`
+    definition: dict[str, Any]
+    #: what comes into force when it is accepted, unless a person set them (ADR 0253 §2)
+    access: Literal["read", "write"]
+    effects: list[str] = Field(default_factory=list)
+    #: the parts that differ from the definition in force (`inputSchema`, `description`, `title`,
+    #: `annotations`, `access`, `effects`)
+    changed: list[str] = Field(default_factory=list)
+    #: the arguments the operation's constraint names that the held schema no longer declares: reopening is
+    #: refused until the constraint is changed
+    orphaned_arguments: list[str] = Field(default_factory=list)
+
+
 class OperationDto(Dto):
     name: str
     access: str
@@ -254,6 +272,12 @@ class OperationDto(Dto):
     hinted_effects: list[str] = Field(default_factory=list)
     #: a person set `access` and `effects`; a discovery never overwrites them (ADR 0253 §2)
     access_set_by_person: bool = False
+    #: the digest of the tool's whole definition in force (ADR 0254 §1); none until its next discovery
+    definition_digest: str | None = None
+    #: the definition in force: `inputSchema`, `description`, `title`, `annotations` (ADR 0254 §1)
+    definition: dict[str, Any] | None = None
+    #: what the server changed the tool to, held until a person reopens it (ADR 0254 §3)
+    pending_definition: HeldDefinition | None = None
 
     @field_validator("platform_arguments", "effects", "hinted_effects", mode="before")
     @classmethod
@@ -416,6 +440,9 @@ class OperationPatch(Dto):
     access: Literal["read", "write"] | None = None
     #: null or empty (sent) clears the effects the organisation added; a declared effect stays
     effects: list[OperationEffect] | None = None
+    #: the held definition a reopening accepts, by its digest (ADR 0254 §3); required to reopen an operation
+    #: whose server changed the tool, refused (409) when it names another
+    definition_digest: str | None = Field(default=None, max_length=80)
     groups: list[str] | None = None
     price_usd: float | None = Field(default=None, ge=0)
     #: null (sent) clears it; absent leaves it

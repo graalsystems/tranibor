@@ -2614,7 +2614,8 @@ database: `CREATE EXTENSION vector;` as a superuser, then `ALTER TABLE knowledge
 embedding_vec vector;` as the owner of the schema, then **reindex** each index base.
 
 **Checking the sign-in configuration from the console.** *Admin → Identity* shows a read-only card,
-"How people sign in to this instance", for the platform administrator: the OIDC issuer, client id and
+"How people sign in to this instance", for the platform administrator, as grouped lists (OpenID Connect,
+MCP OAuth, sessions and bootstrap) with a copy button on the identifiers: the OIDC issuer, client id and
 discovery URL, whether the client secret is set (never its value), the redirect URI to register at the
 identity provider (`<apiUrl>/api/v1/auth/callback`), the MCP door's OAuth issuer, audience and registered
 clients, the session lifetime, the development login switch, and the bootstrap organisation and the

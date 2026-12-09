@@ -820,10 +820,12 @@ GET    /api/v1/orgs/{org}/plugin-approvals
 POST   /api/v1/orgs/{org}/plugin-approvals/{id}/approve
 ```
 
-In the console: **Library → Plugins** (sources, what they offer, what is installed, the requests waiting
-for a second administrator). What is installed is a table (ADR 0265) whose rows open each plugin's page,
-`/library/plugins/installed?name=<plugin>`, where its contents, servers, upgrade and uninstall are; ticked
-rows can be uninstalled together, after one confirmation.
+In the console: **Library → Plugins** is one table (ADR 0265) with a row per plugin: installed, offered by a
+source, or waiting for a second administrator, filtered by status and source. Each row opens the plugin's own
+page, `/library/plugins/<plugin>`, where its pending requests, contents, servers, upgrade, uninstall and the
+versions each source offers (with the install) are; ticked rows can be installed, upgraded or uninstalled
+together, after one confirmation, and an install or upgrade that waits for a second administrator is named,
+not counted as done. The sources are a second table below it.
 
 **How a new version shows.** Each installed plugin's `latest` is the newest version its source's index
 offers to this core, as the API last read that index; the console shows it as "X available" with an
@@ -955,6 +957,16 @@ Until the configuration satisfies the whole schema the Deployment has no replica
 says `unconfigured`; then `deployed`. The connector routes answer the server's plugin, version, `config_schema` and
 `secret_fields` under `server` (null for any other connector), so the console draws the server's own form.
 
+A descriptor may list a secret field among the `config_schema` properties and in `required` (every
+published server with a secret does: the property carries the secret's `x-env`, `x-help` and `x-link`). A
+required secret is satisfied by its **sealed value** (or its reference), never by `config`: the API refuses a
+secret written in `config`, and the console draws the settings form without the secret fields, as sealed rows
+that show the property's help and link. Until then `last_error` names what is missing, never a value:
+`configuration incomplete: missing endpoint, zones; secrets not set: application_secret, consumer_key` (another
+break reads `endpoint: must be one of ovh-eu, ovh-ca`, `zones: at least 1 item`, `unknown field(s) x`). On the
+connector's page, a server that lacks something shows a **Configuration needed** panel that lists each field
+with its help and link, marks the secrets as sealed, and a **Configure** button that opens the settings.
+
 The form is drawn from `config_schema` by the console's schema form. Two optional keywords of a property
 (`x-help`, `x-link`; S86-05) tell the person what to put in it:
 
@@ -1009,7 +1021,7 @@ name), so a profile's `get_provider` can answer `{instance: ...}`. It is a reser
 `TRANIBOR_SERVER_TOKEN`: a server's `config_schema` or `x-env` cannot set it (any `TRANIBOR_*` name is refused at
 install). The eval fake and the in-process demo server get it too.
 
-In the console, each installed plugin's page (Library → Plugins, then its row) shows its servers with their instances and state
+In the console, each installed plugin's page (Library → Plugins, then its row, `/library/plugins/<plugin>`) shows its servers with their instances and state
 (`unconfigured`, `starting`, `ready`, `failing`). **Add instance** asks for a name (checked against the pattern
 above before the API is asked, which stays the judge), creates the instance and opens its connector page to
 configure it; **Delete** is offered on a named instance only, after a confirmation. Both are an organisation

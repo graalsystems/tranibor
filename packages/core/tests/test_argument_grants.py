@@ -71,7 +71,9 @@ PAYMENT = {"not": {"properties": {"amount": {"type": "number", "maximum": 1000}}
     ("arguments", "path"),
     [({"amount": "50"}, "/amount"), ({"amount": 1500}, "/amount"), ({}, "/amount"), ({"amount": 50}, None)],
 )
-def test_a_condition_written_as_not_free_fails_toward_a_person(arguments: dict[str, Any], path: str | None) -> None:
+def test_a_condition_written_as_not_free_fails_toward_a_person(
+    arguments: dict[str, Any], path: str | None
+) -> None:
     """ADR 0250 §2: only a call that positively satisfies what was written as free is free."""
     assert condition_match(PAYMENT, arguments) == path
 
@@ -92,7 +94,8 @@ def test_each_level_only_adds_a_person_and_a_decided_policy_is_not_judged() -> N
     prod = {"properties": {"env": {"const": "prod"}}}
     staging = {"properties": {"env": {"const": "staging"}}}
     levels = [("organisation", staging), ("agent", prod)]
-    assert conditional_policy("allowed", levels, {"env": "prod"}) == ("approval", {"level": "agent", "path": "/env"})
+    asked = ("approval", {"level": "agent", "path": "/env"})
+    assert conditional_policy("allowed", levels, {"env": "prod"}) == asked
     assert conditional_policy("allowed", levels, {"env": "dev"}) == ("allowed", None)
     assert conditional_policy("forbidden", levels, {"env": "prod"}) == ("forbidden", None)
     assert conditional_policy("approval", levels, {"env": "dev"}) == ("approval", None)

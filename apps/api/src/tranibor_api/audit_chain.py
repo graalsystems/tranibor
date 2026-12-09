@@ -526,6 +526,83 @@ async def links_after(session: AsyncSession, chain: str, after: int, limit: int)
     return [Link(**row) for row in rows]
 
 
+@dataclass(frozen=True)
+class EntryIntegrity:
+    """What a LOCAL look at one entry says (the console's entry page): its place, its two hashes, whether its
+    columns still give its hash and whether it links to the entry before it."""
+
+    seq: int
+    prev_hash: str
+    hash: str
+    content_matches: bool
+    links_to_previous: bool
+
+
+async def entry_integrity(session: AsyncSession, entry_id: str) -> EntryIntegrity | None:
+    """The local check of ONE entry (ADR 0276), `None` when it is outside the chain (`hash IS NULL`: SQLite or
+    an entry inserted with the trigger off). `content_matches` recomputes the hash from the columns, reading
+    the payload as `CAST(payload AS TEXT)` as `links_after` does. `links_to_previous` compares `prev_hash`
+    with the hash of the entry at `seq - 1` of the same chain; when that entry is gone it is `GENESIS` for
+    the first place and the `prune` checkpoint (ADR 0221) otherwise; with neither, the link is broken.
+
+    It is not the chain's verdict: a rewrite of the whole chain from this entry on, hashes recomputed, still
+    passes here and is seen only by `audit verify` against a checkpoint kept elsewhere."""
+    row = (
+        (
+            await session.execute(
+                select(
+                    AuditLog.id,
+                    AuditLog.org_id,
+                    AuditLog.seq,
+                    AuditLog.ts,
+                    AuditLog.actor_kind,
+                    AuditLog.actor_id,
+                    AuditLog.action,
+                    AuditLog.target_type,
+                    AuditLog.target_id,
+                    cast(AuditLog.payload, Text).label("payload"),
+                    AuditLog.prev_hash,
+                    AuditLog.hash,
+                ).where(AuditLog.id == entry_id)
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None or row["seq"] is None or row["hash"] is None or row["prev_hash"] is None:
+        return None
+    link = Link(**row)
+    seq, prev_hash, own_hash = int(row["seq"]), str(row["prev_hash"]), str(row["hash"])
+    owner = AuditLog.org_id.is_(None) if link.org_id is None else AuditLog.org_id == link.org_id
+    before = (
+        await session.execute(select(AuditLog.hash).where(owner, AuditLog.seq == seq - 1))
+    ).scalar_one_or_none()
+    if before is not None:
+        links = before == prev_hash
+    elif seq == 1:
+        links = prev_hash == GENESIS
+    else:
+        # The place before is gone: only a retention prune (ADR 0221) explains it, and says what it hashed.
+        pruned = (
+            AuditCheckpoint.org_id.is_(None) if link.org_id is None else AuditCheckpoint.org_id == link.org_id
+        )
+        kept = (
+            await session.execute(
+                select(AuditCheckpoint.hash).where(
+                    pruned, AuditCheckpoint.kind == "prune", AuditCheckpoint.seq == seq - 1
+                )
+            )
+        ).scalar_one_or_none()
+        links = kept == prev_hash
+    return EntryIntegrity(
+        seq=seq,
+        prev_hash=prev_hash,
+        hash=own_hash,
+        content_matches=link_hash(prev_hash, link) == own_hash,
+        links_to_previous=links,
+    )
+
+
 async def stored_checkpoints(session: AsyncSession, chain: str) -> list[Checkpoint]:
     owner = AuditCheckpoint.org_id.is_(None) if chain == PLATFORM else AuditCheckpoint.org_id == chain
     rows = (await session.execute(select(AuditCheckpoint).where(owner))).scalars()

@@ -6,7 +6,7 @@ matches needs a person, the organisation's rule. `project_operation_policies.app
 adds. Both null on every existing row: no call needs a person that did not. The downgrade drops both.
 
 Revision ID: 3b5d7f9a1c24
-Revises: 7c2e4a6b8d10
+Revises: 9e4b6d8f0a21
 Create Date: 2026-12-09 14:00:00+00:00
 """
 
@@ -20,7 +20,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "3b5d7f9a1c24"
-down_revision: str | None = "7c2e4a6b8d10"
+down_revision: str | None = "9e4b6d8f0a21"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
