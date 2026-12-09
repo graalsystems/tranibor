@@ -373,7 +373,13 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
             if pending
             else None
         ),
-        links=[LinkDto(rel=CHANGE_REQUEST, url=item.pr_url)] if item.pr_url else [],
+        # One link per pull request of the change set (ADR 0275 §5), the lead's first; as before without one.
+        links=[
+            LinkDto(rel=CHANGE_REQUEST, url=url)
+            for url in dict.fromkeys(
+                [*([item.pr_url] if item.pr_url else []), *(row.pr_url for row in change_set if row.pr_url)]
+            )
+        ],
         workspace=repository.workspace,
         workspace_fixed=repository.fixed,
         workspaces=repository.workspaces,
