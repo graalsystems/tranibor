@@ -7,6 +7,12 @@ session run the same loop, and a test scripts both. Every model call is a turn; 
 loop stops on its own. A tool the model names that it was not offered is never called: the refusal goes
 back to the model as the tool's answer, and to `on_event`.
 
+An answer cut at the output limit (`finish_reason: length`) never has its tool calls run: a cut call
+keeps only the keys completed before the cut and can still be valid JSON, so running it would hand a
+tool half an answer. Each call is answered with the cut instead (tranibor#2807). A request that sets no
+output limit asks for `DEFAULT_MAX_OUTPUT_TOKENS`, so the limit never depends on a gateway adapter's own
+default (4096 through LiteLLM's Anthropic adapter).
+
 Each call's `prompt_tokens` is kept (`LoopOutcome.prompt_tokens`), and `on_call` hears every call with
 the request it sent and the usage it got back: what a caller measures the context with (ADR 0141 §3).
 """
@@ -30,6 +36,10 @@ OnFinal = Callable[[str], Awaitable[str | None]]
 
 #: What the journal keeps of a tool's arguments and answer.
 _EXCERPT = 500
+
+#: The output limit a request that sets none asks for (tranibor#2807): every current Claude and GPT
+#: model serves at least this much, and a step that needs more sets `max_output_tokens` itself.
+DEFAULT_MAX_OUTPUT_TOKENS = 16_000
 
 
 @dataclass(frozen=True)
@@ -77,8 +87,7 @@ class LoopRequest:
         if tools and self.tool_choice != "none":
             body["tools"] = [tool.spec() for tool in tools]
             body["tool_choice"] = self.tool_choice
-        if self.max_output_tokens is not None:
-            body["max_tokens"] = self.max_output_tokens
+        body["max_tokens"] = self.max_output_tokens or DEFAULT_MAX_OUTPUT_TOKENS
         if self.response_format == "json_object":
             body["response_format"] = {"type": "json_object"}
         return with_prompt_cache(body)
@@ -133,6 +142,11 @@ async def run_loop(  # noqa: PLR0913 - the loop and its four hooks
                 return outcome
             messages.append({"role": "user", "content": follow_up})
             continue
+        if _finish_reason(answer) == "length":
+            limit = body["max_tokens"]
+            await emit("prompt.output_cut", {"turn": outcome.turns, "tool_calls": len(calls), "limit": limit})
+            messages.extend(_cut(call, limit) for call in calls)
+            continue
         for call in calls:
             messages.append(await _answer(call, offered, call_tool, outcome, emit))
         if stop_when is not None and stop_when():
@@ -171,12 +185,31 @@ async def _answer(
     return _tool_message(call_id, text)
 
 
+def _cut(call: dict[str, Any], limit: object) -> dict[str, Any]:
+    """The answer to a call the output limit cut: not run, and why, so the model can shorten it."""
+    name = str((call.get("function") or {}).get("name") or "")
+    return _tool_message(
+        str(call.get("id") or ""),
+        f"`{name[:200]}` was NOT called: your answer was cut at the output limit ({limit} tokens), so its "
+        "arguments are incomplete. Call it again with a shorter answer, or write the long part first "
+        "with `write_output` if it is offered to you.",
+    )
+
+
 def _tool_message(call_id: str, text: str) -> dict[str, Any]:
     return {"role": "tool", "tool_call_id": call_id, "content": text}
 
 
-def _message(answer: dict[str, Any]) -> dict[str, Any]:
+def _choice(answer: dict[str, Any]) -> dict[str, Any]:
     choices = answer.get("choices") or []
-    first = choices[0] if choices and isinstance(choices[0], dict) else {}
-    message = first.get("message")
+    return choices[0] if choices and isinstance(choices[0], dict) else {}
+
+
+def _message(answer: dict[str, Any]) -> dict[str, Any]:
+    message = _choice(answer).get("message")
     return message if isinstance(message, dict) else {}
+
+
+def _finish_reason(answer: dict[str, Any]) -> str | None:
+    reason = _choice(answer).get("finish_reason")
+    return reason if isinstance(reason, str) else None

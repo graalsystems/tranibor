@@ -92,14 +92,17 @@ def load_result(
     missing = _missing_outputs(parsed, declared or [])
     if missing:
         expected = ", ".join(f"`{name}`" for name in declared or [])
-        return ResultLoad(
-            None,
-            error=(
-                f"`outputs` lacks {', '.join(f'`{name}`' for name in missing)}: this step declares "
-                f"{expected}, each a key of `outputs` of its own — not nested in another output."
-            ),
-            raw=raw,
+        error = (
+            f"`outputs` lacks {', '.join(f'`{name}`' for name in missing)}: this step declares "
+            f"{expected}, each a key of `outputs` of its own — not nested in another output."
         )
+        if not payload.get("outputs"):
+            # What a call cut at the output limit looks like (tranibor#2807): the short keys survive.
+            error = (
+                "the result carries no `outputs` at all — if your answer was long, it was probably cut "
+                f"before it: write the long deliverable with `write_output`, or shorten it. {error}"
+            )
+        return ResultLoad(None, error=error, raw=raw)
     # A value off its declared type goes back like a missing one (ADR 0129 §10).
     off_type = _off_type(parsed, displays or {})
     if off_type:

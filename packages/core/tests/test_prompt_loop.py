@@ -6,7 +6,13 @@ import json
 from typing import Any
 
 import pytest
-from tranibor_core.prompt_loop import LoopOutcome, LoopRequest, LoopTool, run_loop
+from tranibor_core.prompt_loop import (
+    DEFAULT_MAX_OUTPUT_TOKENS,
+    LoopOutcome,
+    LoopRequest,
+    LoopTool,
+    run_loop,
+)
 
 pytestmark = pytest.mark.asyncio
 
@@ -20,8 +26,12 @@ def _model(*replies: dict[str, Any]) -> tuple[Any, list[dict[str, Any]]]:
 
     async def complete(body: dict[str, Any]) -> dict[str, Any]:
         bodies.append(json.loads(json.dumps(body)))
-        message = script.pop(0) if script else {"role": "assistant", "content": ""}
-        return {"choices": [{"message": message}], "usage": {"prompt_tokens": 3, "completion_tokens": 2}}
+        message = dict(script.pop(0)) if script else {"role": "assistant", "content": ""}
+        finish = message.pop("finish_reason", "stop")
+        return {
+            "choices": [{"message": message, "finish_reason": finish}],
+            "usage": {"prompt_tokens": 3, "completion_tokens": 2},
+        }
 
     return complete, bodies
 
@@ -186,3 +196,39 @@ async def test_tool_choice_none_offers_no_tool() -> None:
         tool_choice="none",
     )
     assert "tools" not in bodies[0]
+
+
+async def test_a_tool_call_cut_at_the_output_limit_is_not_run_and_the_model_is_told() -> None:
+    # tranibor#2807: the cut call kept only the keys finished before the cut, as valid JSON.
+    cut = {**_call("lookup", {"key": "A-"}), "finish_reason": "length"}
+    complete, bodies = _model(cut, _call("lookup", {"key": "A-1"}, call_id="c2"), _say("done"))
+    called: list[dict[str, Any]] = []
+    events: list[tuple[str, dict[str, Any]]] = []
+
+    async def call_tool(name: str, arguments: dict[str, Any]) -> str:
+        called.append(arguments)
+        return "open"
+
+    async def on_event(type_: str, payload: dict[str, Any]) -> None:
+        events.append((type_, payload))
+
+    messages: list[dict[str, Any]] = []
+    outcome = await _loop(complete, call_tool, messages=messages, max_output_tokens=300, on_event=on_event)
+
+    assert called == [{"key": "A-1"}]
+    assert outcome.status == "final" and outcome.tool_calls == 1
+    told = next(m for m in messages if m.get("tool_call_id") == "c1")
+    assert "NOT called" in told["content"] and "300 tokens" in told["content"]
+    assert ("prompt.output_cut", {"turn": 1, "tool_calls": 1, "limit": 300}) in events
+    assert len(bodies) == 3
+
+
+async def test_a_request_that_sets_no_output_limit_asks_for_the_default() -> None:
+    complete, bodies = _model(_say("ok"))
+
+    async def call_tool(name: str, arguments: dict[str, Any]) -> str:
+        return ""
+
+    await _loop(complete, call_tool)
+
+    assert bodies[0]["max_tokens"] == DEFAULT_MAX_OUTPUT_TOKENS
