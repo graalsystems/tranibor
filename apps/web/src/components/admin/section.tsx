@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   SchemaForm,
   missingFields,
   defaultValues,
   type JsonSchema,
 } from "@/components/schema-form";
-import {
-  Badge,
-  Button,
-  Card,
-  ErrorNote,
-  Input,
-} from "@/components/ui";
+import { FormFacts } from "@/components/admin/form-facts";
+import { Alert, Badge, Button, Card, ErrorNote, Input } from "@/components/ui";
 import { BlocApercu } from "@/components/admin/theme-preview";
 import {
   DataTable,
@@ -25,6 +20,7 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { excludingBlocks, formStatus } from "@/lib/identity";
 import { storedName } from "@/lib/stored-names";
 import type {
   AdminAction,
@@ -62,7 +58,14 @@ export function SectionRendue({
       )}
       {section.blocks.map((bloc, index) => {
         if (bloc.kind === "form")
-          return <BlocFormulaire key={index} bloc={bloc} org={org} />;
+          return (
+            <BlocFormulaire
+              key={index}
+              bloc={bloc}
+              blocks={section.blocks}
+              org={org}
+            />
+          );
         if (bloc.kind === "table")
           return (
             <BlocTable
@@ -89,22 +92,66 @@ export function SectionRendue({
   );
 }
 
-function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
-  const { t } = useMessages();
-  const client = useQueryClient();
-  const schema = bloc.schema as JsonSchema;
-  const lu = useQuery({
+/** What a form block's route reads (one query per route: the page's other readers share it). */
+export function useFormRead(bloc: AdminForm, org: string) {
+  return useQuery(formReadQuery(bloc, org));
+}
+
+function formReadQuery(bloc: AdminForm, org: string) {
+  return {
     queryKey: ["admin-form", org, bloc.read],
     queryFn: () =>
       api.sectionCall<Record<string, unknown>>("GET", fillPath(bloc.read, org)),
+  };
+}
+
+/**
+ * The titles of the forms `bloc` excludes (#2956) that are set up now. It reads the siblings under the
+ * query keys their own cards use, so no request is added. The write route stays the judge: a read that
+ * failed says nothing here.
+ */
+export function useExcludedBy(
+  bloc: AdminForm,
+  blocks: AdminSection["blocks"],
+  org: string,
+): string[] {
+  const others = excludingBlocks(bloc, blocks);
+  const reads = useQueries({
+    queries: others.map((other) => formReadQuery(other, org)),
   });
+  return others
+    .filter(
+      (other, at) =>
+        formStatus(
+          other.schema as {
+            properties?: Record<string, unknown>;
+            required?: string[];
+          },
+          reads[at]?.data,
+        ) === "configured",
+    )
+    .map((other) => other.title);
+}
+
+/**
+ * A form block's state: what its route reads, what is typed, and the save. Shared by the inline form
+ * (`BlocFormulaire`) and the Identity page's summary and edit drawer.
+ */
+export function useFormBlock(bloc: AdminForm, org: string) {
+  const { t } = useMessages();
+  const client = useQueryClient();
+  const schema = bloc.schema as JsonSchema;
+  const lu = useFormRead(bloc, org);
   const [saisie, setSaisie] = useState<Record<string, unknown> | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const values = saisie ?? { ...defaultValues(schema), ...(lu.data ?? {}) };
-  const manquants = missingFields(schema, values);
+  const missing = missingFields(schema, values);
 
-  async function enregistrer() {
+  /** Saves; true when the write went through. */
+  async function save(): Promise<boolean> {
     setMessage(null);
+    setError(null);
     try {
       // Only the schema's fields: the read may return more (a complete state), and a strict write
       // route would refuse the rest.
@@ -122,14 +169,50 @@ function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
       await lu.refetch();
       // A preview beside the form shows what this write changed.
       await client.invalidateQueries({ queryKey: ["admin-preview", org] });
+      return true;
     } catch (cause) {
-      setMessage(
+      const refusal =
         cause instanceof Error
           ? cause.message
-          : t("admin.policyCeiling.refused"),
-      );
+          : t("admin.policyCeiling.refused");
+      setMessage(refusal);
+      setError(refusal);
+      return false;
     }
   }
+
+  return {
+    schema,
+    read: lu,
+    values,
+    setSaisie,
+    missing,
+    dirty: saisie !== null,
+    save,
+    message,
+    error,
+    /** Drops what was typed and the messages: a cancelled edit. */
+    reset: () => {
+      setSaisie(null);
+      setMessage(null);
+      setError(null);
+    },
+  };
+}
+
+function BlocFormulaire({
+  bloc,
+  blocks,
+  org,
+}: {
+  bloc: AdminForm;
+  blocks: AdminSection["blocks"];
+  org: string;
+}) {
+  const { t } = useMessages();
+  const excludedBy = useExcludedBy(bloc, blocks, org);
+  const form = useFormBlock(bloc, org);
+  const { schema, read: lu, values, setSaisie, message } = form;
 
   return (
     <Card
@@ -138,8 +221,8 @@ function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
         <Button
           size="sm"
           tone="primary"
-          onClick={enregistrer}
-          disabled={saisie === null || manquants.length > 0}
+          onClick={() => void form.save()}
+          disabled={!form.dirty || form.missing.length > 0}
         >
           {t("admin.group.save")}
         </Button>
@@ -147,6 +230,15 @@ function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
     >
       {bloc.description && (
         <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>
+      )}
+      <FormFacts facts={bloc.facts} values={lu.data} />
+      {excludedBy.length > 0 && (
+        <Alert tone="warn" className="mb-3">
+          {t("admin.identity.excludedBy", {
+            others: excludedBy.join(", "),
+            title: bloc.title,
+          })}
+        </Alert>
       )}
       {lu.error ? (
         <ErrorNote>{String(lu.error)}</ErrorNote>
@@ -219,15 +311,21 @@ function cellSortValue(value: unknown): string | number | null {
  * sortable, a row opening its own page, the declared row actions in a last cell, the declared bulk actions
  * above the table once rows are ticked, and a Create button opening the creation page.
  */
-function BlocTable({
+export function BlocTable({
   bloc,
   org,
   href,
+  toolbar,
+  above,
 }: {
   bloc: AdminTable;
   org: string;
   /** The block's page (`sectionBlockHref`): where its rows and its creation open. */
   href: string;
+  /** Beside the table's search (the Identity page puts its token-creation button there). */
+  toolbar?: ReactNode;
+  /** Between the description and the table. */
+  above?: ReactNode;
 }) {
   const { t } = useMessages();
   const client = useQueryClient();
@@ -251,13 +349,17 @@ function BlocTable({
   const columns: DataColumn<SectionRow>[] = bloc.columns.map((colonne) => ({
     key: colonne.key,
     header: colonne.label,
-    cell: (row) => <Cellule valeur={row[colonne.key]} format={colonne.format} />,
+    cell: (row) => (
+      <Cellule valeur={row[colonne.key]} format={colonne.format} />
+    ),
     sortValue: (row) => cellSortValue(row[colonne.key]),
   }));
   if (rowActions.length > 0)
     columns.push({
       key: "__row_actions",
-      header: <span className="sr-only">{t("admin.sectionBlocks.actions")}</span>,
+      header: (
+        <span className="sr-only">{t("admin.sectionBlocks.actions")}</span>
+      ),
       cell: (row) => (
         // A click in an action's confirmation (its text, its form) stays there: it does not open the row.
         // The keyboard never opens a row from here (only the first cell's link does): no key handler to pair.
@@ -354,9 +456,11 @@ function BlocTable({
       {bloc.description && (
         <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>
       )}
+      {above}
       {rows.error && <ErrorNote>{String(rows.error)}</ErrorNote>}
       {rows.data && (
         <DataTable
+          toolbar={toolbar}
           rows={rows.data}
           columns={columns}
           rowKey={(row) => keyOf(row) || JSON.stringify(row)}
@@ -378,16 +482,33 @@ function BlocTable({
   );
 }
 
-export function Cellule({ valeur, format }: { valeur: unknown; format?: string }) {
+export function Cellule({
+  valeur,
+  format,
+}: {
+  valeur: unknown;
+  format?: string;
+}) {
   if (valeur === undefined || valeur === null || valeur === "")
     return <span className="text-ink-muted">—</span>;
   if (format === "date") return <>{shortDate(String(valeur))}</>;
   if (format === "badge") return <Badge tone="neutral">{String(valeur)}</Badge>;
   if (format === "code")
     return <code className="text-xs">{String(valeur)}</code>;
-  return (
-    <>{typeof valeur === "object" ? JSON.stringify(valeur) : String(valeur)}</>
-  );
+  return <>{cellWords(valeur)}</>;
+}
+
+/** An object cell as words: a list joined, a flat map as `a → b; c → d`; anything deeper stays JSON. */
+export function cellWords(value: unknown): string {
+  if (typeof value !== "object" || value === null) return String(value);
+  const simple = (v: unknown) =>
+    typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+  if (Array.isArray(value))
+    return value.every(simple) ? value.join(", ") : JSON.stringify(value);
+  const entries = Object.entries(value);
+  if (entries.every(([, v]) => simple(v)))
+    return entries.map(([k, v]) => `${k} → ${String(v)}`).join("; ");
+  return JSON.stringify(value);
 }
 
 /**
@@ -607,7 +728,13 @@ export function BoutonDAction({
 }
 
 /** A secret shown once: displayed here, never kept, neither in request memory nor elsewhere. */
-function BlocSecret({ bloc, org }: { bloc: AdminSecretOnce; org: string }) {
+export function SecretOnceBody({
+  bloc,
+  org,
+}: {
+  bloc: AdminSecretOnce;
+  org: string;
+}) {
   const client = useQueryClient();
   const { t } = useMessages();
   const params = bloc.params as JsonSchema | undefined;
@@ -636,10 +763,7 @@ function BlocSecret({ bloc, org }: { bloc: AdminSecretOnce; org: string }) {
   }
 
   return (
-    <Card title={bloc.label}>
-      {bloc.description && (
-        <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>
-      )}
+    <>
       {secret ? (
         <div className="space-y-2" data-testid="secret-once">
           <p className="text-sm text-warn">
@@ -682,6 +806,24 @@ function BlocSecret({ bloc, org }: { bloc: AdminSecretOnce; org: string }) {
           {erreur && <ErrorNote>{erreur}</ErrorNote>}
         </div>
       )}
+    </>
+  );
+}
+
+/** A secret shown once, as a card of its own. */
+export function BlocSecret({
+  bloc,
+  org,
+}: {
+  bloc: AdminSecretOnce;
+  org: string;
+}) {
+  return (
+    <Card title={bloc.label}>
+      {bloc.description && (
+        <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>
+      )}
+      <SecretOnceBody bloc={bloc} org={org} />
     </Card>
   );
 }

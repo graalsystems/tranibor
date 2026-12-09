@@ -113,7 +113,12 @@ async def test_without_a_token_of_the_person_nothing_is_called_under_the_connect
     assert [f for f in idp.requests if f["grant_type"].endswith("token-exchange")] == []
     (_, last) = upstream.model.requests[-1]
     told = [m["content"] for m in last["messages"] if m["role"] == "tool"]
-    assert any("identity_unavailable" in text for text in told), told
+    # ADR 0277: a sign-in token that is missing is a connection to make, so the answer carries the link; an
+    # exchange the provider refuses stays `identity_unavailable` (the next test).
+    assert any(
+        "account_not_connected" in text and "/me/connected-accounts/fournisseur/connect" in text
+        for text in told
+    ), told
     (event,) = await _tool_events(answer["session_id"])
     assert event["status_code"] == 422 and event["as"] == f"person:{SUBJECT}"
 
@@ -481,3 +486,34 @@ async def test_a_person_only_connector_without_a_token_of_the_administrator_is_r
     assert source.received == [], "nothing reached the server, under any identity"
     connector = (await client.get(f"{ORG}/connectors/fournisseur")).json()
     assert connector["status"] != "error" and connector["last_error"] is None
+
+
+async def test_a_member_of_an_organisation_with_its_own_provider_is_refused_plainly_not_sent_to_sign_in(
+    client: AsyncClient,
+    project: dict[str, Any],
+    upstream: Upstream,
+    source: Any,
+    idp: FakeIdentityProvider,
+) -> None:
+    """Issue 2958: a tenant provider's refresh token is never sealed and could not be exchanged at the
+    instance's provider, so the answer is a refusal, not a sign-in link that can never succeed."""
+    from tranibor_api.db.models import User
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+
+    user_id, org_id = await _person()
+    async with session_scope(orgs=ALL_ORGS) as session:
+        user = await session.get(User, user_id)
+        assert user is not None
+        user.oidc_sub = f"tenant:{org_id}:abc"
+    await _declare(client)
+    source.received.clear()
+    answer = await _converse(client, upstream, "user_exchange")
+
+    assert _calls(source) == []
+    assert [f for f in idp.requests if f["grant_type"].endswith("token-exchange")] == []
+    (_, last) = upstream.model.requests[-1]
+    told = " ".join(m["content"] for m in last["messages"] if m["role"] == "tool")
+    assert "own identity provider" in told, told
+    assert "account_not_connected" not in told and "/connect" not in told, told
+    (event,) = await _tool_events(answer["session_id"])
+    assert event["status_code"] != 200

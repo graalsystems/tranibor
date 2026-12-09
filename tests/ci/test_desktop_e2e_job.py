@@ -48,7 +48,9 @@ def test_the_spec_and_its_driver_are_where_the_plan_names_them() -> None:
 
 def test_linux_drives_the_app_against_a_real_engine_and_the_owners_console() -> None:
     job = _job("desktop-e2e-linux")
-    assert job["runs-on"] == "ubuntu-latest"
+    # WebKitGTK's driver package exists on 24.04; 26.04 (`ubuntu-latest` from 2026-11-29) replaced it and apt
+    # refused it.
+    assert job["runs-on"] == "ubuntu-24.04"
     runs = _runs(job)
     # WebKitGTK and its driver, the driver of Tauri, a display and a session bus (the single-instance plugin).
     assert "webkit2gtk-driver" in runs and "libwebkit2gtk-4.1-dev" in runs
@@ -92,10 +94,13 @@ def test_linux_waits_for_the_personal_install_to_be_ready() -> None:
 
 
 def test_windows_waits_until_a_real_run_has_attached_the_driver() -> None:
-    # Its first hosted run failed in every spec: msedgedriver could not attach to the app's WebView2
-    # ("DevToolsActivePort file doesn't exist"). The cause is not known without a Windows machine, so it is
-    # gated like the Linux job (skipped, which the gate accepts; a failure it does not, ADR 0099).
-    assert "vars.PERSONAL_INSTALL_READY == 'true'" in _job("desktop-e2e-windows")["if"]
+    # Every hosted run failed in every spec: msedgedriver could not attach to the app's WebView2
+    # ("DevToolsActivePort file doesn't exist"), again on main's run 48294789853 once PERSONAL_INSTALL_READY
+    # was set. The cause is not known without a Windows machine, so it has its own switch (skipped, which the
+    # gate accepts; a failure it does not, ADR 0099), and the personal installation's does not start it.
+    condition = _job("desktop-e2e-windows")["if"]
+    assert "vars.DESKTOP_E2E_WINDOWS_READY == 'true'" in condition
+    assert "PERSONAL_INSTALL_READY" not in condition
 
 
 def test_windows_drives_the_ui_with_a_fake_cli() -> None:

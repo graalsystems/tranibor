@@ -398,6 +398,26 @@ class ConversationModelList(Dto):
     default: str | None = None
 
 
+class ConversationSource(Dto):
+    """One MCP server Ask may use in a discussion, as the person's own (S63-118, ADR 0277)."""
+
+    connector: str
+    title: str
+    #: How Ask calls it for this person.
+    identity: Literal["user_exchange", "user_consent"]
+    #: `ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose
+    #: source's settings changed or whose grant the source ended).
+    state: Literal["ready", "connect", "reconnect"]
+    #: Where the person goes to connect, when `state` is not `ready`.
+    connect_url: str | None = None
+    #: The tools of this source a turn offers.
+    tools: int
+
+
+class ConversationSourceList(Dto):
+    items: list[ConversationSource]
+
+
 class ConversationFile(Dto):
     """One file of a discussion (S63-69, ADR 0237): `state` is `ready`, or `failed` with `error`."""
 

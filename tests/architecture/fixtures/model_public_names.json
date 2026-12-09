@@ -24,6 +24,8 @@
  "BigInteger",
  "Boolean",
  "BudgetAlert",
+ "CHANGE_REQUEST_STATES",
+ "ChangeRequest",
  "CheckConstraint",
  "Connector",
  "ConnectorOperation",

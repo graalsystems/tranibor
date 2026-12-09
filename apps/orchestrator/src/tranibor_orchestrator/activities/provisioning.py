@@ -409,7 +409,7 @@ async def finish_provisioning(payload: dict[str, Any]) -> dict[str, Any]:
 
             try:
                 with organisation_scope(org_id):
-                    await start_memory_loop(slug)
+                    await start_memory_loop(slug, org_id)
             except Exception as exc:  # the project is active; the worker start catches up
                 activity.logger.warning("memory loop not started for %s: %s", slug, exc)
     return {"status": state["status"], "failed": [s["name"] for s in failed]}

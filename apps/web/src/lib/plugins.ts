@@ -6,9 +6,11 @@ import type {
   MeDto,
   OrgConnector,
   PluginContents,
+  PluginApproval,
   PluginInstallPending,
   PluginProfile,
   PluginServerInstance,
+  PluginSource,
   PluginSourceEntry,
   PluginTrust,
 } from "./types";
@@ -132,4 +134,171 @@ export function implementedBy(profiles: PluginProfile[] | undefined, plugin: str
 /** Where a profile's page is: `<plugin>/<name>@<version>` in the query, so that no path segment carries the `@`. */
 export function profileHref(profile: string): string {
   return `/library/plugins/profile?name=${encodeURIComponent(profile)}`;
+}
+
+/** How many of each kind a plugin brought, as a person reads it: "Agents 2 · Skills 1". */
+export function contentsSummary(contents: PluginContents): string {
+  return CONTENT_KINDS.filter(({ key }) => contents[key].length > 0)
+    .map(({ key }) => `${contentKindLabel(key)} ${contents[key].length}`)
+    .join(" · ");
+}
+
+/** How many things a plugin brought, all kinds together. */
+export function contentsCount(contents: PluginContents): number {
+  return CONTENT_KINDS.reduce((n, { key }) => n + contents[key].length, 0);
+}
+
+/** A source's offer of a plugin: the source it comes from and its entry in that index. */
+export interface PluginOffer {
+  source: string;
+  entry: PluginSourceEntry;
+}
+
+/**
+ * One plugin of the organisation's list (rule A, ADR 0265): installed or not, offered by sources or not,
+ * with the installs waiting for a second administrator. The organisation identifies a plugin by its name
+ * (a second install of a name is refused), so the name is the row's key.
+ */
+export interface PluginRow {
+  name: string;
+  description: string | null;
+  installed?: InstalledPlugin;
+  offers: PluginOffer[];
+  pending: PluginApproval[];
+  decided: PluginApproval[];
+}
+
+/**
+ * The union of what is installed, what the readable sources offer and what waits for approval: an
+ * approval for a plugin no source offers any more must not vanish. Sorted by name.
+ */
+export function pluginRows(
+  installed: readonly InstalledPlugin[],
+  sources: readonly PluginSource[] | undefined,
+  approvals: readonly PluginApproval[],
+): PluginRow[] {
+  const rows = new Map<string, PluginRow>();
+  const row = (name: string): PluginRow => {
+    let found = rows.get(name);
+    if (!found) {
+      found = { name, description: null, offers: [], pending: [], decided: [] };
+      rows.set(name, found);
+    }
+    return found;
+  };
+  for (const plugin of installed) {
+    const r = row(plugin.name);
+    r.installed = plugin;
+    r.description = plugin.description ?? r.description;
+  }
+  for (const source of sources ?? []) {
+    for (const entry of source.plugins) {
+      const r = row(entry.name);
+      r.offers.push({ source: source.name, entry });
+      r.description = r.description ?? entry.description ?? null;
+    }
+  }
+  for (const approval of approvals) {
+    const r = row(approval.name);
+    (approval.status === "pending" ? r.pending : r.decided).push(approval);
+  }
+  return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The filters of the list: every plugin, or those that need or allow something. */
+export type PluginFilter =
+  "all" | "installed" | "updates" | "waiting" | "available";
+export const PLUGIN_FILTERS: readonly PluginFilter[] = [
+  "all",
+  "installed",
+  "updates",
+  "waiting",
+  "available",
+];
+
+/** Whether a plugin belongs to a filter. */
+export function inFilter(row: PluginRow, filter: PluginFilter): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "installed":
+      return !!row.installed;
+    case "updates":
+      return !!row.installed?.latest;
+    case "waiting":
+      return row.pending.length > 0;
+    case "available":
+      return (
+        !row.installed &&
+        row.offers.some((o) => admissibleVersions(o.entry).length > 0)
+      );
+  }
+}
+
+/** The status filter a query string names, or `all`. */
+export function filterOf(value: string | null | undefined): PluginFilter {
+  return PLUGIN_FILTERS.find((f) => f === value) ?? "all";
+}
+
+/** What needs a person first: waiting 0, update 1, installed 2, available 3, nothing admissible 4. */
+export function statusRank(row: PluginRow): number {
+  if (row.pending.length > 0) return 0;
+  if (row.installed?.latest) return 1;
+  if (row.installed) return 2;
+  return inFilter(row, "available") ? 3 : 4;
+}
+
+/**
+ * What a bulk Install does for a row: the one source that offers an admissible version, at its newest.
+ * Without exactly one such source (or when the plugin is installed or waits) the choice is made on the
+ * plugin's own page.
+ */
+export function installOffer(
+  row: PluginRow,
+): { source: string; version: string } | null {
+  if (row.installed || row.pending.length > 0) return null;
+  const usable = row.offers.flatMap((o) => {
+    const version = admissibleVersions(o.entry)[0];
+    return version ? [{ source: o.source, version }] : [];
+  });
+  return usable.length === 1 ? (usable[0] ?? null) : null;
+}
+
+/** The newest admissible version each source offers: "1.2.0", or "1.2.0 (northwind), 1.1.0 (partner)". */
+export function newestOffered(row: PluginRow): string {
+  const found = row.offers.flatMap((o) => {
+    const version = admissibleVersions(o.entry)[0];
+    return version ? [{ source: o.source, version }] : [];
+  });
+  if (found.length === 0) return "";
+  const [only] = found;
+  if (found.length === 1 && only) return only.version;
+  return found.map((f) => `${f.version} (${f.source})`).join(", ");
+}
+
+/** Names a plugin may carry that are static segments of the library: such a plugin opens by its query form. */
+export const RESERVED_PLUGIN_SEGMENTS = ["installed", "profile"] as const;
+
+/**
+ * Where a plugin's own page is, installed or not: `/library/plugins/<name>`. A plugin called like a
+ * static segment (`installed`, `profile`) opens `/library/plugins/installed?name=`, which shows the same
+ * page, as `skillHref` does for a reserved skill slug.
+ */
+export function pluginHref(name: string): string {
+  return (RESERVED_PLUGIN_SEGMENTS as readonly string[]).includes(name)
+    ? `/library/plugins/installed?name=${encodeURIComponent(name)}`
+    : `/library/plugins/${encodeURIComponent(name)}`;
+}
+
+/** The list with its filters in the address: `/library/plugins?status=updates&source=northwind`. */
+export function pluginsListHref(query: {
+  status?: PluginFilter;
+  source?: string;
+}): string {
+  const params = new URLSearchParams();
+  if (query.status && query.status !== "all")
+    params.set("status", query.status);
+  if (query.source) params.set("source", query.source);
+  const text = params.toString();
+  return text ? `/library/plugins?${text}` : "/library/plugins";
 }

@@ -63,6 +63,7 @@ from .routers import (
     agent_sessions,
     agent_social,
     agents,
+    ask_sources,
     assistant_catalogue,
     assistant_conversations,
     assistant_data,
@@ -149,6 +150,7 @@ from .services import chat_socket as chat_socket_service
 from .services.action_relay import relay_loop
 from .services.assistant_retention import retention_loop
 from .services.assistant_tasks import task_loop
+from .services.connector_discovery import discovery_loop
 from .services.conversation_gate import set_conversation_source
 from .services.installed_suites import installed_suite_source
 from .services.mcp_catalogue_feed import feed_loop as mcp_catalogue_feed_loop
@@ -276,6 +278,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # The MCP catalogue's signed feed (ADR 0263): off unless the deployment names it; each replica
     # serves what it kept, then downloads at start and about daily.
     mcp_catalogue_feed = asyncio.create_task(mcp_catalogue_feed_loop(settings))
+    # Each MCP connector discovered again once its organisation's interval has passed (ADR 0254 §4): a drift
+    # of a tool's definition closes its operation and is told without a person running a discovery.
+    connector_discovery = asyncio.create_task(discovery_loop(settings))
     # The daily purge of assistants' conversations and memories past their retention (S63-16).
     assistant_retention = asyncio.create_task(retention_loop(settings.assistant_retention_interval_s))
     # The SIEM export of the audit chains (S80-05b, ADR 0207). Off by default; on, a setting that cannot
@@ -315,6 +320,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         shipping_warmup,
         plugin_index_refresh,
         mcp_catalogue_feed,
+        connector_discovery,
         assistant_retention,
         assistant_task_loop,
         *([web_push_task] if web_push_task else []),
@@ -470,6 +476,20 @@ def _check_the_sections(served: set[tuple[str, str]]) -> None:
         for block in section["blocks"]:
             if "permission" in block and block["permission"] not in known_permissions:
                 raise RuntimeError(f"section `{name}` : unknown block permission `{block['permission']}`")
+        forms = [b for b in section["blocks"] if b["kind"] == "form"]
+        for block in forms:
+            fields = set(block.get("schema", {}).get("properties", {}))
+            for fact in block.get("facts", []):
+                if fact["key"] in fields:
+                    raise RuntimeError(
+                        f"section `{name}` : fact `{fact['key']}` is also a field of form `{block['title']}`"
+                    )
+            for excluded in block.get("excludes", []):
+                if not any(other is not block and other["title"] == excluded for other in forms):
+                    raise RuntimeError(
+                        f"section `{name}` : form `{block['title']}` excludes `{excluded}`, "
+                        "which names no other form block"
+                    )
         for method, path in section_paths(section):
             if (method, shape(API_PREFIX + path)) not in known:
                 raise RuntimeError(
@@ -611,6 +631,7 @@ def create_app() -> FastAPI:
         connectors.router,
         model_providers.router,
         org_connectors.router,
+        ask_sources.router,
         mcp_catalogue.router,
         connector_catalogue.router,
         remote_credentials.router,

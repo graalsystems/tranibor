@@ -55,6 +55,10 @@
           "default": false,
           "description": "a floor: an organisation may raise it, never lower it"
         },
+        "approval_when": {
+          "type": "object",
+          "description": "a JSON Schema (2020-12, no `$ref`, `$id` or `$anchor`, at most 8 KiB) the call's arguments are tested against: a call that matches needs a person, for that call only (ADR 0250). A floor an organisation cannot remove; it may name only arguments the operation's `input_schema` declares, and is moot beside `human_approval`. `{project}` is the run's project slug. Write what is free as \"not\": `{not: {properties: {amount: {type: number, maximum: 1000}}, required: [amount]}}`"
+        },
         "compensation": {
           "type": "object",
           "description": "what undoes this write: an operation of the same server, called with `arguments` rendered from the write's own `result` (`{{ result.sys_id }}`), as a connector type declares it (ADR 0035, ADR 0052); a write only",
@@ -175,6 +179,36 @@
         "pattern": "^[a-z][a-z0-9_]{0,63}$"
       },
       "description": "sealed (ADR 0058), delivered to the server's pod from a Secret, never to a run; `_server_token` is the platform's own"
+    },
+    "member_secret_fields": {
+      "type": "array",
+      "maxItems": 8,
+      "description": "secrets each MEMBER types for themself, next to the organisation's `secret_fields` (ADR 0278): sealed (ADR 0058) in the member's name, never read back, never delivered to the pod. On a call made by or for a person who has set one, the platform sends it to the server for that call only, in the header `X-Tranibor-Member-Secret-<name>` (underscores written as hyphens); a call with no person, or a person who has set none, sends nothing and the server answers. A name is neither a `secret_fields` name nor a `config_schema` property, and is declared once",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "title"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "what the console labels the field with"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "where the member finds the value"
+          }
+        }
+      }
     },
     "egress": {
       "type": "object",

@@ -4101,6 +4101,194 @@
    ]
   ]
  },
+ "change_requests": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "work_item_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "repository",
+    "type": "String(length=200)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "repo_path",
+    "type": "String(length=300)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "url",
+    "type": "String(length=500)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "branch",
+    "type": "String(length=255)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "head",
+    "type": "String(length=64)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "pr_url",
+    "type": "String(length=500)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "pr_number",
+    "type": "Integer()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "state",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'open'",
+    "server_default": null
+   },
+   {
+    "name": "merged_sha",
+    "type": "String(length=64)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_change_requests_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_change_requests_project_id_projects"
+   ],
+   [
+    [
+     "work_item_id"
+    ],
+    [
+     "work_items.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_change_requests_work_item_id_work_items"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_change_requests_work_item_repository",
+    [
+     "work_item_id",
+     "repository"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_change_requests_org_id",
+    [
+     "change_requests.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_change_requests_project_id",
+    [
+     "change_requests.project_id"
+    ],
+    false
+   ],
+   [
+    "ix_change_requests_repo_path_branch",
+    [
+     "change_requests.repo_path",
+     "change_requests.branch"
+    ],
+    false
+   ],
+   [
+    "ix_change_requests_work_item_id",
+    [
+     "change_requests.work_item_id"
+    ],
+    false
+   ]
+  ]
+ },
  "chat_events": {
   "checks": [],
   "columns": [
@@ -4486,6 +4674,13 @@
     "server_default": null
    },
    {
+    "name": "approval_when",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "platform_arguments",
     "type": "Json()",
     "nullable": true,
@@ -4526,6 +4721,27 @@
     "nullable": false,
     "default": "False",
     "server_default": "<sqlalchemy.sql.elements.False_ object>"
+   },
+   {
+    "name": "definition_digest",
+    "type": "String(length=80)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "definition",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "pending_definition",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
    },
    {
     "name": "id",
@@ -11344,6 +11560,13 @@
    },
    {
     "default": null,
+    "name": "discovered_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
     "name": "created_by",
     "nullable": true,
     "server_default": null,
@@ -11390,6 +11613,13 @@
     "nullable": true,
     "server_default": null,
     "type": "Json()"
+   },
+   {
+    "default": "False",
+    "name": "offered_to_ask",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
    },
    {
     "default": "<function uuid7>",
@@ -14436,6 +14666,13 @@
    {
     "default": null,
     "name": "arguments",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "approval_when",
     "nullable": true,
     "server_default": null,
     "type": "Json()"
@@ -18415,6 +18652,79 @@
      "personal_notices.user_id"
     ],
     false
+   ]
+  ]
+ },
+ "memory_ingestions": {
+  "columns": [
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_success_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_failure_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_error",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_facts",
+    "type": "Integer()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_memory_ingestions_project_id_projects"
+   ]
+  ],
+  "uniques": [],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_memory_ingestions_project_id",
+    [
+     "memory_ingestions.project_id"
+    ],
+    true
    ]
   ]
  }

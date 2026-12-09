@@ -44,6 +44,9 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     status: Mapped[str] = mapped_column(String(32), default="unknown")
     last_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: The last discovery its server answered, a person's or the schedule's (ADR 0254 §4); the schedule
+    #: discovers it again once the organisation's interval has passed. `last_check_at` moves on a test too.
+    discovered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: `<id>@<catalogue_version>` when installed from the MCP catalogue (ADR 0065); `NULL` otherwise.
     catalogue_entry: Mapped[str | None] = mapped_column(String(128), nullable=True)
@@ -70,6 +73,9 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     #: What the MCP server said of itself at its last discovery (`serverInfo`: `name`, `title`, `version`,
     #: SEP-973's `description`), kept for its version and its description. `NULL` before a discovery.
     server_info: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: Opened to the house assistant by an organisation administrator (ADR 0277): Ask offers the connector's
+    #: read operations to every member's discussion, each calling as themselves.
+    offered_to_ask: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class OrgConnectorProject(Base, PkMixin, TimestampMixin):
@@ -117,6 +123,9 @@ class ConnectorOperation(Base, PkMixin, TimestampMixin):
     #: A JSON Schema every call's arguments must also satisfy, whichever agent calls (S60-06, ADR 0128);
     #: `{project}` is the run's project slug. None: the operation's input schema alone.
     arguments: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: A JSON Schema a call's arguments are tested against: a call that matches needs a person, whichever
+    #: agent calls (ADR 0250). None: every call follows `policy`.
+    approval_when: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: The arguments the organisation's rule says the platform fills on a governed call (`action_key`,
     #: `work_item_key`), for a discovered tool, which declares nothing; an operation its type or its
     #: plugin's server declares takes them from there. Listing `action_key` for a write through an
@@ -134,6 +143,13 @@ class ConnectorOperation(Base, PkMixin, TimestampMixin):
     hinted_effects: Mapped[list[str] | None] = mapped_column(Json, nullable=True)
     #: A person set `access` and `effects` (ADR 0253 §2): a discovery never overwrites them.
     access_set_by_person: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: The tool's whole definition in force (input schema, description, title, the four MCP hints) and
+    #: its digest (ADR 0254 §1). None on a row pinned before: its next discovery learns them.
+    definition_digest: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    definition: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: The definition the server changed to, held until a person reopens the operation naming its digest
+    #: (ADR 0254 §3): `{definition_digest, definition, access, effects}`. None: nothing waits.
+    pending_definition: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
 
 
 class ProjectOperationPolicy(Base, PkMixin, TimestampMixin):
@@ -150,6 +166,8 @@ class ProjectOperationPolicy(Base, PkMixin, TimestampMixin):
     policy: Mapped[str] = mapped_column(String(16))
     #: What the project narrows of the arguments, on top of the organisation's (S60-06, ADR 0128).
     arguments: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: When a call of this project needs a person, on top of the organisation's condition (ADR 0250).
+    approval_when: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
 
 
 class GitHubInstallation(Base, TimestampMixin):

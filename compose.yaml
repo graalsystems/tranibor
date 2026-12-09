@@ -130,7 +130,7 @@ services:
   temporal-ui:
     # Optional: `docker compose --profile temporal-ui up`, then http://localhost:8233.
     profiles: [temporal-ui]
-    image: temporalio/ui:2.58.1@sha256:ac3c13eddb4547d830991bb5eee93a5d97140134522b7297fdb2be1fe25ef925
+    image: temporalio/ui:2.59.0@sha256:ab8e1e9a4e7b06a297dc25f6eff131a5a1b83338d7e88341bd25f5e9ef10db89
     environment:
       TEMPORAL_ADDRESS: temporal:7233
     ports: ["127.0.0.1:${TRANIBOR_PORT_TEMPORAL_UI:-8233}:8080"]
@@ -154,7 +154,7 @@ services:
     restart: "no"
 
   litellm:
-    image: ghcr.io/berriai/litellm-database:v1.108.12@sha256:1a5e629eee10f0a38a4eb276afea812411ed6c27031b826525134730c57f05ce
+    image: ghcr.io/berriai/litellm-database:1.110.4@sha256:d8cd8c5b8bde7e3959b22f5adbd5492d5a12be143173ebb1c7a4f30d07028005
     command: ["--config", "/litellm/config.yaml", "--port", "4000"]
     environment:
       LITELLM_MASTER_KEY: sk-local-install-only

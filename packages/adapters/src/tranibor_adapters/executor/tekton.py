@@ -33,7 +33,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from tranibor_contracts import ExecutorKind, StageResult, wire
-from tranibor_contracts.delivery import repository_of
+from tranibor_contracts.delivery import repositories_of, repository_of
 from tranibor_contracts.env import with_legacy_entries
 from tranibor_core.agent_isolation import SEPARATE_AGENT
 from tranibor_core.domain import (
@@ -319,6 +319,7 @@ class TektonExecutor:
         self, spec: StageJobSpec, name: str, service_account: str = RUNNER_SERVICE_ACCOUNT
     ) -> dict[str, Any]:
         depot = repository_of(spec.stage_input) if spec.stage_input else None
+        several = spec.stage_input is not None and len(repositories_of(spec.stage_input.delivery)) > 1
         pod_template: dict[str, Any] = {
             "securityContext": {
                 "runAsNonRoot": True,
@@ -350,7 +351,10 @@ class TektonExecutor:
             },
             "spec": {
                 # Inline (S87-05): no Pipeline nor Task of the namespace is read to run the agent stage.
-                "pipelineSpec": self._pipeline_spec(spec, name, cloned=depot is not None),
+                # A scope of several repositories (ADR 0275 §3) has no clone task: one `git-clone` clones
+                # one repository at the workspace's root, and the runner clones each member into its own
+                # directory itself (S58-09). A scope of one is cloned here, as before.
+                "pipelineSpec": self._pipeline_spec(spec, name, cloned=depot is not None and not several),
                 "taskRunTemplate": {"serviceAccountName": service_account, "podTemplate": pod_template},
                 "timeouts": {"pipeline": f"{spec.timeout_minutes}m"},
                 "params": [

@@ -17,8 +17,9 @@ INTERNAL = [e for e in entries() if e.kind == "internal"]
 RECORDED_DIGESTS = {
     # The house assistant, born in plugins/ask (S63-50): its agent document as the plugin carries it.
     # Moved by S63-103 (its prompt names propose_project, propose_workflow_copy and list_workflows) and by
-    # S63-94 (its "Words the person reads" section).
-    "ask": "sha256:c318013749aff4a92560085fa984c5f3d3cc2ffa47b644cd828e4ad096c05f61",
+    # S63-94 (its "Words the person reads" section) and by S63-117 (its instructions say how to use the MCP
+    # sources an administrator opens to Ask, each read as the person; #2959).
+    "ask": "sha256:35f37f89d91f8a30dc7385dc8cc5345712b213649468939b909171baa589ea27",
     # The research task's four agents, born in plugins/ask 0.2.0 (S63-76, ADR 0239).
     "research-offline-gatherer": "sha256:70719db1fe6af91476849d8824d896f2f792f72aa43dae53328c56c4c49f3609",
     "research-planner": "sha256:2a85e49d818f7b3a5d1804fed9b56a51d1d0824b2a8ede6c4c6ff93d5c7b6bc8",
@@ -30,7 +31,7 @@ RECORDED_DIGESTS = {
     # instructions use, offline from 1.3.0, S83-04o): an installed one is offered the update.
     # The agents of procurement 0.3.0 and procurement-operations 0.3.4 (S85, ADR 0202) were born there.
     # requests 1.1.4 (S89-31, the floor PP-01 asks) moved its two agents twice: `.tranibor/knowledge/` beside
-    # `.choregos/knowledge/` (1.1.3), then the new name only (1.1.4).
+    # the former name's knowledge folder (1.1.3), then the new name only (1.1.4).
     "agent-drafter": "sha256:28d4c5df5d91ed095358fe7990760eaa4b30f47ca3ed04c0d384ef39ed129734",
     "architect": "sha256:88ecc0245b687fa1eeb2da7c39dd6e9d6818ada400a1370f275e6eb9030865dc",
     "assistant": "sha256:39790dea5ea9745edb76b62134b90b7785048399209bc6e59ec795653a7757df",

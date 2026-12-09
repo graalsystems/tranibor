@@ -51,7 +51,7 @@ class AgentNotification(Base, PkMixin, TimestampMixin):
         ForeignKey("agents.id", ondelete="CASCADE"), nullable=True
     )
     #: `version_published`, `production_moved`, `candidate_started`, `candidate_promoted`,
-    #: `candidate_withdrawn`, `rolled_back`, `forked`, `lifecycle_changed`.
+    #: `candidate_withdrawn`, `rolled_back`, `forked`, `lifecycle_changed`, `tool_drifted` (ADR 0254 §5).
     kind: Mapped[str] = mapped_column(String(24))
     actor: Mapped[str | None] = mapped_column(String(200), nullable=True)
     detail: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)

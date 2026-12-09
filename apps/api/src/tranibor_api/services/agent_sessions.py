@@ -911,6 +911,14 @@ async def answer_session_tool(
         check_arguments(tool, arguments)
     except ArgumentsRefused as refusal:
         return SessionToolAnswer(str(refusal), 400, calls_left(cap, record, turn_calls))
+    if (why := tool.approval_for(arguments)) is not None:
+        # No person can be asked here (ADR 0250 §7): the matching call is refused, never proposed.
+        return SessionToolAnswer(
+            f"approval_required: a person must approve this call ({why['level']}'s approval condition matched"
+            f" at {why['path']}); it cannot be made from here: a person makes it through a workflow",
+            403,
+            calls_left(cap, record, turn_calls),
+        )
     # The server is called with no connection of the request held when its owner allowed it
     # (`allow_release_during_calls`, #1376): the broker commits first. What follows is the call's
     # booking — the count, its line, its events with their notification —, one transaction after the

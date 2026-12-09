@@ -227,6 +227,26 @@ async def test_through_the_api_member_of_both_but_audit_read_in_only_one(
         assert three_traces["a"] in ids, "the audit of `a` must stay readable by its administrator"
 
 
+async def test_one_entry_of_b_is_404_to_a_mere_reader_of_b(pg_app: Any, three_traces: dict[str, str]) -> None:
+    """`GET /audit/{id}` has the list's scope (ADR 0276): the trace of `b` is a 404, not a 403, to a member of
+    `b` without `audit:read` there, and so is a platform entry. Their own organisation's is 200."""
+    from tranibor_api.db.models import Membership, Organization, User
+    from tranibor_api.db.session import session_scope
+
+    async with AsyncClient(transport=ASGITransport(app=pg_app), base_url="http://test") as client:
+        await login(client, "admin@a.test")
+        async with session_scope(orgs="*") as session:
+            user = (await session.execute(select(User).where(User.email == "admin@a.test"))).scalar_one()
+            org_b = (await session.execute(select(Organization).where(Organization.slug == "b"))).scalar_one()
+            session.add(Membership(user_id=user.id, org_id=org_b.id, project_id=None, role="viewer"))
+
+        assert (await client.get(f"/api/v1/audit/{three_traces['b']}")).status_code == 404
+        assert (await client.get(f"/api/v1/audit/{three_traces['platform']}")).status_code == 404
+        mine = await client.get(f"/api/v1/audit/{three_traces['a']}")
+        assert mine.status_code == 200, mine.text
+        assert mine.json()["org"] == "a"
+
+
 # ─────────── what attaches to a project: run events, deployments, keys ───────────
 
 
@@ -1263,3 +1283,35 @@ async def test_event_proposals_are_the_owners_own_in_their_organisation(
         assert len((await session.execute(select(EventProposal))).scalars().all()) == 4
     async with session_scope() as session:
         assert (await session.execute(select(EventProposal))).scalars().all() == []
+
+
+async def test_a_change_set_is_invisible_across_organisations(two_organisations: dict[str, str]) -> None:
+    """The pull requests of a work item's change set (S58-12, ADR 0275 §5): org `a` reads none of `b`'s,
+    writes none in `b`'s name, and a session without a scope reads nothing."""
+    from sqlalchemy.exc import DBAPIError
+    from tranibor_api.db.models import ChangeRequest, Organization, WorkItem
+    from tranibor_api.db.session import session_scope
+
+    def row(org_id: str, project_id: str, work_item_id: str, repository: str) -> ChangeRequest:
+        return ChangeRequest(
+            org_id=org_id, project_id=project_id, work_item_id=work_item_id, repository=repository,
+            repo_path=f"acme/{repository}", url=f"https://github.com/acme/{repository}.git",
+            branch="feat/1",
+        )  # fmt: skip
+
+    async with session_scope(orgs="*") as session:
+        ids = {o.slug: o.id for o in (await session.execute(select(Organization))).scalars()}
+        keys = {slug: f"{slug}-1" for slug in ("a", "b")}
+        items = {
+            slug: (await session.execute(select(WorkItem.id).where(WorkItem.tracker_key == key))).scalar_one()
+            for slug, key in keys.items()
+        }
+        for slug in ("a", "b"):
+            session.add(row(ids[slug], two_organisations[slug], items[slug], f"api-{slug}"))
+    async with session_scope(orgs=["a"]) as session:
+        assert (await session.execute(select(ChangeRequest.repository))).scalars().all() == ["api-a"]
+    with pytest.raises(DBAPIError, match="row-level security"):
+        async with session_scope(orgs=["a"]) as session:
+            session.add(row(ids["b"], two_organisations["b"], items["b"], "stolen"))
+    async with session_scope() as session:
+        assert (await session.execute(select(ChangeRequest))).scalars().all() == [], "no scope, nothing"

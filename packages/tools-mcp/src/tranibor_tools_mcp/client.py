@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote
 
@@ -50,6 +50,16 @@ class Relayed:
             response.headers.get("content-type", "application/octet-stream"),
             response.headers.get("retry-after"),
         )
+
+
+@dataclass(frozen=True)
+class GitGrant:
+    """One token of a run's git grants (ADR 0275 §8, `GitToken.grants[]`): the owner it was minted for, the
+    `owner/name` of each repository it opens, and the token itself, kept in memory only."""
+
+    owner: str
+    repositories: tuple[str, ...]
+    token: str = field(repr=False)
 
 
 #: What a caller may make of every request before it leaves (the runner's subscription scrub, ADR 0264 §6).
@@ -275,11 +285,33 @@ class InternalClient:
         token = (payload or {}).get("token")
         return str(token) if token else None
 
+    async def fetch_git_grants(self) -> list[GitGrant]:
+        """The run's git tokens for a scope of several repositories (ADR 0275 §8): `grants[]` of the same
+        answer, one token per owner, opening that owner's repositories of the scope; empty when the API
+        mints none (no App, off GitHub, an API from before the field)."""
+        payload = await self._request("POST", "/git-token")
+        return [
+            GitGrant(
+                owner=str(grant["owner"]),
+                repositories=tuple(str(name) for name in grant.get("repositories") or ()),
+                token=str(grant["token"]),
+            )
+            for grant in (payload or {}).get("grants") or []
+            if isinstance(grant, dict) and grant.get("owner") and grant.get("token")
+        ]
+
     async def fetch_egress_token(self) -> str:
         """The run's egress token (ADR 0115): what the proxy variables carry, so that the agent,
         which inherits them, never holds the run token."""
         payload = await self._request("POST", "/egress-token")
         return str((payload or {})["token"])
+
+    async def fetch_action(self, action: str) -> dict[str, Any]:
+        """An action this run proposed, and what became of it; another run's is a 404 (ADR 0251 §2)."""
+        from urllib.parse import quote
+
+        payload = await self._request("GET", f"/actions/{quote(action, safe='')}")
+        return dict(payload or {})
 
     async def fetch_ci_logs(self, tail: int = 500) -> str:
         payload = await self._request("GET", "/ci-logs", params={"tail": tail})

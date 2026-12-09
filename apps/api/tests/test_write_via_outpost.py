@@ -249,9 +249,11 @@ async def test_a_drift_withdraws_what_was_stated(client: AsyncClient, project: d
         [],
         False,
     )
-    assert (await kit.state(client, "create_ticket", policy="allowed")).status_code == 422
+    # Reopening accepts the held definition by its digest (ADR 0254 §3); it is then judged as the tool it is.
+    held = {"definition_digest": operation["pending_definition"]["definition_digest"]}
+    assert (await kit.state(client, "create_ticket", policy="allowed", **held)).status_code == 422
     # The key it no longer takes cannot be stated of it.
-    assert "no argument `action_key`" in _detail(await kit.state(client, "create_ticket", **KEYED))
+    assert "no argument `action_key`" in _detail(await kit.state(client, "create_ticket", **KEYED, **held))
 
 
 async def test_the_statements_are_audited_with_who_made_them(

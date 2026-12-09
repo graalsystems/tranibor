@@ -138,3 +138,52 @@ opening a page of its own, and rows opening their item. A plugin's `table` block
 - Their paths are checked at start-up like the others. `SECTION_FEATURES` gains `"table_list"`: a
   plugin declares `create` and `bulk_actions` only when it is present, since an older core refuses the
   properties, and keeps its sibling `action` block otherwise.
+
+## Addendum (OR-1209-identity): the Identity page summarises its form blocks
+
+The owner's review of 2026-12-09 found `/admin/identity` cluttered: every form block of an identity
+section was an always-open, full-width form with its own Save, two large ones (SAML and OIDC, which
+exclude each other) shown even when neither was set up, and the token-creation block sat apart from
+the table it feeds. This is a rule for how the console draws a plugin-declared section on that page; the
+manifest, the contract and `/admin/x/<section>` are unchanged.
+
+- On `/admin/identity` a `form` block is a read-only summary card: a status (*Configured* when its
+  required fields are filled, or, with none required, when any field has a value; else *Not set up*) and its
+  values read by the schema (a `password` format is "write-only", a `multiline` value its first line and
+  length, an object with `additionalProperties` one row per entry, a URL copyable). **Edit** opens the same
+  `SchemaForm` in a drawer, with the same write (only the schema's fields, the block's `write_method`).
+- A `secret_once` block whose `path` is the `list` of a `table` block of the same section is drawn with
+  that table (a button in its toolbar, a panel above it): a token is listed where it is minted. Any other
+  block kind is drawn as on `/admin/x`.
+- A table's row pages keep the block's index as declared, even when a block in front of it (one that only
+  repeats the core's sign-in card) is not drawn.
+- Not decided here: showing what a form's read returns beyond its schema (an ACS URL, a redirect URI) needs
+  a field in the manifest, a `contract-change` (decided below, #2955).
+
+## Addendum (#2955, #2956): a form block shows read-only facts and names the forms it excludes
+
+A form's `read` may return more than its schema writes: what the identity provider must be told (the SP
+entity ID, the ACS URL, the redirect URI, a sign-in link) and the state of a write-only secret. The manifest
+now says which of those keys to draw, in two optional fields of a `form` block:
+
+- `facts`: a non-empty list of `{key, label, description?, format?}`, `format` one of `text` (default),
+  `code`, `url` (both copyable) or `state` (a `set` / `missing` value as a badge). The console draws them
+  under the block's description, from the form's own read, and on the Identity summary whatever the status:
+  the values to register are needed before the form is set up.
+- They are never written: the save already keeps only the schema's fields, and a test pins it. A key the read
+  omits or leaves empty (`null`, `""`) is not drawn, so a fact the platform cannot produce yet is not a
+  blank row. Start-up refuses a fact whose key is also a property of the form's schema.
+- `excludes`: a non-empty list of unique titles of OTHER `form` blocks of the same section the block cannot
+  be set up alongside (SAML and OIDC: one provider per organisation). While one of them is configured (the
+  summary's own status rule), a form that is not set up says so, as a warning and as *Not available* in its
+  badge and in the overview; its Set up button stays, because the write route is the judge (it answers 409).
+  The console reads the sibling under the query key its own card uses, so no request is added. Start-up
+  refuses a title that names no other form block, so a renamed title stops the start instead of leaving a
+  dead hint. A title whose block the caller's permissions filtered out is ignored by the console.
+- `SECTION_FEATURES` announces them as `form_facts` and `form_excludes`. An older core validates a manifest
+  with `additionalProperties: false`, so an extension declares `facts` and `excludes` only after checking the
+  announcement; without it, its description line ("not both") remains the hint.
+- The motivating case is the enterprise edition's identity section, whose read keys are not the schema's
+  (`sp_entity_id`, `acs_url`, `redirect_uri`, `lien_de_connexion`, `secret_client_etat`): the console shows
+  each under its declared label, never the raw key. The core declares no section of its own; it only makes the
+  edition able to declare these.

@@ -90,7 +90,7 @@ from ..services.human_assignee import (
 from ..services.receipts import work_item_handoffs
 from ..services.routing import refuse_reserved_fields, validate_fields
 from ..services.work_item_controls import apply_control, grant_top_up
-from ..services.work_item_repository import refuse_repository_change
+from ..services.work_item_repository import apply_repository_change
 from ..temporal import (
     InterpreterNotRunningError,
     deliver_control,
@@ -226,8 +226,9 @@ async def update_work_item(id: str, body: WorkItemUpdate, session: Db, principal
         raise forbidden("changing the fields of a work item needs at least the developer role")
     # What the tracker says about the ticket stays the tracker's (S51-04): kept, never written here.
     refuse_reserved_fields(body.fields)
-    # The repository it works on (ADR 0124): one the project holds, and not another once it is fixed.
-    await refuse_repository_change(session, project, item, body.fields)
+    # The repositories it works on (ADR 0124, ADR 0275): ones the project holds, and a fixed scope widens
+    # or drops only what it has not changed.
+    await apply_repository_change(session, project, item, body.fields)
     workflow = workflow_model(await work_item_workflow(session, item))
     field_values = {k: v for k, v in {**(item.fields or {}), **body.fields}.items() if v is not None}
     validate_fields(workflow.metadata.inputs, field_values, workflow.metadata.name)
@@ -409,7 +410,7 @@ async def _complete_the_task(
         raise unprocessable(f"the task asks you to attest: “{attest}”")
     workflow = workflow_model(await work_item_workflow(session, item))
     refuse_reserved_fields(body.values)
-    await refuse_repository_change(session, project, item, body.values)
+    await apply_repository_change(session, project, item, body.values)
     field_values = {**(item.fields or {}), **body.values}
     validate_fields(workflow.metadata.inputs, field_values, workflow.metadata.name)
     item.fields = field_values

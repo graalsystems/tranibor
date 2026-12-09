@@ -16,7 +16,16 @@ import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { scopeOf } from "@/components/shell/navigation";
 import { api, MY_PENDING_LIMIT } from "./api";
 import { tl, type MessageKey } from "./i18n";
-import type { Action, BudgetAlert, EgressRule, HumanRequest, McpRequest, PendingItem, WorkItemDto } from "./types";
+import type {
+  Action,
+  BudgetAlert,
+  EgressRule,
+  HumanRequest,
+  McpRequest,
+  PendingItem,
+  ProjectMemorySummary,
+  WorkItemDto,
+} from "./types";
 
 export interface Waiting {
   item: WorkItemDto;
@@ -163,6 +172,16 @@ export function useADecider(org: string, project?: string) {
   });
   const canDecideMcp = !project && !!mcp.data?.can_decide;
   const mcpRequests: McpRequest[] = canDecideMcp ? (mcp.data?.items ?? []).filter((r) => r.status === "requested") : [];
+  // A project's memory loop whose last cycle failed (#2776): read from the database alone, cheap on every page.
+  // Only for who can change that memory: a reader cannot act on it, so it is not in their inbox.
+  const memory = useQuery({
+    queryKey: ["memory-failures", org],
+    queryFn: () => api.memoryIngestionFailures(org),
+    staleTime: 60_000,
+  });
+  const memoryFailures: ProjectMemorySummary[] = (memory.data?.projects ?? []).filter(
+    (row) => row.can_manage === true && (!project || row.project === project),
+  );
   const read = tickets.flatMap((lecture) => lecture.data?.items ?? []);
   const waiting = waitingTickets(read);
   const addressed = splitByAddressee(waiting, mine.data?.items ?? []);
@@ -190,6 +209,8 @@ export function useADecider(org: string, project?: string) {
     /** The MCP servers members asked for, for an administrator only (ADR 0267). */
     mcpRequests,
     canDecideMcp,
+    /** The projects whose memory stopped learning: its last ingestion failed (#2776). */
+    memoryFailures,
     /** The projects whose tickets could not be read: they are not counted, and we say so. */
     projetsIllisibles: slugs.filter((_, index) => tickets[index]?.error),
     /** More actions wait than the inbox reads: the count is a lower bound (ACTIONS_CAP). */
@@ -206,7 +227,13 @@ export function useADecider(org: string, project?: string) {
     /** The tickets are split only once what is addressed to the caller is read (or could not be). */
     ticketsReady: !!mine.data || !!mine.error,
     // Only those who can decide are told: a request someone else must answer is not their inbox.
-    total: addressed.mine.length + narrowedActions.length + budgetAlerts.length + (canDecideEgress ? egressRequests.length : 0) + mcpRequests.length,
+    total:
+      addressed.mine.length +
+      narrowedActions.length +
+      budgetAlerts.length +
+      (canDecideEgress ? egressRequests.length : 0) +
+      mcpRequests.length +
+      memoryFailures.length,
   };
 }
 

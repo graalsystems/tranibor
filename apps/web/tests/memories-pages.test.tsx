@@ -8,7 +8,7 @@ import NewMemoryPage from "@/app/memories/new/page";
 import ProjectMemoryPage from "@/app/p/[slug]/memory/page";
 import { api } from "@/lib/api";
 import { reachLabel } from "@/lib/memories";
-import type { Memory, MemoryStore } from "@/lib/types";
+import type { Memory, MemoryStore, ProjectMemorySummary } from "@/lib/types";
 
 /** The memories pages (S40-11, ADR 0075): the organisation's registry and page, and the project's selector. */
 const push = vi.hoisted(() => vi.fn());
@@ -41,6 +41,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
       agents: vi.fn(),
       exportMemory: vi.fn(),
       exportGlobalMemory: vi.fn(),
+      projectMemoryOverview: vi.fn(),
+      projectMemoryHealth: vi.fn(),
     },
   };
 });
@@ -81,6 +83,52 @@ beforeEach(() => {
   vi.mocked(api.memoriesPage).mockResolvedValue({ items: [SECURITY, ARCH], meta: { has_more: false, next_cursor: null } });
   vi.mocked(api.projects).mockResolvedValue({ items: [{ slug: "billing-api", name: "Billing API" }, { slug: "checkout-web", name: "Checkout Web" }], meta: { has_more: false } } as never);
   vi.mocked(api.agents).mockResolvedValue([{ slug: "architect", display_name: "Architect" }] as never);
+  vi.mocked(api.projectMemoryOverview).mockResolvedValue({ org: "acme", weeks: 4, projects: [] });
+  vi.mocked(api.projectMemoryHealth).mockResolvedValue(summary({}));
+});
+
+const summary = (extra: Partial<ProjectMemorySummary>): ProjectMemorySummary => ({
+  project: "billing-api",
+  name: "Billing API",
+  enabled: true,
+  health: "ok",
+  health_detail: "",
+  pending: 0,
+  pending_more: false,
+  runs: 5,
+  runs_fed: 2,
+  last_fed_at: "2026-12-01T10:00:00Z",
+  ...extra,
+});
+const PAYROLL = summary({ project: "payroll", name: undefined, enabled: false, health: "off", pending: undefined, runs: 0, runs_fed: 0, last_fed_at: undefined });
+
+describe("the project memories on the registry (#2776)", () => {
+  it("lists each project with its queue and its runs given a memory, linked to its memory page", async () => {
+    vi.mocked(api.projectMemoryOverview).mockResolvedValue({
+      org: "acme",
+      weeks: 4,
+      projects: [summary({ pending: 100, pending_more: true }), PAYROLL],
+    });
+    await show(<MemoriesPage />);
+    const table = await screen.findByTestId("project-memories");
+    expect(within(table).getByRole("link", { name: "Billing API" })).toHaveAttribute("href", "/p/billing-api/memory");
+    expect(within(table).getByText("100+")).toBeInTheDocument();
+    expect(within(table).getByText("2 / 5")).toBeInTheDocument();
+    expect(within(table).getByRole("link", { name: "payroll" })).toHaveAttribute("href", "/p/payroll/memory");
+    expect(screen.queryByText(/does not answer/)).not.toBeInTheDocument();
+  });
+
+  it("says which projects' memory does not answer", async () => {
+    vi.mocked(api.projectMemoryOverview).mockResolvedValue({
+      org: "acme",
+      weeks: 4,
+      projects: [summary({ health: "failing", health_detail: "RuntimeError: 504", runs_fed: 0 })],
+    });
+    await show(<MemoriesPage />);
+    const table = await screen.findByTestId("project-memories");
+    expect(within(table).getByTitle("RuntimeError: 504")).toBeInTheDocument();
+    expect(screen.getByText(/The memory of billing-api does not answer/)).toBeInTheDocument();
+  });
 });
 
 describe("the organisation's registry (ADR 0265)", () => {
@@ -260,6 +308,33 @@ describe("a project's memories", () => {
     vi.mocked(api.createProjectMemory).mockResolvedValue(DECISIONS);
   });
   const open = () => show(<ProjectMemoryPage params={Promise.resolve({ slug: "billing-api" })} />);
+
+  it("says so when its memory does not answer (#2776)", async () => {
+    vi.mocked(api.projectMemoryHealth).mockResolvedValue(summary({ health: "failing", health_detail: "no credits" }));
+    await open();
+    expect(await screen.findByText(/no credits/)).toBeInTheDocument();
+    expect(api.projectMemoryHealth).toHaveBeenCalledWith("billing-api");
+  });
+
+  it("shows a reader a generic message, never the provider's error (#2776)", async () => {
+    vi.mocked(api.projectMemoryHealth).mockResolvedValue(summary({ health: "failing", health_detail: "", can_manage: false }));
+    await open();
+    expect(await screen.findByText(/memory is failing/)).toBeInTheDocument();
+    expect(screen.queryByText(/\(\)/)).not.toBeInTheDocument();
+  });
+
+  it("says when no recent run received a memory (#2776)", async () => {
+    vi.mocked(api.projectMemoryHealth).mockResolvedValue(summary({ runs: 3, runs_fed: 0, last_fed_at: undefined }));
+    await open();
+    expect(await screen.findByTestId("memory-unfed")).toHaveTextContent("3");
+  });
+
+  it("says nothing when its memory answers and feeds its runs", async () => {
+    await open();
+    await screen.findByLabelText("Memory");
+    expect(screen.queryByTestId("memory-unfed")).not.toBeInTheDocument();
+    expect(screen.queryByText(/does not answer/)).not.toBeInTheDocument();
+  });
 
   it("reads the shared memory by default, an agent's own one, a named one", async () => {
     await open();

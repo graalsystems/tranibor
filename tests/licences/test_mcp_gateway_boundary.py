@@ -235,6 +235,9 @@ CONNECTOR_ROUTES = frozenset(
         "DELETE /orgs/{org}/connectors/{name}/secrets/{field}",
         "PATCH /orgs/{org}/connectors/{name}/operations/{operation}",
         "POST /orgs/{org}/connectors/{name}/discover",
+        # ADR 0105, amended 2026-12-09 (ADR 0277): they open a connector to Ask or close it; neither calls it.
+        "PUT /orgs/{org}/ask/connectors/{name}",
+        "DELETE /orgs/{org}/ask/connectors/{name}",
     }
 )
 

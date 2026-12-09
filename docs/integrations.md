@@ -493,9 +493,42 @@ closes the tool again (its policy goes back to `forbidden`), and you look at it 
 `exports_data` operation from a run that read a restricted knowledge base is proposed to a person, whatever
 the operation's policy says.
 
+**A tool the server changes waits for you** ([ADR 0254](adr/0254-a-tool-s-definition-is-pinned-whole-and-its-drift-is-looked-for-on-a-schedule.md)).
+Each discovered tool is pinned whole: `definition_digest` is the sha256 of its input schema, description, title
+and four MCP hints, and `definition` holds them. When a discovery finds any of them changed, the tool closes
+(`forbidden`) and the new definition is held in `pending_definition`, beside the one in force: agents keep the
+description and schema you opened until you accept the change, and `pending_definition.changed` lists what
+differs (`orphaned_arguments`, the arguments your constraint names that the new schema dropped). To reopen the
+tool, send its policy with `definition_digest` set to the held digest; without it, or with another, the answer
+is `409 definition_held` with the digest that is held. A constraint naming a dropped argument is refused until
+you change it, in the same request or before. You may also accept a definition without reopening by sending
+the digest alone. The first discovery after the upgrade that introduced the whole-definition pin learns each
+tool's definition and closes nothing. The output schema is not part of the pin: it follows the server.
+
+**Nobody has to press *Discover*** (ADR 0254 §4-5). The API discovers each MCP connector again once its
+interval has passed: the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S` (six hours by default, at least
+fifteen minutes, `0` turns it off), or the organisation's `connector_discovery_interval_s` (`PATCH /orgs/{org}`,
+its administrator) when that one is longer; a shorter one changes nothing. One replica discovers a connector at
+a time, under a PostgreSQL advisory lock. A connector at an outpost that is not active, and one whose server
+answers a person only (`user_exchange`, `user_consent`), are skipped; a server that does not answer marks the
+connector in error and closes nothing, as a manual discovery does. A drift, found by hand or on the schedule, is
+audited `org.connector.drift` with the parts that changed and the agents that use the tool, written as an inbox
+item `tool_drifted` to the responsible person and the administrators on each agent one of whose versions grants
+it (*Agents you watch*), and listed under *Changed tools* in the readiness of each project that reaches it.
+
 `auth_scheme` is `bearer` (the default, unchanged), `basic` or `oauth_client_credentials` (next
 section); `basic` needs `username`. The server allows about 1 000 calls per hour on Standard and
 Premium plans.
+
+
+**For Ask, per person.** A service account makes every reader of the organisation read Jira and Confluence
+with the bot's rights, which Ask never does ([ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)): its servers are read as the person. To give Ask the
+tracker, install "Atlassian Rovo" from the library as a **per-person OAuth** server (ADR 0261: probe, register,
+install with `user_consent`, open egress to `mcp.atlassian.com` and the authorization host), discover its
+operations, classify and open the read ones in the organisation's policy, then open the connector to Ask on
+*Administration › Ask*. Each member connects once, from the composer's Sources chip or from *My connected
+accounts*. The existing `confluence` and `sharepoint` connectors are offered only if they declare a personal
+identity; the page says why when they do not.
 
 ## A demonstration MCP server
 

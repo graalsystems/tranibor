@@ -44,6 +44,7 @@ from ..schemas import (
     ProvisionStep,
 )
 from ..services import persist_event, project_dto
+from ..services.connector_discovery import ORG_SETTING
 from ..services.organisations import organisation_by_slug
 from ..services.personal_spaces import listed
 from ..services.project_creation import create_project_as
@@ -156,6 +157,7 @@ async def create_org(body: OrgCreate, session: Db, principal: Me) -> OrgDto:
 
 #: Where an organisation keeps its console's language (ADR 0241), in `organizations.settings`.
 LANGUAGE_SETTING = "language"
+DISCOVERY_SETTING = ORG_SETTING
 
 
 def moneta(organisation: Organization) -> str:
@@ -172,6 +174,7 @@ def _display_fields(organisation: Organization) -> dict[str, Any]:
         "fx_rate": display.rate,
         "fx_rate_set_on": display.set_on,
         "language": language if language in ("en", "fr") else None,
+        "connector_discovery_interval_s": (organisation.settings or {}).get(DISCOVERY_SETTING),
     }
 
 
@@ -214,6 +217,7 @@ def _audited(organisation: Organization) -> dict[str, Any]:
         "complete_agents": "required" if org_requires_complete(organisation.settings) else None,
         "start_workflows": start_workflows_of(organisation.settings),
         "language": (organisation.settings or {}).get(LANGUAGE_SETTING),
+        "connector_discovery_interval_s": (organisation.settings or {}).get(DISCOVERY_SETTING),
     }
 
 
@@ -226,6 +230,8 @@ def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
         raise forbidden(f"whether {org} requires complete agents is its org_admin's choice")
     if "start_workflows" in body.model_fields_set:
         raise forbidden(f"who may start a workflow from a discussion in {org} is its org_admin's choice")
+    if "connector_discovery_interval_s" in body.model_fields_set:
+        raise forbidden(f"how often the connectors of {org} are discovered is its org_admin's choice")
 
 
 @router.patch("/orgs/{org}", response_model=OrgDto, operation_id="updateOrg")
@@ -309,6 +315,7 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
         ("complete_agents", COMPLETE_AGENTS_SETTING),
         ("start_workflows", START_WORKFLOWS_SETTING),
         ("language", LANGUAGE_SETTING),
+        ("connector_discovery_interval_s", DISCOVERY_SETTING),
     ):
         if field in body.model_fields_set:
             settings = {k: v for k, v in (organisation.settings or {}).items() if k != key}
@@ -527,7 +534,7 @@ async def delete_project(ctx: ProjectCtx, session: Db) -> None:
     from ..temporal import stop_memory_ingestion, stop_tracker_reconciliation
 
     await stop_tracker_reconciliation(ctx.slug)
-    await stop_memory_ingestion(ctx.slug)
+    await stop_memory_ingestion(ctx.slug, ctx.project.org_id)
 
 
 @router.post("/projects/{id}/suspend", response_model=ProjectDto, operation_id="suspendProject")
@@ -603,7 +610,7 @@ async def _activate_without_steps(ctx: ProjectCtx, session: Db, *, dry_run: bool
         await start_tracker_reconciliation(ctx.slug)
         # The memory is fed from activation on (S51-02), unless the project's policy disables it.
         if memory:
-            await start_memory_ingestion(ctx.slug)
+            await start_memory_ingestion(ctx.slug, ctx.project.org_id)
     return _provision_status(ctx.project)
 
 

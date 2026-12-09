@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { docLink, type JsonSchema } from "@/components/schema-form";
 import { Button, ErrorNote, Input } from "@/components/ui";
 import { relative } from "@/lib/format";
 import { translate, useMessages } from "@/lib/i18n";
@@ -141,8 +142,11 @@ export function SecretField({
   onSave,
   onClear,
   allowReference = true,
+  hint,
 }: {
   field: string;
+  /** The field's schema property: its title, description, `x-help` and `x-link` are shown under the line. */
+  hint?: JsonSchema | undefined;
   state?: ConnectorSecretState | undefined;
   draft?: SecretDraft;
   onChange?: (draft: SecretDraft) => void;
@@ -151,7 +155,7 @@ export function SecretField({
   allowReference?: boolean;
 }) {
   const { t } = useMessages();
-  const label = field.replaceAll("_", " ");
+  const label = hint?.title ?? field.replaceAll("_", " ");
   const [editing, setEditing] = useState(false);
   const [own, setOwn] = useState<SecretDraft>(EMPTY_DRAFT);
   const [error, setError] = useState<string | null>(null);
@@ -225,6 +229,7 @@ export function SecretField({
           </span>
         )}
       </div>
+      {hint && <SecretHint hint={hint} field={field} />}
       {editing && onSave && (
         // A div, not a form: this field also lives inside the project connector's own form, and
         // forms do not nest. Enter saves the secret, not the surrounding form.
@@ -261,6 +266,37 @@ export function SecretField({
         </div>
       )}
       {error && <ErrorNote>{error}</ErrorNote>}
+    </div>
+  );
+}
+
+function SecretHint({ hint, field }: { hint: JsonSchema; field: string }) {
+  const help = typeof hint["x-help"] === "string" ? hint["x-help"].trim() : "";
+  const link = docLink(hint["x-link"]);
+  if (!hint.description && !help && !link) return null;
+  return (
+    <div className="space-y-0.5">
+      {hint.description && (
+        <p className="text-xs text-ink-muted">{hint.description}</p>
+      )}
+      {help && (
+        <p
+          className="text-xs text-ink-muted"
+          data-testid={`secret-help-${field}`}
+        >
+          {help}
+        </p>
+      )}
+      {link && (
+        <a
+          href={link.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-xs underline"
+        >
+          {link.label}
+        </a>
+      )}
     </div>
   );
 }
