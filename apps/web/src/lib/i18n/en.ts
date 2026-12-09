@@ -12,6 +12,8 @@ import { partsA } from "./messages/partsA.en";
 import { partsB } from "./messages/partsB.en";
 import { shell } from "./messages/shell.en";
 import { lib } from "./messages/lib.en";
+import { home } from "./messages/home.en";
+import { statusbar } from "./messages/statusbar.en";
 
 export const en = {
   "common.close": "Close",
@@ -147,6 +149,14 @@ export const en = {
   "ask.source.workflow_of": "How {project} works",
   "ask.source.changes_since": "What changed since {since}",
   "ask.source.changes": "What changed",
+  "ask.source.run": "Run {stage} ({status})",
+  "ask.source.run_no_stage": "Run ({status})",
+  "ask.source.status.queued": "queued",
+  "ask.source.status.running": "running",
+  "ask.source.status.succeeded": "succeeded",
+  "ask.source.status.failed": "failed",
+  "ask.source.status.cancelled": "cancelled",
+  "ask.source.status.timed_out": "timed out",
   "ask.failed": "The assistant could not answer.",
   "ask.turnFailed": "The answer could not be completed.",
   "ask.error.budget_exceeded":
@@ -678,6 +688,20 @@ export const en = {
   "ask.phrase.value.copy_happens": "A new workflow is created in the project; nothing existing is changed.",
   "ask.phrase.title.create_project": "Create the project {name}",
   "ask.phrase.title.copy_workflow": "Copy the workflow {workflow} into {project}",
+  "ask.phrase.label.would_change": "Would change: {field}",
+  "ask.phrase.title.write.create": "Create {object}",
+  "ask.phrase.title.write.update": "Update {object}",
+  "ask.phrase.title.write.delete": "Delete {object}",
+  "ask.phrase.title.write.add": "Add {object}",
+  "ask.phrase.title.write.remove": "Remove {object}",
+  "ask.phrase.title.write.assign": "Assign {object}",
+  "ask.phrase.title.write.close": "Close {object}",
+  "ask.phrase.title.write.reopen": "Reopen {object}",
+  "ask.phrase.title.write.comment": "Comment {object}",
+  "ask.phrase.title.write.send": "Send {object}",
+  "ask.phrase.title.write.move": "Move {object}",
+  "ask.phrase.title.write.set": "Set {object}",
+  "ask.phrase.title.write.archive": "Archive {object}",
   "ask.phrase.warning.project_not_yet": "Confirm the card that creates this project first.",
   "ask.phrase.receipt.project_created": "Created the project {project}",
   "ask.phrase.receipt.workflow_copied": "Copied {workflow} into {project}",
@@ -694,6 +718,8 @@ export const en = {
   ...partsB,
   ...shell,
   ...lib,
+  ...home,
+  ...statusbar,
 } as const;
 
 export type MessageKey = keyof typeof en;

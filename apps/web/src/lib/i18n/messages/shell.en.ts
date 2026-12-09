@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /** English messages of the shell, the top-level pages, activity, spend and account (ADR 0241). Keys start with `shell.`; `shell.fr.ts` holds the same keys. */
 export const shell = {
+  "shell.nav.home": "Home",
   "shell.nav.ask": "Ask",
   "shell.nav.projects": "Projects",
   "shell.nav.agents": "Agents",

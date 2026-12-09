@@ -3751,6 +3751,34 @@ function mockSearch(q: string, limit: number): SearchResults {
   };
 }
 
+/** The demo person's discussions (S63-HOME), latest first: the home's "Pick up where you left off" and the Ask list. */
+const mockDiscussions = [
+  { id: "c-credit-notes", title: "Credit notes migration plan", scope_kind: "project", scope_ref: "p1", scope_name: "Billing API", needs_ok: true, pinned: false, last: 12, turns: 6, cost: 0.42 },
+  { id: "c-scope-gate", title: "Why did the scope gate refuse BILL-142?", scope_kind: "organisation", scope_ref: null, scope_name: null, needs_ok: false, pinned: true, last: 120, turns: 3, cost: 0.11 },
+  { id: "c-onboarding", title: "Onboarding checklist for the new joiner", scope_kind: "project", scope_ref: "p3", scope_name: "People Ops", needs_ok: false, pinned: false, last: 60 * 26, turns: 4, cost: 0.18 },
+  { id: "c-release-notes", title: "Draft the release notes for 0.31", scope_kind: "organisation", scope_ref: null, scope_name: null, needs_ok: false, pinned: false, last: 60 * 50, turns: 2, cost: 0.07 },
+].map((d) => ({
+  id: d.id,
+  title: d.title,
+  agent: "ask",
+  agent_version: 1,
+  org: "acme",
+  assistant: null,
+  scope_kind: d.scope_kind as "organisation" | "project",
+  scope_ref: d.scope_ref,
+  scope_name: d.scope_name,
+  pending_proposals: d.needs_ok ? 1 : 0,
+  needs_ok: d.needs_ok,
+  pinned: d.pinned,
+  status: "idle" as const,
+  turns: d.turns,
+  cost_usd: d.cost,
+  created_at: iso(d.last + 30),
+  last_activity_at: iso(d.last),
+  retention_days_left: 30,
+  retention_days: 30,
+}));
+
 export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase();
   await new Promise((resolve) => setTimeout(resolve, 40));
@@ -3835,6 +3863,39 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       .filter((a) => a.org === org && a.user_id === userId)
       .sort((a, b) => a.provider.localeCompare(b.provider) || a.base_url.localeCompare(b.base_url));
     return structuredClone(pageInOrder(mine, path)) as T;
+  }
+  // The home's reads (S63-HOME): what waits for the demo's person, the questions offered, their discussions.
+  if (method === "GET" && bare === "/me/waiting") {
+    const items = [...workItems.items, peopleOpsFixtures.waitingForBadge]
+      .filter((w) => w.pending_request && !w.pending_request.decided_at)
+      .map((w) => ({
+        kind: "decision" as const,
+        source: "human_step" as const,
+        id: w.pending_request?.id ?? w.id,
+        what: w.title,
+        where: { org: "northwind", project_slug: w.project_slug, work_item_id: w.id, work_item_key: w.tracker_key },
+        since: w.pending_request?.requested_at ?? iso(0),
+        open_path: `/p/${w.project_slug}/items/${w.id}`,
+      }));
+    return structuredClone({ count: items.length, items }) as T;
+  }
+  if (method === "GET" && bare === "/me/suggestions") {
+    return structuredClone({
+      about: "organisation",
+      items: [
+        { key: "waiting", params: { count: 2 } },
+        { key: "changed_everywhere", params: {} },
+        { key: "find_in_documents", params: {} },
+      ],
+    }) as T;
+  }
+  if (method === "GET" && bare === "/me/conversations") {
+    return structuredClone({ items: mockDiscussions, meta: { has_more: false } }) as T;
+  }
+  const myDiscussion = /^\/me\/conversations\/([^/]+)$/.exec(bare);
+  if (method === "GET" && myDiscussion) {
+    const found = mockDiscussions.find((d) => d.id === myDiscussion[1]);
+    if (found) return structuredClone({ ...found, messages: [] }) as T;
   }
   if (method === "GET" && bare === "/me/linked-accounts") {
     return structuredClone({ items: mockLinkedAccounts.filter((a) => a.user_id === "u1"), instances: [...mockForgeInstances] }) as T;

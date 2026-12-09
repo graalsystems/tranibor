@@ -77,6 +77,9 @@ TASKS_BLOCK = """tasks:
     max_cost_usd: 0.5
   - name: ask_confirmed
     description: Research a question in the background.
+    i18n:
+      fr:
+        description: Rechercher une question en arrière-plan.  # lang: fr-ok
     workflow: workflows/research-question.yaml
     triggers: [{ kind: on_demand }]
     delegation: none
@@ -350,6 +353,10 @@ async def test_what_a_person_reads_of_a_task_is_plain_words_and_the_report_comes
     here, inbox = cards["ask_confirmed"], cards["ask_confirmed_inbox"]
     assert here["title"] == "Research a question in the background." and here["title_phrase"] is None
     assert inbox["title_phrase"] == {"key": "title.start_task", "params": {}}
+    # S63-113: the manifest's French description rides with the card; the English one stays the title.
+    assert here["title_i18n"] == {"fr": "Rechercher une question en arrière-plan."}  # lang: fr-ok
+    assert inbox["title_i18n"] == {}, "a task with no translation has none"
+    assert action.summary == "Research a question in the background: Is the sector overheated?"
     assert [(line["label"], line["value"]) for line in here["lines"]] == [
         ("Question", "Is the sector overheated?"),
         ("What happens", "It runs in the background; its result comes back in this discussion."),

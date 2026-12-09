@@ -8,6 +8,7 @@ import { expect, test } from "@playwright/test";
  * scrolling container (`globals.css`).
  */
 const PAGES = [
+  "/",
   "/projects",
   "/p/billing-api",
   "/p/billing-api/board",
@@ -104,7 +105,7 @@ test("below 1280 px, the navigation folds behind \"menu\", and opens from it", a
 
   await menu.click();
   await expect(menu).toHaveAttribute("aria-expanded", "true");
-  await expect(navigation.getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
+  await expect(navigation.getByRole("link", { name: "Projects", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(navigation.getByRole("button", { name: "Sign out" })).toBeVisible();
   // Escape closes it, and gives the focus back to the button.
   await page.keyboard.press("Escape");
