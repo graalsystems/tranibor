@@ -388,6 +388,23 @@ def test_the_policy_pins_the_key_init_generated(stack: Any) -> None:
     assert policy["audit"]["file"].startswith(str(data.resolve()))
 
 
+def test_the_door_s_origin_is_the_one_the_runner_signs() -> None:
+    """The runner signs each request's URL under the policy's `control_plane`, the loopback listener
+    (`test_the_policy_pins_the_key_init_generated`); the door compares it with its own origin,
+    `TRANIBOR_OUTPOSTS_DOOR_URL`. Named `http://edge:8080`, it refused the enrolment with `request_mismatch`
+    (S89-32's first run): the bundle's default is the loopback listener, on the port `init` chose."""
+    from tranibor_cli.local.paths import Settings
+
+    bundle = Path(runner.__file__).resolve().parent / "bundle" / "compose.yaml"
+    env = yaml.safe_load(bundle.read_text(encoding="utf-8"))["services"]["api"]["environment"]
+    default = str(env["TRANIBOR_OUTPOSTS_DOOR_URL"])
+    assert default.startswith("${TRANIBOR_OUTPOSTS_DOOR_URL:-") and default.endswith("}"), default
+    port = 8765
+    resolved = default.removeprefix("${TRANIBOR_OUTPOSTS_DOOR_URL:-").removesuffix("}")
+    resolved = resolved.replace("${TRANIBOR_LOOPBACK_PORT:-8700}", str(port))
+    assert resolved == Settings(owner_email="owner@personal.test", loopback_port=port).url
+
+
 # ───────────────────────────── enrolment ─────────────────────────────
 
 

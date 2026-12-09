@@ -180,6 +180,16 @@ class ResponsibleDto(Dto):
     can_hold: bool | None = Field(default=None, exclude_if=absent)
 
 
+class ChangeSetMemberDto(Dto):
+    """One change request of a work item's change set (ADR 0275 §5): the workspace it changes, where it can
+    be seen, the work ref it proposes and its state; `partially_merged` is the set's, never a member's."""
+
+    workspace: str
+    url: str
+    ref: str
+    state: Literal["open", "merged", "closed"]
+
+
 class WorkItemDto(Dto):
     id: str
     fields: dict[str, Any] = Field(default_factory=dict)
@@ -209,11 +219,19 @@ class WorkItemDto(Dto):
     pending_request: HumanRequestDto | None = None
     #: Where its work can be seen, by relation: `change_request` for the change it proposes (ADR 0181 C1).
     links: list[LinkDto] = Field(default_factory=list)
-    #: The workspace it works on (ADR 0124, ADR 0181 C1): the repository it is fixed to, else
-    #: `fields.repository`, else the project's primary; `None` for a project without one.
+    #: The workspace it works on (ADR 0124, ADR 0181 C1), the lead of its scope (ADR 0275): the primary
+    #: when it is a member, else the first named; `None` for a project without one.
     workspace: str | None = None
-    #: Whether a step touched its workspace, so `fields.repository` may no longer name another one.
+    #: Whether a step touched its workspace, so its scope may widen and only drop what it has not changed.
     workspace_fixed: bool = False
+    #: Every workspace it works on (ADR 0275 §1), `workspace` first; empty for a project without one.
+    workspaces: list[str] | None = Field(default=None, exclude_if=absent)
+    #: Its change set and the set's state (ADR 0275 §5): additions to the contract, left out of the
+    #: answer until they are read (S58-12).
+    change_set: list[ChangeSetMemberDto] | None = Field(default=None, exclude_if=absent)
+    change_set_state: Literal["open", "merged", "partially_merged", "closed"] | None = Field(
+        default=None, exclude_if=absent
+    )
     totals: Totals = Field(default_factory=Totals)
     #: The budget given at launch (or by the workflow), if any; the policy's applies otherwise.
     budget_usd: float | None = None
@@ -710,12 +728,26 @@ class RunTicket(Dto):
     comments: list[RunTicketComment] = Field(default_factory=list)
 
 
+class GitGrant(Dto):
+    """One owner's token of a scope of several repositories (ADR 0275 §8): it opens that owner's
+    repositories of the scope, and no other."""
+
+    owner: str
+    repositories: list[str]
+    token: str
+    expires_at: datetime
+
+
 class GitToken(Dto):
-    """A git token for ONE run: the App's, limited to its repository, one hour (S22-07)."""
+    """A git token for ONE run: the App's, limited to its repository, one hour (S22-07).
+
+    A scope of several repositories (ADR 0275 §8) adds `grants`, one per owner; `token`, `expires_at` and
+    `repository` stay the lead member's, so a runner that reads one token still reads one."""
 
     token: str | None = None
     expires_at: datetime | None = None
     repository: str | None = None
+    grants: list[GitGrant] | None = Field(default=None, exclude_if=absent)
 
 
 class CiLogs(Dto):

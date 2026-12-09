@@ -69,7 +69,7 @@ from .human_assignee import StepAssignee, actor_of_the_step, assignee_from_actor
 from .initiator import of_principal
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
-from .work_item_repository import repository_views
+from .work_item_repository import RepositoryView, repository_views
 
 if TYPE_CHECKING:  # `deps` imports the services
     from ..deps import Page
@@ -328,7 +328,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
     current: Run | None,
     pending: HumanRequest | None,
     booked: tuple[Any, Any],
-    repository: tuple[str | None, bool],
+    repository: RepositoryView,
     estimate: CostEstimate | None,
     responsible: ResponsibleDto | None,
 ) -> WorkItemDto:
@@ -369,8 +369,9 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
             else None
         ),
         links=[LinkDto(rel=CHANGE_REQUEST, url=item.pr_url)] if item.pr_url else [],
-        workspace=repository[0],
-        workspace_fixed=repository[1],
+        workspace=repository.workspace,
+        workspace_fixed=repository.fixed,
+        workspaces=repository.workspaces,
         totals=totals,
         budget_usd=item.budget_usd,
         estimate=estimate,

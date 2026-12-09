@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from tranibor_contracts import StageInput
 from tranibor_contracts.wire import run_relative
 from tranibor_core import matches_any
 
@@ -41,6 +42,28 @@ class ScopeCheck:
                 "Then resume your work within the allowed paths, and update `.tranibor/result.json`.",
             ]
         )
+
+
+def read_only_paths(stage_input: StageInput) -> list[str]:
+    """The directories of a scope's `read` members (ADR 0275 §4), as patterns relative to the workspace's
+    root: the agent reads them and never changes them, so a change there is out of scope like a path the
+    policy forbids. Empty for a scope of one, and for a scope whose members are all written to."""
+    section = stage_input.delivery
+    members = (section.repositories if section is not None else None) or []
+    return [f"{member.path}/**" for member in members if member.access == "read"]
+
+
+def with_read_only_denied(stage_input: StageInput) -> StageInput:
+    """`stage_input` with its read members' directories added to the paths it must never write
+    (`permissions.deny_paths`): the agent's guard refuses a write there, the task names them, and the scope
+    check reverts what got through. The same stage input when it has none."""
+    extra = [path for path in read_only_paths(stage_input) if path not in stage_input.permissions.deny_paths]
+    if not extra:
+        return stage_input
+    permissions = stage_input.permissions.model_copy(
+        update={"deny_paths": [*stage_input.permissions.deny_paths, *extra]}
+    )
+    return stage_input.model_copy(update={"permissions": permissions})
 
 
 def outside_scope(path: str, allowed_paths: list[str], denied_paths: list[str]) -> bool:

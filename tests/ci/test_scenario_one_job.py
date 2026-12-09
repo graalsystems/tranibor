@@ -64,6 +64,8 @@ def test_the_whole_scenario_waits_for_what_personal_install_waits_for_and_names_
     runs = " ".join(str(s.get("run", "")) for s in gated)
     assert "containerd-snapshotter" in runs
     assert "personal_install_check.py images" in runs and "personal_install_check.py manifest" in runs
+    # The stack serves the runner its CLI fetches: built here, handed to the API image (run 48294789853).
+    assert "build.py --manylinux --target outpost" in runs and "--outpost-dir dist/outpost" in runs
     assert _step("scenario 1") in gated
     assert _step("phone's browser") not in gated, "the browser's proof does not wait for the starter"
 

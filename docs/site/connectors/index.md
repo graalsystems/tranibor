@@ -32,7 +32,7 @@ The console shows the same text, with your deployment's own addresses filled in:
 - on `/connectors/installed`, with **How to set this up** beside the form that adds a connector, and on
   the settings of a connector that exists. The connector of a plugin's server shows the plugin's own
   procedure; without one, the generic MCP server procedure;
-- on `/library/plugins`, where each procedure an installed plugin brought opens with a click;
+- on a plugin's page (`/library/plugins/<plugin>`), where each procedure an installed plugin brought opens with a click;
 - beside the forms that add a knowledge source or an external agent.
 
 The first time you meet a procedure it opens by itself; after that it stays one click away.

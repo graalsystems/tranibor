@@ -50,7 +50,7 @@ from ..rbac import Principal
 from ..secret_store import SecretStoreUnavailable, derived_org_name, get_secret_store, store_ref
 from ..security import read_session, sign_session
 from .egress import egress_scope, egress_scope_for_org
-from .identity_exchange import IdentityUnavailable
+from .identity_exchange import USER_EXCHANGE, IdentityUnavailable, supports_identity
 
 USER_CONSENT: Final = "user_consent"
 #: The typed tool error of a `user_consent` need without a usable account.
@@ -278,9 +278,16 @@ async def begin(
     organisation = await _member_org(session, principal, org)
     connector = await connector_of(session, organisation.id, connector_name)
     declared = consent_settings(connector)
+    settings = get_settings()
+    if declared is None and supports_identity(connector, USER_EXCHANGE):
+        # ADR 0277: this source reads with the person's sign-in, not an account of its own; connecting is
+        # signing in to the platform again, which reseals the token the exchange draws from. The console's
+        # own address brings the person back; no handshake cookie is needed.
+        console = settings.public_url.rstrip("/")
+        back = f"{console}/me/connected-accounts?{urlencode({'connected': connector_name})}"
+        return f"{settings.api_url.rstrip('/')}/api/v1/auth/login?{urlencode({'redirect_to': back})}", ""
     if declared is None:
         raise unprocessable(f"`{connector_name}` does not declare the `user_consent` identity")
-    settings = get_settings()
     nonce = secrets.token_urlsafe(24)
     verifier, challenge = _pkce()
     expiry = int(time.time()) + HANDSHAKE_S
@@ -399,6 +406,20 @@ async def _account(
             )
         )
     ).scalar_one_or_none()
+
+
+async def account_state(
+    session: AsyncSession, org_id: str, user_id: str, connector: OrgConnector
+) -> str | None:
+    """`connected`, `reconnect` or None (no account, or the connector's settings changed since it was made,
+    which is a reconnection) of the person's `user_consent` account at `connector`."""
+    declared = consent_settings(connector)
+    row = await _account(session, org_id, user_id, connector.name)
+    if row is None or declared is None:
+        return None
+    if row.status != CONNECTED:
+        return RECONNECT
+    return RECONNECT if row.provider_digest != provider_digest(connector, declared) else CONNECTED
 
 
 async def accounts_of(session: AsyncSession, principal: Principal) -> list[tuple[str, ConnectedAccount]]:

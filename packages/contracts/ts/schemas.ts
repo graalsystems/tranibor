@@ -1252,6 +1252,10 @@ export type PluginServerOperation = {
   description?: string;
   /** a floor: an organisation may raise it, never lower it */
   human_approval?: boolean;
+  /** a JSON Schema (2020-12, no `$ref`, `$id` or `$anchor`, at most 8 KiB) the call's arguments are tested against: a call that matches needs a person, for that call only (ADR 0250). A floor an organisation cannot remove; it may name only arguments the operation's `input_schema` declares, and is moot beside `human_approval`. `{project}` is the run's project slug. Write what is free as "not": `{not: {properties: {amount: {type: number, maximum: 1000}}, required: [amount]}}` */
+  approval_when?: {
+    [key: string]: unknown;
+  };
   /** what undoes this write: an operation of the same server, called with `arguments` rendered from the write's own `result` (`{{ result.sys_id }}`), as a connector type declares it (ADR 0035, ADR 0052); a write only */
   compensation?: {
     operation: string;
@@ -1909,7 +1913,13 @@ export type Project = {
       test_command?: string;
       lint_command?: string;
       typecheck_command?: string;
+      /** `write` (the default): a work item may change it. `read`: cloned for the agent to read, never pushed and never given a change request (ADR 0275 §4). */
+      access?: "write" | "read";
     }>;
+    /** The repositories a work item that names none in `fields.repository` works on (ADR 0275 §1): `all` of the project's, or its `primary` alone, as before ADR 0275. */
+    work_item_scope?: "all" | "primary";
+    /** The order a change set of several repositories is merged in, by name (ADR 0275 §7). A member not listed merges after the listed ones, in the default order (the others in declaration order, the primary last). Each name is one of the project's repositories, written once. */
+    merge_order?: Array<string> | null;
     gitops?: {
       repo_url?: string;
       path_prefix?: string;
@@ -2238,7 +2248,7 @@ export type StageInput = {
     tool_choice?: "auto" | "required" | "none";
     response_format?: "text" | "json_object";
   } | null;
-  /** The software-delivery plugin's section (ADR 0181 C2): the repository the stage works on and the project's commands. Absent for a project without a repository: the runner then prepares an empty directory, clones nothing, pushes nothing, and the guarantees that read a diff refuse for lack of matter (ADR 0012, limit no. 1). */
+  /** The software-delivery plugin's section (ADR 0181 C2): the repository the stage works on and the project's commands. Absent for a project without a repository: the runner then prepares an empty directory, clones nothing, pushes nothing, and the guarantees that read a diff refuse for lack of matter (ADR 0012, limit no. 1). A work item whose scope holds several repositories (ADR 0275) also carries `repositories`, and `repo` is then its lead member. */
   delivery?: {
     repo?: {
       url: string;
@@ -2246,6 +2256,19 @@ export type StageInput = {
       work_branch: string;
       clone_depth?: number;
     } | null;
+    /** The work item's scope when it holds several repositories (ADR 0275), and only then: a scope of one is `repo` alone and this field is not written. Each member is cloned into `<root>/<path>/` with its own git directory; `repo` is the lead member (the project's primary when it is a member, else the first). Names, URLs and paths are each unique; `path` is never `.` here. */
+    repositories?: Array<{
+      url: string;
+      base_branch: string;
+      work_branch: string;
+      clone_depth?: number;
+      /** The repository's name in its project (ADR 0124). */
+      name: string;
+      /** `write`: cloned, changed and pushed. `read`: cloned for the agent to read, never pushed (ADR 0275 §4). */
+      access?: "write" | "read";
+      /** The directory the member is cloned into, relative to the workspace's root: its name. `.` (the root) is only what a scope of one is read as. */
+      path: string;
+    }>;
     commands?: {
       test?: string | null;
       lint?: string | null;
@@ -2295,10 +2318,17 @@ export type StageResult = {
         size: number;
       };
     };
-    /** The software-delivery plugin's section (ADR 0181 C2): the branch the step pushed and its commits. */
+    /** The software-delivery plugin's section (ADR 0181 C2): the branch the step pushed and its commits. For a scope of several repositories (ADR 0275), `repositories` holds one entry per member the step pushed to, and `branch` and `commits` stay the lead member's. */
     delivery?: {
       branch?: string | null;
       commits?: Array<string>;
+      /** What the step pushed in each member of a scope of several repositories (ADR 0275 §5); absent for a scope of one. */
+      repositories?: Array<{
+        name: string;
+        branch: string;
+        /** The commit at the branch's head, when the runner knows it. */
+        head?: string | null;
+      }> | null;
     } | null;
   };
   evidence?: {

@@ -24,6 +24,7 @@ import {
 import type { Effort } from "@/lib/types";
 import { Textarea } from "@/components/ui";
 import type { ConversationUpdate } from "@tranibor/contracts/api";
+import { SourcesChip } from "./sources-chip";
 import { isModelRefusal, ModelChip, useConversationModels } from "./model-chip";
 import { SuggestionChips } from "./suggestions";
 import { useMessages, type MessageKey } from "@/lib/i18n";
@@ -336,6 +337,7 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
               />
             </div>
             <ModelChip models={models.data} value={model} disabled={opening} onChange={setModel} />
+            <SourcesChip disabled={opening} />
             {controls}
           </div>
           <button

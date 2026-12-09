@@ -302,7 +302,7 @@ describe("one installation, for its owners", () => {
     expect(made.getByText("profile:standard")).toBeInTheDocument();
     expect(made.getByText("tranibor-standard")).toBeInTheDocument();
     expect(made.getByText("At most $3 per answer")).toBeInTheDocument();
-    expect(made.getByRole("link", { name: "investment-assistant 1.0.0" })).toHaveAttribute("href", "/library/plugins");
+    expect(made.getByRole("link", { name: "investment-assistant 1.0.0" })).toHaveAttribute("href", "/library/plugins/investment-assistant");
     expect(made.getByRole("link", { name: "news-feed" })).toHaveAttribute("href", "/connectors/installed/news-feed");
     expect(made.getByText("per user month usd")).toBeInTheDocument();
     expect(made.getByText("$20")).toBeInTheDocument();

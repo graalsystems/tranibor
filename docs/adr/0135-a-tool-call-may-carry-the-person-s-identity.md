@@ -1,5 +1,7 @@
 # 0135 — A tool call may carry the person's identity: token exchange, consented accounts
 
+> **Amended by [ADR 0277](0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)** (2026-12-09): a missing or expired sealed sign-in token for `user_exchange` becomes `account_not_connected` with a connect URL.
+
 > **Amended by [ADR 0261](0261-an-mcp-server-s-sign-in-is-discovered-and-the-platform-registers-itself.md)**: the
 > `user_consent` settings of an MCP server are discovered from its 401 and the platform registers itself as their
 > client (RFC 7591); they carry the `resource` (RFC 8707).
