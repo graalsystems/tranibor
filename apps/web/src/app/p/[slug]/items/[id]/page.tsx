@@ -46,7 +46,7 @@ import { TrackerCard } from "@/components/who-writes";
 import { viaInWords } from "@/lib/who-writes";
 import { ChangeWorkflow } from "@/components/ticket/change-workflow";
 import { NextStepBanner } from "@/components/ticket/next-step-banner";
-import { TargetRepository } from "@/components/ticket/target-repository";
+import { ChangeSet, ScopeFacts } from "@/components/ticket/change-set";
 import { LongText, RequestCard } from "@/components/ticket/request-card";
 import { RequestAssignee } from "@/components/ticket/request-assignee";
 import { ResponsibleRow } from "@/components/ticket/responsible";
@@ -58,7 +58,7 @@ import { fieldTitles } from "@/components/workflows/fields";
 import { useWorkflowDefinition } from "@/components/workflows/use-workflow";
 import { useMessages } from "@/lib/i18n";
 import { nextStep } from "@/lib/next-step";
-import { changeRequestOf } from "@/lib/neutral-names";
+import { changeRequestOf, changeRequestsOf } from "@/lib/neutral-names";
 
 /** While an agent runs or a person is awaited, the journey is re-read: the map follows. */
 function enMouvement(journey: WorkItemJourney | undefined): boolean {
@@ -140,7 +140,7 @@ export default function WorkItemPage({
   if (item.error) return <ErrorNote>{(item.error as Error).message}</ErrorNote>;
   if (!item.data) return <Empty>{t("project.item.loading")}</Empty>;
   const data = item.data;
-  const changeRequest = changeRequestOf(data);
+  const changeRequests = changeRequestsOf(data);
   const next = nextStep(data, journey.data, t);
   // The decision waiting would abandon the work item (#2401): the banner offers the replay first, and
   // the decision, abandon last and confirmed, stays in its card below.
@@ -457,24 +457,28 @@ export default function WorkItemPage({
                 </dd>
               </>
             )}
-            <TargetRepository
-              slug={slug}
-              item={data}
-              onDone={() =>
-                queryClient.invalidateQueries({ queryKey: ["item", id] })
-              }
-            />
-            {changeRequest && (
-              <>
-                <dt className="text-ink-muted">
-                  {t("project.item.pullRequest")}
-                </dt>
-                <dd className="min-w-0 truncate">
-                  <a href={changeRequest} target="_blank" rel="noreferrer">
-                    {changeRequest.replace(/^https?:\/\//, "")}
-                  </a>
-                </dd>
-              </>
+            <ScopeFacts slug={slug} item={data} />
+            {(data.change_set?.length ?? 0) > 0 ? (
+              <ChangeSet item={data} />
+            ) : (
+              changeRequests.length > 0 && (
+                <>
+                  <dt className="text-ink-muted">
+                    {t("project.item.pullRequest")}
+                  </dt>
+                  <dd className="min-w-0">
+                    <ul>
+                      {changeRequests.map((url) => (
+                        <li key={url} className="truncate">
+                          <a href={url} target="_blank" rel="noreferrer">
+                            {url.replace(/^https?:\/\//, "")}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </dd>
+                </>
+              )
             )}
           </dl>
         </Card>
