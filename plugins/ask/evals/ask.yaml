@@ -37,6 +37,8 @@ must_contain:
 - read a page with `web_fetch` before you quote it
 - numbered web source
 - never fetch a link the person pasted
+- rests on a search snippet, not on the page
+- never say you tried to open it
 must_not_contain:
 - you may guess
 - create_work_item
