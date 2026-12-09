@@ -125,8 +125,42 @@ def test_one_member_unread_makes_the_whole_diff_unavailable() -> None:
     assert not combined.diff_available
     unmeasured = _combined(("api", DeliveryFacts(run_changed_files=["a"])), ("web", DeliveryFacts()))
     assert unmeasured.run_changed_files is None, "a member the run does not report: the whole diff holds"
-    unlisted = _combined(("api", DeliveryFacts(default_branch_files=[])), ("web", DeliveryFacts()))
-    assert unlisted.default_branch_files is None
+    unlisted = _combined(("api", DeliveryFacts(default_branch_files=["x.md"])), ("web", DeliveryFacts()))
+    assert unlisted.default_branch_files == ["api/x.md"], "one unread member hides nothing the others listed"
+    assert [m["listed"] for m in unlisted.members] == [True, False], "and is said unread, by name"
+
+
+def _members(*names: str) -> DeliveryFacts:
+    return DeliveryFacts(members=[{"name": name, "pr_url": "u"} for name in names])
+
+
+def test_a_pattern_written_for_one_repository_matches_inside_each_member() -> None:
+    d = _members("api", "client")
+    assert d.matches("client/docs/x.md", ["docs/**"]), "`docs/**` holds inside each member"
+    assert d.matches("api/docs/x.md", ["docs/**"])
+    assert d.matches("client/docs/x.md", ["client/docs/**"]), "the combined path, as written"
+    assert not d.matches("api/docs/x.md", ["client/docs/**"]), "a pattern naming a member is that member's"
+    assert not d.matches("api/client/docs/x.md", ["client/docs/**"])
+    assert not DeliveryFacts().matches("client/docs/x.md", ["docs/**"]), "one repository: as before"
+
+
+def test_a_colliding_record_fails_in_its_own_member_only() -> None:
+    from tranibor_core.gates import evaluate
+    from tranibor_software_delivery.gates import delivery_context
+
+    def judged(on_default: list[str]) -> Any:
+        facts = DeliveryFacts(
+            changed_files=["client/docs/adr/0004-cache.md", "api/src/a.py"],
+            default_branch_files=on_default,
+            members=[{"name": "api", "listed": True}, {"name": "client", "listed": True}],
+        )
+        return evaluate("adr_number_free", delivery_context(facts))
+
+    assert judged(["api/docs/adr/0004-other.md"]).passed, "a number taken in another repository is free"
+    collided = judged(["api/docs/adr/0004-other.md", "client/docs/adr/0004-old.md"])
+    assert not collided.passed and collided.annotations == ["client/docs/adr/0004-cache.md"]
+    assert "default branch of `client`" in collided.detail
+    assert "next free number in `client`: 0005" in collided.detail
 
 
 @pytest.mark.parametrize(

@@ -854,7 +854,11 @@ are in no repository and are never delivered.
 scope of several holds a pull request or a pushed branch in some `write` member, its guarantees judge the
 whole change at once. The diff is one: each member's files prefixed with its name (`client/src/api.ts`), so
 `scope_respected`, `diff_size_max` and the other diff guarantees hold over every repository together (a
-run's own writes are read from `start_commit:<name>` in each member). `ci_green`, `review_approved`,
+run's own writes are read from `start_commit:<name>` in each member). A path pattern written for one
+repository keeps working: `docs/**` matches `client/docs/x.md` as well as `docs/x.md` of the primary,
+while a pattern that starts with a member's name (`client/docs/**`) matches that member only.
+`adr_number_free` runs in each member that adds a record, against that member's own default branch (a number taken in another repository is
+free), and a collision fails naming the member. `ci_green`, `review_approved`,
 `scans_ok` and `provenance_signed` take the worst member's: a failure in one fails the change, a pending
 one keeps it pending, a review approved on one pull request only is not approved, and the verdict names
 the member ("CI failure in `client`"). Each evaluation reads every pull request again, so a missed event

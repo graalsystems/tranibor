@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
@@ -147,6 +147,25 @@ class DeliveryFacts:
         names = [str(m.get("name")) for m in self.members if m.get("pr_url") and test(m)]
         return f" in {', '.join(f'`{name}`' for name in names)}" if names else ""
 
+    def member_names(self) -> list[str]:
+        """The names of a change set's members, in its order; empty for one repository."""
+        return [str(m.get("name")) for m in self.members]
+
+    def matches(self, path: str, patterns: list[str] | tuple[str, ...]) -> bool:
+        """Whether `path` matches one of `patterns`. For one repository, `matches_any` itself. For a change
+        set of several (ADR 0275 §6), a path is `<member>/<path>`: a pattern matches it as written, and a
+        pattern that names no member (`docs/**`, written for one repository) also matches the path inside
+        its member (`docs/x.md` of `client/docs/x.md`), so a workflow written for one repository holds in
+        each member. A pattern that starts with a member's name matches that member's paths only."""
+        if matches_any(path, list(patterns)):
+            return True
+        names = self.member_names()
+        member, slash, inside = path.partition("/")
+        if not names or not slash or member not in names:
+            return False
+        unscoped = [p for p in patterns if p.partition("/")[0] not in names]
+        return bool(unscoped) and matches_any(inside, unscoped)
+
 
 def delivery_context(facts: DeliveryFacts | None = None, **neutral: Any) -> GateContext:
     """A gate context holding these delivery facts, and the core's own fields: what a test of these
@@ -188,7 +207,7 @@ def _scope_respected(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
         if d.run_changed_files is not None and judged_on_a_run("scope_respected", params)
         else d.changed_files
     )
-    denied = [p for p in changed if matches_any(p, d.denied_paths)]
+    denied = [p for p in changed if d.matches(p, d.denied_paths)]
     if denied:
         return GateOutcome(
             "scope_respected",
@@ -205,7 +224,7 @@ def _scope_respected(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
             if whole
             else "no allowed paths declared",
         )
-    out = [p for p in changed if not matches_any(p, list(allowed))]
+    out = [p for p in changed if not d.matches(p, list(allowed))]
     kind = "declared" if whole else "allowed"
     return GateOutcome(
         "scope_respected",
@@ -234,7 +253,7 @@ def _markdown_sections(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     paths = [str(c) for c in params.get("paths") or []]
     if not paths:
         return GateOutcome("markdown_sections", False, detail="no path: `paths:` missing on the guarantee")
-    files = {path: text for path, text in d.added_text.items() if matches_any(path, paths)}
+    files = {path: text for path, text in d.added_text.items() if d.matches(path, paths)}
     minimum = int(params.get("min_files", 1))
     if len(files) < minimum:
         return GateOutcome(
@@ -295,13 +314,13 @@ def _docs_updated(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     docs = [str(p) for p in params.get("docs") or DOCS_PATHS]
     ignore = [str(p) for p in params.get("ignore") or NO_DOCS_NEEDED]
     minimum = int(params.get("min_files", 1))
-    needing = [p for p in d.changed_files if not matches_any(p, docs) and not matches_any(p, ignore)]
+    needing = [p for p in d.changed_files if not d.matches(p, docs) and not d.matches(p, ignore)]
     if not needing:
         return GateOutcome("docs_updated", True, detail="nothing outside documentation and tests changed")
     updated = sorted(
         p
         for p in d.changed_files
-        if matches_any(p, docs) and (p not in d.added_text or d.added_text[p].strip())
+        if d.matches(p, docs) and (p not in d.added_text or d.added_text[p].strip())
     )
     if len(updated) >= minimum:
         return GateOutcome(
@@ -341,6 +360,8 @@ def _adr_number_free(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     if not d.diff_available:
         return _without_diff("adr_number_free")
     pattern = str(params.get("pattern") or ADR_PATTERN)
+    if d.members:
+        return _adr_number_free_by_member(d, pattern)
     if d.default_branch_files is None:
         if not any(fnmatch.fnmatch(p, pattern) for p in d.changed_files):
             return GateOutcome("adr_number_free", True, detail="no numbered record added by the change")
@@ -380,6 +401,76 @@ def _adr_number_free(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
         )
         + f" — renumber it (next free number: {free_number:04d})",
         annotations=[path for path, _, _ in duplicates],
+    )
+
+
+def member_pattern(pattern: str, member: str, names: Sequence[str]) -> str | None:
+    """A change set's path pattern as it reads inside `member`'s repository: as written when it names no
+    member (`docs/adr/...`, written for one repository), without its prefix when it names this one
+    (`client/docs/adr/...`), `None` when it names another."""
+    first, slash, rest = pattern.partition("/")
+    if slash and first in names:
+        return rest if first == member else None
+    return pattern
+
+
+def _adr_number_free_by_member(d: DeliveryFacts, pattern: str) -> GateOutcome:
+    """`adr_number_free` on a change set of several repositories (ADR 0275 §6): each member's records
+    against that member's default branch, which the provider listed with its own grant. A number taken in
+    another repository is no collision; one taken in the same repository fails, naming it."""
+    names = d.member_names()
+    unlisted: list[str] = []
+    added_all: list[str] = []
+    collisions: list[str] = []
+    annotations: list[str] = []
+    for member in d.members:
+        name = str(member.get("name"))
+        inside = member_pattern(pattern, name, names)
+        if inside is None:
+            continue
+        prefix = f"{name}/"
+        changed = [p.removeprefix(prefix) for p in d.changed_files if p.startswith(prefix)]
+        candidates = [p for p in changed if fnmatch.fnmatch(p, inside)]
+        if not candidates:
+            continue
+        if d.default_branch_files is None or member.get("listed") is False:
+            unlisted.append(name)
+            continue
+        existing = sorted(
+            p.removeprefix(prefix)
+            for p in d.default_branch_files
+            if p.startswith(prefix) and fnmatch.fnmatch(p.removeprefix(prefix), inside)
+        )
+        added = sorted(p for p in candidates if p not in existing)
+        added_all += [prefix + p for p in added]
+        taken: dict[int, list[str]] = {}
+        for path in existing:
+            number = _number(path)
+            if number is not None:
+                taken.setdefault(number, []).append(path)
+        for path in added:
+            number = _number(path)
+            if number is not None and number in taken:
+                collisions.append(
+                    f"{prefix}{path}: number {number:04d} is already taken on the default branch of `{name}` "
+                    f"by {', '.join(taken[number])} — renumber it (next free number in `{name}`: "
+                    f"{max(taken) + 1:04d})"
+                )
+                annotations.append(prefix + path)
+    if unlisted:
+        return GateOutcome(
+            "adr_number_free",
+            False,
+            detail="default branch unavailable: the numbers already taken could not be listed in "
+            + ", ".join(f"`{name}`" for name in unlisted)
+            + " (SCM connector)",
+        )
+    if collisions:
+        return GateOutcome("adr_number_free", False, detail="; ".join(collisions), annotations=annotations)
+    if not added_all:
+        return GateOutcome("adr_number_free", True, detail="no numbered record added by the change")
+    return GateOutcome(
+        "adr_number_free", True, detail=f"number free on each default branch: {', '.join(added_all)}"
     )
 
 
@@ -654,5 +745,6 @@ __all__ = [
     "SCAN_OK",
     "DeliveryFacts",
     "delivery_context",
+    "member_pattern",
     "register_gates",
 ]

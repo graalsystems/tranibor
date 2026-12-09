@@ -20,6 +20,7 @@ that only validates workflows (the API's publication, the CLI) registers the gat
 
 from __future__ import annotations
 
+import fnmatch
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -37,7 +38,15 @@ from tranibor_core.gates import (
 )
 from tranibor_core.repositories import Target
 
-from .gates import ADR_PATTERN, CI_GREEN, DIFF_GATES, PULL_REQUEST_GATES, SCAN_OK, DeliveryFacts
+from .gates import (
+    ADR_PATTERN,
+    CI_GREEN,
+    DIFF_GATES,
+    PULL_REQUEST_GATES,
+    SCAN_OK,
+    DeliveryFacts,
+    member_pattern,
+)
 
 #: The check-runs the verdicts are published as on the pull request (S3-05): `tranibor/<check>`, and until
 #: 0.32.0 the former `choregos/<check>` beside it, with the same verdict, because a branch protection may
@@ -81,6 +90,8 @@ async def read_delivery_facts(request: ProviderRequest) -> Mapping[str, Any]:
                 member.pr_url,
                 # Where the run began in this member: the runner reports it per member (S58-09).
                 start_report=f"{START_COMMIT}:{member.target.name}",
+                member=member.target.name,
+                names=[m.target.name for m in members],
             )
             parts.append((member, read))
         return combine(parts).as_mapping()
@@ -114,10 +125,12 @@ async def _facts_of(  # noqa: PLR0913 - one repository's reads, with what the ev
     pr_url: str | None,
     *,
     start_report: str = START_COMMIT,
+    member: str | None = None,
+    names: Sequence[str] = (),
 ) -> DeliveryFacts:
     """The facts of one repository: the head of its branch read once, its diff, its pull request's checks
     and review on that commit. A work item of one repository is exactly this; a change set of several
-    reads it for each member, then `combine`s them."""
+    reads it for each `member` (of the members `names`), then `combine`s them."""
     from tranibor_adapters.errors import UpstreamError
     from tranibor_orchestrator.activities.repositories import repo_slug
 
@@ -175,6 +188,15 @@ async def _facts_of(  # noqa: PLR0913 - one repository's reads, with what the ev
     patterns = sorted(
         {str(g["params"].get("pattern") or ADR_PATTERN) for g in gates if g["name"] == "adr_number_free"}
     )
+    if member is not None:
+        # A member of a change set lists its own default branch, in the folder each pattern names inside
+        # it, and only for a pattern its change matches: a member that adds no record needs no list.
+        inside = [member_pattern(p, member, names) for p in patterns]
+        patterns = sorted(
+            {p for p in inside if p is not None and any(fnmatch.fnmatch(path, p) for path in changed)}
+        )
+        if diff is not None and not patterns:
+            default_branch_files = []
     if diff is not None and patterns:
         # The files of each declaration's folder, together: each declaration keeps those its own
         # pattern matches. One folder unread, and none is said to be listed.
@@ -361,10 +383,11 @@ def combine(parts: Sequence[tuple[ChangeSetMember, DeliveryFacts]]) -> DeliveryF
         if any(facts.run_changed_files is None for _, facts in parts)
         else [path for member, facts in parts for path in prefixed(member, facts.run_changed_files or [])]
     )
-    listed = [facts.default_branch_files for _, facts in parts]
+    # Each member's default branch, prefixed; which member could not be listed is said per member
+    # (`listed`), so that one unread member does not hide what the others listed.
     on_default = (
         None
-        if any(files is None for files in listed)
+        if all(facts.default_branch_files is None for _, facts in parts)
         else sorted(
             path for member, facts in parts for path in prefixed(member, facts.default_branch_files or [])
         )
@@ -401,6 +424,7 @@ def combine(parts: Sequence[tuple[ChangeSetMember, DeliveryFacts]]) -> DeliveryF
                 review_state=facts.review_state,
                 scans=dict(facts.scans),
                 signed=facts.signed,
+                listed=facts.default_branch_files is not None,
             )
             for member, facts in parts
         ],

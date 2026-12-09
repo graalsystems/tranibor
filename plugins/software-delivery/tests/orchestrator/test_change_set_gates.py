@@ -246,6 +246,55 @@ async def test_a_run_s_scope_is_what_it_wrote_in_each_member(setup: Fixture) -> 
     assert widened[0]["annotations"] == ["billing-api/tests/orders/test_total.py", "client/deploy/prod.yaml"]
 
 
+async def test_a_colliding_record_in_the_second_member_fails_naming_it(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`adr_number_free`, written for one repository (`docs/adr/...`), runs in each member that adds a
+    record, against THAT member's default branch, listed through its own adapter: a number taken in
+    another repository is free, one taken in the same repository fails, naming it."""
+    from tranibor_orchestrator.activities.gates import evaluate_gates
+
+    await _change_set(setup, client=[("src/api.ts", 4, 1), ("docs/adr/0004-cache.md", 10, 0)])
+    scm = setup.adapters.scm
+    scm.files[(PRIMARY, "main")] = {"docs/adr/0004-other.md": "# taken in billing-api"}
+    listed: list[tuple[str, str, str]] = []
+    list_files = scm.list_files
+
+    async def recorded(repo: str, ref: str, directory: str) -> list[str]:
+        listed.append((repo, ref, directory))
+        return await list_files(repo, ref, directory)
+
+    monkeypatch.setattr(scm, "list_files", recorded)
+    gates = [{"name": "adr_number_free"}]
+
+    free = (await evaluate_gates(_ids(setup, gates=gates)))[0]
+    assert free["passed"], free
+    assert listed == [(CLIENT, "main", "docs/adr")], "only the member that adds a record, in its own folder"
+
+    scm.files[(CLIENT, "main")] = {"docs/adr/0004-old.md": "# taken in client"}
+    taken = (await evaluate_gates(_ids(setup, gates=gates)))[0]
+    assert not taken["passed"], taken
+    assert taken["annotations"] == ["client/docs/adr/0004-cache.md"]
+    assert taken["detail"] == (
+        "client/docs/adr/0004-cache.md: number 0004 is already taken on the default branch of `client` by "
+        "docs/adr/0004-old.md — renumber it (next free number in `client`: 0005)"
+    )
+
+
+async def test_a_documentation_pattern_for_one_repository_holds_in_each_member(setup: Fixture) -> None:
+    """`docs_updated` declared with `docs/**`, as a workflow written for one repository says it: the
+    client's `docs/x.md` updates the change's documentation."""
+    from tranibor_orchestrator.activities.gates import evaluate_gates
+
+    await _change_set(setup, client=[("src/api.ts", 4, 1), ("docs/x.md", 3, 0, "+# API\n+new call\n")])
+    gates = [{"name": "docs_updated", "params": {"docs": ["docs/**"]}}]
+
+    verdict = (await evaluate_gates(_ids(setup, gates=gates)))[0]
+
+    assert verdict["passed"], verdict
+    assert verdict["detail"] == "1 documentation file(s) updated: client/docs/x.md"
+
+
 async def test_the_size_bound_holds_over_the_whole_change(setup: Fixture) -> None:
     """Three files in all: within a bound of two per repository, beyond it for the change."""
     from tranibor_orchestrator.activities.gates import evaluate_gates
