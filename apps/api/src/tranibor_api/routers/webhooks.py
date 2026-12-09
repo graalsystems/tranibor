@@ -539,9 +539,11 @@ async def change_set_member(
     project's repositories the event comes from, and whatever its branch is called. The event then carries
     that work item's key. A merged or closed pull request is recorded on its member; a merge is delivered
     only once EVERY member is merged, so one merged member of two delivers nothing and the console shows
-    the change set `partially_merged`. Without a member — any event of a work item that opened no pull
-    request, every event that is not a forge's — the work item is `None` and the event unchanged: the
-    `<repo>#<n>` of its branch decides, as before."""
+    the change set `partially_merged`. A change set of several is merged once: when the platform merged
+    its members itself (ADR 0275 §7, each recorded as it landed), every member's merge event finds the set
+    merged, and only the first one delivered reaches the work item and boards its train. Without a member —
+    any event of a work item that opened no pull request, every event that is not a forge's — the work
+    item is `None` and the event unchanged: the `<repo>#<n>` of its branch decides, as before."""
     from tranibor_adapters.forge_events import PR_CLOSED, PR_MERGED
 
     from ..services.change_requests import member_of_event, record_ended
@@ -576,7 +578,27 @@ async def change_set_member(
             change_set_state=state,
         )
         return item, event, False
+    if kind == PR_MERGED and await _merge_announced(session, item):
+        logger.info(
+            "the change set's merge already reached its work item: not delivered again",
+            project=project.slug,
+            work_item=item.id,
+            repository=row.repository,
+        )
+        return item, event, False
     return item, event, True
+
+
+async def _merge_announced(session: Any, item: WorkItem) -> bool:
+    """Whether the merge of the work item's change set of SEVERAL pull requests was already delivered. One
+    pull request is merged as before: its merge event is delivered as it always was."""
+    from tranibor_adapters.forge_events import PR_MERGED
+
+    from ..services.change_requests import change_set
+
+    if len(await change_set(session, item.id)) < 2:
+        return False
+    return await received_events.delivered_before(session, item.id, PR_MERGED)
 
 
 async def _responsible_from_the_tracker(
