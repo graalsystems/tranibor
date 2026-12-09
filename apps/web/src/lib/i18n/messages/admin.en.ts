@@ -53,6 +53,9 @@ export const admin = {
   "admin.identity.copy": "Copy {label}",
   "admin.identity.status.configured": "Configured",
   "admin.identity.status.notSetUp": "Not set up",
+  "admin.identity.status.excluded": "Not available",
+  "admin.identity.excludedBy":
+    "{others} is set up, and an organisation signs in through one provider only: remove it before setting up {title}.",
   "admin.identity.notSetUpBody": "Not set up yet.",
   "admin.identity.edit": "Edit",
   "admin.identity.setUp": "Set up",
@@ -982,6 +985,7 @@ export const admin = {
   "admin.themePreview.notInUse": "Not in use",
   "admin.themePreview.light": "Light",
   "admin.themePreview.dark": "Dark",
+  "admin.sectionBlocks.facts": "Values set by the platform",
   "admin.sectionBlocks.saved": "Saved",
   "admin.sectionBlocks.nothingYet": "Nothing yet",
   "admin.sectionBlocks.refreshed":

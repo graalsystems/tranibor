@@ -57,6 +57,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.identity.copy": "Copier {label}", // lang: fr-ok
   "admin.identity.status.configured": "Configuré", // lang: fr-ok
   "admin.identity.status.notSetUp": "Non configuré", // lang: fr-ok
+  "admin.identity.status.excluded": "Indisponible", // lang: fr-ok
+  "admin.identity.excludedBy":
+    "{others} est configuré, et une organisation ne se connecte que par un seul fournisseur : retirez-le avant de configurer {title}.", // lang: fr-ok
   "admin.identity.notSetUpBody": "Pas encore configuré.", // lang: fr-ok
   "admin.identity.edit": "Modifier", // lang: fr-ok
   "admin.identity.setUp": "Configurer", // lang: fr-ok
@@ -1004,6 +1007,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.themePreview.notInUse": "Non appliqué", // lang: fr-ok
   "admin.themePreview.light": "Clair", // lang: fr-ok
   "admin.themePreview.dark": "Sombre", // lang: fr-ok
+  "admin.sectionBlocks.facts": "Valeurs fixées par la plateforme", // lang: fr-ok
   "admin.sectionBlocks.saved": "Enregistré", // lang: fr-ok
   "admin.sectionBlocks.nothingYet": "Rien pour l'instant", // lang: fr-ok
   "admin.sectionBlocks.refreshed":

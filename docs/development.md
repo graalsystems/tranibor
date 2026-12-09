@@ -769,7 +769,7 @@ section's permission still applies first; `GET /api/v1/ui/admin-sections` then l
 caller lacks, and lists the section only if at least one block remains. Start-up stops on an unknown
 block permission, as on a section's. Nested `row_actions`, `bulk_actions` and `create` have no permission of their own. An extension
 detects the feature without parsing versions: `tranibor_api.extensions.SECTION_FEATURES` is a frozenset,
-currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
+currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list", "form_facts", "form_excludes"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
 
 A `table` block is the console's list ([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md),
 announced as `table_list`): a search box over every column, 25 rows a page, every column sortable, and a
@@ -783,6 +783,20 @@ once for the whole selection. A bulk action never carries `reauth` (the schema r
 would otherwise stand for a gesture on every row. Their paths are checked at start-up like the others. An
 extension declares them only when the core announces `table_list`: an older core refuses the unknown fields. Give a block a `description` ("this organisation", "the whole
 instance") to say which level it edits; every block kind renders it.
+
+A `form` block may also declare, once the core announces `form_facts` and `form_excludes`
+([ADR 0032](adr/0032-admin-sections-by-manifest.md), addendum #2955/#2956), `facts`: read-only values its
+`read` returns beyond its schema (never written back; one the read omits or leaves empty is not drawn; a key
+may not also be a schema property), and `excludes`: the titles of other form blocks of the section it cannot
+be set up beside (start-up refuses a title that names no other form block; the write route stays the judge).
+An older core refuses both fields, so check the announcement first.
+
+```python
+{"kind": "form", "title": "OIDC", "read": "/orgs/{org}/oidc", "write": "/orgs/{org}/oidc", "schema": {...},
+ "excludes": ["SAML"],
+ "facts": [{"key": "redirect_uri", "label": "Redirect URI", "description": "Register it at the provider.", "format": "url"},
+           {"key": "client_secret_state", "label": "Client secret", "format": "state"}]}
+```
 
 ```python
 {"id": "appearance", "title": "Appearance", "scope": "organisation", "permission": "member:manage",

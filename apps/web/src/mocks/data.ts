@@ -1786,6 +1786,11 @@ export const sectionIdentity = {
       },
       read: "/orgs/{org}/saml",
       write: "/orgs/{org}/saml",
+      facts: [
+        { key: "sp_entity_id", label: "SP entity ID (audience)", format: "url" },
+        { key: "acs_url", label: "ACS URL", description: "Register it at the identity provider.", format: "url" },
+      ],
+      excludes: ["OIDC"],
     },
     {
       kind: "form",
@@ -1803,6 +1808,12 @@ export const sectionIdentity = {
       },
       read: "/orgs/{org}/oidc",
       write: "/orgs/{org}/oidc",
+      facts: [
+        { key: "redirect_uri", label: "Redirect URI", description: "Register it at the provider.", format: "url" },
+        { key: "sign_in_link", label: "Sign-in link", description: "Give it to the members.", format: "url" },
+        { key: "client_secret_state", label: "Client secret", format: "state" },
+      ],
+      excludes: ["SAML"],
     },
     {
       kind: "table",
@@ -5352,9 +5363,21 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         idp_sso_url: "https://idp.example.test/saml/sso",
         idp_certificate: "-----BEGIN CERTIFICATE-----\nMIIC8DCCAdigAwIBAgIQ\n-----END CERTIFICATE-----",
         group_map: { "eng-admins": "org-admins", "eng-readers": "viewers" },
+        sp_entity_id: "https://tranibor.example.test/api/v1/saml/acme/metadata",
+        acs_url: "https://tranibor.example.test/api/v1/saml/acme/acs",
       },
     ],
-    [/^\/orgs\/[^/]+\/oidc$/, { issuer: "", client_id: "", email_domains: [] }],
+    [
+      /^\/orgs\/[^/]+\/oidc$/,
+      {
+        issuer: "",
+        client_id: "",
+        email_domains: [],
+        redirect_uri: "https://tranibor.example.test/api/v1/oidc/acme/callback",
+        sign_in_link: "https://tranibor.example.test/login?org=acme",
+        client_secret_state: "missing",
+      },
+    ],
     [/^\/orgs\/[^/]+\/scim\/settings$/, { enabled: true, default_role: "viewer" }],
     [/^\/orgs\/[^/]+\/scim\/tokens$/, { items: [{ id: "t1", name: "okta", created_at: iso(60 * 24 * 12) }] }],
     [/^\/orgs\/[^/]+\/members$/, membersOf(path)],

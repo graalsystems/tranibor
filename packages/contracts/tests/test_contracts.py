@@ -676,6 +676,35 @@ def test_an_asset_property_names_where_its_file_goes() -> None:
     assert not list(validator.iter_errors(with_badge({"type": "string"})))
 
 
+def test_a_form_block_declares_read_only_facts_and_exclusions() -> None:
+    """#2955, #2956: `facts` (read-only values) and `excludes` (titles of sibling forms) on a form block."""
+    validator = _validator("ui-manifest.schema.json")
+    section = _load("ui-manifest.example.json")
+    form = section["blocks"][0]
+    assert form["facts"] == [{"key": "base_url", "label": "SCIM base URL", "format": "url"}]
+    assert not list(validator.iter_errors(section))
+
+    def with_form(**extra: Any) -> dict[str, Any]:
+        return {**section, "blocks": [{**form, **extra}, *section["blocks"][1:]]}
+
+    assert not list(validator.iter_errors(with_form(excludes=["tokens"])))
+    for fact in (
+        {"key": "k"},
+        {"label": "l"},
+        {"key": "k", "label": "l", "format": "html"},
+        {"key": "k", "label": "l", "x": 1},
+    ):
+        assert list(validator.iter_errors(with_form(facts=[fact]))), fact
+    for state in ("text", "code", "url", "state"):
+        assert not list(validator.iter_errors(with_form(facts=[{"key": "k", "label": "l", "format": state}])))
+    assert list(validator.iter_errors(with_form(facts=[])))
+    assert list(validator.iter_errors(with_form(excludes=[])))
+    assert list(validator.iter_errors(with_form(excludes=[""])))
+    assert list(validator.iter_errors(with_form(excludes=["a", "a"])))
+    table = section["blocks"][1]
+    assert list(validator.iter_errors({**section, "blocks": [{**table, "facts": form["facts"]}]}))
+
+
 def test_the_web_search_schema_and_model_declare_the_same_fields() -> None:
     """ADR 0083: the project's narrowing of web_search, in the schema as in the model."""
     from tranibor_contracts.policy import WebSearchPolicy

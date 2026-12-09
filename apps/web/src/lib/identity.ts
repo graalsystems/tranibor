@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { CATALOGUES, type MessageKey } from "@/lib/i18n";
-import type { AdminSection } from "@/lib/types";
+import type { AdminFact, AdminForm, AdminSection } from "@/lib/types";
 
 /** The core route the instance sign-in card reads: a plugin block reading it again would show the same rows twice. */
 const CORE_IDENTITY_ROUTE = "/platform/identity";
@@ -140,6 +140,35 @@ export function formStatus(
   )
     ? "configured"
     : "not_set_up";
+}
+
+/**
+ * The facts a form's read returned, in the order the block declares them: one whose value is missing,
+ * `null` or empty is not drawn (the platform has nothing to say about it yet).
+ */
+export function shownFacts(
+  facts: readonly AdminFact[] | undefined,
+  values: Record<string, unknown> | undefined,
+): AdminFact[] {
+  return (facts ?? []).filter((fact) => {
+    const value = values?.[fact.key];
+    return value !== undefined && value !== null && value !== "";
+  });
+}
+
+/**
+ * The form blocks `bloc` excludes (`excludes` names titles): never `bloc` itself, and a title with no
+ * block among `blocks` (the viewer's permissions filtered it out) is ignored.
+ */
+export function excludingBlocks(
+  bloc: AdminForm,
+  blocks: AdminSection["blocks"],
+): AdminForm[] {
+  const titles = new Set(bloc.excludes ?? []);
+  return blocks.filter(
+    (other): other is AdminForm =>
+      other.kind === "form" && other !== bloc && titles.has(other.title),
+  );
 }
 
 /**

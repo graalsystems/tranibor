@@ -2225,7 +2225,11 @@ they sign in. It reads top to bottom:
 - **Every identity section an extension declares** (an `icon` of `fingerprint` or `log-in`: single
   sign-on, directory provisioning). A form block is a read-only summary: its status (*Configured* or *Not
   set up*) and its values, a password shown as *write-only*, a certificate as its first line and its
-  length, a group mapping as one row per entry. **Edit** (or **Set up**) opens a drawer with the form and its
+  length, a group mapping as one row per entry. When the edition declares them, the values the platform
+  sets for you (the SP entity ID, the ACS URL, the redirect URI, the sign-in link, the state of the client
+  secret) sit under the title with copy buttons, even before the form is set up. When one of two exclusive
+  providers (SAML, OIDC) is set up, the other says *Not available* and why; its **Set up** button stays and
+  the server has the last word. **Edit** (or **Set up**) opens a drawer with the form and its
   Save. A token table carries its token-creation button in its toolbar, and the token appears in a panel
   above that table until you have copied it.
 
