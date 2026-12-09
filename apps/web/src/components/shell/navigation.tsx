@@ -57,6 +57,7 @@ import { hasReleaseTrain } from "@/lib/release-train";
 import { cn } from "@/lib/cn";
 import type { Hue } from "@/lib/workflow-hue";
 import type { BreadcrumbStep } from "@/components/ui";
+import { shortId } from "@/lib/audit";
 import { useSession } from "@/lib/session";
 import type { AdminSection } from "@/lib/types";
 import { translate, useMessages, type MessageKey } from "@/lib/i18n";
@@ -456,7 +457,8 @@ export function adminGroups(
           ? [pages("/admin/outposts", t("shell.nav.outposts"), RadioTower)]
           : []),
         page("/admin/identity", t("shell.nav.identity"), Fingerprint),
-        page("/admin/audit", t("shell.nav.audit"), ScrollText),
+        // One entry has its own page below the log (#2953): the entry stays the current one there.
+        pages("/admin/audit", t("shell.nav.audit"), ScrollText),
         ...shown.filter((s) => s.scope !== "platform").map(extension),
       ],
     },
@@ -514,6 +516,12 @@ export function adminTrail(
             ? t("admin.egress.newTitle")
             : t("admin.egress.ruleTitle"),
       },
+    ];
+  // An audit entry is named by its id, shortened as the log shows it.
+  if (section.href === "/admin/audit")
+    return [
+      { href: section.href, label: section.label },
+      { label: <span data-verbatim>{shortId(decodeURIComponent(below[0]!))}</span> },
     ];
   return [
     { href: section.href, label: section.label },

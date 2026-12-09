@@ -2,14 +2,14 @@
 
 - **Status**: accepted, 2026-12-09 (the owner's request of the same day: "the conversations have no access
   to the MCP servers; find a way for every member to connect to them so they can be used in the
-  conversations, notably to prepare a product's tickets"); stories S63-117 to S63-121. Two decisions in it
-  are the product owner's to confirm, marked **to confirm** below.
+  conversations, notably to prepare a product's tickets"); stories S63-117 to S63-121; amended 2026-12-09
+  (S63-121, writes). Three decisions in it are the product owner's to confirm, marked **to confirm** below.
 - **Concerns**: a new column `org_connectors.offered_to_ask`, a new service `services/ask_sources.py`,
   `services/conversation_toolset.py` (`turn_toolset`), `services/identity_exchange.py` (`SignInAgain`),
   `services/broker.py` (`_client_for`), `services/connected_accounts.py` (`begin` for a `user_exchange`
   connector), the routes `GET /orgs/{org}/ask/connectors`, `PUT` and `DELETE
   /orgs/{org}/ask/connectors/{name}` and `GET /me/conversations/sources` (additive, `contract-change`), the
-  setting `TRANIBOR_ASK_SOURCE_TOOL_CAP`, the `ask` plugin's instructions (0.3.5); amends
+  setting `TRANIBOR_ASK_SOURCE_TOOL_CAP`, the `ask` plugin's instructions (0.3.6); amends
   [ADR 0133](0133-a-plugin-ships-an-assistant-an-organisation-installs-it-for-an-audience.md) §2 (an
   assistant's tools come only from its needs),
   [ADR 0236](0236-every-member-can-ask-a-house-assistant-installed-started.md) (the house assistant declares
@@ -82,10 +82,7 @@ tracker's and the knowledge tools' own data, as the person, in the conversation.
    connector leaves `tainted_restricted` unchanged, so web search stays available in the same
    discussion. The risk is that text from a source (a ticket's body) is an injection vector; the existing
    guard is the only protection. The possible follow-up: a connector marked restricted taints.
-9. **Phase 2, writes (S63-121), future.** A reached connector's `allowed` write operations offered as
-    inline proposals the person confirms, run as the person through `conversation_actions`. An operation
-    under `approval` stays out. Until then, "preparing a product's tickets" works as: Ask reads the
-    tracker and knowledge as the member, and the existing `propose_work_item` card files them.
+9. **Phase 2, writes (S63-121): decided, see the Amendment below.**
 
 ## Rejected alternatives
 
@@ -112,3 +109,54 @@ tracker's and the knowledge tools' own data, as the person, in the conversation.
   them.
 - A connector's tools Ask offers are the ones the organisation has already classified: closing an
   operation in the policy closes it for Ask too.
+
+## Amendment (2026-12-09, S63-121): writes the person confirms
+
+The owner's case: from an Ask discussion, read a product's sources and file its tickets (for example in Jira
+through an Atlassian MCP), each ticket a card the person confirms, written as the person.
+
+1. **Which writes are offered: the ones the policy leaves `allowed`.** The same rule as for reads (the plugin's
+   floor included, nothing restricted to project groups), with `access == "write"`. A discussion opened with a
+   read-only token gets none (S63-48). A discussion bound to a project still gets them: the write happens at
+   the source, not on the platform.
+2. **`approval` writes stay out**, as point 9 said. An approval becomes a governed action whose effect runs
+   under the connector's own identity, and point 3 forbids that fallback. Sending them to the approver group
+   needs an effect that carries the person's identity: a later ADR.
+3. **One card per call, no batch** (ADR 0158 amended, S63-63). ADR 0268 (governed actions inside a project) is
+   still `proposed` and has no route. A "Confirm all" for N tickets is a separate product decision.
+4. **Identity: always the person's**, recomputed at confirmation (`reach_identity`: `user_consent`, else
+   `user_exchange`). This fixes a bug the phase 1 shape would have hit: `conversation_actions._acting` looked up
+   the bindings of the assistant's needs, Ask has none, so a reached connector fell back to `user_exchange` and
+   a `user_consent` source (Atlassian Rovo) answered `identity_unavailable`.
+5. **The same call is one action.** The same connector, operation and canonical arguments in one discussion,
+   while `proposed`, `confirmed` or `executed`, return the existing action instead of a second card (#1379).
+6. **Sent once.** A confirmed action is sent again only when its stored answer shows nothing reached the source
+   (`account_not_connected`, `identity_unavailable`, `network_policy`, `rate_limited`) or when the operation
+   takes the platform's `action_key` (filled from the action id, as `effects._platform_arguments` does). Any
+   other re-send answers 409 `action_confirmed`. The confirmation also reads the offer again: a write closed
+   since (policy moved to `approval`, connector withdrawn, group restriction added) answers 409
+   `not_available` and calls nothing.
+7. **Operation effects (ADR 0253).** `destructive` adds "Cannot be undone." to the card and `external` adds
+   "Reaches people or systems outside the organisation." An `exports_data` write is not offered once the
+   discussion read restricted content, and a call made after the read is refused (`EXPORT_REFUSED`); the check
+   at proposal time is enough because a source write's arguments cannot be edited afterwards.
+8. **Cap and naming.** Same names as reads, `<connector>__<operation>`, and the same cap: round-robin across
+   connectors, each connector's reads before its writes. The administrator's `read_operations` and
+   `offered_operations` still mean reads; writes past the cap appear in `left_out` as `over_cap`. A write's
+   `<operation>_preview` read, when the source serves one, is taken before the cap and fills the card's diff.
+9. **Audit.** `action.proposed` and `assistant.action.confirm` carry `source`, the latter also `as` and
+   `identity_mode`; booking is that of every conversation call (a ledger line `mcp:<connector>`, a
+   `tool.called` event with `as: person:<sub>`).
+10. **No contract and no data change.** A source write is marked by `ConversationAction.target =
+    {"source": <connector>, "effects": [...]}`, a column that already exists and a free-form DTO field. The
+    409 `action_confirmed` code follows the existing `action_<status>` pattern but the OpenAPI description of
+    `confirmMyConversationAction` does not list it; accepted without a contract change.
+11. **To confirm with the product owner: connectors already open offer their `allowed` writes with no new
+    gesture from an administrator.** Point 9 of the original decision announced this; a per-connector "writes
+    too" switch would be a contract change. Until confirmed, an administrator who wants a connector's writes out
+    of Ask leaves them under `approval` or `forbidden`.
+
+Risks: a ticket's text can lead Ask to propose a write; the protections are the person's confirmation on a
+card in plain words, the injection guard on reads and the `exports_data` rule (a source read still does not
+taint the discussion, point 8). A receipt says "Done: Create issue" without the ticket's key: the source's
+text is kept out of the system message on purpose.

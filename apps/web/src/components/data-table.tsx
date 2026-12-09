@@ -218,11 +218,18 @@ export function DataTable<T>({
       return next;
     });
   }
+  // Once a gesture has finished, only the rows it acted on are unticked: the refreshed rows may show
+  // before it resolves, and a row ticked in between keeps its tick (#2909).
+  function untick(done: readonly T[]) {
+    const keys = new Set(done.map(rowKey));
+    setSelected((before) => new Set([...before].filter((k) => !keys.has(k))));
+  }
   async function runAction(action: BulkAction<T>) {
     setRunning(action.key);
+    const acted = chosen;
     try {
-      await action.run(chosen);
-      setSelected(new Set());
+      await action.run(acted);
+      untick(acted);
     } finally {
       setRunning(null);
     }
@@ -339,8 +346,9 @@ export function DataTable<T>({
           ton={confirming.tone === "danger" ? "danger" : "primary"}
           reason={confirming.reason}
           action={async (reason) => {
-            await confirming.run(chosen, confirming.reason ? reason : undefined);
-            setSelected(new Set());
+            const acted = chosen;
+            await confirming.run(acted, confirming.reason ? reason : undefined);
+            untick(acted);
           }}
           onDone={() => setConfirming(null)}
           onAnnuler={() => {

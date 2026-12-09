@@ -3,6 +3,7 @@
 
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { ApprovalCondition, ConditionEditor } from "@/components/connectors/approval-condition";
 import { Badge, Button, Card, ErrorNote, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
@@ -116,6 +117,7 @@ function Row({
       <td>
         <code>{operation.operation}</code>{" "}
         <span className="text-xs text-ink-muted">{operation.access}</span>
+        <Conditions slug={slug} operation={operation} act={agir} />
         {erreur && <ErrorNote>{erreur}</ErrorNote>}
       </td>
       <td>
@@ -188,5 +190,71 @@ function Row({
         </Badge>
       </td>
     </tr>
+  );
+}
+
+/**
+ * The approval conditions over this operation's arguments (ADR 0250): the organisation's and this project's,
+ * either of which asks a person when a call matches it. Folded, as the schema is long; the summary says that
+ * the operation's approval depends on the call. On an operation this project leaves allowed, the project's
+ * condition is written here: the rule is put again with its policy and its constraint, which a PUT would
+ * otherwise clear; cleared on a rule that holds nothing else, the rule goes.
+ */
+function Conditions({
+  slug,
+  operation,
+  act,
+}: {
+  slug: string;
+  operation: ProjectOperation;
+  act: (gesture: () => Promise<unknown>) => Promise<void>;
+}) {
+  const { t } = useMessages();
+  const levels = [
+    ["organisation", operation.org_approval_when],
+    ["project", operation.project_approval_when],
+  ].filter((entry): entry is [string, Record<string, unknown>] => Boolean(entry[1]));
+  const writable = operation.effective_policy === "allowed";
+  if (levels.length === 0 && !writable) return null;
+  const save = (condition: Record<string, unknown> | null) =>
+    act(() =>
+      condition === null && !operation.project_policy && !operation.project_arguments
+        ? api.relaxProjectOperation(slug, operation.connector, operation.operation)
+        : api.tightenProjectOperation(
+            slug,
+            operation.connector,
+            operation.operation,
+            operation.project_policy ?? operation.org_policy,
+            { arguments: operation.project_arguments ?? null, approval_when: condition },
+          ),
+    );
+  return (
+    <details
+      className="mt-1"
+      data-testid={`conditions-${operation.connector}-${operation.operation}`}
+    >
+      <summary className="cursor-pointer text-xs">
+        {levels.length > 0 ? (
+          <Badge tone="waiting">{t("admin.connectors.condition.badge")}</Badge>
+        ) : (
+          <span className="text-ink-muted underline">
+            {t("partsB.projectOperations.addCondition")}
+          </span>
+        )}
+      </summary>
+      <div className="mt-1 space-y-2">
+        {levels.map(([level, condition]) => (
+          <ApprovalCondition key={level} level={level} condition={condition} />
+        ))}
+        {writable && (
+          <ConditionEditor
+            id={`project-condition-${operation.connector}-${operation.operation}`}
+            name={operation.operation}
+            current={operation.project_approval_when}
+            onSave={save}
+          />
+        )}
+      </div>
+    </details>
   );
 }

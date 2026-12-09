@@ -119,6 +119,7 @@ describe("the project catalogue (ADR 0241)", () => {
     // A product word, a code or a word French shares: listed, so that a new one is a decision.
     expect(same.sort()).toEqual(
       [
+        "project.action.argument",
         "project.groups.a2a",
         "project.groups.agents",
         "project.groups.notifications",

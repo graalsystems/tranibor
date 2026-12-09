@@ -436,6 +436,7 @@ export const partsB = {
   "partsB.podLogs.masked": "secrets masked",
   "partsB.projectOperations.title":
     "Operations of the organisation's connectors",
+  "partsB.projectOperations.addCondition": "add an approval condition",
   "partsB.projectOperations.col.connector": "Connector",
   "partsB.projectOperations.col.operation": "Operation",
   "partsB.projectOperations.col.organisation": "Organisation",

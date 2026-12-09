@@ -50,6 +50,7 @@ import hashlib
 import json
 import re
 import secrets
+from collections.abc import Mapping
 from typing import Any
 
 import httpx
@@ -78,8 +79,9 @@ from ..db.models import ConnectorOperation, OrgConnector
 from ..errors import conflict, unprocessable, upstream
 from ..logging import get_logger
 from ..rbac import Principal
-from ..schemas.projects import OrgConnectorServer
+from ..schemas.projects import MemberSecretFieldSpec, OrgConnectorServer
 from ..secret_store import resolved_configuration, store_names, store_ref
+from . import member_secrets
 from .connector_secrets import drop_replaced_store_values, put_values, require_store
 
 log = get_logger(__name__)
@@ -235,6 +237,8 @@ def declare(
         "paths": paths,
         "config_schema": doc.get("config_schema") or {"type": "object"},
         "secret_fields": list(doc.get("secret_fields") or []),
+        # What each member types for themself (ADR 0278): never delivered to the pod, sent per call.
+        "member_secret_fields": [dict(field) for field in doc.get("member_secret_fields") or []],
         "egress": doc.get("egress") or {},
         "operations": _operations(doc),
         # What the server is besides its operations (S43-07): a tracker, and its webhook.
@@ -305,6 +309,10 @@ def console_view(instance: OrgConnector) -> OrgConnectorServer | None:
         server=str(server.get("server") or instance.name),
         config_schema=dict(server.get("config_schema") or {"type": "object"}),
         secret_fields=[str(field) for field in server.get("secret_fields") or ()],
+        member_secret_fields=[
+            MemberSecretFieldSpec(name=field.name, title=field.title, description=field.description)
+            for field in member_secrets.declared(instance)
+        ],
     )
 
 
@@ -1015,23 +1023,29 @@ async def plugin_client(
     *,
     bearer: str | None = None,
     user_token: str | None = None,
+    member_headers: Mapping[str, str] | None = None,
 ) -> PluginServerClient | None:
     """The client of a plugin's server, with its bearer token; `None` for any other connector.
 
     `bearer`: the person's exchanged token for one call (ADR 0135), which replaces the server's own.
     `user_token`: the person's `user_consent` token for one call, sent in `X-Tranibor-User-Token` (and the
     former `X-Choregos-User-Token`) NEXT TO the platform's token, which still authenticates Tranibor to the
-    server."""
+    server.
+
+    `member_headers` (ADR 0278): the member's own secrets for this call, already built by
+    `member_secrets.headers_for`, sent next to whichever token authenticates the platform."""
+    carried = {**(member_headers or {})}
     if bearer is not None and instance.plugin_server is not None:
         url = str(
             instance.plugin_server["fake_url"] if bound_fake(instance) else instance.plugin_server["url"]
         )
-        return PluginServerClient(url, token=bearer, transport=transport())
+        return PluginServerClient(url, token=bearer, transport=transport(), headers=carried or None)
     endpoint = await server_endpoint(session, instance)
     if endpoint is None:
         return None
-    headers = both_headers("User-Token", user_token) if user_token else None
-    return PluginServerClient(endpoint[0], token=endpoint[1], transport=transport(), headers=headers)
+    if user_token:
+        carried.update(both_headers("User-Token", user_token))
+    return PluginServerClient(endpoint[0], token=endpoint[1], transport=transport(), headers=carried or None)
 
 
 async def connector_client(
@@ -1040,6 +1054,7 @@ async def connector_client(
     *,
     bearer: str | None = None,
     user_token: str | None = None,
+    member_headers: Mapping[str, str] | None = None,
 ) -> Any:
     """The client the platform calls an organisation connector with: a plugin's server through its
     Service and bearer token; any other through its type's adapter, its secrets resolved here.
@@ -1050,7 +1065,9 @@ async def connector_client(
 
     `bearer` (ADR 0135): the person's exchanged token, for this call only. It is the connector's bearer in
     place of its own token, which is not even resolved."""
-    client = await plugin_client(session, instance, bearer=bearer, user_token=user_token)
+    client = await plugin_client(
+        session, instance, bearer=bearer, user_token=user_token, member_headers=member_headers
+    )
     if client is not None:
         return client
     if user_token is not None:  # a source that is not a plugin's server takes the person's token as bearer
