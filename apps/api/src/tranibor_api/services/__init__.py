@@ -13,6 +13,7 @@ from typing import Any
 from ..tenant_host import org_base_url
 from .artifacts import record_held_note
 from .capabilities import expire_pending
+from .change_requests import members_with_change
 from .costs import (
     estimate_cost,
     record_cost,
@@ -139,6 +140,7 @@ __all__ = [
     "human_request_dto",
     "internal_work_item_key",
     "journey",
+    "members_with_change",
     "memory_ab_comparison",
     "move_edge",
     "new_human_request",
