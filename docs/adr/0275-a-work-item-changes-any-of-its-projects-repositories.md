@@ -77,7 +77,9 @@ request, check or merge event on another repository than the issue's is dropped
    not. A replay skips the merged members. An asynchronous merge queue: `merge_pr` returns `pending` and the
    workflow polls, behind a `patched` marker.
 8. **Credentials and network.** One installation token per owner, covering the scope's repositories of
-   that owner (`contents: write`). Every owner must be claimed by the organisation (ADR 0073); an
+   that owner (`contents: write`), and a second one, `contents: read`, for that owner's `access: read`
+   members. The runner hands a token only to a member whose https github.com URL names a repository the
+   grant lists, never by owner name alone (a group of the same name on another forge gets none). Every owner must be claimed by the organisation (ADR 0073); an
    unclaimed owner is refused at `prepare_stage`, before any budget is spent. The run's network hosts are
    the union of the members' hosts.
 9. **Events.** Webhooks match `(repository, head branch)` against `change_requests` before the

@@ -144,10 +144,10 @@ from .workspace import (
     agent_git_env,
     agent_home,
     git_dir_for,
+    github_repository,
     inline_outputs,
     is_local_url,
     member_ref,
-    owner_of_url,
     workspace_env,
 )
 
@@ -2035,16 +2035,23 @@ class Runner:
         section = stage_input.delivery
         if section is None or section.repositories is None:
             return {}
-        by_owner = {grant.owner.lower(): grant.token for grant in self.git_grants or []}
+        # A grant opens the repositories it names, on github.com, over https, and nothing else: a member is
+        # matched by its exact `owner/name`, never by its owner alone, or a GitHub token would be sent to
+        # `https://gitlab.example/acme/infra` because its first segment is also `acme`.
+        by_repository = {
+            repository.lower(): grant.token
+            for grant in self.git_grants or []
+            for repository in grant.repositories
+        }
         tokens: dict[str, str | None] = {}
         uncovered: list[str] = []
         for member in section.repositories:
             if is_local_url(member.url):
                 tokens[str(member.name)] = None
-            elif (owner := owner_of_url(member.url)) is not None and owner in by_owner:
-                tokens[str(member.name)] = by_owner[owner]
+            elif (repository := github_repository(member.url)) is not None and repository in by_repository:
+                tokens[str(member.name)] = by_repository[repository]
             else:
-                uncovered.append(f"`{member.name}` ({owner_of_url(member.url) or 'no owner'})")
+                uncovered.append(f"`{member.name}` ({repository or 'not an https github.com URL'})")
         if uncovered:
             raise WorkspaceError(
                 "no git token for " + ", ".join(uncovered) + ": the API minted none for its owner "

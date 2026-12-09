@@ -272,6 +272,17 @@ def is_local_url(url: str) -> bool:
     return "://" not in url and not _SCP_LIKE.match(url)
 
 
+_GITHUB_URL = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?")
+
+
+def github_repository(url: str) -> str | None:
+    """`owner/name` (lowercased) of an https GitHub URL, `None` for any other URL: the same reading as the
+    API's when it mints a run's grants (`services.git_grants`), so a grant only ever opens a repository it
+    names, on github.com, over https (ADR 0275 §8)."""
+    found = _GITHUB_URL.fullmatch(url.strip())
+    return f"{found.group(1)}/{found.group(2)}".lower() if found else None
+
+
 def owner_of_url(url: str) -> str | None:
     """The account or organisation a remote repository's URL names (`https://host/acme/api.git` →
     `acme`, `git@host:acme/api.git` → `acme`), lowercased; `None` when it names none."""

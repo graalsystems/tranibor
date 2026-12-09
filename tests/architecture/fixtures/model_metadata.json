@@ -4256,7 +4256,12 @@
     ]
    ]
   ],
-  "checks": [],
+  "checks": [
+   [
+    "ck_change_requests_state",
+    "state IN ('open', 'merged', 'closed')"
+   ]
+  ],
   "indexes": [
    [
     "ix_change_requests_org_id",

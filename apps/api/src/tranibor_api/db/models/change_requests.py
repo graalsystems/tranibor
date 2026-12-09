@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, PkMixin, TimestampMixin
@@ -23,6 +23,8 @@ class ChangeRequest(Base, PkMixin, TimestampMixin):
     __table_args__ = (
         UniqueConstraint("work_item_id", "repository", name="uq_change_requests_work_item_repository"),
         Index("ix_change_requests_repo_path_branch", "repo_path", "branch"),
+        # A stray state would fail every page that reads the change set: the database refuses it.
+        CheckConstraint("state IN ('open', 'merged', 'closed')", name="state"),
     )
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
