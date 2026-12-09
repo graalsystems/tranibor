@@ -782,16 +782,21 @@ network implies — never another repository's. The field is the platform's, lik
 
 - **at birth**, from whoever files it: the console, the API, the MCP and A2A doors, an HTTP trigger
   (`fields: {repository: /finding/repository}`), a schedule's `fields`, a fan-out child
-  (`fields: {repository: "{{ item.repository }}"}`). A name the project does not hold is refused (`422`);
+  (`fields: {repository: "{{ item.repository }}"}`). Since ADR 0275 the field may also be a list of names,
+  `["billing-api", "diamctl"]`: the ticket's scope (S58-08 accepts and shows it; what clones and pushes
+  every member is S58-11 and S58-12). A name the project does not hold, or more than 10, is refused (`422`);
 - **from its tracker**, with a label `repository:<name>` when its fields say nothing;
 - **from a step**: an agent or job transition that declares `outputs: [repository]`, or a decision step with
   a question named `repository`, sets it when the step succeeds;
 - **from a person**, on the ticket's page (*About this ticket*, *Repository*) or `PATCH /work-items/{id}`
-  with `{"fields": {"repository": "diamctl"}}`.
+  with `{"fields": {"repository": "diamctl"}}`. The ticket's `workspaces` lists its scope, its lead
+  (`workspace`) first.
 
 The first step that touches git — a stage that clones, the branch, the pull request — **fixes** the ticket to
-its repository (`documents.repository_fixed`; the page then says "Fixed"): one ticket, one repository, one
-branch. A person who names another one afterwards is refused (`409`). A tracker label or a step's output
+its repositories (`documents.repository_fixed`; the page then says "Fixed"). A person may widen a fixed
+scope afterwards, and may drop a repository only while the ticket holds no pushed branch and no pull request
+there; dropping one it has changed is refused (`409`, `code: narrowing_removes`, `repositories` listed). A
+`PATCH` that clears the field keeps the fixed scope (ADR 0275 §2). A tracker label or a step's output
 cannot be answered, so an unknown name from them, or one that differs from the fixed repository, is refused
 at the next stage instead: the ticket escalates with a configuration refusal that names the repositories the
 project holds; set the field, then replay the stage. A change across several repositories is one child per
@@ -820,8 +825,9 @@ A project may hold several repositories, whatever its first one is: the *New pro
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
 To make one ticket work on another repository, pick it in the ticket's *Repository* selector, give
 `fields.repository` when filing it, or label the tracker issue `repository:<name>`. A webhook from any of the
-project's repositories reaches the project (the issue of a secondary repository is born with that
-repository as its target); a repository declared by two projects routes to neither.
+project's repositories reaches the project (since ADR 0275 §11 the issue of a secondary repository no longer
+narrows its ticket to that repository: its scope is the project's default); a repository declared by two
+projects routes to neither.
 
 Not covered: a run sees its target only (no read-only mount of the others); the readiness, a template's
 knowledge bases and the eval cells use the primary.
