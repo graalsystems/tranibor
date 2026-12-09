@@ -11833,13 +11833,13 @@ components:
       required: [id, kind, agent, created_at]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [version_published, production_moved, candidate_started, candidate_promoted, candidate_withdrawn, rolled_back, forked, lifecycle_changed] }
+        kind: { type: string, enum: [version_published, production_moved, candidate_started, candidate_promoted, candidate_withdrawn, rolled_back, forked, lifecycle_changed, suspended, eval_refused, now_responsible], description: "`suspended` (detail: `budget` or `stopped`), `eval_refused` (detail: `publication` or `promotion`) and `now_responsible` (detail: why: `transfer`, `member_removed`, `role_changed`) are for the agent's responsible person (ADR 0252 §1); `now_responsible` reaches only the person who has just become responsible" }
         agent: { type: string }
         fork: { type: [string, "null"], description: the fork a `forked` item names }
         actor: { type: [string, "null"] }
         version: { type: [integer, "null"] }
         previous_version: { type: [integer, "null"] }
-        detail: { type: [string, "null"], description: "what the move was (`promote`, `rollback`, `publish`) or the lifecycle reached" }
+        detail: { type: [string, "null"], description: "what the move was (`promote`, `rollback`, `publish`), the lifecycle reached, why the agent was suspended or its responsible person changed, or which gesture its eval gate refused" }
         created_at: { type: string, format: date-time }
         read_at: { type: [string, "null"], format: date-time }
     AgentNotificationList:

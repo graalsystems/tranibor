@@ -3092,14 +3092,15 @@ export type AgentForkList = {
 
 export type AgentNotification = {
   id: string;
-  kind: "version_published" | "production_moved" | "candidate_started" | "candidate_promoted" | "candidate_withdrawn" | "rolled_back" | "forked" | "lifecycle_changed";
+  /** `suspended` (detail: `budget` or `stopped`), `eval_refused` (detail: `publication` or `promotion`) and `now_responsible` (detail: why: `transfer`, `member_removed`, `role_changed`) are for the agent's responsible person (ADR 0252 §1); `now_responsible` reaches only the person who has just become responsible */
+  kind: "version_published" | "production_moved" | "candidate_started" | "candidate_promoted" | "candidate_withdrawn" | "rolled_back" | "forked" | "lifecycle_changed" | "suspended" | "eval_refused" | "now_responsible";
   agent: string;
   /** the fork a `forked` item names */
   fork?: string | null;
   actor?: string | null;
   version?: number | null;
   previous_version?: number | null;
-  /** what the move was (`promote`, `rollback`, `publish`) or the lifecycle reached */
+  /** what the move was (`promote`, `rollback`, `publish`), the lifecycle reached, why the agent was suspended or its responsible person changed, or which gesture its eval gate refused */
   detail?: string | null;
   created_at: string;
   read_at?: string | null;

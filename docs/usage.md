@@ -2097,6 +2097,12 @@ agent's page (refused on an agent the server says you may not manage), **Revoke*
 a refusal is said per agent and does not stop the others.
 An agent with no run for 60 days says so (`unused`, `last_run_at`), and
 `POST …/agents/{slug}/owner {"email": …}` hands it to another member, credentials included.
+The owner is the agent's **responsible person** ([ADR 0252](adr/0252-every-agent-has-a-responsible-person-kept-true-when-people-leave.md)):
+a member who can manage it, who watches it at level `all` while responsible and is told, in the inbox
+(`GET /orgs/{org}/agent-notifications`), when they become responsible (`now_responsible`, only to them:
+`transfer`, `member_removed`, `role_changed`), when it is suspended (`suspended`: `stopped`, `budget`) and when
+its eval gate refuses a publication or a promotion (`eval_refused`; the request answers `409` and keeps
+nothing else, the notice is kept). Whoever did it is not told of their own gesture.
 Agents are under the same
 row-level security as everything else: an agent of another organisation does not exist for you.
 
