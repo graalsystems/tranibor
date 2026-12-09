@@ -315,6 +315,21 @@ async def test_the_access_of_a_complete_version_names_origins_and_refusals(
     assert "web_search" not in tools, "a source the version did not name is not listed as refused"
 
 
+async def test_the_access_names_what_the_project_opens_and_the_version_leaves_out(
+    client: AsyncClient, catalogue: dict[str, Any]
+) -> None:
+    """S90-18: a closed catalogue that names one tool leaves the others the project opens, and says so."""
+    await _agent(client, "narrow", tools={"catalogue": ["search_company"], "web": []})
+    access = (await client.get(f"{AGENTS}/narrow/access", params={"project": "billing-api"})).json()
+    left_out = {
+        t["name"]
+        for t in access["tools"]
+        if t["origin"] == "refused" and t["reason"] == "the project opens it; the version does not name it"
+    }
+    # `pay` may write and `payroll` is reserved to `finance`: the project does not offer them to a run.
+    assert left_out == {"lookup"}
+
+
 async def test_the_access_and_the_run_read_the_same_tools(
     extension_tools: None, client: AsyncClient, catalogue: dict[str, Any], web_everywhere: None
 ) -> None:

@@ -345,8 +345,8 @@ arguments it reads, and, on an `allowed` operation, an editor that writes or cle
 above about an omitted property). A project's *Guardrails* show the organisation's and the project's condition
 per operation, and write the project's on an operation the project leaves `allowed`: the rule is put again with
 its policy and its constraint, and cleared on a rule that holds nothing else, the rule goes. The API refuses
-what it cannot read and says why. Not covered: the access view (`/access`, S90-18) does not show the conditions
-yet, nor does the console show or write an agent grant's.
+what it cannot read and says why. The access view (`/access`) shows each level's condition beside the tool;
+the console does not show or write an agent grant's.
 
 **The catalogues, and who may do what** ([ADR 0074](adr/0074-catalogue-rights.md)). Two read-only
 catalogues list what the platform offers (*Connectors → MCP servers* and *Connectors → Connector types* in the console; installing from either lands in *Connectors → Installed*): `GET /orgs/{org}/mcp-catalogue` and `GET /orgs/{org}/connector-catalogue`
@@ -1702,6 +1702,14 @@ the reason of each refusal: `GET /api/v1/orgs/{org}/agents/{slug}/access?project
 also carries `outpost`: the outpost's `name`, the `endpoint` alias, the outpost's `status` and whether it is
 `online` now; a tool of a direct connector carries no such key
 ([ADR 0149](adr/0149-a-tool-may-live-at-an-outpost.md) §10).
+It also says what the version **cannot** do (S90-18): for each connector the version names, every operation
+it is not offered is listed `refused` with its reason (forbidden by the organisation, by the project, closed by
+a drift of its definition until a person reopens it, reserved to project groups, not named by the version, or
+named but absent from the connector), and a catalogue or extension tool the project opens and a closed list
+leaves out says so. An offered connector tool carries its `effects`, every level's argument `constraints` and
+every level's approval `conditions` (`{level, rule, inert}`; `inert` when the operation's policy already asks a
+person for every call); each key is absent when there is none. The run's listing comes from the same function,
+so a tool shown as offered is one a run gets.
 
 ## 3 ter. Register your agents
 
