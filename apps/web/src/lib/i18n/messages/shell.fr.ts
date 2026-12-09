@@ -382,6 +382,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.device.refuse": "Refuser", // lang: fr-ok
   "shell.accountPage.profile": "Profil", // lang: fr-ok
   "shell.accountPage.tokens": "Jetons d'accès", // lang: fr-ok
+  "shell.accountPage.connectorSecrets": "Secrets de connecteur", // lang: fr-ok
   "shell.accountPage.linkedAccounts": "Comptes liés", // lang: fr-ok
   "shell.accountPage.roles": "Rôles", // lang: fr-ok
   "shell.accountPage.preferences": "Préférences", // lang: fr-ok

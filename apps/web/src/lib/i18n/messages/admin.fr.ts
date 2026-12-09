@@ -78,6 +78,25 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.instanceIdentity.source.default": "par défaut", // lang: fr-ok
   "admin.instanceIdentity.source.derived": "déduit", // lang: fr-ok
   "admin.instanceIdentity.readOnly": "Lecture seule", // lang: fr-ok
+  "admin.memberSecrets.title": "Vos secrets pour les connecteurs", // lang: fr-ok
+  "admin.memberSecrets.intro": "Certains connecteurs demandent à chaque membre un secret qui lui est propre, un jeton d'API par exemple. Il est scellé sur le serveur, utilisé uniquement quand un appel est fait pour vous, et ne s'affiche plus jamais : vous pouvez le remplacer ou le supprimer.", // lang: fr-ok
+  "admin.memberSecrets.none": "Aucun de vos connecteurs ne demande de secret qui vous soit propre.", // lang: fr-ok
+  "admin.memberSecrets.set": "Défini", // lang: fr-ok
+  "admin.memberSecrets.setOn": "Défini {when}", // lang: fr-ok
+  "admin.memberSecrets.notSet": "Non défini", // lang: fr-ok
+  "admin.memberSecrets.notSetHint": "Tant que vous ne l'avez pas défini, ce connecteur répond que vous n'êtes pas lié.", // lang: fr-ok
+  "admin.memberSecrets.save": "Enregistrer", // lang: fr-ok
+  "admin.memberSecrets.replace": "Remplacer", // lang: fr-ok
+  "admin.memberSecrets.delete": "Supprimer", // lang: fr-ok
+  "admin.memberSecrets.saved": "Enregistré.", // lang: fr-ok
+  "admin.memberSecrets.valueFor": "Valeur de {title}", // lang: fr-ok
+  "admin.memberSecrets.deleteQuestion": "Supprimer votre {field} pour {connector} ? Les appels faits pour vous ne le porteront plus.", // lang: fr-ok
+  "admin.memberSecrets.reading": "vos secrets de connecteur", // lang: fr-ok
+  "admin.memberSecrets.adminTitle": "Secrets propres aux membres", // lang: fr-ok
+  "admin.memberSecrets.adminIntro": "Les membres qui ont défini leur propre secret pour ce connecteur, et quand. Vous pouvez en supprimer un (un membre parti, un jeton divulgué) ; vous ne pouvez jamais en lire ni en écrire un.", // lang: fr-ok
+  "admin.memberSecrets.adminNone": "Aucun membre n'en a encore défini.", // lang: fr-ok
+  "admin.memberSecrets.adminDeleteQuestion": "Supprimer le {field} de {member} pour ce connecteur ?", // lang: fr-ok
+  "admin.memberSecrets.adminReading": "les secrets des membres", // lang: fr-ok
   "admin.accounts.title": "Comptes de forge liés", // lang: fr-ok
   "admin.accounts.linked": "Votre compte {provider} est lié.", // lang: fr-ok
   "admin.accounts.notLinked": "Le compte n'a pas été lié.", // lang: fr-ok
