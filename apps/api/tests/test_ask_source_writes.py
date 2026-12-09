@@ -158,7 +158,7 @@ async def test_a_user_consent_write_runs_under_the_persons_connected_account_and
     ring = parse_keyring("k1:" + base64.b64encode(b"k" * 32).decode())
     assert ring is not None
     set_secret_store(SealedDbSecretStore(ring))
-    provider = FakeOAuthProvider(client_secret="oauth-secret")
+    provider = FakeOAuthProvider(client_id="tranibor-client", client_secret="oauth-secret")
     set_consent_transport(provider.transport())
     monkeypatch.setenv("CONNECTOR_TEST_OAUTH_SECRET", "oauth-secret")
     try:
@@ -171,7 +171,7 @@ async def test_a_user_consent_write_runs_under_the_persons_connected_account_and
                 "user_consent": {
                     "authorization_endpoint": AUTHORIZE,
                     "token_endpoint": TOKEN,
-                    "client_id": "choregos-client",
+                    "client_id": "tranibor-client",
                     "client_secret_ref": "env:CONNECTOR_TEST_OAUTH_SECRET",
                     "scopes": ["read", "offline_access"],
                 },
