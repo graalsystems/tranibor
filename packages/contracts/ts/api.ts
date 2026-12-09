@@ -798,6 +798,8 @@ export type OrgConnectorServer = {
     [key: string]: unknown;
   };
   secret_fields: Array<string>;
+  /** the secrets each member types for themself (ADR 0278); empty when the server asks none */
+  member_secret_fields?: Array<MemberSecretFieldSpec>;
 };
 
 /** `all_projects`: every project whose groups match reaches it (the default). `selected_projects`: only the projects it is enabled for (ADR 0074). */
@@ -1005,6 +1007,58 @@ export type PushSubscriptionList = {
 
 export type ConnectedAccountList = {
   items: Array<ConnectedAccount>;
+};
+
+/** A secret a plugin server asks of each member (`member_secret_fields` of `plugin-server.schema.json`, ADR 0278). */
+export type MemberSecretFieldSpec = {
+  name: string;
+  title: string;
+  description?: string;
+};
+
+export type MemberSecretValue = {
+  /** The member's own secret, sealed at rest and never returned (ADR 0278). */
+  value: string;
+};
+
+export type MyConnectorSecretField = {
+  name: string;
+  title: string;
+  description?: string | null;
+  /** Whether the caller has set it. */
+  set: boolean;
+  /** When the caller last wrote it; null when it is not set. */
+  updated_at?: string | null;
+};
+
+export type MyConnectorSecret = {
+  org: string;
+  connector: string;
+  /** The plugin whose server asks for them. */
+  plugin?: string | null;
+  fields: Array<MyConnectorSecretField>;
+};
+
+export type MyConnectorSecretList = {
+  items: Array<MyConnectorSecret>;
+};
+
+export type ConnectorMemberSecretHolder = {
+  user_id: string;
+  email: string;
+  display_name?: string | null;
+  fields: Array<ConnectorMemberSecretSet>;
+};
+
+export type ConnectorMemberSecretSet = {
+  name: string;
+  updated_at: string;
+};
+
+export type ConnectorMemberSecrets = {
+  connector: string;
+  fields: Array<MemberSecretFieldSpec>;
+  members: Array<ConnectorMemberSecretHolder>;
 };
 
 export type ConnectedAccountConnect = {
@@ -8752,11 +8806,13 @@ export interface Operations {
   deleteKnowledgeDocument: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}"; body: never; response: void };
   deleteKnowledgeSource: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/sources/{source_id}"; body: never; response: void };
   deleteMcpGateway: { method: "DELETE"; path: "/orgs/{org}/mcp-gateway"; body: never; response: void };
+  deleteMemberConnectorSecret: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}/member-secrets/{user_id}/{field}"; body: never; response: void };
   deleteMemberLinkedAccount: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}/linked-accounts/{account_id}"; body: never; response: void };
   deleteModelCatalogueEntry: { method: "DELETE"; path: "/orgs/{org}/models/{entry_id}"; body: never; response: void };
   deleteMyAssistantMemory: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: never; response: void };
   deleteMyAssistantSubjectMemory: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: void };
   deleteMyAvatar: { method: "DELETE"; path: "/me/avatar"; body: never; response: void };
+  deleteMyConnectorSecret: { method: "DELETE"; path: "/me/connector-secrets/{connector}/{field}"; body: never; response: void };
   deleteMyConversation: { method: "DELETE"; path: "/me/conversations/{conversation_id}"; body: never; response: void };
   deleteMyConversationFile: { method: "DELETE"; path: "/me/conversations/{conversation_id}/files/{file_id}"; body: never; response: void };
   deleteMyEventRule: { method: "DELETE"; path: "/me/event-rules/{rule_id}"; body: never; response: void };
@@ -9043,6 +9099,7 @@ export interface Operations {
   listBackends: { method: "GET"; path: "/platform/backends"; body: never; response: Array<AgentBackendInfo> };
   listBudgetAlerts: { method: "GET"; path: "/orgs/{org}/budget-alerts"; body: never; response: BudgetAlertPage };
   listConnectorCatalogue: { method: "GET"; path: "/orgs/{org}/connector-catalogue"; body: never; response: ConnectorCatalogue };
+  listConnectorMemberSecrets: { method: "GET"; path: "/orgs/{org}/connectors/{name}/member-secrets"; body: never; response: ConnectorMemberSecrets };
   listConnectorTypes: { method: "GET"; path: "/connectors/types"; body: never; response: Array<ConnectorType> };
   listConnectors: { method: "GET"; path: "/projects/{id}/connectors"; body: never; response: Array<Connector> };
   listExecutors: { method: "GET"; path: "/platform/executors"; body: never; response: Array<ExecutorInfo> };
@@ -9063,6 +9120,7 @@ export interface Operations {
   listMemories: { method: "GET"; path: "/orgs/{org}/memories"; body: never; response: MemoryStorePage };
   listMyAssistants: { method: "GET"; path: "/me/assistants"; body: never; response: MyAssistantList };
   listMyConnectedAccounts: { method: "GET"; path: "/me/connected-accounts"; body: never; response: ConnectedAccountList };
+  listMyConnectorSecrets: { method: "GET"; path: "/me/connector-secrets"; body: never; response: MyConnectorSecretList };
   listMyConversationActions: { method: "GET"; path: "/me/conversations/{conversation_id}/actions"; body: never; response: ConversationActionList };
   listMyConversationFiles: { method: "GET"; path: "/me/conversations/{conversation_id}/files"; body: never; response: ConversationFileList };
   listMyConversationJobs: { method: "GET"; path: "/me/conversations/{conversation_id}/jobs"; body: never; response: ConversationJobList };
@@ -9278,6 +9336,7 @@ export interface Operations {
   setAgentReleasePolicy: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/release-policy"; body: AgentReleasePolicy; response: Agent };
   setAssistantDefaults: { method: "PUT"; path: "/orgs/{org}/assistant-defaults"; body: AssistantDefaults; response: AssistantDefaults };
   setConnectorSecret: { method: "PUT"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: SecretValue; response: Connector };
+  setMyConnectorSecret: { method: "PUT"; path: "/me/connector-secrets/{connector}/{field}"; body: MemberSecretValue; response: MyConnectorSecretField };
   setOrgConnectorSecret: { method: "PUT"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: SecretValue; response: OrgConnector };
   setOrgModelProviderKey: { method: "PUT"; path: "/orgs/{org}/providers/{name}/key"; body: SecretValue; response: ModelProvider };
   setOrgSaml: { method: "PUT"; path: "/orgs/{org}/saml"; body: SamlProviderIn; response: SamlProvider };

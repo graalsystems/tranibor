@@ -123,6 +123,59 @@ def test_an_operation_without_access_is_refused() -> None:
     assert _errors("plugin-server", doc)
 
 
+def test_a_server_declares_the_secrets_each_member_types_for_themself() -> None:
+    """ADR 0278: `member_secret_fields` is optional, each a name and a title, at most eight, no other key."""
+    doc = _example("plugin-server")
+    assert doc["member_secret_fields"][0]["name"] == "user_token"
+    assert not _errors("plugin-server", doc)
+    without = {key: value for key, value in doc.items() if key != "member_secret_fields"}
+    assert not _errors("plugin-server", without)  # a server written before ADR 0278 stays valid
+    assert not _errors("plugin-server", doc | {"member_secret_fields": []})
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        {"name": "user_token"},  # a title is required: the console labels the field with it
+        {"name": "user_token", "title": ""},
+        {"name": "user_token", "title": "t" * 101},
+        {"name": "UserToken", "title": "t"},
+        {"name": "user-token", "title": "t"},
+        {"name": "user_token", "title": "t", "description": "d" * 501},
+        {"name": "user_token", "title": "t", "value": "a value has no place in a declaration"},
+        "user_token",
+    ],
+)
+def test_a_malformed_member_secret_field_is_refused(field: Any) -> None:
+    assert _errors("plugin-server", _example("plugin-server") | {"member_secret_fields": [field]})
+
+
+def test_a_server_asks_a_member_for_eight_secrets_at_most() -> None:
+    fields = [{"name": f"token_{n}", "title": f"Token {n}"} for n in range(9)]
+    assert not _errors("plugin-server", _example("plugin-server") | {"member_secret_fields": fields[:8]})
+    assert _errors("plugin-server", _example("plugin-server") | {"member_secret_fields": fields})
+
+
+def test_the_connector_view_of_a_server_carries_the_member_secret_fields() -> None:
+    server = SCHEMAS["OrgConnectorServer"]["properties"]["member_secret_fields"]
+    assert server["items"] == {"$ref": "#/components/schemas/MemberSecretFieldSpec"}
+    assert "member_secret_fields" not in SCHEMAS["OrgConnectorServer"]["required"]
+    # the value a member types is write-only and no response schema has a field for it
+    assert SCHEMAS["MemberSecretValue"]["properties"]["value"]["writeOnly"] is True
+    returned = [
+        SCHEMAS[name]
+        for name in (
+            "MyConnectorSecretField",
+            "MyConnectorSecret",
+            "MyConnectorSecretList",
+            "ConnectorMemberSecrets",
+            "ConnectorMemberSecretHolder",
+            "ConnectorMemberSecretSet",
+        )
+    ]
+    assert not [schema for schema in returned if "value" in schema["properties"]]
+
+
 def test_a_read_operation_has_no_compensation() -> None:
     doc = copy.deepcopy(_example("plugin-server"))
     doc["operations"][0]["compensation"] = {"operation": "nothing"}
