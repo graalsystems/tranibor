@@ -99,6 +99,7 @@ from .knowledge import (
     MemoryProfile,
     MemoryStore,
 )
+from .memory_ingestion import MemoryIngestionRecord
 from .notices import NoticeChannel, PersonalNotice
 from .offered_knowledge import KnowledgeSeedTombstone
 from .outposts import Outpost, OutpostCall, OutpostEnrolment, OutpostInstance, OutpostRun
@@ -306,6 +307,7 @@ __all__ = [
     "McpServerRequest",
     "Membership",
     "MemoryFact",
+    "MemoryIngestionRecord",
     "MemoryProfile",
     "MemoryStore",
     "ModelCatalogueRow",

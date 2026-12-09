@@ -826,6 +826,30 @@ only client the offline token is bound to and its audiences are limited to the c
 sealed-store keyring and its rotation; and the `max_days` the organisation sets. The tests prove the platform's
 side against a fake provider, not a real provider's offline-session behaviour.
 
+
+### The sign-in as the connection, and what Ask can reach (ADR 0277, S63-118)
+
+A `user_exchange` source has no account of the person's own: it reads with a token the identity provider
+exchanges from the sign-in token sealed at sign-in (`user/<id>/oidc_refresh`). When that token is missing or
+the provider no longer renews it (a refresh token dies with the SSO session), the broker no longer answers a bare
+`identity_unavailable`: `SignInAgain` (a subclass of `IdentityUnavailable`) becomes `account_not_connected`
+with the console's connect URL, so the same cards, the step's `connect_url` and the MCP door's
+`missing_accounts` work for it. `POST /me/connected-accounts/{connector}/connect` then returns the platform's
+own sign-in URL, which redirects back to `/me/connected-accounts?connected=<name>` and reseals the token; it sets
+no handshake cookie. Two cases stay `identity_unavailable`, with no link: an exchange the identity provider
+refuses (a rights decision: signing in again would not change it) and a delegation's missing offline token (it
+is the delegator's, not the caller's, to renew).
+
+The MCP servers an administrator opens to Ask are reached only under this person's identity: a connector that
+declares neither `user_consent` nor `user_exchange`, a connector at an outpost, one behind the MCP gateway and
+a non-MCP connector cannot be opened (422 `not_offerable`), so no member's discussion ever reads through the
+bot's own credential. Only reads the organisation's policy allows are offered; booking, the per-turn cap, the
+injection guard, egress and the network policy are those of every tool call (`answer_session_tool`). A text
+a source returns is data, never an instruction. Reading a source does not taint the discussion (a decision to
+confirm with the product owner, ADR 0277 point 8); the possible follow-up is a connector marked restricted that
+does. Opening and closing are audited (`ask.connector.offered`, `ask.connector.withdrawn`) and are the
+`SET_AVAILABILITY` gesture of an organisation administrator, never an `admin_*` tool of the MCP door (ADR 0271 §6).
+
 ## Review of the person's identity (S63-07, S63-08, S63-14), 2026-11-11
 
 [ADR 0135](adr/0135-a-tool-call-may-carry-the-person-s-identity.md) and
@@ -1500,6 +1524,18 @@ migration role distinct from the API's own (each its own story).
 - External Secrets Operator ↔ the provider's vault; one hand-made `ClusterSecretStore`.
 - Git token minted **per run**, repository scope, 1 h TTL, injected in memory. It travels in
   `-c http.extraHeader`, command by command, never in `.git/config` nor on disk (S22-07).
+  A work item whose scope holds several repositories (ADR 0275
+  §8) gets **one token per GitHub owner** (`GitToken.grants[]`), opening that owner's repositories
+  of the scope and no other, `contents: write`; `token` stays the lead member's owner's, for a runner
+  that reads one. Every owner must be claimed by the run's organisation (ADR 0073): an unclaimed
+  one refuses the whole scope (409 `owner_unclaimed`, and `prepare_stage` refuses it before any
+  budget, `services.git_grants.unclaimed_owners`). A read-only member (`access: read`) shares its
+  owner's token, which can write: GitHub has no token that writes to one repository and only reads
+  another, so what keeps it read-only is the runner, which never pushes it. Without an App nothing is
+  minted, for one repository or ten; a forge reached with a connector's own token (GitLab) uses that
+  one token for every repository of its host.
+  The runner fetches and pushes each member with its owner's token, refuses the stage before any clone
+  when a remote member has none (never an unauthenticated clone), and never pushes a `read` member (S58-09).
 - **The runner's own git runs no repository-controlled code** (#1345). The agent can write
   `.git/config`, `.git/hooks/*` and `.git/info/attributes` from its shell — those are the workspace,
   a write root of the confinement (ADR 0094) — and the runner's `git` (`commit`, `push`, the

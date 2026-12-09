@@ -813,6 +813,25 @@ at the next stage instead: the ticket escalates with a configuration refusal tha
 project holds; set the field, then replay the stage. A change across several repositories is one child per
 repository ([One child work item per element](#one-child-work-item-per-element-then-a-join)).
 
+**The runner's workspace for a scope of several repositories** (ADR 0275
+§3-4, S58-09; what sends such a stage input is S58-11). A stage input whose `delivery.repositories` lists
+several repositories is cloned member by member into `<workspace>/<path>/`, each its own git repository
+(the workspace's root is none), and the agent works at the root; `task.md` lists the directories. The
+project's checks run in each `write` member's directory (the stage's commands: the stage input carries no
+commands per member yet), a check passing only when it passes in every one; the project's `dod.facts` run
+at the root. Allowed and forbidden paths, the scope check and the diff are written from the root
+(`api/src/x.py`). A `read` member's directory is a forbidden path: the agent's guard refuses a write there,
+the scope check reverts one that got through, and one left at publication fails the step (`reason: scope`);
+it is never committed nor pushed. Each `write` member with commits is committed and pushed on its own work
+branch, one without changes pushes nothing; the result's `delivery.repositories` names each member pushed
+(`name`, `branch`, `head`), `delivery.branch`/`commits` stay the lead member's, or the first pushed member's
+when the lead pushed nothing, and `reports` holds `start_commit` (the lead's) and `start_commit:<name>`. Each
+member is fetched and pushed with the grant of the owner its URL names (`GitToken.grants[]`); a member
+reached over the network that no grant covers fails the stage before anything is cloned (`CLONE_FAILED`),
+a member on the runner's file system (`file://`, a path) needs none. Without `delivery.repositories`, the
+one repository is the root, exactly as before. Files the agent writes at the root, outside every member,
+are in no repository and are never delivered.
+
 A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
 To make one ticket work on another repository, pick it in the ticket's *Repository* selector, give
@@ -2293,7 +2312,9 @@ A **memory** holds facts learned from work: proposed by agents, accepted by peop
 **global** memories (an organisation administrator, `agent:manage`), each with a reach (`org`, or the
 listed `projects`), and **project** memories (a project owner, `project:write`), read by that project's
 
-The **Memories** page (`/memories`) ends with a **Does memory help?** card: the organisation's tickets of the last 4, 12 or 26 weeks, with and without a memory (tickets, first-pass merge rate, cost per ticket) and the report's verdict (`GET /orgs/{org}/memory/ab-report`).
+The **Memories** page (`/memories`) lists the organisation memories, then a **Project memories** card (#2776): what runs write lands in each project's `shared` memory, so this card is where an organisation without a global memory sees what its agents learnt. For each project you may read it gives whether memory is on, whether its backend answers a search (`answers` / `not answering`, with the error on hover), the proposals waiting for review (counted up to 100), how many runs of the last 4 weeks received at least one memory in their context pack, and the last time one did; each row links to the project's memory page (`GET /orgs/{org}/memory/projects`). A backend that does not answer (an embedding provider out of credit, say) is named at the top of the card: runs then receive no memory and what they learn is not recorded. The project's memory page says the same at its top, and says when none of its recent runs received a memory (`GET /projects/{id}/memory/health`). Each cycle of a project's memory loop leaves its outcome on the project: when the last one failed (and none succeeded since), the card shows `not learning` with the error on hover, and the **Inbox** lists the project under **Memory not learning**, with when it failed, its last success and the error (`GET /orgs/{org}/memory/failures`, read from the database alone). The item leaves the inbox at the next successful cycle.
+
+The page ends with a **Does memory help?** card: the organisation's tickets of the last 4, 12 or 26 weeks, with and without a memory (tickets, first-pass merge rate, cost per ticket) and the report's verdict (`GET /orgs/{org}/memory/ab-report`). A project counts as "with memory" only when at least one run of its closed tickets received a memory: a project whose policy turns memory on but whose runs received none is counted in neither group and named in the detail (`starved_projects`), and the weekly report is posted for it too, as a warning.
 runs only.
 
 ```bash
@@ -4122,6 +4143,25 @@ curl -X PATCH "$TRANIBOR_URL/api/v1/orgs/<org>" -H "Authorization: Bearer $TRANI
 
 (`null` returns to `person`; anyone but the organisation's administrator gets `403`, and each change is audited
 as `org.update`), or on *Administration → Starting workflows from a discussion*.
+
+### The MCP servers Ask can use
+
+*Administration › Ask* lists the organisation's connectors under **MCP servers Ask can use** ([ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)). An
+administrator opens a connector to Ask by ticking its row and pressing **Open to Ask** (**Close** takes it back; several rows at once, each answered on its own): every member's discussion with Ask can then read what
+that server holds, **each as themselves**, so the server's own rights decide what each person sees. A connector
+that answers under its own identity only, an outpost, the MCP gateway and a non-MCP connector cannot be opened;
+the page says why. The page also names the tools Ask is not offered (past the cap, or a name the model APIs
+refuse), and a link to the connector opens the operations still closed in the organisation's policy: only the
+`allowed` reads are offered.
+
+A member sees, in the composer next to the model, a **Sources** chip: the number of sources Ask can use, a dot when
+one needs a connection, and a list with a **Connect**, **Sign in again** or **Reconnect** button for it; the same
+table, **Sources Ask can use**, is on *My connected accounts*. The chip is absent when no source is open. A source that reads with the person's own account (`user_consent`) is
+connected once, from there. One that reads with the person's sign-in (`user_exchange`) asks to **sign in
+again** when the sign-in no longer reaches it (the sign-in lasts as long as the single sign-on session);
+after it the person is brought back to their discussion. Until then Ask says what it could not read and goes on
+without that source. To prepare a product's tickets, Ask reads the tracker and the documents as the member, then
+proposes the request with the card the member confirms.
 
 ### Handing files to a work item
 

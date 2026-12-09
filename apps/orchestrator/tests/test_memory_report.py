@@ -49,6 +49,8 @@ async def test_the_report_is_posted_on_the_project_channel(setup: Fixture) -> No
 
     assert report["org"] == "northwind"
     assert report["verdict"] == "not enough data", "three tickets prove nothing"
+    # Memory on, no run given a memory (#2776): measured, posted, and named as such.
+    assert report["starved"] == ["billing-api"]
     titles = [message.title for _, message in setup.adapters.notify.sent]
     assert any("A/B report" in title for title in titles), titles
 
