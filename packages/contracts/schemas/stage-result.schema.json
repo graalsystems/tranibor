@@ -160,7 +160,7 @@
         },
         "delivery": {
           "x-plugin": "software-delivery",
-          "description": "The software-delivery plugin's section (ADR 0181 C2): the branch the step pushed and its commits.",
+          "description": "The software-delivery plugin's section (ADR 0181 C2): the branch the step pushed and its commits. For a scope of several repositories (ADR 0275), `repositories` holds one entry per member the step pushed to, and `branch` and `commits` stay the lead member's.",
           "type": [
             "object",
             "null"
@@ -179,6 +179,38 @@
                 "type": "string"
               },
               "default": []
+            },
+            "repositories": {
+              "description": "What the step pushed in each member of a scope of several repositories (ADR 0275 §5); absent for a scope of one.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "maxItems": 10,
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "branch"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                  },
+                  "branch": {
+                    "type": "string"
+                  },
+                  "head": {
+                    "description": "The commit at the branch's head, when the runner knows it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
             }
           }
         }

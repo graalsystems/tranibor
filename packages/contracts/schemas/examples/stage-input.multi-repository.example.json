@@ -1,0 +1,51 @@
+{
+  "schema": "tranibor/StageInput/v1",
+  "run_id": "01J8ZQK4C9R7M3N2P5T6V7W8X9",
+  "attempt": 1,
+  "trace_parent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "project": { "slug": "billing-api", "org": "acme" },
+  "work_item": {
+    "key": "acme/billing-api#123",
+    "title": "Credit notes are left out of the invoice total, in the API and on the invoice page",
+    "body": "When an order has a credit note, the total shown ignores the discount.",
+    "url": "https://github.com/acme/billing-api/issues/123",
+    "size": "M", "risk": "low",
+    "links": { "spec_comment": "https://github.com/acme/billing-api/issues/123#issuecomment-1", "plan_comment": null, "change_request": null }
+  },
+  "transition": { "id": "t-implement", "role": "implement", "from": "ready", "to": "in_progress",
+    "outputs": ["branch", "commits"], "inputs": ["spec", "allowed_paths"] },
+  "delivery": {
+    "repo": { "url": "https://github.com/acme/billing-api.git", "base_branch": "main",
+      "work_branch": "work/123-credit-notes", "clone_depth": 50 },
+    "repositories": [
+      { "name": "billing-api", "path": "billing-api", "access": "write", "url": "https://github.com/acme/billing-api.git",
+        "base_branch": "main", "work_branch": "work/123-credit-notes", "clone_depth": 50 },
+      { "name": "billing-web", "path": "billing-web", "access": "write", "url": "https://github.com/acme/billing-web.git",
+        "base_branch": "main", "work_branch": "web/123-credit-notes", "clone_depth": 50 },
+      { "name": "pricing-rules", "path": "pricing-rules", "access": "read", "url": "https://gitlab.com/acme-finance/pricing-rules.git",
+        "base_branch": "develop", "work_branch": "work/123-credit-notes", "clone_depth": 1 }
+    ],
+    "commands": { "test": "make test" } },
+  "agent": { "backend": "claude-code", "launch": { "command": ["claude-code-acp"], "env": {}, "files": {} } },
+  "model": { "litellm_model": "anthropic/claude-sonnet-5", "base_url": "http://litellm.gateway:4000",
+    "api_format": "openai", "params": { "temperature": 0 } },
+  "gateway_key": "sk-tranibor-run-01J8ZQK4C9R7M3N2P5T6V7W8X9",
+  "budget": { "usd": 12.0, "max_turns": 80, "max_minutes": 60 },
+  "allowed_paths": ["billing-api/src/orders/**", "billing-api/tests/orders/**", "billing-web/src/invoices/**"],
+  "memory_scope": "project",
+  "memories": [
+    { "label": "global:security-lessons", "scope": "global", "slug": "security-lessons", "mode": "read", "namespace": "org:northwind#memory:security-lessons" },
+    { "label": "project:shared", "scope": "project", "slug": "shared", "mode": "write", "namespace": "billing-api" }
+  ],
+  "context_pack_url": "s3://tranibor/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/context.json",
+  "playbook": { "ref": "implement@sha256:3b1f0c", "prompt_url": "s3://tranibor/runs/01J8ZQK4C9R7M3N2P5T6V7W8X9/prompt.md", "prompt": null },
+  "tools": { "mcp": {
+    "tranibor": { "url": "http://localhost:7777/mcp" },
+    "memory": { "url": "http://ecphoria.memory:8432/mcp" } } },
+  "permissions": {
+    "write_paths": ["billing-api/src/orders/**", "billing-api/tests/orders/**", "billing-web/src/invoices/**"],
+    "deny_commands": ["kubectl", "terraform apply", "git push --force"],
+    "allow_domains": ["github.com", "gitlab.com", "pypi.org"],
+    "dod_iterations": 3, "max_findings": 5 },
+  "callbacks": { "api_url": "https://api.tranibor.acme.dev/internal", "run_token": "eyJhbGciOiJFUzI1NiJ9.e30.sig" }
+}
