@@ -9579,6 +9579,14 @@ components:
         arguments: { type: [object, "null"], additionalProperties: true, description: "a JSON Schema (2020-12, no $ref, at most 8 KiB) the arguments of every call must also satisfy, whichever agent calls; `{project}` is the run's project slug (ADR 0128)" }
         platform_arguments: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/PlatformArgument" }, default: [], description: "the arguments the organisation's rule says the PLATFORM fills on a governed call of this operation, never the agent: what a connector type or a plugin's server declares for its own operations (`platform_arguments` of `plugin-server.schema.json`), said here by the administrator for a discovered tool, which declares nothing. Empty for an operation whose type or plugin server declares them. For a write through an outpost, listing `action_key` is the statement that the operation takes the platform's idempotency key: after a doubt it may be delivered again with the same key (ADR 0149 §5-6)" }
         in_doubt_accepted: { type: boolean, default: false, description: "the administrator's explicit statement that an in-doubt outcome is accepted for this operation: a write through an outpost is delivered at most once, and when the instance that claimed it never answers, its action ends `in_doubt` (ADR 0149 §5-6). True only for a write of a connector of type `mcp-outpost`" }
+        effects: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/OperationEffect" }, default: [], description: "what the operation does beyond `access` (ADR 0253): the organisation's classification, with the floor its plugin or its type declares" }
+        hinted_access: { type: [string, "null"], enum: [read, write, null], description: "what the server's `readOnlyHint` said at the last discovery: a suggestion that decides nothing once a person opened the operation, and what a drift is judged against (ADR 0253 §3-4)" }
+        hinted_effects: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/OperationEffect" }, default: [], description: "the effects the server's `destructiveHint` and `openWorldHint` suggest (ADR 0253 §3)" }
+        access_set_by_person: { type: boolean, default: false, description: "a person set `access` and `effects`: a discovery never overwrites them (ADR 0253 §2)" }
+    OperationEffect:
+      type: string
+      enum: [destructive, external, exports_data]
+      description: "What a write does beyond `access` (ADR 0253). `destructive`: it removes or overwrites what no compensation restores. `external`: it reaches people or systems outside the organisation. `exports_data`: it sends the organisation's data out; such a call needs a person once its run read a restricted base. `destructive` and `external` only on a write."
     PlatformArgument:
       type: string
       enum: [action_key, work_item_key]
@@ -9996,6 +10004,8 @@ components:
       type: object
       properties:
         policy: { type: [string, "null"], enum: [allowed, approval, forbidden, null] }
+        access: { type: [string, "null"], enum: [read, write, null], description: "the organisation's classification (ADR 0253 §2). Refused (422) to lower what a plugin or a type declares; a write turned into a read asks for a fresh authentication (401 `step_up_required`). Once set, a discovery never overwrites it; absent leaves it" }
+        effects: { type: [array, "null"], uniqueItems: true, items: { $ref: "#/components/schemas/OperationEffect" }, description: "the operation's effects (ADR 0253). Refused (422) to remove a declared one, and `destructive` or `external` on a read; null or empty clears the ones the organisation added; absent leaves them" }
         groups: { type: [array, "null"], items: { type: string } }
         price_usd: { type: [number, "null"], minimum: 0 }
         approver_group: { type: [string, "null"], description: "an identity-provider group; null clears it" }

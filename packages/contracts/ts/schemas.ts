@@ -1245,6 +1245,8 @@ export type PluginProfile = {
 /** a tool the server may serve; a tool not listed is refused */
 export type PluginServerOperation = {
   name: string;
+  /** what the operation does beyond `access` (ADR 0253): `destructive` (removes or overwrites what no compensation restores), `external` (reaches people or systems outside the organisation), `exports_data` (sends the organisation's data out, which needs a person once the run read a restricted base). A floor an organisation may add to and never lower; `destructive` and `external` only on a write */
+  effects?: Array<"destructive" | "external" | "exports_data">;
   /** required: nothing is assumed read */
   access: "read" | "write";
   description?: string;
