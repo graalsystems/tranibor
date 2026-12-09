@@ -311,3 +311,64 @@ def test_no_firecrawl_server_is_offered() -> None:
     back = _line(id="firecrawl", title="Firecrawl", registry="io.github.firecrawl/firecrawl-mcp-server")
     assert gen.excluded_name(back, EXCLUSIONS["names"]) is not None
     assert "firecrawl" not in mcp_catalogue.CATALOGUE_PATH.read_text(encoding="utf-8").lower()
+
+
+def _graphql_with_an_ip_allow_list_refusal(request: httpx.Request) -> httpx.Response:
+    """GitHub's answer for a public repository of an organisation that allow-lists IP addresses."""
+    data = {"r0": None, "r1": None}
+    errors = [
+        {"type": "FORBIDDEN", "path": ["r0"], "extensions": {"ip_allow_list_failure": True}},
+        {"type": "NOT_FOUND", "path": ["r1"]},
+    ]
+    return httpx.Response(200, json={"data": data, "errors": errors}, request=request)
+
+
+def test_a_repository_refused_by_an_ip_allow_list_is_read_without_the_token() -> None:
+    seen: list[tuple[str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.path, request.headers.get("Authorization")))
+        if request.url.path == "/graphql":
+            return _graphql_with_an_ip_allow_list_refusal(request)
+        body = {
+            "full_name": "fenced/mcp",
+            "stargazers_count": 42,
+            "archived": False,
+            "license": {"spdx_id": "Apache-2.0"},
+        }
+        return httpx.Response(200, json=body, request=request)
+
+    headers = {"Authorization": "Bearer t"}
+    with httpx.Client(transport=httpx.MockTransport(handler), headers=headers) as client:
+        facts = _github.fetch_repo_facts(client, ["fenced/mcp", "gone/away"])
+    assert facts["fenced/mcp"] == _github.RepoFacts("fenced/mcp", 42, False, "Apache-2.0")
+    assert facts["gone/away"] is None
+    assert seen == [("/graphql", "Bearer t"), ("/repos/fenced/mcp", None)]
+
+
+def test_a_repository_github_refuses_both_ways_stops_the_run_instead_of_dropping() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/graphql":
+            return _graphql_with_an_ip_allow_list_refusal(request)
+        return httpx.Response(403, json={"message": "rate limited"}, request=request)
+
+    with (
+        httpx.Client(transport=httpx.MockTransport(handler)) as client,
+        pytest.raises(_github.GitHubUnreadableError, match="fenced/mcp"),
+    ):
+        _github.fetch_repo_facts(client, ["fenced/mcp", "gone/away"])
+
+
+def test_the_public_read_is_recorded_and_replayed(tmp_path: pathlib.Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/graphql":
+            return _graphql_with_an_ip_allow_list_refusal(request)
+        body = {"full_name": "fenced/mcp", "stargazers_count": 3, "archived": True, "license": None}
+        return httpx.Response(200, json=body, request=request)
+
+    recorder = _recording.RecordTransport(tmp_path, inner=httpx.MockTransport(handler))
+    with httpx.Client(transport=recorder, headers={"Authorization": "Bearer t"}) as client:
+        recorded = _github.fetch_repo_facts(client, ["fenced/mcp", "gone/away"])
+    with _recording.make_client(tmp_path, record=False) as client:
+        assert _github.fetch_repo_facts(client, ["fenced/mcp", "gone/away"]) == recorded
+    assert recorded["fenced/mcp"] == _github.RepoFacts("fenced/mcp", 3, True, None)

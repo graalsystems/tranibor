@@ -15,8 +15,13 @@ from typing import Any
 import httpx
 
 GRAPHQL_URL = "https://api.github.com/graphql"
+REST_URL = "https://api.github.com/repos"
 BATCH = 80
 _REPO_URL = re.compile(r"^https?://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+
+
+class GitHubUnreadableError(RuntimeError):
+    """GitHub refused to say whether a repository exists: the run stops rather than drop an entry."""
 
 
 @dataclass(frozen=True)
@@ -50,8 +55,52 @@ def _query(repos: list[tuple[str, str]]) -> str:
     return "query {\n  " + "\n  ".join(parts) + "\n}"
 
 
+def _facts_of(node: dict[str, Any]) -> RepoFacts:
+    spdx = (node.get("licenseInfo") or {}).get("spdxId")
+    return RepoFacts(
+        full_name=node["nameWithOwner"],
+        stars=int(node["stargazerCount"]),
+        archived=bool(node["isArchived"]),
+        licence=None if spdx in (None, "NOASSERTION") else spdx,
+    )
+
+
+def _public_facts(client: httpx.Client, owner: str, name: str) -> RepoFacts | None:
+    """The repository read without the token, as anyone reads a public repository.
+
+    An organisation with an IP allow list refuses a token from an address it does not list (the
+    hosted runners' among them) with `FORBIDDEN`, though the repository is public. Read again
+    without the `Authorization` header, it answers. The recording is keyed without headers, so the
+    replay finds this exchange like any other.
+    """
+    request = client.build_request("GET", f"{REST_URL}/{owner}/{name}")
+    request.headers.pop("Authorization", None)
+    response = client.send(request)
+    if response.status_code == 404:
+        return None
+    if response.status_code != 200:
+        raise GitHubUnreadableError(
+            f"GitHub answered {response.status_code} for {owner}/{name}, with and without the token: "
+            "nothing is dropped on an answer that says nothing; record again later"
+        )
+    body: dict[str, Any] = response.json()
+    return _facts_of(
+        {
+            "nameWithOwner": body["full_name"],
+            "stargazerCount": body["stargazers_count"],
+            "isArchived": body["archived"],
+            "licenseInfo": {"spdxId": (body.get("license") or {}).get("spdx_id")},
+        }
+    )
+
+
 def fetch_repo_facts(client: httpx.Client, repos: list[str]) -> dict[str, RepoFacts | None]:
     """Facts for each `owner/name`, `None` for a repository GitHub does not know (renamed away, deleted).
+
+    Only GitHub's `NOT_FOUND` makes a repository unknown. Any other error on one repository
+    (`FORBIDDEN` from an organisation's IP allow list, say) is read again without the token, and
+    raises `GitHubUnreadableError` if that fails too: a refusal is not an absence, and an entry
+    dropped on it would leave the catalogue for nothing.
 
     The batches are sorted so the request bodies, hence the recordings, are stable.
     """
@@ -63,17 +112,18 @@ def fetch_repo_facts(client: httpx.Client, repos: list[str]) -> dict[str, RepoFa
         response.raise_for_status()
         payload: dict[str, Any] = response.json()
         data = payload.get("data") or {}
+        errors = {
+            str(error["path"][0]): str(error.get("type", ""))
+            for error in payload.get("errors") or []
+            if error.get("path")
+        }
         for i, (owner, name) in enumerate(batch):
             node = data.get(f"r{i}")
             key = f"{owner}/{name}"
-            if not node:
+            if node:
+                result[key] = _facts_of(node)
+            elif errors.get(f"r{i}", "NOT_FOUND") == "NOT_FOUND":
                 result[key] = None
-                continue
-            spdx = (node.get("licenseInfo") or {}).get("spdxId")
-            result[key] = RepoFacts(
-                full_name=node["nameWithOwner"],
-                stars=int(node["stargazerCount"]),
-                archived=bool(node["isArchived"]),
-                licence=None if spdx in (None, "NOASSERTION") else spdx,
-            )
+            else:
+                result[key] = _public_facts(client, owner, name)
     return result

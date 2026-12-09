@@ -188,3 +188,13 @@ def test_a_host_under_a_hosting_platform_is_shared() -> None:
     assert SUFFIXES.shared("app.vercel.app")
     assert not SUFFIXES.shared("mcp.vendor.com")
     assert not SUFFIXES.shared("workers.dev")
+
+
+def test_github_refusing_the_stars_leaves_the_repositories_out_not_the_report() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"message": "secondary rate limit"}, request=request)
+
+    left_out: dict[str, int] = {}
+    found = dm.awesome_candidates("t", ["a/b", "c/d"], left_out, transport=httpx.MockTransport(handler))
+    assert found == []
+    assert left_out == {"repositories GitHub did not let us read": 2}
