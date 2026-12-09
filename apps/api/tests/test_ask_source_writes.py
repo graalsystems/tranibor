@@ -408,3 +408,25 @@ async def test_the_runner_is_offered_the_write_too(
     listed = await _runner_lists(runner_http, conversation)
     assert WRITE in listed, listed
     assert listed == _offered(upstream, len(upstream.model.requests) - 1)
+
+
+async def test_a_connector_restricted_to_groups_the_person_is_not_in_offers_and_confirms_no_write(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    """ADR 0279 reaches writes: none is offered, and one proposed before the restriction is not run."""
+    from tranibor_api.db.models import OrgConnector
+    from tranibor_api.db.session import session_scope
+
+    await _ready(client)
+    await _sign_in_sealed()
+    conversation, (action,) = await _proposed(client, upstream)
+    source.received.clear()
+    async with session_scope(orgs="*") as session:
+        row = (await session.execute(select(OrgConnector).where(OrgConnector.name == SUPPLIER))).scalar_one()
+        row.user_groups = ["a-group-nobody-is-in"]
+    refused = await client.post(_confirm_url(conversation, action["id"]))
+    assert refused.status_code == 409 and refused.json()["code"] == "not_available", refused.text
+    assert _calls(source) == []
+    upstream.model.requests.clear()
+    await _ask_turn(client, upstream)
+    assert WRITE not in _sent_tools(upstream)
