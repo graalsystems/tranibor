@@ -18,6 +18,7 @@ from tranibor_api.services import (
     offer_tracker_assignee,
     persist_event,
     personal_notices,
+    record_held_note,
     record_human_verdict,
     record_terminal_outcome,
     reopen_work_item,
@@ -138,6 +139,50 @@ async def mirror_state(payload: dict[str, Any]) -> dict[str, Any]:
                 **_via(bundle),
             )
         return {"state": state_name, "display": state.display if state else state_name}
+
+
+#: The note a held task leaves in its person's inbox (`note_held_step`).
+HELD_NOTE = "step_failed"
+
+
+@activity.defn(name="note_held_step")
+async def note_held_step(payload: dict[str, Any]) -> dict[str, Any]:
+    """A failed step holds its work item where it started, paused (tranibor#2808): a work item that names an
+    assistant's task (`documents.task`) leaves its person a `step_failed` note, which their inbox lists
+    with the task's other deliveries: which step, why, and what the work item has cost. Nothing is retried.
+    Any other work item says it in its state's reason, as before. Idempotent: the same note, the same
+    revision."""
+    async with db() as session:
+        bundle = await project_bundle(session, payload["project_id"])
+        item = await load_work_item(session, payload["work_item_id"])
+        task = (item.documents or {}).get("task")
+        if not isinstance(task, dict):
+            return {"noted": False}
+        name = str(task.get("task") or "task")
+        why = str(payload.get("reason") or "no reason given")
+        run = await session.get(Run, payload["run_id"]) if payload.get("run_id") else None
+        # The summary of the step's own run only: a refusal before any run leaves an earlier step's last run.
+        ours = run is not None and run.work_item_id == item.id and run.transition_id == payload["transition"]
+        summary = str((run.result or {}).get("summary") or "") if ours and run is not None else ""
+        if summary and summary not in why:
+            why = f"{why}: {summary[:1000]}"
+        text = (
+            f"# The task `{name}` stopped\n\n"
+            f"Its step `{payload['transition']}` failed, and it is not tried again: another attempt would "
+            "meet the same failure.\n\n"
+            f"**Why**: {why}\n\n"
+            f"**Cost so far**: ${float(payload.get('cost_usd') or 0.0):.2f}\n\n"
+            "Run the task again once the cause is fixed, or stop it."
+        )
+        row = await record_held_note(
+            session,
+            org_id=bundle.project.org_id,
+            item=item,
+            name=HELD_NOTE,
+            text=text,
+            transition=str(payload["transition"]),
+        )
+        return {"noted": True, "artifact": row.id, "version": row.version}
 
 
 @activity.defn(name="record_status_comment_missed")

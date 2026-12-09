@@ -20,30 +20,34 @@ export default function InboxPage() {
     queryFn: () => api.projects(org),
     staleTime: 30_000,
   });
+  const picker = (
+    <label className="flex items-center gap-2 text-sm">
+      <span className="text-ink-muted">{t("shell.inboxPage.project")}</span>
+      <Select
+        aria-label={t("shell.inboxPage.project")}
+        value={project ?? ""}
+        onChange={(event) =>
+          router.replace(
+            event.target.value
+              ? `/inbox?project=${encodeURIComponent(event.target.value)}`
+              : "/inbox",
+          )
+        }
+      >
+        <option value="">{t("shell.inboxPage.allProjects")}</option>
+        {(projects.data?.items ?? []).map((p) => (
+          <option key={p.slug} value={p.slug}>
+            {p.name}
+          </option>
+        ))}
+      </Select>
+    </label>
+  );
   return (
-    <div className="space-y-6">
-      <label className="flex items-center gap-2 text-sm">
-        <span className="text-ink-muted">{t("shell.inboxPage.project")}</span>
-        <Select
-          aria-label={t("shell.inboxPage.project")}
-          value={project ?? ""}
-          onChange={(event) =>
-            router.replace(
-              event.target.value
-                ? `/inbox?project=${encodeURIComponent(event.target.value)}`
-                : "/inbox",
-            )
-          }
-        >
-          <option value="">{t("shell.inboxPage.allProjects")}</option>
-          {(projects.data?.items ?? []).map((p) => (
-            <option key={p.slug} value={p.slug}>
-              {p.name}
-            </option>
-          ))}
-        </Select>
-      </label>
-      <InboxView key={project ?? "all"} project={project} />
-    </div>
+    <InboxView
+      key={project ?? "all"}
+      project={project}
+      projectControl={picker}
+    />
   );
 }

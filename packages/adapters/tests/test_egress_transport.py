@@ -86,6 +86,15 @@ async def test_a_port_and_a_family_must_match() -> None:
         await _get("https://allowed.test/x", inner)
 
 
+async def test_a_host_open_to_another_family_only_says_which_family_is_missing() -> None:
+    """#2835: the refusal the adapters' callers see keeps the families the host is open to."""
+    inner = Recorder()
+    with use_policy(_policy("allowed.test"), family="workers"), pytest.raises(EgressRefusedError) as refused:
+        await _get("https://allowed.test/x", inner)
+    assert inner.seen == [] and refused.value.allowed_for == ("api",)
+    assert "is allowed in organisation northwind for api but not for workers (used_by)" in str(refused.value)
+
+
 async def test_without_a_policy_in_context_enforce_fails_closed_and_warn_passes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

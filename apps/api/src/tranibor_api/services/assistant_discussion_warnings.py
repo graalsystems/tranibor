@@ -13,7 +13,7 @@ one able to see why. Each is a readiness warning (`AssistantReadiness.warnings`)
   no retention cap), so a backend that does not declare it reuses no query is refused there, ceiling open or
   not. The warning gives `web_search`'s own reasons, read for such a space.
 - **the knowledge of the house assistant** (`knowledge_not_offered`). Ask reads the bases its person reads
-  only when its manifest declares `knowledge: [{reach: person}]` (0.3.2 and later). The reconcile never
+  only when its manifest declares `knowledge: [{reach: person}]` (0.3.3 and later). The reconcile never
   upgrades an installed plugin, so an organisation that had an older Ask is told which version to take.
 
 A warning never changes the status: the web is born closed (ADR 0083), and an assistant without it still
@@ -93,7 +93,7 @@ async def _knowledge_warnings(
 ) -> list[AssistantReadinessItem]:
     """The house assistant whose manifest does not declare `reach: person` (Ask 0.3.1 and before) reads no
     base of the organisation: no discussion is offered `knowledge_search`. The reconcile never upgrades an
-    installed plugin (`ask_install`), so an organisation that had Ask before 0.3.2 keeps it until an
+    installed plugin (`ask_install`), so an organisation that had Ask before 0.3.3 keeps it until an
     administrator upgrades the plugin; the warning says so, and which version to take when the deployment
     carries one."""
     from .ask_install import ASSISTANT, PLUGIN, supplied_version_reaching_person

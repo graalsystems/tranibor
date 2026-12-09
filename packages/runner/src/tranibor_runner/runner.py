@@ -606,7 +606,12 @@ class Runner:
                 ),
             ) as agent:
                 # 7. premier tour
-                prompt = _under_the_recap(recap_text, self._prompt(stage_input, workspace.path))
+                prompt = _under_the_recap(
+                    recap_text,
+                    self._prompt(
+                        stage_input, workspace.path, playbook_in_system=_carries_playbook(plan, workspace)
+                    ),
+                )
                 await self._record_tool_instructions(journal, prompt)
                 budget_seconds = stage_input.budget.max_minutes * 60
                 # A key the gateway refuses for budget refuses every further turn too: no DoD
@@ -1864,18 +1869,26 @@ class Runner:
         except Exception:
             return None
 
-    def _prompt(self, stage_input: StageInput, workspace: Path) -> str:
+    def _prompt(self, stage_input: StageInput, workspace: Path, *, playbook_in_system: bool = False) -> str:
         """Rendered playbook + task. The playbook comes from the orchestrator, never from the repository.
 
         What the run gives the agent follows the playbook, before the task: its skills, its knowledge
         bases, and, when it was offered tool scripts, "Calling tools from a script" (S57-11b). That
         section was the tail of `task.md` until the first live matrix (2026-11-06): after the task's
         output contract, and after agent instructions that name each MCP tool to read, no model of it
-        wrote a script."""
+        wrote a script.
+
+        `playbook_in_system`: the backend's configuration already makes the playbook the agent's system
+        prompt (opencode, #2836), so the prompt leaves it out and opens with what follows it."""
+        task = (workspace / run_dir.path("task.md")).read_text(encoding="utf-8")
+        if playbook_in_system:
+            head = "\n\n".join(
+                part for part in (self.skills_index, self.knowledge_index, self.tool_instructions) if part
+            )
+            return f"{head}\n\n---\n\n{task}" if head else task
         playbook = stage_input.playbook.prompt or ""
         if not playbook and stage_input.playbook.prompt_url:
             playbook = f"(playbook: {stage_input.playbook.ref})"
-        task = (workspace / run_dir.path("task.md")).read_text(encoding="utf-8")
         if self.skills_index:
             playbook = f"{playbook}\n\n{self.skills_index}"
         if self.knowledge_index:
@@ -2047,6 +2060,20 @@ def _work_branch(stage_input: StageInput) -> ResultDelivery | None:
     a repository."""
     repository = repository_of(stage_input)
     return ResultDelivery(branch=repository.work_branch) if repository else None
+
+
+def _carries_playbook(plan: Any, workspace: Workspace) -> bool:
+    """Whether the agent will read the playbook as its system prompt (#2836): the plan names the file
+    that carries it, and the workspace holds that file as the plan wrote it. A repository's own file, or
+    one an earlier run of the step left with another playbook, carries something else: the playbook then
+    stays in the first prompt."""
+    name = getattr(plan, "instructions_file", None)
+    if not name:
+        return False
+    try:
+        return bool((workspace.path / name).read_text(encoding="utf-8") == plan.files[name])
+    except (OSError, KeyError):
+        return False
 
 
 def _materialize(plan: Any, workspace: Workspace, stage_input: StageInput) -> list[str]:

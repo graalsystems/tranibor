@@ -138,6 +138,11 @@ The list is one half of the organisation's network policy; the other half is its
 a host the ceiling denies, or that lies outside its allowed set, is refused before any opening is
 asked for (422 at the add, 403 at the call, in every egress mode), and cannot be opened at all.
 The hosts opened for `runners` join every run's network as implied hosts, under the same deny lists.
+A connector's hosts are opened for `api` and `workers`: the API calls them for a discovery, a test and
+an agent step's tool call (the broker), the workers for a job step's tool call and a governed action's
+effect; a run never calls them itself, so never `runners` (#2835). A call refused because the host is
+open for other families only says so: ``egress refused: `x.test` is allowed in organisation acme for
+api but not for workers (used_by)``, and the fix is that family in the rule's `used_by`, not a new host.
 
 **An outbound proxy for web reading and search** ([ADR 0087](adr/0087-an-organisation-has-one-outbound-proxy.md)).
 An `org_admin` can route the organisation's `web_fetch`, `web_search` and knowledge web crawl through one
@@ -3227,6 +3232,24 @@ installed directory (a project's own files are never overwritten), and sets `OPE
 A run therefore makes no npm call. A project that declares its own opencode plugins still installs them, and
 needs the registry in its `network` section.
 
+**The step's instructions are opencode's system prompt** (#2836). Left to itself, opencode sends its own
+provider prompt as the system message, a coding-CLI persona of about 10 000 characters ("You are opencode, an
+interactive CLI tool…", "minimize output tokens"), and the step's playbook and task arrived as the user message
+under it; local models (qwen3 14B and 30B-A3B through the gateway) then ended their turn after the first tool
+result. The `opencode.json` the runner writes therefore defines an agent `tranibor` (`mode: primary`, made the
+`default_agent`, which `opencode acp` gives the session) whose `prompt` is a short header followed by the
+playbook, and the first prompt carries only what follows the playbook: the skills and knowledge indexes, the tool-script
+section and the task. In the pinned 1.18.31 an agent's `prompt` **replaces** the provider prompt entirely;
+opencode still appends its environment section (the model's name, `Working directory: …`, the platform,
+the date), the project's `AGENTS.md`, its MCP servers' instructions and its built-in skills list, so the model
+is told its working directory by opencode itself, and the header points at that line. Checked with the real
+binary of the runner image over ACP: the system message went from 9 569 characters opening "You are opencode"
+to the header, the playbook and that environment section, and the user message holds the task alone. The
+playbook is written with its `{` escaped, so a `{env:…}` or `{file:…}` in it is never substituted by opencode.
+When the repository has its own `opencode.json` (the runner never overwrites it), or an agent's `launch.files`
+brings one, or the workspace holds one an earlier run wrote for another playbook, that file does not carry
+this playbook: the playbook then stays at the head of the first prompt, as before.
+
 **Calls the platform makes for an agent obey the same ceiling.** An MCP connector, a knowledge source
 (web or git) and a git skill source are fetched by the API, which sees the whole request, so the
 organisation's `network` section applies to them twice:
@@ -3586,8 +3609,20 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
 - **Waiting for a person**: the console's **inbox** (`/inbox`, top bar, with a count) lists what
   cannot move until someone decides, across the organisation's projects: tickets stopped on a human
   request (approval, question, scope change, task — overdue first, then the nearest due date, then
-  the oldest), decided in place as on the board, and the actions waiting for approval. Its tickets
-  come in two tabs: **Addressed to you**, the requests the decision route would let you answer (your
+  the oldest), decided in place as on the board, the actions waiting for approval, the hosts
+  waiting to be opened and the budgets crossed. It is one list and one detail: each entry is classed
+  by what it expects of you — **To fix** (an approval the orchestrator raised because a stage cannot
+  start or finish on its configuration, `payload.reason` `configuration` or `no_branch`: approving it
+  does not unblock it, fixing the configuration and replaying the stage does), **To decide** (an
+  approval, a scope change, a governed action, a host, an MCP server a member asked an administrator
+  to install), **To answer** (a question), **To do** (a task,
+  whose whole form is shown in the detail) and **To acknowledge** (a budget) — with a filter for each
+  need, a search over titles, ticket keys and projects, and the chosen entry shown whole on the right,
+  where it is decided; once decided, the next one takes its place. J and K, or the arrows, move through
+  the list while it has the focus; A approves the chosen entry when one gesture decides it (an approval
+  or a scope change addressed to you, a host for an administrator; never a stage to fix), and R goes to
+  the decision's first field (the reason for sending back, the answer, the task's form). The chosen
+  entry is in the address (`?item=`), and the list renders a hundred rows at a time (**Show more**). Its entries come in two tabs: **Addressed to you**, the requests the decision route would let you answer (your
   group, or you, after the SLA your group too; read from `GET /me/pending`), each with its decision
   gestures; and **Addressed to others**, which names the group or the person and offers no gesture.
   The API refuses a decision from anyone the request does not name (403, the group or person named),
@@ -3600,8 +3635,8 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   it out of everyone's inbox, so it needs the **project owner** role or above: on that project for a
   project's alert, in the organisation for an agent's. Every member still sees it; the
   **Acknowledge** button appears only to those who may (`can_acknowledge` on each alert), the
-  others read who can. The budget alerts come fifty at a time, newest first: **More** under the
-  card asks the next fifty, and a project's inbox asks the server for that project's alerts only
+  others read who can. The budget alerts come fifty at a time, newest first: **More budget alerts**
+  under the list asks the next fifty, and a project's inbox asks the server for that project's alerts only
   (ADR 0206).
 
 The core ships four effects. `connector.call` is an operation of a connector of the organisation,

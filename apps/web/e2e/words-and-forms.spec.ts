@@ -27,7 +27,6 @@ const FIELDS: [string, string][] = [
   ["/p/billing-api/memory", "Search the memory"],
   ["/p/billing-api/trains", "Freeze reason"],
   ["/p/billing-api/runs/r3", "Filter the journal"],
-  ["/inbox", "Reason for sending back"],
 ];
 
 test("every input field carries a visible label, not only a placeholder", async ({ page }) => {
@@ -36,6 +35,12 @@ test("every input field carries a visible label, not only a placeholder", async 
     await expect(page.getByText(label, { exact: true }).first(), `${path}: ${label}`).toBeVisible();
     await expect(page.getByLabel(label, { exact: true }).first()).toBeVisible();
   }
+  // The inbox shows one entry whole: its decision's field is there once an approval is chosen.
+  await page.goto("/inbox");
+  await expect(page.getByLabel("Search the inbox", { exact: true })).toBeVisible();
+  await page.getByTestId("inbox-list").getByRole("button", { name: /Export invoices as PDF/ }).click();
+  await expect(page.getByText("Reason for sending back", { exact: true }).first()).toBeVisible();
+  await expect(page.getByLabel("Reason for sending back", { exact: true }).first()).toBeVisible();
 });
 
 test.describe("on a finger", () => {
