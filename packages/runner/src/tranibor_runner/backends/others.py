@@ -269,11 +269,53 @@ OPENCODE_STUB_FILES: dict[str, str] = {
 }
 
 
+#: The opencode agent the runner defines, and makes the default, so that the step's instructions are the
+#: model's system prompt (#2836).
+OPENCODE_AGENT = "tranibor"
+#: What the agent's prompt opens with, before the step's playbook. opencode 1.18.31 builds the system
+#: message as the agent's `prompt` IN PLACE OF its provider prompt (`session/llm/request.ts`: `agent.prompt
+#: ? [agent.prompt] : SystemPrompt.provider(model)`), then appends its environment section (`<env>` with
+#: `Working directory: …`, `session/system.ts`), the project's `AGENTS.md`, its MCP servers' instructions and
+#: its skills. The provider prompt it replaces is a coding-CLI persona of ~10 000 characters ("You are
+#: opencode, an interactive CLI tool…", "minimize output tokens"): under it, with the step in the user turn,
+#: local models (qwen3 14B and 30B-A3B) ended their turn after the first tool result; with a short neutral
+#: system message the same request called the expected tool, 2 runs out of 2.
+OPENCODE_AGENT_HEADER = (
+    "You carry one step of a governed workflow, unattended: nobody reads your messages while you work, "
+    "and nobody answers questions. The step's instructions follow; the task is the user's message. Use "
+    "the tools offered to you and keep going until the task is done, then write the result the task "
+    "asks for. Your working directory is the one the environment section below names "
+    "(`Working directory`): work in it, and write paths relative to it."
+)
+#: Stands for the agent's prompt in the dumped configuration, replaced by `_opencode_string`.
+_PROMPT_SLOT = "\x00tranibor-agent-prompt\x00"
+
+
+def _opencode_string(value: str) -> str:
+    """`value` as a JSON string opencode reads back as it is.
+
+    opencode substitutes `{env:NAME}` and `{file:path}` in the RAW text of its configuration, before
+    parsing it (`config/variable.ts`), and a `{file:…}` that names no file makes the whole configuration
+    invalid. The playbook is free text: every `{` of it is written as the JSON escape `\\u007b`, which no
+    substitution matches and the parser turns back into `{`.
+    """
+    return json.dumps(value, ensure_ascii=False).replace("{", "\\u007b")
+
+
+def opencode_agent_prompt(stage_input: StageInput) -> str:
+    """The system prompt of the step's opencode agent: the header, then the playbook (the agent's
+    instructions). The task stays the user's message."""
+    playbook = (stage_input.playbook.prompt or "").strip()
+    return f"{OPENCODE_AGENT_HEADER}\n\n{playbook}" if playbook else OPENCODE_AGENT_HEADER
+
+
 class OpenCodeBackend(Backend):
     name: ClassVar[str] = "opencode"
     skills_dir: ClassVar[str | None] = ".opencode/skills"
     capabilities: ClassVar[frozenset[str]] = frozenset({"acp", "mcp"})
     native_effort: ClassVar[bool] = True
+    #: The file that carries the playbook as the agent's system prompt (`LaunchPlan.instructions_file`).
+    CONFIG_FILE: ClassVar[str] = "opencode.json"
 
     def launch_plan(self, stage_input: StageInput, workspace: Path) -> LaunchPlan:
         # `opencode acp` serves its sessions from an HTTP server of its own, on loopback, and connects to
@@ -306,20 +348,40 @@ class OpenCodeBackend(Backend):
             },
             "model": f"choregos/{stage_input.model.litellm_model}",
             "mcp": self._mcp_for_opencode(stage_input),
+            # #2836: the step's instructions are the system prompt of an agent of the runner's, which the
+            # ACP session runs. `opencode acp` 1.18.31 gives a session the first PRIMARY, visible agent of
+            # its list (`acp/service.ts`, `defaultModeID`), and the list puts `default_agent` first: an
+            # agent defined in the configuration is `mode: "all"` unless it says otherwise, so `primary`
+            # is what makes it the session's, not `build`.
+            "default_agent": OPENCODE_AGENT,
+            "agent": {
+                OPENCODE_AGENT: {
+                    "description": "Carries one step of a Tranibor workflow.",
+                    "mode": "primary",
+                    "prompt": _PROMPT_SLOT,
+                }
+            },
         }
         if bash_deny := self._bash_deny(stage_input):
             config["permission"] = {"bash": bash_deny}
+        written = json.dumps(config, indent=2, ensure_ascii=False).replace(
+            json.dumps(_PROMPT_SLOT), _opencode_string(opencode_agent_prompt(stage_input))
+        )
+        files = {
+            self.CONFIG_FILE: written,
+            **OPENCODE_STUB_FILES,
+            **stage_input.agent.launch.files,
+        }
         return LaunchPlan(
             command=command,
             # The agent's own `launch.env` comes last, so it can still override these.
             env={**OPENCODE_OFFLINE_ENV, **stage_input.agent.launch.env},
-            files={
-                "opencode.json": json.dumps(config, indent=2, ensure_ascii=False),
-                **OPENCODE_STUB_FILES,
-                **stage_input.agent.launch.files,
-            },
+            files=files,
             mcp_servers=self.mcp_servers(stage_input),
             local_ports=() if custom else (OPENCODE_SERVER_PORT,),
+            # An agent whose own `launch.files` replace the configuration does not carry the playbook:
+            # the runner then keeps it in the first prompt.
+            instructions_file=self.CONFIG_FILE if files[self.CONFIG_FILE] == written else None,
         )
 
     def _model_entry(self, model: ModelRef) -> dict[str, Any]:

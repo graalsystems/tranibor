@@ -3232,6 +3232,24 @@ installed directory (a project's own files are never overwritten), and sets `OPE
 A run therefore makes no npm call. A project that declares its own opencode plugins still installs them, and
 needs the registry in its `network` section.
 
+**The step's instructions are opencode's system prompt** (#2836). Left to itself, opencode sends its own
+provider prompt as the system message, a coding-CLI persona of about 10 000 characters ("You are opencode, an
+interactive CLI tool…", "minimize output tokens"), and the step's playbook and task arrived as the user message
+under it; local models (qwen3 14B and 30B-A3B through the gateway) then ended their turn after the first tool
+result. The `opencode.json` the runner writes therefore defines an agent `tranibor` (`mode: primary`, made the
+`default_agent`, which `opencode acp` gives the session) whose `prompt` is a short header followed by the
+playbook, and the first prompt carries only what follows the playbook: the skills and knowledge indexes, the tool-script
+section and the task. In the pinned 1.18.31 an agent's `prompt` **replaces** the provider prompt entirely;
+opencode still appends its environment section (the model's name, `Working directory: …`, the platform,
+the date), the project's `AGENTS.md`, its MCP servers' instructions and its built-in skills list, so the model
+is told its working directory by opencode itself, and the header points at that line. Checked with the real
+binary of the runner image over ACP: the system message went from 9 569 characters opening "You are opencode"
+to the header, the playbook and that environment section, and the user message holds the task alone. The
+playbook is written with its `{` escaped, so a `{env:…}` or `{file:…}` in it is never substituted by opencode.
+When the repository has its own `opencode.json` (the runner never overwrites it), or an agent's `launch.files`
+brings one, or the workspace holds one an earlier run wrote for another playbook, that file does not carry
+this playbook: the playbook then stays at the head of the first prompt, as before.
+
 **Calls the platform makes for an agent obey the same ceiling.** An MCP connector, a knowledge source
 (web or git) and a git skill source are fetched by the API, which sees the whole request, so the
 organisation's `network` section applies to them twice:
