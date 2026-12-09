@@ -12,6 +12,8 @@ import { partsA } from "./messages/partsA.en";
 import { partsB } from "./messages/partsB.en";
 import { shell } from "./messages/shell.en";
 import { lib } from "./messages/lib.en";
+import { home } from "./messages/home.en";
+import { statusbar } from "./messages/statusbar.en";
 
 export const en = {
   "common.close": "Close",
@@ -694,6 +696,8 @@ export const en = {
   ...partsB,
   ...shell,
   ...lib,
+  ...home,
+  ...statusbar,
 } as const;
 
 export type MessageKey = keyof typeof en;

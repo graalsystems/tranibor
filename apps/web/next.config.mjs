@@ -76,9 +76,8 @@ const nextConfig = {
   // after the ontology itself was removed (ADR 0181, O4-1).
   async redirects() {
     return [
-      // Ask is the home (2026-12-05): `/` opens it. Not permanent, so that a browser never caches the
-      // choice of the start page. The projects list moved to `/projects`.
-      { source: "/", destination: "/ask", permanent: false },
+      // `/` is the home again (OR-1205-02): the Ask box as its hero, what waits, where the person left off. It
+      // redirected to `/ask` from 2026-12-05 (S63-104); the projects list stays at `/projects`.
       { source: "/p/:slug/proposals", destination: "/p/:slug/actions", permanent: true },
       { source: "/p/:slug/proposals/:id", destination: "/p/:slug/actions/:id", permanent: true },
       // The decisions box became the inbox (S23-02): tickets AND actions that wait for someone.
