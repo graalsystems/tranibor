@@ -7,92 +7,26 @@ carry the declaration a plugin's connector keeps (`plugin_server.implements`), s
 broker's resolution and the connector path it reuses. What S86-03 adds is making such instances from one
 server; nothing here depends on how they were made."""
 
+# ruff: noqa: F811 - fixtures imported from the kits are redefined by the parameters that name them
+
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
 
-ORG = "/api/v1/orgs/northwind"
-PROFILE = "notes/notes@1"
-FIXTURES = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "profiles"
-TOOLS: list[dict[str, Any]] = [
-    {
-        "name": name,
-        "description": name,
-        "inputSchema": {"type": "object"},
-        "annotations": {"readOnlyHint": True},
-    }
-    for name in ("get_provider", "list_notes", "add_note", "purge_notes")
-]
-
-
-@pytest.fixture
-def notes_installed(tmp_path: Path) -> Iterator[None]:
-    from tranibor_api.services.plugin_supply import OfflineDirectory, use_plugin_supply
-
-    root = tmp_path / "plugins"
-    shutil.copytree(FIXTURES / "notes", root / "notes" / "1.0.0")
-    use_plugin_supply(OfflineDirectory(root))
-    yield
-    use_plugin_supply(None)
-
-
-@pytest.fixture
-def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
-    import tranibor_adapters
-    from tranibor_adapters.fakes.mcp import FakeMcpServer
-
-    fake = FakeMcpServer(tools=[dict(t) for t in TOOLS], token="cle")
-    monkeypatch.setattr(tranibor_adapters, "FAKE_MCP", fake)
-    monkeypatch.setenv("CONNECTOR_TEST_CLE", "cle")
-    yield fake
-
-
-async def _instance(client: AsyncClient, name: str, *, implements: list[str] | None = None) -> None:
-    """A connector that carries what a plugin server's connector keeps, its operations open."""
-    from sqlalchemy import select
-    from tranibor_api.db.models import OrgConnector
-    from tranibor_api.db.session import session_scope
-
-    body = {
-        "name": name,
-        "type": "mcp",
-        "config": {"url": f"https://{name}.test/mcp"},
-        "secret_refs": {"token": "env:CONNECTOR_TEST_CLE"},
-    }
-    assert (await client.post(f"{ORG}/connectors", json=body)).status_code == 201
-    assert (await client.post(f"{ORG}/connectors/{name}/discover")).status_code == 200
-    for tool in TOOLS:
-        policy = "allowed"
-        opened = await client.patch(
-            f"{ORG}/connectors/{name}/operations/{tool['name']}", json={"policy": policy}
-        )
-        assert opened.status_code == 200, opened.text
-    async with session_scope() as session:
-        row = (await session.execute(select(OrgConnector).where(OrgConnector.name == name))).scalar_one()
-        row.secret_refs = {**row.secret_refs, "_server_token": "env:CONNECTOR_TEST_CLE"}
-        row.plugin_server = {
-            "plugin": "notes",
-            "url": f"https://{name}.test/mcp",
-            "implements": [PROFILE] if implements is None else implements,
-            "operations": {
-                t["name"]: {"access": "write" if t["name"] in ("add_note", "purge_notes") else "read"}
-                for t in TOOLS
-            },
-        }
-
-
-async def _install_notes(client: AsyncClient) -> None:
-    installed = await client.post(
-        f"{ORG}/plugins/install", json={"source": "offline", "name": "notes", "version": "1.0.0"}
-    )
-    assert installed.status_code == 201, installed.text
+from .kits.broker_profile import (  # noqa: F401
+    FIXTURES,
+    ORG,
+    PROFILE,
+    TOOLS,
+    _install_notes,
+    _instance,
+    notes_installed,
+    server,
+)
 
 
 async def _agent(client: AsyncClient, entries: list[dict[str, Any]]) -> None:

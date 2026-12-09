@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-from .conftest import login
+from .conftest import SUITE_ON_POSTGRES, login
 from .kits.mcp_two_organisations import two_organisations  # noqa: F401  (a fixture)
 
 ADMIN = "admin@northwind.dev"
@@ -71,7 +71,13 @@ async def test_an_admin_reads_one_entry_of_their_organisation(client: AsyncClien
     assert body["id"] == entry_id and body["org"] == "northwind"
     assert body["actor_email"] == ADMIN and body["actor_name"]
     assert body["payload"] == {"name": "jira", "previous": "all"}
-    assert body["integrity"] is None, "SQLite does not chain the log"
+    if SUITE_ON_POSTGRES:
+        # The chain is the trigger's on PostgreSQL: the entry is chained, intact, and the first of its chain.
+        integrity = body["integrity"]
+        assert integrity["content_matches"] is True and integrity["links_to_previous"] is True
+        assert integrity["hash"] and integrity["prev_hash"]
+    else:
+        assert body["integrity"] is None, "SQLite does not chain the log"
 
 
 async def test_an_unknown_id_is_a_404(client: AsyncClient, admin: str) -> None:
