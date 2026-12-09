@@ -219,7 +219,10 @@ export const workItems: WorkItemPage = {
     item("w3", "acme/billing-api#125", "Fix the rounding of discounts", "pr_open", "PR open", {
       size: "S",
       cost: 3.4,
-      pr: "https://github.com/acme/billing-api/pull/456",
+      changeSet: [
+        { workspace: "billing-api", url: "https://github.com/acme/billing-api/pull/456", ref: "fix/rounding-of-discounts", state: "open" },
+        { workspace: "billing-web", url: "https://github.com/acme/billing-web/pull/89", ref: "fix/rounding-of-discounts", state: "open" },
+      ],
     }),
     item("w4", "acme/billing-api#120", "Migrate to pydantic v2", "deployed_prod", "In production", {
       size: "L",
@@ -242,6 +245,8 @@ function item(
     run?: Partial<Run> & { id: string; status: string; stage_role: string };
     pending?: boolean;
     pr?: string;
+    /** A change set of several repositories (ADR 0275): its members, the lead's first. */
+    changeSet?: Array<{ workspace: string; url: string; ref: string; state: "open" | "merged" | "closed" }>;
     closed?: boolean;
   },
 ): WorkItemDto {
@@ -257,7 +262,18 @@ function item(
     workflow_name: "default-simple",
     workflow_version: 1,
     paused: false,
-    links: extra.pr ? [{ rel: "change_request", url: extra.pr }] : [],
+    links: extra.changeSet
+      ? extra.changeSet.map((member) => ({ rel: "change_request", url: member.url }))
+      : extra.pr
+        ? [{ rel: "change_request", url: extra.pr }]
+        : [],
+    ...(extra.changeSet
+      ? {
+          workspaces: extra.changeSet.map((member) => member.workspace),
+          change_set: extra.changeSet,
+          change_set_state: "open" as const,
+        }
+      : {}),
     totals: {
       tokens_in: 645_000,
       tokens_out: 35_000,

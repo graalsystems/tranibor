@@ -356,6 +356,19 @@ async def test_what_a_person_reads_of_a_task_is_plain_words_and_the_report_comes
     # S63-113: the manifest's French description rides with the card; the English one stays the title.
     assert here["title_i18n"] == {"fr": "Rechercher une question en arrière-plan."}  # lang: fr-ok
     assert inbox["title_i18n"] == {}, "a task with no translation has none"
+    # S63-116: the summary rides as a phrase too (the card falls back to it, the pending line is it).
+    by_need = {a["need"]: a for a in listed.json()["items"]}
+    assert by_need["ask_confirmed"]["summary_phrase"] == {
+        "key": "summary.task_asked",
+        "params": {"what": "Research a question in the background", "question": "Is the sector overheated?"},
+        "i18n": {"fr": {"what": "Rechercher une question en arrière-plan"}},  # lang: fr-ok
+    }
+    pending = await mine.get("/api/v1/me/pending")
+    assert pending.status_code == 200, pending.text
+    lines = {i["what"]: i.get("what_phrase") for i in pending.json()["items"]}
+    assert (lines["Research a question in the background: Is the sector overheated?"] or {})[
+        "key"
+    ] == "summary.task_asked"
     assert action.summary == "Research a question in the background: Is the sector overheated?"
     assert [(line["label"], line["value"]) for line in here["lines"]] == [
         ("Question", "Is the sector overheated?"),

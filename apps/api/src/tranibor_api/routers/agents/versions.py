@@ -16,7 +16,7 @@ from ...db.models import (
     Organization,
 )
 from ...deps import Db, Me
-from ...errors import conflict, not_found, unprocessable
+from ...errors import ApiError, conflict, not_found, unprocessable
 from ...rbac import Permission
 from ...schemas import (
     AgentSpec,
@@ -40,6 +40,7 @@ from ...services.agent_reach import access_of, version_of_project
 from ...services.agent_releases import (
     after_publish,
 )
+from ...services.agent_responsible import tell_refused_by_evals
 from ...services.agent_views import agent_pins, agent_version_dto, agent_versions
 from ...services.agents import (
     digest,
@@ -122,7 +123,14 @@ async def _append_version(  # noqa: PLR0913 - the actors and the three ways a ve
                 extra={"code": "no_change", "latest_version": version_number},
             )
     # The published version's eval suite, and the new one's, gate the publication (S32-03).
-    gate(spec, AgentSpec.model_validate(latest_row.spec) if latest_row else None)
+    try:
+        gate(spec, AgentSpec.model_validate(latest_row.spec) if latest_row else None)
+    except ApiError as refused:
+        failing = [str(e["loc"][-1]) for e in refused.errors or []]
+        await tell_refused_by_evals(
+            organisation, agent, principal, version=version_number + 1, gesture="publication", failing=failing
+        )
+        raise
     db_row = AgentVersion(
         agent_id=agent.id,
         org_id=organisation.id,

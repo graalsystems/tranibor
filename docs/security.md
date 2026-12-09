@@ -840,6 +840,14 @@ no handshake cookie. Two cases stay `identity_unavailable`, with no link: an exc
 refuses (a rights decision: signing in again would not change it) and a delegation's missing offline token (it
 is the delegator's, not the caller's, to renew).
 
+**Limit: an organisation that signs in through its own identity provider (ADR 0108).** The sign-in token of
+such a member is the tenant provider's, and the exchange client, endpoint, audiences and scopes are the
+instance's (`TRANIBOR_TOKEN_EXCHANGE_*`): the tenant provider's record carries no exchange settings, and
+a token of one provider cannot be exchanged at another. The platform therefore does not seal it, and a
+`user_exchange` call for that member is refused with "your organisation signs in through its own identity
+provider; token exchange is only set up for the instance's provider", not with a sign-in link that could
+never succeed. Such members' sources stay on `service` or `user_consent` identities.
+
 The MCP servers an administrator opens to Ask are reached only under this person's identity: a connector that
 declares neither `user_consent` nor `user_exchange`, a connector at an outpost, one behind the MCP gateway and
 a non-MCP connector cannot be opened (422 `not_offerable`), so no member's discussion ever reads through the

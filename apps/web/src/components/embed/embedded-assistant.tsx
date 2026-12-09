@@ -19,6 +19,7 @@ import {
   setEmbedToken,
   SIGNED_IN_MESSAGES,
 } from "@/lib/embed-token";
+import { sayPhrase } from "@/components/ask/phrase";
 import { useMessages } from "@/lib/i18n";
 import { storedName } from "@/lib/stored-names";
 import type { Conversation, ConversationAction } from "@/lib/types";
@@ -104,7 +105,7 @@ export function EmbeddedAssistant({
   /** Narrows `memory.updated` to these spaces (comma-separated names in `?memory=`); none: every space the turn wrote. */
   memorySpaces: string[];
 }) {
-  const { t } = useMessages();
+  const { t, locale } = useMessages();
   // Read by the start effect without being one of its dependencies: the locale settling after hydration must
   // not open the conversation a second time.
   const translator = useRef(t);
@@ -415,7 +416,7 @@ export function EmbeddedAssistant({
               aria-label={t("assistants.embed.toConfirm")}
               className="rounded border border-line p-2"
             >
-              <p className="font-medium">{action.summary}</p>
+              <p className="font-medium">{sayPhrase(t, action.summary_phrase, action.summary, locale)}</p>
               <p className="text-xs text-ink-muted">{action.operation}</p>
               <ActionDiff diff={action.diff} />
               <div className="mt-2 flex gap-2">

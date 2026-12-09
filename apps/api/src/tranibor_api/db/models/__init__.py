@@ -58,6 +58,7 @@ from .assistants import (
 )
 from .audit import AuditChainHead, AuditCheckpoint, AuditExportCursor, AuditLog, NetworkDecision
 from .capabilities import RunCapabilityGrant
+from .change_requests import CHANGE_REQUEST_STATES, ChangeRequest
 from .chat import ChatEventRecord, EventProposal, EventRule
 from .connectors import (
     ConnectorOperation,
@@ -172,6 +173,7 @@ ALL_TABLES = [
     HumanRequest,
     Event,
     Finding,
+    ChangeRequest,
     Release,
     Deployment,
     CostLedger,
@@ -227,6 +229,7 @@ def is_core_object(obj: Any, name: str | None, type_: str, reflected: bool, comp
 
 __all__ = [
     "ALL_TABLES",
+    "CHANGE_REQUEST_STATES",
     "PERSON_SESSION_CREDENTIALS",
     "RESPONSIBILITY_AUDIT_ACTIONS",
     "RESPONSIBILITY_GESTURES",
@@ -262,6 +265,7 @@ __all__ = [
     "BigInteger",
     "Boolean",
     "BudgetAlert",
+    "ChangeRequest",
     "ChatEventRecord",
     "CheckConstraint",
     "ConnectedAccount",

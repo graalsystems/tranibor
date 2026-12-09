@@ -9,10 +9,11 @@ refusal — and records the scope the first time git is touched, so a work item 
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from temporalio.exceptions import ApplicationError
+from tranibor_contracts.delivery import Repository, ScopeMember, StageDelivery, stage_section
 from tranibor_core.domain import REPOSITORY_FIELD
 from tranibor_core.repositories import RepositoryRefusedError, Target, fixing_scope, scope, target
 
@@ -80,6 +81,55 @@ def scope_or_none(bundle: Any, item: Any) -> list[Target] | None:
         return None
 
 
+def scope_urls(members: Sequence[Target]) -> list[str]:
+    """The URLs of a scope of SEVERAL repositories, the lead's first; empty for a scope of one, which
+    keeps its one repository's way (ADR 0275 §8: one host, one token, as before)."""
+    return [m.repo.url for m in members] if len(members) > 1 else []
+
+
+def _cloned(config: Any, key: str, member: Target, base_branch: str | None = None) -> Repository:
+    """One member as a stage input's `repo` writes it: its URL, its base (`base_branch`, an eval cell's,
+    when given), the work branch its own prefix names (ADR 0124) and its clone depth."""
+    repo = member.repo
+    return Repository(
+        url=repo.url,
+        base_branch=repo.default_branch if base_branch is None else base_branch,
+        work_branch=config.delivery_section.branch_for(key, repo=repo),
+        clone_depth=repo.clone_depth,
+    )
+
+
+def stage_delivery(
+    config: Any, key: str, members: Sequence[Target], *, clones: bool, base_branch: str | None = None
+) -> StageDelivery | None:
+    """A stage input's `delivery` section for the work item `key` whose scope is `members`, its lead first.
+
+    A scope of one is what a stage input carried before ADR 0275, byte for byte: the lead in `repo` (when
+    the step `clones`) and its commands. A scope of several adds `repositories`: every member, each cloned
+    into the directory of its name, on its own work branch, with its access; `repo` stays the lead, and the
+    commands the lead's, which the runner runs in each `write` member (ADR 0275 §3). `base_branch` (an eval
+    cell's) is the lead's alone: a cell measures one repository. Nothing for a project without
+    software."""
+    lead = members[0] if members else None
+    repo = _cloned(config, key, lead, base_branch) if clones and lead is not None else None
+    section = stage_section(repo, lead.repo if lead is not None else config.delivery_section.repo)
+    if repo is None or section is None or len(members) < 2:
+        return section
+    return StageDelivery(
+        repo=repo,
+        repositories=[
+            ScopeMember(
+                **(repo if m is lead else _cloned(config, key, m)).model_dump(),
+                name=m.name,
+                access=m.access,
+                path=m.name,
+            )
+            for m in members
+        ],
+        commands=section.commands,
+    )
+
+
 def fix(bundle: Any, item: Any, found: Target, declared: Iterable[str] = ()) -> None:
     """Record the work item's whole scope at its first git activity (ADR 0124 §3, ADR 0275 §2): a
     string for one repository, a list for several; a no-op afterwards (unless its field widened it) and
@@ -96,13 +146,16 @@ def fix(bundle: Any, item: Any, found: Target, declared: Iterable[str] = ()) -> 
         item.documents = documents
 
 
-def adopted(outputs: Mapping[str, Any], declared: Iterable[str]) -> str | None:
+def adopted(outputs: Mapping[str, Any], declared: Iterable[str]) -> str | list[str] | None:
     """The repository a successful step names in an output its step declares (`outputs: [repository]`,
     or a decision question named `repository`), copied into `fields.repository` and checked at its
-    first use (ADR 0124 §2). `None` when the step does not declare it or answered nothing usable."""
+    first use (ADR 0124 §2): one name, or a list of names, the scope it names (ADR 0275 §1). `None` when
+    the step does not declare it or answered nothing usable."""
     if REPOSITORY_FIELD not in set(declared):
         return None
     value = outputs.get(REPOSITORY_FIELD)
+    if isinstance(value, list) and value and all(isinstance(n, str) and n.strip() for n in value):
+        return list(dict.fromkeys(n.strip() for n in value))
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
@@ -122,6 +175,8 @@ __all__ = [
     "repo_slug",
     "scope_of",
     "scope_or_none",
+    "scope_urls",
+    "stage_delivery",
     "target_of",
     "target_or_none",
 ]

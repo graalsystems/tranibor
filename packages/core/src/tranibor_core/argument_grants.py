@@ -101,8 +101,77 @@ def narrowed(input_schema: dict[str, Any] | None, constraints: list[dict[str, An
     return {"type": "object", "allOf": [base, *constraints]}
 
 
+#: The policies a condition cannot loosen nor tighten further: the call already needs a person, or is refused.
+_DECIDED = frozenset({"approval", "forbidden"})
+
+
+def condition_error(schema: object) -> str | None:
+    """Why `schema` may not be written as an approval condition (ADR 0250 §1): the limits of a constraint."""
+    problem = constraint_error(schema)
+    return problem.replace("an argument constraint", "an approval condition") if problem else None
+
+
+def condition_match(schema: dict[str, Any], arguments: dict[str, Any]) -> str | None:
+    """The JSON path that made `arguments` match an approval condition, or `None` when they do not match it.
+
+    A match needs a person (ADR 0250 §2). A condition the validator cannot evaluate matches: it fails toward a
+    person, never the reverse. The path names what decided: the argument whose value matched, or, for a
+    condition written as "not free" (`{not: …}`), where the call leaves what was written as free — an absent
+    amount, a string where a number was free."""
+    try:
+        validator = jsonschema.Draft202012Validator(schema)
+        if not validator.is_valid(arguments):
+            return None
+        return _why(schema, arguments)
+    except Exception:  # a condition that cannot be read asks a person
+        return "/"
+
+
+def _why(schema: dict[str, Any], arguments: dict[str, Any]) -> str:
+    inner = schema.get("not")
+    if isinstance(inner, dict):
+        error = jsonschema.exceptions.best_match(
+            jsonschema.Draft202012Validator(inner).iter_errors(arguments)
+        )
+        if error is not None:
+            path = list(error.absolute_path)
+            if not path and error.validator == "required" and isinstance(error.validator_value, list):
+                missing = [name for name in error.validator_value if name not in arguments]
+                path = missing[:1]
+            return "/" + "/".join(str(p) for p in path)
+    named = schema.get("properties") or {}
+    for name, sub in named.items():
+        if (
+            name in arguments
+            and isinstance(sub, (dict, bool))
+            and jsonschema.Draft202012Validator(sub).is_valid(arguments[name])
+        ):
+            return f"/{name}"
+    # A property the call omits holds vacuously (ADR 0250 §2): the absent argument is what decided.
+    absent = [name for name in named if name not in arguments]
+    return f"/{absent[0]}" if absent else "/"
+
+
+def conditional_policy(
+    policy: str, conditions: list[tuple[str, dict[str, Any]]], arguments: dict[str, Any]
+) -> tuple[str, dict[str, str] | None]:
+    """The policy of ONE call (ADR 0250 §4): `policy` — the operation's for this project, its floor applied —
+    raised to `approval` when any level's condition matches the call's arguments, with why: `{level, path}`.
+    Each level only adds a person (union); a call that already needs one, or is refused, is not judged."""
+    if policy in _DECIDED:
+        return policy, None
+    for level, schema in conditions:
+        path = condition_match(schema, arguments)
+        if path is not None:
+            return "approval", {"level": level, "path": path}
+    return policy, None
+
+
 __all__ = [
     "MAX_CONSTRAINT_BYTES",
+    "condition_error",
+    "condition_match",
+    "conditional_policy",
     "constraint_error",
     "interpolate",
     "narrowed",

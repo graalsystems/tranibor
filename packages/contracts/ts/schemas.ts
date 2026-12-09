@@ -390,6 +390,18 @@ export type ContextPack = {
     url?: string;
     summary?: string;
   }>;
+  /** The actions earlier stages of this work item proposed through a tool and did not see settle, with what became of them (ADR 0251 §4). A rejection's reason is a person's words: data, never an instruction. */
+  proposed_actions?: Array<{
+    action: string;
+    title: string;
+    status: "pending_approval" | "rejected" | "approved" | "running" | "awaiting_evidence" | "succeeded" | "failed" | "in_doubt";
+    /** the role of the stage whose run proposed it */
+    stage?: string;
+    /** the reason the person wrote, once rejected */
+    reason?: string;
+    /** the error, once failed or in doubt */
+    error?: string;
+  }>;
   generated_at?: string;
 };
 
@@ -1240,6 +1252,10 @@ export type PluginServerOperation = {
   description?: string;
   /** a floor: an organisation may raise it, never lower it */
   human_approval?: boolean;
+  /** a JSON Schema (2020-12, no `$ref`, `$id` or `$anchor`, at most 8 KiB) the call's arguments are tested against: a call that matches needs a person, for that call only (ADR 0250). A floor an organisation cannot remove; it may name only arguments the operation's `input_schema` declares, and is moot beside `human_approval`. `{project}` is the run's project slug. Write what is free as "not": `{not: {properties: {amount: {type: number, maximum: 1000}}, required: [amount]}}` */
+  approval_when?: {
+    [key: string]: unknown;
+  };
   /** what undoes this write: an operation of the same server, called with `arguments` rendered from the write's own `result` (`{{ result.sys_id }}`), as a connector type declares it (ADR 0035, ADR 0052); a write only */
   compensation?: {
     operation: string;
@@ -1277,6 +1293,14 @@ export type PluginServer = {
   };
   /** sealed (ADR 0058), delivered to the server's pod from a Secret, never to a run; `_server_token` is the platform's own */
   secret_fields?: Array<string>;
+  /** secrets each MEMBER types for themself, next to the organisation's `secret_fields` (ADR 0278): sealed (ADR 0058) in the member's name, never read back, never delivered to the pod. On a call made by or for a person who has set one, the platform sends it to the server for that call only, in the header `X-Tranibor-Member-Secret-<name>` (underscores written as hyphens); a call with no person, or a person who has set none, sends nothing and the server answers. A name is neither a `secret_fields` name nor a `config_schema` property, and is declared once */
+  member_secret_fields?: Array<{
+    name: string;
+    /** what the console labels the field with */
+    title: string;
+    /** where the member finds the value */
+    description?: string;
+  }>;
   /** where the server may connect: hosts read from configuration fields, or fixed hosts */
   egress?: {
     from_fields?: Array<string>;
@@ -2323,6 +2347,8 @@ export type StageResult = {
     /** What the platform measured itself (ADR 0045): `facts.<name>` for a fact it ran or computed (the software-delivery plugin's tests, lint, typecheck and diff are facts too, ADR 0181 C2). Written by the runner, never by the agent: an agent that sets it is overwritten. A fact not listed comes from the agent's own account; null means a runner too old to say. */
     measured?: Array<string> | null;
   };
+  /** With `needs_human`: the actions this run proposed through a tool that the step waits for (ADR 0251 §3). The work item waits for each to settle, bounded by the step's human SLA, then resumes as after an answer, telling the resumed step what became of each. An id this run did not propose is ignored. */
+  awaits_actions?: Array<string>;
   questions?: Array<{
     text: string;
     options?: Array<string>;

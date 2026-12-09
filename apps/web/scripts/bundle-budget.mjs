@@ -125,7 +125,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // of keys out of the French chunk (5 kB) and the French message modules shipped without their keys (ADR 0274,
 // `scripts/catalogue-loader.mjs`, 170 kB) bring 86a5f054c to 3746 kB. Lazy loading does not move this total: it counts
 // every chunk served, the ones fetched on demand included.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3900);
+// 2026-12-09 (Next 16.4.6 -> 16.5.0, dependabot #2785): 3900 -> 3925 kB. The framework's own chunks grow by a few
+// kilobytes: the build measures 3906 kB, 6 kB over the line, with no change of ours.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3925);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

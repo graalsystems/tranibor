@@ -33,6 +33,7 @@ from ..schemas.pending import PendingDecision, PendingItem, PendingWhere
 from ..tenant_host import org_base_url
 from . import actions as governed
 from . import event_proposals
+from .action_preview import summary_phrase_of
 from .conversation_actions import confirm_url
 from .decision_drafts import own_requests
 from .personal_spaces import listed
@@ -200,6 +201,7 @@ async def _conversation_actions(
                 kind="launch" if launch else "conversation_action",
                 id=action.id,
                 what=action.summary,
+                what_phrase=summary_phrase_of(action),
                 where=PendingWhere(
                     org=org_of,
                     project_slug=target.get("project") if launch else None,

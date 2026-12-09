@@ -19,7 +19,7 @@ from pydantic import (
 from tranibor_contracts import Effort, OutpostStatus
 from tranibor_contracts.permissions import ContentPolicy, Permissions
 from tranibor_contracts.policy import ToolScriptsMode
-from tranibor_core.argument_grants import constraint_error
+from tranibor_core.argument_grants import condition_error, constraint_error
 from tranibor_core.memory_bindings import Binding, binding_problems, effective_bindings
 from tranibor_core.network import validate_pattern
 from tranibor_core.subscription_credentials import refuse_in_values as refuse_subscription_in_values
@@ -85,15 +85,44 @@ class AgentToolGrant(Dto):
     #: The operation, or a `prefix_*` pattern.
     name: str = Field(min_length=1, max_length=128)
     #: A JSON Schema (2020-12, no `$ref`, at most 8 KiB); `{project}` is the run's project slug.
-    arguments: dict[str, Any]
+    arguments: dict[str, Any] | None = None
+    #: When a call needs a person, on top of every other level's condition (ADR 0250 §3): a JSON Schema the
+    #: call's arguments are tested against, with the limits of `arguments`. The author makes the agent's
+    #: own calls stricter, never looser.
+    approval_when: dict[str, Any] | None = None
 
     @field_validator("arguments")
     @classmethod
-    def _writable(cls, value: dict[str, Any]) -> dict[str, Any]:
-        problem = constraint_error(value)
+    def _writable(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        problem = constraint_error(value) if value is not None else None
         if problem is not None:
             raise ValueError(problem)
         return value
+
+    @field_validator("approval_when")
+    @classmethod
+    def _a_condition(cls, value: dict[str, Any] | None) -> dict[str, Any] | None:
+        problem = condition_error(value) if value is not None else None
+        if problem is not None:
+            raise ValueError(problem)
+        return value
+
+    @model_validator(mode="after")
+    def _binds_something(self) -> AgentToolGrant:
+        if self.arguments is None and self.approval_when is None:
+            raise ValueError(
+                "a grant written as an object binds `arguments` or `approval_when`: else, its name"
+            )
+        return self
+
+    @model_serializer(mode="wrap")
+    def _leave_out_absent_fields(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        # A version written before `approval_when` serialises, and digests, as it did.
+        data: dict[str, object] = handler(self)
+        for key in ("arguments", "approval_when"):
+            if data.get(key) is None:
+                data.pop(key, None)
+        return data
 
 
 def grant_name(tool: str | AgentToolGrant | dict[str, Any]) -> str:

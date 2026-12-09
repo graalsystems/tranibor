@@ -72,11 +72,12 @@ async def action_policy(
     project (ADR 0034), and what imposes it. `forbidden` refuses the action; `approval` asks for a
     person; `allowed`: the organisation's policy is enough."""
     from ..effects import EffectRefused, effect_policy, render
-    from .connectors import RANK, policy_for_project
+    from .connectors import RANK, policy_for_call
 
     worst, reasons = "allowed", []
     for spec in [*effects, *(dict(e["compensate"]) for e in effects if e.get("compensate"))]:
         name = str(spec.get("effect"))
+        why: dict[str, str] | None = None
         if name == "connector.call":
             try:
                 call = render(dict(spec.get("with") or {}), {"params": params, "effects": []})
@@ -86,12 +87,18 @@ async def action_policy(
                 # a person decides.
                 connector, operation, policy = "?", "?", "approval"
             else:
-                policy = await policy_for_project(session, project, connector, operation)
+                # The rendered arguments decide too (ADR 0250 §4): a transition that pays 5,000 waits for a
+                # person as an agent's call would.
+                arguments = call.get("arguments")
+                policy, why = await policy_for_call(
+                    session, project, connector, operation, arguments if isinstance(arguments, dict) else {}
+                )
             subject = f"{connector}/{operation}"
         else:
             policy, subject = effect_policy(name), name
         if policy != "allowed":
-            reasons.append(f"{subject}: {policy}")
+            said = f" ({why['level']}'s approval condition matched at {why['path']})" if why else ""
+            reasons.append(f"{subject}: {policy}{said}")
         if RANK[policy] > RANK[worst]:
             worst = policy
     return worst, reasons
@@ -358,10 +365,15 @@ async def approved_by_policy(session: AsyncSession, project: Project, action: Ac
 
 async def _notify_work_item(session: AsyncSession, project: Project, action: Action) -> None:
     """A transition action settled outside its workflow (rejected here) wakes the work item that
-    waits for it (`action_settled`); one that succeeds or fails does so from the `ActionWorkflow`."""
-    if action.origin != ActionOrigin.TRANSITION.value or action.work_item_id is None:
-        return
+    waits for it (`action_settled`); one that succeeds or fails does so from the `ActionWorkflow`. So does
+    a tool's action that its run ended waiting for (ADR 0251 §3)."""
     from ..temporal import get_temporal, interpreter_id
+    from .proposed_actions import awaited_by_its_run
+
+    if action.work_item_id is None or (
+        action.origin != ActionOrigin.TRANSITION.value and not await awaited_by_its_run(session, action)
+    ):
+        return
 
     target = (action.proposed_by or {}).get("workflow_id")
     if not target:
@@ -539,12 +551,19 @@ async def decide(
     decision: str,
     reason: str | None,
     principal: Any,
+    arguments: dict[str, Any] | None = None,
 ) -> Action:
+    """A person's decision on a pending action. `arguments`: an approval with the call changed (ADR 0251 §5):
+    the changer's approval counts as one, and only approvals given since the last change count."""
+    from .changed_arguments import changed_call, since_the_last_change
+
     if not holds_a_person_session(principal) or principal.authenticated_at is None:
         # An API token, an MCP client: they propose, they do not decide (ADR 0030, ADR 0154 §7).
         raise refusal("deciding a governed action")
     if decision == "reject" and not (reason or "").strip():
         raise unprocessable("a rejection must say why")
+    if arguments is not None and decision != "approve":
+        raise unprocessable("only an approval changes the arguments; a rejection says why")
     action = (
         await session.execute(
             select(Action).where(Action.id == action_id, Action.project_id == project.id).with_for_update()
@@ -559,7 +578,8 @@ async def decide(
     met_alone = await _one_of_its_approvers(
         session, project, org_slug, action, principal, "deciding", "decide"
     )
-    if any(d.get("by", "").lower() == principal.email.lower() for d in action.decisions or []):
+    standing = since_the_last_change(action.decisions or [])
+    if any(d.get("by", "").lower() == principal.email.lower() for d in standing):
         raise conflict("you have already decided this action")
     # The sole member (ADR 0242 §3): read once, unless a waiver above has already said so.
     alone = bool(met_alone) or await decides_alone(session, project.org_id, principal)
@@ -568,6 +588,12 @@ async def decide(
         # Nobody else will ever approve (ADR 0242 §3): the one person's approval is the count.
         met_alone.append(f"approvers:{minimum}")
         minimum = 1
+    changes: dict[str, Any] = {}
+    values: dict[str, Any] = {}
+    if arguments is not None:
+        changes, values["effects"], values["params"] = await changed_call(
+            session, project, action, arguments, minimum
+        )
     # `step_up_minutes` absent (`None`): the rule demands no recent authentication, which an
     # extension's policy can say; an action proposed by the API always has one. The sole member always
     # needs one, whatever the decision: an approval or a rejection, waived or not.
@@ -585,9 +611,10 @@ async def decide(
         "at": utcnow().isoformat(),
         "auth_age_seconds": age,
         **decided_alone(met_alone),
+        **changes,
     }
     decisions = [*(action.decisions or []), entry]
-    approved = {d["by"].lower() for d in decisions if d.get("decision") == "approve"}
+    approved = {d["by"].lower() for d in since_the_last_change(decisions) if d.get("decision") == "approve"}
     new_status = (
         ActionStatus.REJECTED.value
         if decision == "reject"
@@ -600,7 +627,7 @@ async def decide(
     done = await session.execute(
         update(Action)
         .where(Action.id == action.id, Action.status == ActionStatus.PENDING_APPROVAL.value)
-        .values(decisions=decisions, status=new_status, updated_at=utcnow())
+        .values(decisions=decisions, status=new_status, updated_at=utcnow(), **values)
         .execution_options(synchronize_session=False)
     )
     if done.rowcount != 1:  # type: ignore[attr-defined]
@@ -617,6 +644,7 @@ async def decide(
         status=new_status,
         auth_age_seconds=age,
         **decided_alone(met_alone),
+        **({"changed_arguments": sorted(_changed_keys(changes))} if changes else {}),
     )
     await persist_event(
         session,
@@ -639,6 +667,12 @@ async def decide(
     elif new_status == ActionStatus.REJECTED.value:
         await _notify_work_item(session, project, action)
     return action
+
+
+def _changed_keys(changes: dict[str, Any]) -> set[str]:
+    """The top-level arguments a change touched, for the audit line (the values stay on the action)."""
+    new, old = changes["arguments"], changes["replaces"]
+    return {k for k in {*new, *old} if new.get(k) != old.get(k)}
 
 
 async def dto(session: AsyncSession, action: Action) -> ActionDto:

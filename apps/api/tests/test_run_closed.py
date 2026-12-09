@@ -68,6 +68,7 @@ REFUSED: list[tuple[str, str, str, Any]] = [
     ("GET", "/ticket", "/ticket", None),
     ("POST", "/git-token", "/git-token", None),
     ("GET", "/ci-logs", "/ci-logs", None),
+    ("GET", "/actions/{action}", "/actions/a-1", None),
     ("GET", "/tools", "/tools", None),
     ("POST", "/tools/{name}", "/tools/recherche_profils", {"metier": "accountant"}),
 ]
