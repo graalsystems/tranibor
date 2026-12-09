@@ -693,6 +693,85 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.target": "Cible", // lang: fr-ok
   "admin.audit.filters": "Filtrer le journal sur le serveur", // lang: fr-ok
   "admin.audit.search": "Rechercher dans les entrées chargées", // lang: fr-ok
+  "admin.audit.trace": "Trace", // lang: fr-ok
+  "admin.audit.copyId": "Copier l'identifiant de la trace", // lang: fr-ok
+  "admin.audit.outcome": "Résultat", // lang: fr-ok
+  "admin.audit.organisation": "Organisation", // lang: fr-ok
+  "admin.audit.platform": "Plateforme", // lang: fr-ok
+  "admin.audit.outcome.ok": "Fait", // lang: fr-ok
+  "admin.audit.outcome.failed": "Échec", // lang: fr-ok
+  "admin.audit.outcome.refused": "Refusé", // lang: fr-ok
+  "admin.audit.integrity.title": "Intégrité", // lang: fr-ok
+  "admin.audit.integrity.none": "Hors chaîne (SQLite, ou entrée hors de la chaîne).", // lang: fr-ok
+  "admin.audit.integrity.previous": "précédent", // lang: fr-ok
+  "admin.audit.integrity.contentOk": "Le contenu donne son empreinte", // lang: fr-ok
+  "admin.audit.integrity.contentBad": "Le contenu ne donne plus son empreinte", // lang: fr-ok
+  "admin.audit.integrity.linkOk": "Se lie à l'entrée précédente", // lang: fr-ok
+  "admin.audit.integrity.linkBad": "Ne se lie pas à l'entrée précédente", // lang: fr-ok
+  "admin.audit.integrity.note": "Une vérification de cette seule entrée. La chaîne entière est vérifiée par `tranibor-admin audit verify`.", // lang: fr-ok
+  "admin.audit.family.connector": "Connecteurs", // lang: fr-ok
+  "admin.audit.family.member": "Membres et connexions", // lang: fr-ok
+  "admin.audit.family.plugin": "Plugins et assistants", // lang: fr-ok
+  "admin.audit.family.agent": "Agents", // lang: fr-ok
+  "admin.audit.family.work": "Travail et exécutions", // lang: fr-ok
+  "admin.audit.family.credential": "Jetons et identifiants", // lang: fr-ok
+  "admin.audit.family.policy": "Politiques et réglages", // lang: fr-ok
+  "admin.audit.family.knowledge": "Connaissances et mémoire", // lang: fr-ok
+  "admin.audit.family.project": "Projets et workflows", // lang: fr-ok
+  "admin.audit.family.door": "Portes (MCP, A2A)", // lang: fr-ok
+  "admin.audit.family.chain": "Audit et plateforme", // lang: fr-ok
+  "admin.audit.family.other": "Autre", // lang: fr-ok
+  "admin.audit.verb.create": "Créer", // lang: fr-ok
+  "admin.audit.verb.update": "Modifier", // lang: fr-ok
+  "admin.audit.verb.delete": "Supprimer", // lang: fr-ok
+  "admin.audit.verb.remove": "Retirer", // lang: fr-ok
+  "admin.audit.verb.revoke": "Révoquer", // lang: fr-ok
+  "admin.audit.verb.install": "Installer", // lang: fr-ok
+  "admin.audit.verb.uninstall": "Désinstaller", // lang: fr-ok
+  "admin.audit.verb.upgrade": "Mettre à niveau", // lang: fr-ok
+  "admin.audit.verb.approve": "Approuver", // lang: fr-ok
+  "admin.audit.verb.refuse": "Refuser", // lang: fr-ok
+  "admin.audit.verb.deny": "Refuser", // lang: fr-ok
+  "admin.audit.verb.reject": "Rejeter", // lang: fr-ok
+  "admin.audit.verb.enable": "Activer", // lang: fr-ok
+  "admin.audit.verb.disable": "Désactiver", // lang: fr-ok
+  "admin.audit.verb.rotate": "Renouveler", // lang: fr-ok
+  "admin.audit.verb.stop": "Arrêter", // lang: fr-ok
+  "admin.audit.verb.resume": "Reprendre", // lang: fr-ok
+  "admin.audit.verb.add": "Ajouter", // lang: fr-ok
+  "admin.audit.verb.set": "Définir", // lang: fr-ok
+  "admin.audit.verb.put": "Écrire", // lang: fr-ok
+  "admin.audit.verb.bind": "Lier", // lang: fr-ok
+  "admin.audit.verb.upsert": "Créer ou modifier", // lang: fr-ok
+  "admin.audit.verb.claim": "Réclamer", // lang: fr-ok
+  "admin.audit.verb.release": "Libérer", // lang: fr-ok
+  "admin.audit.verb.register": "Enregistrer", // lang: fr-ok
+  "admin.audit.verb.verify": "Vérifier", // lang: fr-ok
+  "admin.audit.verb.login": "Connexion", // lang: fr-ok
+  "admin.audit.verb.cancel": "Annuler", // lang: fr-ok
+  "admin.audit.verb.reroute": "Réorienter", // lang: fr-ok
+  "admin.audit.verb.transfer": "Transférer", // lang: fr-ok
+  "admin.audit.filter.family": "Famille d'actions", // lang: fr-ok
+  "admin.audit.filter.allFamilies": "Toutes les actions", // lang: fr-ok
+  "admin.audit.filter.since": "Du", // lang: fr-ok
+  "admin.audit.filter.until": "Au", // lang: fr-ok
+  "admin.audit.detail.notFoundTitle": "Entrée introuvable", // lang: fr-ok
+  "admin.audit.detail.notFound": "Cette entrée n'existe pas, ou vous n'avez pas le droit de la lire.", // lang: fr-ok
+  "admin.audit.detail.what": "l'entrée d'audit", // lang: fr-ok
+  "admin.audit.detail.body": "Ce qui s'est passé", // lang: fr-ok
+  "admin.audit.detail.changes": "Changements", // lang: fr-ok
+  "admin.audit.detail.field": "Champ", // lang: fr-ok
+  "admin.audit.detail.before": "Avant", // lang: fr-ok
+  "admin.audit.detail.after": "Après", // lang: fr-ok
+  "admin.audit.detail.otherFields": "Autres champs", // lang: fr-ok
+  "admin.audit.detail.raw": "Charge brute (JSON)", // lang: fr-ok
+  "admin.audit.detail.correlated": "Identifiants liés", // lang: fr-ok
+  "admin.audit.detail.openConnector": "Ouvrir le connecteur {name}", // lang: fr-ok
+  "admin.audit.detail.openMember": "Ouvrir le membre", // lang: fr-ok
+  "admin.audit.detail.openRun": "Ouvrir l'exécution", // lang: fr-ok
+  "admin.audit.detail.openItem": "Ouvrir l'élément de travail", // lang: fr-ok
+  "admin.audit.detail.openRule": "Ouvrir la règle", // lang: fr-ok
+  "admin.audit.detail.openTarget": "Ouvrir la cible", // lang: fr-ok
   "admin.githubApp.onlyPlatformAdmin":
     "Seul un administrateur de la plateforme gère la GitHub App de l'instance.", // lang: fr-ok
   "admin.githubApp.createdTitle": "La GitHub App est créée", // lang: fr-ok

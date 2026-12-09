@@ -3210,6 +3210,19 @@ alias polled within the poll window, the presence the call's own route reads. An
 once, so the tab says it before a run does. A paused or revoked outpost says so beside it, and a connector that
 routes to no outpost of the organisation names none. A tool of a direct connector is listed as before.
 
+**Audit log.** *Administration → Audit* lists what was done, newest first: the trace's id (its first eight
+characters, with a button that copies the whole id), when, who (the name or e-mail, with the id as a tooltip),
+the action as a family and a verb with its code beneath, the target, an outcome when the entry says one, and the
+organisation when the rows span several. The filters run on the server: the actor by id or e-mail, the action
+family (a prefix: `org.connector` is `org.connector` and `org.connector.*`), the kind of target, and a date range;
+the search box and the CSV export cover the rows loaded so far. A row opens the entry's own page,
+`/admin/audit/{id}` (`GET /audit/{id}`, same scope as the list: an entry of an organisation you do not read is
+"not found"). Its body depends on the action: a change of availability shows previous and new, a plugin upgrade
+the versions and digest, a run's cancellation links to the run, and an action the console does not know shows
+every field and the raw JSON, so nothing is hidden. On PostgreSQL the page also says whether the entry's content
+still gives its hash and whether it links to the previous entry; that is a check of the one entry, and the whole
+chain is verified with `tranibor-admin audit verify`.
+
 **Network activity.** What the egress proxy and the runner let through or refused is journaled per run;
 `GET /orgs/{org}/network-activity` (`audit:read`: the organisation's administrators and owners) groups
 it by host, layer, decision and reason (`allowed`, `denied`, `rate_limited`, `unreachable`) for the last

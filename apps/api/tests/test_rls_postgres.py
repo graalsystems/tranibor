@@ -227,6 +227,26 @@ async def test_through_the_api_member_of_both_but_audit_read_in_only_one(
         assert three_traces["a"] in ids, "the audit of `a` must stay readable by its administrator"
 
 
+async def test_one_entry_of_b_is_404_to_a_mere_reader_of_b(pg_app: Any, three_traces: dict[str, str]) -> None:
+    """`GET /audit/{id}` has the list's scope (ADR 0276): the trace of `b` is a 404, not a 403, to a member of
+    `b` without `audit:read` there, and so is a platform entry. Their own organisation's is 200."""
+    from tranibor_api.db.models import Membership, Organization, User
+    from tranibor_api.db.session import session_scope
+
+    async with AsyncClient(transport=ASGITransport(app=pg_app), base_url="http://test") as client:
+        await login(client, "admin@a.test")
+        async with session_scope(orgs="*") as session:
+            user = (await session.execute(select(User).where(User.email == "admin@a.test"))).scalar_one()
+            org_b = (await session.execute(select(Organization).where(Organization.slug == "b"))).scalar_one()
+            session.add(Membership(user_id=user.id, org_id=org_b.id, project_id=None, role="viewer"))
+
+        assert (await client.get(f"/api/v1/audit/{three_traces['b']}")).status_code == 404
+        assert (await client.get(f"/api/v1/audit/{three_traces['platform']}")).status_code == 404
+        mine = await client.get(f"/api/v1/audit/{three_traces['a']}")
+        assert mine.status_code == 200, mine.text
+        assert mine.json()["org"] == "a"
+
+
 # ─────────── what attaches to a project: run events, deployments, keys ───────────
 
 

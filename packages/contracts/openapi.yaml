@@ -7919,10 +7919,27 @@ paths:
       parameters:
         - { name: actor, in: query, schema: { type: string } }
         - { name: target_type, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string }, description: "An action or a family: `org.connector` matches `org.connector` and `org.connector.*`." }
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: until, in: query, schema: { type: string, format: date-time } }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AuditPage" } } } }
+  /audit/{id}:
+    get:
+      tags: [admin]
+      operationId: getAuditEntry
+      description: >-
+        One audit entry, with the local check of its place in the hash chain (ADR 0276). The scope is exactly the
+        list's; an entry that does not exist or is outside it is a 404, never a 403. 403 only when the caller reads
+        the audit of no organisation.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AuditEntryDetail" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /webhooks/github:
     post:
       tags: [webhooks]
@@ -17306,6 +17323,25 @@ components:
         target_id: { type: [string, "null"] }
         payload: { type: object, additionalProperties: true }
         ts: { type: string, format: date-time }
+        org: { type: [string, "null"], description: "The organisation's slug; null for a platform entry." }
+        actor_email: { type: [string, "null"] }
+        actor_name: { type: [string, "null"] }
+    AuditEntryIntegrity:
+      type: object
+      description: The local check of one entry; the whole chain is verified by `tranibor-admin audit verify`.
+      required: [seq, prev_hash, hash, content_matches, links_to_previous]
+      properties:
+        seq: { type: integer }
+        prev_hash: { type: string }
+        hash: { type: string }
+        content_matches: { type: boolean }
+        links_to_previous: { type: boolean }
+    AuditEntryDetail:
+      allOf:
+        - { $ref: "#/components/schemas/AuditEntry" }
+        - type: object
+          properties:
+            integrity: { oneOf: [{ $ref: "#/components/schemas/AuditEntryIntegrity" }, { type: "null" }] }
     AuditPage:
       type: object
       required: [items, meta]

@@ -150,6 +150,7 @@ import type {
   Artifact,
   ArtifactRef,
   AdminSection,
+  AuditEntryDetail,
   AuditPage,
   ConnectorType,
   ExecutorInfo,
@@ -2125,10 +2126,21 @@ export const api = {
   costsCsvUrl: (id: string, groupBy = "day", filtre: CostFilter = {}) =>
     `${API_BASE}/projects/${qualify(id)}/costs.csv${query({ group_by: groupBy, ...compact(filtre) })}`,
   modelMatrix: (id: string) => request<ModelMatrix>(`/projects/${qualify(id)}/models/matrix`),
-  audit: (params?: { actor?: string; target_type?: string; cursor?: string; limit?: number }) => {
+  audit: (params?: {
+    actor?: string;
+    target_type?: string;
+    /** An action or a family: `org.connector` is `org.connector` and `org.connector.*`. */
+    action?: string;
+    since?: string;
+    until?: string;
+    cursor?: string;
+    limit?: number;
+  }) => {
     const filtres = Object.entries(params ?? {}).filter(([, valeur]) => valeur !== undefined && valeur !== "");
     return request<AuditPage>(`/audit${filtres.length ? `?${new URLSearchParams(filtres.map(([k, v]) => [k, String(v)]))}` : ""}`);
   },
+  /** One audit entry with its local integrity check (ADR 0276); 404 when it is not one this person may read. */
+  auditEntry: (id: string) => request<AuditEntryDetail>(`/audit/${encodeURIComponent(id)}`),
 };
 
 /** The fields of an `agent` actor that decide what its built-in agent runs (`GET /projects/{id}/builtin-agent`). */

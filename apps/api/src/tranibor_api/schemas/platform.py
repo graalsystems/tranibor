@@ -70,6 +70,27 @@ class AuditEntry(Dto):
     target_id: str | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
     ts: datetime
+    #: The organisation's slug (None for a platform entry), and the actor's e-mail and name when the actor
+    #: is a user the session can see.
+    org: str | None = None
+    actor_email: str | None = None
+    actor_name: str | None = None
+
+
+class AuditEntryIntegrity(Dto):
+    """The local check of one entry (ADR 0276): not the chain's verdict, which `audit verify` gives."""
+
+    seq: int
+    prev_hash: str
+    hash: str
+    content_matches: bool
+    links_to_previous: bool
+
+
+class AuditEntryDetail(AuditEntry):
+    """One entry with its integrity; null outside the hash chain (SQLite, or the trigger was off)."""
+
+    integrity: AuditEntryIntegrity | None = None
 
 
 class AuditPage(Dto):

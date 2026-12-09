@@ -5369,7 +5369,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/runs\/[^/]+\/context-breakdown$/, runContext],
     [/^\/runs\/trial-run-\d+$/, trialRun],
     [/^\/runs\/[^/]+$/, runs[2]],
-    [/^\/audit$/, { items: [], meta: { has_more: false } }],
+    // Three traces, so the audit log is not empty in the demo and each family has a page to open (ADR 0276).
+    [/^\/audit\/[^/]+$/, auditEntries[0]],
+    [/^\/audit$/, { items: auditEntries, meta: { has_more: false } }],
     // The models a discussion may use (S63-92): one, so the Ask home shows no model chip. Without this route the demo
     // answered `{}` and the chip read `items.length` of nothing: the home, where a paired phone lands, fell to the
     // error page.
@@ -5412,3 +5414,49 @@ function connectorsFiltered<T extends { name: string; kind: string; type: string
     .filter((c) => (!needle || c.name.toLowerCase().includes(needle)) && (!kind || c.kind === kind) && (!type || c.type === type))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** Demo audit entries (ADR 0276): one per shape the entry page draws, newest first. */
+const auditEntries = [
+  {
+    id: "01a25b4d-a11c-7614-b87a-69fc671160de",
+    ts: "2026-12-08T10:12:00Z",
+    org: "acme",
+    actor_id: "u-1",
+    actor_kind: "user",
+    actor_email: "lea@acme.dev",
+    actor_name: "Léa Martin",
+    action: "org.connector.availability",
+    target_type: "org_connector",
+    target_id: "c-1",
+    payload: { name: "jira", previous: "projects", availability: "organisation" },
+    integrity: null,
+  },
+  {
+    id: "01a25b4c-6f20-7a31-9c1d-0b7a5e2f9a10",
+    ts: "2026-12-08T09:40:00Z",
+    org: "acme",
+    actor_id: "u-1",
+    actor_kind: "user",
+    actor_email: "lea@acme.dev",
+    actor_name: "Léa Martin",
+    action: "member.add",
+    target_type: "user",
+    target_id: "u-2",
+    payload: { role: "contributor" },
+    integrity: null,
+  },
+  {
+    id: "01a25b4b-0c11-7e52-8d4f-3a1c6d7b2e55",
+    ts: "2026-12-07T16:05:00Z",
+    org: "acme",
+    actor_id: "agent-triager",
+    actor_kind: "agent",
+    actor_email: null,
+    actor_name: null,
+    action: "run.cancel",
+    target_type: "run",
+    target_id: "r-1",
+    payload: { reason: "superseded", work_item_id: "wi-1" },
+    integrity: null,
+  },
+];
