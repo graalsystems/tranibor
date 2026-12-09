@@ -4386,141 +4386,171 @@
   ]
  },
  "connector_operations": {
-  "checks": [],
   "columns": [
    {
-    "default": null,
     "name": "org_id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "connector_id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "name",
+    "type": "String(length=128)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=128)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "'read'",
     "name": "access",
+    "type": "String(length=8)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=8)"
+    "default": "'read'",
+    "server_default": null
    },
    {
-    "default": "'forbidden'",
     "name": "policy",
+    "type": "String(length=16)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=16)"
+    "default": "'forbidden'",
+    "server_default": null
    },
    {
-    "default": "<function list>",
     "name": "groups",
+    "type": "Json()",
     "nullable": false,
-    "server_default": null,
-    "type": "Json()"
+    "default": "<function list>",
+    "server_default": null
    },
    {
-    "default": null,
     "name": "price_usd",
+    "type": "Float()",
     "nullable": true,
-    "server_default": null,
-    "type": "Float()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "schema_digest",
+    "type": "String(length=80)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=80)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "input_schema",
+    "type": "Json()",
     "nullable": true,
-    "server_default": null,
-    "type": "Json()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "output_schema",
+    "type": "Json()",
     "nullable": true,
-    "server_default": null,
-    "type": "Json()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "description",
+    "type": "Text()",
     "nullable": true,
-    "server_default": null,
-    "type": "Text()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "approver_group",
+    "type": "String(length=200)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=200)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "result_max_bytes",
+    "type": "Integer()",
     "nullable": true,
-    "server_default": null,
-    "type": "Integer()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "arguments",
+    "type": "Json()",
     "nullable": true,
-    "server_default": null,
-    "type": "Json()"
-   },
-   {
     "default": null,
+    "server_default": null
+   },
+   {
     "name": "platform_arguments",
+    "type": "Json()",
     "nullable": true,
-    "server_default": null,
-    "type": "Json()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "False",
     "name": "in_doubt_accepted",
+    "type": "Boolean()",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.elements.False_ object>",
-    "type": "Boolean()"
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
    },
    {
-    "default": "<function uuid7>",
+    "name": "effects",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "hinted_access",
+    "type": "String(length=8)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "hinted_effects",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "access_set_by_person",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
+   },
+   {
     "name": "id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": "<function uuid7>",
+    "server_default": null
    },
    {
-    "default": "<function utcnow>",
     "name": "created_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    },
    {
-    "default": "<function utcnow>",
     "name": "updated_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    }
+  ],
+  "primary_key": [
+   "id"
   ],
   "foreign_keys": [
    [
@@ -4546,6 +4576,16 @@
     "fk_connector_operations_org_id_organizations"
    ]
   ],
+  "uniques": [
+   [
+    "uq_connector_operations_connector_name",
+    [
+     "connector_id",
+     "name"
+    ]
+   ]
+  ],
+  "checks": [],
   "indexes": [
    [
     "ix_connector_operations_connector_id",
@@ -4560,18 +4600,6 @@
      "connector_operations.org_id"
     ],
     false
-   ]
-  ],
-  "primary_key": [
-   "id"
-  ],
-  "uniques": [
-   [
-    "uq_connector_operations_connector_name",
-    [
-     "connector_id",
-     "name"
-    ]
    ]
   ]
  },

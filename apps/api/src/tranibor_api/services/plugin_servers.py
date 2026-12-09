@@ -450,11 +450,15 @@ async def _sync_operations(session: AsyncSession, instance: OrgConnector) -> Non
                     groups=[],
                     input_schema=op.get("input_schema"),
                     description=op.get("description") or None,
+                    effects=sorted(op.get("effects") or []),
                 )
             )
             continue
         if row.access != op["access"]:
             row.access, row.policy = str(op["access"]), floor_policy(op)
+        # The declared effects are a floor (ADR 0253 §2): an upgrade adds what it declares, and keeps what
+        # the organisation added.
+        row.effects = sorted(set(row.effects or []) | set(op.get("effects") or []))
         row.description = op.get("description") or row.description
         if op.get("input_schema") is not None:
             row.input_schema = op["input_schema"]

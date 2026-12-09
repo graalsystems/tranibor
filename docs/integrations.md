@@ -481,6 +481,18 @@ curl -X POST $API/orgs/acme/connectors -d '{"kind": "mcp", "name": "rovo", "type
    network, the platform team may also need to open the host (the modal shows the change).
 4. *Discover* the connector, then open the tools the agents need: a new tool is born closed.
 
+**What a discovered tool does is the organisation's to say** ([ADR 0253](adr/0253-an-operation-s-access-and-effects-are-the-organisation-s-to-classify-a-server-only-suggests.md)).
+Discovery reads the server's `readOnlyHint`, `destructiveHint` and `openWorldHint` and keeps them apart, as
+`hinted_access` and `hinted_effects`: they fill `access` and `effects` of a tool born closed, and decide nothing
+after that. Before opening a tool, confirm or correct its classification with
+`PATCH /orgs/{org}/connectors/{name}/operations/{operation}`, sending `access` (`read` or `write`) and `effects`
+(`destructive`, `external`, `exports_data`). Turning a write into a read asks for a fresh sign-in, since it
+opens the tool to agent sessions and conversations; a plugin's or a type's declaration is a floor you add to
+and never lower. Once you set them, a later discovery never overwrites them: a server that changes its hint
+closes the tool again (its policy goes back to `forbidden`), and you look at it again. A call to an
+`exports_data` operation from a run that read a restricted knowledge base is proposed to a person, whatever
+the operation's policy says.
+
 `auth_scheme` is `bearer` (the default, unchanged), `basic` or `oauth_client_credentials` (next
 section); `basic` needs `username`. The server allows about 1 000 calls per hour on Standard and
 Premium plans.

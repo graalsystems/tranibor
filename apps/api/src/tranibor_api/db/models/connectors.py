@@ -125,6 +125,15 @@ class ConnectorOperation(Base, PkMixin, TimestampMixin):
     #: The administrator's explicit statement that an in-doubt outcome is accepted for this write
     #: through an outpost (ADR 0149 §6).
     in_doubt_accepted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: What a write does beyond `access` (ADR 0253): `destructive`, `external`, `exports_data`. None: none.
+    effects: Mapped[list[str] | None] = mapped_column(Json, nullable=True)
+    #: What the server's annotations said at the last discovery (`readOnlyHint` as `read`/`write`;
+    #: `destructiveHint`, `openWorldHint` as effects). A suggestion: it decides nothing once a person
+    #: opened the operation, and a drift is judged against it, never against the person's choice.
+    hinted_access: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    hinted_effects: Mapped[list[str] | None] = mapped_column(Json, nullable=True)
+    #: A person set `access` and `effects` (ADR 0253 §2): a discovery never overwrites them.
+    access_set_by_person: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class ProjectOperationPolicy(Base, PkMixin, TimestampMixin):
