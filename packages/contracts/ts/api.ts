@@ -6895,6 +6895,12 @@ export type WorkItem = {
   workspace?: string | null;
   /** Whether the workspace is fixed (ADR 0124 §3): a step touched it, so `fields.repository` may no longer name another one. */
   workspace_fixed?: boolean;
+  /** Every workspace the work item works on (ADR 0275 §1): its scope, `workspace` first, then the others in the project's order. One entry for a scope of one, empty for a project without one. */
+  workspaces?: Array<string>;
+  /** The change requests the work item proposes, one per workspace it changed (ADR 0275 §5), in the order they were opened. `links` still holds the lead's as `change_request`. Empty before the first one opens. */
+  change_set?: Array<ChangeSetMember>;
+  /** The change set as a whole (ADR 0275 §7), derived from its members' states: `open` while none is merged and one is still open; `merged` when every member is merged; `partially_merged` when at least one is merged and another is not (a merge in progress, or one that stopped at a failure: merged members are never reverted); `closed` when every member is closed unmerged. Null while `change_set` is empty. */
+  change_set_state?: "open" | "merged" | "partially_merged" | "closed" | null;
   totals: Totals;
   /** The budget given at launch or by the workflow (ADR 0047); the policy's applies otherwise. */
   budget_usd?: number | null;
@@ -6911,6 +6917,17 @@ export type WorkItem = {
   redacted?: boolean;
   created_at?: string;
   closed_at?: string | null;
+};
+
+/** One change request of a work item's change set (ADR 0275 §5): the workspace it changes, where it can be seen, the work ref it proposes and its state. `partially_merged` is the change set's state (`WorkItem.change_set_state`), never a member's. */
+export type ChangeSetMember = {
+  /** The workspace's name in its project (ADR 0124). */
+  workspace: string;
+  /** Where the change request can be seen. */
+  url: string;
+  /** The work ref the change request proposes to bring in. */
+  ref: string;
+  state: "open" | "merged" | "closed";
 };
 
 /** The person who holds a work item (ADR 0247 §1-2). `offered` names them and gives nothing: they are told, and act for nobody, until they accept. `accepted` is set by the person themself, from their own session; nobody accepts for someone else. */
@@ -7179,6 +7196,15 @@ export type GitToken = {
   expires_at?: string | null;
   /** `owner/name`: the only repository the token opens. */
   repository?: string | null;
+  /** A scope of several repositories (ADR 0275 §8): one token per owner, opening that owner's repositories of the scope and no other. Absent for a scope of one, where `token`, `expires_at` and `repository` say everything as before; when present, `token`, `expires_at` and `repository` are the lead member's owner's grant, so a reader of one token still reads one. */
+  grants?: Array<{
+    /** The account or organisation that owns the repositories. */
+    owner: string;
+    /** `owner/name` of each repository the token opens. */
+    repositories: Array<string>;
+    token: string;
+    expires_at: string;
+  }>;
 };
 
 /** A work item's path through its workflow (S22-01). `graph` and `process` describe the version the item is pinned to, not the project's current one; `moves` and `steps` are in time order. */
