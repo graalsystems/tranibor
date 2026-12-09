@@ -365,10 +365,15 @@ async def approved_by_policy(session: AsyncSession, project: Project, action: Ac
 
 async def _notify_work_item(session: AsyncSession, project: Project, action: Action) -> None:
     """A transition action settled outside its workflow (rejected here) wakes the work item that
-    waits for it (`action_settled`); one that succeeds or fails does so from the `ActionWorkflow`."""
-    if action.origin != ActionOrigin.TRANSITION.value or action.work_item_id is None:
-        return
+    waits for it (`action_settled`); one that succeeds or fails does so from the `ActionWorkflow`. So does
+    a tool's action that its run ended waiting for (ADR 0251 §3)."""
     from ..temporal import get_temporal, interpreter_id
+    from .proposed_actions import awaited_by_its_run
+
+    if action.work_item_id is None or (
+        action.origin != ActionOrigin.TRANSITION.value and not await awaited_by_its_run(session, action)
+    ):
+        return
 
     target = (action.proposed_by or {}).get("workflow_id")
     if not target:

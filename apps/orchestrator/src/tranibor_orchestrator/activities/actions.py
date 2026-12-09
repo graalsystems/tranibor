@@ -27,7 +27,7 @@ from temporalio.exceptions import ApplicationError
 from tranibor_api.db.models import Action, ActionEffect, Project, WorkItem
 from tranibor_api.effects import EffectContext, EffectInDoubt, EffectRefused, effect, render
 from tranibor_api.logging import get_logger
-from tranibor_api.services import persist_event
+from tranibor_api.services import awaited_actions, awaited_by_its_run, persist_event
 from tranibor_contracts import ActionOrigin, ActionStatus, EventType
 from tranibor_core import utcnow
 from tranibor_core.temporal_connection import ORG_MEMO, organisation_scope
@@ -382,11 +382,14 @@ async def close_action(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _waiting_interpreter(session: Any, action: Action, project: Project) -> str | None:
-    """The interpreter whose TRANSITION proposed the action (S20-05), or nothing: the one the
-    proposal recorded (it is the one waiting), else the work item's."""
+    """The interpreter whose TRANSITION proposed the action (S20-05), or whose step ended waiting for this
+    tool's action (ADR 0251 §3), or nothing: the one the proposal recorded (it is the one waiting), else
+    the work item's."""
     from tranibor_api.temporal import interpreter_id
 
-    if action.origin != ActionOrigin.TRANSITION.value or action.work_item_id is None:
+    if action.work_item_id is None or (
+        action.origin != ActionOrigin.TRANSITION.value and not await awaited_by_its_run(session, action)
+    ):
         return None
     recorded = (action.proposed_by or {}).get("workflow_id")
     if recorded:
@@ -490,6 +493,15 @@ async def action_state(action_id: str) -> dict[str, Any]:
     async with db() as session:
         action = await session.get(Action, action_id)
         return {"status": action.status if action is not None else ActionStatus.FAILED.value}
+
+
+@activity.defn(name="awaited_actions")
+async def awaited_actions_of_run(payload: dict[str, Any]) -> dict[str, Any]:
+    """What a step that ended `needs_human` waits for (ADR 0251 §3): among the ids it named, the actions its
+    run proposed through a tool, each with its status, and the text the resumed step reads. Read again on the
+    same terms: a read, replayable."""
+    async with db() as session:
+        return await awaited_actions(session, str(payload["run_id"]), [str(i) for i in payload["action_ids"]])
 
 
 # ─────────────── the French names, still registered (S34-02, ADR 0046) ───────────────

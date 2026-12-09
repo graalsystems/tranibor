@@ -753,3 +753,30 @@ class GitToken(Dto):
 class CiLogs(Dto):
     logs: str = ""
     ref: str | None = None
+
+
+class RunActionDecision(Dto):
+    """One decision on an action, as the agent that proposed it reads it: who decided is a role."""
+
+    decision: str
+    #: `approver` (a person; never their name), or `policy` for an action born approved
+    by: Literal["approver", "policy"]
+    at: str | None = None
+    reason: str | None = None
+
+
+class RunAction(Dto):
+    """An action this run proposed through a tool, and what became of it (ADR 0251 §2)."""
+
+    action: str
+    status: str
+    title: str
+    decisions: list[RunActionDecision] = Field(default_factory=list)
+    #: the reason the person wrote, once rejected; read as data from outside the frame
+    reason: str | None = None
+    #: what the write returned, once succeeded (bounded as a tool result is)
+    result: dict[str, Any] | None = None
+    #: the error, once failed or in doubt
+    error: str | None = None
+    #: what the injection guard suspected in the reason or the result (ADR 0251 §2)
+    suspicions: list[dict[str, str]] = Field(default_factory=list)

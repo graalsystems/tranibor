@@ -158,6 +158,28 @@ async def test_the_administrator_sees_the_sections_the_developer_does_not(
             INVALID,
             id="bulk-action-with-reauth",
         ),
+        pytest.param(
+            lambda m: m["blocks"][0].update(facts=[{"key": "enabled", "label": "x"}]),
+            "fact `enabled` is also a field of form `settings`",
+            id="fact-is-a-field",
+        ),
+        pytest.param(
+            lambda m: m["blocks"].append(
+                {**copy.deepcopy(m["blocks"][0]), "title": "other", "excludes": ["nowhere"]}
+            ),
+            "form `other` excludes `nowhere`, which names no other form block",
+            id="excludes-names-nothing",
+        ),
+        pytest.param(
+            lambda m: m["blocks"][0].update(excludes=["settings"]),
+            "form `settings` excludes `settings`, which names no other form block",
+            id="excludes-itself",
+        ),
+        pytest.param(
+            lambda m: m["blocks"][0].update(excludes=["tokens"]),
+            "form `settings` excludes `tokens`, which names no other form block",
+            id="excludes-a-table",
+        ),
     ],
 )
 def test_a_section_that_does_not_hold_stops_the_start_up(alteration: Any, reason: str) -> None:
@@ -359,3 +381,37 @@ def test_the_core_announces_table_list_and_serves_create_and_bulk_paths() -> Non
     assert list(validator.iter_errors(section))
     table["bulk_actions"][0]["reauth"] = False
     assert not list(validator.iter_errors(section))
+
+
+def test_the_core_announces_form_facts_and_form_excludes() -> None:
+    """#2955, #2956: an extension detects both by announcement, never by version."""
+    from tranibor_api.extensions import SECTION_FEATURES
+
+    assert {"form_facts", "form_excludes"} <= SECTION_FEATURES
+
+
+@pytest.fixture
+def extension_with_facts() -> Iterator[Any]:
+    from tranibor_api import extensions
+
+    section = copy.deepcopy(SCIM)
+    first = section["blocks"][0]
+    second = {**copy.deepcopy(first), "title": "other"}
+    first["excludes"] = ["other"]
+    second["excludes"] = ["settings"]
+    second["facts"] = [{"key": "state", "label": "secret", "format": "state"}]
+    section["blocks"].append(second)
+    extensions.declare_router(_scim_router())
+    extensions.declare_admin_section(section)
+    yield extensions
+    extensions.reset()
+
+
+async def test_a_section_with_facts_and_forms_that_exclude_each_other_starts_and_is_served_as_declared(
+    extension_with_facts: Any, client: AsyncClient, admin: str
+) -> None:
+    served = (await client.get("/api/v1/ui/admin-sections")).json()[0]["blocks"]
+    assert served[0]["facts"] == [{"key": "base_url", "label": "SCIM base URL", "format": "url"}]
+    assert served[0]["excludes"] == ["other"]
+    assert served[-1]["excludes"] == ["settings"]
+    assert served[-1]["facts"][0]["format"] == "state"

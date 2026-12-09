@@ -259,6 +259,11 @@ class McpServer:
         logs = await self.client.fetch_ci_logs(int(arguments.get("tail", 500)))
         return text_result(logs or "_no CI logs available_")
 
+    async def _tool_get_action(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """What became of an action this run proposed (ADR 0251 §2)."""
+        action = await self.client.fetch_action(str(arguments.get("action") or ""))
+        return text_result(json.dumps(action, ensure_ascii=False, indent=2))
+
     async def _tool_get_context(self, arguments: dict[str, Any]) -> dict[str, Any]:
         pack = await self.client.fetch_context()
         return text_result(pack.model_dump_json(indent=2))

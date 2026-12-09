@@ -12,8 +12,24 @@ PREFIX = "/api/v1"
 # names the story that implements it; an entry the API does serve must be removed from here.
 CONTRACT_ONLY: dict[str, str] = {
     "exportAgent": "S90-09 declares the export of an agent's definition (ADR 0249); S90-20 serves it",
+    **dict.fromkeys(
+        (
+            "listMyConnectorSecrets",
+            "setMyConnectorSecret",
+            "deleteMyConnectorSecret",
+            "listConnectorMemberSecrets",
+            "deleteMemberConnectorSecret",
+        ),
+        "S63-122 declares a member's own connector secrets (ADR 0278); S63-123 serves them",
+    ),
 }
-CONTRACT_ONLY_PATHS: set[str] = {"/orgs/{org}/agents/{slug}/export"}
+CONTRACT_ONLY_PATHS: set[str] = {
+    "/orgs/{org}/agents/{slug}/export",
+    "/me/connector-secrets",
+    "/me/connector-secrets/{connector}/{field}",
+    "/orgs/{org}/connectors/{name}/member-secrets",
+    "/orgs/{org}/connectors/{name}/member-secrets/{user_id}/{field}",
+}
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
 #: operation the API already serves, before the API honours it. Until the story named serves it, the API

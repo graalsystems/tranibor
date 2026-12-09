@@ -95,6 +95,10 @@ PHRASES: Final = (
     "value.task_happens",
     "value.task_happens_here",
     "value.task_happens_inbox",
+    "summary.task",
+    "summary.task_asked",
+    "summary.task_start_asked",
+    "receipt.task_started",
     "value.yes",
     "value.no",
     "value.does.pause",
@@ -401,6 +405,25 @@ _TASK_HAPPENS = {
 }
 
 
+def summary_phrase_of(action: ConversationAction) -> Phrase | None:
+    """The proposal's summary as a phrase (S63-116), for a task started from a discussion; `None` for every
+    other kind. A pure function of the stored row, as the preview is: the description and its translations
+    are in the target, the question in the arguments."""
+    from .conversation_tasks import summary_phrase
+
+    target = _target(action)
+    if not (action.kind == "launch" and target.get("task") and not target.get("workflow")):
+        return None
+    inputs = (action.arguments or {}).get("inputs")
+    question = say(inputs.get("question")) if isinstance(inputs, dict) else ""
+    translated = target.get("description_i18n")
+    return summary_phrase(
+        str(target.get("description") or ""),
+        {str(k): str(v) for k, v in translated.items() if v} if isinstance(translated, dict) else None,
+        question,
+    )
+
+
 def _task_launch(action: ConversationAction) -> ActionPreview:
     """An assistant's task started from a discussion (`run_task` with `confirm: proposal`; S63-94, keyed as
     S63-110 asked): the task's description, the question it was given and where its result comes back. No
@@ -540,6 +563,28 @@ def receipt_of(action: ConversationAction) -> ActionReceipt | None:
             text=f"Copied {workflow} into {project}",
             href=f"/p/{project}/workflow" if project else None,
             phrase=ph("receipt.workflow_copied", workflow=workflow, project=project),
+        )
+    if (
+        action.kind == "launch"
+        and target.get("task")
+        and not target.get("workflow")
+        and target.get("description")
+    ):
+        # S63-116: a task's receipt names the task by its description, in the person's language.
+        what = " ".join(str(target["description"]).split()).rstrip(".")
+        translated = target.get("description_i18n")
+        return ActionReceipt(
+            text=f"Started: {what}",
+            href=_item_path(target, result),
+            phrase=Phrase(
+                key="receipt.task_started",
+                params={"what": what},
+                i18n={
+                    str(lang): {"what": " ".join(str(text).split()).rstrip(".")}
+                    for lang, text in (translated.items() if isinstance(translated, dict) else [])
+                    if text
+                },
+            ),
         )
     if action.kind == "launch":
         key = result.get("work_item_key")

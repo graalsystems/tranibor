@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   SchemaForm,
@@ -9,7 +9,8 @@ import {
   defaultValues,
   type JsonSchema,
 } from "@/components/schema-form";
-import { Badge, Button, Card, ErrorNote, Input } from "@/components/ui";
+import { FormFacts } from "@/components/admin/form-facts";
+import { Alert, Badge, Button, Card, ErrorNote, Input } from "@/components/ui";
 import { BlocApercu } from "@/components/admin/theme-preview";
 import {
   DataTable,
@@ -19,6 +20,7 @@ import {
 import { api, ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { excludingBlocks, formStatus } from "@/lib/identity";
 import { storedName } from "@/lib/stored-names";
 import type {
   AdminAction,
@@ -56,7 +58,14 @@ export function SectionRendue({
       )}
       {section.blocks.map((bloc, index) => {
         if (bloc.kind === "form")
-          return <BlocFormulaire key={index} bloc={bloc} org={org} />;
+          return (
+            <BlocFormulaire
+              key={index}
+              bloc={bloc}
+              blocks={section.blocks}
+              org={org}
+            />
+          );
         if (bloc.kind === "table")
           return (
             <BlocTable
@@ -85,11 +94,43 @@ export function SectionRendue({
 
 /** What a form block's route reads (one query per route: the page's other readers share it). */
 export function useFormRead(bloc: AdminForm, org: string) {
-  return useQuery({
+  return useQuery(formReadQuery(bloc, org));
+}
+
+function formReadQuery(bloc: AdminForm, org: string) {
+  return {
     queryKey: ["admin-form", org, bloc.read],
     queryFn: () =>
       api.sectionCall<Record<string, unknown>>("GET", fillPath(bloc.read, org)),
+  };
+}
+
+/**
+ * The titles of the forms `bloc` excludes (#2956) that are set up now. It reads the siblings under the
+ * query keys their own cards use, so no request is added. The write route stays the judge: a read that
+ * failed says nothing here.
+ */
+export function useExcludedBy(
+  bloc: AdminForm,
+  blocks: AdminSection["blocks"],
+  org: string,
+): string[] {
+  const others = excludingBlocks(bloc, blocks);
+  const reads = useQueries({
+    queries: others.map((other) => formReadQuery(other, org)),
   });
+  return others
+    .filter(
+      (other, at) =>
+        formStatus(
+          other.schema as {
+            properties?: Record<string, unknown>;
+            required?: string[];
+          },
+          reads[at]?.data,
+        ) === "configured",
+    )
+    .map((other) => other.title);
 }
 
 /**
@@ -159,8 +200,17 @@ export function useFormBlock(bloc: AdminForm, org: string) {
   };
 }
 
-function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
+function BlocFormulaire({
+  bloc,
+  blocks,
+  org,
+}: {
+  bloc: AdminForm;
+  blocks: AdminSection["blocks"];
+  org: string;
+}) {
   const { t } = useMessages();
+  const excludedBy = useExcludedBy(bloc, blocks, org);
   const form = useFormBlock(bloc, org);
   const { schema, read: lu, values, setSaisie, message } = form;
 
@@ -180,6 +230,15 @@ function BlocFormulaire({ bloc, org }: { bloc: AdminForm; org: string }) {
     >
       {bloc.description && (
         <p className="mb-3 text-sm text-ink-muted">{bloc.description}</p>
+      )}
+      <FormFacts facts={bloc.facts} values={lu.data} />
+      {excludedBy.length > 0 && (
+        <Alert tone="warn" className="mb-3">
+          {t("admin.identity.excludedBy", {
+            others: excludedBy.join(", "),
+            title: bloc.title,
+          })}
+        </Alert>
       )}
       {lu.error ? (
         <ErrorNote>{String(lu.error)}</ErrorNote>

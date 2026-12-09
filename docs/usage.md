@@ -2228,11 +2228,16 @@ they sign in. It reads top to bottom:
   under *Other*). A state is a badge (`set`, `enabled`, `disabled`, `missing`), an absence is muted, and an
   identifier (the issuer, the client id, the redirect URI to register at the identity provider) is on one
   line, cut with an ellipsis, with its whole value in the tooltip and a copy button. A `default` or
-  `derived` marker says a value was not set by the deployment.
+  `derived` marker says a value was not set by the deployment. The row labels follow the console's language
+  (English and French, from its catalogue), with the server's English label standing in for a row the console does not know yet; the values (`declared by an extension`, `instance provider only`) stay English.
 - **Every identity section an extension declares** (an `icon` of `fingerprint` or `log-in`: single
   sign-on, directory provisioning). A form block is a read-only summary: its status (*Configured* or *Not
   set up*) and its values, a password shown as *write-only*, a certificate as its first line and its
-  length, a group mapping as one row per entry. **Edit** (or **Set up**) opens a drawer with the form and its
+  length, a group mapping as one row per entry. When the edition declares them, the values the platform
+  sets for you (the SP entity ID, the ACS URL, the redirect URI, the sign-in link, the state of the client
+  secret) sit under the title with copy buttons, even before the form is set up. When one of two exclusive
+  providers (SAML, OIDC) is set up, the other says *Not available* and why; its **Set up** button stays and
+  the server has the last word. **Edit** (or **Set up**) opens a drawer with the form and its
   Save. A token table carries its token-creation button in its toolbar, and the token appears in a panel
   above that table until you have copied it.
 
@@ -3642,6 +3647,22 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   `422`, and the approver rejects with a message the agent reads. The decision keeps `arguments` and `replaces`,
   and the action's effect runs with the change. A workflow's action is not changed this way: its parameters
   come from its work item.
+- **What the agent learns of its proposal** ([ADR 0251](adr/0251-an-agent-learns-what-became-of-what-it-proposed-and-an-approver-may-answer-it.md)):
+  a decision's reason is what the agent reads, as data (the injection guard reads it like any text from
+  outside the frame). Three ways reach it:
+  - the frame tool `get_action {action}` reads an action its own run proposed: its status, its decisions
+    (who decided is a role, `approver` or `policy`), a rejection's reason, and the result or the error once
+    settled (`GET /internal/runs/{id}/actions/{action}`; any other id is a `404`);
+  - a step may end `needs_human` with `awaits_actions: [ids]` in its result (at most 10). The ids its run
+    proposed through a tool are waited for instead of a person: the question names them, each settlement
+    wakes the work item, and once every one has settled (`succeeded`, `failed`, `rejected` or `in_doubt`)
+    the platform answers the question with their outcomes and the step resumes as after a person's answer,
+    in the same run where the executor suspends. A person may still answer first; after 24 hours without
+    every settlement, the question is a person's alone. An id the run did not propose is ignored; with none
+    left, the step asks a person as before;
+  - the next stage's context lists, under "Actions earlier stages proposed, and what became of them", the
+    actions the work item's earlier runs proposed that settled after their run ended or are still pending
+    (`proposed_actions` in the context pack, at most 20), with a rejection's reason and a failure's error.
 - **Approvers from the work item** ([ADR 0196](adr/0196-an-actions-approvers-come-from-its-work-item.md)):
   in a workflow's action, an approver rule's `group` may read ONE declared field,
   `{"role": "approver", "group": "owners-{{ fields.tool }}"}`, and `excluded` lists who may not

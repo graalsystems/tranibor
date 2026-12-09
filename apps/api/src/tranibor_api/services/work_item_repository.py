@@ -219,6 +219,10 @@ async def changed_repositories(
     )
     for stage_input, result in rows:
         found |= _pushed(config, stage_input, result)
+    # The change set's own rows and the per-repository branches the stages recorded (S58-11, S58-12).
+    from .change_requests import members_with_change
+
+    found |= set(await members_with_change(session, item.id))
     return found
 
 

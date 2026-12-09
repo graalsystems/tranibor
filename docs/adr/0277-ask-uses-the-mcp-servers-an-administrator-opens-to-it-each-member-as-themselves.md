@@ -26,14 +26,14 @@
 ## Context
 
 A member asked Ask, the house assistant, about the group's finances. Ask answered that it has no
-Insights360 tool. It was right, and nothing could be done about it:
+Group figures tool. It was right, and nothing could be done about it:
 
 1. Ask declares no need (`plugins/ask/assistants/ask.yaml`) and its agent names no MCP server
    (`plugins/ask/agents/ask.yaml`). A turn's MCP tools come from only two places, the assistant's bound
    needs and the agent spec's `mcp_servers` (`turn_toolset`); for Ask both are empty.
 2. A binding cannot fix it. A binding is keyed by a need the manifest declares, a need lists fixed
    operation names, and the house assistant carries no business vocabulary (ADR 0133 §7, ADR 0236).
-3. `selected_projects` connectors, which is what the group's internal servers (insights360, ophelie, ada)
+3. `selected_projects` connectors, which is what the group's internal servers (figures, ophelie, ada)
    are, are dropped by the broker in a personal space, where a discussion runs and which no administrator
    ever selects.
 4. Without a binding the identity falls back to the connector's own service identity, and these servers
@@ -102,7 +102,7 @@ tracker's and the knowledge tools' own data, as the person, in the conversation.
 
 ## Consequences
 
-- Opening Insights360 to Ask lets every member's discussion ask it questions, each answered under that
+- Opening Group figures to Ask lets every member's discussion ask it questions, each answered under that
   member's own rights on the server; the server's refusals reach the person as refusals, not as absences.
 - A refresh token dies with the SSO session, so `user_exchange` will often answer "sign in again"; the
   link handles it. Adding `offline_access` to the sign-in scopes is an operations decision.

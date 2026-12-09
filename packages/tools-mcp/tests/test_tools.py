@@ -61,6 +61,11 @@ class StubClient:
     async def fetch_ci_logs(self, tail: int = 500) -> str:
         return self.logs
 
+    async def fetch_action(self, action: str) -> dict[str, Any]:
+        if action != "a-1":
+            raise RuntimeError("404: no such action of this run")
+        return {"action": "a-1", "status": "rejected", "reason": "port 9443 is the admin UI"}
+
 
 @pytest.fixture
 def server() -> tuple[McpServer, StubClient]:
@@ -153,6 +158,15 @@ async def test_read_only_tools(server: tuple[McpServer, StubClient]) -> None:
     assert "acme#1" in (await call(mcp, "get_ticket", {}))["content"][0]["text"]
     assert "ERROR" in (await call(mcp, "get_ci_logs", {"tail": 10}))["content"][0]["text"]
     assert "rounding" in (await call(mcp, "get_context", {}))["content"][0]["text"]
+
+
+async def test_get_action_reads_what_became_of_a_proposal(server: tuple[McpServer, StubClient]) -> None:
+    """ADR 0251 §2: the agent reads its own proposal's outcome; another run's is a failed call."""
+    mcp, _ = server
+    read = await call(mcp, "get_action", {"action": "a-1"})
+    assert '"status": "rejected"' in read["content"][0]["text"]
+    assert "port 9443 is the admin UI" in read["content"][0]["text"]
+    assert (await call(mcp, "get_action", {"action": "a-2"})).get("isError") is True
 
 
 async def test_search_memory_marks_data_as_untrusted(server: tuple[McpServer, StubClient]) -> None:

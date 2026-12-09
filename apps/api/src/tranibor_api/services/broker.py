@@ -599,6 +599,41 @@ def _rejection_reason(action: Any) -> str:
     return "no reason recorded"
 
 
+async def proposed_by_run(session: AsyncSession, run: Run, action_id: str) -> dict[str, Any] | None:
+    """An action this run proposed through a tool, as its agent may read it (ADR 0251 §2): its status, its
+    decisions (who decided is a role: `approver`, or `policy` for an action born approved), a rejection's
+    reason, and the result or the error once settled. None for any other action: the agent reads only
+    what it proposed, so another run's action is indistinguishable from one that does not exist."""
+    from ..db.models import Action
+
+    action = await session.get(Action, action_id)
+    if action is None or action.run_id != run.id or (action.proposed_by or {}).get("run_id") != run.id:
+        return None
+    decisions = [
+        {
+            "decision": str(entry.get("decision") or ""),
+            "by": "policy" if entry.get("by") == "policy" else "approver",
+            "at": entry.get("at"),
+            "reason": (str(entry.get("reason") or "").strip() or None),
+        }
+        for entry in action.decisions or []
+    ]
+    seen: dict[str, Any] = {
+        "action": action.id,
+        "status": action.status,
+        "title": action.title,
+        "decisions": decisions,
+        "reason": _rejection_reason(action) if action.status == "rejected" else None,
+        "result": None,
+        "error": None,
+    }
+    if action.status == "succeeded":
+        seen["result"] = bounded_result(await _action_result(session, action))
+    elif action.status in ("failed", "in_doubt"):
+        seen["error"] = action.error or (IN_DOUBT_MESSAGE if action.status == "in_doubt" else None)
+    return seen
+
+
 def _action_title(tool: Any) -> str:
     """The title of the action a governed tool call proposes: the tool's description, which an MCP server
     writes for a model and can run to several paragraphs, cut to what an action's title may hold (300).
