@@ -235,6 +235,8 @@ def _check_server(path: Path, ref: str, problems: list[str]) -> dict[str, Any] |
             problems.append(
                 f"{ref}: `{op['name']}` is compensated by `{undo}`, which the server does not declare"
             )
+    for op in doc["operations"]:
+        _check_condition(op, ref, problems)
     if "tracker" in (doc.get("implements") or []):
         access = {str(op["name"]): str(op["access"]) for op in doc["operations"]}
         for tool, expected in TRACKER_PROFILE.items():
@@ -252,6 +254,27 @@ def _check_server(path: Path, ref: str, problems: list[str]) -> dict[str, Any] |
             problems.append(f"{ref}: egress field `{name}` is not in config_schema")
     _check_fake(doc, ref, problems)
     return doc
+
+
+def _check_condition(op: dict[str, Any], ref: str, problems: list[str]) -> None:
+    """An operation's `approval_when` (ADR 0250 §6): a condition the platform reads, naming only arguments its
+    `input_schema` declares, and not beside `human_approval`, which already asks a person for every call."""
+    from ..argument_grants import condition_error, properties_named
+
+    condition = op.get("approval_when")
+    if condition is None:
+        return
+    where = f"{ref}: `{op['name']}`.approval_when"
+    problem = condition_error(condition)
+    if problem is not None:
+        problems.append(f"{where}: {problem}")
+        return
+    declared = set((op.get("input_schema") or {}).get("properties") or {})
+    unknown = sorted(properties_named(condition) - declared)
+    if unknown:
+        problems.append(f"{where} names {', '.join(unknown)}, which its input_schema does not declare")
+    if op.get("human_approval"):
+        problems.append(f"{where} decides nothing: `human_approval` already asks a person for every call")
 
 
 def configuration_variables(doc: dict[str, Any]) -> dict[str, str]:

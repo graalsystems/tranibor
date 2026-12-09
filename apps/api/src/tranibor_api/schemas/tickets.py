@@ -219,14 +219,15 @@ class WorkItemDto(Dto):
     pending_request: HumanRequestDto | None = None
     #: Where its work can be seen, by relation: `change_request` for the change it proposes (ADR 0181 C1).
     links: list[LinkDto] = Field(default_factory=list)
-    #: The workspace it works on (ADR 0124, ADR 0181 C1): the repository it is fixed to, else
-    #: `fields.repository`, else the project's primary; `None` for a project without one.
+    #: The workspace it works on (ADR 0124, ADR 0181 C1), the lead of its scope (ADR 0275): the primary
+    #: when it is a member, else the first named; `None` for a project without one.
     workspace: str | None = None
-    #: Whether a step touched its workspace, so `fields.repository` may no longer name another one.
+    #: Whether a step touched its workspace, so its scope may widen and only drop what it has not changed.
     workspace_fixed: bool = False
-    #: Every workspace it works on, its change set and the set's state (ADR 0275): additions to the
-    #: contract, left out of the answer until they are read (S58-08, S58-12).
+    #: Every workspace it works on (ADR 0275 §1), `workspace` first; empty for a project without one.
     workspaces: list[str] | None = Field(default=None, exclude_if=absent)
+    #: Its change set and the set's state (ADR 0275 §5): additions to the contract, left out of the
+    #: answer until they are read (S58-12).
     change_set: list[ChangeSetMemberDto] | None = Field(default=None, exclude_if=absent)
     change_set_state: Literal["open", "merged", "partially_merged", "closed"] | None = Field(
         default=None, exclude_if=absent
@@ -752,3 +753,30 @@ class GitToken(Dto):
 class CiLogs(Dto):
     logs: str = ""
     ref: str | None = None
+
+
+class RunActionDecision(Dto):
+    """One decision on an action, as the agent that proposed it reads it: who decided is a role."""
+
+    decision: str
+    #: `approver` (a person; never their name), or `policy` for an action born approved
+    by: Literal["approver", "policy"]
+    at: str | None = None
+    reason: str | None = None
+
+
+class RunAction(Dto):
+    """An action this run proposed through a tool, and what became of it (ADR 0251 §2)."""
+
+    action: str
+    status: str
+    title: str
+    decisions: list[RunActionDecision] = Field(default_factory=list)
+    #: the reason the person wrote, once rejected; read as data from outside the frame
+    reason: str | None = None
+    #: what the write returned, once succeeded (bounded as a tool result is)
+    result: dict[str, Any] | None = None
+    #: the error, once failed or in doubt
+    error: str | None = None
+    #: what the injection guard suspected in the reason or the result (ADR 0251 §2)
+    suspicions: list[dict[str, str]] = Field(default_factory=list)

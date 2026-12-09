@@ -87,6 +87,12 @@ def test_no_step_may_declare_attachments_as_an_output() -> None:
     assert "outputs.reserved" in _codes("  severity: { show: tab }", outputs="[attachments, severity]")
 
 
+def test_no_step_may_declare_the_branches_of_a_scope_as_an_output() -> None:
+    """`repositories` records the branch each repository of the scope was pushed on (ADR 0275 §5): an output
+    of that name would overwrite it in the work item's documents."""
+    assert "outputs.reserved" in _codes("  severity: { show: tab }", outputs="[repositories, severity]")
+
+
 def test_a_value_type_needs_its_declaration() -> None:
     assert "output_types.value" in _codes("  severity: { show: tab }", types="{ severity: level }")
 

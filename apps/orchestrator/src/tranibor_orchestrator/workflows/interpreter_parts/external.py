@@ -104,19 +104,14 @@ class ExternalMixin(InterpreterBase):
         `MIGRATION_BY_DEFINITION` was not woken: it replays waiting for the next event, as then.
         """
         while not self.stopped:
-            left = self._suspension_left()
+            awaiting = self.awaited is not None
+            left = self._awaited_wait(self._suspension_left())
             try:
-                await workflow.wait_condition(
-                    lambda: (
-                        bool(self.inbox)
-                        or bool(self.decisions)
-                        or self.stopped
-                        or bool(self.migration)
-                        or self._rerun_playable()
-                    ),
-                    timeout=left,
-                )
+                await workflow.wait_condition(self._external_wakes, timeout=left)
             except TimeoutError:
+                if awaiting:
+                    await self._awaited_timed_out()
+                    continue
                 # `sandbox.suspend_max_hours` passed without an answer: the sandbox goes, and
                 # the answer, when it comes, replays the stage.
                 await self._release_suspension()
@@ -131,14 +126,8 @@ class ExternalMixin(InterpreterBase):
                 await workflow.wait_condition(
                     lambda: bool(self.inbox) or bool(self.decisions) or self.stopped
                 )
-            while self.inbox:
-                event = self.inbox.popleft()
-                if event.get("type") == "tracker.item.moved":
-                    to_status = event.get("payload", {}).get("to_status")
-                    for name, state in engine.wf.states.items():
-                        if state.tracker and state.tracker.status == to_status:
-                            return name
-                self._absorb(event)
+            if (moved := self._moved_on_the_tracker(engine)) is not None:
+                return moved
             while (decision := self._take_decision()) is not None:
                 if self._answer_resumes(decision):
                     if self.suspension is not None:
@@ -151,7 +140,34 @@ class ExternalMixin(InterpreterBase):
                     transitions = engine.wf.transitions_from(self.state)
                     if transitions:
                         return transitions[0].to
+            if (answered := await self._answer_awaited(engine)) is not None:
+                return answered.next_state
         return None
+
+    def _moved_on_the_tracker(self, engine: WorkflowEngine) -> str | None:
+        """The inbox read: the state a person moved the ticket to on the tracker, if one did; every other
+        event absorbed."""
+        while self.inbox:
+            event = self.inbox.popleft()
+            if event.get("type") == "tracker.item.moved":
+                to_status = event.get("payload", {}).get("to_status")
+                for name, state in engine.wf.states.items():
+                    if state.tracker and state.tracker.status == to_status:
+                        return name
+            self._absorb(event)
+        return None
+
+    def _external_wakes(self) -> bool:
+        """What wakes a waiting state: an event, a decision, a stop, a migration, a replay to play, or
+        the actions a parked step waits for, all settled."""
+        return (
+            bool(self.inbox)
+            or bool(self.decisions)
+            or self.stopped
+            or bool(self.migration)
+            or self._rerun_playable()
+            or self._awaited_settled()
+        )
 
     async def _hold_where_it_started(
         self, params: InterpreterInput, kind: str, transition: Any, decision: Any

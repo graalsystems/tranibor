@@ -9,6 +9,11 @@ a project agent to the project's oldest `project_owner`, else the organisation's
 organisation agent to the oldest `org_admin`; a personal agent loses its owner (its administrators are
 then the organisation's, as `agent_governance` already reads a null owner). The order is deterministic, so
 two replicas or a retry pick the same person.
+
+The responsible person is told (ADR 0252 §1), in their inbox: when they become responsible
+(`now_responsible`), when the agent is suspended (`suspended`: a budget, a stop), and when its eval gate
+refuses a publication or a promotion (`eval_refused`, written in a transaction of its own: the request that
+refused rolls back).
 """
 
 from __future__ import annotations
@@ -100,7 +105,7 @@ async def hand_over(
     Called in the transaction that removes the membership, after it is flushed. Each hand-over is audited
     `agent.transfer` with the reason and the previous responsible person; the new one watches the agent.
     Returns what was handed over, for the caller to say."""
-    from .agent_social import auto_watch
+    from .agent_social import auto_watch, notify
 
     agents = list(
         (
@@ -126,6 +131,7 @@ async def hand_over(
         await session.flush()
         if new_owner is not None:
             await auto_watch(session, agent, new_owner)
+            await notify(session, agent, "now_responsible", principal, only=new_owner, reason=reason)
         after = (await session.get(User, new_owner)).email if new_owner else None  # type: ignore[union-attr]
         await record(
             session,
@@ -141,3 +147,25 @@ async def hand_over(
         )
         handed.append({"agent": agent.slug, "to": after, "orphaned": new_owner is None})
     return handed
+
+
+#: The release checks that are the agent's evals (ADR 0252 §1: "refused by its eval gate").
+EVAL_CHECKS = frozenset({"eval_suite", "live_eval"})
+
+
+async def tell_refused_by_evals(
+    organisation: Organization,
+    agent: Agent,
+    actor: Any,
+    *,
+    version: int | None,
+    gesture: str,
+    failing: list[str],
+) -> None:
+    """The agent's watchers, its responsible person first among them, learn that its eval gate refused a
+    `publication` or a `promotion`. In a transaction of its own: the request answers 409 and rolls back."""
+    from ..db.session import session_scope
+    from .agent_social import notify
+
+    async with session_scope(orgs=[organisation.slug]) as side:
+        await notify(side, agent, "eval_refused", actor, version=version, gesture=gesture, failing=failing)

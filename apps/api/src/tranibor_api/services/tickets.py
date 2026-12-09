@@ -23,6 +23,7 @@ from tranibor_core.temporal_connection import organisation_scope
 
 from ..audit import record
 from ..db.models import (
+    ChangeRequest,
     Connector,
     CostLedger,
     Event,
@@ -58,9 +59,10 @@ from ..schemas import (
     WorkItemCreate,
     WorkItemDto,
 )
-from ..schemas.tickets import LinkDto
+from ..schemas.tickets import ChangeSetMemberDto, LinkDto
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
 from ..temporal import get_temporal, interpreter_id
+from .change_requests import change_set_state, change_sets
 from .costs import estimate_costs
 from .definitions import work_item_workflow, work_item_workflows, workflow_model
 from .events import persist_event
@@ -69,7 +71,7 @@ from .human_assignee import StepAssignee, actor_of_the_step, assignee_from_actor
 from .initiator import of_principal
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
-from .work_item_repository import repository_views
+from .work_item_repository import RepositoryView, repository_views
 
 if TYPE_CHECKING:  # `deps` imports the services
     from ..deps import Page
@@ -270,6 +272,7 @@ async def work_item_dtos(
     repositories = await repository_views(session, project, items)
     estimates = await estimate_costs(session, project.id, items)
     holders = await _responsible_people(session, items)
+    proposed = await change_sets(session, ids)
     dtos = []
     for item in items:
         row = definitions[item.id]
@@ -285,6 +288,7 @@ async def work_item_dtos(
                 repository=repositories[item.id],
                 estimate=estimates[item.id],
                 responsible=_responsible(item, holders),
+                change_set=proposed.get(item.id, []),
             )
         )
     return dtos
@@ -328,9 +332,10 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
     current: Run | None,
     pending: HumanRequest | None,
     booked: tuple[Any, Any],
-    repository: tuple[str | None, bool],
+    repository: RepositoryView,
     estimate: CostEstimate | None,
     responsible: ResponsibleDto | None,
+    change_set: Sequence[ChangeRequest] = (),
 ) -> WorkItemDto:
     state = workflow.states.get(item.state)
     totals = totals_from(item.totals)
@@ -368,9 +373,25 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
             if pending
             else None
         ),
-        links=[LinkDto(rel=CHANGE_REQUEST, url=item.pr_url)] if item.pr_url else [],
-        workspace=repository[0],
-        workspace_fixed=repository[1],
+        # One link per pull request of the change set (ADR 0275 §5), the lead's first; as before without one.
+        links=[
+            LinkDto(rel=CHANGE_REQUEST, url=url)
+            for url in dict.fromkeys(
+                [*([item.pr_url] if item.pr_url else []), *(row.pr_url for row in change_set if row.pr_url)]
+            )
+        ],
+        workspace=repository.workspace,
+        workspace_fixed=repository.fixed,
+        workspaces=repository.workspaces,
+        # Left out of the answer until a pull request opens (ADR 0275 §5): an answer without one is as before.
+        change_set=[
+            ChangeSetMemberDto(
+                workspace=row.repository, url=row.pr_url or "", ref=row.branch, state=row.state
+            )
+            for row in change_set
+        ]
+        or None,
+        change_set_state=change_set_state([row.state for row in change_set]),
         totals=totals,
         budget_usd=item.budget_usd,
         estimate=estimate,

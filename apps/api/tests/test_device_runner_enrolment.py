@@ -341,6 +341,7 @@ WHO_IS_NOT_ASKED: dict[str, frozenset[str]] = {
             "getRunTicket",
             "postRunGitToken",
             "getRunCiLogs",
+            "getRunAction",
             "getRunTools",
             "callRunTool",
         }

@@ -325,6 +325,22 @@ valid schema, uses `$ref`, names an argument the operation does not have, or is 
 no operation of an organisation connector is refused (`422`) when it is written. Not covered: catalogue,
 extension and web tools, and an application addressed by another argument than the one constrained.
 
+**A call's arguments can ask a person** ([ADR 0250](adr/0250-an-operation-s-approval-may-depend-on-its-arguments.md)). An operation that is
+`allowed` may still need a person for some calls: a payment above 1 000, a deployment to `prod`. Each level
+writes an `approval_when`, a JSON Schema over the call's arguments with the rules of `arguments` above: the
+plugin's server on the operation (`approval_when` in `servers/*.yaml`, refused at load when it names an
+argument the `input_schema` does not declare or sits beside `human_approval`), the organisation
+(`PATCH …/operations/{op}` `{"approval_when": {...}}`), the project (`PUT /projects/{id}/operations/{connector}/{op}`)
+and the agent's grant (`{"name": "pay", "approval_when": {"properties": {"amount": {"minimum": 1000}}}}`). A call
+that satisfies **any** of them is proposed as a governed action instead of being made, whatever the policy says,
+and the action's `approval.reason` names the level and the JSON path that matched. A condition only adds a
+person: it never frees a call that is `approval` or `forbidden`, and writing one on such an operation is refused
+(`422`). A condition the platform cannot evaluate asks a person, and a property the call omits satisfies
+`properties`, so `{"properties": {"env": {"const": "prod"}}}` also asks for a call with no `env`: write what is
+free as `{"not": ...}` with `required` to fail toward a person. The tool the run is announced says that some of
+its calls ask a person and is never `readOnlyHint`. A chat session has no one to ask: a matching call is refused
+`403` with `approval_required`. Not covered: the access view (`/access`, S90-18) does not show the conditions yet.
+
 **The catalogues, and who may do what** ([ADR 0074](adr/0074-catalogue-rights.md)). Two read-only
 catalogues list what the platform offers (*Connectors → MCP servers* and *Connectors → Connector types* in the console; installing from either lands in *Connectors → Installed*): `GET /orgs/{org}/mcp-catalogue` and `GET /orgs/{org}/connector-catalogue`
 (the registry's connector types by family, organisation or project scope, where each is installed or
@@ -782,16 +798,21 @@ network implies — never another repository's. The field is the platform's, lik
 
 - **at birth**, from whoever files it: the console, the API, the MCP and A2A doors, an HTTP trigger
   (`fields: {repository: /finding/repository}`), a schedule's `fields`, a fan-out child
-  (`fields: {repository: "{{ item.repository }}"}`). A name the project does not hold is refused (`422`);
+  (`fields: {repository: "{{ item.repository }}"}`). Since ADR 0275 the field may also be a list of names,
+  `["billing-api", "diamctl"]`: the ticket's scope (S58-08 accepts and shows it; what clones and pushes
+  every member is S58-11 and S58-12). A name the project does not hold, or more than 10, is refused (`422`);
 - **from its tracker**, with a label `repository:<name>` when its fields say nothing;
 - **from a step**: an agent or job transition that declares `outputs: [repository]`, or a decision step with
   a question named `repository`, sets it when the step succeeds;
 - **from a person**, on the ticket's page (*About this ticket*, *Repository*) or `PATCH /work-items/{id}`
-  with `{"fields": {"repository": "diamctl"}}`.
+  with `{"fields": {"repository": "diamctl"}}`. The ticket's `workspaces` lists its scope, its lead
+  (`workspace`) first.
 
 The first step that touches git — a stage that clones, the branch, the pull request — **fixes** the ticket to
-its repository (`documents.repository_fixed`; the page then says "Fixed"): one ticket, one repository, one
-branch. A person who names another one afterwards is refused (`409`). A tracker label or a step's output
+its repositories (`documents.repository_fixed`; the page then says "Fixed"). A person may widen a fixed
+scope afterwards, and may drop a repository only while the ticket holds no pushed branch and no pull request
+there; dropping one it has changed is refused (`409`, `code: narrowing_removes`, `repositories` listed). A
+`PATCH` that clears the field keeps the fixed scope (ADR 0275 §2). A tracker label or a step's output
 cannot be answered, so an unknown name from them, or one that differs from the fixed repository, is refused
 at the next stage instead: the ticket escalates with a configuration refusal that names the repositories the
 project holds; set the field, then replay the stage. A change across several repositories is one child per
@@ -820,8 +841,9 @@ A project may hold several repositories, whatever its first one is: the *New pro
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
 To make one ticket work on another repository, pick it in the ticket's *Repository* selector, give
 `fields.repository` when filing it, or label the tracker issue `repository:<name>`. A webhook from any of the
-project's repositories reaches the project (the issue of a secondary repository is born with that
-repository as its target); a repository declared by two projects routes to neither.
+project's repositories reaches the project (since ADR 0275 §11 the issue of a secondary repository no longer
+narrows its ticket to that repository: its scope is the project's default); a repository declared by two
+projects routes to neither.
 
 Not covered: a run sees its target only (no read-only mount of the others); the readiness, a template's
 knowledge bases and the eval cells use the primary.
@@ -2116,6 +2138,12 @@ agent's page (refused on an agent the server says you may not manage), **Revoke*
 a refusal is said per agent and does not stop the others.
 An agent with no run for 60 days says so (`unused`, `last_run_at`), and
 `POST …/agents/{slug}/owner {"email": …}` hands it to another member, credentials included.
+The owner is the agent's **responsible person** ([ADR 0252](adr/0252-every-agent-has-a-responsible-person-kept-true-when-people-leave.md)):
+a member who can manage it, who watches it at level `all` while responsible and is told, in the inbox
+(`GET /orgs/{org}/agent-notifications`), when they become responsible (`now_responsible`, only to them:
+`transfer`, `member_removed`, `role_changed`), when it is suspended (`suspended`: `stopped`, `budget`) and when
+its eval gate refuses a publication or a promotion (`eval_refused`; the request answers `409` and keeps
+nothing else, the notice is kept). Whoever did it is not told of their own gesture.
 Agents are under the same
 row-level security as everything else: an agent of another organisation does not exist for you.
 
@@ -3596,6 +3624,33 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   A human group (a workflow actor's `group`, an approver rule's `group`, a knowledge base's group
   scope or grant) may arrive from the identity provider bare (`architects`) or as
   `tranibor:<org>:<group>`; the second counts only in `<org>` (S40-27).
+- **Approving with changes** ([ADR 0251](adr/0251-an-agent-learns-what-became-of-what-it-proposed-and-an-approver-may-answer-it.md)
+  §5): an approver who finds one wrong argument in a call an agent's run proposed may approve it changed,
+  `{"decision": "approve", "reason": "8443, not the admin UI", "arguments": {...}}`, instead of rejecting it. The
+  changed call is checked as a new call of that run would be: outside the operation's schema or a level's
+  constraint it is a `400` (`arguments_outside_grant` names the level and the path), and nothing is kept. Whoever
+  changes the call wrote what will run, so their decision is **one** approval and another approver must approve
+  the changed call; an approval given before the change approved another call and no longer counts. Under a rule
+  of `min: 1` (or for the sole member of a personal installation) nobody would confirm the change: it is refused
+  `422`, and the approver rejects with a message the agent reads. The decision keeps `arguments` and `replaces`,
+  and the action's effect runs with the change. A workflow's action is not changed this way: its parameters
+  come from its work item.
+- **What the agent learns of its proposal** ([ADR 0251](adr/0251-an-agent-learns-what-became-of-what-it-proposed-and-an-approver-may-answer-it.md)):
+  a decision's reason is what the agent reads, as data (the injection guard reads it like any text from
+  outside the frame). Three ways reach it:
+  - the frame tool `get_action {action}` reads an action its own run proposed: its status, its decisions
+    (who decided is a role, `approver` or `policy`), a rejection's reason, and the result or the error once
+    settled (`GET /internal/runs/{id}/actions/{action}`; any other id is a `404`);
+  - a step may end `needs_human` with `awaits_actions: [ids]` in its result (at most 10). The ids its run
+    proposed through a tool are waited for instead of a person: the question names them, each settlement
+    wakes the work item, and once every one has settled (`succeeded`, `failed`, `rejected` or `in_doubt`)
+    the platform answers the question with their outcomes and the step resumes as after a person's answer,
+    in the same run where the executor suspends. A person may still answer first; after 24 hours without
+    every settlement, the question is a person's alone. An id the run did not propose is ignored; with none
+    left, the step asks a person as before;
+  - the next stage's context lists, under "Actions earlier stages proposed, and what became of them", the
+    actions the work item's earlier runs proposed that settled after their run ended or are still pending
+    (`proposed_actions` in the context pack, at most 20), with a rejection's reason and a failure's error.
 - **Approvers from the work item** ([ADR 0196](adr/0196-an-actions-approvers-come-from-its-work-item.md)):
   in a workflow's action, an approver rule's `group` may read ONE declared field,
   `{"role": "approver", "group": "owners-{{ fields.tool }}"}`, and `excluded` lists who may not

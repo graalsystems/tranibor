@@ -12,6 +12,7 @@ picks the adapter that reaches a work item's target repository.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any
 
 import structlog
@@ -20,12 +21,15 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 from tranibor_adapters import build, fakes_enabled, resolved_configuration
 from tranibor_adapters.errors import HeadMovedError, UpstreamError
-from tranibor_api.db.models import Run
+from tranibor_api.db.models import ChangeRequest, Run
+from tranibor_api.db.session import limit_to_organisations
+from tranibor_api.services.change_requests import change_set, pushed_branches, record_opened
 from tranibor_api.services.github_app import pin_for_runtime
 from tranibor_contracts import StageResult
 from tranibor_core import matches_any
-from tranibor_core.domain import PrRef
+from tranibor_core.domain import DiffFile, DiffSummary, PrRef
 from tranibor_core.dsl.flow import PULL_REQUEST_SECTIONS
+from tranibor_core.repositories import Target
 from tranibor_core.restricted import WITHHELD, is_marked
 from tranibor_orchestrator.activities.base import (
     ProjectBundle,
@@ -37,7 +41,13 @@ from tranibor_orchestrator.activities.base import (
 )
 from tranibor_orchestrator.activities.judged import judged_commit
 from tranibor_orchestrator.activities.outcome import record_the_diff
-from tranibor_orchestrator.activities.repositories import fix, repo_slug, target_of, target_or_none
+from tranibor_orchestrator.activities.repositories import (
+    fix,
+    repo_slug,
+    scope_of,
+    scope_or_none,
+    target_of,
+)
 
 from .connectors import scm_of
 from .connectors.base import merge_at_commit_refusal
@@ -104,18 +114,46 @@ def _target(bundle: Any, item: Any) -> Any:
     return found
 
 
+def _scope(bundle: Any, item: Any) -> list[Target]:
+    """The work item's scope, its lead first (ADR 0275 §1), or the error `_target` names for a project
+    without a repository."""
+    members = scope_of(bundle, item)
+    return members or [_target(bundle, item)]
+
+
+def _branch(bundle: Any, item: Any, member: Target, pushed: dict[str, dict[str, Any]]) -> str:
+    """The branch of `member`: the one a stage recorded pushing there (a scope of several, S58-11), else
+    the project's deterministic name with the member's prefix (ADR 0124)."""
+    recorded = pushed.get(member.name, {}).get("branch")
+    if isinstance(recorded, str) and recorded:
+        return recorded
+    return str(bundle.config.delivery_section.branch_for(item.tracker_key, repo=member.repo))
+
+
+@dataclass(frozen=True, slots=True)
+class _Opened:
+    """A member's pull request this activity opened (or found open) and the adapter that reaches it."""
+
+    member: Target
+    ref: PrRef
+    scm: Any
+
+
 @activity.defn(name="open_pull_request")
 async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
-    """Open (or find) the work item's PR and update its body; idempotent."""
+    """Open (or find) the work item's pull requests and update their bodies; idempotent.
+
+    One pull request per member of its scope with a pushed branch (ADR 0275 §5): a read-only member gets
+    none, and a scope of one is the one pull request it always was. Each is recorded in the change set
+    (`change_requests`) and committed as soon as it opens, so a retry opens none twice; every body is then
+    rewritten whole with the links to the others. `item.pr_url` names the lead's: the primary's when it
+    has one, else the first opened."""
     async with db() as session:
         bundle = await project_bundle(session, payload["project_id"])
         item = await load_work_item(session, payload["work_item_id"])
-        found = _target(bundle, item)
-        scm = await scm_for(session, bundle, found.repo.url)
-        repo = repo_slug(found.repo.url)
-        branch = bundle.config.delivery_section.branch_for(item.tracker_key, repo=found.repo)
-        base = found.repo.default_branch
-        fix(bundle, item, found)
+        members = _scope(bundle, item)
+        several = len(members) > 1
+        fix(bundle, item, members[0])
         documents = item.documents or {}
         # A marked work item's documents stay in the console; the code is still delivered (ADR 0114, C).
         body = (
@@ -123,27 +161,113 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
             if is_marked(item)
             else _pr_body(item, documents)
         )
-        # Without a pushed branch GitHub answers 422 `head invalid`, retried then fatal (#539, on
-        # sandbox-dev#21). Refused here instead, with a reason a person can read. Any error reading
-        # the branch (403, 5xx) is raised as it is, and retried as before.
-        if not await scm.branch_exists(repo, branch):
-            raise ApplicationError(
-                f"no branch: the implementation changed nothing — `{branch}` was never pushed to "
-                f"{repo}, so there is no pull request to open",
-                type=NO_BRANCH,
-                non_retryable=True,
-            )
         # `pull_request: {draft: true}` on the transition (S51-11): the pull request is born a draft,
         # and one already open on the branch keeps its state (a person may have marked it ready).
         # Without it, as before: ready for review, and marked so.
         draft = bool(payload.get("draft", False))
-        ref = await scm.open_pr(repo, branch, base, item.title, body, draft=draft)
-        await scm.update_pr(ref, body=body, draft=None if draft else False)
-        item.pr_url = ref.url or item.pr_url
+        pushed = pushed_branches(documents) if several else {}
+        known = {row.repository: row for row in await change_set(session, item.id)} if several else {}
+        opened: list[_Opened] = []
+        absent: list[tuple[str, str]] = []
+        for member in members:
+            if member.access != "write" or (pushed and member.name not in pushed):
+                continue  # read-only, or a member the stages did not push to: it proposes no change
+            if (row := known.get(member.name)) is not None and row.state == "merged":
+                continue  # a merged member is never reopened (ADR 0275 §7)
+            repo, branch = repo_slug(member.repo.url), _branch(bundle, item, member, pushed)
+            scm = await scm_for(session, bundle, member.repo.url)
+            # Without a pushed branch GitHub answers 422 `head invalid`, retried then fatal (#539, on
+            # sandbox-dev#21). Refused here instead, with a reason a person can read. Any error reading
+            # the branch (403, 5xx) is raised as it is, and retried as before.
+            if not await scm.branch_exists(repo, branch):
+                absent.append((repo, branch))
+                continue
+            ref = await scm.open_pr(repo, branch, member.repo.default_branch, item.title, body, draft=draft)
+            await record_opened(
+                session,
+                org_id=bundle.project.org_id,
+                project_id=bundle.project.id,
+                work_item_id=item.id,
+                repository=member.name,
+                url=member.repo.url,
+                branch=branch,
+                head=pushed.get(member.name, {}).get("head"),
+                pr_url=ref.url,
+                pr_number=ref.number,
+            )
+            # Committed as soon as it opens (ADR 0008): a retry finds it, whatever fails after.
+            await session.commit()
+            await limit_to_organisations(session, "*")  # the commit ended the transaction's scope
+            opened.append(_Opened(member, ref, scm))
+        if not opened:
+            raise ApplicationError(_no_branch(absent), type=NO_BRANCH, non_retryable=True)
+        rows = await change_set(session, item.id)
+        for each in opened:
+            await each.scm.update_pr(
+                each.ref,
+                body=body + _cross_links(members, rows, each.member.name),
+                draft=None if draft else False,
+            )
+        lead = _lead(bundle, rows, opened)
+        item.pr_url = lead or item.pr_url
         reviewers = payload.get("reviewers") or []
         if reviewers:
-            await scm.request_review(ref, list(reviewers))
-        return {"pr_url": item.pr_url, "number": ref.number}
+            for each in opened:
+                await each.scm.request_review(each.ref, list(reviewers))
+        number = next((r.pr_number for r in rows if r.pr_url == item.pr_url), opened[0].ref.number)
+        answer: dict[str, Any] = {"pr_url": item.pr_url, "number": number}
+        if several:
+            answer["change_set"] = [
+                {"repository": r.repository, "pr_url": r.pr_url, "number": r.pr_number} for r in rows
+            ]
+        return answer
+
+
+def _no_branch(absent: list[tuple[str, str]]) -> str:
+    """Why there is no pull request to open: no member of the scope has a pushed branch."""
+    if len(absent) == 1:
+        repo, branch = absent[0]
+        return (
+            f"no branch: the implementation changed nothing — `{branch}` was never pushed to "
+            f"{repo}, so there is no pull request to open"
+        )
+    if not absent:
+        return (
+            "no branch: the implementation changed nothing — its scope holds no repository a stage pushed "
+            "to, so there is no pull request to open"
+        )
+    where = ", ".join(f"`{branch}` to {repo}" for repo, branch in absent)
+    return (
+        f"no branch: the implementation changed nothing — no branch was pushed to any repository of its "
+        f"scope ({where}), so there is no pull request to open"
+    )
+
+
+def _lead(bundle: Any, rows: list[ChangeRequest], opened: list[_Opened]) -> str | None:
+    """The change set's lead pull request (ADR 0275 §5): the primary's when it has one, else the first
+    opened."""
+    primary = bundle.config.delivery_section.primary_name
+    for row in rows:
+        if row.repository == primary and row.pr_url:
+            return row.pr_url
+    first = next((row.pr_url for row in rows if row.pr_url), None)
+    return first or opened[0].ref.url
+
+
+def _cross_links(members: list[Target], rows: list[ChangeRequest], this: str) -> str:
+    """The section every pull request of a change set of several ends with: each member's, in the scope's
+    order, this one named. Empty for a change set of one: its body is the one it always was. Rewritten
+    whole each time, so a replay writes the same body (ADR 0008)."""
+    if len(rows) < 2:
+        return ""
+    order = {m.name: i for i, m in enumerate(members)}
+    listed = sorted(rows, key=lambda r: (order.get(r.repository, len(order)), r.repository))
+    lines = ["", "", "## Change set", "This work item changes several repositories, one pull request each:"]
+    for row in listed:
+        mark = " (this pull request)" if row.repository == this else ""
+        merged = " (merged)" if row.state == "merged" else ""
+        lines.append(f"- `{row.repository}`{mark}{merged}: {row.pr_url or row.branch}")
+    return "\n".join(lines)
 
 
 def _withheld_pr_body(item: Any, project_slug: str, console: str) -> str:
@@ -223,28 +347,76 @@ async def enqueue_merge(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 @activity.defn(name="ensure_branch")
-async def ensure_branch(payload: dict[str, Any]) -> dict[str, str]:
+async def ensure_branch(payload: dict[str, Any]) -> dict[str, Any]:
+    """Create the work item's branch in every repository of its scope it may push to (ADR 0275 §5); the
+    answer names the lead's, and, for a scope of several, each member's under `branches`."""
     async with db() as session:
         bundle = await project_bundle(session, payload["project_id"])
         item = await load_work_item(session, payload["work_item_id"])
-        found = _target(bundle, item)
-        branch = bundle.config.delivery_section.branch_for(item.tracker_key, repo=found.repo)
-        scm = await scm_for(session, bundle, found.repo.url)
-        await scm.ensure_branch(repo_slug(found.repo.url), branch, found.repo.default_branch)
-        fix(bundle, item, found)
-        return {"branch": branch}
+        members = _scope(bundle, item)
+        branches: dict[str, str] = {}
+        for member in members:
+            if member.access != "write":
+                continue  # cloned for the agent to read, never pushed (ADR 0275 §4)
+            branch = bundle.config.delivery_section.branch_for(item.tracker_key, repo=member.repo)
+            scm = await scm_for(session, bundle, member.repo.url)
+            await scm.ensure_branch(repo_slug(member.repo.url), branch, member.repo.default_branch)
+            branches[member.name] = branch
+        fix(bundle, item, members[0])
+        lead = bundle.config.delivery_section.branch_for(item.tracker_key, repo=members[0].repo)
+        if len(members) == 1:
+            return {"branch": lead}
+        return {"branch": lead, "branches": branches}
+
+
+def _prefixed(name: str, diff: DiffSummary) -> list[DiffFile]:
+    """A member's files, workspace-relative (ADR 0275 §3): `<name>/<path>`."""
+    return [
+        f.model_copy(
+            update={"path": f"{name}/{f.path}", "old_path": f"{name}/{f.old_path}" if f.old_path else None}
+        )
+        for f in diff.files
+    ]
+
+
+async def _combined_diff(
+    session: AsyncSession, bundle: Any, item: Any, members: list[Target], *, strict: bool
+) -> DiffSummary:
+    """The diff of a scope of several (ADR 0275 §6): each member's branch at its head, read once, against
+    its default branch, its paths prefixed with its name, one diff for the whole change. A read-only
+    member, a member a stage did not push to and a branch that is not there add nothing. `strict` raises
+    a head the SCM cannot read; otherwise that member adds nothing either."""
+    pushed = pushed_branches(item.documents)
+    files: list[DiffFile] = []
+    for member in members:
+        if member.access != "write" or (pushed and member.name not in pushed):
+            continue
+        branch = _branch(bundle, item, member, pushed)
+        scm = await scm_for(session, bundle, member.repo.url)
+        head, unread = await _head(scm, member.repo, branch)
+        if unread is not None:
+            if strict:
+                raise unread
+            continue
+        if head is None:
+            continue
+        diff = await scm.compare(repo_slug(member.repo.url), member.repo.default_branch, head)
+        files += _prefixed(member.name, diff)
+    return DiffSummary(base=members[0].repo.default_branch, files=files)
 
 
 @activity.defn(name="collect_run_artifacts")
 async def collect_run_artifacts(payload: dict[str, Any]) -> dict[str, Any]:
-    """File the run's diff in its result: it is what the front end shows."""
+    """File the run's diff in its result: it is what the front end shows. A scope of several files the
+    combined diff, its paths prefixed with each repository's name (ADR 0275 §6)."""
     async with db() as session:
         bundle = await project_bundle(session, payload["project_id"])
         item = await load_work_item(session, payload["work_item_id"])
         run = await session.get(Run, payload["run_id"])
         if run is None or not run.result:
             return {"files": 0}
-        found = target_or_none(bundle, item)
+        members = scope_or_none(bundle, item) or []
+        found = members[0] if members else None
         if found is None:
             # A project without a repository: there is no diff to file, and that is not an
             # error. This activity is called after EVERY agent step, including those of a trade that
@@ -255,12 +427,15 @@ async def collect_run_artifacts(payload: dict[str, Any]) -> dict[str, Any]:
         repo = repo_slug(found.repo.url)
         branch = bundle.config.delivery_section.branch_for(item.tracker_key, repo=found.repo)
         try:
-            scm = await scm_for(session, bundle, found.repo.url)
-            # The diff of the commit at the head of the branch, read once (ADR 0171); a branch that
-            # is not there is compared by its name, and the SCM answers as it did.
-            head_of = getattr(scm, "head_of", None)
-            head = await head_of(repo, branch) if head_of is not None else None
-            diff = await scm.compare(repo, found.repo.default_branch, head or branch)
+            if len(members) > 1:
+                diff = await _combined_diff(session, bundle, item, members, strict=False)
+            else:
+                scm = await scm_for(session, bundle, found.repo.url)
+                # The diff of the commit at the head of the branch, read once (ADR 0171); a branch that
+                # is not there is compared by its name, and the SCM answers as it did.
+                head_of = getattr(scm, "head_of", None)
+                head = await head_of(repo, branch) if head_of is not None else None
+                diff = await scm.compare(repo, found.repo.default_branch, head or branch)
         except Exception:
             return {"files": 0}
         result = StageResult.model_validate(run.result)
@@ -296,27 +471,33 @@ async def _head(scm: Any, repo_config: Any, branch: str) -> tuple[str | None, Ex
 
 @activity.defn(name="check_scope_violations")
 async def check_scope_violations(payload: dict[str, Any]) -> list[str]:
+    """The changed paths outside the work item's allowed paths or inside the project's denied ones. A scope
+    of several reads every member's branch, its paths prefixed with the member's name, as the allowed and
+    denied paths are written for it (ADR 0275 §3)."""
     async with db() as session:
         bundle = await project_bundle(session, payload["project_id"])
         item = await load_work_item(session, payload["work_item_id"])
         allowed = list(item.allowed_paths or [])
         denied = bundle.engine.deny_paths()
-        found = target_or_none(bundle, item)
-        repo_config = found.repo if found is not None else None
+        members = scope_or_none(bundle, item) or []
+        repo_config = members[0].repo if members else None
         if not (allowed or denied) or repo_config is None:
             # Without a repository there are no files to compare: no violation to report. That is
             # an absence of material, not an absence of violation, and the `scope_respected`
             # guarantee refuses (`diff_available`).
             return []
-        repo = repo_slug(repo_config.url)
-        branch = bundle.config.delivery_section.branch_for(item.tracker_key, repo=repo_config)
-        scm = await scm_for(session, bundle, repo_config.url)
-        # The commit at the head of the branch, read once (ADR 0171); a branch that is not there is
-        # compared by its name, and the SCM answers as it did.
-        head, unread = await _head(scm, repo_config, branch)
-        if unread is not None:
-            raise unread
-        diff = await scm.compare(repo, repo_config.default_branch, head or branch)
+        if len(members) > 1:
+            diff = await _combined_diff(session, bundle, item, members, strict=True)
+        else:
+            repo = repo_slug(repo_config.url)
+            branch = bundle.config.delivery_section.branch_for(item.tracker_key, repo=repo_config)
+            scm = await scm_for(session, bundle, repo_config.url)
+            # The commit at the head of the branch, read once (ADR 0171); a branch that is not there is
+            # compared by its name, and the SCM answers as it did.
+            head, unread = await _head(scm, repo_config, branch)
+            if unread is not None:
+                raise unread
+            diff = await scm.compare(repo, repo_config.default_branch, head or branch)
         return [
             path
             for path in diff.paths()

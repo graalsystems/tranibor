@@ -694,6 +694,10 @@ export type ConnectorOperation = {
   arguments?: {
     [key: string]: unknown;
   } | null;
+  /** the organisation's approval condition: a JSON Schema (2020-12, no $ref, at most 8 KiB) over the call's arguments: a call that satisfies it asks a person before it runs, whatever the policy says (ADR 0250). It only adds a person: it never frees a call the policy asks about or forbids, and a call it cannot evaluate asks a person. `{project}` is the run's project slug */
+  approval_when?: {
+    [key: string]: unknown;
+  } | null;
   /** the arguments the organisation's rule says the PLATFORM fills on a governed call of this operation, never the agent: what a connector type or a plugin's server declares for its own operations (`platform_arguments` of `plugin-server.schema.json`), said here by the administrator for a discovered tool, which declares nothing. Empty for an operation whose type or plugin server declares them. For a write through an outpost, listing `action_key` is the statement that the operation takes the platform's idempotency key: after a doubt it may be delivered again with the same key (ADR 0149 §5-6) */
   platform_arguments?: Array<PlatformArgument>;
   /** the administrator's explicit statement that an in-doubt outcome is accepted for this operation: a write through an outpost is delivered at most once, and when the instance that claimed it never answers, its action ends `in_doubt` (ADR 0149 §5-6). True only for a write of a connector of type `mcp-outpost` */
@@ -798,6 +802,8 @@ export type OrgConnectorServer = {
     [key: string]: unknown;
   };
   secret_fields: Array<string>;
+  /** the secrets each member types for themself (ADR 0278); empty when the server asks none */
+  member_secret_fields?: Array<MemberSecretFieldSpec>;
 };
 
 /** `all_projects`: every project whose groups match reaches it (the default). `selected_projects`: only the projects it is enabled for (ADR 0074). */
@@ -1005,6 +1011,58 @@ export type PushSubscriptionList = {
 
 export type ConnectedAccountList = {
   items: Array<ConnectedAccount>;
+};
+
+/** A secret a plugin server asks of each member (`member_secret_fields` of `plugin-server.schema.json`, ADR 0278). */
+export type MemberSecretFieldSpec = {
+  name: string;
+  title: string;
+  description?: string | null;
+};
+
+export type MemberSecretValue = {
+  /** The member's own secret, sealed at rest and never returned (ADR 0278). */
+  value: string;
+};
+
+export type MyConnectorSecretField = {
+  name: string;
+  title: string;
+  description?: string | null;
+  /** Whether the caller has set it. */
+  set: boolean;
+  /** When the caller last wrote it; null when it is not set. */
+  updated_at?: string | null;
+};
+
+export type MyConnectorSecret = {
+  org: string;
+  connector: string;
+  /** The plugin whose server asks for them. */
+  plugin?: string | null;
+  fields: Array<MyConnectorSecretField>;
+};
+
+export type MyConnectorSecretList = {
+  items: Array<MyConnectorSecret>;
+};
+
+export type ConnectorMemberSecretHolder = {
+  user_id: string;
+  email: string;
+  display_name?: string | null;
+  fields: Array<ConnectorMemberSecretSet>;
+};
+
+export type ConnectorMemberSecretSet = {
+  name: string;
+  updated_at: string;
+};
+
+export type ConnectorMemberSecrets = {
+  connector: string;
+  fields: Array<MemberSecretFieldSpec>;
+  members: Array<ConnectorMemberSecretHolder>;
 };
 
 export type ConnectedAccountConnect = {
@@ -1232,6 +1290,10 @@ export type OperationPatch = {
   arguments?: {
     [key: string]: unknown;
   } | null;
+  /** the organisation's approval condition (see `ConnectorOperation`); same refusals as `arguments`, and refused (422) on an operation whose policy already asks a person or forbids; absent leaves it, null clears it */
+  approval_when?: {
+    [key: string]: unknown;
+  } | null;
   /** the arguments the platform fills on a governed call of this operation (see `ConnectorOperation`); absent leaves them, null or an empty list clears them. Refused (422) for a read, for an operation whose type or plugin server declares its own, when it names an argument the operation's input schema does not have, and when clearing `action_key` would leave an open write of a connector at an outpost with neither statement (ADR 0149 §6) */
   platform_arguments?: Array<PlatformArgument> | null;
   /** true: an in-doubt outcome is accepted for this operation, explicitly (see `ConnectorOperation`); absent leaves it, null or false withdraws it. Refused (422) for anything but a write of a connector at an outpost, and when withdrawing it would leave an open write of such a connector with neither statement (ADR 0149 §6) */
@@ -1254,12 +1316,24 @@ export type ProjectOperation = {
   project_arguments?: {
     [key: string]: unknown;
   } | null;
+  /** the organisation's approval condition (ADR 0250) */
+  org_approval_when?: {
+    [key: string]: unknown;
+  } | null;
+  /** this project's approval condition, beside the organisation's: either one that matches asks a person (ADR 0250) */
+  project_approval_when?: {
+    [key: string]: unknown;
+  } | null;
 };
 
 export type ProjectOperationPut = {
   policy: "allowed" | "approval" | "forbidden";
   /** binds the call's arguments on top of the organisation's rule and the agent's grant (ADR 0128); same refusals as the organisation's; absent or null clears it */
   arguments?: {
+    [key: string]: unknown;
+  } | null;
+  /** this project's approval condition (see `ConnectorOperation`), beside the organisation's; refused (422) when the effective policy already asks a person or forbids; absent or null clears it */
+  approval_when?: {
     [key: string]: unknown;
   } | null;
 };
@@ -1305,7 +1379,12 @@ export type ActionCreate = {
 
 export type ActionDecision = {
   decision: "approve" | "reject";
+  /** required to reject; the agent whose run proposed the call reads it, as it reads an approval's note (ADR 0251) */
   reason?: string | null;
+  /** Approve with changes (ADR 0251 §5): the call's arguments as they will run. Only with `approve`, on an action a run's tool call proposed, of one `connector.call`. Checked as a new call of that run would be: refused 400 outside the operation's input schema, 400 `arguments_outside_grant` outside a level's constraint (ADR 0128). Refused 422 under a rule of one approval (nobody would confirm the change: reject with a message instead) and when the arguments are unchanged. The decision records `arguments` and `replaces`; the change counts as the changer's approval, and only approvals given since the last change count. */
+  arguments?: {
+    [key: string]: unknown;
+  } | null;
 };
 
 /** An effect under its key (`<action>:<n>`) — recorded before it is attempted, confirmed after. */
@@ -3119,14 +3198,15 @@ export type AgentForkList = {
 
 export type AgentNotification = {
   id: string;
-  kind: "version_published" | "production_moved" | "candidate_started" | "candidate_promoted" | "candidate_withdrawn" | "rolled_back" | "forked" | "lifecycle_changed";
+  /** `suspended` (detail: `budget` or `stopped`), `eval_refused` (detail: `publication` or `promotion`) and `now_responsible` (detail: why: `transfer`, `member_removed`, `role_changed`) are for the agent's responsible person (ADR 0252 §1); `now_responsible` reaches only the person who has just become responsible */
+  kind: "version_published" | "production_moved" | "candidate_started" | "candidate_promoted" | "candidate_withdrawn" | "rolled_back" | "forked" | "lifecycle_changed" | "tool_drifted" | "suspended" | "eval_refused" | "now_responsible";
   agent: string;
   /** the fork a `forked` item names */
   fork?: string | null;
   actor?: string | null;
   version?: number | null;
   previous_version?: number | null;
-  /** what the move was (`promote`, `rollback`, `publish`) or the lifecycle reached */
+  /** what the move was (`promote`, `rollback`, `publish`), the lifecycle reached, why the agent was suspended or its responsible person changed, which gesture its eval gate refused, or for `tool_drifted` the `connector/operation` whose definition changed (ADR 0254 §5) */
   detail?: string | null;
   created_at: string;
   read_at?: string | null;
@@ -3319,12 +3399,16 @@ export type AgentOwnerChange = {
   email: string;
 };
 
-/** A tool grant that binds the call's arguments (ADR 0128): `sync_application` on the application `shop` only. The call's arguments must satisfy `arguments` on top of the operation's input schema, and of the organisation's rule and the project's policy: all of them. A call outside is refused (400, problem `arguments_outside_grant`, naming the level and the JSON path). */
+/** A tool grant that binds the call's arguments (ADR 0128): `sync_application` on the application `shop` only. The call's arguments must satisfy `arguments` on top of the operation's input schema, and of the organisation's rule and the project's policy: all of them. A call outside is refused (400, problem `arguments_outside_grant`, naming the level and the JSON path). It may also carry `approval_when` (ADR 0250): a call of this agent that satisfies it asks a person before it runs; a session, which no person watches, refuses such a call (403, problem `approval_required`). A grant carries `arguments`, `approval_when` or both. */
 export type AgentToolGrant = {
   /** the operation, or a `prefix_*` pattern */
   name: string;
+  /** the grant's approval condition, with the refusals of `arguments`; it only adds a person, never frees a call */
+  approval_when?: {
+    [key: string]: unknown;
+  };
   /** a JSON Schema (2020-12, no $ref, no remote anything, at most 8 KiB); `{project}` is the run's project slug. It names only arguments the operation has, and the pattern must match an operation of an organisation connector (422 when the version is written) */
-  arguments: {
+  arguments?: {
     [key: string]: unknown;
   };
 };
@@ -5587,6 +5671,8 @@ export type Org = {
   start_workflows?: "person" | "bound";
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
   language?: "en" | "fr" | null;
+  /** how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`. */
+  connector_discovery_interval_s?: number | null;
 };
 
 export type OrgCreate = {
@@ -5610,6 +5696,8 @@ export type OrgUpdate = {
   start_workflows?: "person" | "bound" | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
   language?: "en" | "fr" | null;
+  /** how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`. */
+  connector_discovery_interval_s?: number | null;
 };
 
 export type WorkItemCreate = {
@@ -5862,6 +5950,8 @@ export type ConversationAction = {
     [key: string]: unknown;
   };
   summary: string;
+  /** `summary` as a phrase for a task's proposal (S63-116): the description and the question, which the console says in the person's language. Absent for the other kinds; `summary` stays English for the journal and the approver. */
+  summary_phrase?: Phrase | null;
   /** `governed`: a console approval, decided as a governed action named in `result.action`. */
   status: "proposed" | "confirmed" | "executed" | "refused" | "expired" | "governed";
   /** `write`: a write need's operation (`need`, `operation`). `launch` (ADR 0158): the start of a project's workflow; `need` is the launch's name, `operation` is `start`, `arguments` are `{title, inputs}` and `target` names the project and the workflow; once executed, `result` holds `work_item_id`, `work_item_key`, `project`, `workflow` and `url`. */
@@ -5896,6 +5986,12 @@ export type Phrase = {
   key: string;
   params?: {
     [key: string]: string;
+  };
+  /** Parameter values a task's manifest wrote in another language, by language (`{fr: {what: ...}}`); the console puts the person's language over `params`, else `params` stand. Absent when there is none (S63-116). */
+  i18n?: {
+    [key: string]: {
+      [key: string]: string;
+    };
   };
 };
 
@@ -7185,6 +7281,33 @@ export type TrackerWrite = {
   account?: string | null;
 };
 
+export type RunAction = {
+  action: string;
+  status: "pending_approval" | "rejected" | "approved" | "running" | "awaiting_evidence" | "succeeded" | "failed" | "in_doubt";
+  title: string;
+  decisions?: Array<RunActionDecision>;
+  /** the reason the person wrote, once rejected: data from outside the frame */
+  reason?: string | null;
+  /** what the write returned, once succeeded, bounded as a tool result is */
+  result?: {
+    [key: string]: unknown;
+  } | null;
+  /** the error, once failed or in doubt */
+  error?: string | null;
+  /** what the injection guard suspected in the reason, the result or the error */
+  suspicions?: Array<{
+    [key: string]: string;
+  }>;
+};
+
+export type RunActionDecision = {
+  decision: string;
+  /** a role, never a person's name */
+  by: "approver" | "policy";
+  at?: string | null;
+  reason?: string | null;
+};
+
 export type EgressToken = {
   /** Accepted by `getRunNetwork` and `postRunNetworkDecisions` only. */
   token: string;
@@ -7839,6 +7962,8 @@ export type PendingItem = {
   id: string;
   /** one line saying what is asked */
   what: string;
+  /** `what` as a phrase when it is a task's proposal (S63-116); absent otherwise. */
+  what_phrase?: Phrase | null;
   /** Where it lives: any of these that applies */
   where: {
     org?: string | null;
@@ -7883,6 +8008,8 @@ export type WaitingItem = {
   source: "human_step" | "governed_action" | "conversation_action" | "launch" | "event_proposal";
   id: string;
   what: string;
+  /** `what` as a phrase when it is a task's proposal (S63-116); absent otherwise. */
+  what_phrase?: Phrase | null;
   where: {
     org?: string | null;
     project_slug?: string | null;
@@ -8752,11 +8879,13 @@ export interface Operations {
   deleteKnowledgeDocument: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}"; body: never; response: void };
   deleteKnowledgeSource: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/sources/{source_id}"; body: never; response: void };
   deleteMcpGateway: { method: "DELETE"; path: "/orgs/{org}/mcp-gateway"; body: never; response: void };
+  deleteMemberConnectorSecret: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}/member-secrets/{user_id}/{field}"; body: never; response: void };
   deleteMemberLinkedAccount: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}/linked-accounts/{account_id}"; body: never; response: void };
   deleteModelCatalogueEntry: { method: "DELETE"; path: "/orgs/{org}/models/{entry_id}"; body: never; response: void };
   deleteMyAssistantMemory: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: never; response: void };
   deleteMyAssistantSubjectMemory: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: void };
   deleteMyAvatar: { method: "DELETE"; path: "/me/avatar"; body: never; response: void };
+  deleteMyConnectorSecret: { method: "DELETE"; path: "/me/connector-secrets/{connector}/{field}"; body: never; response: void };
   deleteMyConversation: { method: "DELETE"; path: "/me/conversations/{conversation_id}"; body: never; response: void };
   deleteMyConversationFile: { method: "DELETE"; path: "/me/conversations/{conversation_id}/files/{file_id}"; body: never; response: void };
   deleteMyEventRule: { method: "DELETE"; path: "/me/event-rules/{rule_id}"; body: never; response: void };
@@ -8957,6 +9086,7 @@ export interface Operations {
     reasons?: Array<string>;
   }>;
 } };
+  getRunAction: { method: "GET"; path: "/internal/runs/{id}/actions/{action}"; body: never; response: RunAction };
   getRunCiLogs: { method: "GET"; path: "/internal/runs/{id}/ci-logs"; body: never; response: {
   logs?: string;
   ref?: string;
@@ -9043,6 +9173,7 @@ export interface Operations {
   listBackends: { method: "GET"; path: "/platform/backends"; body: never; response: Array<AgentBackendInfo> };
   listBudgetAlerts: { method: "GET"; path: "/orgs/{org}/budget-alerts"; body: never; response: BudgetAlertPage };
   listConnectorCatalogue: { method: "GET"; path: "/orgs/{org}/connector-catalogue"; body: never; response: ConnectorCatalogue };
+  listConnectorMemberSecrets: { method: "GET"; path: "/orgs/{org}/connectors/{name}/member-secrets"; body: never; response: ConnectorMemberSecrets };
   listConnectorTypes: { method: "GET"; path: "/connectors/types"; body: never; response: Array<ConnectorType> };
   listConnectors: { method: "GET"; path: "/projects/{id}/connectors"; body: never; response: Array<Connector> };
   listExecutors: { method: "GET"; path: "/platform/executors"; body: never; response: Array<ExecutorInfo> };
@@ -9063,6 +9194,7 @@ export interface Operations {
   listMemories: { method: "GET"; path: "/orgs/{org}/memories"; body: never; response: MemoryStorePage };
   listMyAssistants: { method: "GET"; path: "/me/assistants"; body: never; response: MyAssistantList };
   listMyConnectedAccounts: { method: "GET"; path: "/me/connected-accounts"; body: never; response: ConnectedAccountList };
+  listMyConnectorSecrets: { method: "GET"; path: "/me/connector-secrets"; body: never; response: MyConnectorSecretList };
   listMyConversationActions: { method: "GET"; path: "/me/conversations/{conversation_id}/actions"; body: never; response: ConversationActionList };
   listMyConversationFiles: { method: "GET"; path: "/me/conversations/{conversation_id}/files"; body: never; response: ConversationFileList };
   listMyConversationJobs: { method: "GET"; path: "/me/conversations/{conversation_id}/jobs"; body: never; response: ConversationJobList };
@@ -9278,6 +9410,7 @@ export interface Operations {
   setAgentReleasePolicy: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/release-policy"; body: AgentReleasePolicy; response: Agent };
   setAssistantDefaults: { method: "PUT"; path: "/orgs/{org}/assistant-defaults"; body: AssistantDefaults; response: AssistantDefaults };
   setConnectorSecret: { method: "PUT"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: SecretValue; response: Connector };
+  setMyConnectorSecret: { method: "PUT"; path: "/me/connector-secrets/{connector}/{field}"; body: MemberSecretValue; response: MyConnectorSecretField };
   setOrgConnectorSecret: { method: "PUT"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: SecretValue; response: OrgConnector };
   setOrgModelProviderKey: { method: "PUT"; path: "/orgs/{org}/providers/{name}/key"; body: SecretValue; response: ModelProvider };
   setOrgSaml: { method: "PUT"; path: "/orgs/{org}/saml"; body: SamlProviderIn; response: SamlProvider };

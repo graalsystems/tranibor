@@ -103,6 +103,8 @@ def run_sources(item: Any, context_pack: ContextPack) -> dict[str, str]:
     }
     sources.update({f"document.{name}": text for name, text in documents.items() if isinstance(text, str)})
     sources.update({f"memory.{m.id or i}": m.content for i, m in enumerate(context_pack.memories)})
+    # A rejection's reason, which the next stage reads (ADR 0251 §4): a person's words, from outside.
+    sources.update({f"action.{a.action}.reason": a.reason for a in context_pack.proposed_actions if a.reason})
     return sources
 
 

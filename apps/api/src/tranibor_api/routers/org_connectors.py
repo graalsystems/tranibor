@@ -50,7 +50,7 @@ from ..schemas import (
 )
 from ..secret_store import secret_states
 from ..services import connector_view, outpost_writes, plugin_servers
-from ..services.argument_grants import refuse_constraint
+from ..services.argument_grants import refuse_condition, refuse_constraint
 from ..services.catalogue_rights import (
     SELECTED_PROJECTS,
     CatalogueAction,
@@ -60,6 +60,11 @@ from ..services.catalogue_rights import (
     visible_projects,
 )
 from ..services.connected_accounts import AccountNotConnected, consented_token
+from ..services.connector_discovery import (
+    apply_listing,
+    changed_parts,
+    record_listing,
+)
 from ..services.connector_secrets import (
     SECRET_FIELD,
     drop_replaced_store_values,
@@ -72,6 +77,7 @@ from ..services.connectors import (
     check_type_config,
     consent_env_reference,
     declared_operation,
+    human_floor,
     spec_to_declare,
     stricter,
     type_spec,
@@ -689,10 +695,7 @@ async def update_operation(
                 f" platform's ceiling ({ceiling} bytes, TRANIBOR_BROKER_RESULT_CEILING_BYTES)"
             )
         op_row.result_max_bytes = body.result_max_bytes
-    if "arguments" in body.model_fields_set:
-        if body.arguments is not None:
-            refuse_constraint(operation, op_row.input_schema, body.arguments, f"{name}.{operation}")
-        op_row.arguments = body.arguments
+    _bind_arguments(instance, op_row, body, f"{name}.{operation}")
     await record(
         session,
         principal,
@@ -705,6 +708,22 @@ async def update_operation(
         **body.model_dump(exclude_unset=True),
     )
     return operation_dto(op_row)
+
+
+def _bind_arguments(
+    instance: OrgConnector, op_row: ConnectorOperation, body: OperationPatch, where: str
+) -> None:
+    """What the organisation binds of a call's arguments (ADR 0128) and when a call needs a person (ADR 0250),
+    each refused when it is written (ADR 0101); sent null clears it, absent leaves it."""
+    if "arguments" in body.model_fields_set:
+        if body.arguments is not None:
+            refuse_constraint(op_row.name, op_row.input_schema, body.arguments, where)
+        op_row.arguments = body.arguments
+    if "approval_when" in body.model_fields_set:
+        if body.approval_when is not None:
+            policy = human_floor(instance, op_row.name, op_row.policy)
+            refuse_condition(op_row.name, op_row.input_schema, body.approval_when, where, policy)
+        op_row.approval_when = body.approval_when
 
 
 async def _discovery_identity(
@@ -768,7 +787,7 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
     that suddenly accepts a quantity is no longer the operation that was opened. A tool the
     server no longer offers disappears, along with what the projects tightened on it."""
     import httpx
-    from tranibor_adapters.mcp import McpError, definition_digest, definition_of, schema_digest
+    from tranibor_adapters.mcp import McpError
     from tranibor_core import utcnow
     from tranibor_core.redaction import redact
     from tranibor_core.secrets import SecretNotFound
@@ -806,97 +825,15 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
         raise route_problem(refused) from refused
     except (McpError, SecretNotFound, httpx.HTTPError) as failure:
         instance.status, instance.last_check_at = "error", utcnow()
+        instance.discovered_at = instance.last_check_at
         instance.last_error = redact(str(failure))[:1000]
         # The response is an error, and the request would be rolled back with it: the connector's
         # state, however, must stay: the screen says why it is down. Nothing follows this commit.
         await session.commit()
         raise upstream(instance.name, redact(str(failure))[:500]) from failure
-    existing_ops = {
-        op.name: op
-        for op in (
-            await session.execute(
-                select(ConnectorOperation).where(ConnectorOperation.connector_id == instance.id)
-            )
-        ).scalars()
-    }
-    diff = ConnectorDiscovery()
-    declared = (instance.plugin_server or {}).get("operations")
-    undeclared_tools: list[str] = []
-    for tool in tools:
-        input_digest = schema_digest(tool.input_schema)
-        definition = definition_of(tool)
-        digest = definition_digest(definition)
-        access_kind = "read" if tool.read_only else "write"
-        # What the server says, kept apart: a suggestion that decides nothing once a person opened the
-        # operation, and what a drift is judged against (ADR 0253 §3-4).
-        hinted_access = access_kind
-        hinted_effects = hinted_effects_of(tool)
-        if declared is not None:
-            # A plugin's server (ADR 0096): its `operations` are the floor. A tool it does not declare
-            # is never added; a declared one keeps its declared access, whatever the server hints.
-            if tool.name not in declared:
-                undeclared_tools.append(tool.name)
-                continue
-            access_kind = str(declared[tool.name]["access"])
-        operation = existing_ops.pop(tool.name, None)
-        if operation is None:
-            session.add(
-                ConnectorOperation(
-                    org_id=organisation.id,
-                    connector_id=instance.id,
-                    name=tool.name,
-                    access=access_kind,
-                    policy="forbidden",
-                    groups=[],
-                    schema_digest=input_digest,
-                    input_schema=tool.input_schema,
-                    output_schema=getattr(tool, "output_schema", None),
-                    description=tool.description or None,
-                    effects=declared_effects(declared, tool.name, hinted_effects),
-                    hinted_access=hinted_access,
-                    hinted_effects=hinted_effects,
-                    definition_digest=digest,
-                    definition=definition,
-                )
-            )
-            diff.added.append(tool.name)
-            continue
-        # The declared output schema follows the server on every discovery: it bounds what the agent
-        # reads (#755), it does not change what the tool does, so it does not close the operation.
-        operation.output_schema = getattr(tool, "output_schema", None)
-        if declared is not None and operation.schema_digest is None:
-            operation.hinted_access, operation.hinted_effects = hinted_access, hinted_effects
-            # A declared operation the server lists for the first time: its schema is learnt, not a
-            # drift — the plugin's declaration opened it at its floor (ADR 0096).
-            operation.schema_digest, operation.input_schema = input_digest, tool.input_schema
-            operation.description = operation.description or tool.description or None
-            operation.definition_digest, operation.definition = digest, definition
-            diff.unchanged += 1
-            continue
-        if _drifted(operation, tool, declared, (input_digest, digest, definition), access_kind):
-            diff.changed.append(tool.name)
-        else:
-            diff.unchanged += 1
-    for tool_name, operation in existing_ops.items():
-        if declared is not None and tool_name in declared:
-            continue  # declared by the plugin: kept even while the server does not list it
-        await session.delete(operation)
-        diff.removed.append(tool_name)
-    instance.status, instance.last_check_at, instance.last_error = "ok", utcnow(), None
-    # What the server said of itself (its version, its description) follows its latest discovery.
-    instance.server_info = told or instance.server_info
-    await session.flush()
-    await record(
-        session,
-        principal,
-        "org.connector.discover",
-        org_id=organisation.id,
-        target_type="org_connector",
-        target_id=instance.id,
-        **diff.model_dump(),
-        **({"undeclared": undeclared_tools} if undeclared_tools else {}),
-    )
-    return diff
+    listing = await apply_listing(session, organisation, instance, tools, told)
+    await record_listing(session, principal, organisation, instance, listing)
+    return listing.diff
 
 
 # ───────────────────────────── what a project sees of it, and tightens ─────────────────────────────
@@ -944,6 +881,7 @@ async def _operation_dtos(
     )
     tightened = {p.operation_id: p.policy for p in tightened_rows}
     narrowed_by = {p.operation_id: p.arguments for p in tightened_rows}
+    added_by = {p.operation_id: p.approval_when for p in tightened_rows}
     return [
         ProjectOperationDto(
             connector=org_connector,
@@ -955,6 +893,8 @@ async def _operation_dtos(
             description=operation.description,
             org_arguments=operation.arguments,
             project_arguments=narrowed_by.get(operation.id),
+            org_approval_when=operation.approval_when,
+            project_approval_when=added_by.get(operation.id),
         )
         for operation, org_connector in rows
     ]
@@ -1035,9 +975,9 @@ async def tighten_operation(
             f"{connector}/{operation} is `{actuelle.org_policy}` in the organisation: a project can "
             f"only narrow it, not move it to `{body.policy}`"
         )
-    op_row = (
+    op_row, instance = (
         await session.execute(
-            select(ConnectorOperation)
+            select(ConnectorOperation, OrgConnector)
             .join(OrgConnector, OrgConnector.id == ConnectorOperation.connector_id)
             .where(
                 OrgConnector.org_id == ctx.project.org_id,
@@ -1045,9 +985,14 @@ async def tighten_operation(
                 ConnectorOperation.name == operation,
             )
         )
-    ).scalar_one()
+    ).one()
     if body.arguments is not None:
         refuse_constraint(operation, op_row.input_schema, body.arguments, f"{connector}.{operation}")
+    if body.approval_when is not None:
+        policy = human_floor(instance, operation, stricter(op_row.policy, body.policy))
+        refuse_condition(
+            operation, op_row.input_schema, body.approval_when, f"{connector}.{operation}", policy
+        )
     resserre = (
         await session.execute(
             select(ProjectOperationPolicy).where(
@@ -1062,6 +1007,7 @@ async def tighten_operation(
         session.add(resserre)
     resserre.policy = body.policy
     resserre.arguments = body.arguments
+    resserre.approval_when = body.approval_when
     await session.flush()
     await record(
         session,
@@ -1074,6 +1020,7 @@ async def tighten_operation(
         operation=operation,
         policy=body.policy,
         arguments=body.arguments,
+        approval_when=body.approval_when,
     )
     return ProjectOperationDto(
         connector=connector,
@@ -1085,6 +1032,8 @@ async def tighten_operation(
         description=op_row.description,
         org_arguments=op_row.arguments,
         project_arguments=body.arguments,
+        org_approval_when=op_row.approval_when,
+        project_approval_when=body.approval_when,
     )
 
 
@@ -1254,15 +1203,7 @@ def operation_dto(operation: ConnectorOperation) -> OperationDto:
         dto.pending_definition = None
         return dto
     definition: dict[str, Any] = held["definition"]
-    in_force = operation.definition or {
-        "inputSchema": operation.input_schema or {},
-        "description": operation.description or "",
-    }
-    changed = [part for part in in_force if in_force[part] != definition.get(part)]
-    if held["access"] != operation.access:
-        changed.append("access")
-    if sorted(held.get("effects") or []) != sorted(operation.effects or []):
-        changed.append("effects")
+    changed = changed_parts(operation)
     declared = set((definition.get("inputSchema") or {}).get("properties") or {})
     orphaned = sorted(properties_named(operation.arguments) - declared) if operation.arguments else []
     dto.pending_definition = HeldDefinition(
@@ -1274,80 +1215,6 @@ def operation_dto(operation: ConnectorOperation) -> OperationDto:
         orphaned_arguments=orphaned,
     )
     return dto
-
-
-def hinted_effects_of(tool: Any) -> list[str]:
-    """The effects a server's annotations suggest (ADR 0253 §3): `destructiveHint` and `openWorldHint`,
-    each only when the server says true. `idempotentHint` names no effect the platform reads."""
-    hinted = []
-    if getattr(tool, "destructive", False):
-        hinted.append("destructive")
-    if getattr(tool, "open_world", False):
-        hinted.append("external")
-    return hinted
-
-
-def declared_effects(declared: dict[str, Any] | None, name: str, hinted: list[str]) -> list[str]:
-    """An operation's effects before a person sets them: a plugin's declaration, else the server's hint
-    (a discovered tool is born `forbidden`, so the hint decides nothing until a person opens it)."""
-    if declared is not None:
-        return [str(effect) for effect in (declared.get(name) or {}).get("effects") or ()]
-    return list(hinted)
-
-
-def _drifted(
-    operation: ConnectorOperation,
-    tool: Any,
-    declared: dict[str, Any] | None,
-    pinned: tuple[str, str, dict[str, Any]],
-    access_kind: str,
-) -> bool:
-    """Whether an operation the server lists again drifted, closing it if it did.
-
-    `pinned` is what the server lists now: the digest of its input schema, the digest of its whole
-    definition, and the definition (ADR 0254 §1). A drift is the server's: its definition, or, for a row
-    pinned before the whole definition was, its schema or its hint against the hint it gave before, never
-    against what a person chose (ADR 0253 §4). A plugin's declared access is the plugin's: it drifts only
-    when the row no longer holds it and no person raised it. The server's hints are refreshed either way.
-
-    A drift closes the operation and HOLDS the new definition: the schema the broker checks and the
-    description the model reads stay the former ones until a person reopens the operation naming the held
-    digest (ADR 0254 §3). A definition already held is not a new drift; a server back to the definition in
-    force drops what was held, and the operation stays closed until a person reopens it.
-    """
-    input_digest, digest, definition = pinned
-    hinted_access, hinted_effects = ("read" if tool.read_only else "write"), hinted_effects_of(tool)
-    if declared is None:
-        hint_moved = (operation.hinted_access or operation.access) != hinted_access
-    else:
-        hint_moved = not operation.access_set_by_person and operation.access != access_kind
-    operation.hinted_access, operation.hinted_effects = hinted_access, hinted_effects
-    held = operation.pending_definition
-    if held is not None and held.get("definition_digest") == digest:
-        return False
-    if operation.definition_digest is None:
-        # Pinned before the whole definition (ADR 0254 §2): only what was pinned then can drift; the rest is
-        # learnt, so an upgraded platform closes nothing at its first discovery.
-        moved = operation.schema_digest != input_digest or hint_moved
-    else:
-        moved = operation.definition_digest != digest or (declared is not None and hint_moved)
-    if not moved:
-        if operation.definition_digest is None:
-            operation.definition_digest, operation.definition = digest, definition
-        operation.pending_definition = None
-        return False
-    operation.policy = "forbidden"
-    operation.pending_definition = {
-        "definition_digest": digest,
-        "definition": definition,
-        "access": access_kind,
-        "effects": declared_effects(declared, tool.name, hinted_effects),
-    }
-    # What the organisation stated of its delivery was said of the operation that was: an idempotency key
-    # the tool may no longer take, a doubt accepted for another write. Whoever opens it again says it again
-    # (ADR 0149 §6).
-    operation.platform_arguments, operation.in_doubt_accepted = None, False
-    return True
 
 
 def _accept_definition(operation: ConnectorOperation, body: OperationPatch, where: str) -> None:

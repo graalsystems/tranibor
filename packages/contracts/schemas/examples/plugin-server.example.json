@@ -27,6 +27,13 @@
     "client_secret",
     "webhook_secret"
   ],
+  "member_secret_fields": [
+    {
+      "name": "user_token",
+      "title": "Your ServiceNow user token",
+      "description": "Created in your ServiceNow profile; the server calls ServiceNow as you with it."
+    }
+  ],
   "egress": {
     "from_fields": [
       "base_url"

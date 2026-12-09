@@ -99,6 +99,23 @@ def refresh_secret_name(user_id: str) -> str:
     return f"user/{user_id}/oidc_refresh"
 
 
+#: What a member of an organisation with its own identity provider is told (issue 2958).
+TENANT_PROVIDER_LIMIT: Final = (
+    "your organisation signs in through its own identity provider; token exchange is only set up for the "
+    "instance's provider, so this source cannot be reached under your identity"
+)
+
+
+async def _signs_in_through_own_provider(session: AsyncSession, user_id: str) -> bool:
+    """Whether the person's identity is bound to a tenant's own provider (`tenant:<org>:<sub>`, ADR 0108).
+    Their refresh token is never sealed: it is the tenant provider's, and the exchange settings are the
+    instance's, so it could not be exchanged there. Signing in again cannot change that."""
+    from ..db.models import User
+
+    user = await session.get(User, user_id)
+    return bool(user is not None and (user.oidc_sub or "").startswith("tenant:"))
+
+
 _DISCOVERED: dict[str, str] = {}
 
 
@@ -172,6 +189,8 @@ async def subject_token(
     except SecretNotFound:
         sealed = None
     if not sealed:
+        if secret_name is None and await _signs_in_through_own_provider(session, user_id):
+            raise IdentityUnavailable(TENANT_PROVIDER_LIMIT)
         raise SignInAgain("no token of the person is available: they must sign in again")
     try:
         drawn: ExchangedToken = await (await _client(settings)).refresh(sealed)

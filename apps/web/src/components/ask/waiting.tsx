@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Popover } from "@/components/popover";
 import { LEGENDE } from "@/components/ui";
 import { assistantsApi, type WaitingItem, type WaitingList } from "@/lib/assistants-api";
+import { sayPhrase } from "@/components/ask/phrase";
 import { useMessages, type Locale } from "@/lib/i18n";
 
 /** How often what waits is read again: it is cheap, and a decision taken elsewhere should not linger. */
@@ -51,7 +52,7 @@ export function WaitingItems({ list, max, onChoose }: { list: WaitingList; max?:
               onClick={onChoose}
               className="flex flex-col gap-0.5 rounded px-2 py-1.5 text-sm text-ink no-underline hover:bg-surface-muted"
             >
-              <span className="line-clamp-2">{item.what}</span>
+              <span className="line-clamp-2">{sayPhrase(t, item.what_phrase, item.what, locale)}</span>
               <span className="text-xs text-ink-muted">
                 {t(`ask.home.source.${item.source}`)} · {t("ask.home.since", { when: since(locale, item.since) })}
               </span>

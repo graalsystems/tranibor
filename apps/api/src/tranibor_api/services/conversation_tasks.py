@@ -35,6 +35,7 @@ from ..db.models import (
 )
 from ..errors import ApiError
 from ..rbac import Principal
+from ..schemas.conversation_actions import Phrase
 from . import assistant_tasks, assistants
 from .agent_sessions import journal
 from .conversation_web import MARKED_SUMMARY, carry_mark
@@ -76,6 +77,36 @@ def description_i18n(declared: dict[str, Any]) -> dict[str, str]:
         if text:
             out[str(lang)] = text
     return out
+
+
+SUMMARY_MAX = 300
+
+
+def summary_phrase(
+    description: str, translated: dict[str, str] | None, question: str, *, fallback: bool = False
+) -> Phrase:
+    """A task proposal's summary as a phrase (S63-116): `summary.task` ("{what}") or `summary.task_asked`
+    ("{what}: {question}"), the description translated by `i18n` when the manifest declares it. The question
+    is the person's own words and is never translated. With no description the phrase is the fallback's own
+    (`title.start_task`, or `summary.task_start_asked`)."""
+    what = " ".join(description.split()).rstrip(".")
+    asked = " ".join(question.split())
+    if not what:
+        if asked:
+            return Phrase(key="summary.task_start_asked", params={"question": asked[:SUMMARY_MAX]})
+        return Phrase(key="title.start_task")
+    params = {"what": what[:SUMMARY_MAX]}
+    if asked:
+        params["question"] = asked[:SUMMARY_MAX]
+    return Phrase(
+        key="summary.task_asked" if asked else "summary.task",
+        params=params,
+        i18n={
+            lang: {"what": " ".join(text.split()).rstrip(".")[:SUMMARY_MAX]}
+            for lang, text in (translated or {}).items()
+            if text.strip()
+        },
+    )
 
 
 def in_words(declared: dict[str, Any], inputs: dict[str, Any]) -> str:

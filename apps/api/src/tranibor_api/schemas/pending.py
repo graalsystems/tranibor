@@ -6,7 +6,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from .base import Dto
+from pydantic import Field
+
+from .base import Dto, absent
+from .conversation_actions import Phrase
 
 PendingKind = Literal["human_step", "governed_action", "conversation_action", "launch", "event_proposal"]
 
@@ -31,6 +34,9 @@ class PendingItem(Dto):
     kind: PendingKind
     id: str
     what: str
+    #: `what` as a phrase when the server wrote it from a task's proposal (S63-116); the console says it in
+    #: the person's language, else `what`.
+    what_phrase: Phrase | None = Field(default=None, exclude_if=absent)
     where: PendingWhere
     since: datetime
     due_at: datetime | None = None
