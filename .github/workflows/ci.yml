@@ -1422,7 +1422,9 @@ jobs:
       && (needs.changes.outputs.desktop-e2e == 'true'
       || github.ref == 'refs/heads/main'
       || github.event_name == 'merge_group')
-    runs-on: ubuntu-latest
+    # Pinned: `ubuntu-latest` became 26.04 (image 20261129), where `webkit2gtk-driver`, the WebKitWebDriver that
+    # tauri-driver drives, is replaced by `webkitgtk-webdriver` and apt refused the install (#2934's run).
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
       DESKTOP_E2E_MODE: real
