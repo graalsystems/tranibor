@@ -41,7 +41,7 @@ PLUGINS = {
 #: 1.0.0 republished by the graalsystems source (#2140): the same agents' documents, a new publisher and
 #: README (mcp-clients 1.0.2 renames the product in its clients' descriptions without moving their version).
 PLUGIN_VERSIONS = {
-    "ask": "0.3.2",
+    "ask": "0.3.3",
     "software-delivery": "1.3.0",
     "netops": "1.2.2",
     "authoring": "1.1.2",
