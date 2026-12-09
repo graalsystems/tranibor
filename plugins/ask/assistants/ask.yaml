@@ -5,7 +5,8 @@
 # (S63-89). The web is its agent's (`tools.web`, S63-72). The one task it declares is `research` (ADR 0239,
 # S63-76), an on-demand run the person starts with the Research switch or confirms from a proposal.
 # It declares no tool of its own: the MCP servers an organisation's administrator opens to Ask reach every
-# discussion by a platform rule, each read as the person (ADR 0277, S63-118), so no need is declared here.
+# discussion by a platform rule, each read, and its allowed writes proposed, as the person (ADR 0277, S63-118,
+# S63-121), so no need is declared here.
 apiVersion: tranibor/v1
 kind: Assistant
 metadata:
