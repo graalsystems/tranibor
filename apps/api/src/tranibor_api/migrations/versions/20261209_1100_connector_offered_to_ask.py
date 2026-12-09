@@ -10,7 +10,7 @@ changes until an administrator opens one. The downgrade drops the column, and wi
 open: Ask is then offered none, as before.
 
 Revision ID: 3d8f1b6a4c92
-Revises: 7c2e4a6b8d10
+Revises: 9e4b6d8f0a21 (S90-15's pinned tool definitions, merged first)
 Create Date: 2026-12-09 11:00:00+00:00
 """
 
@@ -22,7 +22,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "3d8f1b6a4c92"
-down_revision: str | None = "7c2e4a6b8d10"
+down_revision: str | None = "9e4b6d8f0a21"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
