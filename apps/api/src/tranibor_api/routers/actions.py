@@ -114,7 +114,14 @@ async def decide_action(
     """Approve (a recent session is required) or reject (with a reason). A sufficient approval
     starts `action-<id>` in Temporal; nothing runs inside this request."""
     action = await service.decide(
-        session, ctx.project, ctx.org_slug, action_id, body.decision, body.reason, ctx.principal
+        session,
+        ctx.project,
+        ctx.org_slug,
+        action_id,
+        body.decision,
+        body.reason,
+        ctx.principal,
+        arguments=body.arguments,
     )
     return await service.dto(session, action)
 

@@ -798,16 +798,21 @@ network implies — never another repository's. The field is the platform's, lik
 
 - **at birth**, from whoever files it: the console, the API, the MCP and A2A doors, an HTTP trigger
   (`fields: {repository: /finding/repository}`), a schedule's `fields`, a fan-out child
-  (`fields: {repository: "{{ item.repository }}"}`). A name the project does not hold is refused (`422`);
+  (`fields: {repository: "{{ item.repository }}"}`). Since ADR 0275 the field may also be a list of names,
+  `["billing-api", "diamctl"]`: the ticket's scope (S58-08 accepts and shows it; what clones and pushes
+  every member is S58-11 and S58-12). A name the project does not hold, or more than 10, is refused (`422`);
 - **from its tracker**, with a label `repository:<name>` when its fields say nothing;
 - **from a step**: an agent or job transition that declares `outputs: [repository]`, or a decision step with
   a question named `repository`, sets it when the step succeeds;
 - **from a person**, on the ticket's page (*About this ticket*, *Repository*) or `PATCH /work-items/{id}`
-  with `{"fields": {"repository": "diamctl"}}`.
+  with `{"fields": {"repository": "diamctl"}}`. The ticket's `workspaces` lists its scope, its lead
+  (`workspace`) first.
 
 The first step that touches git — a stage that clones, the branch, the pull request — **fixes** the ticket to
-its repository (`documents.repository_fixed`; the page then says "Fixed"): one ticket, one repository, one
-branch. A person who names another one afterwards is refused (`409`). A tracker label or a step's output
+its repositories (`documents.repository_fixed`; the page then says "Fixed"). A person may widen a fixed
+scope afterwards, and may drop a repository only while the ticket holds no pushed branch and no pull request
+there; dropping one it has changed is refused (`409`, `code: narrowing_removes`, `repositories` listed). A
+`PATCH` that clears the field keeps the fixed scope (ADR 0275 §2). A tracker label or a step's output
 cannot be answered, so an unknown name from them, or one that differs from the fixed repository, is refused
 at the next stage instead: the ticket escalates with a configuration refusal that names the repositories the
 project holds; set the field, then replay the stage. A change across several repositories is one child per
@@ -836,8 +841,9 @@ A project may hold several repositories, whatever its first one is: the *New pro
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
 To make one ticket work on another repository, pick it in the ticket's *Repository* selector, give
 `fields.repository` when filing it, or label the tracker issue `repository:<name>`. A webhook from any of the
-project's repositories reaches the project (the issue of a secondary repository is born with that
-repository as its target); a repository declared by two projects routes to neither.
+project's repositories reaches the project (since ADR 0275 §11 the issue of a secondary repository no longer
+narrows its ticket to that repository: its scope is the project's default); a repository declared by two
+projects routes to neither.
 
 Not covered: a run sees its target only (no read-only mount of the others); the readiness, a template's
 knowledge bases and the eval cells use the primary.
@@ -2140,6 +2146,12 @@ agent's page (refused on an agent the server says you may not manage), **Revoke*
 a refusal is said per agent and does not stop the others.
 An agent with no run for 60 days says so (`unused`, `last_run_at`), and
 `POST …/agents/{slug}/owner {"email": …}` hands it to another member, credentials included.
+The owner is the agent's **responsible person** ([ADR 0252](adr/0252-every-agent-has-a-responsible-person-kept-true-when-people-leave.md)):
+a member who can manage it, who watches it at level `all` while responsible and is told, in the inbox
+(`GET /orgs/{org}/agent-notifications`), when they become responsible (`now_responsible`, only to them:
+`transfer`, `member_removed`, `role_changed`), when it is suspended (`suspended`: `stopped`, `budget`) and when
+its eval gate refuses a publication or a promotion (`eval_refused`; the request answers `409` and keeps
+nothing else, the notice is kept). Whoever did it is not told of their own gesture.
 Agents are under the same
 row-level security as everything else: an agent of another organisation does not exist for you.
 
@@ -3619,6 +3631,17 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   A human group (a workflow actor's `group`, an approver rule's `group`, a knowledge base's group
   scope or grant) may arrive from the identity provider bare (`architects`) or as
   `tranibor:<org>:<group>`; the second counts only in `<org>` (S40-27).
+- **Approving with changes** ([ADR 0251](adr/0251-an-agent-learns-what-became-of-what-it-proposed-and-an-approver-may-answer-it.md)
+  §5): an approver who finds one wrong argument in a call an agent's run proposed may approve it changed,
+  `{"decision": "approve", "reason": "8443, not the admin UI", "arguments": {...}}`, instead of rejecting it. The
+  changed call is checked as a new call of that run would be: outside the operation's schema or a level's
+  constraint it is a `400` (`arguments_outside_grant` names the level and the path), and nothing is kept. Whoever
+  changes the call wrote what will run, so their decision is **one** approval and another approver must approve
+  the changed call; an approval given before the change approved another call and no longer counts. Under a rule
+  of `min: 1` (or for the sole member of a personal installation) nobody would confirm the change: it is refused
+  `422`, and the approver rejects with a message the agent reads. The decision keeps `arguments` and `replaces`,
+  and the action's effect runs with the change. A workflow's action is not changed this way: its parameters
+  come from its work item.
 - **Approvers from the work item** ([ADR 0196](adr/0196-an-actions-approvers-come-from-its-work-item.md)):
   in a workflow's action, an approver rule's `group` may read ONE declared field,
   `{"role": "approver", "group": "owners-{{ fields.tool }}"}`, and `excluded` lists who may not

@@ -222,6 +222,12 @@ async def suspend_for_budget(
         spent_usd=round(spent, 6),
         monthly_usd=cap,
     )
+    # Its responsible person learns it (ADR 0252 §1).
+    from .agent_social import notify
+
+    await notify(
+        session, agent, "suspended", None, reason="budget", spent_usd=round(spent, 6), monthly_usd=cap
+    )
     return True
 
 

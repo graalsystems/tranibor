@@ -52,6 +52,18 @@ def test_the_job_builds_names_and_drives_the_installation_in_that_order() -> Non
     assert '--data-dir "$TRANIBOR_DATA_DIR"' in run and "--tranibor" in run
 
 
+def test_the_api_image_serves_the_runner_the_installation_fetches() -> None:
+    # `tranibor local up` fetches the runner from the stack's `/downloads/outpost/`: an API image built
+    # without the binaries serves no runner manifest (404), and main's first run with the variable set
+    # stopped at `up` (run 48294789853). The binary and its manifest are built before the images, and handed
+    # to the API image.
+    runs = _runs(_job(CI))
+    built = next(i for i, r in enumerate(runs) if "build.py --manylinux --target outpost" in r)
+    assert "release.py dist/outpost" in runs[built] and "--kind outpost" in runs[built]
+    (images,) = [i for i, r in enumerate(runs) if "personal_install_check.py images" in r]
+    assert built < images and "--outpost-dir dist/outpost" in runs[images]
+
+
 def test_the_job_shows_the_logs_when_it_fails_and_always_tears_down() -> None:
     by_condition = {str(s.get("if")): str(s.get("run", "")) for s in _job(CI)["steps"]}
     assert "local logs" in by_condition["failure()"]
