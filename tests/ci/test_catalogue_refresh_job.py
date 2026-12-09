@@ -63,7 +63,9 @@ def test_it_commits_the_catalogue_files_only() -> None:
     assert paths == {
         "tools/catalogues/mcp/overrides.yaml",
         "tools/catalogues/mcp/probes.lock.yaml",
+        "tools/catalogues/mcp/icons.lock.yaml",
         "packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml",
+        "packages/core/src/tranibor_core/mcp_catalogue/icons",  # the logos `--record` keeps (#2926)
         "apps/web/src/mocks/mcp-catalogue.json",
         "tests/fixtures/catalogues/mcp",
     }

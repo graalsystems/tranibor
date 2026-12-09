@@ -193,6 +193,39 @@ async def test_the_verifier_finds_an_altered_entry(orgs: dict[str, str]) -> None
     assert "altered" in report.first_break.reason and report.entries == 1
 
 
+async def _integrity(entry_id: str) -> Any:
+    from tranibor_api.audit_chain import entry_integrity
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        return await entry_integrity(session, entry_id)
+
+
+async def test_an_entry_says_whether_its_content_and_link_hold(orgs: dict[str, str]) -> None:
+    """The entry page's local check (ADR 0276): an intact entry holds on both counts, an altered one no longer
+    gives its hash, and one whose predecessor was deleted no longer links to it."""
+    for n in range(3):
+        await _write(["a"], orgs["a"], "a.thing", n=n)
+    ids = {
+        seq: entry_id
+        for entry_id, seq in await _fetch(f"SELECT id, seq FROM audit_log WHERE org_id = '{orgs['a']}'")
+    }
+    first = await _integrity(ids[1])
+    assert first.seq == 1 and first.content_matches and first.links_to_previous
+    second = await _integrity(ids[2])
+    assert second.content_matches and second.links_to_previous
+    assert second.prev_hash == first.hash
+
+    await _superuser(f"UPDATE audit_log SET payload = '{{\"n\": 99}}' WHERE id = '{ids[2]}'")
+    altered = await _integrity(ids[2])
+    assert altered.content_matches is False and altered.links_to_previous is True
+
+    await _superuser(f"DELETE FROM audit_log WHERE id = '{ids[1]}'")
+    orphan = await _integrity(ids[2])
+    assert orphan.links_to_previous is False
+    assert (await _integrity(ids[3])).content_matches
+
+
 async def test_the_verifier_finds_a_deleted_entry_and_a_deleted_end(orgs: dict[str, str]) -> None:
     for n in range(5):
         await _write(["a"], orgs["a"], "a.thing", n=n)

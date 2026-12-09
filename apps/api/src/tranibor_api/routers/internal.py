@@ -968,14 +968,6 @@ async def get_ticket(id: str, session: Db, claims: OpenRunAuth) -> RunTicket:
     )
 
 
-def github_repository(url: str) -> str | None:
-    """`owner/name` of an https GitHub URL, `None` otherwise (a repository elsewhere has no App)."""
-    import re
-
-    found_match = re.fullmatch(r"https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?", url.strip())
-    return f"{found_match.group(1)}/{found_match.group(2)}" if found_match else None
-
-
 @router.post("/runs/{id}/git-token", response_model=GitToken, operation_id="postRunGitToken")
 async def post_git_token(id: str, session: Db, claims: OpenRunAuth) -> GitToken:
     """The run's git token (docs/security.md: "issued per run, repository scope, 1 h, in memory").
@@ -985,6 +977,9 @@ async def post_git_token(id: str, session: Db, claims: OpenRunAuth) -> GitToken:
     run (S22-07). The token is an installation token of the App, restricted to the run's ONLY
     repository and to `contents: write`; without an App, or outside GitHub, it is null and the run
     clones without.
+
+    A scope of several repositories (ADR 0275 §8) gets one token per owner, in `grants`
+    (`services.git_grants`): every owner claimed by the organisation, or 409 `owner_unclaimed`.
     """
     from datetime import UTC, datetime
 
@@ -992,11 +987,16 @@ async def post_git_token(id: str, session: Db, claims: OpenRunAuth) -> GitToken:
     from tranibor_adapters.github import RUNNER_PERMISSIONS, GitHubAppAuth
 
     from ..services import github_app_credentials
+    from ..services.git_grants import github_repository, scope_git_token
     from ..services.github_app import claimed_installation_for, implicit_claim_enabled
 
     run, _item, project_row = await _run_and_item(session, id)
-    url = str((((run.stage_input or {}).get("delivery") or {}).get("repo") or {}).get("url") or "")
+    delivery = (run.stage_input or {}).get("delivery") or {}
+    url = str((delivery.get("repo") or {}).get("url") or "")
     repository = github_repository(url)
+    members = [str(m.get("url") or "") for m in delivery.get("repositories") or [] if isinstance(m, dict)]
+    if len(members) > 1:
+        return await scope_git_token(session, project_row.org_id, members, repository)
     # The deployment's App: its settings, else the one registered from a manifest (ADR 0167).
     app = await github_app_credentials.refresh(session)
     if repository is None or app is None:
@@ -1592,26 +1592,10 @@ async def _web_search(
 
 
 def _arguments_problem(refusal: Exception) -> ApiError:
-    """The 400 for arguments the broker refuses: a call outside a grant (S60-06) names the level and
-    the JSON path in a problem of its own, `arguments_outside_grant`; the schema's refusal stays plain."""
-    from ..services.broker import ArgumentsOutsideGrant
+    """The 400 for arguments the broker refuses (S60-06), as an approver's change gets it (S90-17)."""
+    from ..services.changed_arguments import arguments_problem
 
-    if isinstance(refusal, ArgumentsOutsideGrant):
-        return ApiError(
-            status.HTTP_400_BAD_REQUEST,
-            "Arguments outside the grant",
-            str(refusal),
-            type_=refusal.code,
-            errors=[
-                {
-                    "code": refusal.code,
-                    "loc": ["body", *refusal.path.strip("/").split("/")],
-                    "msg": str(refusal),
-                }
-            ],
-            extra={"code": refusal.code, "level": refusal.level, "path": refusal.path},
-        )
-    return ApiError(status.HTTP_400_BAD_REQUEST, "Arguments refused", str(refusal))
+    return arguments_problem(refusal)
 
 
 def _trace_id_sent(tool: Any, run: Run) -> str | None:

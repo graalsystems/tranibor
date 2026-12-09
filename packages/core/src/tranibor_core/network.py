@@ -21,9 +21,11 @@ agent's version. `effective_network()` computes what a run may reach from the th
 from __future__ import annotations
 
 import ipaddress
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
+from urllib.parse import urlsplit
 
 _LABEL_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-_")
 
@@ -327,11 +329,20 @@ def repo_host(url: str | None) -> str | None:
     """The host of a repository URL (`https://h/o/r`, `git@h:o/r`, `ssh://git@h/o/r` or `h/o/r`)."""
     if not url:
         return None
-    rest = url.strip()
-    if "://" in rest:
-        rest = rest.split("://", 1)[1]
-    rest = rest.split("@", 1)[-1]
-    host = rest.split("/", 1)[0].split(":", 1)[0].lower().rstrip(".")
+    text = url.strip()
+    # The host is read from the authority only: an `@` in the path (`https://github.com/o/r@evil.com`)
+    # is not user info.
+    if "://" in text:
+        try:
+            host = (urlsplit(text).hostname or "").lower().rstrip(".")
+        except ValueError:
+            return None
+    else:
+        authority = re.split(r"[/?#]", text, maxsplit=1)[0]  # `h`, `git@h:o` (scp-like) or `h:8080`
+        user, at, rest = authority.partition("@")
+        if not at or ":" in user:  # a `:` before the `@` is not user info (`h:o@x/r`)
+            rest = authority
+        host = rest.split(":", 1)[0].lower().rstrip(".")
     try:
         return validate_pattern(host)
     except ValueError:

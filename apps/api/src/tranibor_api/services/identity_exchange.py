@@ -52,6 +52,12 @@ class IdentityUnavailable(Exception):  # noqa: N818 - a named lack, rendered as 
     """The call cannot go out in the person's mode: it is refused, never made under another identity."""
 
 
+class SignInAgain(IdentityUnavailable):
+    """The person's own sealed sign-in token is missing or the provider no longer renews it: they must sign
+    in again (ADR 0277). Unlike a refusal of the exchange, which is a rights decision, this is a connection to
+    make, so the broker answers it as `account_not_connected` with a link."""
+
+
 def door_bearer(user_id: str, bearer: str) -> None:
     """The MCP door validated `bearer` as `user_id`'s: a call in this request may exchange it."""
     _DOOR.set((user_id, bearer))
@@ -91,6 +97,23 @@ def exchange_audience(connector: Any) -> str | None:
 
 def refresh_secret_name(user_id: str) -> str:
     return f"user/{user_id}/oidc_refresh"
+
+
+#: What a member of an organisation with its own identity provider is told (issue 2958).
+TENANT_PROVIDER_LIMIT: Final = (
+    "your organisation signs in through its own identity provider; token exchange is only set up for the "
+    "instance's provider, so this source cannot be reached under your identity"
+)
+
+
+async def _signs_in_through_own_provider(session: AsyncSession, user_id: str) -> bool:
+    """Whether the person's identity is bound to a tenant's own provider (`tenant:<org>:<sub>`, ADR 0108).
+    Their refresh token is never sealed: it is the tenant provider's, and the exchange settings are the
+    instance's, so it could not be exchanged there. Signing in again cannot change that."""
+    from ..db.models import User
+
+    user = await session.get(User, user_id)
+    return bool(user is not None and (user.oidc_sub or "").startswith("tenant:"))
 
 
 _DISCOVERED: dict[str, str] = {}
@@ -166,11 +189,13 @@ async def subject_token(
     except SecretNotFound:
         sealed = None
     if not sealed:
-        raise IdentityUnavailable("no token of the person is available: they must sign in again")
+        if secret_name is None and await _signs_in_through_own_provider(session, user_id):
+            raise IdentityUnavailable(TENANT_PROVIDER_LIMIT)
+        raise SignInAgain("no token of the person is available: they must sign in again")
     try:
         drawn: ExchangedToken = await (await _client(settings)).refresh(sealed)
     except (AdapterError, httpx.HTTPError) as failure:
-        raise IdentityUnavailable("the identity provider did not renew the person's token") from failure
+        raise SignInAgain("the identity provider did not renew the person's token") from failure
     remember_secret(drawn.access_token)
     if drawn.refresh_token:
         remember_secret(drawn.refresh_token)

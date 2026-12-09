@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The MCP servers an administrator opens to Ask (S63-118, ADR 0277): what the administrator's page shows."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import Field
+
+from .base import Dto
+
+ReachIdentity = Literal["user_exchange", "user_consent"]
+#: Why a connector cannot be opened: it answers under its own identity only (`own_identity_only`), is reached
+#: through an outpost (`outpost`) or the MCP gateway (`gateway`), or is not an MCP server (`not_mcp`).
+NotOfferable = Literal["own_identity_only", "outpost", "gateway", "not_mcp"]
+#: Why an operation that is read-only and allowed is still not offered: past the cap (`over_cap`), a name the
+#: model API refuses (`bad_name`), or a connector whose name a turn's own tools use (`reserved`).
+LeftOutReason = Literal["over_cap", "bad_name", "reserved"]
+
+
+class AskLeftOut(Dto):
+    """One operation of an open connector that Ask does not offer."""
+
+    tool: str
+    reason: LeftOutReason
+
+
+class AskConnector(Dto):
+    """One connector of the organisation as the "MCP servers Ask can use" table shows it."""
+
+    name: str
+    description: str | None = None
+    #: How Ask would call it, as the person: null when it cannot (see `not_offerable`).
+    identity: ReachIdentity | None = None
+    not_offerable: NotOfferable | None = None
+    #: `all_projects` or `selected_projects`: opening a `selected_projects` connector lifts that for Ask.
+    availability: str
+    offered: bool
+    #: The read operations the organisation's policy leaves `allowed`, not restricted to groups.
+    read_operations: int
+    #: Of those, the ones Ask is offered (0 when not offered or not offerable).
+    offered_operations: int
+    left_out: list[AskLeftOut] = Field(default_factory=list)
+
+
+class AskConnectorList(Dto):
+    items: list[AskConnector]
+    #: `TRANIBOR_ASK_SOURCE_TOOL_CAP`: the most tools all the open connectors offer to one turn.
+    tool_cap: int
+    #: Whether the caller may open and withdraw (an organisation administrator).
+    can_change: bool
+    #: The slug of the house assistant's installation; null when Ask is not installed.
+    ask_installation: str | None = None

@@ -3,7 +3,7 @@
 
 import { AuditLog } from "@/components/admin/audit-log";
 
-/** The audit log: filtered by actor and by kind of target on the server, searched, paged, exportable. */
+/** The audit log: filtered on the server, searched, paged, exportable; each row opens its entry (`/admin/audit/[id]`). */
 export default function AuditPage() {
   return <AuditLog />;
 }

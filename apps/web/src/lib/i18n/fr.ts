@@ -698,4 +698,26 @@ export const fr: Messages = {
   ...lib,
   ...home,
   ...statusbar,
+  "ask.sourcesChipWord": "Sources", // lang: fr-ok
+  "ask.sourcesChip": "Sources utilisables par Ask : {n}", // lang: fr-ok
+  "ask.sourcesChipWarn": "Sources utilisables par Ask : {n}, {missing} à connecter", // lang: fr-ok
+  "ask.sourcesTitle": "Sources que Ask peut utiliser", // lang: fr-ok
+  "ask.sourcesIntro": "Ask lit chaque source en votre nom : seulement ce que votre propre compte peut voir.", // lang: fr-ok
+  "ask.sourcesTools": "{n} outils", // lang: fr-ok
+  "ask.sourcesState.ready": "Connecté", // lang: fr-ok
+  "ask.sourcesState.connect": "Non connecté", // lang: fr-ok
+  "ask.sourcesState.reconnect": "Connexion perdue", // lang: fr-ok
+  "ask.sourcesIdentity.user_exchange": "Votre connexion", // lang: fr-ok
+  "ask.sourcesIdentity.user_consent": "Votre propre compte", // lang: fr-ok
+  "ask.sourcesAction.connect": "Connecter", // lang: fr-ok
+  "ask.sourcesAction.signin": "Se reconnecter", // lang: fr-ok
+  "ask.sourcesAction.reconnect": "Reconnecter", // lang: fr-ok
+  "ask.sourcesActionFor": "{action} {name}", // lang: fr-ok
+  "ask.sourcesEmpty": "Aucune source n'est encore ouverte à Ask. Un administrateur les ouvre dans Administration, Ask.", // lang: fr-ok
+  "ask.sourcesFailed": "La source n'a pas pu être connectée : {reason}", // lang: fr-ok
+  "ask.sourcesColSource": "Source", // lang: fr-ok
+  "ask.sourcesColReads": "Lue en tant que", // lang: fr-ok
+  "ask.sourcesColState": "État", // lang: fr-ok
+  "ask.sourcesColTools": "Outils", // lang: fr-ok
+  "ask.sourcesColAction": "Action", // lang: fr-ok
 };

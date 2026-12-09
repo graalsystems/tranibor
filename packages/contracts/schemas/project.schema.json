@@ -329,8 +329,38 @@
               },
               "typecheck_command": {
                 "type": "string"
+              },
+              "access": {
+                "description": "`write` (the default): a work item may change it. `read`: cloned for the agent to read, never pushed and never given a change request (ADR 0275 §4).",
+                "type": "string",
+                "enum": [
+                  "write",
+                  "read"
+                ],
+                "default": "write"
               }
             }
+          }
+        },
+        "work_item_scope": {
+          "description": "The repositories a work item that names none in `fields.repository` works on (ADR 0275 §1): `all` of the project's, or its `primary` alone, as before ADR 0275.",
+          "type": "string",
+          "enum": [
+            "all",
+            "primary"
+          ],
+          "default": "all"
+        },
+        "merge_order": {
+          "description": "The order a change set of several repositories is merged in, by name (ADR 0275 §7). A member not listed merges after the listed ones, in the default order (the others in declaration order, the primary last). Each name is one of the project's repositories, written once.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
           }
         },
         "gitops": {
