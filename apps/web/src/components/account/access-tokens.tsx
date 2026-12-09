@@ -152,6 +152,10 @@ export function AccessTokensCard({ className }: { className?: string }) {
                   : t("shell.tokensCard.revokeManyQuestion", {
                       n: rows.length,
                     }),
+              confirmLabel: (rows) =>
+                rows.length === 1
+                  ? t("shell.tokensCard.revokeConfirm", { name: rows[0]!.name })
+                  : t("shell.tokensCard.revokeMany", { n: rows.length }),
               run: async (rows) => {
                 try {
                   for (const token of rows) await api.revokeToken(token.id);

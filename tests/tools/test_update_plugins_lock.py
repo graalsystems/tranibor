@@ -31,6 +31,7 @@ def test_the_archives_are_what_the_lock_says() -> None:
         "authoring",
         "mcp-clients",
         "requests",
+        "personal-assistant",
         "investment-research",
         "procurement",
         "procurement-operations",

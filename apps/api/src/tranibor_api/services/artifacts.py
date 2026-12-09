@@ -471,6 +471,30 @@ async def record_note(
     )
 
 
+#: The producer of a note the interpreter leaves on a work item (`record_held_note`): no step wrote it.
+HELD_BY_INTERPRETER = "interpreter:held:"
+
+
+async def record_held_note(
+    session: AsyncSession, *, org_id: str, item: WorkItem, name: str, text: str, transition: str
+) -> ArtifactRecord:
+    """A markdown note the interpreter leaves on a work item whose failed step holds it where it started
+    (tranibor#2808), inline, produced by no step. Same text, same version: a replayed activity adds none."""
+    data = inline_bytes(text)
+    return await _record(
+        session,
+        org_id=org_id,
+        item=item,
+        run=None,
+        producer=f"{HELD_BY_INTERPRETER}{transition}"[:200],
+        name=name,
+        type_="markdown",
+        digest=artifact_digest(data),
+        size=len(data),
+        content=text,
+    )
+
+
 async def read_content(store: ObjectStore, row: ArtifactRecord) -> bytes:
     """The bytes of a revision, after checking they still hash to its digest."""
     data = await store.get(row.storage_key) if row.storage_key else inline_bytes(row.content)

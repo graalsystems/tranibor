@@ -132,11 +132,15 @@ test("sign-in: the page exists and says what it expects", async ({ page }) => {
 test("administration: members have a screen, my tokens are on my account", async ({ page }) => {
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "Organisation" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Create an API token/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "New access token" })).toHaveCount(0);
   // What belongs to the person is in the menu under their name.
   await page.getByRole("button", { name: /^Account of / }).click();
   await page.getByRole("link", { name: "My access tokens" }).click();
   await expect(page).toHaveURL(/\/account#tokens$/);
+  // The tokens are a table; creating one has its own page since OR-1204A-account-lists (ADR 0265).
+  await expect(page.getByRole("table", { name: "Your access tokens" })).toBeVisible();
+  await page.getByRole("link", { name: "New access token" }).click();
+  await expect(page).toHaveURL(/\/account\/tokens\/new$/);
   await expect(page.getByRole("button", { name: /Create an API token/ })).toBeVisible();
   await page.goto("/admin");
   await page.getByRole("link", { name: "Members" }).click();
@@ -629,7 +633,9 @@ test("the decision inbox: an action proposed by an agent waits for a person", as
   const inbox = page.getByTestId("inbox");
   await expect(inbox).toContainText("Order Léa's laptop");
   await expect(inbox).toContainText("proposed by the agent onboarding-coordinator");
-  await inbox.getByRole("link", { name: /Order Léa's laptop/ }).click();
+  // The list shows it; the detail, once chosen, leads to the action's page, where it is decided.
+  await inbox.getByTestId("inbox-list").getByRole("button", { name: /Order Léa's laptop/ }).click();
+  await inbox.getByTestId("inbox-detail").getByRole("link", { name: /Order Léa's laptop/ }).click();
   await expect(page).toHaveURL(/\/p\/billing-api\/actions\/act-poste$/);
   await expect(page.getByRole("button", { name: "Reject" })).toBeDisabled();
   // Its rule asks for a recent sign-in (10 minutes): the relay door's way is a passkey, then back here (S89-46's
@@ -665,15 +671,15 @@ test("inbox: a work item stopped on a human request is decided there, and the he
   await expect(page.getByRole("link", { name: /^Inbox/ })).toContainText("8");
   await page.getByRole("link", { name: /^Inbox/ }).click();
   await expect(page).toHaveURL(/\/inbox$/);
+  await page.getByTestId("inbox-list").getByRole("button", { name: /Export invoices as PDF/ }).click();
   const ticket = page.getByTestId("waiting-w2");
   await expect(ticket).toContainText("Export invoices as PDF");
   await expect(ticket).toContainText("Approval of the specification requested");
-  await expect(ticket).toContainText("billing-api · acme/billing-api#124 · Spec to approve · asked");
+  await expect(ticket).toContainText("acme/billing-api#124 · Spec to approve");
   await expect(ticket).toContainText("due in 21 hours");
+  await expect(ticket.getByRole("link", { name: "Export invoices as PDF" })).toHaveAttribute("href", "/p/billing-api/items/w2");
   await ticket.getByRole("button", { name: "Approve" }).click();
-  await expect(ticket.getByRole("alert")).toHaveCount(0);
-  await ticket.getByRole("link", { name: "Export invoices as PDF" }).click();
-  await expect(page).toHaveURL(/\/p\/billing-api\/items\/w2$/);
+  await expect(page.getByTestId("inbox-detail").getByRole("alert")).toHaveCount(0);
 });
 
 test("getting started: a new project says what it lacks; a running project says nothing (S23-03)", async ({ page }) => {
@@ -766,8 +772,10 @@ test("a token, a name, a place: the three pages speak of \"access token\" and le
   await page.goto("/account");
   const checklist = page.getByRole("heading", { name: "Access tokens" });
   await expect(checklist).toBeVisible();
-  // The list says what each token opens: the API, or a client's MCP door.
-  await expect(page.getByText(/^(API and CLI|AI client, (read-only|can open work items)) ·/).first()).toBeVisible();
+  // The list says what each token opens: the API, or a client's MCP door, in its own column (OR-1204A-account-lists).
+  const tokens = page.getByRole("table", { name: "Your access tokens" });
+  await expect(tokens.getByRole("columnheader", { name: "Opens" })).toBeVisible();
+  await expect(tokens.getByText(/^(API and CLI|AI client, (read-only|can open work items))$/).first()).toBeVisible();
 
   await page.goto("/integrations/claude-code");
   await expect(page.getByText(/Connected this way, Claude Code acts as you/)).toBeVisible();

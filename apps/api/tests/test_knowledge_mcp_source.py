@@ -248,6 +248,12 @@ async def test_adding_the_source_opens_the_connectors_host_for_the_workers_that_
               "secret_refs": {"token": "env:CONNECTOR_KB_CATALOG_KEY"}, "allow_egress": True},
     )  # fmt: skip
     assert declared.status_code == 201, declared.text
+    # A connector's registration opens its host to the workers too (#2835); a rule written before that, or
+    # narrowed since, opens it to the API only: the source asks for the workers that sync it.
+    (opened,) = [r for r in await rules_in_db("allowed") if r.host == "catalog.example.test"]
+    assert opened.used_by == ["api", "workers"]
+    narrowed = await client.patch(f"{ORG}/egress/rules/{opened.id}", json={"used_by": ["api"]})
+    assert narrowed.status_code == 200, narrowed.text
     asked = await client.post(
         f"{BASE}/data/sources",
         json={"kind": "mcp", "name": "Data catalogue", "connector": "catalog", "config": {}},

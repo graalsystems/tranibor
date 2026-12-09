@@ -18,12 +18,16 @@ function sansDialogueNatif(page: Page) {
 test("revoking a token is confirmed; Escape cancels and gives back the focus", async ({ page }) => {
   await page.goto("/account");
   const tokens = page.getByTestId("confirmation");
-  await page.getByRole("button", { name: "Revoke" }).first().click();
+  // Revoking is a gesture on the ticked tokens of the table since OR-1204A-account-lists (ADR 0265).
+  const table = page.getByRole("table", { name: "Your access tokens" });
+  await table.getByRole("checkbox", { name: "Select this row" }).first().check();
+  const revoke = page.getByRole("button", { name: "Revoke", exact: true });
+  await revoke.click();
   await expect(tokens).toContainText("a token does not come back");
   await expect(tokens.getByRole("button", { name: /^Revoke / })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(tokens).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Revoke" }).first()).toBeFocused();
+  await expect(revoke).toBeFocused();
 });
 
 test("stopping a ticket and rerunning a step are confirmed", async ({ page }) => {

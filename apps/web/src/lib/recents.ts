@@ -20,7 +20,15 @@ export interface Recent {
   href: string;
   /** The display name, as the page showed it. */
   name: string;
+  /**
+   * When it was last opened (ISO 8601), for the home's "Pick up where you left off", which merges these with the
+   * person's discussions by time (OR-1205-02). Absent on an entry written before; such an entry sorts as old.
+   */
+  at?: string;
 }
+
+/** A revisit of the first entry within this long does not write again (a page that mounts twice, a re-render). */
+export const REVISIT_QUIET_MS = 60_000;
 
 /** What is kept per person and organisation. */
 export const STORED_MAX = 20;
@@ -61,7 +69,7 @@ export function readRecents(scope: RecentsScope, limit: number = STORED_MAX): Re
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter(isRecent)
-      .map(({ kind, href, name }) => ({ kind, href, name }))
+      .map(({ kind, href, name, at }) => (typeof at === "string" ? { kind, href, name, at } : { kind, href, name }))
       .slice(0, limit);
   } catch {
     return [];
@@ -70,11 +78,12 @@ export function readRecents(scope: RecentsScope, limit: number = STORED_MAX): Re
 
 /** Puts `item` first, drops its earlier entry, keeps `STORED_MAX`. Returns the new list (unchanged if the write fails). */
 export function recordRecent(scope: RecentsScope, item: Recent): Recent[] {
-  const entry: Recent = { kind: item.kind, href: item.href, name: item.name };
+  const entry: Recent = { kind: item.kind, href: item.href, name: item.name, at: item.at ?? new Date().toISOString() };
   const current = readRecents(scope);
   if (!isRecent(entry)) return current;
   const first = current[0];
-  if (first && first.href === entry.href && first.name === entry.name && first.kind === entry.kind) return current;
+  const fresh = first?.at !== undefined && Date.parse(entry.at!) - Date.parse(first.at) < REVISIT_QUIET_MS;
+  if (first && first.href === entry.href && first.name === entry.name && first.kind === entry.kind && fresh) return current;
   const next = [entry, ...current.filter((r) => r.href !== entry.href)].slice(0, STORED_MAX);
   try {
     window.localStorage.setItem(recentsKey(scope), JSON.stringify(next));

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.31.2
+  version: 0.31.3
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -15307,7 +15307,7 @@ components:
         warnings:
           type: array
           items: { $ref: "#/components/schemas/AssistantReadinessItem" }
-          description: "What leaves some discussions without a tool the assistant declares but never changes `status` (S63-89): an optional need's closed operations (`need_closed`: forbidden, under approval for a read need, or restricted to groups, which a discussion's personal space never carries), the web the organisation's governed search does not serve to a personal space (`web_not_offered`), the knowledge a house assistant older than `ask` 0.3.2 does not reach (`knowledge_not_offered`), and the audience members whose discussions and tasks do not reach a need's `selected_projects` connector because it is not turned on for their personal space (`need_unreachable`): every tool of the need when no administrator bound it while it was restricted (it was restricted after an owner's binding), or a write approved in the console under the connector's own identity, which a binding never lifts. An administrator's binding to a `selected_projects` connector reaches it from the installation's discussions and tasks for the need's reads and inline writes."
+          description: "What leaves some discussions without a tool the assistant declares but never changes `status` (S63-89): an optional need's closed operations (`need_closed`: forbidden, under approval for a read need, or restricted to groups, which a discussion's personal space never carries), the web the organisation's governed search does not serve to a personal space (`web_not_offered`), the knowledge a house assistant older than `ask` 0.3.3 does not reach (`knowledge_not_offered`), and the audience members whose discussions and tasks do not reach a need's `selected_projects` connector because it is not turned on for their personal space (`need_unreachable`): every tool of the need when no administrator bound it while it was restricted (it was restricted after an owner's binding), or a write approved in the console under the connector's own identity, which a binding never lifts. An administrator's binding to a `selected_projects` connector reaches it from the installation's discussions and tasks for the need's reads and inline writes."
     MachineAccountCreate:
       type: object
       required: [slug]

@@ -7,6 +7,7 @@ import { expect, test } from "@playwright/test";
  * blocked, 23 pages out of 36 jumped from `h1` to `h3` without anything turning red.
  */
 const PAGES = [
+  "/",
   "/projects",
   "/p/billing-api",
   "/p/billing-api/board",

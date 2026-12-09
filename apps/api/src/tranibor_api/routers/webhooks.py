@@ -188,6 +188,10 @@ async def project_for(session: Any, slug_or_repo: str | None) -> Project | None:
     ]
     if len(rows) > 1 and full:
         rows = [r for r in rows if _claims(r, slug_or_repo)]
+    if rows and full:
+        # A slug is unique per organisation only: when an organisation claimed the owner's installation, a
+        # project of another one that merely shares the repository's name receives nothing (#2764).
+        rows = await _of_the_claiming_organisations(session, slug_or_repo, rows)
     if len(rows) == 1:
         return rows[0]
     if not rows and full:

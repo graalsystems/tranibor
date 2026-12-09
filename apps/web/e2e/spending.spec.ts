@@ -64,10 +64,15 @@ test("the Spend entry is in the navigation", async ({ page }) => {
 
 test("the inbox shows the crossed budgets, and an acknowledgement removes them", async ({ page }) => {
   await page.goto("/inbox");
-  const list = page.getByTestId("budgets-exceeded");
+  await expect(page.getByTestId("need-acknowledge")).toContainText("2");
+  await page.getByTestId("need-acknowledge").click();
+  const list = page.getByTestId("inbox-list");
   await expect(list.getByRole("listitem")).toHaveCount(2);
-  await expect(list).toContainText("Project billing-api has spent 80 % of its daily budget");
-  await expect(list).toContainText("Agent onboarding-coordinator has spent its whole daily budget");
-  await expect(page.getByText("2 open")).toBeVisible();
-  await expect(list.getByRole("button", { name: "Acknowledge" }).first()).toBeVisible();
+  await expect(list).toContainText("Project billing-api: 80 % of its daily budget");
+  await expect(list).toContainText("Agent onboarding-coordinator: 100 % of its daily budget");
+  const detail = page.getByTestId("inbox-detail");
+  await expect(detail).toContainText("Project billing-api has spent 80 % of its daily budget");
+  await list.getByRole("button", { name: /Agent onboarding-coordinator/ }).click();
+  await expect(detail).toContainText("Agent onboarding-coordinator has spent its whole daily budget");
+  await expect(detail.getByRole("button", { name: "Acknowledge" })).toBeVisible();
 });

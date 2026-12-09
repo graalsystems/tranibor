@@ -73,7 +73,9 @@ test("the organisation's registry lists its memories, and an administrator creat
   await page.getByLabel("Slug").fill("lessons-two");
   await page.getByRole("button", { name: "Create" }).click();
   await expect(page).toHaveURL(/\/memories\/lessons-two$/);
-  await page.getByRole("link", { name: "All memories" }).click();
+  // The memory's page goes back to the table through its breadcrumb.
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Memories" }).click();
+  await expect(page).toHaveURL(/\/memories$/);
   await expect(table).toContainText("lessons-two");
   const barre = page.getByRole("complementary", { name: "Sidebar" });
   await expect(barre.getByRole("link", { name: "Memories" })).toHaveAttribute("aria-current", "page");
