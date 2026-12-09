@@ -1025,6 +1025,58 @@ async def test_a_lease_lapsed_on_the_row_alone_refuses_the_deltas_and_the_answer
     assert last["event"] == "response.failed", last
 
 
+async def test_a_cancel_that_lands_inside_a_statement_of_the_offers_look_leaves_no_lock_behind(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """The turn is cancelled while the look at its offer runs a statement (that look writes: it lapses a
+    lease, closes a lost run). The look runs to its end first, as the look at the row does: the offer is
+    withdrawn and the turn ends failed, where a lock left behind refused both (`database is locked` on
+    SQLite, nightly run 47805916167)."""
+    import asyncio
+
+    from sqlalchemy import text
+    from tranibor_api.services import outpost_runs
+    from tranibor_api.services.conversation_turns import cancel_turn
+    from tranibor_api.services.turn_follow import start_turn
+
+    from .kits import outpost_runs as runs_kit
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    run = start_turn(await _principal(admin), conversation, "Cancelled mid-statement")
+    (offer,) = await _claimed(daemon, client)
+    assert (await _delta(runner_http, offer, 1, 1, "ok")).status_code == 200
+    inside = asyncio.Event()
+    lapse = outpost_runs.lapse
+
+    async def lapse_then_a_long_statement(session: Any, *args: Any, **kwargs: Any) -> Any:
+        lapsed = await lapse(session, *args, **kwargs)
+        inside.set()  # the cancel lands while the statement below runs
+        await session.execute(
+            text(
+                "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 3000000)"
+                " SELECT count(*) FROM n"
+            )
+        )
+        return lapsed
+
+    monkeypatch.setattr(outpost_runs, "lapse", lapse_then_a_long_statement)
+    await asyncio.wait_for(inside.wait(), timeout=5)
+    monkeypatch.setattr(outpost_runs, "lapse", lapse)
+    await asyncio.sleep(0.2)  # the statement runs (about 0.7 s)
+    assert await cancel_turn(conversation)
+    last = await _final(run)
+    assert last["event"] == "response.failed" and last["error"]["code"] == "cancelled", last
+    told = await runs_kit.handed(daemon, client, runs_running=[offer["id"]])
+    assert offer["id"] in told["cancel_runs"], "the offer was withdrawn"
+    assert (await _record(conversation)).turn_lease_until is None, "the conversation is let go"
+
+
 async def test_a_turn_whose_pending_record_was_removed_from_outside_ends_failed_not_in_a_500(
     runner_door: Any,
     client: AsyncClient,
