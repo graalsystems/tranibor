@@ -48,6 +48,11 @@ EFFECT_ACTIVITY: Mapping[str, str] = {"open_pr": "open_pull_request", "merge_pr"
 #: (S22-46): non-retryable, and the interpreter escalates the work item on it. A wire value.
 NO_BRANCH = "NoBranch"
 
+#: The error type `enqueue_merge` raises when a work item's change of several repositories stopped after
+#: merging at least one of them (ADR 0275 §7): a merged member is never reverted, the work item escalates
+#: naming what merged and what did not. Non-retryable. A wire value.
+PARTIALLY_MERGED = "PartiallyMerged"
+
 #: The effects a plugin serves once its extension is installed, by name: what the core can say of an
 #: effect it does not know, so that a workflow naming one is refused at publication naming the plugin
 #: to install (ADR 0181, round C2), as `gates.PLUGIN_GATES` does for gates.

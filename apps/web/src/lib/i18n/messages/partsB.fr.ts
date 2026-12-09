@@ -460,6 +460,7 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.podLogs.masked": "secrets masqués", // lang: fr-ok
   "partsB.projectOperations.title":
     "Opérations des connecteurs de l'organisation", // lang: fr-ok
+  "partsB.projectOperations.addCondition": "ajouter une condition d'approbation", // lang: fr-ok
   "partsB.projectOperations.col.connector": "Connecteur", // lang: fr-ok
   "partsB.projectOperations.col.operation": "Opération", // lang: fr-ok
   "partsB.projectOperations.col.organisation": "Côté organisation", // lang: fr-ok

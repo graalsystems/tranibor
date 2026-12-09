@@ -227,6 +227,10 @@ class Acting:
     actor: str | None = None
     #: A standing delegation's sealed offline token (S63-14), drawn instead of the sign-in's refresh token.
     refresh_secret: str = ""
+    #: The person a call in `service` mode is made FOR, when one stands behind it (the person of a
+    #: conversation): the connector's own identity is still used, and the server may also receive that
+    #: person's own secrets (ADR 0278). Empty for a call nobody asked for.
+    person: str = ""
 
     def audit(self, connector_name: str) -> dict[str, str]:
         """`as` and the mode, as the TOOL_CALLED event carries them (ADR 0107 point 8)."""

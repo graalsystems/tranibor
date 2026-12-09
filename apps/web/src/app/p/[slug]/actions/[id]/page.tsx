@@ -4,6 +4,13 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { use } from "react";
+import {
+  ApprovalReason,
+  ApprovalRule,
+  ArgumentChange,
+  ChangeConfirmation,
+  RejectionReason,
+} from "@/components/actions/approval-record";
 import { DecisionDAction } from "@/components/actions/decision";
 import { ImportedBadge } from "@/components/imported-badge";
 import { InDoubt } from "@/components/actions/in-doubt";
@@ -19,7 +26,10 @@ import { relative, shortDate } from "@/lib/format";
 import { rich } from "@/components/project/rich";
 import { useMessages } from "@/lib/i18n";
 
-/** A governed action: what it will do, who decided on it, and the log of its effects key by key. */
+/**
+ * A governed action: why a person decides it, what it will do, who decided on it (with a rejection's reason and
+ * an approver's changed arguments), and the log of its effects key by key.
+ */
 export default function ActionPage({
   params,
 }: {
@@ -65,6 +75,7 @@ export default function ActionPage({
         {a.created_at ? ` · ${relative(a.created_at)}` : ""}
         {a.justification ? ` — ${a.justification}` : ""}
       </p>
+      <ApprovalReason action={a} />
       <InDoubt action={a} />
       {(a.status === "in_doubt" || settlementOf(a)) && (
         <Card title={t("project.action.found")}>
@@ -73,6 +84,7 @@ export default function ActionPage({
         </Card>
       )}
       <Card title={t("project.action.decision")}>
+        <RejectionReason action={a} />
         {a.status === "pending_approval" ? (
           <DecisionDAction projet={slug} action={a} />
         ) : (a.decisions ?? []).length === 0 ? (
@@ -98,10 +110,13 @@ export default function ActionPage({
                     })}
                   </span>
                 ) : null}
+                <ArgumentChange decision={d} index={index} />
               </li>
             ))}
           </ul>
         )}
+        <ChangeConfirmation action={a} />
+        {a.approval?.approvers ? <ApprovalRule action={a} /> : null}
       </Card>
       <Card title={t("project.action.effects")}>
         <ol className="space-y-2 text-sm">

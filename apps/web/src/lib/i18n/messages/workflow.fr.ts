@@ -540,6 +540,14 @@ export const workflow: Record<keyof typeof english, string> = {
     "Approuver demande une connexion récente (dans les {minutes} dernières minutes).", // lang: fr-ok
   "workflow.action.cannotDecide":
     "La personne qui l'a proposée, ou qui possède l'agent qui l'a fait, ne peut pas décider.", // lang: fr-ok
+  "workflow.action.agentReadsReason": "L'agent qui a proposé cet appel lit votre raison, et peut proposer à nouveau.", // lang: fr-ok
+  "workflow.action.approveWithChanges": "Approuver avec des modifications", // lang: fr-ok
+  "workflow.action.changedArguments": "Les arguments de l'appel, tels qu'ils seront exécutés (JSON)", // lang: fr-ok
+  "workflow.action.notAnObject": "Écrivez un objet JSON.", // lang: fr-ok
+  "workflow.action.secondPerson": "Votre approbation compte une fois : une autre personne doit confirmer l'appel modifié avant qu'il ne s'exécute.", // lang: fr-ok
+  "workflow.action.approveChanged": "Approuver l'appel modifié", // lang: fr-ok
+  "workflow.action.cancelChanges": "Garder l'appel tel que proposé", // lang: fr-ok
+  "workflow.action.oneApprovalNoChange": "Cet appel demande une seule approbation, donc personne ne confirmerait une modification : pour le corriger, rejetez-le avec un message ; l'agent le lit et propose à nouveau.", // lang: fr-ok
   "workflow.inDoubt.title":
     "Incertain : cette écriture a été envoyée, et personne ne sait si elle a été faite", // lang: fr-ok
   "workflow.inDoubt.explain":

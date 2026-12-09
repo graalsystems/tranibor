@@ -137,7 +137,7 @@ function Related({ href, label }: { href: string | null; label: string }) {
   if (!href) return null;
   return (
     <p className="text-sm">
-      <Link href={href} className="text-accent hover:underline">
+      <Link href={href} className="hover:underline">
         {label}
       </Link>
     </p>
