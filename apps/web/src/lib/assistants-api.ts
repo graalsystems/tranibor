@@ -40,6 +40,7 @@ import type {
   ConversationFeedbackCreate,
   ConversationModelList,
   ConversationPage,
+  ConversationSourceList,
   ConversationSummary,
   ConversationUpdate,
   Delegation,
@@ -331,6 +332,14 @@ export const assistantsApi = {
     const text = query.toString();
     return request<ConversationModelList>(`/me/conversations/models${text ? `?${text}` : ""}`);
   },
+  /**
+   * The MCP servers Ask may use for the caller and where each stands (S63-118, ADR 0277): `ready`, or `connect` /
+   * `reconnect` with the URL to go to. With `conversation`, empty unless it is a house-assistant discussion.
+   */
+  conversationSources: (where: { conversation?: string | null; org?: string | null }) =>
+    request<ConversationSourceList>(
+      `/me/conversations/sources${query({ conversation: where.conversation ?? undefined, org: where.conversation ? undefined : (where.org ?? undefined) })}`,
+    ),
   deleteConversation: (id: string) => request<void>(`/me/conversations/${enc(id)}`, { method: "DELETE" }),
   cancelTurn: (id: string) => request<ConversationSummary>(`/me/conversations/${enc(id)}/cancel`, post()),
   conversationActions: (id: string) => request<ConversationActionList>(`/me/conversations/${enc(id)}/actions`),

@@ -3975,6 +3975,40 @@ export type AskKnowledge = {
   ask_installation?: string | null;
 };
 
+export type AskLeftOut = {
+  tool: string;
+  /** past the cap (`over_cap`), a tool name the model APIs refuse (`bad_name`), or a connector whose name a turn's own tools use (`reserved`) */
+  reason: "over_cap" | "bad_name" | "reserved";
+};
+
+/** One connector of the organisation as the "MCP servers Ask can use" table shows it (S63-118, ADR 0277). */
+export type AskConnector = {
+  name: string;
+  description?: string | null;
+  /** how Ask would call it, always as the person; null when it cannot (see `not_offerable`) */
+  identity?: "user_exchange" | "user_consent" | null;
+  /** why it cannot be opened to Ask: it answers under its own identity only, it is reached through an outpost or the MCP gateway, or it is not an MCP server */
+  not_offerable?: "own_identity_only" | "outpost" | "gateway" | "not_mcp" | null;
+  /** `all_projects` or `selected_projects`; opening a `selected_projects` connector lifts that for Ask's discussions */
+  availability: string;
+  offered: boolean;
+  /** the read operations the organisation's policy leaves `allowed`, not restricted to groups */
+  read_operations: number;
+  /** of those, the ones Ask is offered (0 when not offered) */
+  offered_operations: number;
+  left_out?: Array<AskLeftOut>;
+};
+
+export type AskConnectorList = {
+  items: Array<AskConnector>;
+  /** `TRANIBOR_ASK_SOURCE_TOOL_CAP`: the most tools all the open connectors offer to one turn */
+  tool_cap: number;
+  /** whether the caller may open and withdraw */
+  can_change: boolean;
+  /** the slug of the house assistant's installation; null when Ask is not installed */
+  ask_installation?: string | null;
+};
+
 /** A role on one knowledge base given to a person, a group or a project. Never serves a run (ADR 0081). */
 export type KnowledgeGrant = {
   subject_type: "user" | "group" | "project";
@@ -5732,6 +5766,24 @@ export type ConversationModelList = {
   items: Array<ConversationModel>;
   /** the model the discussion's assistant version calls when nothing is chosen; null without `conversation` */
   default?: string | null;
+};
+
+/** One MCP server Ask may use in a discussion, as the person's own (S63-118, ADR 0277). */
+export type ConversationSource = {
+  connector: string;
+  title: string;
+  /** how Ask calls it for this person */
+  identity: "user_exchange" | "user_consent";
+  /** `ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose source's settings changed or whose grant the source ended) */
+  state: "ready" | "connect" | "reconnect";
+  /** where the person goes to connect, when `state` is not `ready` */
+  connect_url?: string | null;
+  /** the tools of this source a turn offers */
+  tools: number;
+};
+
+export type ConversationSourceList = {
+  items: Array<ConversationSource>;
 };
 
 export type ConversationFileList = {
@@ -8893,6 +8945,7 @@ export interface Operations {
   listAgentRuns: { method: "GET"; path: "/orgs/{org}/agents/{slug}/runs"; body: never; response: AgentRunPage };
   listAgentSessionTools: { method: "GET"; path: "/internal/agent-sessions/{id}/tools"; body: never; response: AgentSessionTools };
   listAgents: { method: "GET"; path: "/orgs/{org}/agents"; body: never; response: AgentPage };
+  listAskConnectors: { method: "GET"; path: "/orgs/{org}/ask/connectors"; body: never; response: AskConnectorList };
   listAssistantKnowledgeUpdates: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/knowledge/updates"; body: never; response: KnowledgeUpdateList };
   listAssistantReads: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/reads"; body: never; response: AssistantReadPage };
   listAssistants: { method: "GET"; path: "/orgs/{org}/assistants"; body: never; response: AssistantList };
@@ -8924,6 +8977,7 @@ export interface Operations {
   listMyConversationFiles: { method: "GET"; path: "/me/conversations/{conversation_id}/files"; body: never; response: ConversationFileList };
   listMyConversationJobs: { method: "GET"; path: "/me/conversations/{conversation_id}/jobs"; body: never; response: ConversationJobList };
   listMyConversationModels: { method: "GET"; path: "/me/conversations/models"; body: never; response: ConversationModelList };
+  listMyConversationSources: { method: "GET"; path: "/me/conversations/sources"; body: never; response: ConversationSourceList };
   listMyConversations: { method: "GET"; path: "/me/conversations"; body: never; response: ConversationPage };
   listMyDelegations: { method: "GET"; path: "/me/delegations"; body: never; response: DelegationList };
   listMyEventRules: { method: "GET"; path: "/me/event-rules"; body: never; response: EventRuleList };
@@ -8992,6 +9046,7 @@ export interface Operations {
   mintMyEmbedToken: { method: "POST"; path: "/me/assistants/{org}/{slug}/embed-token"; body: never; response: EmbedToken };
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
   nextAgentSessionTurn: { method: "GET"; path: "/internal/agent-sessions/{id}/turns/next"; body: never; response: AgentSessionTurn };
+  offerAskConnector: { method: "PUT"; path: "/orgs/{org}/ask/connectors/{name}"; body: never; response: AskConnector };
   offerWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/offer"; body: WorkItemOffer; response: WorkItem };
   openMyAssistantConversation: { method: "POST"; path: "/me/assistants/{org}/{slug}/conversations"; body: AssistantConversationOpen; response: Conversation };
   openMyConversation: { method: "POST"; path: "/me/conversations"; body: MyConversationOpen; response: Conversation };
@@ -9217,6 +9272,7 @@ export interface Operations {
   validateProjectWorkflow: { method: "POST"; path: "/projects/{id}/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   validateWorkflow: { method: "POST"; path: "/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   watchAgent: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/watch"; body: AgentWatchPut; response: AgentSocial };
+  withdrawAskConnector: { method: "DELETE"; path: "/orgs/{org}/ask/connectors/{name}"; body: never; response: void };
 }
 
 export type OperationId = keyof Operations;

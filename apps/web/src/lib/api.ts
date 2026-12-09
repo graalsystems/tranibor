@@ -114,6 +114,8 @@ import type {
   SkillSources,
   SkillUpdate,
   SkillVersion,
+  AskConnector,
+  AskConnectorList,
   AskKnowledge,
   KnowledgeBase,
   KnowledgeDistillEstimate,
@@ -1176,6 +1178,14 @@ export const api = {
     request<KnowledgeBase>(`/projects/${encodeURIComponent(project)}/knowledge`, { method: "POST", body: JSON.stringify(body) }),
   /** What Ask can read (S63-71): administrators only. */
   askKnowledge: (org: string) => request<AskKnowledge>(`/orgs/${org}/ask/knowledge`),
+  /** The MCP servers Ask can use (S63-118, ADR 0277): administrators only; every connector, why one cannot be opened. */
+  askConnectors: (org: string) => request<AskConnectorList>(`/orgs/${org}/ask/connectors`),
+  /** Opens a connector to Ask (idempotent): every member's discussion is offered its reads, each as the person. */
+  offerAskConnector: (org: string, name: string) =>
+    request<AskConnector>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, { method: "PUT" }),
+  /** Closes it to Ask again (idempotent, 204). */
+  withdrawAskConnector: (org: string, name: string) =>
+    request<void>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, { method: "DELETE" }),
   updateKnowledgeBase: (org: string, slug: string, body: KnowledgeBasePatch) =>
     request<KnowledgeBase>(`/orgs/${org}/knowledge/${slug}`, { method: "PATCH", body: JSON.stringify(body) }),
   /** Who holds a role on a base (S42-11): readable and replaceable by callers who can share it. */

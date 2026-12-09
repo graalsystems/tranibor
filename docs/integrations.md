@@ -497,6 +497,16 @@ the operation's policy says.
 section); `basic` needs `username`. The server allows about 1 000 calls per hour on Standard and
 Premium plans.
 
+
+**For Ask, per person.** A service account makes every reader of the organisation read Jira and Confluence
+with the bot's rights, which Ask never does ([ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)): its servers are read as the person. To give Ask the
+tracker, install "Atlassian Rovo" from the library as a **per-person OAuth** server (ADR 0261: probe, register,
+install with `user_consent`, open egress to `mcp.atlassian.com` and the authorization host), discover its
+operations, classify and open the read ones in the organisation's policy, then open the connector to Ask on
+*Administration › Ask*. Each member connects once, from the composer's Sources chip or from *My connected
+accounts*. The existing `confluence` and `sharepoint` connectors are offered only if they declare a personal
+identity; the page says why when they do not.
+
 ## A demonstration MCP server
 
 A pre-sales demonstration often has to show a **governed write** to a business system (a warranty decision

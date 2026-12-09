@@ -11392,6 +11392,13 @@
     "type": "Json()"
    },
    {
+    "default": "False",
+    "name": "offered_to_ask",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,

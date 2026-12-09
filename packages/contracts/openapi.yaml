@@ -5131,7 +5131,7 @@ paths:
     post:
       tags: [connectors]
       operationId: connectMyAccount
-      description: "Starts the consent at the source: returns its authorization URL (authorization code, PKCE S256, signed state) and sets the handshake cookie that holds the verifier. 422 when the connector does not declare `user_consent`."
+      description: "Starts the consent at the source: returns its authorization URL (authorization code, PKCE S256, signed state) and sets the handshake cookie that holds the verifier. For a connector that declares `user_exchange` and no `user_consent` (ADR 0277), the person has no account of their own at the source: it returns the platform's own sign-in URL (which redirects back to `/me/connected-accounts?connected=<name>`, resealing the token the exchange draws from) and sets no cookie. 422 when the connector declares neither."
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConnectedAccountConnect" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -5554,6 +5554,19 @@ paths:
         - { name: conversation, in: query, required: false, schema: { type: string, maxLength: 36 }, description: "A discussion of the caller's (404 otherwise)." }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationModelList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/conversations/sources:
+    get:
+      tags: [agents]
+      operationId: listMyConversationSources
+      description: "S63-118, ADR 0277: the MCP servers Ask may use for the caller and where each stands: `ready`, or `connect` / `reconnect` with the URL to go to (a `user_consent` source's consent page, or the platform's own sign-in for a `user_exchange` one). Only the connectors an administrator opened to Ask that offer it at least one tool. With `conversation`, empty unless that discussion runs the house assistant. Every member reads their own state; no token is drawn from the identity provider to say it."
+      parameters:
+        - { name: org, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "The organisation; optional for a person of one." }
+        - { name: conversation, in: query, required: false, schema: { type: string, maxLength: 36 }, description: "A discussion of the caller's (404 otherwise)." }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationSourceList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -7392,6 +7405,41 @@ paths:
       description: What Ask can read (S63-71), for administrators (`agent:manage`) only. Each base with its real audience (reach and grants) and whether it is hidden from Ask. Permissions are per base, never per document.
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskKnowledge" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/ask/connectors:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [assistants]
+      operationId: listAskConnectors
+      description: "S63-118, ADR 0277: the MCP servers Ask can use, for the organisation's administrator (`tools:grant`). Every connector of the organisation, whether an administrator opened it to Ask, how Ask would call it (`identity`: always as the person, `user_exchange` or `user_consent`), why it cannot be opened (`not_offerable`), how many read operations the organisation's policy leaves `allowed` and how many of them Ask is offered, and what the cap (`tool_cap`) or a name the model APIs refuse leaves out."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskConnectorList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/ask/connectors/{name}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: name, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" } }
+    put:
+      tags: [assistants]
+      operationId: offerAskConnector
+      description: "S63-118, ADR 0277: opens an MCP connector to Ask (no body, idempotent). Every member's discussion of the house assistant is then offered its read operations (`allowed`, not restricted to groups), each called as the person, and its `selected_projects` availability is lifted for Ask's discussions. The organisation's administrator only (the right to set a connector's availability, ADR 0074); audited as `ask.connector.offered`. 422 with `code: not_offerable` and a `reason` (`own_identity_only`, `outpost`, `gateway`, `not_mcp`) for a connector that cannot call as the person. Answers the connector as the table shows it."
+      responses:
+        "200": { description: Open, content: { application/json: { schema: { $ref: "#/components/schemas/AskConnector" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [assistants]
+      operationId: withdrawAskConnector
+      description: "S63-118, ADR 0277: closes the connector to Ask again; closing one that is not open changes nothing (204). The organisation's administrator only; audited as `ask.connector.withdrawn`."
+      responses:
+        "204": { description: Closed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/knowledge/{slug}:
@@ -12699,6 +12747,37 @@ components:
         max_bases_per_search: { type: integer }
         bases: { type: array, items: { $ref: "#/components/schemas/AskKnowledgeBase" } }
         ask_installation: { type: [string, "null"], description: "The slug of the house assistant's installation, whose readiness says why a base is not searched (`knowledge_not_offered`, S63-89); null when Ask is not installed." }
+    AskLeftOut:
+      type: object
+      required: [tool, reason]
+      additionalProperties: false
+      properties:
+        tool: { type: string }
+        reason: { type: string, enum: [over_cap, bad_name, reserved], description: "past the cap (`over_cap`), a tool name the model APIs refuse (`bad_name`), or a connector whose name a turn's own tools use (`reserved`)" }
+    AskConnector:
+      type: object
+      required: [name, availability, offered, read_operations, offered_operations]
+      additionalProperties: false
+      description: One connector of the organisation as the "MCP servers Ask can use" table shows it (S63-118, ADR 0277).
+      properties:
+        name: { type: string }
+        description: { type: [string, "null"] }
+        identity: { type: [string, "null"], enum: [user_exchange, user_consent, null], description: "how Ask would call it, always as the person; null when it cannot (see `not_offerable`)" }
+        not_offerable: { type: [string, "null"], enum: [own_identity_only, outpost, gateway, not_mcp, null], description: "why it cannot be opened to Ask: it answers under its own identity only, it is reached through an outpost or the MCP gateway, or it is not an MCP server" }
+        availability: { type: string, description: "`all_projects` or `selected_projects`; opening a `selected_projects` connector lifts that for Ask's discussions" }
+        offered: { type: boolean }
+        read_operations: { type: integer, description: "the read operations the organisation's policy leaves `allowed`, not restricted to groups" }
+        offered_operations: { type: integer, description: "of those, the ones Ask is offered (0 when not offered)" }
+        left_out: { type: array, items: { $ref: "#/components/schemas/AskLeftOut" } }
+    AskConnectorList:
+      type: object
+      required: [items, tool_cap, can_change]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AskConnector" } }
+        tool_cap: { type: integer, description: "`TRANIBOR_ASK_SOURCE_TOOL_CAP`: the most tools all the open connectors offer to one turn" }
+        can_change: { type: boolean, description: "whether the caller may open and withdraw" }
+        ask_installation: { type: [string, "null"], description: "the slug of the house assistant's installation; null when Ask is not installed" }
     KnowledgeGrant:
       type: object
       required: [subject_type, subject, role]
@@ -14522,6 +14601,24 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/ConversationModel" } }
         default: { type: [string, "null"], description: "the model the discussion's assistant version calls when nothing is chosen; null without `conversation`" }
+    ConversationSource:
+      type: object
+      required: [connector, title, identity, state, tools]
+      additionalProperties: false
+      description: One MCP server Ask may use in a discussion, as the person's own (S63-118, ADR 0277).
+      properties:
+        connector: { type: string }
+        title: { type: string }
+        identity: { type: string, enum: [user_exchange, user_consent], description: "how Ask calls it for this person" }
+        state: { type: string, enum: [ready, connect, reconnect], description: "`ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose source's settings changed or whose grant the source ended)" }
+        connect_url: { type: [string, "null"], description: "where the person goes to connect, when `state` is not `ready`" }
+        tools: { type: integer, description: "the tools of this source a turn offers" }
+    ConversationSourceList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ConversationSource" } }
     ConversationFileList:
       type: object
       required: [items]
