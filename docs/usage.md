@@ -797,6 +797,25 @@ at the next stage instead: the ticket escalates with a configuration refusal tha
 project holds; set the field, then replay the stage. A change across several repositories is one child per
 repository ([One child work item per element](#one-child-work-item-per-element-then-a-join)).
 
+**The runner's workspace for a scope of several repositories** (ADR 0275
+§3-4, S58-09; what sends such a stage input is S58-11). A stage input whose `delivery.repositories` lists
+several repositories is cloned member by member into `<workspace>/<path>/`, each its own git repository
+(the workspace's root is none), and the agent works at the root; `task.md` lists the directories. The
+project's checks run in each `write` member's directory (the stage's commands: the stage input carries no
+commands per member yet), a check passing only when it passes in every one; the project's `dod.facts` run
+at the root. Allowed and forbidden paths, the scope check and the diff are written from the root
+(`api/src/x.py`). A `read` member's directory is a forbidden path: the agent's guard refuses a write there,
+the scope check reverts one that got through, and one left at publication fails the step (`reason: scope`);
+it is never committed nor pushed. Each `write` member with commits is committed and pushed on its own work
+branch, one without changes pushes nothing; the result's `delivery.repositories` names each member pushed
+(`name`, `branch`, `head`), `delivery.branch`/`commits` stay the lead member's, or the first pushed member's
+when the lead pushed nothing, and `reports` holds `start_commit` (the lead's) and `start_commit:<name>`. Each
+member is fetched and pushed with the grant of the owner its URL names (`GitToken.grants[]`); a member
+reached over the network that no grant covers fails the stage before anything is cloned (`CLONE_FAILED`),
+a member on the runner's file system (`file://`, a path) needs none. Without `delivery.repositories`, the
+one repository is the root, exactly as before. Files the agent writes at the root, outside every member,
+are in no repository and are never delivered.
+
 A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
 To make one ticket work on another repository, pick it in the ticket's *Repository* selector, give

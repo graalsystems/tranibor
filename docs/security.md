@@ -1523,7 +1523,10 @@ migration role distinct from the API's own (each its own story).
   secret to the new host on the next call: the move is theirs, and the new host must be opened first.
 - External Secrets Operator ↔ the provider's vault; one hand-made `ClusterSecretStore`.
 - Git token minted **per run**, repository scope, 1 h TTL, injected in memory. It travels in
-  `-c http.extraHeader`, command by command, never in `.git/config` nor on disk (S22-07).
+  `-c http.extraHeader`, command by command, never in `.git/config` nor on disk (S22-07). A scope of
+  several repositories (ADR 0275 §8) gets one token per owner (`GitToken.grants[]`): the runner fetches and
+  pushes each member with its owner's, refuses the stage before any clone when a remote member has none
+  (never an unauthenticated clone), and never pushes a `read` member (S58-09).
 - **The runner's own git runs no repository-controlled code** (#1345). The agent can write
   `.git/config`, `.git/hooks/*` and `.git/info/attributes` from its shell — those are the workspace,
   a write root of the confinement (ADR 0094) — and the runner's `git` (`commit`, `push`, the
