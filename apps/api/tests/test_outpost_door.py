@@ -1212,7 +1212,9 @@ async def test_a_slot_nobody_gave_back_lapses_by_itself(client: AsyncClient, dae
     held = {"poll_holder": "a-replica-that-died", "poll_expires_at": now + timedelta(seconds=12)}
     await daemon_kit.change(OutpostInstance, str(daemon.instance_id), **held)
     problem = refused(await daemon.poll(client), "poll_conflict", 409)
-    assert 10 <= problem["retry_after"] <= 13, "when the slot lapses"
+    # The seconds left until the expiry, rounded: what a loaded runner spent before the poll is not left.
+    left = (now + timedelta(seconds=12) - datetime.now(UTC)).total_seconds()
+    assert left - 2 <= problem["retry_after"] <= 13, "when the slot lapses"
     lapsed = {"poll_expires_at": now - timedelta(seconds=1)}
     await daemon_kit.change(OutpostInstance, str(daemon.instance_id), **lapsed)
     assert (await daemon.poll(client)).status_code == 200

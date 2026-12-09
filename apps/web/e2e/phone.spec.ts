@@ -89,10 +89,13 @@ test("a phone pairs, makes a passkey, and approves a decision after a passkey st
 
   // 3. A decision waits in the inbox (a client navigation from here on keeps the demo's state).
   await page.goto(at("/inbox"));
-  const inbox = page.getByTestId("inbox");
-  await expect(inbox).toContainText("Order Léa's laptop");
-  await fitsAPhone(page, "/inbox", inbox.getByRole("link", { name: /Order Léa's laptop/ }));
-  await inbox.getByRole("link", { name: /Order Léa's laptop/ }).click();
+  // The inbox is one list and one detail: the action's row is chosen, then its detail leads to its page.
+  const row = page.getByTestId("inbox-list").getByRole("button", { name: /Order Léa's laptop/ });
+  await fitsAPhone(page, "/inbox", row);
+  await row.click();
+  const action = page.getByTestId("action-act-poste").getByRole("link", { name: /Order Léa's laptop/ });
+  await fitsAPhone(page, "/inbox (the action chosen)", action);
+  await action.click();
   await expect(page).toHaveURL(/\/p\/billing-api\/actions\/act-poste$/);
   const approve = page.getByRole("button", { name: "Approve" });
   await fitsAPhone(page, "the action", approve, page.getByRole("button", { name: "Reject" }), page.getByLabel("Reason to reject"));

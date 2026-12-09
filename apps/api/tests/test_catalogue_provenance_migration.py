@@ -174,7 +174,7 @@ def test_the_mapping_is_the_offline_plugins() -> None:
     assert locked is not None
     # The migration names the plugins the core's own agents moved to; a plugin locked later (`requests`,
     # #1091; `investment-research`, S83-07; `procurement`, S85-10; `procurement-operations`, #2134;
-    # `ask`, S63-50) held none of the agents it moved, so
+    # `ask`, S63-50; `personal-assistant`, S89-31) held none of the agents it moved, so
     # the migration has nothing to say about it. A plugin the lock moved on since (netops 1.1.0, S57-15b)
     # keeps the migration's pin only while its version is the same.
     for n, (v, d, *_) in module.PLUGINS.items():
@@ -184,7 +184,14 @@ def test_the_mapping_is_the_offline_plugins() -> None:
         else:
             assert semver_key(locked[n][0]) > semver_key(v), (n, locked[n], v)
     later = set(locked) - set(module.PLUGINS)
-    assert later <= {"requests", "investment-research", "procurement", "procurement-operations", "ask"}, later
+    assert later <= {
+        "requests",
+        "investment-research",
+        "procurement",
+        "procurement-operations",
+        "ask",
+        "personal-assistant",
+    }, later
     moved = {slug for _, _, agents, _, _ in module.PLUGINS.values() for slug in agents}
     for n in later:
         held = {e.slug for e in shipped.entries if e.plugin == n}

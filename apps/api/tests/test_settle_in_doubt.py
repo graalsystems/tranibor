@@ -87,7 +87,8 @@ def _served_too_late(served: Any, fake: Any) -> None:
 async def _prepared(client: AsyncClient, project: dict[str, Any]) -> tuple[Any, Any, Any]:
     served, fake = kit.outpost()
     opened = dict.fromkeys(("create_issue", "update_issue", "delete_issue"), ACCEPTED)
-    daemon, _headers = await kit.prepared(client, project, fake, opened=opened)
+    served_in_time = kit.SERVED_TIMEOUT_S
+    daemon, _headers = await kit.prepared(client, project, fake, opened=opened, timeout_s=served_in_time)
     _served_too_late(served, fake)
     return served, fake, daemon
 
@@ -101,8 +102,9 @@ async def _in_doubt(client: AsyncClient, project: dict[str, Any]) -> tuple[Any, 
     action_id = await kit.action(project["id"], _effects())
     async with route.serving(client, daemon, fake):
         await kit.play(action_id, 0)
-        with pytest.raises(ApplicationError) as doubt:
-            await kit.play(action_id, 1)
+        async with kit.lapsing(client):
+            with pytest.raises(ApplicationError) as doubt:
+                await kit.play(action_id, 1)
     assert doubt.value.type == "EffectInDoubt"
     await close_action({"action_id": action_id, "status": "in_doubt", "error": str(doubt.value)})
     assert (await kit.action_row(action_id)).status == "in_doubt"

@@ -25,6 +25,15 @@ function files(folder: string): string[] {
   });
 }
 
+/**
+ * Whether a TSX source can hold a raw field at all: only those are parsed. Parsing the whole console (400
+ * files and more) into TypeScript trees ran into vitest's 5 s on CI (finding #2848); a file without one of the
+ * tags has no field for the parser to find.
+ */
+export function mayHoldAField(text: string): boolean {
+  return /<\s*(input|select|textarea)\b/.test(text);
+}
+
 /** The raw input fields of a TSX source: `file:line <tag>`. */
 export function rawFields(name: string, text: string): string[] {
   const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -53,7 +62,9 @@ describe("the console's input fields", () => {
   it("all go through Input, Select or Textarea of components/ui", () => {
     const raw = files(ROOT)
       .filter((path) => !path.endsWith(join("components", "ui.tsx")))
-      .flatMap((path) => rawFields(relative(ROOT, path), readFileSync(path, "utf8")));
+      .map((path) => [path, readFileSync(path, "utf8")] as const)
+      .filter(([, text]) => mayHoldAField(text))
+      .flatMap(([path, text]) => rawFields(relative(ROOT, path), text));
     expect(raw).toEqual([]);
     // It reads every source file of the console: past 5 s on a loaded CI runner (PR #2833), not a slow test.
   }, 30_000);
@@ -73,6 +84,21 @@ describe("the console's input fields", () => {
       "a.tsx:4 <textarea>",
       "a.tsx:5 <input>",
     ]);
+  });
+
+  it("parses every source that can hold a field, however its tag is written, and skips one that cannot", () => {
+    for (const source of [
+      `const A = () => <input value="x" />;`,
+      `const A = () => (\n  <\n    select value="x"\n  />\n);`,
+      `const A = () => <textarea\n/>;`,
+    ]) {
+      expect(mayHoldAField(source), source).toBe(true);
+      expect(rawFields("a.tsx", source), source).toHaveLength(1);
+    }
+    for (const source of [`const A = () => <Input value="x" />;`, `const A = () => <inputs />;`, `// an input field`]) {
+      expect(mayHoldAField(source), source).toBe(false);
+      expect(rawFields("a.tsx", source), source).toEqual([]);
+    }
   });
 });
 
