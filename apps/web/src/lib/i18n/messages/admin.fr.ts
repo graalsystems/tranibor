@@ -1000,6 +1000,10 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.col.approverGroup": "Groupe d'approbation", // lang: fr-ok
   "admin.connectors.col.resultCap": "Plafond de résultat", // lang: fr-ok
   "admin.connectors.changeSettingsGesture": "Modifier les réglages de {name}", // lang: fr-ok
+  "admin.connectors.needed.title": "Configuration requise", // lang: fr-ok
+  "admin.connectors.needed.intro": "Ce connecteur reste non configuré tant que les éléments suivants ne sont pas fournis.", // lang: fr-ok
+  "admin.connectors.needed.secret": "secret, scellé", // lang: fr-ok
+  "admin.connectors.needed.configure": "Configurer", // lang: fr-ok
   "admin.connectors.secretsTitle": "Secrets et réglages", // lang: fr-ok
   "admin.connectors.closeSettings": "Fermer les réglages", // lang: fr-ok
   "admin.connectors.editSettings": "Modifier les réglages", // lang: fr-ok

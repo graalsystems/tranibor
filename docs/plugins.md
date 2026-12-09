@@ -955,6 +955,16 @@ Until the configuration satisfies the whole schema the Deployment has no replica
 says `unconfigured`; then `deployed`. The connector routes answer the server's plugin, version, `config_schema` and
 `secret_fields` under `server` (null for any other connector), so the console draws the server's own form.
 
+A descriptor may list a secret field among the `config_schema` properties and in `required` (every
+published server with a secret does: the property carries the secret's `x-env`, `x-help` and `x-link`). A
+required secret is satisfied by its **sealed value** (or its reference), never by `config`: the API refuses a
+secret written in `config`, and the console draws the settings form without the secret fields, as sealed rows
+that show the property's help and link. Until then `last_error` names what is missing, never a value:
+`configuration incomplete: missing endpoint, zones; secrets not set: application_secret, consumer_key` (another
+break reads `endpoint: must be one of ovh-eu, ovh-ca`, `zones: at least 1 item`, `unknown field(s) x`). On the
+connector's page, a server that lacks something shows a **Configuration needed** panel that lists each field
+with its help and link, marks the secrets as sealed, and a **Configure** button that opens the settings.
+
 The form is drawn from `config_schema` by the console's schema form. Two optional keywords of a property
 (`x-help`, `x-link`; S86-05) tell the person what to put in it:
 

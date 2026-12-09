@@ -5,11 +5,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { richMessage } from "@/components/admin/rich-message";
 import {
-  Confirmation,
-  ConfirmedGesture,
-} from "@/components/confirmed-gesture";
+  ConfigurationNeeded,
+  configurationGaps,
+} from "@/components/connectors/configuration-needed";
+import { richMessage } from "@/components/admin/rich-message";
+import { Confirmation, ConfirmedGesture } from "@/components/confirmed-gesture";
 import {
   OperationsPanel,
   operationsSummary,
@@ -26,6 +27,7 @@ import { ProcedurePanel } from "@/components/procedures/procedure-panel";
 import {
   SchemaForm,
   missingFields,
+  withoutFields,
   type JsonSchema,
 } from "@/components/schema-form";
 import {
@@ -84,6 +86,8 @@ export function InstalledConnectorView({
   openSettings?: boolean;
 }) {
   const { t } = useMessages();
+  // Bumped by the "Configure" button of the panel that says what a server lacks: it opens the settings.
+  const [asked, setAsked] = useState(0);
   const connector = useQuery({
     queryKey: ["org-connectors", org, "one", name],
     queryFn: () => api.orgConnector(org, name),
@@ -136,21 +140,45 @@ export function InstalledConnectorView({
           {richMessage(t("admin.connectors.installed"), {
             name: <strong data-verbatim>{instance.name}</strong>,
           })}
-          {discovery ? ` ${t("admin.connectors.tools", { list: discovery })}` : ""}{" "}
+          {discovery
+            ? ` ${t("admin.connectors.tools", { list: discovery })}`
+            : ""}{" "}
           {t("admin.connectors.openTools")}
         </p>
       )}
-      <About org={org} instance={instance} />
-      <Settings org={org} instance={instance} open={openSettings} />
+      <About
+        org={org}
+        instance={instance}
+        onConfigure={() => setAsked(asked + 1)}
+      />
+      <Settings
+        org={org}
+        instance={instance}
+        // A server that waits for its configuration opens on its settings.
+        open={
+          openSettings ||
+          (!!instance.server && instance.status === "unconfigured")
+        }
+        asked={asked}
+      />
       <Tools org={org} instance={instance} />
     </div>
   );
 }
 
 /** What the connector is: its description (an administrator edits it), version, address, sign-in, reach. */
-function About({ org, instance }: { org: string; instance: OrgConnector }) {
+function About({
+  org,
+  instance,
+  onConfigure,
+}: {
+  org: string;
+  instance: OrgConnector;
+  onConfigure: () => void;
+}) {
   const { t } = useMessages();
   const plugin = instance.server;
+  const gaps = configurationGaps(instance);
   return (
     <Card title={t("admin.connectors.detail.about")}>
       <div className="space-y-4 text-sm">
@@ -216,7 +244,9 @@ function About({ org, instance }: { org: string; instance: OrgConnector }) {
                     ? "danger"
                     : instance.status === "ok" || instance.status === "deployed"
                       ? "ok"
-                      : "neutral"
+                      : instance.status === "unconfigured"
+                        ? "warn"
+                        : "neutral"
                 }
               >
                 {instance.status}
@@ -231,7 +261,15 @@ function About({ org, instance }: { org: string; instance: OrgConnector }) {
             </span>
           </Fact>
         </dl>
-        {instance.last_error && <ErrorNote>{instance.last_error}</ErrorNote>}
+        {gaps.length > 0 ? (
+          <ConfigurationNeeded
+            instance={instance}
+            gaps={gaps}
+            onConfigure={onConfigure}
+          />
+        ) : (
+          instance.last_error && <ErrorNote>{instance.last_error}</ErrorNote>
+        )}
         {plugin && (
           <p
             className="text-sm text-ink-muted"
@@ -290,7 +328,13 @@ function Route({ instance }: { instance: OrgConnector }) {
  * what its server said of itself shows, marked as such. Only an administrator changes it: the API says no
  * to anyone else, and the refusal shows here.
  */
-function Description({ org, instance }: { org: string; instance: OrgConnector }) {
+function Description({
+  org,
+  instance,
+}: {
+  org: string;
+  instance: OrgConnector;
+}) {
   const { t } = useMessages();
   const client = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -307,7 +351,9 @@ function Description({ org, instance }: { org: string; instance: OrgConnector })
       setEditing(false);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : t("admin.policyCeiling.refused"),
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.refused"),
       );
     } finally {
       setBusy(false);
@@ -458,7 +504,9 @@ function Tools({ org, instance }: { org: string; instance: OrgConnector }) {
     <Card
       title={
         mcp
-          ? t("admin.connectors.detail.tools", { count: operationCount(instance) })
+          ? t("admin.connectors.detail.tools", {
+              count: operationCount(instance),
+            })
           : t("admin.connectors.detail.operations", {
               count: operationCount(instance),
             })
@@ -516,10 +564,12 @@ function Settings({
   org,
   instance,
   open,
+  asked,
 }: {
   org: string;
   instance: OrgConnector;
   open: boolean;
+  asked: number;
 }) {
   const types = useQuery({
     queryKey: ["connector-types"],
@@ -531,9 +581,9 @@ function Settings({
   const anchor = `connector-settings-${instance.name}`;
   // The settings a link asks for are brought into view (a plugin's server to configure).
   useEffect(() => {
-    if (open)
+    if (open || asked > 0)
       document.getElementById(anchor)?.scrollIntoView?.({ block: "start" });
-  }, [open, anchor]);
+  }, [open, asked, anchor]);
   return (
     <div id={anchor}>
       {/* A plugin's server is configured by its own schema and secret fields, not the `mcp` type's (ADR 0096). */}
@@ -544,6 +594,7 @@ function Settings({
         pooled={type?.pooled_fields ?? []}
         schema={instance.server?.config_schema ?? type?.config_schema}
         open={open}
+        asked={asked}
       />
     </div>
   );
@@ -561,6 +612,7 @@ function Secrets({
   pooled = [],
   schema,
   open = false,
+  asked = 0,
 }: {
   org: string;
   instance: OrgConnector;
@@ -568,6 +620,8 @@ function Secrets({
   pooled?: string[];
   schema?: unknown;
   open?: boolean;
+  /** Bumped when the "Configure" button asks for the settings, which a manual close had hidden. */
+  asked?: number;
 }) {
   const client = useQueryClient();
   const { t } = useMessages();
@@ -576,6 +630,12 @@ function Secrets({
   // navigation); a click takes over.
   const [toggled, setEditing] = useState<boolean | null>(null);
   const editing = toggled ?? open;
+  // A new ask takes over from a manual toggle (adjusted while rendering, not in an effect).
+  const [seen, setSeen] = useState(asked);
+  if (seen !== asked) {
+    setSeen(asked);
+    setEditing(true);
+  }
   const [config, setConfig] = useState<Record<string, unknown>>(
     instance.config ?? {},
   );
@@ -593,10 +653,13 @@ function Secrets({
   ]).filter((f) => !f.startsWith("_"));
   const refresh = () =>
     client.invalidateQueries({ queryKey: ["org-connectors", org] });
-  const jsonSchema = (schema ?? {
+  // A secret is never a setting: the descriptor lists its secret fields among the properties (for their
+  // `x-env` and `x-help`), but they are sealed below, so the form and its "save" rule leave them out.
+  const wholeSchema = (schema ?? {
     type: "object",
     properties: {},
   }) as JsonSchema;
+  const jsonSchema = withoutFields(wholeSchema, fields);
   if (
     names.length === 0 &&
     Object.keys(jsonSchema.properties ?? {}).length === 0
@@ -710,6 +773,7 @@ function Secrets({
             instance={instance}
             field={field}
             state={state}
+            hint={wholeSchema.properties?.[field]}
             onDone={refresh}
           />
         );
@@ -732,11 +796,13 @@ function ExistingOrNew({
   instance,
   field,
   state,
+  hint,
   onDone,
 }: {
   org: string;
   instance: OrgConnector;
   field: string;
+  hint?: JsonSchema | undefined;
   state: ConnectorSecretState | undefined;
   onDone: () => Promise<unknown>;
 }) {
@@ -754,7 +820,13 @@ function ExistingOrNew({
     await onDone();
   };
   return (
-    <SecretField field={field} state={state} onSave={save} onClear={clear} />
+    <SecretField
+      field={field}
+      state={state}
+      hint={hint}
+      onSave={save}
+      onClear={clear}
+    />
   );
 }
 /**
