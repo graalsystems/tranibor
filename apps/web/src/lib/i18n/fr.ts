@@ -591,6 +591,7 @@ export const fr: Messages = {
   "ask.suggest.summarise_this": "Résume {key}", // lang: fr-ok
   "ask.suggest.find_similar": "Trouve des tickets semblables", // lang: fr-ok
   "proposal.safe": "Rien ne change avant votre confirmation.", // lang: fr-ok
+  "proposal.notSentConnect": "Non envoyé : votre compte {name} n'est pas connecté. Connectez-le, puis confirmez à nouveau.", // lang: fr-ok
   "proposal.details": "Détails", // lang: fr-ok
   "proposal.needsOk": "Votre accord est nécessaire", // lang: fr-ok
   "proposal.confirm": "Confirmer", // lang: fr-ok
@@ -642,6 +643,8 @@ export const fr: Messages = {
   "ask.phrase.warning.restricted_content": "Peut contenir du contenu de {names}. Le nouveau ticket sera marqué restreint.", // lang: fr-ok
   "ask.phrase.warning.restricted_mark": "Rédigé après la lecture de contenu restreint.", // lang: fr-ok
   "ask.phrase.warning.approval_in_console": "Une personne habilitée l'approuve dans la console avant qu'il s'exécute.", // lang: fr-ok
+  "ask.phrase.warning.cannot_be_undone": "Irréversible.", // lang: fr-ok
+  "ask.phrase.warning.external": "Touche des personnes ou des systèmes extérieurs à l'organisation.", // lang: fr-ok
   "ask.phrase.value.yes": "Oui", // lang: fr-ok
   "ask.phrase.value.no": "Non", // lang: fr-ok
   "ask.phrase.note.moved": "{key} est passé à {state}", // lang: fr-ok
@@ -699,8 +702,8 @@ export const fr: Messages = {
   ...home,
   ...statusbar,
   "ask.sourcesChipWord": "Sources", // lang: fr-ok
-  "ask.sourcesChip": "Sources utilisables par Ask : {n}", // lang: fr-ok
-  "ask.sourcesChipWarn": "Sources utilisables par Ask : {n}, {missing} à connecter", // lang: fr-ok
+  "ask.sourcesChip": "Sources {n}, utilisables par Ask", // lang: fr-ok
+  "ask.sourcesChipWarn": "Sources {n}, utilisables par Ask, {missing} à connecter", // lang: fr-ok
   "ask.sourcesTitle": "Sources que Ask peut utiliser", // lang: fr-ok
   "ask.sourcesIntro": "Ask lit chaque source en votre nom : seulement ce que votre propre compte peut voir.", // lang: fr-ok
   "ask.sourcesTools": "{n} outils", // lang: fr-ok

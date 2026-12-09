@@ -1469,7 +1469,12 @@ export const api = {
     ),
   projectAction: (id: string, actionId: string) => request<Action>(`/projects/${qualify(id)}/actions/${actionId}`),
   /** An approval requires a recent session: a 401 `step_up_required` goes back through the IdP. */
-  decideAction: (id: string, actionId: string, body: { decision: "approve" | "reject"; reason?: string }) =>
+  decideAction: (
+    id: string,
+    actionId: string,
+    // `arguments`: approve with changes (ADR 0251 §5), only with `approve`; the API checks them as a new call.
+    body: { decision: "approve" | "reject"; reason?: string; arguments?: Record<string, unknown> },
+  ) =>
     request<Action>(`/projects/${qualify(id)}/actions/${actionId}/decision`, {
       method: "POST",
       body: JSON.stringify(body),
@@ -1697,10 +1702,20 @@ export const api = {
     request<ProjectOperationPage>(
       `/projects/${qualify(id)}/operations${query(compact({ q: params.q, connector: params.connector, cursor: params.cursor, limit: params.limit?.toString() }))}`,
     ),
-  tightenProjectOperation: (id: string, connector: string, operation: string, policy: string) =>
+  /**
+   * The project's rule for an operation, which replaces the one before: `arguments` and `approval_when` absent
+   * clear them (ADR 0128, ADR 0250), so a caller that keeps them sends them again.
+   */
+  tightenProjectOperation: (
+    id: string,
+    connector: string,
+    operation: string,
+    policy: string,
+    rule: { arguments?: Record<string, unknown> | null; approval_when?: Record<string, unknown> | null } = {},
+  ) =>
     request<ProjectOperation>(
       `/projects/${qualify(id)}/operations/${connector}/${encodeURIComponent(operation)}`,
-      { method: "PUT", body: JSON.stringify({ policy }) },
+      { method: "PUT", body: JSON.stringify({ policy, ...rule }) },
     ),
   relaxProjectOperation: (id: string, connector: string, operation: string) =>
     request<void>(`/projects/${qualify(id)}/operations/${connector}/${encodeURIComponent(operation)}`, {

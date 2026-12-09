@@ -1,0 +1,387 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The secrets a plugin server asks of each member (ADR 0278, S63-123).
+
+A server declares `member_secret_fields` (`{name, title, description?}`), beside the organisation's
+`secret_fields`. A member types each one in My account: it is sealed in the store of ADR 0058 under
+`user/<user_id>/member/<connector>/<field>` and never read back by any route. When the platform calls the
+server FOR A PERSON, it opens the values that person has set and sends them for that call only, in
+`X-Tranibor-Member-Secret-<field>`; a call with no person, or a person who has set nothing, sends nothing.
+The server decides what it does without one.
+
+What stands behind a call (`person_of`): the person of an `Acting` in `user_exchange` or `user_consent`, the
+person of a conversation that calls in `service` mode, the person that `person:<email>` or `mcp:<email>`
+names as the initiator of a run or of the action's run. A schedule, a trigger, a tracker event, a machine
+and a `subscriber:` start have no person here, whatever they run as.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Final
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts.wire import header
+from tranibor_core.redaction import remember_secret
+from tranibor_core.secrets import SecretNotFound
+
+from ..audit import record
+from ..db.models import Organization, OrgConnector, OrgSecret, User
+from ..errors import conflict, not_found, unprocessable
+from ..rbac import Principal
+from ..secret_store import SecretStoreUnavailable, get_secret_store
+
+#: The most a value may be; a token, a key, never a document.
+MAX_VALUE: Final = 4096
+#: What a header may carry: printable ASCII, no edge space, no line break (a header is not a place to
+#: smuggle a second header).
+_VALUE: Final = re.compile(r"[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?")
+HEADER_PREFIX: Final = "Member-Secret-"
+#: A run or an action started by these kinds has a person behind it (ADR 0077 §2); a `subscriber:` start
+#: acts for a person only under a delegation, and nothing here follows one.
+_PERSON_KINDS: Final = ("person", "mcp")
+#: A person's session must be younger than this to type a secret (ADR 0278 §3).
+FRESH_MINUTES: Final = 15
+
+
+@dataclass(frozen=True, slots=True)
+class MemberField:
+    name: str
+    title: str
+    description: str | None = None
+
+
+def secret_name(user_id: str, connector: str, field: str) -> str:
+    return f"user/{user_id}/member/{connector}/{field}"
+
+
+def header_name(field: str) -> str:
+    """`Member-Secret-<field>`, its underscores hyphens: a proxy may drop a header name with one."""
+    return f"{HEADER_PREFIX}{field.replace('_', '-')}"
+
+
+def declared(instance: Any) -> list[MemberField]:
+    """The fields the connector's plugin server asks of each member; none for any other connector."""
+    server = getattr(instance, "plugin_server", None)
+    if not isinstance(server, dict):
+        return []
+    fields: list[MemberField] = []
+    for raw in server.get("member_secret_fields") or ():
+        if isinstance(raw, dict) and isinstance(raw.get("name"), str):
+            description = raw.get("description")
+            fields.append(
+                MemberField(
+                    raw["name"],
+                    str(raw.get("title") or raw["name"]),
+                    str(description) if description else None,
+                )
+            )
+    return fields
+
+
+async def _values(session: AsyncSession, org_id: str, names: dict[str, str]) -> dict[str, str]:
+    """field -> opened value, for the sealed names that exist. One name at a time: the store refuses a read
+    that names a secret nobody has set, and a member who set one field has not set the other."""
+    store = get_secret_store()
+    out: dict[str, str] = {}
+    for field, name in names.items():
+        try:
+            opened = (await store.get_many(session, org_id, [name])).get(name)
+        except (SecretNotFound, SecretStoreUnavailable):
+            continue
+        if opened:
+            out[field] = opened
+    return out
+
+
+async def headers_for(
+    session: AsyncSession, instance: OrgConnector, user_id: str | None
+) -> tuple[dict[str, str], list[str]]:
+    """`(headers, fields)` a call to the connector's server carries for this person: each value the person
+    has set for a declared field, in `X-Tranibor-Member-Secret-<field>` and no other name (no server ever read
+    a former one: ADR 0226's window is for headers that existed before it), and the field names sent, which
+    is all an audit keeps. Nothing for no person, no declared field or no value. Each value is registered with
+    the redactor, so an error that quotes one is masked."""
+    fields = declared(instance)
+    if not user_id or not fields:
+        return {}, []
+    values = await _values(
+        session, instance.org_id, {f.name: secret_name(user_id, instance.name, f.name) for f in fields}
+    )
+    headers: dict[str, str] = {}
+    sent: list[str] = []
+    for field in fields:
+        value = values.get(field.name)
+        if value is None:
+            continue
+        remember_secret(value)
+        headers[header(header_name(field.name))] = value
+        sent.append(field.name)
+    return headers, sent
+
+
+async def person_of_initiator(session: AsyncSession, initiated_by: str | None, org_id: str) -> str | None:
+    """The member `person:<email>` or `mcp:<email>` names, when they belong to the organisation."""
+    kind, _, email = (initiated_by or "").partition(":")
+    if kind not in _PERSON_KINDS or not email:
+        return None
+    from ..db.models import Membership
+
+    return await session.scalar(
+        select(User.id)
+        .join(Membership, Membership.user_id == User.id)
+        .where(User.email == email, Membership.org_id == org_id)
+        .limit(1)
+    )
+
+
+async def person_of_action(session: AsyncSession, action: Any, org_id: str) -> str | None:
+    """The member who started the work item an approved action belongs to, else its run's initiator."""
+    from ..db.models import Run, WorkItem
+
+    item = await session.get(WorkItem, action.work_item_id) if action.work_item_id else None
+    initiator = item.initiated_by if item is not None else None
+    if not initiator and action.run_id:
+        run = await session.get(Run, action.run_id)
+        initiator = run.initiated_by if run is not None else None
+    return await person_of_initiator(session, initiator, org_id)
+
+
+# ──────────────────────────────── the member's own gestures ────────────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class FieldState:
+    name: str
+    title: str
+    description: str | None
+    set: bool
+    updated_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectorSecrets:
+    org: str
+    connector: str
+    plugin: str | None
+    fields: list[FieldState]
+
+
+async def _updated(session: AsyncSession, org_id: str, names: list[str]) -> dict[str, datetime]:
+    if not names:
+        return {}
+    metas = await get_secret_store().meta(session, org_id, names)
+    return {name: meta.rotated_at for name, meta in metas.items()}
+
+
+async def mine(session: AsyncSession, principal: Principal) -> list[ConnectorSecrets]:
+    """Each connector of the caller's organisations whose server asks for a member secret, and which fields
+    the caller has set. Never a value."""
+    from .organisations import organisation_by_slug
+
+    out: list[ConnectorSecrets] = []
+    for slug in sorted(principal.org_roles):
+        organisation = await organisation_by_slug(session, slug)
+        connectors = (
+            (
+                await session.execute(
+                    select(OrgConnector)
+                    .where(OrgConnector.org_id == organisation.id, OrgConnector.plugin_server.is_not(None))
+                    .order_by(OrgConnector.name)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for connector in connectors:
+            fields = declared(connector)
+            if not fields:
+                continue
+            names = {f.name: secret_name(principal.user_id, connector.name, f.name) for f in fields}
+            when = await _updated(session, organisation.id, list(names.values()))
+            out.append(
+                ConnectorSecrets(
+                    org=slug,
+                    connector=connector.name,
+                    plugin=str((connector.plugin_server or {}).get("plugin") or "") or None,
+                    fields=[
+                        FieldState(
+                            f.name,
+                            f.title,
+                            f.description,
+                            names[f.name] in when,
+                            when.get(names[f.name]),
+                        )
+                        for f in fields
+                    ],
+                )
+            )
+    return out
+
+
+async def _own_field(
+    session: AsyncSession, principal: Principal, org: str, connector: str, field: str
+) -> tuple[Organization, OrgConnector, MemberField]:
+    from .organisations import organisation_by_slug
+
+    if org not in principal.org_roles:
+        raise not_found("Organisation", org)
+    organisation = await organisation_by_slug(session, org)
+    return (organisation, *(await _declared_field(session, organisation, connector, field)))
+
+
+async def _declared_field(
+    session: AsyncSession, organisation: Organization, connector: str, field: str
+) -> tuple[OrgConnector, MemberField]:
+    instance = await session.scalar(
+        select(OrgConnector).where(OrgConnector.org_id == organisation.id, OrgConnector.name == connector)
+    )
+    if instance is None:
+        raise not_found("Connector", connector)
+    found = next((f for f in declared(instance) if f.name == field), None)
+    if found is None:
+        raise not_found("Member secret", f"{connector}/{field}")
+    return instance, found
+
+
+def refuse_a_bad_value(value: str) -> None:
+    if len(value) > MAX_VALUE:
+        raise unprocessable(f"a secret is at most {MAX_VALUE} characters")
+    if not _VALUE.fullmatch(value):  # never `$`: it matches before a trailing newline
+        raise unprocessable(
+            "a secret is printable ASCII with no line break and no space at either end: "
+            "it travels in a header"
+        )
+
+
+async def put(
+    session: AsyncSession, principal: Principal, org: str, connector: str, field: str, value: str
+) -> FieldState:
+    """The caller types, or replaces, their own value. Sealed, audited by field name, never returned."""
+    organisation, instance, spec = await _own_field(session, principal, org, connector, field)
+    refuse_a_bad_value(value)
+    store = get_secret_store()
+    if not store.available():
+        raise conflict("no secrets key is configured: a secret cannot be sealed")
+    name = secret_name(principal.user_id, connector, field)
+    meta = await store.put(session, organisation.id, name, value, principal.user_id)
+    remember_secret(value)
+    await record(
+        session,
+        principal,
+        "member_secret.set",
+        org_id=organisation.id,
+        target_type="connector",
+        target_id=instance.name,
+        field=field,
+        version=meta.version,
+    )
+    return FieldState(spec.name, spec.title, spec.description, True, meta.rotated_at)
+
+
+async def delete(session: AsyncSession, principal: Principal, org: str, connector: str, field: str) -> None:
+    """The caller deletes their own value; deleting a value that is not set is a 404."""
+    organisation, instance, _ = await _own_field(session, principal, org, connector, field)
+    await _delete(
+        session, principal, organisation, instance, principal.user_id, field, "member_secret.delete"
+    )
+
+
+async def _delete(
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    instance: OrgConnector,
+    user_id: str,
+    field: str,
+    action: str,
+) -> None:
+    removed = await get_secret_store().delete(
+        session, organisation.id, secret_name(user_id, instance.name, field)
+    )
+    if not removed:
+        raise not_found("Member secret", f"{instance.name}/{field}")
+    await record(
+        session,
+        principal,
+        action,
+        org_id=organisation.id,
+        target_type="connector",
+        target_id=instance.name,
+        field=field,
+        member=user_id,
+    )
+
+
+# ─────────────────────────── the administrator's view and removal ───────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class Holder:
+    user_id: str
+    email: str
+    display_name: str | None
+    fields: list[tuple[str, datetime]]
+
+
+async def holders(
+    session: AsyncSession, organisation: Organization, connector: str
+) -> tuple[list[MemberField], list[Holder]]:
+    """The declared fields and the members who have set one, by e-mail. Which ones and when, never a value."""
+    instance = await session.scalar(
+        select(OrgConnector).where(OrgConnector.org_id == organisation.id, OrgConnector.name == connector)
+    )
+    if instance is None:
+        raise not_found("Connector", connector)
+    fields = declared(instance)
+    if not fields:
+        return [], []
+    # `_` and `%` are wildcards of LIKE: a connector name has neither, and a field name's `_` is matched as
+    # itself below, by comparing the whole name again.
+    rows = (
+        await session.execute(
+            select(OrgSecret.name, OrgSecret.rotated_at).where(
+                OrgSecret.org_id == organisation.id,
+                OrgSecret.name.like(f"user/%/member/{connector}/%"),
+            )
+        )
+    ).all()
+    wanted = {f.name for f in fields}
+    by_user: dict[str, list[tuple[str, datetime]]] = {}
+    for name, rotated_at in rows:
+        parts = name.split("/")
+        if len(parts) == 5 and parts[3] == connector and parts[4] in wanted:
+            by_user.setdefault(parts[1], []).append((parts[4], rotated_at))
+    if not by_user:
+        return fields, []
+    users = {
+        user.id: user
+        for user in (await session.execute(select(User).where(User.id.in_(list(by_user))))).scalars()
+    }
+    return fields, sorted(
+        (
+            Holder(
+                user_id,
+                users[user_id].email,
+                users[user_id].display_name or None,
+                sorted(set_fields),
+            )
+            for user_id, set_fields in by_user.items()
+            if user_id in users
+        ),
+        key=lambda holder: holder.email,
+    )
+
+
+async def admin_delete(
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    connector: str,
+    user_id: str,
+    field: str,
+) -> None:
+    instance, _ = await _declared_field(session, organisation, connector, field)
+    await _delete(session, principal, organisation, instance, user_id, field, "member_secret.admin_delete")

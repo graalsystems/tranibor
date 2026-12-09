@@ -491,7 +491,10 @@ opens the tool to agent sessions and conversations; a plugin's or a type's decla
 and never lower. Once you set them, a later discovery never overwrites them: a server that changes its hint
 closes the tool again (its policy goes back to `forbidden`), and you look at it again. A call to an
 `exports_data` operation from a run that read a restricted knowledge base is proposed to a person, whatever
-the operation's policy says.
+the operation's policy says. In the console (*Connectors → Installed*, a connector's tools), each tool's row
+shows its effects, and its *Settings* show what the server suggests beside the classification in force (and
+whether a person set it), with a form to confirm or correct `access` and `effects`; opening a write that has an
+effect to `allowed` suggests `approval` in its confirmation (ADR 0253 §5).
 
 **Some calls of a tool can ask a person** ([ADR 0250](adr/0250-an-operation-s-approval-may-depend-on-its-arguments.md)).
 An operation that is `allowed` may carry an `approval_when`, a JSON Schema over the call's arguments: a call it
@@ -514,6 +517,11 @@ is `409 definition_held` with the digest that is held. A constraint naming a dro
 you change it, in the same request or before. You may also accept a definition without reopening by sending
 the digest alone. The first discovery after the upgrade that introduced the whole-definition pin learns each
 tool's definition and closes nothing. The output schema is not part of the pin: it follows the server.
+In the console, a tool with a held definition is marked *definition changed* and shows, without opening its
+settings, the parts that changed, each changed part in force beside the held one, the arguments the new schema
+drops, and *Accept the new definition*, which sends the digest alone: the tool stays closed and you open it
+afterwards. The button stays closed while the constraint names a dropped argument. The agent's watchers read
+the drift in *Agents* as "a tool it is granted changed its definition", with the tool's name.
 
 **Nobody has to press *Discover*** (ADR 0254 §4-5). The API discovers each MCP connector again once its
 interval has passed: the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S` (six hours by default, at least
@@ -535,7 +543,7 @@ Premium plans.
 with the bot's rights, which Ask never does ([ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)): its servers are read as the person. To give Ask the
 tracker, install "Atlassian Rovo" from the library as a **per-person OAuth** server (ADR 0261: probe, register,
 install with `user_consent`, open egress to `mcp.atlassian.com` and the authorization host), discover its
-operations, classify and open the read ones in the organisation's policy, then open the connector to Ask on
+operations, classify and open the read ones, and as `allowed` the writes members may propose (the console suggests `approval` for an `external` write, which keeps it out of Ask), in the organisation's policy, then open the connector to Ask on
 *Administration › Ask*. Each member connects once, from the composer's Sources chip or from *My connected
 accounts*. The existing `confluence` and `sharepoint` connectors are offered only if they declare a personal
 identity; the page says why when they do not.

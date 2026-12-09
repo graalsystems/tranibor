@@ -10,6 +10,7 @@ import { ProposalCard, ProposalReceipt } from "@/components/ask/proposal-card";
 import { Card, ReadState } from "@/components/ui";
 import { assistantsApi } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
+import { unsentForAccount } from "@/lib/assistants";
 import { isResearchProposal } from "@/lib/research";
 
 /**
@@ -30,7 +31,10 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
   const slug = conversation.data?.assistant ?? hintSlug;
   const known = (mine.data?.items ?? []).find((a) => a.org === org && a.slug === slug);
   // Research proposals are offered by AskThread itself (the side panel shows them too).
-  const waiting = (actions.data?.items ?? []).filter((a) => a.status === "proposed" && !isResearchProposal(a));
+  // A confirmed write the source never received for want of the person's account stays a card (S63-121).
+  const waiting = (actions.data?.items ?? []).filter(
+    (a) => (a.status === "proposed" || unsentForAccount(a) !== null) && !isResearchProposal(a),
+  );
   const done = (actions.data?.items ?? []).filter((a) => a.status === "executed" && a.receipt && !isResearchProposal(a));
   return (
     // The discussion fills the column Ask's layout gives it, so its box sits at the bottom of the window even when

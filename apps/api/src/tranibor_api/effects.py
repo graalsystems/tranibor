@@ -304,6 +304,7 @@ async def _reach_the_server(
 
     from .services.mcp_gateway import connector_client
     from .services.mcp_gateway_identity import identity_of_action
+    from .services.member_secrets import headers_for, person_of_action
 
     name, operation = instance.name, row.name
     try:
@@ -314,11 +315,17 @@ async def _reach_the_server(
         # no retry. A write through an outpost is the exception, three times (ADR 0149 §5): it carries
         # the key it is placed once under; a write nobody claimed is retried; one that was claimed and
         # never answered is in doubt.
+        # What the person who started the action's run typed for this server (ADR 0278): for a plugin's
+        # server only, and nothing for an action no person started.
+        member_headers, _sent = await headers_for(
+            ctx.session, instance, await person_of_action(ctx.session, ctx.action, instance.org_id)
+        )
         client: Any = await connector_client(
             ctx.session,
             instance,
             lambda: identity_of_action(ctx.session, ctx.action, ctx.project, instance, operation),
             effect_key=delivery.key if delivery is not None else None,
+            member_headers=member_headers,
         )
         if hasattr(client, "call_tool"):
             with calling_with(_carried_with_the_call(ctx, instance, row)):

@@ -4,10 +4,12 @@
 Ask declares no need and names no server (ADR 0236), so a discussion had no MCP tool at all. The platform
 gives the house assistant one rule instead: an organisation administrator **opens** a connector to Ask
 (`org_connectors.offered_to_ask`), and every discussion of the house assistant is then offered that
-connector's read operations as `<connector>__<operation>`.
+connector's operations as `<connector>__<operation>`.
 
-- Only reads the organisation's policy leaves `allowed`, and not restricted to project groups (a personal
-  space has none): the broker's own filters, applied as everywhere else.
+- Only operations the organisation's policy leaves `allowed`, and not restricted to project groups (a personal
+  space has none): the broker's own filters, applied as everywhere else. A read is called; a write is a
+  PROPOSAL the person confirms, then run as them (S63-121, ADR 0277 amendment: `conversation_actions`).
+  An `approval` write stays out: its effect would run under the connector's own identity.
 - Only connectors that call as the person: `user_consent` or `user_exchange`. There is never a fallback to the
   connector's own identity (ADR 0135).
 - Opening a connector lifts its `selected_projects` availability for Ask's discussions, as the binding lift
@@ -114,14 +116,16 @@ class Chosen:
     left_out: dict[str, list[AskLeftOut]]
 
 
-def choose(operations: dict[str, list[str]], cap: int) -> Chosen:
-    """Round-robin over the connectors (by name), each one's operations by name, until `cap` tools. A name the
-    model APIs refuse and a reserved connector are left out first; the rest beyond the cap are `over_cap`."""
+def choose(operations: dict[str, list[str]], cap: int, writes: dict[str, list[str]] | None = None) -> Chosen:
+    """Round-robin over the connectors (by name), each one's operations by name, until `cap` tools. A
+    connector's reads come before its writes. A name the model APIs refuse and a reserved connector are left
+    out first; the rest beyond the cap are `over_cap`."""
+    writes = writes or {}
     queues: dict[str, list[str]] = {}
     left: dict[str, list[AskLeftOut]] = {}
-    for connector in sorted(operations):
+    for connector in sorted(set(operations) | set(writes)):
         queue: list[str] = []
-        for operation in sorted(operations[connector]):
+        for operation in [*sorted(operations.get(connector, [])), *sorted(writes.get(connector, []))]:
             tool = f"{connector}{SEPARATOR}{operation}"
             if connector in RESERVED_CONNECTORS:
                 left.setdefault(connector, []).append(AskLeftOut(tool=tool, reason="reserved"))
@@ -159,45 +163,77 @@ async def _opened(session: AsyncSession, org_id: str) -> list[OrgConnector]:
     return [c for c in rows if not_offerable(c) is None]
 
 
+def _is_allowed(connector: OrgConnector, operation: ConnectorOperation) -> bool:
+    return not operation.groups and human_floor(connector, operation.name, operation.policy) == "allowed"
+
+
 def _is_read_allowed(connector: OrgConnector, operation: ConnectorOperation) -> bool:
     """The operations a discussion may call: a read, `allowed` by the organisation's policy (the plugin's
     floor included), open to every project (a personal space has no groups)."""
-    return (
-        operation.access != "write"
-        and not operation.groups
-        and human_floor(connector, operation.name, operation.policy) == "allowed"
-    )
+    return operation.access != "write" and _is_allowed(connector, operation)
 
 
-async def _org_reads(session: AsyncSession, connectors: list[OrgConnector]) -> dict[str, list[str]]:
-    """connector name -> its read operations an organisation's policy lets Ask call."""
+def _is_write_allowed(connector: OrgConnector, operation: ConnectorOperation) -> bool:
+    """The writes a discussion may PROPOSE: the same rule. An `approval` write is not `allowed`."""
+    return operation.access == "write" and _is_allowed(connector, operation)
+
+
+async def _org_operations(
+    session: AsyncSession, connectors: list[OrgConnector]
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """connector name -> its read operations, and its write operations, an organisation's policy lets Ask
+    call and propose."""
     if not connectors:
-        return {}
+        return {}, {}
     by_id = {c.id: c for c in connectors}
     rows = (
         await session.execute(
             select(ConnectorOperation).where(ConnectorOperation.connector_id.in_(list(by_id)))
         )
     ).scalars()
-    found: dict[str, list[str]] = {c.name: [] for c in connectors}
+    reads: dict[str, list[str]] = {c.name: [] for c in connectors}
+    writes: dict[str, list[str]] = {c.name: [] for c in connectors}
     for operation in rows:
         connector = by_id[operation.connector_id]
         if _is_read_allowed(connector, operation):
-            found[connector.name].append(operation.name)
-    return found
+            reads[connector.name].append(operation.name)
+        elif _is_write_allowed(connector, operation):
+            writes[connector.name].append(operation.name)
+    return reads, writes
 
 
-async def reach_tools(
-    session: AsyncSession, record: AgentSessionRecord, project: Project
-) -> tuple[dict[str, BrokerTool], dict[str, str]]:
+@dataclass(frozen=True)
+class Reach:
+    """What a house-assistant turn reaches through the connectors opened to Ask."""
+
+    #: `<connector>__<operation>` -> the read tools the turn calls.
+    reads: dict[str, BrokerTool]
+    #: The write tools the turn may PROPOSE (the person confirms, S63-121).
+    writes: dict[str, BrokerTool]
+    #: A write's name -> its `<operation>_preview` read, taken before the cap: a preview never takes a slot.
+    previews: dict[str, BrokerTool]
+    #: connector name -> the identity it is called under (the person's).
+    identities: dict[str, str]
+
+
+_NOTHING = Reach({}, {}, {}, {})
+
+
+async def reach(session: AsyncSession, record: AgentSessionRecord, project: Project) -> Reach:
     """What a house-assistant turn is offered through the connectors opened to Ask: `<connector>__<operation>`
-    tools, reads only, capped, and the identity each connector is called under (the person's). Empty for any
-    other assistant."""
+    tools, capped, the reads and the writes it may propose, and the identity each connector is called under
+    (the person's). Empty for any other assistant. A write is not offered to a discussion opened with a
+    read-only token, nor, when it sends data out (`exports_data`), once the discussion read restricted
+    content (ADR 0253 §1)."""
+    from .broker import effects_of
+    from .conversation_origin import writes_allowed
+    from .conversation_web import is_tainted
+
     if not await is_house(session, record):
-        return {}, {}
+        return _NOTHING
     connectors = await _opened(session, project.org_id)
     if not connectors:
-        return {}, {}
+        return _NOTHING
     names = [c.name for c in connectors]
     # The broker's own filters (the organisation's policy, the project's narrowing, the operation's groups);
     # `bound` lifts the `selected_projects` availability, as a binding does for a need (S63-89).
@@ -209,22 +245,76 @@ async def reach_tools(
         bound=frozenset(names),
         person=await groups_of_user(session, project.org_id, record.user_id),
     )
-    reads = {n: t for n, t in found.items() if not t.is_write and not t.needs_approval}
-    grouped: dict[str, list[str]] = {}
-    for tool in reads.values():
-        grouped.setdefault(tool.connector.name, []).append(tool.operation.name)
-    chosen = choose(grouped, get_settings().ask_source_tool_cap)
-    tools = {
-        f"{connector}{SEPARATOR}{operation}": reads[f"{connector}{SEPARATOR}{operation}"]
+    may_write = writes_allowed(record)
+    tainted = is_tainted(record)
+    reads: dict[str, BrokerTool] = {}
+    writes: dict[str, BrokerTool] = {}
+    for name, tool in found.items():
+        if tool.needs_approval:
+            continue
+        if not tool.is_write:
+            reads[name] = tool
+        elif may_write and not (tainted and "exports_data" in effects_of(tool)):
+            writes[name] = tool
+
+    def by_connector(tools: dict[str, BrokerTool]) -> dict[str, list[str]]:
+        grouped: dict[str, list[str]] = {}
+        for tool in tools.values():
+            grouped.setdefault(tool.connector.name, []).append(tool.operation.name)
+        return grouped
+
+    chosen = choose(by_connector(reads), get_settings().ask_source_tool_cap, writes=by_connector(writes))
+    picked = {
+        f"{connector}{SEPARATOR}{operation}"
         for connector, operations in chosen.operations.items()
         for operation in operations
     }
+    kept_writes = {n: t for n, t in writes.items() if n in picked}
     identities = {
         c.name: mode
         for c in connectors
         if c.name in chosen.operations and (mode := reach_identity(c)) is not None
     }
-    return tools, identities
+    shown = {
+        name: found[f"{tool.connector.name}{SEPARATOR}{tool.operation.name}_preview"]
+        for name, tool in kept_writes.items()
+        if f"{tool.connector.name}{SEPARATOR}{tool.operation.name}_preview" in reads
+    }
+    return Reach({n: t for n, t in reads.items() if n in picked}, kept_writes, shown, identities)
+
+
+async def reach_tools(
+    session: AsyncSession, record: AgentSessionRecord, project: Project
+) -> tuple[dict[str, BrokerTool], dict[str, str]]:
+    """The reads of `reach` and the identities of the connectors they come from."""
+    found = await reach(session, record, project)
+    return found.reads, found.identities
+
+
+async def reached_write(
+    session: AsyncSession, record: AgentSessionRecord, project: Project, connector: str, operation: str
+) -> tuple[BrokerTool, str] | None:
+    """The write a person confirms, read again at confirmation (no cap: what was proposed stays confirmable):
+    the same filters as `reach`, and the identity it runs under. `None` when it is no longer offerable."""
+    from .conversation_origin import writes_allowed
+
+    if not await is_house(session, record) or not writes_allowed(record):
+        return None
+    connectors = [c for c in await _opened(session, project.org_id) if c.name == connector]
+    if not connectors:
+        return None
+    found = await tools_of_selection(
+        session,
+        {connector: [operation]},
+        project,
+        bound=frozenset({connector}),
+        person=await groups_of_user(session, project.org_id, record.user_id),  # ADR 0279, as `reach`
+    )
+    tool = found.get(f"{connector}{SEPARATOR}{operation}")
+    mode = reach_identity(connectors[0])
+    if tool is None or mode is None or tool.needs_approval or not tool.is_write:
+        return None
+    return tool, mode
 
 
 def _title(connector: OrgConnector) -> str:
@@ -268,11 +358,16 @@ async def admin_view(
         ).scalars()
     )
     offerable = [c for c in connectors if not_offerable(c) is None]
-    reads = await _org_reads(session, offerable)
+    reads, writes = await _org_operations(session, offerable)
     cap = get_settings().ask_source_tool_cap
-    # What every open connector gets of the cap; a closed one is offered nothing.
+    # What every open connector gets of the cap; a closed one is offered nothing. A write takes a slot after
+    # its connector's reads; `read_operations` and `offered_operations` count reads only.
     opened = {c.name for c in offerable if c.offered_to_ask}
-    now = choose({n: ops for n, ops in reads.items() if n in opened}, cap)
+    now = choose(
+        {n: ops for n, ops in reads.items() if n in opened},
+        cap,
+        writes={n: ops for n, ops in writes.items() if n in opened},
+    )
     items: list[AskConnector] = []
     for connector in connectors:
         reason = not_offerable(connector)
@@ -286,7 +381,11 @@ async def admin_view(
                 availability=connector.availability,
                 offered=offered,
                 read_operations=len(reads.get(connector.name, [])),
-                offered_operations=len(now.operations.get(connector.name, [])) if offered else 0,
+                offered_operations=(
+                    len([o for o in now.operations.get(connector.name, []) if o in reads[connector.name]])
+                    if offered
+                    else 0
+                ),
                 left_out=now.left_out.get(connector.name, []) if offered else [],
                 user_groups=list(connector.user_groups or []),
             )
@@ -386,8 +485,8 @@ async def person_sources(
     person = await groups_of_user(session, organisation.id, user_id)
     # A source restricted to groups (ADR 0279) is not listed for a person outside them, as it is not offered.
     connectors = [c for c in await _opened(session, organisation.id) if may_use(c.user_groups, person)]
-    reads = await _org_reads(session, connectors)
-    chosen = choose(reads, get_settings().ask_source_tool_cap)
+    reads, writes = await _org_operations(session, connectors)
+    chosen = choose(reads, get_settings().ask_source_tool_cap, writes=writes)
     items: list[ConversationSource] = []
     for connector in connectors:
         tools = len(chosen.operations.get(connector.name, []))

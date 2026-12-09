@@ -489,9 +489,12 @@ connector to Ask (`org_connectors.offered_to_ask`, audited as `ask.connector.off
 `ask.connector.withdrawn`). Every discussion of the house assistant is then offered that connector's
 operations as `<connector>__<operation>`, at every turn, whoever the member is. What is offered:
 
-- **reads only**, the ones the organisation's policy leaves `allowed` and that no project group restricts
-  (a personal space has none); a write, an operation under `approval` or `forbidden` is not offered. Writes
-  through a reached connector are a later phase (S63-121);
+- the operations the organisation's policy leaves `allowed` and that no project group restricts (a personal
+  space has none). A **read** is called. A **write** is a proposal (S63-121): calling it changes nothing, the
+  member sees a card and confirms or refuses it, and only then does the source act, as them. An operation under
+  `approval` or `forbidden` is not offered (an `approval` write would run under the connector's own identity).
+  A discussion opened with a read-only token gets no write, and an `exports_data` write is withheld once the
+  discussion read restricted content (ADR 0253);
 - **only connectors that call as the person**: `user_consent` with complete settings, else `user_exchange`
   with an audience. A connector that answers under its own identity only, an `mcp-outpost`, an `mcp-gateway`
   and a connector that is not MCP cannot be opened (`not_offerable`, with the reason on the administrator's
@@ -502,10 +505,11 @@ operations as `<connector>__<operation>`, at every turn, whoever the member is. 
   a need, S63-89);
 - at most `TRANIBOR_ASK_SOURCE_TOOL_CAP` tools a turn (96 by default), round-robin across connectors by name,
   so one large server does not crowd the others out; a tool name the model APIs refuse (longer than 64
-  characters, or outside `[A-Za-z0-9_-]`) and the tools of a connector named `launch` are left out. The
+  characters, or outside `[A-Za-z0-9_-]`) and the tools of a connector named `launch` are left out. Each
+  connector's reads come before its writes in the round-robin. The
   administrator's page names every tool left out and why.
 
-Ask's plugin 0.3.5 carries the instructions for using them. An older Ask is offered the tools too but does not
+Ask's plugin 0.3.6 carries the instructions for using them. An older Ask is offered the tools too but does not
 know when to use them: upgrade the plugin. The runner of a person's own runner gets the same set as the
 platform's loop (both go through `turn_toolset`). A source read does not taint the discussion (a decision of
 [ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md) to confirm with the product owner): web search stays available in the same discussion.
@@ -1023,6 +1027,57 @@ config_schema:
 `x-help` is one line under the field. `x-link` is a documentation link, `https:` only (a plain string reads
 "Documentation"; any other scheme is not drawn, because a schema is a plugin's text). Both are for the person
 filling the form: the API ignores them like any keyword it does not validate with.
+
+### A secret each member types
+
+Some sources sign a call with a secret that belongs to one person: BoondManager, for instance, wants the
+organisation's `client_token` and `client_key` (the server's `secret_fields`, typed once by an administrator)
+**and** an API user token of the member who asks, so that the source decides what that member may read. A
+server declares the second kind with `member_secret_fields` (ADR 0278), beside `secret_fields`:
+
+```yaml
+secret_fields: [client_token, client_key]
+member_secret_fields:
+  - name: user_token                       # ^[a-z][a-z0-9_]{0,63}$, at most 8 fields
+    title: Your BoondManager user token    # what the console labels the field with (1 to 100 characters)
+    description: In BoondManager, Settings > Security > API access   # optional, at most 500 characters
+```
+
+A member field is not a `secret_fields` name, not a `config_schema` property and not declared twice: the
+plugin refuses to load otherwise. It is **never an environment variable of the pod**: the platform does not hold
+it for the server, it sends it with the call.
+
+- **Typing it.** The member opens My account (`/me/connector-secrets`), finds the connector and types the value
+  (`PUT /me/connector-secrets/{connector}/{field}?org=`: 1 to 4096 characters of printable ASCII, no space at
+  either end, since it travels in a header). It is sealed (ADR 0058) in the store under
+  `user/<user id>/member/<connector>/<field>`, **never read back by any route**, replaced by typing again and
+  deleted by the member (`DELETE` on the same path). Typing needs the person's own session (a console session,
+  an embedded component or a developer surface, never an API token) authenticated less than 15 minutes ago
+  (401 `step_up_required` otherwise); deleting needs the session only.
+- **The administrator** (`tools:grant`) sees which members have set which field and when
+  (`GET /orgs/{org}/connectors/{name}/member-secrets`) and may delete one
+  (`DELETE .../member-secrets/{user_id}/{field}`), for a member who left or a value that leaked. They never read
+  one and never write one. Every write and delete is in the audit log (`member_secret.set`,
+  `member_secret.delete`, `member_secret.admin_delete`) with the field, never the value.
+- **What the server receives.** On a call made **for a person**, the platform sends each field that person has set
+  in the header `X-Tranibor-Member-Secret-<field>` (the field's underscores written as hyphens:
+  `user_token` is `X-Tranibor-Member-Secret-user-token`; header names are case-insensitive; there is no former
+  name, since no server ever read one), next to the platform's bearer token, which still authenticates the
+  platform to the server. The headers are those of that call's requests only: the next call
+  of another person carries that person's. A call is made for a person when it is made in `user_exchange` or
+  `user_consent` (ADR 0135), when a conversation calls it (whichever identity mode the need picked), or when a
+  run, or the action of a run, was started by a person (`person:` or `mcp:` initiator, ADR 0077 §2) who belongs
+  to the organisation. A schedule, a trigger, a tracker event, a machine, a start by `subscriber:` and a
+  discovery or a health check have no person: **nothing is sent**, and nothing is sent for a person who has set
+  nothing. The platform never substitutes the organisation's value or another member's.
+- **What the server does without one.** It decides. Answer the tool call with an error that says what is
+  missing and where to set it (`not linked: open My account > <connector>`): the platform surfaces the server's own
+  error text to the agent and the person and adds none, since only the server knows whether it needed the value.
+- **Handle it as a secret.** Never log, echo or return a header's value, never put it in a tool result: the
+  platform masks an error that quotes it (`redact`), but a result a server writes is the model's to read. The
+  platform's audit of a call lists the field names it sent (`member_secrets`), never a value.
+- **Not a gateway's.** A connector reached through the organisation's MCP gateway or an outpost is not a plugin's
+  server and is never sent one.
 
 ### Named instances of a server
 

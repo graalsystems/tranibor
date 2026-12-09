@@ -87,6 +87,17 @@ def repository_name_of(payload: dict[str, Any]) -> str | None:
     return str(name) if name else None
 
 
+def repository_of(payload: dict[str, Any]) -> str | None:
+    """The address of the repository a delivery is about, as a change set's row is matched on it (ADR 0275
+    §9): its clone URL, its web URL, or `<team project>/_git/<name>`, all of which end in `_git/<name>`."""
+    resource = payload.get("resource")
+    for candidate in (_at(resource, "repository", "remoteUrl"), _at(resource, "repository", "webUrl")):
+        if candidate:
+            return str(candidate)
+    name = repository_name_of(payload)
+    return f"{team_project_of(payload) or ''}/_git/{name}" if name else None
+
+
 def _common(delivery_id: str, payload: dict[str, Any], key: str | None, actor: Any = None) -> dict[str, Any]:
     team = team_project_of(payload)
     return {
@@ -121,6 +132,8 @@ def _pull_request(delivery_id: str, payload: dict[str, Any], resource: dict[str,
         "draft": bool(resource.get("isDraft")),
         "labels": [str(label.get("name")) for label in resource.get("labels") or [] if label.get("name")],
         "merged": status == "completed",
+        "merge_sha": (resource.get("lastMergeCommit") or {}).get("commitId"),
+        "repository": repository_of(payload),
     }
     kind = str(payload.get("eventType"))
     if kind == "git.pullrequest.created":
@@ -172,6 +185,7 @@ def _build(delivery_id: str, payload: dict[str, Any], resource: dict[str, Any]) 
             "url": _web(resource),
             "pipeline_id": (resource.get("definition") or {}).get("id"),
             "run_id": resource.get("id"),
+            "repository": repository_of(payload),
         },
         **common,
     )
@@ -214,6 +228,7 @@ def _run_state(delivery_id: str, payload: dict[str, Any], resource: dict[str, An
             "url": _web(run),
             "pipeline_id": (run.get("pipeline") or resource.get("pipeline") or {}).get("id"),
             "run_id": run.get("id"),
+            "repository": repository_of(payload),
         },
         **common,
     )

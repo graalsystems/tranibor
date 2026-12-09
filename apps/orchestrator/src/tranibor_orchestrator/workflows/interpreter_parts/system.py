@@ -26,9 +26,12 @@ with workflow.unsafe.imports_passed_through():
     from ...activities import children as children_activities
     from ...activities import step_effects as step_effect_activities
 
-from ..interpreter import FAN_OUT, TRANSITION_ACTIONS
+from ..interpreter import CHANGE_SET_MERGE, FAN_OUT, TRANSITION_ACTIONS
 from .base import InterpreterBase
 from .helpers import ACTION_REREAD, CHILDREN_REREAD, DEFAULT_RETRY, InterpreterInput, wait_signal
+
+#: How often a change set's merge asks again while its forge's merge queue holds a member (S58-14).
+MERGE_QUEUE_POLL = timedelta(minutes=5)
 
 
 class SystemMixin(InterpreterBase):
@@ -80,12 +83,9 @@ class SystemMixin(InterpreterBase):
                 return escalated
         outcomes = await self._gates(params, transition, self.current_run or self.last_run or "")
         if effect == "merge_pr" and all(not o.blocking and not o.pending for o in outcomes):
-            await execute_on_its_queue(
-                EFFECT_ACTIVITY["merge_pr"],
-                {"project_id": params.project_id, "work_item_id": params.work_item_id},
-                start_to_close_timeout=timedelta(minutes=3),
-                retry_policy=DEFAULT_RETRY,
-            )
+            ended, decision = await self._merge(params, engine, transition)
+            if ended:
+                return decision
         if later and all(not o.blocking and not o.pending for o in outcomes):
             done = await self._step_effect(params, transition, str(effect), PASSED, attempt + 1)
             if not done["ok"]:
@@ -94,6 +94,78 @@ class SystemMixin(InterpreterBase):
                     GateOutcome(f"does:{effect}", False, detail=str(done.get("detail", ""))),
                 ]
         return engine.after_gates(transition, outcomes, self._counted_attempts(key))
+
+    async def _merge(
+        self, params: InterpreterInput, engine: WorkflowEngine, transition: Any
+    ) -> tuple[bool, Any]:
+        """The merge of a transition whose gates passed: `(False, None)` once merged, and the transition
+        goes on as before; `(True, decision)` when it ends otherwise — escalated after a change merged in
+        part, or `None` for a work item stopped while a merge queue held a member (ADR 0275 §7)."""
+        try:
+            merged = await self._merge_pr(params)
+            # The condition first, `patched` next: only a change of several repositories, one member
+            # of which a merge queue holds, answers `pending`.
+            if isinstance(merged, dict) and merged.get("pending") and workflow.patched(CHANGE_SET_MERGE):
+                settled, detail = await self._merge_queue_polled(params, transition, merged)
+                if settled == "stopped":
+                    return True, None
+                if settled == "timed_out":
+                    return True, await self._merge_queue_timed_out(params, engine, transition, detail)
+        except ActivityError as error:
+            escalated = await self._partially_merged(params, engine, transition, error)
+            if escalated is None:
+                raise
+            return True, escalated
+        return False, None
+
+    async def _merge_pr(self, params: InterpreterInput) -> Any:
+        """`enqueue_merge`, scheduled with the input every recorded history carries."""
+        return await execute_on_its_queue(
+            EFFECT_ACTIVITY["merge_pr"],
+            {"project_id": params.project_id, "work_item_id": params.work_item_id},
+            start_to_close_timeout=timedelta(minutes=3),
+            retry_policy=DEFAULT_RETRY,
+        )
+
+    async def _merge_queue_polled(
+        self, params: InterpreterInput, transition: Any, answer: dict[str, Any]
+    ) -> tuple[str, str]:
+        """A member of the change set waits in its forge's merge queue: the merge is asked again every
+        `MERGE_QUEUE_POLL` — the members merged are skipped, the next ones merge once it lands — until
+        nothing is pending (`merged`), the work item is stopped (`stopped`), or the transition's timeout
+        (24 h without one) is spent (`timed_out`, with what the last answer said)."""
+        deadline = timedelta(hours=transition.timeout_hours or 24)
+        waited = timedelta()
+        while answer.get("pending"):
+            if waited >= deadline:
+                return "timed_out", str(answer.get("detail") or "")
+            await wait_signal(lambda: self.stopped, MERGE_QUEUE_POLL)
+            if self.stopped:
+                return "stopped", ""
+            waited += MERGE_QUEUE_POLL
+            answer = await self._merge_pr(params)
+        return "merged", ""
+
+    async def _merge_queue_timed_out(
+        self, params: InterpreterInput, engine: WorkflowEngine, transition: Any, detail: str
+    ) -> Any:
+        """The merge queue kept a member past the transition's timeout: the work item escalates with what
+        merged and what did not, as after a refusal."""
+        reason = f"the merge queue did not merge in time: {detail}"
+        decision = engine.escalate(transition, reason[:300])
+        if decision.next_state == engine.question_state():
+            await self._create_request(
+                params,
+                transition,
+                kind="approval",
+                payload={
+                    "question": f"`{transition.key}` merged part of the change: {reason}",
+                    "options": [],
+                    "summary": reason,
+                    "reason": "partially_merged",
+                },
+            )
+        return decision
 
     async def _step_effect(
         self, params: InterpreterInput, transition: Any, effect: str, moment: str, attempt: int

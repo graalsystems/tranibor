@@ -127,8 +127,8 @@ export const lib: Record<keyof typeof english, string> = {
     "{n} nouvel outil (fermé jusqu'à ce que vous l'ouvriez)", // lang: fr-ok
   "lib.discovery.added.many":
     "{n} nouveaux outils (fermés jusqu'à ce que vous les ouvriez)", // lang: fr-ok
-  "lib.discovery.changed.one": "{n} a changé de schéma (refermé)", // lang: fr-ok
-  "lib.discovery.changed.many": "{n} ont changé de schéma (refermés)", // lang: fr-ok
+  "lib.discovery.changed.one": "{n} a changé de définition (fermé jusqu'à ce qu'une personne la revoie)", // lang: fr-ok
+  "lib.discovery.changed.many": "{n} ont changé de définition (fermés jusqu'à ce qu'une personne les revoie)", // lang: fr-ok
   "lib.discovery.removed.one": "{n} retiré", // lang: fr-ok
   "lib.discovery.removed.many": "{n} retirés", // lang: fr-ok
   "lib.discovery.unchanged.one": "rien n'a changé ({n} outil)", // lang: fr-ok
