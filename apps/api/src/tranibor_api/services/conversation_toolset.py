@@ -184,13 +184,15 @@ async def turn_toolset(
     caller that only lists the tools passes a copy."""
     from .agent_sessions import session_tools
     from .ask_sources import reach_tools
+    from .connector_persons import groups_of_user
     from .conversation_actions import offered_writes
     from .conversation_extras import conversation_extras
     from .conversation_needs import identities_of, need_tools
     from .conversation_web import offered as offered_web
 
     plain_spec, from_needs = await need_tools(session, record, spec, project)
-    tools = {**await session_tools(session, plain_spec, project), **from_needs}
+    person = await groups_of_user(session, project.org_id, record.user_id)
+    tools = {**await session_tools(session, plain_spec, project, person), **from_needs}
     extras = await conversation_extras(session, record, messages)
     extras.actions = await offered_writes(session, record, spec, project)
     extras.web = await offered_web(session, record, spec, project)

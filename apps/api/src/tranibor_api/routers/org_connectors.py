@@ -102,7 +102,7 @@ from ..services.mcp_gateway import (
     route_problem,
 )
 from ..services.mcp_gateway_identity import CallIdentity, identity_of_person
-from ..services.org_connector_access import require_connector_admin
+from ..services.org_connector_access import require_connector_admin, require_connector_manager
 from ..services.organisations import organisation_by_slug
 from ..services.outpost_route import declared_outpost
 from ..services.platform_network import (
@@ -405,15 +405,29 @@ async def update_org_connector(
     """Edit what an administrator declared: the configuration, and the secrets. `secret_refs` and
     `secret_values` merge into the connector's; a field given as a reference after being a stored
     value drops the stored value. The operations are not touched (their own route)."""
-    require_connector_admin(principal, org)
     organisation = await organisation_by_slug(session, org)
     instance = await _instance(session, organisation, name)
+    # ADR 0279: the groups the connector names configure it; what decides who may reach it (its
+    # availability, these groups, the egress it opens) stays with the organisation's administrator.
+    require_connector_manager(principal, org, instance.manager_groups)
+    if not principal.can(Permission.TOOLS_GRANT, org) and (
+        body.availability is not None
+        or body.manager_groups is not None
+        or body.user_groups is not None
+        or body.allow_egress
+    ):
+        raise forbidden(
+            f"who manages and who uses the connector `{name}`, where it is available and the hosts it opens "
+            f"are decided by the administrator of {org}"
+        )
     if "description" in body.model_fields_set:
         await _describe(session, principal, organisation, instance, body.description)
-        if body.model_fields_set <= {"description"}:
-            # Only its words change: its configuration, its secrets and its state are not touched.
-            await session.flush()
-            return await _dto(session, instance, principal)
+    if body.model_fields_set <= {"description", "manager_groups", "user_groups"}:
+        # Only its words or who manages and uses it change: its configuration, its secrets and its state
+        # are not touched, and a plugin's server is not rolled.
+        await _set_groups(session, principal, organisation, instance, body)
+        await session.flush()
+        return await _dto(session, instance, principal)
     server = plugin_servers.spec_of_connector(instance)
     spec = server or type_spec(instance.kind, instance.type)
     prefix = f"connector/{name}"
@@ -476,7 +490,7 @@ async def update_org_connector(
     instance.status = "unknown"
     if body.availability is not None and body.availability != instance.availability:
         decision = decide(principal, org, CatalogueAction.SET_AVAILABILITY)
-        if not decision.allowed:  # pragma: no cover - `require_connector_admin` already refused
+        if not decision.allowed:  # pragma: no cover - the administrator check above already refused
             raise forbidden(decision.reason or "refused")
         previous, instance.availability = instance.availability, body.availability
         await record(
@@ -490,6 +504,7 @@ async def update_org_connector(
             previous=previous,
             availability=body.availability,
         )
+    await _set_groups(session, principal, organisation, instance, body)
     await session.flush()
     await record(
         session,
@@ -515,6 +530,56 @@ async def update_org_connector(
     # A plugin's server reads its configuration from its Secret: the change rolls its pods.
     await plugin_servers.reconcile(session, instance)
     return await _dto(session, instance, principal)
+
+
+def _lists_of(instance: OrgConnector) -> dict[str, list[str]]:
+    return {
+        "manager_groups": list(instance.manager_groups or []),
+        "user_groups": list(instance.user_groups or []),
+    }
+
+
+def _slugs(groups: list[str]) -> list[str]:
+    """The group slugs of a list, each once, in the order given."""
+    return list(dict.fromkeys(groups))
+
+
+async def _set_groups(
+    session: AsyncSession,
+    principal: Me,
+    organisation: Organization,
+    instance: OrgConnector,
+    body: OrgConnectorUpdate,
+) -> None:
+    """Set who manages and who uses the connector (ADR 0279); the caller is its administrator. Audited as
+    `org.connector.groups` with what each list was and what it is, when one of them changed."""
+    managers = _slugs(body.manager_groups) if body.manager_groups is not None else None
+    users = _slugs(body.user_groups) if body.user_groups is not None else None
+    before = {
+        "manager_groups": list(instance.manager_groups or []),
+        "user_groups": list(instance.user_groups or []),
+    }
+    if managers is not None:
+        instance.manager_groups = managers
+    if users is not None:
+        instance.user_groups = users
+    after = {
+        "manager_groups": list(instance.manager_groups or []),
+        "user_groups": list(instance.user_groups or []),
+    }
+    if before == after:
+        return
+    await record(
+        session,
+        principal,
+        "org.connector.groups",
+        org_id=organisation.id,
+        target_type="org_connector",
+        target_id=instance.id,
+        name=instance.name,
+        previous=before,
+        **after,
+    )
 
 
 async def _describe(
@@ -549,9 +614,9 @@ async def set_org_connector_secret(
     principal: Me,
 ) -> OrgConnectorDto:
     """Type a secret once (or replace it): sealed, never returned. The response says it is set."""
-    require_connector_admin(principal, org)
     organisation = await organisation_by_slug(session, org)
     instance = await _instance(session, organisation, name)
+    require_connector_manager(principal, org, instance.manager_groups)
     verify_secrets(
         plugin_servers.spec_of_connector(instance) or type_spec(instance.kind, instance.type),
         instance.type,
@@ -587,9 +652,9 @@ async def clear_org_connector_secret(
     principal: Me,
 ) -> OrgConnectorDto:
     """Remove a secret field's value or reference: the connector no longer holds it."""
-    require_connector_admin(principal, org)
     organisation = await organisation_by_slug(session, org)
     instance = await _instance(session, organisation, name)
+    require_connector_manager(principal, org, instance.manager_groups)
     before = dict(instance.secret_refs or {})
     if field not in before:
         raise not_found("Secret", field)
@@ -792,9 +857,9 @@ async def discover_operations(org: str, name: Name, session: Db, principal: Me) 
     from tranibor_core.redaction import redact
     from tranibor_core.secrets import SecretNotFound
 
-    require_connector_admin(principal, org)
     organisation = await organisation_by_slug(session, org)
     instance = await _instance(session, organisation, name)
+    require_connector_manager(principal, org, instance.manager_groups)
     # ADR 0105, ADR 0149 §7: the route is judged before anything leaves; a refusal is a 409 and never
     # marks the connector `error` (the connector is fine, its route is not).
     try:
