@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from typing import Any
 
 import httpx
 import pytest
 
+from tools.catalogues import _github
 from tools.catalogues import discover_mcp as dm
 
 PSL = """
@@ -198,3 +200,26 @@ def test_github_refusing_the_stars_leaves_the_repositories_out_not_the_report() 
     found = dm.awesome_candidates("t", ["a/b", "c/d"], left_out, transport=httpx.MockTransport(handler))
     assert found == []
     assert left_out == {"repositories GitHub did not let us read": 2}
+
+
+def test_one_refused_batch_leaves_out_its_repositories_not_the_others() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        query = json.loads(request.content)["query"]
+        if '"a"' in query:
+            return httpx.Response(403, json={"message": "secondary rate limit"}, request=request)
+        nodes = {
+            f"r{i}": {
+                "nameWithOwner": f"z/r{i}",
+                "stargazerCount": i,
+                "isArchived": False,
+                "licenseInfo": None,
+            }
+            for i in range(query.count("repository("))
+        }
+        return httpx.Response(200, json={"data": nodes}, request=request)
+
+    names = [f"a/r{i}" for i in range(_github.BATCH)] + ["z/r0", "z/r1"]
+    left_out: dict[str, int] = {}
+    found = dm.awesome_candidates("t", names, left_out, transport=httpx.MockTransport(handler))
+    assert [c.repo for c in found] == ["z/r1", "z/r0"]
+    assert left_out == {"repositories GitHub did not let us read": _github.BATCH}

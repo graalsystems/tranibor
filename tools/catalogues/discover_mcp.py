@@ -369,17 +369,22 @@ def fetch_registry(client: httpx.Client) -> list[dict[str, Any]]:
 def awesome_candidates(
     token: str, names: list[str], left_out: dict[str, int], transport: httpx.BaseTransport | None = None
 ) -> list[Candidate]:
-    """The awesome-mcp-servers repositories by stars. GitHub refusing the stars leaves the
-    repositories out of the report (counted), never the hosted candidates already probed."""
-    try:
-        with httpx.Client(
-            headers={"Authorization": f"Bearer {token}"}, timeout=60, transport=transport
-        ) as client:
-            facts = _github.fetch_repo_facts(client, names)
-    except (httpx.HTTPError, _github.GitHubUnreadableError) as refused:
-        print(f"GitHub unreadable, repositories left out: {refused}", file=sys.stderr)
-        left_out["repositories GitHub did not let us read"] = len(names)
-        return []
+    """The awesome-mcp-servers repositories by stars. A batch GitHub refuses leaves its repositories
+    out of the report (counted, the reason on stderr), never the other batches or the hosted
+    candidates already probed."""
+    reasons: dict[str, int] = {}
+
+    def refused(repos: list[str], reason: str) -> None:
+        key = "repositories GitHub did not let us read"
+        left_out[key] = left_out.get(key, 0) + len(repos)
+        reasons[reason] = reasons.get(reason, 0) + len(repos)
+
+    with httpx.Client(
+        headers={"Authorization": f"Bearer {token}"}, timeout=60, transport=transport
+    ) as client:
+        facts = _github.fetch_repo_facts(client, names, refused=refused)
+    for reason, count in reasons.items():
+        print(f"GitHub did not let us read {count} repositories: {reason}", file=sys.stderr)
     ranked = sorted((f for f in facts.values() if f and not f.archived), key=lambda f: -f.stars)
     return [
         Candidate(source="awesome", title=f.full_name, url=None, repo=f.full_name, stars=f.stars)
