@@ -147,6 +147,10 @@ class InterpreterBase:
 
         async def _mirror(self, params: InterpreterInput, reason: str) -> None: ...
 
+        async def _hold_where_it_started(
+            self, params: InterpreterInput, kind: str, transition: Any, decision: Any
+        ) -> None: ...
+
         async def _wait_for_the_date(self, expression: str) -> bool: ...
 
         async def _run_action(
