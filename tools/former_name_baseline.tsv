@@ -814,6 +814,7 @@
 8	packages/core/tests/fixtures/agent_tree/goose-recorded.json
 58	packages/core/tests/fixtures/agent_tree/opencode-task.json
 1	packages/core/tests/test_access.py
+1	packages/core/tests/test_agent_catalogue.py
 5	packages/core/tests/test_agent_tree.py
 2	packages/core/tests/test_catalogue_from_plugins.py
 1	packages/core/tests/test_edition.py

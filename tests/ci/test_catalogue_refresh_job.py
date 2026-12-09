@@ -66,6 +66,9 @@ def test_it_commits_the_catalogue_files_only() -> None:
         "packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml",
         "apps/web/src/mocks/mcp-catalogue.json",
         "tests/fixtures/catalogues/mcp",
+        # #2926: the logos the refresh records, and their lock.
+        "tools/catalogues/mcp/icons.lock.yaml",
+        "packages/core/src/tranibor_core/mcp_catalogue/icons",
     }
 
 

@@ -1,6 +1,6 @@
 [project]
 name = "tranibor-agent-sdk"
-version = "0.31.3"
+version = "0.31.4"
 description = "Write a Tranibor agent in Python: an ACP agent without the protocol"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -18,7 +18,7 @@ dependencies = [
   "mcp>=1.20",
   # The OpenAI-compatible client of `ctx.llm` (the gateway speaks that API).
   "openai==3.60.0",
-  "tranibor-contracts==0.31.3",
+  "tranibor-contracts==0.31.4",
 ]
 
 [project.urls]
