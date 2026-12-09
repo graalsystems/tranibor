@@ -29,7 +29,7 @@ from tranibor_contracts import StageResult
 from tranibor_core import matches_any
 from tranibor_core.domain import DiffFile, DiffSummary, PrRef
 from tranibor_core.dsl.flow import PULL_REQUEST_SECTIONS
-from tranibor_core.repositories import Target
+from tranibor_core.repositories import Target, in_every_member
 from tranibor_core.restricted import WITHHELD, is_marked
 from tranibor_core.step_effects import PARTIALLY_MERGED
 from tranibor_orchestrator.activities.base import (
@@ -648,6 +648,8 @@ async def check_scope_violations(payload: dict[str, Any]) -> list[str]:
             return []
         if len(members) > 1:
             diff = await _combined_diff(session, bundle, item, members, strict=True)
+            # The policy's denied paths are written from a repository's root: under every member here.
+            denied = in_every_member(denied, [m.name for m in members])
         else:
             repo = repo_slug(repo_config.url)
             branch = bundle.config.delivery_section.branch_for(item.tracker_key, repo=repo_config)

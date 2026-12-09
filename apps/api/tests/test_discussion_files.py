@@ -230,6 +230,64 @@ async def test_a_file_the_converter_cannot_read_is_kept_as_failed_with_the_reaso
     assert file["title"] is None
 
 
+async def test_the_same_bytes_after_a_failed_indexing_are_processed_again(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S63-93: an identical upload whose earlier copy failed is retried, not answered with the failure."""
+    from tranibor_api.db.models import ConversationSource, KnowledgeChunk
+    from tranibor_api.services import discussion_files
+
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    indexed = discussion_files.index_in_session
+
+    async def refused(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("the embedding model is not allowed")
+
+    monkeypatch.setattr(discussion_files, "index_in_session", refused)
+    (failed,) = (await _upload(client, conversation, "plan.md", BUDGET)).json()["items"]
+    assert failed["state"] == "failed" and await _count(KnowledgeChunk) == 0
+
+    monkeypatch.setattr(discussion_files, "index_in_session", indexed)
+    again = await _upload(client, conversation, "plan.md", BUDGET)
+    assert again.status_code == 201, again.text
+    (retried,) = again.json()["items"]
+    assert (retried["id"], retried["state"], retried["error"]) == (failed["id"], "ready", None)
+    assert retried["title"] == "Launch plan"
+    assert await _count(KnowledgeChunk) > 0 and await _count(ConversationSource) == 1
+    listed = (await client.get(f"{ME}/{conversation}/files")).json()["items"]
+    assert [(f["id"], f["state"]) for f in listed] == [(failed["id"], "ready")]
+    assert [a for a, _ in await _file_audit()] == ["conversation.file.upload"] * 2
+
+
+async def test_the_same_bytes_after_a_failed_conversion_are_converted_again(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_api.knowledge import conversion
+    from tranibor_api.services import discussion_files
+
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    working = discussion_files.run_converter
+
+    async def broken(*args: Any, **kwargs: Any) -> Any:
+        raise conversion.ConversionError("the converter timed out")
+
+    monkeypatch.setattr(discussion_files, "run_converter", broken)
+    (failed,) = (await _upload(client, conversation, "plan.md", BUDGET)).json()["items"]
+    assert failed["state"] == "failed"
+
+    monkeypatch.setattr(discussion_files, "run_converter", working)
+    (retried,) = (await _upload(client, conversation, "plan.md", BUDGET)).json()["items"]
+    assert (retried["id"], retried["state"], retried["title"]) == (failed["id"], "ready", "Launch plan")
+
+
 # ───────────────────────── whose they are ─────────────────────────
 
 

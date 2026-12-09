@@ -3,17 +3,18 @@
 
 A scope of one is untouched: `POST /internal/runs/{id}/git-token` mints one installation token for its one
 repository, as before (S22-07). A scope of several gets ONE installation token per GitHub owner, opening
-that owner's repositories of the scope and no other, with the runner's permissions (`contents: write`).
+that owner's repositories of the scope and no other, with the runner's permissions (`contents: write`),
+and one more, `contents: read`, for its read-only members.
 
 - **Every owner must be claimed** by the run's organisation (ADR 0073): an installation it claimed on that
   account, not suspended. On a single-organisation instance one sync claims a freshly installed App first,
   as `installation_for_owner` does for a connector. An unclaimed owner refuses the whole scope: the
   orchestrator asks `unclaimed_owners` at `prepare_stage`, before any budget is spent, and the token
   endpoint refuses it again (409 `owner_unclaimed`) for a run prepared before the check.
-- **A read-only member** (`access: read`) shares its owner's token, which can write: GitHub has no token
-  that writes to one repository and only reads another. What keeps it read-only is the runner, which never
-  pushes it (ADR 0275 §4); asking a second, read-only token for it would buy nothing a branch protection
-  does not.
+- **A read-only member** (`access: read`) gets its own grant, minted `contents: read`: GitHub has no token
+  that writes to one repository and only reads another, so an owner with members of both kinds gets two
+  grants. The runner never pushes a read-only member (ADR 0275 §4); the credential holds it too, so a token
+  that leaks from the workspace cannot write where the project said read.
 - **Without an App** nothing is minted, for one member or ten: the run clones without a credential, as a
   scope of one does. A forge reached through a connector's own token (GitLab's Maintainer token, ADR 0275
   "Out of scope") is ONE token for every repository of its host, whatever the scope.
@@ -22,7 +23,7 @@ that owner's repositories of the scope and no other, with the runner's permissio
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from datetime import UTC, datetime
 
 import httpx
@@ -96,9 +97,20 @@ def owners_unclaimed(owners: list[str]) -> ApiError:
     return conflict(detail, extra={"code": OWNER_UNCLAIMED, "owners": owners})
 
 
-async def scope_git_token(session: AsyncSession, org_id: str, urls: list[str], lead: str | None) -> GitToken:
+#: A read-only member's grant: it clones, it never pushes.
+READ_PERMISSIONS = {"contents": "read", "metadata": "read"}
+
+
+async def scope_git_token(
+    session: AsyncSession,
+    org_id: str,
+    urls: list[str],
+    lead: str | None,
+    read_only: Collection[str] = (),
+) -> GitToken:
     """The git token of a run whose scope holds the repositories `urls` (several), `lead` being its lead
-    member's `owner/name`: one grant per owner, and the lead's owner's grant in the single fields."""
+    member's `owner/name` and `read_only` the URLs of its `access: read` members: one grant per owner and
+    access, and the lead's grant in the single fields."""
     from tranibor_adapters.github import RUNNER_PERMISSIONS, GitHubAppAuth
 
     app = await github_app_credentials.refresh(session)
@@ -108,6 +120,7 @@ async def scope_git_token(session: AsyncSession, org_id: str, urls: list[str], l
     claimed = await _installations(session, org_id, owners)
     if missing := [owner for owner, installation in claimed.items() if installation is None]:
         raise owners_unclaimed(missing)
+    read = {name.lower() for url in read_only if (name := github_repository(url)) is not None}
     grants: list[GitGrant] = []
     async with httpx.AsyncClient(timeout=20) as client:
         for owner, repositories in owners.items():
@@ -117,18 +130,22 @@ async def scope_git_token(session: AsyncSession, org_id: str, urls: list[str], l
                 pinned_installation=claimed[owner],
                 pinned_account=owner,
             )
-            # Clone and push its branches: `contents: write`, nothing else; the platform opens the PRs.
-            minted = await auth.token_for_repositories(
-                client, repositories, permissions=RUNNER_PERMISSIONS, ttl_s=3600
-            )
-            grants.append(
-                GitGrant(
-                    owner=owner,
-                    repositories=repositories,
-                    token=minted.token,
-                    expires_at=datetime.fromtimestamp(minted.expires_at, tz=UTC),
+            # Clone and push its branches: `contents: write`, nothing else; the platform opens the PRs. A
+            # read-only member clones only: `contents: read`, in a grant of its own.
+            written = [r for r in repositories if r.lower() not in read]
+            only_read = [r for r in repositories if r.lower() in read]
+            for names, permissions in ((written, RUNNER_PERMISSIONS), (only_read, READ_PERMISSIONS)):
+                if not names:
+                    continue
+                minted = await auth.token_for_repositories(client, names, permissions=permissions, ttl_s=3600)
+                grants.append(
+                    GitGrant(
+                        owner=owner,
+                        repositories=names,
+                        token=minted.token,
+                        expires_at=datetime.fromtimestamp(minted.expires_at, tz=UTC),
+                    )
                 )
-            )
     led = next((g for g in grants if lead is not None and lead in g.repositories), None)
     return GitToken(
         token=led.token if led else None,
@@ -140,6 +157,7 @@ async def scope_git_token(session: AsyncSession, org_id: str, urls: list[str], l
 
 __all__ = [
     "OWNER_UNCLAIMED",
+    "READ_PERMISSIONS",
     "github_repository",
     "owners_unclaimed",
     "repositories_by_owner",

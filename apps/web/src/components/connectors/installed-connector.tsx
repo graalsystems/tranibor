@@ -16,6 +16,7 @@ import {
   operationsSummary,
 } from "@/components/connectors/operations-panel";
 import { webSearchType } from "@/components/connectors/declare-connector";
+import { MemberSecretsAdmin } from "@/components/connectors/member-secrets-admin";
 import {
   egressFlag,
   useEgressGuard,
@@ -61,8 +62,10 @@ import {
   routeRefusal,
   type OutpostRefusal,
 } from "@/lib/outposts";
+import { canAdministerConnectors } from "@/lib/memberships";
 import { pluginHref } from "@/lib/plugins";
 import { connectorTargets, presetOfMcpUrl } from "@/lib/procedures";
+import { useSession } from "@/lib/session";
 import type { ConnectorSecretState, OrgConnector } from "@/lib/types";
 
 /** The longest description the API keeps (`OrgConnectorUpdate.description`). */
@@ -88,6 +91,8 @@ export function InstalledConnectorView({
   openSettings?: boolean;
 }) {
   const { t } = useMessages();
+  const { me } = useSession();
+  const canAdminister = canAdministerConnectors(me?.memberships ?? [], org);
   // Bumped by the "Configure" button of the panel that says what a server lacks: it opens the settings.
   const [asked, setAsked] = useState(0);
   const connector = useQuery({
@@ -163,6 +168,10 @@ export function InstalledConnectorView({
         }
         asked={asked}
       />
+      {/* The secrets a plugin's server asks of each member: who has set one, for the administrator (ADR 0278). */}
+      {canAdminister && (instance.server?.member_secret_fields?.length ?? 0) > 0 && (
+        <MemberSecretsAdmin org={org} name={instance.name} />
+      )}
       <Tools org={org} instance={instance} />
     </div>
   );

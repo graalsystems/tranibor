@@ -1315,3 +1315,54 @@ async def test_a_change_set_is_invisible_across_organisations(two_organisations:
             session.add(row(ids["b"], two_organisations["b"], items["b"], "stolen"))
     async with session_scope() as session:
         assert (await session.execute(select(ChangeRequest))).scalars().all() == [], "no scope, nothing"
+
+
+async def test_a_personal_space_s_change_set_is_its_owner_s_only(two_organisations: dict[str, str]) -> None:
+    """A personal space's work items are its owner's (ADR 0134), and so is their change set: another member
+    of the organisation reads none of its pull requests (S58-19). A row is filed under its PROJECT's
+    organisation, whatever `org_id` it claims."""
+    from sqlalchemy.exc import DBAPIError
+    from tranibor_api.db.models import ChangeRequest, Membership, Organization, Project, User, WorkItem
+    from tranibor_api.db.session import name_the_user, session_scope
+
+    def row(org_id: str, project_id: str, work_item_id: str, repository: str) -> ChangeRequest:
+        return ChangeRequest(
+            org_id=org_id, project_id=project_id, work_item_id=work_item_id, repository=repository,
+            repo_path=f"acme/{repository}", url=f"https://github.com/acme/{repository}.git",
+            branch="feat/1",
+        )  # fmt: skip
+
+    async with session_scope(orgs="*") as session:
+        ids = {o.slug: o.id for o in (await session.execute(select(Organization))).scalars()}
+        users = {n: User(oidc_sub=f"dev|{n}", email=f"{n}@t.test", display_name=n) for n in ("ann", "bob")}
+        session.add_all(users.values())
+        await session.flush()
+        session.add_all(Membership(org_id=ids["a"], user_id=u.id, role="contributor") for u in users.values())
+        space = Project(
+            org_id=ids["a"], slug="ann-space", name="Ann", status="active", config={"slug": "ann-space"},
+            kind="personal", owner_user_id=users["ann"].id,
+        )  # fmt: skip
+        session.add(space)
+        await session.flush()
+        mine = WorkItem(project_id=space.id, tracker_key="mine-1", title="Mine", state="ready")
+        session.add(mine)
+        await session.flush()
+        b_item = (
+            await session.execute(select(WorkItem.id).where(WorkItem.tracker_key == "b-1"))
+        ).scalar_one()
+        session.add(row(ids["a"], space.id, mine.id, "notes"))
+        ann, bob = users["ann"].id, users["bob"].id
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, bob)
+        assert (await session.execute(select(ChangeRequest.repository))).scalars().all() == []
+    async with session_scope(orgs=["a"]) as session:
+        await name_the_user(session, ann)
+        assert (await session.execute(select(ChangeRequest.repository))).scalars().all() == ["notes"]
+    with pytest.raises(DBAPIError, match="row-level security"):  # `a`'s org_id on `b`'s project
+        async with session_scope(orgs=["a"]) as session:
+            session.add(row(ids["a"], two_organisations["b"], b_item, "crossed"))
+    with pytest.raises(DBAPIError, match="ck_change_requests_state"):
+        async with session_scope(orgs="*") as session:
+            stray = row(ids["a"], space.id, mine.id, "other")
+            stray.state = "lost"
+            session.add(stray)

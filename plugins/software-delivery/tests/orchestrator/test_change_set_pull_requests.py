@@ -308,3 +308,22 @@ async def test_the_diff_and_the_scope_of_several_repositories_are_one_prefixed_c
         "client/deploy/prod.yaml",
     ]
     assert await check_scope_violations(_ids(setup)) == ["client/deploy/prod.yaml"]
+
+
+async def test_the_policy_s_denied_paths_hold_inside_every_member_of_a_scope(setup: Fixture) -> None:
+    """The policy's denied paths are written from a repository's root (`.github/workflows/**`); in a
+    scope of several the diff's paths carry the member's directory, and the deny still holds there: an
+    allowed `client/**` never reopens `client/.github/workflows/` (ADR 0275 §6)."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_software_delivery.source_control import check_scope_violations
+
+    await _scene(setup)
+    setup.adapters.scm.set_diff(
+        CLIENT, "main", BRANCH, [("src/api.ts", 4, 1), (".github/workflows/ci.yml", 1, 1)]
+    )
+    async with session_scope() as session:
+        item = await session.get(WorkItem, setup.work_item_id)
+        assert item is not None
+        item.allowed_paths = ["billing-api/**", "client/**"]
+    assert await check_scope_violations(_ids(setup)) == ["client/.github/workflows/ci.yml"]

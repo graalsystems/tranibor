@@ -224,7 +224,8 @@ async def add_file(
     """Checks, stores, converts (child process) and indexes one file of the discussion; audits it.
 
     A file the converter cannot read is kept as `failed` with the converter's sentence, so the person sees
-    why. The same bytes twice in a discussion answer the first one."""
+    why. The same bytes twice in a discussion answer the first one, unless it failed: then they are processed
+    again (S63-93)."""
     if len(data) > MAX_FILE_BYTES:
         raise too_large()
     image: discussion_images.StoredImage | None = None
@@ -258,7 +259,27 @@ async def add_file(
         )
     ).first()
     if existing is not None:
-        return _shown(existing[1], existing[0])
+        document, source = existing
+        if document.status != FAILED:
+            return _shown(source, document)
+        # S63-93: the earlier copy failed (a converter timeout, an embedding model not allowed yet): the same
+        # bytes are processed again on the same record, so the person's retry is a retry, not the old failure.
+        await _reprocess(session, document, data, accepted, image)
+        await audit(
+            session,
+            principal,
+            "conversation.file.upload",
+            org_id=conversation.org_id,
+            target_type="conversation_file",
+            target_id=document.id,
+            conversation=conversation.id,
+            filename=source.filename,
+            size=source.size,
+            state=document.status,
+            kind="image" if image else "document",
+            retry=True,
+        )
+        return _shown(source, document)
     held = (
         await session.execute(
             select(func.count()).where(ConversationSource.conversation_id == conversation.id)
@@ -308,6 +329,26 @@ async def add_file(
         kind="image" if image else "document",
     )
     return _shown(source, document)
+
+
+async def _reprocess(
+    session: AsyncSession,
+    document: KnowledgeDocument,
+    data: bytes,
+    accepted: Accepted,
+    image: discussion_images.StoredImage | None,
+) -> None:
+    """A failed document converted and indexed again in place: its id, and so the discussion's file, stay."""
+    await session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.document_id == document.id))
+    document.error, document.markdown, document.warnings = None, None, []
+    if image is not None:
+        document.content, document.mime, document.status = image.data, image.mime, READY
+        document.converted_at = utcnow()
+        await session.flush()
+        return
+    document.content, document.status = data, "converting"
+    await session.flush()
+    await _convert(session, document, data, accepted.extension)
 
 
 async def _convert(session: AsyncSession, document: KnowledgeDocument, data: bytes, extension: str) -> None:

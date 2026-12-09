@@ -2264,7 +2264,7 @@ export type StageInput = {
       work_branch: string;
       clone_depth?: number;
     } | null;
-    /** The work item's scope when it holds several repositories (ADR 0275), and only then: a scope of one is `repo` alone and this field is not written. Each member is cloned into `<root>/<path>/` with its own git directory; `repo` is the lead member (the project's primary when it is a member, else the first). Names, URLs and paths are each unique; `path` is never `.` here. */
+    /** The work item's scope when it holds several repositories (ADR 0275), and only then: a scope of one is `repo` alone and this field is not written. Each member is cloned into `<root>/<path>/` with its own git directory; `repo` is the lead member (the project's primary when it is a member, else the first the work item may change), never a `read` one, and it is not null. Names and URLs are each unique and each `path` is its member's `name`; JSON Schema cannot say all of this (uniqueness, the lead's membership, `path` equal to `name`): the `StageDelivery` model checks it. */
     repositories?: Array<{
       url: string;
       base_branch: string;
@@ -2274,7 +2274,7 @@ export type StageInput = {
       name: string;
       /** `write`: cloned, changed and pushed. `read`: cloned for the agent to read, never pushed (ADR 0275 §4). */
       access?: "write" | "read";
-      /** The directory the member is cloned into, relative to the workspace's root: its name. `.` (the root) is only what a scope of one is read as. */
+      /** The directory the member is cloned into, relative to the workspace's root: its name, never `.` (the root is only what a scope of one is read as, and a scope of one carries no `repositories`). */
       path: string;
     }>;
     commands?: {

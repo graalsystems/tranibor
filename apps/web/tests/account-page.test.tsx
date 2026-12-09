@@ -38,6 +38,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       }),
       mySessions: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } }),
       myLinkedAccounts: vi.fn().mockResolvedValue({ items: [], instances: [] }),
+      myConnectorSecrets: vi.fn().mockResolvedValue({ items: [] }),
       myPushSubscriptions: vi.fn().mockResolvedValue({ items: [] }),
       endSession: vi.fn().mockResolvedValue(undefined),
       endOtherSessions: vi.fn().mockResolvedValue({ ended: 1 }),
@@ -96,13 +97,13 @@ describe("my account, your roles", () => {
     expect(screen.getByRole("list", { name: "Your roles in acme" })).toBeTruthy();
   });
 
-  it("holds what is the person's: profile, sessions, access tokens, linked accounts, roles and preferences", async () => {
+  it("holds what is the person's: profile, sessions, access tokens, linked accounts, connector secrets, roles and preferences", async () => {
     vi.mocked(api.edition).mockResolvedValue({ edition: "community", features: [] } as never);
     listSessions([]);
     wrap();
     expect(screen.getByRole("heading", { level: 1, name: "My account" })).toBeTruthy();
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(titles).toEqual(["Profile", "Sessions", "Notifications", "Where I am told", "Access tokens", "Linked forge accounts", "Roles", "Preferences"]);
+    expect(titles).toEqual(["Profile", "Sessions", "Notifications", "Where I am told", "Access tokens", "Linked forge accounts", "Your secrets for connectors", "Roles", "Preferences"]);
     // The side index leads to each of them.
     const index = screen.getByRole("navigation", { name: "Account sections" });
     expect(within(index).getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
@@ -112,6 +113,7 @@ describe("my account, your roles", () => {
       "#notice-channels",
       "#tokens",
       "#linked-accounts",
+      "#connector-secrets",
       "#roles",
       "#preferences",
     ]);

@@ -136,14 +136,6 @@ NO_CLIENT_YET: dict[str, str] = {
     "/me/runners/{org}/pause": "My runner (S89-54) pauses it; S89-15 serves it",
     "/me/runners/{org}/resume": "My runner (S89-54) resumes it; S89-15 serves it",
     "/me/runners/{org}/revocation": "My runner (S89-54) revokes it; S89-15 serves it",
-    "/me/connector-secrets": "a member's own secrets for a plugin server (ADR 0278) are declared by S63-122 "
-    "and served by S63-123; My account lists them with S63-124",
-    "/me/connector-secrets/{connector}/{field}": "the member types, replaces and deletes one (ADR 0278): "
-    "declared by S63-122, served by S63-123, My account (S63-124) calls it",
-    "/orgs/{org}/connectors/{name}/member-secrets": "the administrator's view of who has set one (ADR 0278): "
-    "declared by S63-122, served by S63-123, the connector's page (S63-124) reads it",
-    "/orgs/{org}/connectors/{name}/member-secrets/{user_id}/{field}": "the administrator's removal of one "
-    "(ADR 0278): declared by S63-122, served by S63-123, the connector's page (S63-124) calls it",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.
