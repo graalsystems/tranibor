@@ -56,6 +56,7 @@ RECORDED_ACTIVITY_NAMES = {
     "marquer_l_attente",  # lang: fr-ok
     "memory_ab_report",
     "mirror_state",
+    "note_held_step",
     "note_transition_taken",
     "notify",
     "plan_distillation",

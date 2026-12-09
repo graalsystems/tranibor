@@ -1,7 +1,9 @@
 # 0124 — A project may hold several repositories; a work item works on one of them
 
 - **Status**: accepted, 2026-12-05 (shipped by S58-01..03; proposed 2026-11-06, product owner: "several repositories will have to be attached to the agent")
-  — stream S58
+  — stream S58; amended by [ADR 0275](0275-a-work-item-changes-any-of-its-projects-repositories.md) (a work
+  item changes several repositories: point 2 and the out-of-scope line on one change across several
+  repositories are superseded; point 1 stays)
 - **Concerns**: `ProjectConfig.repositories` and `RepoConfig.name` (`project.schema.json`), the reserved
   field `fields.repository` (`choregos_core.repositories`, `choregos_core.domain.REPOSITORY_FIELD`), every
   orchestrator activity that talks to git (`activities/stage.py`, `job.py`, `scm.py`, `gates.py`,

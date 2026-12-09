@@ -13,6 +13,8 @@ import { partsA } from "./messages/partsA.fr";
 import { partsB } from "./messages/partsB.fr";
 import { shell } from "./messages/shell.fr";
 import { lib } from "./messages/lib.fr";
+import { home } from "./messages/home.fr";
+import { statusbar } from "./messages/statusbar.fr";
 
 export const fr: Messages = {
   "common.close": "Fermer", // lang: fr-ok
@@ -454,13 +456,12 @@ export const fr: Messages = {
   "inbox.addressedNote":
     "Vous voyez ce qui vous est adressé, à l'un de vos groupes ou à vous nommément ; ce qui attend quelqu'un d'autre est sous « Adressé à d'autres », sans décision, car l'API refuse celle de toute personne que la demande ne nomme pas.", // lang: fr-ok
   "inbox.wholeOrg": "La boîte de réception de toute l'organisation", // lang: fr-ok
-  "inbox.tickets": "Dossiers", // lang: fr-ok
   "inbox.waitingForYou": "{count} en attente de vous", // lang: fr-ok
-  "inbox.tabsLabel": "À qui les dossiers sont adressés", // lang: fr-ok
+  "inbox.tabsLabel": "À qui les éléments en attente sont adressés", // lang: fr-ok
   "inbox.tabMine": "Adressés à vous ({count})", // lang: fr-ok
   "inbox.tabOthers": "Adressés à d'autres ({count})", // lang: fr-ok
   "inbox.reading": "Lecture…", // lang: fr-ok
-  "inbox.emptyMineTitle": "Aucun dossier ne vous attend", // lang: fr-ok
+  "inbox.emptyMineTitle": "Rien ne vous attend", // lang: fr-ok
   "inbox.emptyMine":
     "Rien en cours ne vous est adressé, ni à l'un de vos groupes.", // lang: fr-ok
   "inbox.emptyOthersTitle": "Rien n'attend d'autres personnes", // lang: fr-ok
@@ -469,6 +470,35 @@ export const fr: Messages = {
     "Chacun est adressé à un groupe dont vous n'êtes pas membre, à une autre personne, ou demande un rang que vous n'avez pas ici. Ils sont listés pour que vous sachiez ce qui attend, sans décision : l'API refuse celle de toute personne que la demande ne nomme pas. Un administrateur de l'organisation peut encore répondre depuis la page du dossier, et ce passe-droit est tracé.", // lang: fr-ok
   "inbox.imported":
     "Importé pour une démonstration : décider enregistre la décision ; aucun workflow ne fait tourner ce dossier, donc rien n'en découle.", // lang: fr-ok
+  "inbox.readingTickets": "Lecture des dossiers qui vous sont adressés…", // lang: fr-ok
+  "inbox.overdue": "{count} en retard", // lang: fr-ok
+  "inbox.needsLabel": "Ce qu'on attend de vous", // lang: fr-ok
+  "inbox.need.all": "Tout", // lang: fr-ok
+  "inbox.need.fix": "À réparer", // lang: fr-ok
+  "inbox.need.decide": "À décider", // lang: fr-ok
+  "inbox.need.answer": "À répondre", // lang: fr-ok
+  "inbox.need.do": "À faire", // lang: fr-ok
+  "inbox.need.acknowledge": "À prendre en compte", // lang: fr-ok
+  "inbox.search": "Chercher dans la boîte de réception", // lang: fr-ok
+  "inbox.searchPlaceholder": "Chercher un titre, un dossier, un projet…", // lang: fr-ok
+  "inbox.listLabel": "Éléments en attente", // lang: fr-ok
+  "inbox.detailLabel": "L'élément choisi", // lang: fr-ok
+  "inbox.keys": "↑ ↓ ou J K pour parcourir la liste", // lang: fr-ok
+  "inbox.keysDecide":
+    "↑ ↓ ou J K pour parcourir · A pour approuver · R pour le motif, la réponse ou le formulaire", // lang: fr-ok
+  "inbox.showMore": "Afficher {count} de plus", // lang: fr-ok
+  "inbox.noMatchTitle": "Aucun résultat", // lang: fr-ok
+  "inbox.noMatch": "Aucun élément en attente ne correspond à ce filtre ou à cette recherche.", // lang: fr-ok
+  "inbox.showAll": "Tout afficher", // lang: fr-ok
+  "inbox.moreBudgets": "Plus d'alertes de budget", // lang: fr-ok
+  "inbox.about": "Que contient cette boîte de réception ?", // lang: fr-ok
+  "inbox.fixTitle": "Une étape est bloquée par sa configuration", // lang: fr-ok
+  "inbox.openTicket": "Ouvrir le dossier", // lang: fr-ok
+  "inbox.fact.project": "Projet", // lang: fr-ok
+  "inbox.fact.ticket": "Dossier", // lang: fr-ok
+  "inbox.fact.asked": "Demandé", // lang: fr-ok
+  "inbox.fact.due": "Échéance", // lang: fr-ok
+  "inbox.fact.addressedTo": "Adressé à", // lang: fr-ok
   "board.showEmpty": "Afficher les colonnes vides ({count})", // lang: fr-ok
   "board.hideEmpty": "Masquer les colonnes vides", // lang: fr-ok
   "board.newWorkItem": "Nouveau dossier", // lang: fr-ok
@@ -640,4 +670,6 @@ export const fr: Messages = {
   ...partsB,
   ...shell,
   ...lib,
+  ...home,
+  ...statusbar,
 };

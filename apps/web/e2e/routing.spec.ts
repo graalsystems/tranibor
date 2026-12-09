@@ -71,9 +71,13 @@ test("the default is chosen, and a workflow with neither rule nor default is dea
   await expect(confirmation).toContainText("tickets already running stay where they are");
   await confirmation.getByRole("button", { name: "Make default" }).click();
   await expect(row("hotfix").getByText("Default", { exact: true })).toBeVisible();
+  // The table clears its ticks once the gesture has finished, which may come after the refreshed rows:
+  // a tick placed before that is wiped (#2909), so wait for hotfix to be unticked.
+  await expect(row("hotfix").getByRole("checkbox")).not.toBeChecked();
 
   // default-simple is neither the default nor a target any more: it is deactivated, after confirmation.
   await row("default-simple").getByRole("checkbox").check();
+  await expect(row("default-simple").getByRole("checkbox")).toBeChecked();
   await page.getByRole("button", { name: "Deactivate", exact: true }).click();
   await expect(confirmation).toContainText("their 2 open ticket(s) finish on their version");
   await confirmation.getByRole("button", { name: "Deactivate" }).click();

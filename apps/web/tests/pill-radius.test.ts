@@ -67,6 +67,10 @@ const ROUND_ON_PURPOSE: Record<string, { count: number; what: string }> = {
     count: 2,
     what: "the live dot and the ticker dots",
   },
+  "components/shell/status-bar.tsx": {
+    count: 1,
+    what: "the status bar's health dot",
+  },
   "components/ui.tsx": {
     count: 3,
     what: "the status dot, the avatar and the numbered circle",

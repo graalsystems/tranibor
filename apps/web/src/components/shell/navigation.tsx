@@ -21,6 +21,7 @@ import {
   PlugZap,
   ChevronsUpDown,
   FolderKanban,
+  House,
   Inbox,
   Cable,
   Library,
@@ -80,7 +81,9 @@ export const NAV: {
   key: MessageKey;
   icone: LucideIcon;
 }[] = [
-  // Ask comes first: it is where a person starts (S63-55).
+  // The home comes first (OR-1205-02): the Ask box as its hero, what waits, and where the person left off.
+  { href: "/", label: "Home", key: "shell.nav.home", icone: House },
+  // Ask follows: the discussions (S63-55).
   {
     href: "/ask",
     label: "Ask",
@@ -150,6 +153,8 @@ export const NAV: {
 ];
 
 export function isActiveEntry(href: string, pathname: string): boolean {
+  // The home is current on itself only: every address starts with `/`.
+  if (href === "/") return pathname === "/";
   // Projects own the list (`/projects`; `/projects/new` has its own header) and everything inside a project (`/p/*`).
   if (href === "/projects")
     return pathname === href || pathname.startsWith("/p/");
@@ -178,7 +183,7 @@ export const GROUPS: {
     titre: "Work",
     key: "shell.nav.groupWork",
     hue: GROUP_HUES.work,
-    entrees: ["/ask", "/projects", "/assistants", "/inbox", "/activity"],
+    entrees: ["/", "/ask", "/projects", "/assistants", "/inbox", "/activity"],
   },
   {
     titre: "Library",
