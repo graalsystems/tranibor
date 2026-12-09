@@ -1005,12 +1005,6 @@ async def test_without_the_starter_in_the_lock_it_logs_once_and_does_nothing(
     assert (await _seed()).outcome == "seeded"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="PP-01 is not published: plugins/offline/plugins.lock has no `personal-assistant` entry, and its "
-    "`requests` 1.1.2 is below the 1.1.4 PP-01 asks. S89-31 is blocked on it; remove this mark with the lock "
-    "update (`tools.plugins.update_lock --plugin personal-assistant@0.1.0 --plugin requests@1.1.4`).",
-)
 async def test_the_real_lock_seeds_the_starter(database: Any, offline: Callable[[Path | None], None]) -> None:
     """The acceptance criterion, on the image's own lock and no stand-in."""
     await _the_owner()
