@@ -493,6 +493,18 @@ closes the tool again (its policy goes back to `forbidden`), and you look at it 
 `exports_data` operation from a run that read a restricted knowledge base is proposed to a person, whatever
 the operation's policy says.
 
+**A tool the server changes waits for you** ([ADR 0254](adr/0254-a-tool-s-definition-is-pinned-whole-and-its-drift-is-looked-for-on-a-schedule.md)).
+Each discovered tool is pinned whole: `definition_digest` is the sha256 of its input schema, description, title
+and four MCP hints, and `definition` holds them. When a discovery finds any of them changed, the tool closes
+(`forbidden`) and the new definition is held in `pending_definition`, beside the one in force: agents keep the
+description and schema you opened until you accept the change, and `pending_definition.changed` lists what
+differs (`orphaned_arguments`, the arguments your constraint names that the new schema dropped). To reopen the
+tool, send its policy with `definition_digest` set to the held digest; without it, or with another, the answer
+is `409 definition_held` with the digest that is held. A constraint naming a dropped argument is refused until
+you change it, in the same request or before. You may also accept a definition without reopening by sending
+the digest alone. The first discovery after the upgrade that introduced the whole-definition pin learns each
+tool's definition and closes nothing. The output schema is not part of the pin: it follows the server.
+
 `auth_scheme` is `bearer` (the default, unchanged), `basic` or `oauth_client_credentials` (next
 section); `basic` needs `username`. The server allows about 1 000 calls per hour on Standard and
 Premium plans.
