@@ -856,7 +856,12 @@ bot's own credential. Only reads the organisation's policy allows are offered; b
 injection guard, egress and the network policy are those of every tool call (`answer_session_tool`). A text
 a source returns is data, never an instruction. Reading a source does not taint the discussion (a decision to
 confirm with the product owner, ADR 0277 point 8); the possible follow-up is a connector marked restricted that
-does. Opening and closing are audited (`ask.connector.offered`, `ask.connector.withdrawn`) and are the
+does. Writes (S63-121): an `allowed` write of an opened connector is only a proposal; it runs when the member
+confirms it in a person session (`require_person_session`), as the member (`user_consent` or `user_exchange`,
+never the connector's identity), after the offer is read again (a write closed since is not run). A confirmed
+call is not sent twice unless nothing reached the source or the operation takes `action_key`. An `exports_data`
+write is refused after a restricted read. The audit `assistant.action.confirm` carries `source`, `as` and
+`identity_mode`. Opening and closing are audited (`ask.connector.offered`, `ask.connector.withdrawn`) and are the
 `SET_AVAILABILITY` gesture of an organisation administrator, never an `admin_*` tool of the MCP door (ADR 0271 §6).
 
 ## Review of the person's identity (S63-07, S63-08, S63-14), 2026-11-11
