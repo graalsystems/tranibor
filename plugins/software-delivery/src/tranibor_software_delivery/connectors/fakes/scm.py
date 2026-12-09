@@ -80,9 +80,12 @@ class FakeScm:
     def _move_head(self, repo: str, branch: str, sha: str | None = None) -> str:
         """A new commit at the head of the branch (`sha`, or one drawn), holding the diffs scripted for it
         so far."""
-        sha = sha or hashlib.sha1(  # a commit id, not a secret
-            f"{repo}:{branch}:{len(self._commits)}".encode(), usedforsecurity=False
-        ).hexdigest()
+        sha = (
+            sha
+            or hashlib.sha1(  # a commit id, not a secret
+                f"{repo}:{branch}:{len(self._commits)}".encode(), usedforsecurity=False
+            ).hexdigest()
+        )
         self.heads[(repo, branch)] = sha
         self._commits[sha] = (
             repo,
