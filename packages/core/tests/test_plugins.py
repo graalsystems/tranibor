@@ -189,6 +189,36 @@ def test_an_egress_field_is_a_configuration_field(plugin: Path) -> None:
     assert "egress field `host`" in _problems(plugin)
 
 
+def test_a_member_secret_field_is_a_name_of_its_own(plugin: Path) -> None:
+    """ADR 0278: one name, one meaning: not an organisation secret, not a configuration property, once."""
+    field = {"name": "user_token", "title": "Your token"}
+    _edit(plugin / "servers" / "hello.yaml", lambda d: d.update(member_secret_fields=[field]))
+    load_directory(plugin)  # valid: it loads
+
+    def declare(*fields: dict[str, str], secret: list[str] | None = None) -> None:
+        def edit(doc: dict[str, object]) -> None:
+            doc["member_secret_fields"] = list(fields)
+            if secret is not None:
+                doc["secret_fields"] = secret
+
+        _edit(plugin / "servers" / "hello.yaml", edit)
+
+    declare(field, field)
+    assert "member secret field `user_token` is declared twice" in _problems(plugin)
+    declare(field, secret=["user_token"])
+    assert "member secret field `user_token` is already a secret field" in _problems(plugin)
+    declare({"name": "_server_token", "title": "x"})
+    assert "_server_token" in _problems(plugin), "the platform's own name does not even match the pattern"
+    _edit(
+        plugin / "servers" / "hello.yaml",
+        lambda d: d.update(
+            member_secret_fields=[{"name": "greeting", "title": "x"}],
+            config_schema={"type": "object", "properties": {"greeting": {"type": "string"}}},
+        ),
+    )
+    assert "member secret field `greeting` is already a configuration property" in _problems(plugin)
+
+
 def test_an_agent_file_has_the_catalogue_shape(plugin: Path) -> None:
     _edit(plugin / "agents" / "greeter.yaml", lambda d: d.pop("catalogue"))
     assert "`catalogue:` and `agent:`" in _problems(plugin)
