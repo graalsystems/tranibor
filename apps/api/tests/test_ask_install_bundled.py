@@ -38,7 +38,7 @@ def _operator(tmp_path: Path, with_ask: Path | None = None) -> Path:
     """The operator's own directory: a plugin of theirs (not `ask`), `ask` only when given."""
     root = tmp_path / "operator"
     root.mkdir()
-    shutil.copy(SHIPPED / "requests-1.1.2.tar.gz", root / "requests-1.1.2.tar.gz")
+    shutil.copy(SHIPPED / "requests-1.1.4.tar.gz", root / "requests-1.1.4.tar.gz")
     if with_ask is not None:
         shutil.copytree(with_ask, root / "ask")
     return root

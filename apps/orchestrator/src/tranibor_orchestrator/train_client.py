@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
+from tranibor_core.memory_scope import memory_loop_id
+
 from .config import get_settings
 
 _FAKE_SIGNALS: dict[str, list[tuple[str, dict[str, Any]]]] = defaultdict(list)
@@ -138,8 +140,8 @@ async def start_reconciliation_loop(project_slug: str) -> bool:
     )
 
 
-async def start_memory_loop(project_slug: str) -> bool:
-    """Start a project's memory loop (`mem-<slug>`, `MemoryIngestion`); `False` if one already runs.
+async def start_memory_loop(project_slug: str, org_id: str = "") -> bool:
+    """Start a project's memory loop (`mem-<org id>-<slug>`, `MemoryIngestion`); `False` if one already runs.
 
     Nothing started it before S51-02: the memory was never fed, and the API's `reimport` and alert
     signals went to a workflow that did not exist. Called when the worker starts, for every active
@@ -148,8 +150,8 @@ async def start_memory_loop(project_slug: str) -> bool:
     """
     return await start_workflow_once(
         "MemoryIngestion",
-        f"mem-{project_slug}",
-        {"project_slug": project_slug},
+        memory_loop_id(project_slug, org_id),
+        {"project_slug": project_slug, **({"project_org_id": org_id} if org_id else {})},
         # A loop that died in failure restarts when the worker starts, like the tracker catch-up.
         relancer_si_echoue=True,  # lang: fr-ok (the keyword test_reconciliation pins)
     )
@@ -195,3 +197,23 @@ async def signal_findings(project_slug: str, name: str, payload: dict[str, Any])
         {**payload, "start_payload": {"project_slug": project_slug}},
         start="FindingsTriage",
     )
+
+
+async def retire_legacy_memory_loop(project_slug: str, org_id: str) -> bool:
+    """Stop the loop a project had under its old id (`mem-<slug>`, before the id carried the organisation).
+
+    Only when that workflow is this organisation's (its memo says so): the slug may name another
+    organisation's project, whose loop it then is. `True` if a stop was sent."""
+    if get_settings().fakes:
+        return False
+    from tranibor_core.temporal_connection import organisation_of_workflow
+
+    legacy = memory_loop_id(project_slug)
+    client = await _connect()
+    if await organisation_of_workflow(client, legacy) != org_id:
+        return False
+    try:
+        await client.get_workflow_handle(legacy).signal("stop", {})
+    except Exception:  # not running (any more): nothing to retire
+        return False
+    return True

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.31.2
+  version: 0.31.3
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -1356,12 +1356,13 @@ paths:
     post:
       tags: [actions]
       operationId: decideAction
-      description: Approve (a recent human session — 401 `step_up_required` otherwise) or reject (with a reason). Whoever proposes does not decide; of two simultaneous approvals only one starts `action-<id>` in Temporal, and nothing runs within this request.
+      description: Approve (a recent human session — 401 `step_up_required` otherwise), approve with changed arguments (see `ActionDecision.arguments`), or reject (with a reason). Whoever proposes does not decide; of two simultaneous approvals only one starts `action-<id>` in Temporal, and nothing runs within this request.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ActionDecision" } } }
       responses:
         "200": { description: Decided, content: { application/json: { schema: { $ref: "#/components/schemas/Action" } } } }
+        "400": { description: "Changed arguments outside the operation's schema or a level's constraint (`arguments_outside_grant`)" }
         "401": { description: "Authentication too old: `errors[0].error` is `step_up_required`" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -2903,6 +2904,16 @@ paths:
         - { name: agent, in: query, schema: { type: string }, description: "with `memory=own`: whose own memory" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Memory" } } } } }
+  /projects/{id}/memory/health:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [memory]
+      operationId: getProjectMemoryHealth
+      summary: "Whether the project's memory answers, its review queue, and how many recent runs received a memory (#2776)"
+      parameters:
+        - { name: weeks, in: query, schema: { type: integer, minimum: 1, maximum: 52, default: 4 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ProjectMemorySummary" } } } }
   /projects/{id}/memory/pending:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -2972,6 +2983,24 @@ paths:
         - { name: weeks, in: query, schema: { type: integer, minimum: 1, maximum: 52, default: 4 } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MemoryAbReport" } } } }
+  /orgs/{org}/memory/projects:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [memory]
+      operationId: getProjectMemoryOverview
+      summary: "The project memories the caller may read: on or off, whether their backend answers, the proposals waiting, the runs that received a memory (#2776)"
+      parameters:
+        - { name: weeks, in: query, schema: { type: integer, minimum: 1, maximum: 52, default: 4 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MemoryOverview" } } } }
+  /orgs/{org}/memory/failures:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [memory]
+      operationId: getMemoryIngestionFailures
+      summary: "The readable projects whose memory loop's last cycle failed, read from the database alone, for the inbox (#2776)"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MemoryOverview" } } } }
   /orgs/{org}/memories:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -5131,7 +5160,7 @@ paths:
     post:
       tags: [connectors]
       operationId: connectMyAccount
-      description: "Starts the consent at the source: returns its authorization URL (authorization code, PKCE S256, signed state) and sets the handshake cookie that holds the verifier. 422 when the connector does not declare `user_consent`."
+      description: "Starts the consent at the source: returns its authorization URL (authorization code, PKCE S256, signed state) and sets the handshake cookie that holds the verifier. For a connector that declares `user_exchange` and no `user_consent` (ADR 0277), the person has no account of their own at the source: it returns the platform's own sign-in URL (which redirects back to `/me/connected-accounts?connected=<name>`, resealing the token the exchange draws from) and sets no cookie. 422 when the connector declares neither."
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConnectedAccountConnect" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -5554,6 +5583,19 @@ paths:
         - { name: conversation, in: query, required: false, schema: { type: string, maxLength: 36 }, description: "A discussion of the caller's (404 otherwise)." }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationModelList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/conversations/sources:
+    get:
+      tags: [agents]
+      operationId: listMyConversationSources
+      description: "S63-118, ADR 0277: the MCP servers Ask may use for the caller and where each stands: `ready`, or `connect` / `reconnect` with the URL to go to (a `user_consent` source's consent page, or the platform's own sign-in for a `user_exchange` one). Only the connectors an administrator opened to Ask that offer it at least one tool. With `conversation`, empty unless that discussion runs the house assistant. Every member reads their own state; no token is drawn from the identity provider to say it."
+      parameters:
+        - { name: org, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "The organisation; optional for a person of one." }
+        - { name: conversation, in: query, required: false, schema: { type: string, maxLength: 36 }, description: "A discussion of the caller's (404 otherwise)." }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConversationSourceList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -7394,6 +7436,41 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskKnowledge" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/ask/connectors:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [assistants]
+      operationId: listAskConnectors
+      description: "S63-118, ADR 0277: the MCP servers Ask can use, for the organisation's administrator (`tools:grant`). Every connector of the organisation, whether an administrator opened it to Ask, how Ask would call it (`identity`: always as the person, `user_exchange` or `user_consent`), why it cannot be opened (`not_offerable`), how many read operations the organisation's policy leaves `allowed` and how many of them Ask is offered, and what the cap (`tool_cap`) or a name the model APIs refuse leaves out."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskConnectorList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/ask/connectors/{name}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: name, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" } }
+    put:
+      tags: [assistants]
+      operationId: offerAskConnector
+      description: "S63-118, ADR 0277: opens an MCP connector to Ask (no body, idempotent). Every member's discussion of the house assistant is then offered its read operations (`allowed`, not restricted to groups), each called as the person, and its `selected_projects` availability is lifted for Ask's discussions. The organisation's administrator only (the right to set a connector's availability, ADR 0074); audited as `ask.connector.offered`. 422 with `code: not_offerable` and a `reason` (`own_identity_only`, `outpost`, `gateway`, `not_mcp`) for a connector that cannot call as the person. Answers the connector as the table shows it."
+      responses:
+        "200": { description: Open, content: { application/json: { schema: { $ref: "#/components/schemas/AskConnector" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [assistants]
+      operationId: withdrawAskConnector
+      description: "S63-118, ADR 0277: closes the connector to Ask again; closing one that is not open changes nothing (204). The organisation's administrator only; audited as `ask.connector.withdrawn`."
+      responses:
+        "204": { description: Closed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/knowledge/{slug}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -7919,10 +7996,27 @@ paths:
       parameters:
         - { name: actor, in: query, schema: { type: string } }
         - { name: target_type, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string }, description: "An action or a family: `org.connector` matches `org.connector` and `org.connector.*`." }
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: until, in: query, schema: { type: string, format: date-time } }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AuditPage" } } } }
+  /audit/{id}:
+    get:
+      tags: [admin]
+      operationId: getAuditEntry
+      description: >-
+        One audit entry, with the local check of its place in the hash chain (ADR 0276). The scope is exactly the
+        list's; an entry that does not exist or is outside it is a 404, never a 403. 403 only when the caller reads
+        the audit of no organisation.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AuditEntryDetail" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /webhooks/github:
     post:
       tags: [webhooks]
@@ -9560,6 +9654,27 @@ components:
         arguments: { type: [object, "null"], additionalProperties: true, description: "a JSON Schema (2020-12, no $ref, at most 8 KiB) the arguments of every call must also satisfy, whichever agent calls; `{project}` is the run's project slug (ADR 0128)" }
         platform_arguments: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/PlatformArgument" }, default: [], description: "the arguments the organisation's rule says the PLATFORM fills on a governed call of this operation, never the agent: what a connector type or a plugin's server declares for its own operations (`platform_arguments` of `plugin-server.schema.json`), said here by the administrator for a discovered tool, which declares nothing. Empty for an operation whose type or plugin server declares them. For a write through an outpost, listing `action_key` is the statement that the operation takes the platform's idempotency key: after a doubt it may be delivered again with the same key (ADR 0149 §5-6)" }
         in_doubt_accepted: { type: boolean, default: false, description: "the administrator's explicit statement that an in-doubt outcome is accepted for this operation: a write through an outpost is delivered at most once, and when the instance that claimed it never answers, its action ends `in_doubt` (ADR 0149 §5-6). True only for a write of a connector of type `mcp-outpost`" }
+        effects: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/OperationEffect" }, default: [], description: "what the operation does beyond `access` (ADR 0253): the organisation's classification, with the floor its plugin or its type declares" }
+        hinted_access: { type: [string, "null"], enum: [read, write, null], description: "what the server's `readOnlyHint` said at the last discovery: a suggestion that decides nothing once a person opened the operation, and what a drift is judged against (ADR 0253 §3-4)" }
+        hinted_effects: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/OperationEffect" }, default: [], description: "the effects the server's `destructiveHint` and `openWorldHint` suggest (ADR 0253 §3)" }
+        access_set_by_person: { type: boolean, default: false, description: "a person set `access` and `effects`: a discovery never overwrites them (ADR 0253 §2)" }
+        definition_digest: { type: [string, "null"], description: "the sha256 of the tool's whole definition in force: its input schema, description, title and four MCP hints (ADR 0254 §1). Null until the first discovery after an upgrade, which learns it without closing anything" }
+        definition: { type: [object, "null"], additionalProperties: true, description: "the definition in force: `inputSchema`, `description`, `title`, `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`)" }
+        pending_definition: { oneOf: [{ $ref: "#/components/schemas/HeldDefinition" }, { type: "null" }], description: "what the server changed the tool to, held while the operation is closed: the description the model reads stays the one in force until a person accepts it (ADR 0254 §3)" }
+    HeldDefinition:
+      type: object
+      required: [definition_digest, definition, access]
+      properties:
+        definition_digest: { type: string, description: "what `definition_digest` of `OperationPatch` names to accept it" }
+        definition: { type: object, additionalProperties: true, description: "the held definition, shaped as `definition` of `ConnectorOperation`" }
+        access: { type: string, enum: [read, write], description: "the access that comes into force when it is accepted, unless a person set it (ADR 0253 §2)" }
+        effects: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/OperationEffect" }, default: [], description: "the effects that come into force when it is accepted, unless a person set them" }
+        changed: { type: array, items: { type: string, enum: [inputSchema, description, title, annotations, access, effects] }, default: [], description: "the parts that differ from the definition in force" }
+        orphaned_arguments: { type: array, items: { type: string }, default: [], description: "the arguments the operation's constraint (`arguments`) names that the held input schema no longer declares: accepting is refused (422) until the constraint is changed" }
+    OperationEffect:
+      type: string
+      enum: [destructive, external, exports_data]
+      description: "What a write does beyond `access` (ADR 0253). `destructive`: it removes or overwrites what no compensation restores. `external`: it reaches people or systems outside the organisation. `exports_data`: it sends the organisation's data out; such a call needs a person once its run read a restricted base. `destructive` and `external` only on a write."
     PlatformArgument:
       type: string
       enum: [action_key, work_item_key]
@@ -9977,6 +10092,9 @@ components:
       type: object
       properties:
         policy: { type: [string, "null"], enum: [allowed, approval, forbidden, null] }
+        access: { type: [string, "null"], enum: [read, write, null], description: "the organisation's classification (ADR 0253 §2). Refused (422) to lower what a plugin or a type declares; a write turned into a read asks for a fresh authentication (401 `step_up_required`). Once set, a discovery never overwrites it; absent leaves it" }
+        effects: { type: [array, "null"], uniqueItems: true, items: { $ref: "#/components/schemas/OperationEffect" }, description: "the operation's effects (ADR 0253). Refused (422) to remove a declared one, and `destructive` or `external` on a read; null or empty clears the ones the organisation added; absent leaves them" }
+        definition_digest: { type: [string, "null"], maxLength: 80, description: "accepts the held definition (`pending_definition`) by its digest, which then comes into force (ADR 0254 §3). Required to reopen (a policy other than `forbidden`) an operation whose server changed the tool: without it, or naming another digest, 409 `definition_held` with the held digest. With nothing held, a digest other than the one in force is a 409" }
         groups: { type: [array, "null"], items: { type: string } }
         price_usd: { type: [number, "null"], minimum: 0 }
         approver_group: { type: [string, "null"], description: "an identity-provider group; null clears it" }
@@ -10047,7 +10165,17 @@ components:
       required: [decision]
       properties:
         decision: { type: string, enum: [approve, reject] }
-        reason: { type: [string, "null"] }
+        reason: { type: [string, "null"], description: "required to reject; the agent whose run proposed the call reads it, as it reads an approval's note (ADR 0251)" }
+        arguments:
+          type: [object, "null"]
+          additionalProperties: true
+          description: >-
+            Approve with changes (ADR 0251 §5): the call's arguments as they will run. Only with `approve`, on an action
+            a run's tool call proposed, of one `connector.call`. Checked as a new call of that run would be: refused 400
+            outside the operation's input schema, 400 `arguments_outside_grant` outside a level's constraint (ADR 0128).
+            Refused 422 under a rule of one approval (nobody would confirm the change: reject with a message instead)
+            and when the arguments are unchanged. The decision records `arguments` and `replaces`; the change counts as
+            the changer's approval, and only approvals given since the last change count.
     ActionEffect:
       type: object
       required: [position, key, effect, status]
@@ -11823,13 +11951,13 @@ components:
       required: [id, kind, agent, created_at]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [version_published, production_moved, candidate_started, candidate_promoted, candidate_withdrawn, rolled_back, forked, lifecycle_changed] }
+        kind: { type: string, enum: [version_published, production_moved, candidate_started, candidate_promoted, candidate_withdrawn, rolled_back, forked, lifecycle_changed, suspended, eval_refused, now_responsible], description: "`suspended` (detail: `budget` or `stopped`), `eval_refused` (detail: `publication` or `promotion`) and `now_responsible` (detail: why: `transfer`, `member_removed`, `role_changed`) are for the agent's responsible person (ADR 0252 §1); `now_responsible` reaches only the person who has just become responsible" }
         agent: { type: string }
         fork: { type: [string, "null"], description: the fork a `forked` item names }
         actor: { type: [string, "null"] }
         version: { type: [integer, "null"] }
         previous_version: { type: [integer, "null"] }
-        detail: { type: [string, "null"], description: "what the move was (`promote`, `rollback`, `publish`) or the lifecycle reached" }
+        detail: { type: [string, "null"], description: "what the move was (`promote`, `rollback`, `publish`), the lifecycle reached, why the agent was suspended or its responsible person changed, or which gesture its eval gate refused" }
         created_at: { type: string, format: date-time }
         read_at: { type: [string, "null"], format: date-time }
     AgentNotificationList:
@@ -12672,6 +12800,37 @@ components:
         max_bases_per_search: { type: integer }
         bases: { type: array, items: { $ref: "#/components/schemas/AskKnowledgeBase" } }
         ask_installation: { type: [string, "null"], description: "The slug of the house assistant's installation, whose readiness says why a base is not searched (`knowledge_not_offered`, S63-89); null when Ask is not installed." }
+    AskLeftOut:
+      type: object
+      required: [tool, reason]
+      additionalProperties: false
+      properties:
+        tool: { type: string }
+        reason: { type: string, enum: [over_cap, bad_name, reserved], description: "past the cap (`over_cap`), a tool name the model APIs refuse (`bad_name`), or a connector whose name a turn's own tools use (`reserved`)" }
+    AskConnector:
+      type: object
+      required: [name, availability, offered, read_operations, offered_operations]
+      additionalProperties: false
+      description: One connector of the organisation as the "MCP servers Ask can use" table shows it (S63-118, ADR 0277).
+      properties:
+        name: { type: string }
+        description: { type: [string, "null"] }
+        identity: { type: [string, "null"], enum: [user_exchange, user_consent, null], description: "how Ask would call it, always as the person; null when it cannot (see `not_offerable`)" }
+        not_offerable: { type: [string, "null"], enum: [own_identity_only, outpost, gateway, not_mcp, null], description: "why it cannot be opened to Ask: it answers under its own identity only, it is reached through an outpost or the MCP gateway, or it is not an MCP server" }
+        availability: { type: string, description: "`all_projects` or `selected_projects`; opening a `selected_projects` connector lifts that for Ask's discussions" }
+        offered: { type: boolean }
+        read_operations: { type: integer, description: "the read operations the organisation's policy leaves `allowed`, not restricted to groups" }
+        offered_operations: { type: integer, description: "of those, the ones Ask is offered (0 when not offered)" }
+        left_out: { type: array, items: { $ref: "#/components/schemas/AskLeftOut" } }
+    AskConnectorList:
+      type: object
+      required: [items, tool_cap, can_change]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AskConnector" } }
+        tool_cap: { type: integer, description: "`TRANIBOR_ASK_SOURCE_TOOL_CAP`: the most tools all the open connectors offer to one turn" }
+        can_change: { type: boolean, description: "whether the caller may open and withdraw" }
+        ask_installation: { type: [string, "null"], description: "the slug of the house assistant's installation; null when Ask is not installed" }
     KnowledgeGrant:
       type: object
       required: [subject_type, subject, role]
@@ -14495,6 +14654,24 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/ConversationModel" } }
         default: { type: [string, "null"], description: "the model the discussion's assistant version calls when nothing is chosen; null without `conversation`" }
+    ConversationSource:
+      type: object
+      required: [connector, title, identity, state, tools]
+      additionalProperties: false
+      description: One MCP server Ask may use in a discussion, as the person's own (S63-118, ADR 0277).
+      properties:
+        connector: { type: string }
+        title: { type: string }
+        identity: { type: string, enum: [user_exchange, user_consent], description: "how Ask calls it for this person" }
+        state: { type: string, enum: [ready, connect, reconnect], description: "`ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose source's settings changed or whose grant the source ended)" }
+        connect_url: { type: [string, "null"], description: "where the person goes to connect, when `state` is not `ready`" }
+        tools: { type: integer, description: "the tools of this source a turn offers" }
+    ConversationSourceList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ConversationSource" } }
     ConversationFileList:
       type: object
       required: [items]
@@ -14593,6 +14770,7 @@ components:
         warnings: { type: array, items: { type: string } }
         title_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "`title` as a phrase; null when the title is the proposal's own summary (S63-95)." }
         warning_phrases: { type: array, items: { $ref: "#/components/schemas/Phrase" }, description: "`warnings` as phrases; `warning_phrases[i]` is `warnings[i]` (S63-95)." }
+        title_i18n: { type: object, additionalProperties: { type: string }, description: "`title` translated by language, when the title is a task's own description and its manifest declares `i18n.<lang>.description`; the console picks the person's language, else `title` (S63-113)." }
         restricted: { type: boolean, default: false, description: The proposal inherits the mark of a restricted knowledge base the discussion read. }
     ActionLine:
       type: object
@@ -14601,6 +14779,7 @@ components:
         label: { type: string }
         value: { type: string }
         label_key: { type: [string, "null"], description: "The key of a label the server fixed; null for a label made from a field's name (S63-95)." }
+        label_params: { type: object, additionalProperties: { type: string }, description: "What fills the `{placeholders}` of the `label_key` message (`field`), when it has any (S63-113)." }
         value_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "The value as a phrase when the server wrote it; null when it is the person's or the model's own words (S63-95)." }
     ActionForm:
       type: object
@@ -15305,7 +15484,7 @@ components:
         warnings:
           type: array
           items: { $ref: "#/components/schemas/AssistantReadinessItem" }
-          description: "What leaves some discussions without a tool the assistant declares but never changes `status` (S63-89): an optional need's closed operations (`need_closed`: forbidden, under approval for a read need, or restricted to groups, which a discussion's personal space never carries), the web the organisation's governed search does not serve to a personal space (`web_not_offered`), the knowledge a house assistant older than `ask` 0.3.2 does not reach (`knowledge_not_offered`), and the audience members whose discussions and tasks do not reach a need's `selected_projects` connector because it is not turned on for their personal space (`need_unreachable`): every tool of the need when no administrator bound it while it was restricted (it was restricted after an owner's binding), or a write approved in the console under the connector's own identity, which a binding never lifts. An administrator's binding to a `selected_projects` connector reaches it from the installation's discussions and tasks for the need's reads and inline writes."
+          description: "What leaves some discussions without a tool the assistant declares but never changes `status` (S63-89): an optional need's closed operations (`need_closed`: forbidden, under approval for a read need, or restricted to groups, which a discussion's personal space never carries), the web the organisation's governed search does not serve to a personal space (`web_not_offered`), the knowledge a house assistant older than `ask` 0.3.3 does not reach (`knowledge_not_offered`), and the audience members whose discussions and tasks do not reach a need's `selected_projects` connector because it is not turned on for their personal space (`need_unreachable`): every tool of the need when no administrator bound it while it was restricted (it was restricted after an owner's binding), or a write approved in the console under the connector's own identity, which a binding never lifts. An administrator's binding to a `selected_projects` connector reaches it from the installation's discussions and tasks for the need's reads and inline writes."
     MachineAccountCreate:
       type: object
       required: [slug]
@@ -15556,6 +15735,30 @@ components:
           description: >-
             Whether the workspace is fixed (ADR 0124 §3): a step touched it, so `fields.repository` may
             no longer name another one.
+        workspaces:
+          type: array
+          items: { type: string }
+          maxItems: 10
+          description: >-
+            Every workspace the work item works on (ADR 0275 §1): its scope, `workspace` first, then the
+            others in the project's order. One entry for a scope of one, empty for a project without one.
+        change_set:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/ChangeSetMember" }
+          description: >-
+            The change requests the work item proposes, one per workspace it changed (ADR 0275 §5), in the
+            order they were opened. `links` still holds the lead's as `change_request`. Empty before the
+            first one opens.
+        change_set_state:
+          type: [string, "null"]
+          enum: [open, merged, partially_merged, closed, null]
+          description: >-
+            The change set as a whole (ADR 0275 §7), derived from its members' states: `open` while none
+            is merged and one is still open; `merged` when every member is merged; `partially_merged` when
+            at least one is merged and another is not (a merge in progress, or one that stopped at a
+            failure: merged members are never reverted); `closed` when every member is closed unmerged.
+            Null while `change_set` is empty.
         totals: { $ref: "#/components/schemas/Totals" }
         budget_usd: { type: [number, "null"], description: "The budget given at launch or by the workflow (ADR 0047); the policy's applies otherwise." }
         estimate: { oneOf: [{ $ref: "#/components/schemas/CostEstimate" }, { type: "null" }] }
@@ -15594,6 +15797,18 @@ components:
             `workflow_version`, `url`, dates and `restricted_knowledge` are filled; everything else is empty.
         created_at: { type: string, format: date-time }
         closed_at: { type: [string, "null"], format: date-time }
+    ChangeSetMember:
+      type: object
+      description: >-
+        One change request of a work item's change set (ADR 0275 §5): the workspace it changes, where it
+        can be seen, the work ref it proposes and its state. `partially_merged` is the change set's state
+        (`WorkItem.change_set_state`), never a member's.
+      required: [workspace, url, ref, state]
+      properties:
+        workspace: { type: string, description: "The workspace's name in its project (ADR 0124)." }
+        url: { type: string, description: "Where the change request can be seen." }
+        ref: { type: string, description: "The work ref the change request proposes to bring in." }
+        state: { type: string, enum: [open, merged, closed] }
     Responsible:
       type: object
       description: >-
@@ -15900,6 +16115,29 @@ components:
         token: { type: [string, "null"] }
         expires_at: { type: [string, "null"], format: date-time }
         repository: { type: [string, "null"], description: "`owner/name`: the only repository the token opens." }
+        grants:
+          x-plugin: software-delivery
+          type: array
+          maxItems: 10
+          description: >-
+            A scope of several repositories (ADR 0275 §8): one token per owner, opening that owner's
+            repositories of the scope and no other. Absent for a scope of one, where `token`, `expires_at`
+            and `repository` say everything as before; when present, `token`, `expires_at` and `repository`
+            are the lead member's owner's grant, so a reader of one token still reads one.
+          items:
+            type: object
+            additionalProperties: false
+            required: [owner, repositories, token, expires_at]
+            properties:
+              owner: { type: string, description: "The account or organisation that owns the repositories." }
+              repositories:
+                type: array
+                minItems: 1
+                maxItems: 10
+                items: { type: string }
+                description: "`owner/name` of each repository the token opens."
+              token: { type: string }
+              expires_at: { type: string, format: date-time }
     WorkItemJourney:
       type: object
       description: >-
@@ -16841,6 +17079,40 @@ components:
         without_memory: { $ref: "#/components/schemas/MemoryAbGroup" }
         verdict: { type: string }
         detail: { type: string, default: "" }
+        starved_projects:
+          type: array
+          items: { type: string }
+          description: "Projects with memory on whose runs received no memory over the window (#2776): counted in neither group"
+    ProjectMemorySummary:
+      type: object
+      required: [project]
+      properties:
+        project: { type: string }
+        name: { type: string, nullable: true }
+        enabled: { type: boolean, default: false }
+        can_manage: { type: boolean, default: false, description: "the caller may change this memory; only they get the provider's raw error" }
+        health:
+          type: string
+          enum: [ok, failing, "off"]
+          default: "off"
+          description: "`ok`: the memory loop's last cycle did not fail; `failing`: it did (no search is made to tell); `off`: memory is off for the project"
+        health_detail: { type: string, default: "", description: "the raw error, for who can manage the memory; empty otherwise" }
+        pending: { type: integer, nullable: true, description: "proposals waiting for review, counted up to 100; null when the queue could not be read" }
+        pending_more: { type: boolean, default: false }
+        runs: { type: integer, default: 0, description: runs created over the window }
+        runs_fed: { type: integer, default: 0, description: those whose context pack carried at least one memory }
+        last_fed_at: { type: string, format: date-time, nullable: true }
+        ingestion_failing: { type: boolean, default: false, description: "the memory loop's last cycle failed, and none succeeded since" }
+        last_ingested_at: { type: string, format: date-time, nullable: true }
+        ingestion_failed_at: { type: string, format: date-time, nullable: true }
+        ingestion_error: { type: string, default: "", description: "the raw error, for who can manage the memory; empty otherwise" }
+    MemoryOverview:
+      type: object
+      required: [org]
+      properties:
+        org: { type: string }
+        weeks: { type: integer, default: 4 }
+        projects: { type: array, items: { $ref: "#/components/schemas/ProjectMemorySummary" } }
     CrossBackendArm:
       type: object
       properties:
@@ -17294,6 +17566,25 @@ components:
         target_id: { type: [string, "null"] }
         payload: { type: object, additionalProperties: true }
         ts: { type: string, format: date-time }
+        org: { type: [string, "null"], description: "The organisation's slug; null for a platform entry." }
+        actor_email: { type: [string, "null"] }
+        actor_name: { type: [string, "null"] }
+    AuditEntryIntegrity:
+      type: object
+      description: The local check of one entry; the whole chain is verified by `tranibor-admin audit verify`.
+      required: [seq, prev_hash, hash, content_matches, links_to_previous]
+      properties:
+        seq: { type: integer }
+        prev_hash: { type: string }
+        hash: { type: string }
+        content_matches: { type: boolean }
+        links_to_previous: { type: boolean }
+    AuditEntryDetail:
+      allOf:
+        - { $ref: "#/components/schemas/AuditEntry" }
+        - type: object
+          properties:
+            integrity: { oneOf: [{ $ref: "#/components/schemas/AuditEntryIntegrity" }, { type: "null" }] }
     AuditPage:
       type: object
       required: [items, meta]

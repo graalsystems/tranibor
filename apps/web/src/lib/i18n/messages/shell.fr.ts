@@ -5,6 +5,7 @@
 import type { shell as english } from "./shell.en";
 
 export const shell: Record<keyof typeof english, string> = {
+  "shell.nav.home": "Accueil", // lang: fr-ok
   "shell.nav.ask": "Ask", // lang: fr-ok
   "shell.nav.projects": "Projets", // lang: fr-ok
   "shell.nav.agents": "Agents", // lang: fr-ok
@@ -462,6 +463,24 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.memories.adminOnly": "Seul un administrateur de l'organisation crée une mémoire d'organisation.", // lang: fr-ok
   "shell.memories.archiveQuestion":
     "Archiver {n} mémoire(s) : {names} ? Les agents cessent de les lire et rien n'y est plus écrit ; elles peuvent être restaurées.", // lang: fr-ok
+  "shell.memories.projectMemories": "Mémoires des projets", // lang: fr-ok
+  "shell.memories.noProject": "Aucun projet lisible", // lang: fr-ok
+  "shell.memories.noProjectHint": "Ce que les agents apprennent dans un projet est gardé dans la mémoire de ce projet.", // lang: fr-ok
+  "shell.memories.project": "Projet", // lang: fr-ok
+  "shell.memories.health": "Mémoire", // lang: fr-ok
+  "shell.memories.healthOk": "répond", // lang: fr-ok
+  "shell.memories.healthFailing": "ne répond pas", // lang: fr-ok
+  "shell.memories.healthOff": "désactivée", // lang: fr-ok
+  "shell.memories.pending": "À examiner", // lang: fr-ok
+  "shell.memories.fedRuns": "Runs nourris ({weeks} sem.)", // lang: fr-ok
+  "shell.memories.lastFed": "Dernier apport", // lang: fr-ok
+  "shell.memories.failing": // lang: fr-ok
+    "La mémoire de {projects} ne répond pas : les runs ne reçoivent aucune mémoire et ce qu'ils apprennent n'est pas enregistré. Survolez l'état pour voir l'erreur.", // lang: fr-ok
+  "shell.memories.learningStopped": "La mémoire n'apprend plus", // lang: fr-ok
+  "shell.memories.learningStoppedHint":
+    "La dernière écriture en mémoire des runs de ces projets a échoué : ce que les agents apprennent est perdu tant que cela ne marche pas.", // lang: fr-ok
+  "shell.memories.learningStoppedSince": "échec {when} ; dernier succès {last}", // lang: fr-ok
+  "shell.memories.never": "jamais", // lang: fr-ok
   "shell.memory.decisionRefused": "décision refusée", // lang: fr-ok
   "shell.memory.changeRefused": "changement refusé", // lang: fr-ok
   "shell.memory.eyebrow": "Mémoire d'organisation", // lang: fr-ok

@@ -86,10 +86,12 @@ async def test_a_secondary_repository_event_reaches_its_project(client: AsyncCli
         "acme/platform-ee#7",
         "acme/platform#7",
     }
-    assert by_key["acme/platform-agents#7"]["fields"]["repository"] == "agents"
-    assert by_key["acme/platform-ee#7"]["fields"]["repository"] == "ee"
-    # The primary is the default: nothing is written.
-    assert "repository" not in by_key["acme/platform#7"]["fields"]
+    # ADR 0275 §11: an issue of a secondary repository no longer narrows its work item to it — a ticket is
+    # a need, its scope the project's default (`all`), whichever repository its issue was filed in.
+    for key in by_key:
+        assert "repository" not in by_key[key]["fields"], key
+        assert by_key[key]["workspaces"] == ["platform", "agents", "ee"], key
+        assert by_key[key]["workspace"] == "platform", key
 
 
 async def test_the_repository_is_matched_whatever_its_case_or_form(client: AsyncClient, admin: str) -> None:
@@ -97,7 +99,9 @@ async def test_the_repository_is_matched_whatever_its_case_or_form(client: Async
 
     await _opened(client, "Acme/Platform-Agents", "d-case")
 
-    assert [i["fields"].get("repository") for i in await _items(client, project)] == ["agents"]
+    items = await _items(client, project)
+    assert len(items) == 1, "the event reached the project that declares the repository"
+    assert "repository" not in items[0]["fields"], "and does not narrow its scope (ADR 0275 §11)"
 
 
 async def test_a_repository_two_projects_hold_is_not_routed(client: AsyncClient, admin: str) -> None:
@@ -157,6 +161,32 @@ async def test_its_own_organisations_installation_still_routes(client: AsyncClie
     await _opened(client, "acme/platform-agents", "d-own")
 
     assert [i["tracker_key"] for i in await _items(client, project)] == ["acme/platform-agents#7"]
+
+
+async def test_another_organisations_installation_keeps_a_namesake_project_from_the_events(
+    client: AsyncClient, admin: str
+) -> None:
+    """#2764: a project whose slug is the repository's name does not receive `<owner>/<name>` when another
+    organisation claimed the owner's installation: a slug is unique per organisation, not per instance."""
+    project = await _project(
+        client, "billing-api", {"repo": {"url": "https://github.com/northwind/billing-api"}}
+    )
+    await claim_for(43, "Acme", await add_organisation("acme-org"))
+
+    await _opened(client, "acme/billing-api", "d-namesake")
+
+    assert await _items(client, project) == []
+
+
+async def test_its_own_organisations_installation_still_routes_by_slug(
+    client: AsyncClient, admin: str
+) -> None:
+    project = await _project(client, "billing-api", {"repo": {"url": "https://github.com/acme/billing-api"}})
+    await claim_for(44, "Acme", await _org_id("northwind"))
+
+    await _opened(client, "acme/billing-api", "d-own-slug")
+
+    assert [i["tracker_key"] for i in await _items(client, project)] == ["acme/billing-api#7"]
 
 
 async def _org_id(slug: str) -> str:

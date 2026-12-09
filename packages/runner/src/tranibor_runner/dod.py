@@ -7,6 +7,7 @@ pass". The number of iterations comes from the project's policy.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -66,6 +67,9 @@ class DodReport:
 
     #: {name: true/false} for the facts MEASURED by a command (the project's `dod.facts`).
     facts: dict[str, bool] = field(default_factory=dict)
+    #: The tests run and failed across the members of a scope of several repositories, summed (ADR 0275
+    #: §3); `None`: read from the `tests` check's output, the one repository's.
+    test_counts: dict[str, int] | None = None
 
     def evidence(self) -> Evidence:
         """What this pass measured, as named facts (ADR 0056): the tests, lint and typecheck of the
@@ -73,7 +77,11 @@ class DodReport:
         tests = self.get("tests")
         lint = self.get("lint")
         typecheck = self.get("typecheck")
-        counts = _parse_test_counts(tests.output if tests else "")
+        counts = (
+            self.test_counts
+            if self.test_counts is not None
+            else _parse_test_counts(tests.output if tests else "")
+        )
         checked: dict[str, str | int | bool | None] = {
             "tests_passed": None if tests is None or tests.skipped else tests.ok,
             "tests_run": counts.get("run"),
@@ -151,25 +159,83 @@ async def run_checks(
     timeout: float = 1800.0,
     launcher: Launcher | None = None,
     env: dict[str, str] | None = None,
+    members: Sequence[str] = (),
 ) -> DodReport:
     """Run tests, lint and typing. A missing command is `skipped`, never `ok`.
 
     With a `launcher` they run in the agent's container (ADR 0146 §6), with `env` on top of the
     runner's own credential-free environment: they execute the code the agent wrote, and the runner
-    starts nothing it could have written."""
+    starts nothing it could have written.
+
+    `members`: the directories, under `workspace`, of the repositories of a scope of several (ADR 0275
+    §3) the step may change. The commands then run in each, each check passing only when it passes in
+    every one, and the project's facts at the root."""
     report = DodReport()
+    if members:
+        ran = [
+            (folder, await _run_commands(stage_input, workspace / folder, timeout, launcher, env))
+            for folder in members
+        ]
+        report.checks.extend(_across(ran))
+        report.test_counts = _summed_counts(ran)
+    else:
+        report.checks.extend(await _run_commands(stage_input, workspace, timeout, launcher, env))
+    await _measure_facts(stage_input, workspace, report, timeout=timeout, launcher=launcher, env=env)
+    return report
+
+
+async def _run_commands(
+    stage_input: StageInput,
+    workspace: Path,
+    timeout: float,
+    launcher: Launcher | None,
+    env: dict[str, str] | None,
+) -> list[CheckOutcome]:
+    """The repository commands, in `workspace`."""
+    checks: list[CheckOutcome] = []
     for name, command in commands_for(stage_input, workspace).items():
         if not command:
-            report.checks.append(CheckOutcome(name=name, command="", ok=False, skipped=True))
+            checks.append(CheckOutcome(name=name, command="", ok=False, skipped=True))
             continue
         result: CommandResult = await run_command(
             command, cwd=workspace, timeout=timeout, launcher=launcher, env=env
         )
-        report.checks.append(
-            CheckOutcome(name=name, command=command, ok=result.ok, output=_truncate(result.output))
+        checks.append(CheckOutcome(name=name, command=command, ok=result.ok, output=_truncate(result.output)))
+    return checks
+
+
+def _across(ran: list[tuple[str, list[CheckOutcome]]]) -> list[CheckOutcome]:
+    """One check per name across the members: skipped when every member skips it, passing when it passes
+    in every member that runs it. Its command says where each ran (`cd <member> && …`), as the agent
+    reproduces it from the root; its output is the failing members', each under its name, or every
+    member's when none fails."""
+    names = list(dict.fromkeys(check.name for _, checks in ran for check in checks))
+    combined: list[CheckOutcome] = []
+    for name in names:
+        done = [(folder, c) for folder, checks in ran for c in checks if c.name == name and not c.skipped]
+        if not done:
+            combined.append(CheckOutcome(name=name, command="", ok=False, skipped=True))
+            continue
+        shown = [(folder, c) for folder, c in done if not c.ok] or done
+        combined.append(
+            CheckOutcome(
+                name=name,
+                command=" ; ".join(f"cd {folder} && {c.command}" for folder, c in done),
+                ok=all(c.ok for _, c in done),
+                output=_truncate("\n".join(f"[{folder}]\n{c.output}" for folder, c in shown)),
+            )
         )
-    await _measure_facts(stage_input, workspace, report, timeout=timeout, launcher=launcher, env=env)
-    return report
+    return combined
+
+
+def _summed_counts(ran: list[tuple[str, list[CheckOutcome]]]) -> dict[str, int]:
+    """The tests run and failed, summed over the members whose test output says them."""
+    total: dict[str, int] = {}
+    for _, checks in ran:
+        tests = next((c for c in checks if c.name == "tests" and not c.skipped), None)
+        for key, value in _parse_test_counts(tests.output if tests else "").items():
+            total[key] = total.get(key, 0) + value
+    return total
 
 
 async def _measure_facts(

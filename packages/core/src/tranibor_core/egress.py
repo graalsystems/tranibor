@@ -127,7 +127,14 @@ class EgressRefusedError(TraniborError):
     ceiling excludes, or the organisation's network bounds refuse)."""
 
     def __init__(
-        self, host: str, port: int, family: str, reason: Reason, org: str = "", detail: str = ""
+        self,
+        host: str,
+        port: int,
+        family: str,
+        reason: Reason,
+        org: str = "",
+        detail: str = "",
+        allowed_for: tuple[str, ...] = (),
     ) -> None:
         self.host = host
         self.port = port
@@ -136,14 +143,29 @@ class EgressRefusedError(TraniborError):
         self.org = org
         #: for `network_policy`: what refused it (`denied:<pattern>`, `not_allowed`)
         self.detail = detail
-        super().__init__(refusal_message(host, port, family, reason, org, detail))
+        #: for `org_absent`: the other families an `allowed` rule opens this host and port to (#2835)
+        self.allowed_for = allowed_for
+        super().__init__(refusal_message(host, port, family, reason, org, detail, allowed_for))
 
 
 def refusal_message(
-    host: str, port: int, family: str, reason: Reason, org: str = "", detail: str = ""
+    host: str,
+    port: int,
+    family: str,
+    reason: Reason,
+    org: str = "",
+    detail: str = "",
+    allowed_for: tuple[str, ...] = (),
 ) -> str:
     where = f"organisation {org}" if org else "this organisation"
     target = f"{host}:{port}" if port != 443 else host
+    if reason == "org_absent" and allowed_for:
+        # The host IS open, for other pod families: "not allowed" would send the administrator to a
+        # rule that already reads `allowed` (#2835). Name the family its `used_by` lacks.
+        return (
+            f"egress refused: `{target}` is allowed in {where} for {', '.join(allowed_for)} but not for "
+            f"{family} (used_by) — an administrator adds {family} to the rule's `used_by` in /admin/egress"
+        )
     if reason == "network_policy":
         return (
             f"egress refused: `{target}` is refused by the network policy of {where} "
@@ -232,7 +254,18 @@ class EgressPolicy:
         if self.mode == "warn":
             _log_would_refuse(verdict, origin, reason, self.org)
             return verdict
-        raise EgressRefusedError(host, port, family, reason, self.org)
+        allowed_for = self.allowed_for(verdict.host, port, family) if reason == "org_absent" else ()
+        raise EgressRefusedError(host, port, family, reason, self.org, allowed_for=allowed_for)
+
+    def allowed_for(self, host: str, port: int, family: str) -> tuple[str, ...]:
+        """The OTHER families an `allowed` rule opens `(host, port)` to: a host refused to `family` that
+        one of them covers is a `used_by` too narrow, not a host nobody opened (#2835)."""
+        host = normalize_host(host, allow_wildcard=True)
+        return tuple(
+            other
+            for other in FAMILIES
+            if other != family and any(rule.covers(host, port, other) for rule in self.rules)
+        )
 
 
 def _log_would_refuse(verdict: Verdict, origin: str, reason: str, org: str) -> None:

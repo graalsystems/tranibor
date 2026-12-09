@@ -1,8 +1,9 @@
-"""A project's repositories and a work item's target, on the API (S58-03, ADR 0124).
+"""A project's repositories and a work item's scope, on the API (S58-03, ADR 0124; S58-08, ADR 0275).
 
 The project of the scene holds `billing-api` (its primary) and, once declared, `diamctl`. A caller who
-names a repository is answered at once: an unknown name is 422, a change once the work item is fixed to
-its repository is 409; a tracker label is copied; the work item says which repository it works on.
+names a repository, or a list of them, is answered at once: an unknown name or more than a scope holds is
+422, a change that drops a fixed repository the work item already pushed to or opened a pull request on is
+409; a tracker label is copied; the work item says which repositories it works on.
 """
 
 from __future__ import annotations
@@ -64,6 +65,16 @@ async def _documents(item_id: str, **documents: Any) -> None:
         item.documents = {**(item.documents or {}), **documents}
 
 
+async def _pull_request(item_id: str, url: str) -> None:
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        item = await session.get(WorkItem, item_id)
+        assert item is not None
+        item.pr_url = url
+
+
 async def test_the_project_config_takes_its_repositories_and_refuses_them_without_a_primary(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
@@ -120,13 +131,17 @@ async def test_a_person_moves_a_work_item_until_it_is_fixed(
     assert moved.json()["workspace"] == "diamctl"
 
     await _documents(item["id"], repository_fixed="diamctl")  # a stage cloned it
+    await _pull_request(item["id"], "https://github.com/northwind/diamctl/pull/3")  # and opened its PR
     fixed = (await client.get(url)).json()
     assert fixed["workspace"] == "diamctl" and fixed["workspace_fixed"] is True
     refused = await client.patch(url, json={"fields": {"repository": "billing-api"}})
     assert refused.status_code == 409, refused.text
-    assert "works on `diamctl` since its first step" in refused.text
-    back_to_primary = await client.patch(url, json={"fields": {"repository": None}})
-    assert back_to_primary.status_code == 409, "removing it would move it to the primary"
+    assert "a pull request on `diamctl` since its first step" in refused.text
+    assert refused.json()["code"] == "narrowing_removes"
+    # ADR 0275 §2: a field that says nothing keeps the fixed scope, it no longer moves it to the primary.
+    cleared = await client.patch(url, json={"fields": {"repository": None}})
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["workspace"] == "diamctl" and cleared.json()["workspace_fixed"] is True
     same = await client.patch(url, json={"fields": {"repository": "diamctl", "finding": "CVE-2026-9"}})
     assert same.status_code == 200, same.text
 
@@ -149,6 +164,8 @@ async def test_a_work_item_that_ran_on_a_repository_is_fixed_to_it(
                 attempt=1,
                 status="succeeded",
                 stage_input={"delivery": {"repo": {"url": "https://github.com/northwind/billing-api.git"}}},
+                # ADR 0275 §2: what a narrowing may not drop is a repository the work item pushed to.
+                result={"status": "done", "delivery": {"branch": "tranibor/1", "commits": ["c0ffee"]}},
             )
         )
     url = f"/api/v1/work-items/{item['id']}"

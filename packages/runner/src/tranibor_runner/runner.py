@@ -34,7 +34,14 @@ from tranibor_contracts import (
     StageStatus,
     is_inert_binary_path,
 )
-from tranibor_contracts.delivery import ResultDelivery, branch_of, commits_of, repository_of, without_commands
+from tranibor_contracts.delivery import (
+    MemberBranch,
+    ResultDelivery,
+    branch_of,
+    commits_of,
+    repository_of,
+    without_commands,
+)
 from tranibor_contracts.enums import RunCredential, SubscriptionProvider
 from tranibor_contracts.env import with_legacy
 from tranibor_contracts.wire import run_relative
@@ -68,7 +75,7 @@ from .budget import (
     subscription_limit,
     subscription_signed_out,
 )
-from .client import InternalApiError, InternalClient
+from .client import GitGrant, InternalApiError, InternalClient
 from .config import RunnerSettings, agent_base_environment, get_settings
 from .dod import CheckOutcome, DodReport, run_checks
 from .egress import AUTH_VARIABLE as EGRESS_AUTH_VARIABLE
@@ -107,7 +114,7 @@ from .remote import (
     run_remote,
 )
 from .result import complete_result, fallback_result, load_result, repair_prompt, write_result
-from .scope import check_scope
+from .scope import check_scope, with_read_only_denied
 from .skills import InvalidSkill, place_skills
 from .subscription import (
     ALL_TOKEN_VARIABLES,
@@ -130,7 +137,19 @@ from .subscription import (
     vendor_cli_base,
     vendor_environment,
 )
-from .workspace import Workspace, agent_git_env, agent_home, git_dir_for, inline_outputs, workspace_env
+from .workspace import (
+    Member,
+    Workspace,
+    WorkspaceError,
+    agent_git_env,
+    agent_home,
+    git_dir_for,
+    inline_outputs,
+    is_local_url,
+    member_ref,
+    owner_of_url,
+    workspace_env,
+)
 
 if TYPE_CHECKING:
     from tranibor_tools_mcp.bridge import Bridge
@@ -339,6 +358,15 @@ class Runner:
         self.isolation: dict[str, str] = {"mode": "process"}
         #: The run's git token (S22-07): in memory only, for the clone and the push.
         self.git_token: str | None = None
+        #: A scope of several repositories' tokens, one per owner (ADR 0275 §8), as the API minted them:
+        #: in memory only, like `git_token`; `None` until asked, and for a scope of one.
+        self.git_grants: list[GitGrant] | None = None
+        #: The token each member of a scope of several repositories is fetched and pushed with, by name
+        #: (`None`: a member on this machine's file system, which no credential opens).
+        self.git_tokens: dict[str, str | None] = {}
+        #: The directories, under the workspace, where the project's checks run for a scope of several
+        #: repositories (ADR 0275 §3): its `write` members'. Empty: at the root, as before.
+        self.check_members: list[str] = []
         #: The run's compression proxy (ADR 0055), when it runs one.
         self.compressor: compression.Compressor | None = None
         #: The platform's tool server, when the run serves it itself (no sidecar).
@@ -484,13 +512,10 @@ class Runner:
 
         # 2. clone and branch, with the run's git token (S22-07): without it, a private repository returned
         # "Repository not found". It stays in memory, never in the workspace nor in the journal.
-        await self._ask_for_git_token(client, journal, stage_input)
-        try:
-            await workspace.prepare(stage_input, token=self.git_token)
-        except Exception as exc:
-            await journal.record("run.failed", {"phase": "clone", "error": str(exc)[:500]})
-            await journal.flush()
-            return RunOutcome(Exit.CLONE_FAILED, detail=str(exc))
+        prepared = await self._prepare(client, journal, stage_input, workspace)
+        if isinstance(prepared, RunOutcome):
+            return prepared
+        stage_input = prepared
         # Without a repository, the reference is git's empty tree: everything the agent writes is
         # therefore "added", which is exactly the truth for a directory that had nothing.
         base = (
@@ -551,7 +576,13 @@ class Runner:
         # The agent reads its repository with its own git: the same `safe.directory` as the
         # runner, counted on the environment it will really receive (the runner's without the run's
         # credentials, ADR 0115, or a subscription run's allowlist of it, then its own).
-        env.update(agent_git_env({**self._agent_base(), **env}, workspace.path))
+        env.update(
+            agent_git_env(
+                {**self._agent_base(), **env},
+                workspace.path,
+                *(member.workspace.path for member in workspace.members),
+            )
+        )
         await self._register_context_parts(journal, stage_input, workspace.path, plan, written)
 
         probe = self._gateway_probe(stage_input, journal)
@@ -606,7 +637,12 @@ class Runner:
                 ),
             ) as agent:
                 # 7. premier tour
-                prompt = _under_the_recap(recap_text, self._prompt(stage_input, workspace.path))
+                prompt = _under_the_recap(
+                    recap_text,
+                    self._prompt(
+                        stage_input, workspace.path, playbook_in_system=_carries_playbook(plan, workspace)
+                    ),
+                )
                 await self._record_tool_instructions(journal, prompt)
                 budget_seconds = stage_input.budget.max_minutes * 60
                 # A key the gateway refuses for budget refuses every further turn too: no DoD
@@ -1253,7 +1289,9 @@ class Runner:
             if self.launcher is not None
             else None
         )
-        return await run_checks(stage_input, workspace, launcher=self.launcher, env=env)
+        return await run_checks(
+            stage_input, workspace, launcher=self.launcher, env=env, members=self.check_members
+        )
 
     async def _egress_credential(self, client: Any) -> str:
         """What the proxy variables carry (ADR 0115): the run's egress token, which opens the run's
@@ -1864,18 +1902,26 @@ class Runner:
         except Exception:
             return None
 
-    def _prompt(self, stage_input: StageInput, workspace: Path) -> str:
+    def _prompt(self, stage_input: StageInput, workspace: Path, *, playbook_in_system: bool = False) -> str:
         """Rendered playbook + task. The playbook comes from the orchestrator, never from the repository.
 
         What the run gives the agent follows the playbook, before the task: its skills, its knowledge
         bases, and, when it was offered tool scripts, "Calling tools from a script" (S57-11b). That
         section was the tail of `task.md` until the first live matrix (2026-11-06): after the task's
         output contract, and after agent instructions that name each MCP tool to read, no model of it
-        wrote a script."""
+        wrote a script.
+
+        `playbook_in_system`: the backend's configuration already makes the playbook the agent's system
+        prompt (opencode, #2836), so the prompt leaves it out and opens with what follows it."""
+        task = (workspace / run_dir.path("task.md")).read_text(encoding="utf-8")
+        if playbook_in_system:
+            head = "\n\n".join(
+                part for part in (self.skills_index, self.knowledge_index, self.tool_instructions) if part
+            )
+            return f"{head}\n\n---\n\n{task}" if head else task
         playbook = stage_input.playbook.prompt or ""
         if not playbook and stage_input.playbook.prompt_url:
             playbook = f"(playbook: {stage_input.playbook.ref})"
-        task = (workspace / run_dir.path("task.md")).read_text(encoding="utf-8")
         if self.skills_index:
             playbook = f"{playbook}\n\n{self.skills_index}"
         if self.knowledge_index:
@@ -1942,13 +1988,70 @@ class Runner:
     async def _ask_for_git_token(
         self, client: InternalClient, journal: EventJournal, stage_input: StageInput
     ) -> None:
-        """The run's git token, kept in memory (S22-07). Without it, a public repo still clones."""
+        """The run's git token, kept in memory (S22-07). Without it, a public repo still clones.
+
+        A scope of several repositories asks for its grants instead, one token per owner (ADR 0275 §8):
+        `_member_tokens` then gives each member its owner's."""
         if repository_of(stage_input) is None:
+            return
+        if stage_input.delivery is not None and stage_input.delivery.repositories is not None:
+            try:
+                self.git_grants = list(await client.fetch_git_grants())
+            except Exception as exc:
+                self.git_grants = []
+                await journal.record("git.token", {"ok": False, "error": str(exc)[:300]})
             return
         try:
             self.git_token = await client.fetch_git_token()
         except Exception as exc:
             await journal.record("git.token", {"ok": False, "error": str(exc)[:300]})
+
+    async def _prepare(
+        self, client: InternalClient, journal: EventJournal, stage_input: StageInput, workspace: Workspace
+    ) -> StageInput | RunOutcome:
+        """The workspace cloned and branched, with the run's git token (S22-07), or the clone's failure.
+
+        For a scope of several repositories (ADR 0275 §3-4), the stage input the rest of the run reads has
+        its `read` members among the paths it must never write, and the project's checks run in each
+        `write` member's directory."""
+        await self._ask_for_git_token(client, journal, stage_input)
+        try:
+            await workspace.prepare(
+                stage_input, token=self.git_token, tokens=self._member_tokens(stage_input)
+            )
+        except Exception as exc:
+            await journal.record("run.failed", {"phase": "clone", "error": str(exc)[:500]})
+            await journal.flush()
+            return RunOutcome(Exit.CLONE_FAILED, detail=str(exc))
+        self.check_members = [member.spec.path for member in workspace.members if member.writable]
+        return with_read_only_denied(stage_input)
+
+    def _member_tokens(self, stage_input: StageInput) -> dict[str, str | None]:
+        """The token each member of a scope of several repositories is fetched and pushed with (ADR 0275
+        §8): the grant of the owner its URL names. A member reached over the network that no grant covers
+        fails the stage before anything is cloned: never an unauthenticated clone of one member of a scope,
+        which would read a public fork's tree or fail far from its cause. A member on this machine's file
+        system needs none. Empty for a scope of one, which keeps its one token."""
+        section = stage_input.delivery
+        if section is None or section.repositories is None:
+            return {}
+        by_owner = {grant.owner.lower(): grant.token for grant in self.git_grants or []}
+        tokens: dict[str, str | None] = {}
+        uncovered: list[str] = []
+        for member in section.repositories:
+            if is_local_url(member.url):
+                tokens[str(member.name)] = None
+            elif (owner := owner_of_url(member.url)) is not None and owner in by_owner:
+                tokens[str(member.name)] = by_owner[owner]
+            else:
+                uncovered.append(f"`{member.name}` ({owner_of_url(member.url) or 'no owner'})")
+        if uncovered:
+            raise WorkspaceError(
+                "no git token for " + ", ".join(uncovered) + ": the API minted none for its owner "
+                "(ADR 0275 §8), and a repository of the scope is never cloned without one"
+            )
+        self.git_tokens = tokens
+        return tokens
 
     async def _publish(
         self,
@@ -1965,6 +2068,9 @@ class Runner:
         if self.agent_connect is not None:
             await self.agent_connect.flush()
         await self._deliver(client, journal, workspace, stage_input, result)
+        if workspace.members:
+            await self._publish_scope(journal, workspace, stage_input, result, base, start_ref)
+            return await self._post(client, journal, workspace, stage_input, result)
         commit_message = _commit_message(stage_input, result)
         sha = await workspace.commit(commit_message)
         commits = await workspace.commits_since(base)
@@ -2012,7 +2118,114 @@ class Runner:
                     # A failed push is the costliest silent ending: the result says
                     # "done", and the next step finds nothing.
                     result.summary = f"{result.summary} (push refused: {push.output[-200:]})"
+        return await self._post(client, journal, workspace, stage_input, result)
 
+    async def _publish_scope(
+        self,
+        journal: EventJournal,
+        workspace: Workspace,
+        stage_input: StageInput,
+        result: StageResult,
+        base: str,
+        start_ref: str,
+    ) -> None:
+        """Commit and push a scope of several repositories, member by member (ADR 0275 §3-5).
+
+        Each `write` member with something to push is committed and pushed on its own work branch; a member
+        without changes pushes nothing; a `read` member is never committed nor pushed, and a change found
+        in one fails the step (`scope`). The result's `delivery.repositories` names each member pushed,
+        its branch and its head; `branch` and `commits` stay the lead member's, or the first pushed
+        member's when the lead pushed nothing (a reader of one repository then reads one that moved). The
+        diff facts count every member's files, relative to the root."""
+        message = _commit_message(stage_input, result)
+        since = start_ref or base
+        pushed: list[tuple[Member, list[str]]] = []
+        violations: list[str] = []
+        for member in workspace.members:
+            if not member.writable:
+                changed = await member.workspace.changed_files(member_ref(since, member.name))
+                if changed:
+                    violations += [member.prefixed(path) for path in changed]
+                    await journal.record(
+                        "git.push", {"repository": member.name, "ok": False, "refused": "read_only"}
+                    )
+                continue
+            sha = await member.workspace.commit(message)
+            commits = await member.workspace.commits_since(member_ref(base, member.name))
+            if not (sha or commits):
+                continue
+            if not self.settings.dry_run and not await self._push_member(journal, member, since, result):
+                continue
+            pushed.append((member, commits))
+
+        lead = next(((m, c) for m, c in pushed if m.name == workspace.lead), pushed[0] if pushed else None)
+        lead_spec = next(m.spec for m in workspace.members if m.name == workspace.lead)
+        result.artifacts.delivery = ResultDelivery(
+            branch=lead[0].spec.work_branch if lead else lead_spec.work_branch,
+            commits=lead[1] if lead else [],
+            repositories=[
+                MemberBranch(name=m.spec.name, branch=m.spec.work_branch, head=await m.workspace.head_sha())
+                for m, _ in pushed
+            ]
+            or None,
+        )
+        if start_ref:
+            # The lead member's start commit, as for one repository (S22-11); each member's beside it.
+            result.artifacts.reports[REPORT_START_COMMIT] = start_ref
+            for member in workspace.members:
+                result.artifacts.reports[f"{REPORT_START_COMMIT}:{member.name}"] = member_ref(
+                    start_ref, member.name
+                )
+        additions, deletions = await workspace.diff_stats(base)
+        result.evidence.facts = {
+            **(result.evidence.facts or {}),
+            "diff_lines": additions + deletions,
+            "diff_files": len(await workspace.changed_files(base)),
+        }
+        result.evidence.measured = sorted(
+            {*(result.evidence.measured or []), "facts.diff_files", "facts.diff_lines"}
+        )
+        if violations:
+            result.status = StageStatus.FAILED
+            result.reason = "scope"
+            result.summary = (
+                f"{result.summary} (read-only repository changed, never pushed: {', '.join(violations[:5])})"
+            )[:4000]
+
+    async def _push_member(
+        self, journal: EventJournal, member: Member, since: str, result: StageResult
+    ) -> bool:
+        """One member's push on its work branch, with its owner's token; whether it left. A subscription
+        run's push is read first, member by member, as for one repository (ADR 0264 §6)."""
+        own = member.workspace
+        if (refusal := await self._subscription_in_the_push(own, member_ref(since, member.name))) is not None:
+            await journal.record("git.push", {"repository": member.name, **refusal})
+            result.status = StageStatus.FAILED
+            result.reason = str(refusal["refused"])
+            result.summary = (
+                f"{result.summary} (push of `{member.name}` refused: the commits hold a model subscription "
+                "credential, or could not be read; nothing of it was pushed)"
+            )[:4000]
+            return False
+        push = await own.push(member.spec.work_branch, token=self.git_tokens.get(member.name))
+        await journal.record(
+            "git.push", {"repository": member.name, "ok": push.ok, "output": push.output[-500:]}
+        )
+        if not push.ok:
+            result.summary = f"{result.summary} (push of `{member.name}` refused: {push.output[-200:]})"[
+                :4000
+            ]
+        return push.ok
+
+    async def _post(
+        self,
+        client: InternalClient,
+        journal: EventJournal,
+        workspace: Workspace,
+        stage_input: StageInput,
+        result: StageResult,
+    ) -> StageResult:
+        """The result journaled, written and posted (step 12)."""
         result.artifacts.context_pack_url = stage_input.context_pack_url
         # The whole result goes into the journal BEFORE it is posted (#410): the journal is what
         # the API already holds, so when the post fails the orchestrator still finds the result
@@ -2047,6 +2260,20 @@ def _work_branch(stage_input: StageInput) -> ResultDelivery | None:
     a repository."""
     repository = repository_of(stage_input)
     return ResultDelivery(branch=repository.work_branch) if repository else None
+
+
+def _carries_playbook(plan: Any, workspace: Workspace) -> bool:
+    """Whether the agent will read the playbook as its system prompt (#2836): the plan names the file
+    that carries it, and the workspace holds that file as the plan wrote it. A repository's own file, or
+    one an earlier run of the step left with another playbook, carries something else: the playbook then
+    stays in the first prompt."""
+    name = getattr(plan, "instructions_file", None)
+    if not name:
+        return False
+    try:
+        return bool((workspace.path / name).read_text(encoding="utf-8") == plan.files[name])
+    except (OSError, KeyError):
+        return False
 
 
 def _materialize(plan: Any, workspace: Workspace, stage_input: StageInput) -> list[str]:

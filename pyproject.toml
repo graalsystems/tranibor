@@ -1,6 +1,6 @@
 [project]
 name = "choregos-workspace"
-version = "0.31.2"
+version = "0.31.3"
 description = "Tranibor — a platform of governed agents (GRAAL.SYSTEMS SAS)"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

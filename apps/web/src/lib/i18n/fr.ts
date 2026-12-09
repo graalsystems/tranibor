@@ -13,6 +13,8 @@ import { partsA } from "./messages/partsA.fr";
 import { partsB } from "./messages/partsB.fr";
 import { shell } from "./messages/shell.fr";
 import { lib } from "./messages/lib.fr";
+import { home } from "./messages/home.fr";
+import { statusbar } from "./messages/statusbar.fr";
 
 export const fr: Messages = {
   "common.close": "Fermer", // lang: fr-ok
@@ -148,6 +150,14 @@ export const fr: Messages = {
   "ask.source.workflow_of": "Fonctionnement de {project}", // lang: fr-ok
   "ask.source.changes_since": "Ce qui a changé depuis le {since}", // lang: fr-ok
   "ask.source.changes": "Ce qui a changé", // lang: fr-ok
+  "ask.source.run": "Exécution {stage} ({status})", // lang: fr-ok
+  "ask.source.run_no_stage": "Exécution ({status})", // lang: fr-ok
+  "ask.source.status.queued": "en attente", // lang: fr-ok
+  "ask.source.status.running": "en cours", // lang: fr-ok
+  "ask.source.status.succeeded": "réussie", // lang: fr-ok
+  "ask.source.status.failed": "échouée", // lang: fr-ok
+  "ask.source.status.cancelled": "annulée", // lang: fr-ok
+  "ask.source.status.timed_out": "expirée", // lang: fr-ok
   "ask.failed": "L'assistant n'a pas pu répondre.", // lang: fr-ok
   "ask.turnFailed": "La réponse n'a pas pu aboutir.", // lang: fr-ok
   "ask.error.budget_exceeded": "L'enveloppe mensuelle de cet assistant est épuisée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
@@ -454,13 +464,12 @@ export const fr: Messages = {
   "inbox.addressedNote":
     "Vous voyez ce qui vous est adressé, à l'un de vos groupes ou à vous nommément ; ce qui attend quelqu'un d'autre est sous « Adressé à d'autres », sans décision, car l'API refuse celle de toute personne que la demande ne nomme pas.", // lang: fr-ok
   "inbox.wholeOrg": "La boîte de réception de toute l'organisation", // lang: fr-ok
-  "inbox.tickets": "Dossiers", // lang: fr-ok
   "inbox.waitingForYou": "{count} en attente de vous", // lang: fr-ok
-  "inbox.tabsLabel": "À qui les dossiers sont adressés", // lang: fr-ok
+  "inbox.tabsLabel": "À qui les éléments en attente sont adressés", // lang: fr-ok
   "inbox.tabMine": "Adressés à vous ({count})", // lang: fr-ok
   "inbox.tabOthers": "Adressés à d'autres ({count})", // lang: fr-ok
   "inbox.reading": "Lecture…", // lang: fr-ok
-  "inbox.emptyMineTitle": "Aucun dossier ne vous attend", // lang: fr-ok
+  "inbox.emptyMineTitle": "Rien ne vous attend", // lang: fr-ok
   "inbox.emptyMine":
     "Rien en cours ne vous est adressé, ni à l'un de vos groupes.", // lang: fr-ok
   "inbox.emptyOthersTitle": "Rien n'attend d'autres personnes", // lang: fr-ok
@@ -469,6 +478,35 @@ export const fr: Messages = {
     "Chacun est adressé à un groupe dont vous n'êtes pas membre, à une autre personne, ou demande un rang que vous n'avez pas ici. Ils sont listés pour que vous sachiez ce qui attend, sans décision : l'API refuse celle de toute personne que la demande ne nomme pas. Un administrateur de l'organisation peut encore répondre depuis la page du dossier, et ce passe-droit est tracé.", // lang: fr-ok
   "inbox.imported":
     "Importé pour une démonstration : décider enregistre la décision ; aucun workflow ne fait tourner ce dossier, donc rien n'en découle.", // lang: fr-ok
+  "inbox.readingTickets": "Lecture des dossiers qui vous sont adressés…", // lang: fr-ok
+  "inbox.overdue": "{count} en retard", // lang: fr-ok
+  "inbox.needsLabel": "Ce qu'on attend de vous", // lang: fr-ok
+  "inbox.need.all": "Tout", // lang: fr-ok
+  "inbox.need.fix": "À réparer", // lang: fr-ok
+  "inbox.need.decide": "À décider", // lang: fr-ok
+  "inbox.need.answer": "À répondre", // lang: fr-ok
+  "inbox.need.do": "À faire", // lang: fr-ok
+  "inbox.need.acknowledge": "À prendre en compte", // lang: fr-ok
+  "inbox.search": "Chercher dans la boîte de réception", // lang: fr-ok
+  "inbox.searchPlaceholder": "Chercher un titre, un dossier, un projet…", // lang: fr-ok
+  "inbox.listLabel": "Éléments en attente", // lang: fr-ok
+  "inbox.detailLabel": "L'élément choisi", // lang: fr-ok
+  "inbox.keys": "↑ ↓ ou J K pour parcourir la liste", // lang: fr-ok
+  "inbox.keysDecide":
+    "↑ ↓ ou J K pour parcourir · A pour approuver · R pour le motif, la réponse ou le formulaire", // lang: fr-ok
+  "inbox.showMore": "Afficher {count} de plus", // lang: fr-ok
+  "inbox.noMatchTitle": "Aucun résultat", // lang: fr-ok
+  "inbox.noMatch": "Aucun élément en attente ne correspond à ce filtre ou à cette recherche.", // lang: fr-ok
+  "inbox.showAll": "Tout afficher", // lang: fr-ok
+  "inbox.moreBudgets": "Plus d'alertes de budget", // lang: fr-ok
+  "inbox.about": "Que contient cette boîte de réception ?", // lang: fr-ok
+  "inbox.fixTitle": "Une étape est bloquée par sa configuration", // lang: fr-ok
+  "inbox.openTicket": "Ouvrir le dossier", // lang: fr-ok
+  "inbox.fact.project": "Projet", // lang: fr-ok
+  "inbox.fact.ticket": "Dossier", // lang: fr-ok
+  "inbox.fact.asked": "Demandé", // lang: fr-ok
+  "inbox.fact.due": "Échéance", // lang: fr-ok
+  "inbox.fact.addressedTo": "Adressé à", // lang: fr-ok
   "board.showEmpty": "Afficher les colonnes vides ({count})", // lang: fr-ok
   "board.hideEmpty": "Masquer les colonnes vides", // lang: fr-ok
   "board.newWorkItem": "Nouveau dossier", // lang: fr-ok
@@ -624,6 +662,20 @@ export const fr: Messages = {
   "ask.phrase.value.copy_happens": "Un nouveau workflow est créé dans le projet ; rien d'existant n'est modifié.", // lang: fr-ok
   "ask.phrase.title.create_project": "Créer le projet {name}", // lang: fr-ok
   "ask.phrase.title.copy_workflow": "Copier le workflow {workflow} dans {project}", // lang: fr-ok
+  "ask.phrase.label.would_change": "Changerait : {field}", // lang: fr-ok
+  "ask.phrase.title.write.create": "Créer {object}", // lang: fr-ok
+  "ask.phrase.title.write.update": "Mettre à jour {object}", // lang: fr-ok
+  "ask.phrase.title.write.delete": "Supprimer {object}", // lang: fr-ok
+  "ask.phrase.title.write.add": "Ajouter {object}", // lang: fr-ok
+  "ask.phrase.title.write.remove": "Retirer {object}", // lang: fr-ok
+  "ask.phrase.title.write.assign": "Assigner {object}", // lang: fr-ok
+  "ask.phrase.title.write.close": "Clôturer {object}", // lang: fr-ok
+  "ask.phrase.title.write.reopen": "Rouvrir {object}", // lang: fr-ok
+  "ask.phrase.title.write.comment": "Commenter {object}", // lang: fr-ok
+  "ask.phrase.title.write.send": "Envoyer {object}", // lang: fr-ok
+  "ask.phrase.title.write.move": "Déplacer {object}", // lang: fr-ok
+  "ask.phrase.title.write.set": "Définir {object}", // lang: fr-ok
+  "ask.phrase.title.write.archive": "Archiver {object}", // lang: fr-ok
   "ask.phrase.warning.project_not_yet": "Confirmez d'abord la carte qui crée ce projet.", // lang: fr-ok
   "ask.phrase.receipt.project_created": "Projet {project} créé", // lang: fr-ok
   "ask.phrase.receipt.workflow_copied": "{workflow} copié dans {project}", // lang: fr-ok
@@ -640,4 +692,28 @@ export const fr: Messages = {
   ...partsB,
   ...shell,
   ...lib,
+  ...home,
+  ...statusbar,
+  "ask.sourcesChipWord": "Sources", // lang: fr-ok
+  "ask.sourcesChip": "Sources utilisables par Ask : {n}", // lang: fr-ok
+  "ask.sourcesChipWarn": "Sources utilisables par Ask : {n}, {missing} à connecter", // lang: fr-ok
+  "ask.sourcesTitle": "Sources que Ask peut utiliser", // lang: fr-ok
+  "ask.sourcesIntro": "Ask lit chaque source en votre nom : seulement ce que votre propre compte peut voir.", // lang: fr-ok
+  "ask.sourcesTools": "{n} outils", // lang: fr-ok
+  "ask.sourcesState.ready": "Connecté", // lang: fr-ok
+  "ask.sourcesState.connect": "Non connecté", // lang: fr-ok
+  "ask.sourcesState.reconnect": "Connexion perdue", // lang: fr-ok
+  "ask.sourcesIdentity.user_exchange": "Votre connexion", // lang: fr-ok
+  "ask.sourcesIdentity.user_consent": "Votre propre compte", // lang: fr-ok
+  "ask.sourcesAction.connect": "Connecter", // lang: fr-ok
+  "ask.sourcesAction.signin": "Se reconnecter", // lang: fr-ok
+  "ask.sourcesAction.reconnect": "Reconnecter", // lang: fr-ok
+  "ask.sourcesActionFor": "{action} {name}", // lang: fr-ok
+  "ask.sourcesEmpty": "Aucune source n'est encore ouverte à Ask. Un administrateur les ouvre dans Administration, Ask.", // lang: fr-ok
+  "ask.sourcesFailed": "La source n'a pas pu être connectée : {reason}", // lang: fr-ok
+  "ask.sourcesColSource": "Source", // lang: fr-ok
+  "ask.sourcesColReads": "Lue en tant que", // lang: fr-ok
+  "ask.sourcesColState": "État", // lang: fr-ok
+  "ask.sourcesColTools": "Outils", // lang: fr-ok
+  "ask.sourcesColAction": "Action", // lang: fr-ok
 };

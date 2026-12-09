@@ -86,6 +86,41 @@ def test_check_modes() -> None:
     assert _policy(mode="warn").check("evil.example").org == "absent"
 
 
+def test_a_host_open_to_other_families_names_the_family_its_rule_lacks() -> None:
+    """#2835: a host allowed for the API but called by the workers was refused as "not allowed", which sent
+    the administrator to a rule that already read `allowed`. The refusal names the missing family."""
+    policy = _policy(
+        AllowedRule("identity.example", (443,), ("api",)),
+        AllowedRule("*.example", (443,), ("runners",)),
+    )
+    with pytest.raises(EgressRefusedError) as refused:
+        policy.check("identity.example", 443, "workers")
+    assert refused.value.reason == "org_absent", "the verdict is unchanged: the workers may not call it"
+    assert refused.value.allowed_for == ("api", "runners")
+    message = str(refused.value)
+    assert "`identity.example` is allowed in organisation northwind for api, runners but not for workers" in (
+        message
+    )
+    assert "(used_by)" in message and "/admin/egress" in message and "is not allowed" not in message
+
+
+def test_a_host_open_on_another_port_only_or_to_nobody_is_still_not_allowed() -> None:
+    policy = _policy(AllowedRule("identity.example", (8443,), ("api",)))
+    for host, port in (("identity.example", 443), ("elsewhere.example", 443)):
+        with pytest.raises(EgressRefusedError) as refused:
+            policy.check(host, port, "workers")
+        assert refused.value.allowed_for == ()
+        assert f"`{host}` is not allowed in organisation northwind" in str(refused.value)
+    # a request for the calling family keeps its own message
+    waiting = _policy(
+        AllowedRule("identity.example", (443,), ("api",)),
+        requested=(AllowedRule("identity.example", (443,), ("workers",)),),
+    )
+    with pytest.raises(EgressRefusedError) as requested:
+        waiting.check("identity.example", 443, "workers")
+    assert requested.value.reason == "org_requested" and "not approved yet" in str(requested.value)
+
+
 def test_scope_and_fail_closed_without_a_policy(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TRANIBOR_EGRESS_MODE", "enforce")
     assert current_scope() is None

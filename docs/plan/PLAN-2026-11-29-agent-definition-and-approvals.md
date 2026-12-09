@@ -155,8 +155,8 @@ fails in its absence.
 | Wave | Stories |
 |:--|:--|
 | 0 | S90-00, S90-01, S90-02, S90-03, S90-04, S90-05 |
-| 1 | S90-06, S90-07, S90-08, S90-09, S90-10 |
-| 2 | S90-11, S90-12, S90-13, S90-14, S90-15 |
+| 1 | S90-06, S90-07, S90-09 |
+| 2 | S90-11, S90-13, S90-14, S90-15 |
 | 3 | S90-16, S90-17, S90-18, S90-19 |
 | 4 | S90-20, S90-21 |
 | 5 | S90-22 |
@@ -234,28 +234,12 @@ fails in its absence.
 - **Accept**: `packages/outpost/tests/`: a server that lists a pinned write as `readOnlyHint: true` is still
   refused by an endpoint set to `writes: deny`; red against `main`.
 
-### S90-08 · contract(schemas): `approval_when` at every level
-
-- **What**, in one `contract-change` PR: `plugin-server.schema.json` (`operations.<name>.approval_when`),
-  `openapi.yaml` (the organisation's operation PATCH, the project's operation PUT, `AgentToolGrant`, the
-  `approval.reason` of an action, the `403 approval_required` problem type), regenerated types
-  (`make contracts`). Under ADR 0250 (S90-01).
-- **Accept**: `make contracts-check` green; a contract test that a plugin server declaring `approval_when` on
-  an undeclared argument is refused.
-
 ### S90-09 · contract(schemas): `agent-export.schema.json` and the export route
 
 - **What**: the `AgentExport` schema (sections of ADR 0249 §2, origins, `unresolved`, the autonomy block),
   `GET /orgs/{org}/agents/{slug}/export` in `openapi.yaml`, regenerated types. Under ADR 0249.
 - **Accept**: `make contracts-check` green; an example export in `packages/contracts/schemas/examples/`
   validates and a document missing a required section does not.
-
-### S90-10 · contract(schemas): an operation's effects, and the access the organisation sets
-
-- **What**: `plugin-server.schema.json` gains `effects` per operation; `OperationPatch` gains `access` and
-  `effects`; the operation DTO carries `hinted_access` and `hinted_effects` (the server's hints). Under ADR 0253 (S90-04).
-- **Accept**: `make contracts-check` green; a plugin operation declaring `effects` on a read with
-  `destructive` is refused by the schema.
 
 ### S90-11 · feat(api,orchestrator): the outcome of a proposed call reaches the run and the next stage
 
@@ -265,14 +249,6 @@ fails in its absence.
   and, for a rejection, the approver's message. Under ADR 0251 (S90-02).
 - **Accept**: a replayed history under `tests/replay/` for the changed workflow; API tests for the frame tool
   (another run's action is a 404); a context test; red with the settlement signal removed.
-
-### S90-12 · feat(api): `approval_when` stored and refused when written
-
-- **What**: the migration (`connector_operations.approval_when`, `project_operation_policies.approval_when`),
-  the agent grant's field, validation with ADR 0128's validator, every `422` of ADR 0250 §6, the plugin
-  floor read at install and upgrade. Absent, nothing serialises: no version's digest moves.
-- **Accept**: one test per refusal of ADR 0250 §6; a version without the field keeps its digest byte for
-  byte; red with the validation removed.
 
 ### S90-13 · feat(api): the responsible person is kept true
 
@@ -286,12 +262,18 @@ fails in its absence.
 
 ### S90-14 · feat(api): the organisation classifies an operation's access and effects; the server only suggests
 
-- **What**: D6. `PATCH …/operations/{operation}` sets `access` and `effects` for a discovered tool (audited,
-  closing nothing), keeps the server's hints as `hinted_access` and `hinted_effects`, and never lets a later discovery overwrite what
-  a person set; a drift is judged on the server's hint against its stored hint, not against the person's
-  choice. A plugin's declared access and effects stay floors. Under ADR 0253 (S90-04).
+- **What**: D6, contract and implementation in one PR (the former S90-10 folded in on 2026-12-02: a schema
+  field nothing applies would be the promise ADR 0101 refuses). `plugin-server.schema.json` declares
+  `effects` per operation (`destructive` and `external` only on a write); `OperationPatch` carries `access`
+  and `effects`, the operation DTO `effects`, `hinted_access`, `hinted_effects` and `access_set_by_person`.
+  `PATCH …/operations/{operation}` sets `access` and `effects` (audited, closing nothing; a declared floor is
+  never lowered; a write turned into a read asks for a fresh authentication), discovery keeps the server's
+  hints apart and never overwrites what a person set, a drift is judged on the server's hint against its
+  stored hint, and `exports_data` is enforced: such a call from a run whose work item read a restricted base
+  is proposed to a person. Under ADR 0253 (S90-04).
 - **Accept**: a server hinting `readOnlyHint: true` on a tool the administrator set to `write` stays a write
-  after a rediscovery; red against `main`, where the hint decides.
+  after a rediscovery; red against `main`, where the hint decides; an `exports_data` call after a
+  restricted read is proposed, without one it is made.
 
 ### S90-15 · feat(api): a tool's definition is pinned whole, and a change waits for a person
 
@@ -303,17 +285,25 @@ fails in its absence.
   reopening shows both texts; an upgraded platform closes nothing at its first discovery; each red without
   its change.
 
-### S90-16 · feat(api): an operation's approval is decided per call
+### S90-16 · feat(api): `approval_when`, written, refused when it decides nothing, and decided per call
 
-- **What**: D2's enforcement. One function computes a call's policy (ADR 0250 §4); the broker's call path,
-  the governed write, scripts and `action_policy` for a workflow's `connector.call` effects ask it; the tool
-  is announced with its condition; a matching call in a session or conversation is refused `403
-  approval_required`; the action records `approval.reason` (level, JSON path). Depends on S90-11 so that an
-  agent whose call needed a person learns the outcome.
-- **Accept**: Argo CD `sync` on a `-prod` application is proposed, on another is run; a payment of `"50"`
-  (a string), of 1,500 and without an amount is proposed, of 50 is run; a workflow's action paying 5,000
-  waits for a person; each level's condition alone is enough; red with the per-call function replaced by the
-  operation's policy.
+- **What**: D2, contract, storage and enforcement in one PR (the former S90-08 and S90-12 folded in on
+  2026-12-02: a condition stored but not applied would be the promise ADR 0101 refuses).
+  `plugin-server.schema.json` (`operations.<name>.approval_when`), `openapi.yaml` (the organisation's
+  operation PATCH, the project's operation PUT, `AgentToolGrant`, the action's `approval.reason`, the `403
+  approval_required` problem type) and the generated types; the migration
+  (`connector_operations.approval_when`, `project_operation_policies.approval_when`) and the agent grant's
+  field, validated with ADR 0128's validator, every `422` of ADR 0250 §6, the plugin floor read at install
+  and upgrade (absent, nothing serialises: no version's digest moves). One function computes a call's policy
+  (ADR 0250 §4); the broker's call path, the governed write, scripts and `action_policy` for a workflow's
+  `connector.call` effects ask it; the tool is announced with its condition; a matching call in a session or
+  conversation is refused `403 approval_required`; the action records `approval.reason` (level, JSON path).
+  Depends on S90-11 so that an agent whose call needed a person learns the outcome.
+- **Accept**: one test per refusal of ADR 0250 §6; a version without the field keeps its digest byte for
+  byte; Argo CD `sync` on a `-prod` application is proposed, on another is run; a payment of `"50"` (a
+  string), of 1,500 and without an amount is proposed, of 50 is run; a workflow's action paying 5,000 waits
+  for a person; each level's condition alone is enough; red with the per-call function replaced by the
+  operation's policy, and with the validation removed.
 
 ### S90-17 · feat(api): an approver may reject with a message and approve with changed arguments
 

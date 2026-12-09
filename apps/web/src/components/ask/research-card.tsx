@@ -13,7 +13,8 @@ import { MarkdownView, safeHref } from "@/components/markdown-view";
 import { Button, Card, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { assistantsApi, type ConversationAction, type ConversationJob, type ConversationReport } from "@/lib/assistants-api";
-import { useMessages } from "@/lib/i18n";
+import { askErrorCodeOf, askErrorKey } from "@/lib/ask-errors";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import { elapsedLabel, reportLinkOf } from "@/lib/research";
 import { SourceList } from "./source-list";
 
@@ -21,6 +22,15 @@ import { SourceList } from "./source-list";
 export const JOBS_POLL_MS = 5000;
 
 export const jobsKey = (id: string) => ["conversation-jobs", id] as const;
+
+/**
+ * Why a research could not be started or stopped, in the catalogue's words (S63-113): the message of the
+ * refusal's code when the table knows it, else `fallback`. Never the server's own text, which is English.
+ */
+function sayFailure(t: (key: MessageKey) => string, cause: unknown, fallback: MessageKey): string {
+  const key = askErrorKey(askErrorCodeOf(cause));
+  return key === "ask.error.unknown" ? t(fallback) : t(key);
+}
 
 const live = (job: ConversationJob) => job.status !== "ended";
 
@@ -67,7 +77,7 @@ export function ResearchCard({ job, conversation }: { job: ConversationJob; conv
         client.invalidateQueries({ queryKey: ["conversation", conversation] }),
       ]);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("ask.research.stopFailed"));
+      setError(sayFailure(t, cause, "ask.research.stopFailed"));
     } finally {
       setStopping(false);
     }
@@ -131,7 +141,7 @@ export function SuggestedResearch({
       await client.invalidateQueries({ queryKey: jobsKey(conversation) });
       onDecided();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("ask.research.startFailed"));
+      setError(sayFailure(t, cause, "ask.research.startFailed"));
     } finally {
       setBusy(false);
     }

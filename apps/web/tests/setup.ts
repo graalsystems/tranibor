@@ -10,6 +10,8 @@ await loadCatalogue("fr");
 afterEach(() => {
   if (typeof window === "undefined") return;
   window.sessionStorage.clear();
+  // Nor the address: a page that keeps its selection in it (the inbox's `?item=`) starts afresh.
+  window.history.replaceState(null, "", "/");
   // The chosen theme and the collapsed sidebar (ADR 0043) do not carry over from one test to the next either.
   window.localStorage.removeItem("tranibor.theme");
   window.localStorage.removeItem("tranibor.sidebar");
