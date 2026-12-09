@@ -15,12 +15,12 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core.domain import REPOSITORIES_DOCUMENT
 
 from ..db.models import ChangeRequest, WorkItem
 
 #: The `documents` key under which a stage records the branch it pushed in each repository of a scope of
 #: several (S58-11): `{"<repository name>": {"branch": ..., "head": ...}}`.
-REPOSITORIES_DOCUMENT = "repositories"
 
 
 def repository_path(address: str) -> str:

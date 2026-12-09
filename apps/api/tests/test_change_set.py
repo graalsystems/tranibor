@@ -81,6 +81,10 @@ async def test_the_change_set_is_read_from_its_pull_requests(
         },
     ]
     assert read["change_set_state"] == "open"
+    assert [link["url"] for link in read["links"] if link["rel"] == "change_request"] == [
+        f"{API}/pull/7",
+        "https://github.com/Northwind/Client/pull/3",
+    ], "one link per pull request of the change set (S58-12b)"
 
     await _state(item["id"], "client", "merged")
     read = (await client.get(f"/api/v1/work-items/{item['id']}")).json()
