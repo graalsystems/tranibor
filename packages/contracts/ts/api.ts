@@ -3145,14 +3145,14 @@ export type AgentForkList = {
 export type AgentNotification = {
   id: string;
   /** `suspended` (detail: `budget` or `stopped`), `eval_refused` (detail: `publication` or `promotion`) and `now_responsible` (detail: why: `transfer`, `member_removed`, `role_changed`) are for the agent's responsible person (ADR 0252 §1); `now_responsible` reaches only the person who has just become responsible */
-  kind: "version_published" | "production_moved" | "candidate_started" | "candidate_promoted" | "candidate_withdrawn" | "rolled_back" | "forked" | "lifecycle_changed" | "suspended" | "eval_refused" | "now_responsible";
+  kind: "version_published" | "production_moved" | "candidate_started" | "candidate_promoted" | "candidate_withdrawn" | "rolled_back" | "forked" | "lifecycle_changed" | "tool_drifted" | "suspended" | "eval_refused" | "now_responsible";
   agent: string;
   /** the fork a `forked` item names */
   fork?: string | null;
   actor?: string | null;
   version?: number | null;
   previous_version?: number | null;
-  /** what the move was (`promote`, `rollback`, `publish`), the lifecycle reached, why the agent was suspended or its responsible person changed, or which gesture its eval gate refused */
+  /** what the move was (`promote`, `rollback`, `publish`), the lifecycle reached, why the agent was suspended or its responsible person changed, which gesture its eval gate refused, or for `tool_drifted` the `connector/operation` whose definition changed (ADR 0254 §5) */
   detail?: string | null;
   created_at: string;
   read_at?: string | null;
@@ -5617,6 +5617,8 @@ export type Org = {
   start_workflows?: "person" | "bound";
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
   language?: "en" | "fr" | null;
+  /** how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`. */
+  connector_discovery_interval_s?: number | null;
 };
 
 export type OrgCreate = {
@@ -5640,6 +5642,8 @@ export type OrgUpdate = {
   start_workflows?: "person" | "bound" | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
   language?: "en" | "fr" | null;
+  /** how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`. */
+  connector_discovery_interval_s?: number | null;
 };
 
 export type WorkItemCreate = {
