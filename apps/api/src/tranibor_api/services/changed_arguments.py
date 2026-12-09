@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """An approval with changed arguments (ADR 0251 §5, S90-17).
 
 An approver who finds one wrong argument in a call an agent proposed may approve the call with that
