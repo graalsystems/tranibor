@@ -16,7 +16,7 @@
   [ADR 0161](0161-a-member-links-their-forge-accounts.md) and
   [ADR 0273](0273-a-member-proves-their-chat-accounts-and-an-event-is-addressed-to-one-person.md) (a member's
   own accounts, in My account), [ADR 0226](0226-the-former-name-leaves-every-layer-wire-included.md) (the
-  names of a header)
+  former names leave; a new header has none)
 
 ## Context
 
@@ -56,7 +56,7 @@ need this secret from each member", a place where the member types it, and a rul
    decision does: a workstation left open must not let someone else swap the token under which the owner's
    reads are made. The member's own delete does not need it (deleting a secret never reveals one).
 4. **An administrator sees that a member has one, never the value.** `GET
-   /orgs/{org}/connectors/{name}/member-secrets` (`connector:write`) lists the declared fields and, per
+   /orgs/{org}/connectors/{name}/member-secrets` (`tools:grant`, as the connector's other administration) lists the declared fields and, per
    member who has set at least one, which fields and when. `DELETE
    /orgs/{org}/connectors/{name}/member-secrets/{user_id}/{field}` removes it (an administrator who leaves
    a member's token in place after the member left, or a token that leaked). An administrator cannot write
@@ -65,9 +65,10 @@ need this secret from each member", a place where the member types it, and a rul
 5. **A call carries the member's values, for that call only.** When the platform calls a plugin's server
    that declares `member_secret_fields`, and **a person stands behind the call**, it sends each field the
    person has set in `X-Tranibor-Member-Secret-<field>` (the field's underscores written as hyphens: a
-   proxy drops a header name with an underscore) and, for the window of ADR 0226, the former twin
-   `X-Choregos-Member-Secret-<field>`, next to the platform's token, which still authenticates the platform
-   to the server. A person stands behind a call when:
+   proxy drops a header name with an underscore), next to the platform's token, which still authenticates the
+   platform to the server. There is **no** `X-Choregos-` twin: ADR 0226's window exists for the headers that
+   were read before the rename, no plugin server ever read a former name of this one, and the ratchet of
+   `tests/docs/test_former_name.py` counts a new one as a regression. A person stands behind a call when:
    - the call is made in `user_exchange` or `user_consent` (ADR 0135): the person of the `Acting`;
    - a conversation calls a tool in `service` mode: the person of the conversation (the server then has the
      organisation's secrets and the member's);
@@ -82,9 +83,8 @@ need this secret from each member", a place where the member types it, and a rul
 6. **The value is handled as a secret from end to end.** Opened from the store only to build that call's
    headers; registered with `tranibor_core.redaction.remember_secret` so that an error that quotes it is
    masked; never put in the model's context, a tool result, a log line, a run's environment or an event;
-   the request headers are not logged by the MCP client. The audit of the call (the `TOOL_CALLED` event
-   of a conversation, the structured log of a run's call) names the **fields** sent (`member_secrets:
-   [<field>, ...]`), never a value.
+   the request headers are not logged by the MCP client. The audit of the call (the `TOOL_CALLED` event of a
+   conversation or of a run) names the **fields** sent (`member_secrets: [<field>, ...]`), never a value.
 7. **The console says what is asked and what is set.** `GET /me/connector-secrets` lists, for each of the
    caller's organisations, the connectors whose server declares fields, with each field's title,
    description, and `set`/`updated_at`; My account shows it and a connector with a field not yet set is

@@ -5,7 +5,8 @@
   tickets") — stream S58; supersedes [ADR 0124](0124-a-project-may-hold-several-repositories-a-work-item-works-on-one.md)
   point 2 ("a work item works on one repository") and its out-of-scope line "one change across several
   repositories in one work item: use a fan-out"; ADR 0124 point 1 ("a project may hold several
-  repositories") stays
+  repositories") stays. The default scope `all` and the sequential merge without revert confirmed by the
+  product owner on 2026-12-09
 - **Concerns**: the reserved field `fields.repository` and `documents.repository_fixed`
   (`tranibor_core.repositories`), the project key `delivery.work_item_scope` and `delivery.merge_order`,
   `NamedRepository.access`, `StageDelivery` and `ResultDelivery` (`tranibor_contracts.delivery`,
@@ -50,7 +51,8 @@ request, check or merge event on another repository than the issue's is dropped
    `delivery.work_item_scope: all | primary`, default `all`. The behaviour change is stated plainly: an
    unfixed work item of a project that already holds several repositories moves from "primary" to "all";
    work items with `documents.repository_fixed` keep their one repository. A scope holds at most
-   **10** repositories.
+   **10** repositories: a project of more that does not set the key works on its primary alone, and
+   setting `all` there is refused.
 2. **Fixing.** The scope is fixed at the first git activity, as ADR 0124 fixed the target
    (`documents.repository_fixed`: a string for one, a list for several). Widening a fixed scope is always
    allowed; removing a member that has a pushed branch or a pull request is refused (409).
@@ -58,7 +60,7 @@ request, check or merge event on another repository than the issue's is dropped
    each member under `<root>/<name>/`, each its own git directory with its own DoD commands. Allowed and
    denied paths, and diffs, are workspace-relative (`<name>/...`).
 4. **Read-only members.** `NamedRepository.access: write | read` (default `write`): a `read` member is
-   cloned and never pushed.
+   cloned and never pushed, and never a scope's lead nor the project's primary.
 5. **Change set.** Each member with commits gets a branch (its own `branch_for`) and its own pull request;
    the pull request bodies are cross-linked. The change set is stored in a new `change_requests` table
    (organisation RLS, unique `(work_item_id, repository)`, index `(repo_path, branch)`). `item.pr_url`
@@ -75,7 +77,9 @@ request, check or merge event on another repository than the issue's is dropped
    not. A replay skips the merged members. An asynchronous merge queue: `merge_pr` returns `pending` and the
    workflow polls, behind a `patched` marker.
 8. **Credentials and network.** One installation token per owner, covering the scope's repositories of
-   that owner (`contents: write`). Every owner must be claimed by the organisation (ADR 0073); an
+   that owner (`contents: write`), and a second one, `contents: read`, for that owner's `access: read`
+   members. The runner hands a token only to a member whose https github.com URL names a repository the
+   grant lists, never by owner name alone (a group of the same name on another forge gets none). Every owner must be claimed by the organisation (ADR 0073); an
    unclaimed owner is refused at `prepare_stage`, before any budget is spent. The run's network hosts are
    the union of the members' hosts.
 9. **Events.** Webhooks match `(repository, head branch)` against `change_requests` before the

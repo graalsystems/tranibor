@@ -26,8 +26,8 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
+from .kits.broker_profile import PROFILE, _install_notes, _instance, notes_installed, server  # noqa: F401
 from .kits.human_actor import _member, _session
-from .test_broker_profile import PROFILE, _install_notes, _instance, notes_installed, server  # noqa: F401
 
 ORG = "/api/v1/orgs/northwind"
 CONNECTORS = f"{ORG}/connectors"

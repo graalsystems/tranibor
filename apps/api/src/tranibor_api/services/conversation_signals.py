@@ -70,10 +70,15 @@ async def signals_of(
             .order_by(AgentSessionEvent.seq)
         )
     ).all()
+    from .discussion_files import SLUG_PREFIX
+
     citations: list[dict[str, Any]] = []
     accounts: list[dict[str, Any]] = []
     for type_, payload in rows:
         item = dict(payload or {})
+        if type_ == CITED and str(item.get("base") or "").startswith(SLUG_PREFIX):
+            # A file the person attached is named by its title: the base that holds it is internal.
+            item["base"] = None
         target = citations if type_ == CITED else accounts
         if item not in target:
             target.append(item)

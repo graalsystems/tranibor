@@ -71,6 +71,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 HERE = pathlib.Path(__file__).resolve().parent
 REQUIREMENTS = HERE / "requirements.txt"
 ENTRY = HERE / "entry.py"
+#: The personal bundle, as the CLI package carries it (`tranibor_cli.local.bundle`).
+BUNDLE = ROOT / "packages" / "cli" / "src" / "tranibor_cli" / "local" / "bundle"
 #: The publishing identity (ADR 0156), read as a file: this script runs before the workspace is installed.
 PUBLISHING_JSON = ROOT / "packages" / "core" / "src" / "tranibor_core" / "publishing.json"
 #: The platforms and the end of each file's name (`tranibor_core.publishing.CLI_PLATFORMS`; a test holds
@@ -175,6 +177,10 @@ class Target:
     refused: dict[str, str] = dataclasses.field(default_factory=dict)
     #: Why the binary is not signed, when it is not: the build says so and passes no signing option.
     unsigned: str = ""
+    #: Folders of the repository whose every file the binary carries, by the path a program reads it at:
+    #: `--include-package-data` copies them, except the ones Nuitka takes for code (`.py`), named one by
+    #: one with `--include-data-files`; the report is then checked for every one of them.
+    data_folders: tuple[tuple[pathlib.Path, str], ...] = ()
 
     def with_roots(self, roots: Iterable[str]) -> Target:
         return dataclasses.replace(self, roots=tuple(roots))
@@ -217,6 +223,10 @@ CLI = Target(
     metadata=REQUIRED_METADATA,
     version_file=ROOT / "packages" / "cli" / "pyproject.toml",
     description="Tranibor command line",
+    # The personal bundle `tranibor local up` writes and `tranibor local backup` runs (S89-28, S89-30): its
+    # `backup.py` is a file the CLI reads, not a module it imports. Left out as code, the 0.31.3 binary
+    # failed at `local up` with `FileNotFoundError` on it (the nightly's `personal-install`, 2026-12-09).
+    data_folders=((BUNDLE, "tranibor_cli/local/bundle"),),
 )
 
 OUTPOST = Target(
@@ -622,6 +632,7 @@ def nuitka_command(
         f"--report={work / 'report.xml'}",
         "--assume-yes-for-downloads",
         *(f"--include-package-data={package}" for package in target.package_data),
+        *data_file_options(target),
         *(f"--include-distribution-metadata={distribution}" for distribution in target.metadata),
         *(f"--include-package={package}" for package in target.included_packages),
         *(f"--nofollow-import-to={pattern}" for pattern in target.left_out),
@@ -651,6 +662,53 @@ def signing_options(target: Target) -> list[str]:
         # sign a file whose appended payload it does not know about.
         return [f"--macos-sign-identity={identity}", "--macos-sign-notarization"]
     return []
+
+
+#: What Nuitka leaves out of `--include-package-data` as code (`IncludedDataFiles.default_ignored_suffixes`).
+CODE_SUFFIXES = (
+    ".py",
+    ".pyw",
+    ".pyc",
+    ".pyo",
+    ".pyi",
+    ".so",
+    ".pyd",
+    ".pyx",
+    ".dll",
+    ".dylib",
+    ".exe",
+    ".bin",
+)
+
+
+def data_files(target: Target) -> list[tuple[pathlib.Path, str]]:
+    """Every file of the target's data folders, with the path the binary carries it at; caches left out."""
+    return sorted(
+        (path, f"{destination}/{path.relative_to(folder).as_posix()}")
+        for folder, destination in target.data_folders
+        for path in folder.rglob("*")
+        if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc"
+    )
+
+
+def data_file_options(target: Target) -> list[str]:
+    """`--include-data-files` for the data files Nuitka would take for code and leave out."""
+    return [
+        f"--include-data-files={path}={destination}"
+        for path, destination in data_files(target)
+        if path.name.lower().endswith(CODE_SUFFIXES)
+    ]
+
+
+def bundled_data(report: pathlib.Path) -> list[str]:
+    """The data files Nuitka's report says it put in the binary, by the path the program reads them at."""
+    tree = ET.parse(report)  # noqa: S314 - our own build's report
+    return sorted({node.attrib["name"] for node in tree.iter("data_file") if "name" in node.attrib})
+
+
+def lacking_data(target: Target, report: pathlib.Path) -> list[str]:
+    """The files of the target's data folders the report does not list: a binary that would fail on them."""
+    return sorted({destination for _, destination in data_files(target)} - set(bundled_data(report)))
 
 
 def bundled_modules(report: pathlib.Path) -> list[str]:
@@ -700,6 +758,9 @@ def build(out: pathlib.Path, python: str, target: Target = CLI) -> pathlib.Path:
     missing = sorted(set(target.metadata) - set(bundled_metadata(work / "report.xml")))
     if missing:
         raise SystemExit(f"the binary lacks the distribution metadata of {missing}")
+    absent_data = lacking_data(target, work / "report.xml")
+    if absent_data:
+        raise SystemExit(f"the binary lacks the data files {absent_data}")
     out.mkdir(parents=True, exist_ok=True)
     built = out / name
     shutil.copy2(work / "nuitka" / name, built)

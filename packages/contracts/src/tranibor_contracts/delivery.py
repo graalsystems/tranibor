@@ -25,8 +25,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    SerializerFunctionWrapHandler,
-    model_serializer,
     model_validator,
 )
 
@@ -105,13 +103,11 @@ def _unique(values: list[str]) -> list[str]:
     return sorted({value for value in values if values.count(value) > 1})
 
 
-def _without(written: dict[str, Any], **defaults: Any) -> dict[str, Any]:
-    """`written` without each field that holds its default: a document that does not use a field added
-    later is written byte for byte as before it, so a reader built before the field still reads it."""
-    for name, default in defaults.items():
-        if name in written and written[name] == default:
-            del written[name]
-    return written
+def _is_none(value: Any) -> bool:
+    """A field added later is not written while it holds its default (`exclude_if`), so a document that
+    does not use it is written byte for byte as before it and a reader built before the field still reads
+    it. A field-level rule, not a wrap serializer: the served OpenAPI keeps each section's typed shape."""
+    return value is None
 
 
 class StageDelivery(_Section):
@@ -126,7 +122,9 @@ class StageDelivery(_Section):
     repository of several."""
 
     repo: Repository | None = None
-    repositories: list[ScopeMember] | None = Field(default=None, min_length=2, max_length=MAX_SCOPE)
+    repositories: list[ScopeMember] | None = Field(
+        default=None, min_length=2, max_length=MAX_SCOPE, exclude_if=_is_none
+    )
     commands: Commands = Field(default_factory=Commands)
 
     @model_validator(mode="after")
@@ -145,16 +143,24 @@ class StageDelivery(_Section):
             raise ValueError(f"two members are cloned into {', '.join(f'`{p}`' for p in twice)}")
         if any(m.path == "." for m in self.repositories):
             raise ValueError("a scope of several repositories clones each into its own directory, never `.`")
-        if not any(_as_repository(m) == self.repo for m in self.repositories):
+        if elsewhere := [m.name for m in self.repositories if m.path != m.name]:
+            # Allowed paths, diffs and gates read `<name>/...`: a member cloned under another member's name
+            # would take that member's rules (a write rule landing in a read-only member's directory).
+            raise ValueError(
+                f"{', '.join(f'`{n}`' for n in elsewhere)} not cloned into the directory of its name: "
+                "a member of a scope of several repositories is cloned into `<root>/<name>/`"
+            )
+        lead = next((m for m in self.repositories if _as_repository(m) == self.repo), None)
+        if lead is None:
             raise ValueError(
                 "`delivery.repo` is not a member of `delivery.repositories`: it is the lead member"
             )
+        if lead.access != "write":
+            raise ValueError(
+                f"the lead member `{lead.name}` is read-only: `delivery.repo` is the repository a reader "
+                "of a single repository pushes to, a member the work item may change"
+            )
         return self
-
-    @model_serializer(mode="wrap")
-    def _a_scope_of_one_is_written_as_before(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        written: dict[str, Any] = handler(self)
-        return _without(written, repositories=None)
 
 
 def _as_repository(member: ScopeMember) -> Repository:
@@ -180,18 +186,13 @@ class ResultDelivery(_Section):
 
     branch: str | None = None
     commits: list[str] = Field(default_factory=list)
-    repositories: list[MemberBranch] | None = Field(default=None, max_length=MAX_SCOPE)
+    repositories: list[MemberBranch] | None = Field(default=None, max_length=MAX_SCOPE, exclude_if=_is_none)
 
     @model_validator(mode="after")
     def _one_entry_per_member(self) -> ResultDelivery:
         if self.repositories and (twice := _unique([m.name for m in self.repositories])):
             raise ValueError(f"a stage result names {', '.join(f'`{n}`' for n in twice)} twice")
         return self
-
-    @model_serializer(mode="wrap")
-    def _a_scope_of_one_is_written_as_before(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        written: dict[str, Any] = handler(self)
-        return _without(written, repositories=None)
 
 
 def repository_of(stage_input: Any) -> Repository | None:
@@ -203,7 +204,11 @@ def repository_of(stage_input: Any) -> Repository | None:
 def repositories_of(section: StageDelivery | None) -> list[ScopeMember]:
     """The members of a stage's scope (ADR 0275), from a stage input's `delivery` section: its
     `repositories` when it lists several, else `repo` as the one member, cloned at the root (`.`), named
-    after its URL and written to; empty when the stage clones nothing."""
+    after its URL and written to; empty when the stage clones nothing.
+
+    The name of a scope of one is its URL's last segment, not necessarily its name in the project (a stage
+    input of one repository carries none): count the members, or read a scope of several's names, but do
+    not match a scope of one against `merge_order`, a project's names or a change set's rows by it."""
     if section is None or section.repo is None:
         return []
     if section.repositories is not None:
@@ -268,12 +273,7 @@ class NamedRepository(RepoConfig):
     name: Slug
     #: `write` (the default): a work item may change it. `read`: cloned for the agent to read, never pushed
     #: and never given a change request (ADR 0275 §4).
-    access: Access = "write"
-
-    @model_serializer(mode="wrap")
-    def _written_as_before_access(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        written: dict[str, Any] = handler(self)
-        return _without(written, access="write")
+    access: Access = Field(default="write", exclude_if=lambda value: value == "write")
 
 
 def name_of_url(url: str) -> str:
@@ -309,12 +309,14 @@ class ProjectDelivery(_Section):
     #: with two names for one URL.
     repositories: list[NamedRepository] = Field(default_factory=list)
     #: The repositories a work item that names none in `fields.repository` works on (ADR 0275 §1): `all`
-    #: of the project's (the default), or its `primary` alone, as before ADR 0275.
-    work_item_scope: Literal["all", "primary"] = "all"
+    #: of the project's (the default), or its `primary` alone, as before ADR 0275. A project that holds
+    #: more than `MAX_SCOPE` repositories and does not set it works on its primary alone
+    #: (`effective_work_item_scope`); setting `all` there is refused.
+    work_item_scope: Literal["all", "primary"] = Field(default="all", exclude_if=lambda value: value == "all")
     #: The order a change set of several repositories is merged in (ADR 0275 §7), by name. A member not
     #: listed merges after the listed ones, in the default order (the others in declaration order, the
     #: primary last). Refused with a name the project does not hold, or a name written twice.
-    merge_order: list[str] | None = None
+    merge_order: list[str] | None = Field(default=None, exclude_if=_is_none)
     gitops: GitopsConfig | None = None
 
     @model_validator(mode="after")
@@ -330,6 +332,17 @@ class ProjectDelivery(_Section):
                 )
             if twice := _unique(self.merge_order):
                 raise ValueError(f"`delivery.merge_order` names {', '.join(f'`{n}`' for n in twice)} twice")
+        if (
+            "work_item_scope" in self.model_fields_set
+            and self.work_item_scope == "all"
+            and len(self.repository_names()) > MAX_SCOPE
+        ):
+            count = len(self.repository_names())
+            raise ValueError(
+                f"`delivery.work_item_scope: all` on a project of {count} repositories: a work item "
+                f"changes at most {MAX_SCOPE} (ADR 0275 §1); set it to `primary`, or leave it out and "
+                "name the repositories each work item changes in its `fields.repository`"
+            )
         if not self.repositories:
             return self
         if self.repo is None:
@@ -350,10 +363,14 @@ class ProjectDelivery(_Section):
             raise ValueError(f"one repository under two names: {', '.join(twice_url)}")
         return self
 
-    @model_serializer(mode="wrap")
-    def _written_as_before_the_scope(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        written: dict[str, Any] = handler(self)
-        return _without(written, work_item_scope="all", merge_order=None)
+    @property
+    def effective_work_item_scope(self) -> Literal["all", "primary"]:
+        """`work_item_scope` as a work item that names no repository reads it: `primary` for a project of
+        more than `MAX_SCOPE` repositories that leaves it out, whose default `all` would hold more than a
+        scope may (ADR 0275 §1); an explicit `all` there is refused at validation."""
+        if "work_item_scope" not in self.model_fields_set and len(self.repository_names()) > MAX_SCOPE:
+            return "primary"
+        return self.work_item_scope
 
     @property
     def has_repo(self) -> bool:

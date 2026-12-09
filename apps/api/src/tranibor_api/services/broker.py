@@ -24,9 +24,10 @@ import json
 import time
 import uuid
 from collections.abc import Callable, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +36,9 @@ from tranibor_core import telemetry
 from tranibor_core.argument_grants import conditional_policy, interpolate, narrowed, violation
 from tranibor_core.mcp import data_once, serializes
 from tranibor_core.temporal_connection import organisation_scope
+
+if TYPE_CHECKING:
+    from ..schemas.actions import ApprovalSpec
 
 from ..db.models import (
     AgentVersion,
@@ -46,6 +50,7 @@ from ..db.models import (
     Run,
 )
 from ..db.session import outside_the_transaction
+from . import member_secrets
 from .catalogue_rights import SELECTED_PROJECTS, enabled_ids
 from .connected_accounts import NOT_CONNECTED, AccountNotConnected, connect_url, consented_token
 from .connectors import declared_operation, human_floor, stricter
@@ -329,9 +334,12 @@ async def tools_of_selection(
     profiles: Sequence[ProfileEntry] = (),
     report: ProfileReport | None = None,
     bound: frozenset[str] = frozenset(),
+    left_out: dict[str, str] | None = None,
     person: frozenset[str] | None = None,
 ) -> dict[str, BrokerTool]:
-    """What a selection reaches in a project: the run's, or a session's agent's (S41-09). A profile entry
+    """What a selection reaches in a project: the run's, or a session's agent's (S41-09). `left_out`, when
+    given, collects every operation of a named connector that is NOT offered, with why (S90-18): the same
+    filter decides both, so what `/access` says is left out is what the run is not offered. A profile entry
     resolves to the instances that implement it, then goes through the same path as a named connector
     (ADR 0224 §4); `report` collects what it left out. `bound` names the connectors an assistant
     installation's need is bound to (ADR 0133, S63-89): the binding is what reaches them from its
@@ -340,7 +348,7 @@ async def tools_of_selection(
     `person` is the groups the person behind the run or the discussion carries (`connector_persons`): a
     connector with `user_groups` is offered only when one matches, and `None`, nobody, matches none of them
     (ADR 0279)."""
-    tools = await _tools_of_connectors(session, selection, project, None, bound, person)
+    tools = await _tools_of_connectors(session, selection, project, None, bound, left_out, person)
     for entry in profiles:
         for name, tool in (await _profile_tools(session, entry, project, report, person)).items():
             tools.setdefault(name, tool)
@@ -398,12 +406,15 @@ async def _tools_of_connectors(
     project: Project,
     only: set[str] | None,
     bound: frozenset[str] = frozenset(),
+    left_out: dict[str, str] | None = None,
     person: frozenset[str] | None = None,
 ) -> dict[str, BrokerTool]:
     """The tools of named connectors; `only` keeps the operations of that set (a profile's tools); a
-    connector of `bound` is reached whatever its availability (`tools_of_selection`)."""
+    connector of `bound` is reached whatever its availability (`tools_of_selection`). `left_out` collects
+    why each operation of a named connector is not offered."""
     if not selection:
         return {}
+    skipped = left_out if left_out is not None else {}
     groups = {str(g) for g in ((project.config or {}).get("groups") or [])}
     rows = (
         await session.execute(
@@ -426,7 +437,9 @@ async def _tools_of_connectors(
     for operation, connector in rows:
         if only is not None and operation.name not in only:
             continue
-        # ADR 0279: a connector with `user_groups` is for the members of those groups only.
+        name = f"{connector.name}{SEPARATOR}{operation.name}"
+        # ADR 0279: a connector with `user_groups` is for the members of those groups only; `/access` says so
+        # once for the connector (`agent_reach._restricted_connectors`), not per operation.
         if not may_use(connector.user_groups, person):
             continue
         # ADR 0074: an organisation connector restricted to selected projects reaches only those.
@@ -435,16 +448,20 @@ async def _tools_of_connectors(
             and connector.id not in enabled
             and connector.name not in bound
         ):
+            skipped[name] = "the connector is not enabled for this project"
             continue
         effective = human_floor(
             connector, operation.name, stricter(operation.policy, tightened.get(operation.id))
         )
         if effective == "forbidden":
+            skipped[name] = _why_forbidden(operation, tightened.get(operation.id))
             continue
         if operation.groups and not groups & set(operation.groups):
+            skipped[name] = f"reserved to the project groups {', '.join(sorted(operation.groups))}"
             continue
         grants = [g for g in selection.get(connector.name, []) if fnmatchcase(operation.name, _pattern(g))]
         if not grants:
+            skipped[name] = "the version does not name it"
             continue
         # The grants that bind arguments ALL bind (a plain pattern that also matches does not lift
         # them), then the organisation's rule, then the project's: the call must pass each (S60-06).
@@ -462,7 +479,6 @@ async def _tools_of_connectors(
             constraints.append(
                 ArgumentConstraint("project", interpolate(project_rule.arguments, project.slug))
             )
-        name = f"{connector.name}{SEPARATOR}{operation.name}"
         tools[name] = BrokerTool(
             name,
             connector,
@@ -471,7 +487,40 @@ async def _tools_of_connectors(
             constraints=tuple(constraints),
             conditions=tuple(_conditions(connector, operation, project_rule, grants, project.slug)),
         )
+    if left_out is not None:
+        _named_but_absent(selection, rows, left_out)
     return tools
+
+
+#: Why a named tool has no operation behind it (S90-18).
+NOT_DECLARED = "its plugin does not declare it, or discovery has not found it"
+
+
+def _named_but_absent(selection: Selection, rows: Sequence[Any], left_out: dict[str, str]) -> None:
+    """What the version names that no operation answers (S90-18): a connector the organisation does not
+    have, or a tool its server does not declare (or has not been discovered)."""
+    present = {connector.name for _, connector in rows}
+    for connector_name, grants in selection.items():
+        names = [operation.name for operation, connector in rows if connector.name == connector_name]
+        for grant in grants:
+            pattern = _pattern(grant)
+            if any(fnmatchcase(name, pattern) for name in names):
+                continue
+            left_out[f"{connector_name}{SEPARATOR}{pattern}"] = (
+                f"the organisation has no connector `{connector_name}`"
+                if connector_name not in present
+                else f"`{connector_name}` has no such operation: {NOT_DECLARED}"
+            )
+
+
+def _why_forbidden(operation: ConnectorOperation, project_policy: str | None) -> str:
+    """Why an operation is closed, for `/access` (S90-18): a drift a person has not reviewed, the
+    organisation's rule, or the project's."""
+    if operation.policy == "forbidden":
+        if getattr(operation, "pending_definition", None) is not None:
+            return "closed by a drift of its definition: a person reviews it and reopens it"
+        return "forbidden by the organisation"
+    return "forbidden by the project" if project_policy == "forbidden" else "forbidden"
 
 
 def _conditions(
@@ -591,6 +640,22 @@ def _rejection_reason(action: Any) -> str:
     return "no reason recorded"
 
 
+def approval_spec(tool: BrokerTool, project_slug: str) -> ApprovalSpec:
+    """Who approves a call of this tool that needs a person (ADR 0052): the members of the group the
+    organisation named for the operation — with at least a contributor's rank on the project —, otherwise
+    the project's owners (ADR 0035). `{project}-maintainers` is this project's maintainers (S59-11, as for
+    a workflow's people, S59-01): one operation rule of the organisation serves every project, the action
+    stores the resolved group. The proposed action and the export (S90-20) both read it here."""
+    from tranibor_core.dsl.groups import group_for
+
+    from ..schemas.actions import ApprovalSpec, Approver
+
+    if not tool.operation.approver_group:
+        return ApprovalSpec()
+    group = group_for(tool.operation.approver_group, project_slug)
+    return ApprovalSpec(approvers=[Approver.model_validate({"role": str(Role.CONTRIBUTOR), "group": group})])
+
+
 async def proposed_by_run(session: AsyncSession, run: Run, action_id: str) -> dict[str, Any] | None:
     """An action this run proposed through a tool, as its agent may read it (ADR 0251 §2): its status, its
     decisions (who decided is a role: `approver`, or `policy` for an action born approved), a rejection's
@@ -696,7 +761,7 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
     from tranibor_contracts import ActionOrigin
 
     from ..rbac import SYSTEM
-    from ..schemas.actions import ActionCreate, ActionEffectSpec, ApprovalSpec, Approver
+    from ..schemas.actions import ActionCreate, ActionEffectSpec
     from .actions import propose
 
     effect: dict[str, Any] = {
@@ -715,26 +780,7 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
             "effect": "connector.call",
             "with": {"connector": tool.connector.name, **declared.compensation},
         }
-    # Who approves (ADR 0052): the members of the group the organisation named for this operation —
-    # with at least a contributor's rank on the project —, otherwise the project's owners (ADR 0035).
-    # `{project}-maintainers` is this project's maintainers (S59-11, as for a workflow's people, S59-01):
-    # one operation rule of the organisation serves every project, the action stores the resolved group.
-    from tranibor_core.dsl.groups import group_for
-
-    approval = (
-        ApprovalSpec(
-            approvers=[
-                Approver.model_validate(
-                    {
-                        "role": str(Role.CONTRIBUTOR),
-                        "group": group_for(tool.operation.approver_group, project.slug),
-                    }
-                )
-            ]
-        )
-        if tool.operation.approver_group
-        else ApprovalSpec()
-    )
+    approval = approval_spec(tool, project.slug)
     body = ActionCreate(
         kind=f"{tool.connector.name}.{tool.operation.name}",
         title=_action_title(tool),
@@ -989,6 +1035,34 @@ async def call(
         return await _call(session, tool, arguments, run=run, project=project, acting=acting)
 
 
+#: The names of the member secrets the last call of this task sent (ADR 0278): never a value. The booking of
+#: the call reads it (`member_audit`) so that its event names what left; `_call` resets it at its start.
+_MEMBER_FIELDS_SENT: ContextVar[tuple[str, ...]] = ContextVar("member_fields_sent", default=())
+
+
+def member_audit() -> dict[str, Any]:
+    """`{"member_secrets": [field, ...]}` for the call this task just made, or nothing: the audit keeps the
+    NAMES of the member's own secrets the server received, never what they were (ADR 0278 §6)."""
+    sent = _MEMBER_FIELDS_SENT.get()
+    return {"member_secrets": list(sent)} if sent else {}
+
+
+async def _person_behind(
+    session: AsyncSession, instance: Any, run: Run | None, acting: Acting | None
+) -> str | None:
+    """The member a call is made for, whose own secrets the server may receive (ADR 0278 §5), or None: the
+    person of a `user_exchange` or `user_consent` call, the person of a conversation, the person a run's
+    `person:`/`mcp:` initiator names. A schedule, a trigger, a machine or a delegated start has none."""
+    if acting is not None:
+        if acting.mode in (USER_EXCHANGE, USER_CONSENT) and acting.user_id:
+            return acting.user_id
+        if acting.person:
+            return acting.person
+    if run is not None:
+        return await member_secrets.person_of_initiator(session, run.initiated_by, instance.org_id)
+    return None
+
+
 async def _client_for(
     session: AsyncSession,
     tool: BrokerTool,
@@ -1002,6 +1076,12 @@ async def _client_for(
     client only."""
     instance = tool.connector
     mode = acting.mode if acting is not None else None
+    # What the person types for this server (ADR 0278): for a plugin's server only, which never goes through
+    # a gateway or an outpost; `_person_behind` is None for a call nobody asked for.
+    member_headers, sent = await member_secrets.headers_for(
+        session, instance, await _person_behind(session, instance, run, acting)
+    )
+    _MEMBER_FIELDS_SENT.set(tuple(sent))
     if acting is not None and mode in (USER_EXCHANGE, USER_CONSENT):
         if via_gateway:
             raise IdentityUnavailable(f"the `{mode}` identity does not go through an MCP gateway")
@@ -1022,11 +1102,14 @@ async def _client_for(
                     "then ask again. Continue without this source until then.",
                     url,
                 ) from again
-            return await direct_client(session, instance, bearer=bearer)
+            return await direct_client(session, instance, bearer=bearer, member_headers=member_headers)
         token = await consented_token(session, instance, acting.user_id, acting.org_id)
-        return await direct_client(session, instance, user_token=token)
+        return await direct_client(session, instance, user_token=token, member_headers=member_headers)
     return await connector_client(
-        session, instance, lambda: identity_of_run(session, run, project, instance, tool.operation.name)
+        session,
+        instance,
+        lambda: identity_of_run(session, run, project, instance, tool.operation.name),
+        member_headers=member_headers,
     )
 
 
@@ -1060,6 +1143,7 @@ async def _call(
     from tranibor_core.secrets import SecretNotFound
 
     instance = tool.connector
+    _MEMBER_FIELDS_SENT.set(())
     # ADR 0105, ADR 0149: how the connector is reached is decided first; a refusal of the route (the
     # gateway's, an outpost's) leaves nothing behind.
     try:

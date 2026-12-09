@@ -54,9 +54,11 @@ def minted(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 
     async def mint(self: Any, client: Any, repos: list[str], **options: Any) -> InstallationToken:
         asked.append({"repos": repos, "pinned": self.pinned_installation, "account": self.pinned_account})
+        asked[-1]["contents"] = (options.get("permissions") or {}).get("contents")
         owner = repos[0].split("/", 1)[0]
+        suffix = "" if asked[-1]["contents"] == "write" else "_ro"
         return InstallationToken(
-            token=f"ghs_{owner}", expires_at=time.time() + 3600, repositories=tuple(repos)
+            token=f"ghs_{owner}{suffix}", expires_at=time.time() + 3600, repositories=tuple(repos)
         )
 
     monkeypatch.setattr(GitHubAppAuth, "token_for_repositories", mint)
@@ -97,20 +99,43 @@ async def test_a_scope_of_two_owners_gets_one_grant_per_owner_each_opening_its_r
     grants = {g["owner"]: g for g in body["grants"]}
     assert set(grants) == {"northwind", "acme-tools"}, "one per GitHub owner; the other host gets none"
     assert grants["northwind"]["repositories"] == ["northwind/billing-api", "northwind/billing-web"]
-    assert grants["acme-tools"]["repositories"] == ["acme-tools/pricing-rules"], "a read member shares it"
+    assert grants["acme-tools"]["repositories"] == ["acme-tools/pricing-rules"]
     assert (grants["northwind"]["token"], grants["acme-tools"]["token"]) == (
         "ghs_northwind",
-        "ghs_acme-tools",
-    )
+        "ghs_acme-tools_ro",
+    ), "a read member's token reads only"
     assert all(g["expires_at"] for g in grants.values())
     # The single fields are the lead member's owner's grant: a runner that reads one token still reads one.
     assert (body["token"], body["repository"]) == ("ghs_northwind", "northwind/billing-api")
     assert body["expires_at"] == grants["northwind"]["expires_at"]
     # Each token is minted through the installation THIS organisation claimed on its owner, and no other.
     assert minted == [
-        {"repos": ["northwind/billing-api", "northwind/billing-web"], "pinned": 5, "account": "northwind"},
-        {"repos": ["acme-tools/pricing-rules"], "pinned": 77, "account": "acme-tools"},
+        {
+            "repos": ["northwind/billing-api", "northwind/billing-web"],
+            "pinned": 5,
+            "account": "northwind",
+            "contents": "write",
+        },
+        {"repos": ["acme-tools/pricing-rules"], "pinned": 77, "account": "acme-tools", "contents": "read"},
     ]
+
+
+async def test_an_owner_with_a_written_and_a_read_member_gets_a_grant_for_each_never_one_that_writes_both(
+    client: AsyncClient, project: dict[str, Any], minted: list[dict[str, Any]]
+) -> None:
+    northwind = await _northwind()
+    await claim_for(5, "northwind", northwind)
+    scope = _scope(_member("billing-api", LEAD), _member("billing-web", WEB, access="read"))
+    headers = await _run(project, "run-mixed", stage_input=scope)
+    reply = await client.post("/api/v1/internal/runs/run-mixed/git-token", headers=headers)
+    assert reply.status_code == 200, reply.text
+    grants = [(g["repositories"], g["token"]) for g in reply.json()["grants"]]
+    assert grants == [
+        (["northwind/billing-api"], "ghs_northwind"),
+        (["northwind/billing-web"], "ghs_northwind_ro"),
+    ]
+    assert [m["contents"] for m in minted] == ["write", "read"]
+    assert reply.json()["token"] == "ghs_northwind", "the lead's grant is the written one"
 
 
 async def test_a_scope_holding_an_unclaimed_owner_is_refused_and_nothing_is_minted(

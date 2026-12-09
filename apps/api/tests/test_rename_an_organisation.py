@@ -39,6 +39,7 @@ async def test_the_slug_changes_and_the_projects_follow(
         "complete_agents": None,
         "start_workflows": "person",
         "language": None,
+        "connector_discovery_interval_s": None,
     }
     # The old slug is an alias now (ADR 0090): the old address still resolves.
     assert (await client.get(f"{ORG}/northwind/projects")).status_code == 200
@@ -57,6 +58,7 @@ async def test_the_slug_changes_and_the_projects_follow(
         "complete_agents": None,
         "start_workflows": "person",
         "language": None,
+        "connector_discovery_interval_s": None,
     }
     assert row["payload"]["after"] == {
         "slug": "trust",
@@ -67,6 +69,7 @@ async def test_the_slug_changes_and_the_projects_follow(
         "complete_agents": None,
         "start_workflows": "person",
         "language": None,
+        "connector_discovery_interval_s": None,
     }
 
 
@@ -162,6 +165,7 @@ async def test_a_platform_administrator_who_is_not_a_member_renames_name_and_slu
             "complete_agents": None,
             "start_workflows": "person",
             "language": None,
+            "connector_discovery_interval_s": None,
         }
         await login(client, "admin@northwind.dev")
         assert {(o["slug"], o["name"]) for o in (await client.get(ORG)).json()["items"]} == {
@@ -180,6 +184,7 @@ async def test_a_platform_administrator_who_is_not_a_member_renames_name_and_slu
             "complete_agents": None,
             "start_workflows": "person",
             "language": None,
+            "connector_discovery_interval_s": None,
         }
     finally:
         reset()

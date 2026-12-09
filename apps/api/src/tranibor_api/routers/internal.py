@@ -995,9 +995,11 @@ async def post_git_token(id: str, session: Db, claims: OpenRunAuth) -> GitToken:
     delivery = (run.stage_input or {}).get("delivery") or {}
     url = str((delivery.get("repo") or {}).get("url") or "")
     repository = github_repository(url)
-    members = [str(m.get("url") or "") for m in delivery.get("repositories") or [] if isinstance(m, dict)]
+    scope = [m for m in delivery.get("repositories") or [] if isinstance(m, dict)]
+    members = [str(m.get("url") or "") for m in scope]
     if len(members) > 1:
-        return await scope_git_token(session, project_row.org_id, members, repository)
+        read_only = [str(m.get("url") or "") for m in scope if m.get("access") == "read"]
+        return await scope_git_token(session, project_row.org_id, members, repository, read_only)
     # The deployment's App: its settings, else the one registered from a manifest (ADR 0167).
     app = await github_app_credentials.refresh(session)
     if repository is None or app is None:
@@ -1506,6 +1508,7 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             # the remote system's logs. Only for a call that left for a connector, and never refused by the
             # network policy before it did.
             **({"trace_id": trace_id} if trace_id and not refused_by_network else {}),
+            **_member_audit(),
             **about_query,
         )
         await session.commit()
@@ -1646,6 +1649,12 @@ def _arguments_problem(refusal: Exception) -> ApiError:
     from ..services.changed_arguments import arguments_problem
 
     return arguments_problem(refusal)
+
+
+def _member_audit() -> dict[str, Any]:
+    from ..services.broker import member_audit
+
+    return member_audit()
 
 
 def _trace_id_sent(tool: Any, run: Run) -> str | None:

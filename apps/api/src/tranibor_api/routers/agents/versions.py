@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
+import yaml
 from fastapi import Query, status
-from sqlalchemy import select
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...audit import record
@@ -31,6 +33,7 @@ from ...services.agent_access import (
     project_in_org,
 )
 from ...services.agent_evals import gate
+from ...services.agent_export import export_of, sheet
 from ...services.agent_governance import (
     Action,
     Subject,
@@ -290,3 +293,65 @@ async def get_access(
     if stored is None:
         raise not_found("Agent version", f"{slug}@{number}")
     return await access_of(session, agent, number, AgentSpec.model_validate(stored), row)
+
+
+@router.get("/orgs/{org}/agents/{slug}/export", operation_id="exportAgent", response_model=None)
+async def export_agent(
+    org: str,
+    slug: Slug,
+    session: Db,
+    principal: Me,
+    project: Annotated[str | None, Query(min_length=1, max_length=200)] = None,
+    version: Annotated[int | None, Query(ge=1)] = None,
+    format: Annotated[Literal["json", "yaml", "markdown"], Query()] = "json",
+) -> Response:
+    """The agent's definition as the platform enforces it (ADR 0249): `json` and `yaml` are the document,
+    `markdown` the sheet rendered from it. With `project`, computed by the function `/access` and a run's
+    tool listing share; without, the version alone, every component that depends on a project unresolved.
+
+    Rights as `/access`: whoever may read the agent, and the project when one is given; audited
+    `agent.export` with the version, the project and the format."""
+    organisation, agent, _ = await load_visible_agent(session, principal, org, slug)
+    row = None
+    if project is not None:
+        row = await project_in_org(session, organisation, project)
+        if not principal.can(Permission.PROJECT_READ, org, row.slug):
+            raise not_found("Project", f"{org}/{project}")
+    if version is not None:
+        number = version
+    elif row is not None:
+        number = await version_of_project(session, agent, row)
+    else:
+        number = (
+            await session.execute(
+                select(func.max(AgentVersion.version)).where(AgentVersion.agent_id == agent.id)
+            )
+        ).scalar_one_or_none() or 0
+    stored = (
+        await session.execute(
+            select(AgentVersion).where(AgentVersion.agent_id == agent.id, AgentVersion.version == number)
+        )
+    ).scalar_one_or_none()
+    if stored is None:
+        raise not_found("Agent version", f"{slug}@{number}")
+    document = await export_of(session, agent, stored, row)
+    await record(
+        session,
+        principal,
+        "agent.export",
+        org_id=organisation.id,
+        target_type="agent",
+        target_id=agent.id,
+        version=stored.version,
+        project=row.slug if row is not None else None,
+        format=format,
+    )
+    filename = f"{agent.slug}-v{stored.version}"
+    if format == "markdown":
+        return Response(sheet(document), media_type="text/markdown; charset=utf-8",
+                        headers={"Content-Disposition": f'inline; filename="{filename}.md"'})  # fmt: skip
+    if format == "yaml":
+        text = yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
+        return Response(text, media_type="application/yaml",
+                        headers={"Content-Disposition": f'inline; filename="{filename}.yaml"'})  # fmt: skip
+    return JSONResponse(document)

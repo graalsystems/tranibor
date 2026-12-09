@@ -196,6 +196,12 @@ DECISION_NAMES_ITS_REQUEST = "decision-names-its-request"
 #: on such an escalation: no history before this marker holds one that was not replayed in a loop.
 FAILED_STEP_HOLDS = "failed-step-holds-where-it-started"
 
+#: A change of several repositories merges member by member (ADR 0275 §7, S58-14): a member a forge's
+#: merge queue holds makes `enqueue_merge` answer `pending`, and the interpreter asks again until it
+#: lands; a stop after a member merged (`PartiallyMerged`) escalates the work item naming what merged.
+#: A work item of one repository never meets either, and asks nothing: its history is the one it was.
+CHANGE_SET_MERGE = "change-set-merge"
+
 
 def _attempts_ceiling(context: dict[str, Any], actor: Any) -> int | None:
     """The policy's ceiling on this transition's attempts (`attempts.by_role`, S27-08); `None`

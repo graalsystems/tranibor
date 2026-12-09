@@ -340,6 +340,10 @@ async def answer_extra(
             operation=name,
             audit=audit,
         )
+        if booked.status == 200:
+            from .conversation_steps import number_search_results
+
+            booked = replace(booked, text=number_search_results(booked.text, WEB_FETCH in extras.web))
         return _say(booked.text, booked.status, calls_left(cap, record, turn_calls), booked.suspicions)
     await _held(session, still_speaks)  # a proposal is written by the call itself
     result = await extras.call(session, name, arguments)

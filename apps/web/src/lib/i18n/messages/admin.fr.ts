@@ -98,6 +98,25 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.instanceIdentity.row.dev_login.enabled": "Connexion de développement", // lang: fr-ok
   "admin.instanceIdentity.row.bootstrap.org": "Organisation d'amorçage", // lang: fr-ok
   "admin.instanceIdentity.row.bootstrap.admins": "Administrateurs d'amorçage", // lang: fr-ok
+  "admin.memberSecrets.title": "Vos secrets pour les connecteurs", // lang: fr-ok
+  "admin.memberSecrets.intro": "Certains connecteurs demandent à chaque membre un secret qui lui est propre, un jeton d'API par exemple. Il est scellé sur le serveur, utilisé uniquement quand un appel est fait pour vous, et ne s'affiche plus jamais : vous pouvez le remplacer ou le supprimer.", // lang: fr-ok
+  "admin.memberSecrets.none": "Aucun de vos connecteurs ne demande de secret qui vous soit propre.", // lang: fr-ok
+  "admin.memberSecrets.set": "Défini", // lang: fr-ok
+  "admin.memberSecrets.setOn": "Défini {when}", // lang: fr-ok
+  "admin.memberSecrets.notSet": "Non défini", // lang: fr-ok
+  "admin.memberSecrets.notSetHint": "Tant que vous ne l'avez pas défini, ce connecteur répond que vous n'êtes pas lié.", // lang: fr-ok
+  "admin.memberSecrets.save": "Enregistrer", // lang: fr-ok
+  "admin.memberSecrets.replace": "Remplacer", // lang: fr-ok
+  "admin.memberSecrets.delete": "Supprimer", // lang: fr-ok
+  "admin.memberSecrets.saved": "Enregistré.", // lang: fr-ok
+  "admin.memberSecrets.valueFor": "Valeur de {title}", // lang: fr-ok
+  "admin.memberSecrets.deleteQuestion": "Supprimer votre {field} pour {connector} ? Les appels faits pour vous ne le porteront plus.", // lang: fr-ok
+  "admin.memberSecrets.reading": "vos secrets de connecteur", // lang: fr-ok
+  "admin.memberSecrets.adminTitle": "Secrets propres aux membres", // lang: fr-ok
+  "admin.memberSecrets.adminIntro": "Les membres qui ont défini leur propre secret pour ce connecteur, et quand. Vous pouvez en supprimer un (un membre parti, un jeton divulgué) ; vous ne pouvez jamais en lire ni en écrire un.", // lang: fr-ok
+  "admin.memberSecrets.adminNone": "Aucun membre n'en a encore défini.", // lang: fr-ok
+  "admin.memberSecrets.adminDeleteQuestion": "Supprimer le {field} de {member} pour ce connecteur ?", // lang: fr-ok
+  "admin.memberSecrets.adminReading": "les secrets des membres", // lang: fr-ok
   "admin.accounts.title": "Comptes de forge liés", // lang: fr-ok
   "admin.accounts.linked": "Votre compte {provider} est lié.", // lang: fr-ok
   "admin.accounts.notLinked": "Le compte n'a pas été lié.", // lang: fr-ok
@@ -1235,6 +1254,48 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.panel.hideSettings": "Masquer les réglages", // lang: fr-ok
   "admin.connectors.panel.settings": "Réglages", // lang: fr-ok
   "admin.connectors.panel.set": "Valider", // lang: fr-ok
+  "admin.connectors.suggestApproval": "Ses effets suggèrent plutôt de la soumettre à approbation.", // lang: fr-ok
+  "admin.connectors.effect.destructive": "destructrice", // lang: fr-ok
+  "admin.connectors.effect.external": "externe", // lang: fr-ok
+  "admin.connectors.effect.exportsData": "exporte des données", // lang: fr-ok
+  "admin.connectors.classification.of": "Classification de {name}", // lang: fr-ok
+  "admin.connectors.classification.access": "Accès", // lang: fr-ok
+  "admin.connectors.classification.accessOf": "Accès de {name}", // lang: fr-ok
+  "admin.connectors.classification.noEffect": "aucun effet", // lang: fr-ok
+  "admin.connectors.classification.noHint": "Son serveur n'a donné aucune indication.", // lang: fr-ok
+  "admin.connectors.classification.serverSuggests": "Son serveur suggère : {access}, {effects}.", // lang: fr-ok
+  "admin.connectors.classification.setByPerson": "Une personne a fixé la classification en vigueur : une découverte ne l'écrase jamais.", // lang: fr-ok
+  "admin.connectors.classification.fromHints": "La classification en vigueur vient des indications du serveur tant qu'une personne ne l'a pas fixée.", // lang: fr-ok
+  "admin.connectors.classification.differs": "diffère de la suggestion", // lang: fr-ok
+  "admin.connectors.classification.toReadStepUp": "Faire d'une écriture une lecture l'ouvre aux sessions et aux conversations : il vous est demandé de vous reconnecter.", // lang: fr-ok
+  "admin.connectors.condition.badge": "approbation conditionnelle", // lang: fr-ok
+  "admin.connectors.condition.asksWhen": "Condition d'approbation ({level}) : un appel dont les arguments la satisfont demande d'abord une personne.", // lang: fr-ok
+  "admin.connectors.condition.reads": "Elle lit : {names}.", // lang: fr-ok
+  "admin.connectors.condition.editOf": "Condition d'approbation de {name} (schéma JSON sur ses arguments)", // lang: fr-ok
+  "admin.connectors.condition.help": "Un appel dont les arguments la satisfont demande une personne. Une propriété que l'appel omet satisfait `properties` : écrivez ce qui est libre sous la forme {\"not\": …} avec `required`, pour qu'un doute demande une personne.", // lang: fr-ok
+  "admin.connectors.condition.clear": "Retirer la condition", // lang: fr-ok
+  "admin.connectors.condition.onlyAllowed": "Une condition ne s'écrit que sur une opération autorisée : en approbation ou interdite, chaque appel attend déjà ou est refusé.", // lang: fr-ok
+  "admin.connectors.condition.level.plugin": "serveur du plugin", // lang: fr-ok
+  "admin.connectors.condition.level.organisation": "organisation", // lang: fr-ok
+  "admin.connectors.condition.level.project": "projet", // lang: fr-ok
+  "admin.connectors.condition.level.agent": "habilitation de l'agent", // lang: fr-ok
+  "admin.connectors.drift.badge": "définition modifiée", // lang: fr-ok
+  "admin.connectors.drift.title": "Son serveur a modifié cet outil", // lang: fr-ok
+  "admin.connectors.drift.changed": "Modifié : {parts}.", // lang: fr-ok
+  "admin.connectors.drift.closed": "Il reste fermé, et les agents lisent la définition en vigueur, jusqu'à ce qu'une personne accepte la nouvelle.", // lang: fr-ok
+  "admin.connectors.drift.part.inputSchema": "schéma d'entrée", // lang: fr-ok
+  "admin.connectors.drift.part.description": "description", // lang: fr-ok
+  "admin.connectors.drift.part.title": "titre", // lang: fr-ok
+  "admin.connectors.drift.part.annotations": "indications", // lang: fr-ok
+  "admin.connectors.drift.part.access": "accès", // lang: fr-ok
+  "admin.connectors.drift.part.effects": "effets", // lang: fr-ok
+  "admin.connectors.drift.inForce": "{part}, en vigueur", // lang: fr-ok
+  "admin.connectors.drift.held": "{part}, en attente", // lang: fr-ok
+  "admin.connectors.drift.classification": "La suggestion du serveur passe de {before} à {after}.", // lang: fr-ok
+  "admin.connectors.drift.personKeeps": "Une personne a fixé la classification : elle reste.", // lang: fr-ok
+  "admin.connectors.drift.orphaned": "Sa contrainte d'arguments nomme ce que le nouveau schéma ne déclare plus ({names}) : modifiez la contrainte avant d'accepter.", // lang: fr-ok
+  "admin.connectors.drift.accept": "Accepter la nouvelle définition", // lang: fr-ok
+  "admin.connectors.drift.acceptKeepsClosed": "Accepter laisse l'outil fermé : ouvrez-le ensuite.", // lang: fr-ok
   "admin.connectors.auth.none": "Aucune", // lang: fr-ok
   "admin.connectors.auth.token": "Jeton statique", // lang: fr-ok
   "admin.connectors.auth.basic": "Basic (compte et jeton)", // lang: fr-ok

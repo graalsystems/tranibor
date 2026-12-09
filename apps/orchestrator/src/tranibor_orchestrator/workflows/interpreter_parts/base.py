@@ -129,6 +129,10 @@ class InterpreterBase:
             self, params: InterpreterInput, engine: WorkflowEngine, transition: Any, error: ActivityError
         ) -> Any: ...
 
+        async def _partially_merged(
+            self, params: InterpreterInput, engine: WorkflowEngine, transition: Any, error: ActivityError
+        ) -> Any: ...
+
         def _is_parked(self) -> bool: ...
 
         async def _configuration_refused(

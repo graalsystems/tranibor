@@ -339,7 +339,14 @@ person: it never frees a call that is `approval` or `forbidden`, and writing one
 `properties`, so `{"properties": {"env": {"const": "prod"}}}` also asks for a call with no `env`: write what is
 free as `{"not": ...}` with `required` to fail toward a person. The tool the run is announced says that some of
 its calls ask a person and is never `readOnlyHint`. A chat session has no one to ask: a matching call is refused
-`403` with `approval_required`. Not covered: the access view (`/access`, S90-18) does not show the conditions yet.
+`403` with `approval_required`. In the console, an operation with the organisation's condition is marked
+*conditional approval* in *Connectors → Installed*; its settings show the condition as written, with the
+arguments it reads, and, on an `allowed` operation, an editor that writes or clears it as JSON (with the rule
+above about an omitted property). A project's *Guardrails* show the organisation's and the project's condition
+per operation, and write the project's on an operation the project leaves `allowed`: the rule is put again with
+its policy and its constraint, and cleared on a rule that holds nothing else, the rule goes. The API refuses
+what it cannot read and says why. The access view (`/access`) shows each level's condition beside the tool;
+the console does not show or write an agent grant's.
 
 **The catalogues, and who may do what** ([ADR 0074](adr/0074-catalogue-rights.md)). Two read-only
 catalogues list what the platform offers (*Connectors → MCP servers* and *Connectors → Connector types* in the console; installing from either lands in *Connectors → Installed*): `GET /orgs/{org}/mcp-catalogue` and `GET /orgs/{org}/connector-catalogue`
@@ -800,8 +807,10 @@ not sent to a target the repository lacks (S59-04). The runner image carries `uv
 manages beside its own 3.12, so a project that develops with uv is checked as its CI checks it
 (`uv run pytest -q test/unit`, `uv run ruff check .`); no interpreter is downloaded during a run.
 
-**A ticket works on one repository: `fields.repository`.** The field holds a repository's name; absent, the
-ticket works on the primary. Everything that talks to git follows it: what the run clones, its branch (with
+**A ticket's repositories: `fields.repository`.** The field holds a repository's name, or a list of names
+(ADR 0275); absent, the ticket works on every repository of the project (`delivery.work_item_scope: all`,
+the default) or on the primary alone (`work_item_scope: primary`). A ticket of one repository is the case
+this paragraph describes; one of several is walked through below. Everything that talks to git follows it: what the run clones, its branch (with
 that repository's prefix) and its pull request, the checks and the review the guarantees read, the diff of
 `scope_respected` and `diff_size_max`, the DoD commands the runner measures, the App token (minted for that
 repository, through the installation the organisation claimed on its owner) and the repository host the run's
@@ -812,8 +821,8 @@ network implies — never another repository's. The field is the platform's, lik
 - **at birth**, from whoever files it: the console, the API, the MCP and A2A doors, an HTTP trigger
   (`fields: {repository: /finding/repository}`), a schedule's `fields`, a fan-out child
   (`fields: {repository: "{{ item.repository }}"}`). Since ADR 0275 the field may also be a list of names,
-  `["billing-api", "diamctl"]`: the ticket's scope (S58-08 accepts and shows it; what clones and pushes
-  every member is S58-11 and S58-12). A name the project does not hold, or more than 10, is refused (`422`);
+  `["billing-api", "diamctl"]`: the ticket's scope. A name the project does not hold, or more than 10, is
+  refused (`422`);
 - **from its tracker**, with a label `repository:<name>` when its fields say nothing;
 - **from a step**: an agent or job transition that declares `outputs: [repository]`, or a decision step with
   a question named `repository`, sets it when the step succeeds;
@@ -828,11 +837,12 @@ there; dropping one it has changed is refused (`409`, `code: narrowing_removes`,
 `PATCH` that clears the field keeps the fixed scope (ADR 0275 §2). A tracker label or a step's output
 cannot be answered, so an unknown name from them, or one that differs from the fixed repository, is refused
 at the next stage instead: the ticket escalates with a configuration refusal that names the repositories the
-project holds; set the field, then replay the stage. A change across several repositories is one child per
-repository ([One child work item per element](#one-child-work-item-per-element-then-a-join)).
+project holds; set the field, then replay the stage. A change across several repositories is one ticket
+(below); a fan-out ([One child work item per element](#one-child-work-item-per-element-then-a-join)) stays the
+way to split work that is independent.
 
 **The runner's workspace for a scope of several repositories** (ADR 0275
-§3-4, S58-09; what sends such a stage input is S58-11). A stage input whose `delivery.repositories` lists
+§3-4, S58-09, S58-11). A stage input whose `delivery.repositories` lists
 several repositories is cloned member by member into `<workspace>/<path>/`, each its own git repository
 (the workspace's root is none), and the agent works at the root; `task.md` lists the directories. The
 project's checks run in each `write` member's directory (the stage's commands: the stage input carries no
@@ -850,16 +860,73 @@ a member on the runner's file system (`file://`, a path) needs none. Without `de
 one repository is the root, exactly as before. Files the agent writes at the root, outside every member,
 are in no repository and are never delivered.
 
+**The guarantees of a change across several repositories** (ADR 0275 §6, S58-13). Once a ticket of a
+scope of several holds a pull request or a pushed branch in some `write` member, its guarantees judge the
+whole change at once. The diff is one: each member's files prefixed with its name (`client/src/api.ts`), so
+`scope_respected`, `diff_size_max` and the other diff guarantees hold over every repository together (a
+run's own writes are read from `start_commit:<name>` in each member). A path pattern written for one
+repository keeps working: `docs/**` matches `client/docs/x.md` as well as `docs/x.md` of the primary,
+while a pattern that starts with a member's name (`client/docs/**`) matches that member only.
+`adr_number_free` runs in each member that adds a record, against that member's own default branch (a number taken in another repository is
+free), and a collision fails naming the member. `ci_green`, `review_approved`,
+`scans_ok` and `provenance_signed` take the worst member's: a failure in one fails the change, a pending
+one keeps it pending, a review approved on one pull request only is not approved, and the verdict names
+the member ("CI failure in `client`"). Each evaluation reads every pull request again, so a missed event
+on one of them is caught by the next poll. The commit judged in each member is recorded by repository for
+the merge, and the `tranibor/scope` and `tranibor/evidence` checks are marked on each pull request at its
+own head, with that repository's files. A read-only member, or one the change left untouched, is not
+judged. A ticket of one repository is judged exactly as before.
+
+**Merging a change across several repositories** (ADR 0275 §7, S58-14). No forge merges pull requests of
+several repositories at once: the merge step takes them one by one, each at the commit its gates judged in
+that repository. The order is `delivery.merge_order` (repository names; the ones it leaves out follow), by
+default the other repositories in the order the project declares them and the primary last — a library
+before the service that uses it. The first refusal stops the merge: a head that moved since the gates
+judged it, a conflict, a pull request the forge will not merge. A pull request already merged is never
+reverted: the change set reads `partially_merged` and the ticket escalates with a message that names what
+merged, at which commit, and what did not. Settle the pull request it stopped at, then start the ticket
+again: its gates judge again and the merge goes on from there, skipping the members already merged. When
+the forge queues merges (a GitHub merge queue), the merge waits for each member to land before the next,
+asking again every five minutes up to the step's `timeout_hours` (24 h without one), then escalates the
+same way. A ticket of one repository merges exactly as before.
+
+**One ticket, several repositories, from end to end** (ADR 0275, S58-17). The project `platform` holds
+`acme/platform` (its primary), `acme/platform-agents` and `acme/platform-ee`, and says nothing of
+`work_item_scope`. Someone files a business need, "Add field X end to end", naming no repository:
+
+1. The ticket's scope is the three repositories (`workspaces: ["platform", "platform-agents",
+   "platform-ee"]`); the refiner frames it with workspace-relative paths (`platform/src/**`, ...).
+2. The implement stage is handed the three (`delivery.repositories`), each cloned in its own folder. The
+   agent changes `platform` and `platform-agents` and leaves `platform-ee` alone: the runner pushes one
+   branch in each of the two, nothing in the third.
+3. `open_pr` opens two pull requests, each naming the other. The ticket shows its change set (two
+   members, `open`) and one `change_request` link per pull request, the primary's first.
+4. The merge's gates judge the whole change. A red CI on `platform-agents` fails `ci_green` with
+   "CI failure in `platform-agents`" and sends the ticket back to verification; once green, the change set
+   merges in order, `platform-agents` first and `platform` last, each at the commit its gates judged.
+5. Each pull request's merge webhook reaches the ticket; `scm.pr.merged` is delivered once for the whole
+   change set, and the release train takes the ticket to production.
+
+Had the forge refused the primary's merge, `platform-agents` would stay merged, the change set would read
+`partially_merged`, and the ticket would wait for a person with a message naming both. The test
+`plugins/software-delivery/tests/orchestrator/test_multi_repository_end_to_end.py` plays both runs in
+memory, with the real interpreter and the real runner. What it does not play: the network between the
+runner and GitHub (each URL is mapped to a local bare repository, and no token is minted), the runner's
+HTTP calls to the API (an in-memory client stands in), the forge (`FakeScm`, onto which each push is
+mirrored at the commit the runner made), the release train (Argo's `cd.rollout.completed` is signalled),
+and the refine and verify agents (scripted).
+
 A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
-To make one ticket work on another repository, pick it in the ticket's *Repository* selector, give
-`fields.repository` when filing it, or label the tracker issue `repository:<name>`. A webhook from any of the
+To narrow one ticket to some of the repositories, give `fields.repository` when filing it, `PATCH` it, or
+label the tracker issue `repository:<name>`: the ticket's page shows its scope ("All 3 repositories") and its
+change set, and has no repository picker (ADR 0275 §10). A webhook from any of the
 project's repositories reaches the project (since ADR 0275 §11 the issue of a secondary repository no longer
 narrows its ticket to that repository: its scope is the project's default); a repository declared by two
 projects routes to neither.
 
-Not covered: a run sees its target only (no read-only mount of the others); the readiness, a template's
-knowledge bases and the eval cells use the primary.
+Not covered: the readiness, a template's knowledge bases and the eval cells use the primary; a release
+train follows the lead's pull request (`pr_url`).
 
 ### Several workflows in one project
 
@@ -1635,6 +1702,47 @@ the reason of each refusal: `GET /api/v1/orgs/{org}/agents/{slug}/access?project
 also carries `outpost`: the outpost's `name`, the `endpoint` alias, the outpost's `status` and whether it is
 `online` now; a tool of a direct connector carries no such key
 ([ADR 0149](adr/0149-a-tool-may-live-at-an-outpost.md) §10).
+It also says what the version **cannot** do (S90-18): for each connector the version names, every operation
+it is not offered is listed `refused` with its reason (forbidden by the organisation, by the project, closed by
+a drift of its definition until a person reopens it, reserved to project groups, not named by the version, or
+named but absent from the connector), and a catalogue or extension tool the project opens and a closed list
+leaves out says so. An offered connector tool carries its `effects`, every level's argument `constraints` and
+every level's approval `conditions` (`{level, rule, inert}`; `inert` when the operation's policy already asks a
+person for every call); each key is absent when there is none. The run's listing comes from the same function,
+so a tool shown as offered is one a run gets.
+
+### Export an agent's definition
+
+`GET /api/v1/orgs/{org}/agents/{slug}/export?project={project}&format=json|yaml|markdown` answers the agent's
+definition as the platform enforces it, for a person to read and keep
+([ADR 0249](adr/0249-an-agent-s-definition-is-exported-as-what-the-platform-enforces.md)): a document
+`kind: AgentExport` (`apiVersion: tranibor/v1`), validated by `agent-export.schema.json`. It holds:
+
+- **identity**: slug, version and the version's digest, scope, the responsible person, who may stop it
+  (`org_admin`; also `project_owner` for a project agent, the `owner` for a personal one) and where it comes
+  from (a plugin with its content digest and source, a fork's upstream, or written in the organisation);
+- **purpose**: the description and the instructions in full;
+- **model**, requested and resolved in the project;
+- **can**: every tool a run is offered, with its `access` (`read`, `write`, `unknown`, which counts as a
+  write), `effects`, `policy` (`allowed`, `approval`, `conditional`), who approves, and the argument
+  constraints and approval conditions per level;
+- **cannot**: every tool `/access` lists as refused, with a reason from a closed list
+  (`forbidden_by_organisation`, `forbidden_by_project`, `not_named_by_version`, `undeclared_by_plugin`,
+  `closed_by_drift`, `not_opened_by_project`) and `/access`'s sentence as `detail`;
+- **reads**: knowledge, skills, memories, the workspace and the network; **bounds**: limits, budgets, runtime
+  and isolation; **release**: the release policy and the eval cases;
+- **autonomy**: a level computed from the table, never declared: `0` advisory (no tool that writes, and a
+  workspace that is not `write`), `1` supervised (every write needs a person for every call), `2` bounded (a
+  write offered `allowed` or `conditional`, or a workspace that is `write`). Level `3` is never computed: a run
+  is always started by a workflow, a trigger, a schedule or a person, and `started_by` lists them.
+
+With `project`, its tools come from the function `/access` and a run's listing share, so the export cannot say a
+run is offered what it would not be. Without `project`, it is the version alone: the model, tools, knowledge,
+runtime and (when the version leaves it to the project) network are listed in `unresolved`, and the level is
+`null`. `version` picks another version (default: the one the project is served, else the latest). `yaml` is
+the same document; `markdown` is a sheet rendered from it, a table per tool source and the instructions in a
+fenced block. The export answers whoever may read `/access`, and is audited `agent.export` with the version,
+the project and the format.
 
 ## 3 ter. Register your agents
 
@@ -3450,6 +3558,13 @@ organisation's queries per backend (`429`, `retry_after_s`). Each search counts 
 emits `tranibor.tool.called` with the query's SHA-256 and length, never its text. Snippets are
 third-party text and go through the prompt-injection guard.
 
+In a discussion (Ask), each result carries the number `n` the answer cites it by, and a result the answer
+cites, by `[n]` or by its link, is a `web` source of the turn with the result's title and link, counted in
+`reach.web_pages`; a result the answer leaves aside is not a source. `web_fetch` reads a page only on a host
+the network of the person's space allows ([ADR 0238](adr/0238-the-house-assistant-reads-what-its-person-may-read-and-the-web-when-allowed.md)
+§4): a result on any other host says so to the model, which answers from its snippet and says the answer
+rests on a snippet, never that it tried to open the page.
+
 **Turn and loop limits are enforced by the runner**, not only written in the prompt. Each tool call
 the agent makes counts as a turn: past the stage's `max_turns`, the runner cancels the ACP session
 and the stage fails with `reason: max_turns`. The same tool with the same arguments
@@ -3654,6 +3769,15 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   `422`, and the approver rejects with a message the agent reads. The decision keeps `arguments` and `replaces`,
   and the action's effect runs with the change. A workflow's action is not changed this way: its parameters
   come from its work item.
+  In the console, the action's page (`/p/<project>/actions/<id>`) says first why a person decides it (the
+  level whose approval condition matched and the argument, from `approval.reason`), then the rule (how many
+  approvals, from which role, and how many stand for the call as it now is). Under a rule of two approvals or
+  more, the decision box of an agent's call offers *Approve with changes*: the call's arguments as JSON,
+  prefilled with what the agent proposed; the button stays closed until they are a JSON object that differs.
+  Under a rule of one approval it says to reject with a message instead, and above the reason field it says that
+  the agent reads it. The decisions list each changed argument as proposed and as it will run, and whether the
+  changed call still waits for another approver or who confirmed it; a rejected action shows its reason and who
+  gave it (S90-21).
 - **What the agent learns of its proposal** ([ADR 0251](adr/0251-an-agent-learns-what-became-of-what-it-proposed-and-an-approver-may-answer-it.md)):
   a decision's reason is what the agent reads, as data (the injection guard reads it like any text from
   outside the frame). Three ways reach it:

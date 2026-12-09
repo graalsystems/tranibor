@@ -230,6 +230,64 @@ async def test_a_file_the_converter_cannot_read_is_kept_as_failed_with_the_reaso
     assert file["title"] is None
 
 
+async def test_the_same_bytes_after_a_failed_indexing_are_processed_again(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S63-93: an identical upload whose earlier copy failed is retried, not answered with the failure."""
+    from tranibor_api.db.models import ConversationSource, KnowledgeChunk
+    from tranibor_api.services import discussion_files
+
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    indexed = discussion_files.index_in_session
+
+    async def refused(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("the embedding model is not allowed")
+
+    monkeypatch.setattr(discussion_files, "index_in_session", refused)
+    (failed,) = (await _upload(client, conversation, "plan.md", BUDGET)).json()["items"]
+    assert failed["state"] == "failed" and await _count(KnowledgeChunk) == 0
+
+    monkeypatch.setattr(discussion_files, "index_in_session", indexed)
+    again = await _upload(client, conversation, "plan.md", BUDGET)
+    assert again.status_code == 201, again.text
+    (retried,) = again.json()["items"]
+    assert (retried["id"], retried["state"], retried["error"]) == (failed["id"], "ready", None)
+    assert retried["title"] == "Launch plan"
+    assert await _count(KnowledgeChunk) > 0 and await _count(ConversationSource) == 1
+    listed = (await client.get(f"{ME}/{conversation}/files")).json()["items"]
+    assert [(f["id"], f["state"]) for f in listed] == [(failed["id"], "ready")]
+    assert [a for a, _ in await _file_audit()] == ["conversation.file.upload"] * 2
+
+
+async def test_the_same_bytes_after_a_failed_conversion_are_converted_again(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_api.knowledge import conversion
+    from tranibor_api.services import discussion_files
+
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    working = discussion_files.run_converter
+
+    async def broken(*args: Any, **kwargs: Any) -> Any:
+        raise conversion.ConversionError("the converter timed out")
+
+    monkeypatch.setattr(discussion_files, "run_converter", broken)
+    (failed,) = (await _upload(client, conversation, "plan.md", BUDGET)).json()["items"]
+    assert failed["state"] == "failed"
+
+    monkeypatch.setattr(discussion_files, "run_converter", working)
+    (retried,) = (await _upload(client, conversation, "plan.md", BUDGET)).json()["items"]
+    assert (retried["id"], retried["state"], retried["title"]) == (failed["id"], "ready", "Launch plan")
+
+
 # ───────────────────────── whose they are ─────────────────────────
 
 
@@ -395,6 +453,40 @@ async def test_files_are_served_as_cited_passages_of_this_discussion_only(
     mine_read, theirs_read = _tool_results(upstream)
     assert "no such document" in mine_read and "ZEBRAQUOKKA" not in mine_read, "a file of another discussion"
     assert "PELICANWALRUS" in theirs_read
+
+
+async def test_a_file_of_the_discussion_is_never_named_by_its_base_slug(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """The person's base of discussion files is internal: neither the model (tool definitions, passages,
+    errors) nor the answer's `citations` and `sources` ever carry `discussion-files-<hash>`; the file is
+    named by its title, and read back by its id alone."""
+    from tranibor_api.db.models import KnowledgeBase
+
+    await _agent(client)
+    conversation = await _open("northwind", admin)
+    (file,) = (await _upload(client, conversation, "plan.md", BUDGET)).json()["items"]
+    (base,) = await _rows(KnowledgeBase, kind="personal")
+    upstream.model.call("knowledge_search", {"query": "ZEBRAQUOKKA launch budget"}).call(
+        "knowledge_get", {"document_id": file["id"]}
+    ).call("knowledge_search", {"base": "nope", "query": "budget"}).say("Forty thousand euros [1].")
+    answer = await client.post(
+        f"{ME}/{conversation}/messages", json={"input": "what is the budget?", "events": ["sources"]}
+    )
+    assert answer.status_code == 200, answer.text
+    for _, body in upstream.model.requests:
+        assert base.slug not in json.dumps(body), "the model is never told the base's slug"
+    searched, read, refused = _tool_results(upstream)
+    assert "forty thousand euros" in searched and "forty thousand euros" in read, read
+    assert 'title="Launch plan"' in read and "attached to this discussion" in read
+    assert "no knowledge base `nope`" in refused
+    payload = answer.json()
+    assert base.slug not in json.dumps(payload), "nor is the person, in the answer"
+    assert payload["citations"] and all(c["title"] == "Launch plan" for c in payload["citations"])
+    assert payload["sources"] and all(s["title"].startswith("Launch plan") for s in payload["sources"])
 
 
 async def test_a_file_that_looks_like_an_instruction_is_withheld(

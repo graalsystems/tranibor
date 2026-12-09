@@ -1062,7 +1062,7 @@ paths:
     get:
       tags: [connectors]
       operationId: listConnectorMemberSecrets
-      description: "The fields the connector's plugin server asks of each member (`member_secret_fields`) and, for each member who has set at least one, which and when (ADR 0278). Never a value. `connector:write`."
+      description: "The fields the connector's plugin server asks of each member (`member_secret_fields`) and, for each member who has set at least one, which and when (ADR 0278). Never a value. The organisation's administrator (`tools:grant`)."
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConnectorMemberSecrets" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1076,7 +1076,7 @@ paths:
     delete:
       tags: [connectors]
       operationId: deleteMemberConnectorSecret
-      description: "An administrator deletes a member's secret for the field (ADR 0278): a member who left, a token that leaked. An administrator never writes or reads one. Audited as `member_secret.admin_delete`. `connector:write`."
+      description: "An administrator deletes a member's secret for the field (ADR 0278): a member who left, a token that leaked. An administrator never writes or reads one. Audited as `member_secret.admin_delete`. The organisation's administrator (`tools:grant`)."
       responses:
         "204": { description: Deleted }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -6125,7 +6125,7 @@ paths:
         `project`, it is computed by the function `getAgentAccess` and a run's tool listing share, so it cannot say a
         run is offered what it would not be; without it, the components that depend on a project are listed in
         `unresolved`. `markdown` is a sheet rendered from the same document. Rights as `getAgentAccess`; audited
-        `agent.export`. Contract only until S90-20 serves it.
+        `agent.export`.
       parameters:
         - { name: project, in: query, required: false, description: "The project to resolve it in; absent: the version alone", schema: { type: string } }
         - { name: version, in: query, required: false, description: "Absent: the version a run of the project takes, or the latest without a project", schema: { type: integer, minimum: 1 } }
@@ -12402,8 +12402,20 @@ components:
         source: { type: string, enum: [frame, catalogue, extension, connector, web], description: "where the tool comes from: the platform's frame, the deployment catalogue, an extension, a connector through the broker, the governed web tools" }
         origin: { $ref: "#/components/schemas/AgentAccessOrigin" }
         access: { type: [string, "null"], enum: [read, write, approval, null] }
-        reason: { type: [string, "null"], description: "why a named tool is refused" }
+        reason: { type: [string, "null"], description: "why a tool is not offered (origin `refused`): denied by a rule, forbidden by the organisation or the project, closed by a drift of its definition, reserved to project groups, not named by the version, named but absent from its connector, or opened by the project and left out by the version (S90-18)" }
         outpost: { $ref: "#/components/schemas/AgentAccessOutpost" }
+        effects: { type: array, items: { $ref: "#/components/schemas/OperationEffect" }, description: "only on an offered connector tool: what the operation does beyond its access (ADR 0253); absent when there is none" }
+        constraints: { type: array, items: { $ref: "#/components/schemas/AgentAccessRule" }, description: "only on an offered connector tool: every level's constraint on the call's arguments, all of which must pass (ADR 0128); absent when there is none" }
+        conditions: { type: array, items: { $ref: "#/components/schemas/AgentAccessRule" }, description: "only on an offered connector tool: every level's approval condition; a call matching any asks a person (ADR 0250); absent when there is none" }
+    AgentAccessRule:
+      type: object
+      required: [level, rule]
+      additionalProperties: false
+      description: What one level writes on an offered tool (S90-18), an argument constraint or an approval condition.
+      properties:
+        level: { type: string, enum: [plugin, organisation, project, agent] }
+        rule: { type: object, additionalProperties: true, description: "the JSON Schema, `{project}` already replaced" }
+        inert: { type: boolean, default: false, description: "a condition that decides nothing: the operation's policy already asks a person for every call" }
     AgentAccessOutpost:
       type: object
       additionalProperties: false

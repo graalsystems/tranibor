@@ -506,6 +506,7 @@ async def connector_client(
     identity: Callable[[], Awaitable[CallIdentity]],
     *,
     effect_key: str | None = None,
+    member_headers: Mapping[str, str] | None = None,
 ) -> Any:
     """The client every organisation connector is called with (broker, governed writes, discovery).
 
@@ -519,7 +520,10 @@ async def connector_client(
 
     `effect_key` is the key of the governed effect that makes the call, when one does: through an
     outpost a write is placed once under it and never delivered twice, whatever is retried (ADR 0149
-    §5). A write that reaches an outpost's connector without one is not placed."""
+    §5). A write that reaches an outpost's connector without one is not placed.
+
+    `member_headers` (ADR 0278): the calling person's own secrets, for a plugin's server only; a gateway
+    or an outpost is not one and is never handed them."""
     from . import plugin_servers
 
     if instance.kind == "mcp" and instance.type == OUTPOST_TYPE:
@@ -528,7 +532,7 @@ async def connector_client(
         return await outpost_route.client(session, instance, identity, effect_key=effect_key)
     route = await route_of(session, instance)
     if not route.via_gateway:
-        return await plugin_servers.connector_client(session, instance)
+        return await plugin_servers.connector_client(session, instance, member_headers=member_headers)
     organisation = await session.get(Organization, instance.org_id)
     assert organisation is not None
     config = await with_identity(

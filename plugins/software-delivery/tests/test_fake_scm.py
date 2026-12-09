@@ -53,6 +53,18 @@ async def test_scm_a_branch_has_a_head_that_every_write_moves() -> None:
     assert (await scm.get_pr(ref)).head_sha == third, "a pull request's head follows its branch"
 
 
+async def test_scm_a_push_mirrored_from_git_keeps_its_commit_id() -> None:
+    """A test that pushed a real git commit gives the forge its id (S58-17): the head, the pull request's
+    head and the commit `compare` reads are that commit."""
+    scm = AdapterSet.fakes().scm
+    real = "1" * 40
+    assert scm.push("acme/platform", "feature/x", [("src/a.py", 1, 0)], sha=real) == real  # type: ignore[attr-defined]
+    assert await scm.head_of("acme/platform", "feature/x") == real
+    assert (await scm.compare("acme/platform", "main", real)).paths() == ["src/a.py"]
+    ref = await scm.open_pr("acme/platform", "feature/x", "main", "x", "body", False)
+    assert (await scm.get_pr(ref)).head_sha == real
+
+
 async def test_scm_a_merge_names_its_commit_and_a_stale_one_is_refused() -> None:
     """ADR 0171: a merge that names a commit the head has left merges nothing; merged, it stays."""
     from tranibor_software_delivery.connectors.base import ScmAdapter, merge_at_commit_refusal

@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { UserRound } from "lucide-react";
+import { MyConnectorSecretsCard } from "@/components/accounts/my-connector-secrets";
 import { MyLinkedAccountsCard } from "@/components/accounts/my-linked-accounts";
 import { AccessTokensCard } from "@/components/account/access-tokens";
 import { AvatarEditor } from "@/components/account/avatar-editor";
@@ -29,6 +30,7 @@ const SECTIONS: readonly { id: string; label: MessageKey }[] = [
   { id: "notice-channels", label: "shell.noticeChannels.title" },
   { id: "tokens", label: "shell.accountPage.tokens" },
   { id: "linked-accounts", label: "shell.accountPage.linkedAccounts" },
+  { id: "connector-secrets", label: "shell.accountPage.connectorSecrets" },
   { id: "roles", label: "shell.accountPage.roles" },
   { id: "preferences", label: "shell.accountPage.preferences" },
 ];
@@ -198,6 +200,8 @@ export default function AccountPage() {
           <AccessTokensCard className="scroll-mt-6" />
 
           <MyLinkedAccountsCard className="scroll-mt-6" />
+
+          <MyConnectorSecretsCard className="scroll-mt-6" />
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card
