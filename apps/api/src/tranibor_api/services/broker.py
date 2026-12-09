@@ -304,14 +304,17 @@ async def tools_of_selection(
     profiles: Sequence[ProfileEntry] = (),
     report: ProfileReport | None = None,
     bound: frozenset[str] = frozenset(),
+    left_out: dict[str, str] | None = None,
 ) -> dict[str, BrokerTool]:
-    """What a selection reaches in a project: the run's, or a session's agent's (S41-09). A profile entry
+    """What a selection reaches in a project: the run's, or a session's agent's (S41-09). `left_out`, when
+    given, collects every operation of a named connector that is NOT offered, with why (S90-18): the same
+    filter decides both, so what `/access` says is left out is what the run is not offered. A profile entry
     resolves to the instances that implement it, then goes through the same path as a named connector
     (ADR 0224 §4); `report` collects what it left out. `bound` names the connectors an assistant
     installation's need is bound to (ADR 0133, S63-89): the binding is what reaches them from its
     discussions, so their `selected_projects` availability is not read against the person's personal
     space; the organisation's operation policy, the project's narrowing and the operation's groups are."""
-    tools = await _tools_of_connectors(session, selection, project, None, bound)
+    tools = await _tools_of_connectors(session, selection, project, None, bound, left_out)
     for entry in profiles:
         for name, tool in (await _profile_tools(session, entry, project, report)).items():
             tools.setdefault(name, tool)
@@ -365,11 +368,14 @@ async def _tools_of_connectors(
     project: Project,
     only: set[str] | None,
     bound: frozenset[str] = frozenset(),
+    left_out: dict[str, str] | None = None,
 ) -> dict[str, BrokerTool]:
     """The tools of named connectors; `only` keeps the operations of that set (a profile's tools); a
-    connector of `bound` is reached whatever its availability (`tools_of_selection`)."""
+    connector of `bound` is reached whatever its availability (`tools_of_selection`). `left_out` collects
+    why each operation of a named connector is not offered."""
     if not selection:
         return {}
+    skipped = left_out if left_out is not None else {}
     groups = {str(g) for g in ((project.config or {}).get("groups") or [])}
     rows = (
         await session.execute(
@@ -392,22 +398,27 @@ async def _tools_of_connectors(
     for operation, connector in rows:
         if only is not None and operation.name not in only:
             continue
+        name = f"{connector.name}{SEPARATOR}{operation.name}"
         # ADR 0074: an organisation connector restricted to selected projects reaches only those.
         if (
             connector.availability == SELECTED_PROJECTS
             and connector.id not in enabled
             and connector.name not in bound
         ):
+            skipped[name] = "the connector is not enabled for this project"
             continue
         effective = human_floor(
             connector, operation.name, stricter(operation.policy, tightened.get(operation.id))
         )
         if effective == "forbidden":
+            skipped[name] = _why_forbidden(operation, tightened.get(operation.id))
             continue
         if operation.groups and not groups & set(operation.groups):
+            skipped[name] = f"reserved to the project groups {', '.join(sorted(operation.groups))}"
             continue
         grants = [g for g in selection.get(connector.name, []) if fnmatchcase(operation.name, _pattern(g))]
         if not grants:
+            skipped[name] = "the version does not name it"
             continue
         # The grants that bind arguments ALL bind (a plain pattern that also matches does not lift
         # them), then the organisation's rule, then the project's: the call must pass each (S60-06).
@@ -425,7 +436,6 @@ async def _tools_of_connectors(
             constraints.append(
                 ArgumentConstraint("project", interpolate(project_rule.arguments, project.slug))
             )
-        name = f"{connector.name}{SEPARATOR}{operation.name}"
         tools[name] = BrokerTool(
             name,
             connector,
@@ -434,7 +444,40 @@ async def _tools_of_connectors(
             constraints=tuple(constraints),
             conditions=tuple(_conditions(connector, operation, project_rule, grants, project.slug)),
         )
+    if left_out is not None:
+        _named_but_absent(selection, rows, left_out)
     return tools
+
+
+#: Why a named tool has no operation behind it (S90-18).
+NOT_DECLARED = "its plugin does not declare it, or discovery has not found it"
+
+
+def _named_but_absent(selection: Selection, rows: Sequence[Any], left_out: dict[str, str]) -> None:
+    """What the version names that no operation answers (S90-18): a connector the organisation does not
+    have, or a tool its server does not declare (or has not been discovered)."""
+    present = {connector.name for _, connector in rows}
+    for connector_name, grants in selection.items():
+        names = [operation.name for operation, connector in rows if connector.name == connector_name]
+        for grant in grants:
+            pattern = _pattern(grant)
+            if any(fnmatchcase(name, pattern) for name in names):
+                continue
+            left_out[f"{connector_name}{SEPARATOR}{pattern}"] = (
+                f"the organisation has no connector `{connector_name}`"
+                if connector_name not in present
+                else f"`{connector_name}` has no such operation: {NOT_DECLARED}"
+            )
+
+
+def _why_forbidden(operation: ConnectorOperation, project_policy: str | None) -> str:
+    """Why an operation is closed, for `/access` (S90-18): a drift a person has not reviewed, the
+    organisation's rule, or the project's."""
+    if operation.policy == "forbidden":
+        if getattr(operation, "pending_definition", None) is not None:
+            return "closed by a drift of its definition: a person reviews it and reopens it"
+        return "forbidden by the organisation"
+    return "forbidden by the project" if project_policy == "forbidden" else "forbidden"
 
 
 def _conditions(

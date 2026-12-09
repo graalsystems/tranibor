@@ -12171,8 +12171,20 @@ components:
         source: { type: string, enum: [frame, catalogue, extension, connector, web], description: "where the tool comes from: the platform's frame, the deployment catalogue, an extension, a connector through the broker, the governed web tools" }
         origin: { $ref: "#/components/schemas/AgentAccessOrigin" }
         access: { type: [string, "null"], enum: [read, write, approval, null] }
-        reason: { type: [string, "null"], description: "why a named tool is refused" }
+        reason: { type: [string, "null"], description: "why a tool is not offered (origin `refused`): denied by a rule, forbidden by the organisation or the project, closed by a drift of its definition, reserved to project groups, not named by the version, named but absent from its connector, or opened by the project and left out by the version (S90-18)" }
         outpost: { $ref: "#/components/schemas/AgentAccessOutpost" }
+        effects: { type: array, items: { $ref: "#/components/schemas/OperationEffect" }, description: "only on an offered connector tool: what the operation does beyond its access (ADR 0253); absent when there is none" }
+        constraints: { type: array, items: { $ref: "#/components/schemas/AgentAccessRule" }, description: "only on an offered connector tool: every level's constraint on the call's arguments, all of which must pass (ADR 0128); absent when there is none" }
+        conditions: { type: array, items: { $ref: "#/components/schemas/AgentAccessRule" }, description: "only on an offered connector tool: every level's approval condition; a call matching any asks a person (ADR 0250); absent when there is none" }
+    AgentAccessRule:
+      type: object
+      required: [level, rule]
+      additionalProperties: false
+      description: What one level writes on an offered tool (S90-18), an argument constraint or an approval condition.
+      properties:
+        level: { type: string, enum: [plugin, organisation, project, agent] }
+        rule: { type: object, additionalProperties: true, description: "the JSON Schema, `{project}` already replaced" }
+        inert: { type: boolean, default: false, description: "a condition that decides nothing: the operation's policy already asks a person for every call" }
     AgentAccessOutpost:
       type: object
       additionalProperties: false

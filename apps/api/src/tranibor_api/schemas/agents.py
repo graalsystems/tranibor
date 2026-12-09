@@ -1508,6 +1508,16 @@ class AgentAccessOutpost(Dto):
     online: bool
 
 
+class AgentAccessRule(Dto):
+    """What one level writes on an offered tool (S90-18): an argument constraint (ADR 0128) or an approval
+    condition (ADR 0250). `inert`: a condition that decides nothing, the operation's policy already asking a
+    person for every call."""
+
+    level: Literal["plugin", "organisation", "project", "agent"]
+    rule: dict[str, Any]
+    inert: bool = False
+
+
 class AgentAccessTool(Dto):
     name: str
     source: Literal["frame", "catalogue", "extension", "connector", "web"]
@@ -1517,6 +1527,11 @@ class AgentAccessTool(Dto):
     #: Only on the tool of a connector at an outpost: the key is left out of every other entry, so the
     #: entries the access answered before ADR 0149 are unchanged (`access` and `reason` stay `null`).
     outpost: AgentAccessOutpost | None = Field(default=None, exclude_if=lambda value: value is None)
+    #: Only on an offered connector tool (S90-18), left out of every other entry: the operation's effects
+    #: (ADR 0253), every level's argument constraint and every level's approval condition.
+    effects: list[str] | None = Field(default=None, exclude_if=lambda value: value is None)
+    constraints: list[AgentAccessRule] | None = Field(default=None, exclude_if=lambda value: value is None)
+    conditions: list[AgentAccessRule] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class AgentAccessItem(Dto):

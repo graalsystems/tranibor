@@ -41,6 +41,7 @@ from ..schemas.agents import (
     AgentAccessItem,
     AgentAccessModel,
     AgentAccessOutpost,
+    AgentAccessRule,
     AgentAccessTool,
     AgentComponent,
     AgentSpec,
@@ -103,6 +104,10 @@ async def spec_of_run(session: AsyncSession, run: Run, project: Project) -> dict
 def _tools_of(spec: dict[str, Any] | None) -> dict[str, Any]:
     tools = (spec or {}).get("tools")
     return tools if isinstance(tools, dict) else {}
+
+
+#: A tool the project opens that the version closes its source to and does not name (S90-18).
+LEFT_OUT = "the project opens it; the version does not name it"
 
 
 def _refusal(name: str, source: str, reason: str) -> AgentAccessTool:
@@ -168,6 +173,7 @@ async def tool_reach(
         ]
         reach.catalogue = [o for o in offered if o.name in names]
         got = {o.name for o in reach.catalogue}
+        reach.refused += [_refusal(o.name, "catalogue", LEFT_OUT) for o in offered if o.name not in names]
         reach.refused += [
             _refusal(n, "catalogue", _why_not_catalogue(n, config)) for n in sorted(names - got)
         ]
@@ -178,6 +184,9 @@ async def tool_reach(
     if "extensions" in reach.closed:
         named = {str(e) for e in tools["extensions"]}
         reach.extensions = {n: (e, t) for n, (e, t) in listed.items() if e in named}
+        reach.refused += [
+            _refusal(n, "extension", LEFT_OUT) for n, (e, _) in sorted(listed.items()) if e not in named
+        ]
         from ..extensions import tool_providers
 
         installed = set(tool_providers())
@@ -190,10 +199,21 @@ async def tool_reach(
     note = ProfileReport()
     if spec is not None:
         plain, from_needs = await _task_need_tools(session, run, spec, project)
+        left_out: dict[str, str] = {}
         reach.brokered = await tools_of_selection(
-            session, selection_of_spec(plain), project, profiles=profile_entries_of_spec(plain), report=note
+            session,
+            selection_of_spec(plain),
+            project,
+            profiles=profile_entries_of_spec(plain),
+            report=note,
+            left_out=left_out,
         )
         reach.brokered.update(from_needs)
+        reach.refused += [
+            _refusal(name, "connector", why)
+            for name, why in sorted(left_out.items())
+            if name not in reach.brokered
+        ]
     else:
         reach.brokered = await broker_tools(session, run, project, note)
     reach.refused += [
@@ -400,6 +420,7 @@ async def access_of(
         for name, brokered in reach.brokered.items():
             entry = _ok(name, "connector", "agent", brokered.access)
             entry.outpost = located.get(brokered.connector.name)
+            _what_binds(entry, brokered)
             tools.append(entry)
         for flag, name in ((reach.fetch, web_fetch.TOOL_NAME), (reach.search, web_search.TOOL_NAME)):
             if flag:
@@ -467,6 +488,17 @@ async def _where_connectors_live(
             online=there is not None and there.serves(endpoint),
         )
     return located
+
+
+def _what_binds(entry: AgentAccessTool, tool: BrokerTool) -> None:
+    """An offered connector tool's effects, every level's argument constraint and every level's approval
+    condition (S90-18), each only when there is one, so an entry with none reads as it did; a condition is
+    inert while the operation's policy already asks for every call."""
+    entry.effects = list(tool.operation.effects or []) or None
+    entry.constraints = [AgentAccessRule(level=c.level, rule=c.schema) for c in tool.constraints] or None
+    entry.conditions = [
+        AgentAccessRule(level=c.level, rule=c.schema, inert=tool.needs_approval) for c in tool.conditions
+    ] or None
 
 
 def _ok(name: str, source: str, origin: str, access: str) -> AgentAccessTool:
