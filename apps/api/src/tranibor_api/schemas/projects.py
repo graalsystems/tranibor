@@ -4,15 +4,19 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 from tranibor_contracts import ProjectConfig
 from tranibor_core.subscription_credentials import refuse_in_values as refuse_subscription_in_values
 
 from .base import Dto, PageMeta
+from .org_groups import GROUP_SLUG_PATTERN
 
 #: The longest note for Ask a project's owners may write, in characters (S63-66).
+#: A group's slug in a connector's lists (ADR 0279).
+GroupSlug = Annotated[str, Field(pattern=GROUP_SLUG_PATTERN)]
+
 ASSISTANT_NOTES_MAX = 4000
 
 
@@ -349,6 +353,10 @@ class OrgConnectorDto(Dto):
     url: str | None = None
     #: how the platform signs in to it, read from its declaration (OR-1204-22)
     auth_mode: ConnectorAuthMode = "none"
+    #: the groups whose members may configure it besides the administrator (ADR 0279)
+    manager_groups: list[str] = Field(default_factory=list)
+    #: the groups whose members may use its tools; empty: everyone (ADR 0279)
+    user_groups: list[str] = Field(default_factory=list)
 
     @field_validator("secret_refs", mode="before")
     @classmethod
@@ -393,6 +401,10 @@ class OrgConnectorUpdate(Dto):
     #: what it is for, in one sentence (OR-1204-22); an empty text clears it
     description: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
     allow_egress: bool = False
+    #: the groups whose members may configure it; the organisation's administrator only (ADR 0279)
+    manager_groups: list[GroupSlug] | None = None
+    #: the groups whose members may use its tools, `[]` for everyone; administrator only (ADR 0279)
+    user_groups: list[GroupSlug] | None = None
 
     @model_validator(mode="after")
     def _no_subscription_credential(self) -> Self:

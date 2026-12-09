@@ -41,6 +41,9 @@ class AskConnector(Dto):
     #: Of those, the ones Ask is offered (0 when not offered or not offerable).
     offered_operations: int
     left_out: list[AskLeftOut] = Field(default_factory=list)
+    #: The groups the connector's tools are restricted to (ADR 0279); empty: every member. Ask offers a
+    #: restricted connector only to the discussions of a member of one of them.
+    user_groups: list[str] = Field(default_factory=list)
 
 
 class AskConnectorList(Dto):

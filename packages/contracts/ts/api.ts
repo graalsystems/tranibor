@@ -787,6 +787,10 @@ export type OrgConnector = {
   /** the address the platform calls it at (an MCP server's endpoint, a plugin server's Service), when it has one */
   url?: string | null;
   auth_mode?: ConnectorAuthMode;
+  /** the groups whose members may configure this connector (its settings, secrets, description and discovery) besides the organisation's administrator (ADR 0279); empty: the administrator only */
+  manager_groups?: Array<string>;
+  /** the groups whose members may use its tools (ADR 0279); empty: every member. A run or a discussion acting for none of them, or for nobody, is not offered it */
+  user_groups?: Array<string>;
 };
 
 /** How the platform signs in to a connector, read from its declaration (OR-1204-22): `none`; a `token` it holds (a Bearer or a named header); `basic`; `oauth_client_credentials`, a short-lived token it fetches as a service; `oauth_per_person`, each person's own sign-in (ADR 0261); `identity_exchange`, each person's identity exchanged at the identity provider (ADR 0135); `gateway`, the organisation's MCP gateway holds the credential (ADR 0105); `outpost`, the outpost does (ADR 0149); `platform`, a plugin's server the platform runs and signs in to itself (ADR 0096). */
@@ -1270,6 +1274,10 @@ export type OrgConnectorUpdate = {
   description?: string | null;
   /** open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required` */
   allow_egress?: boolean;
+  /** the groups whose members may configure this connector (ADR 0279); the organisation's administrator only; `[]` clears them */
+  manager_groups?: Array<string> | null;
+  /** the groups whose members may use its tools (ADR 0279); the organisation's administrator only; `[]` is every member. A group is the organisation's own (ADR 0160) or the identity provider's */
+  user_groups?: Array<string> | null;
 };
 
 export type OperationPatch = {
@@ -4108,6 +4116,8 @@ export type AskConnector = {
   /** of those, the ones Ask is offered (0 when not offered) */
   offered_operations: number;
   left_out?: Array<AskLeftOut>;
+  /** the groups the connector's tools are restricted to (ADR 0279); empty: every member. Ask offers it only to the discussions of a member of one of them */
+  user_groups?: Array<string>;
 };
 
 export type AskConnectorList = {
