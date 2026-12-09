@@ -189,6 +189,9 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.social.kind.rolledBack": "a restauré la production précédente", // lang: fr-ok
   "agents.social.kind.forked": "a été copié", // lang: fr-ok
   "agents.social.kind.lifecycleChanged": "a changé de cycle de vie", // lang: fr-ok
+  "agents.social.kind.suspended": "a été suspendu", // lang: fr-ok
+  "agents.social.kind.evalRefused": "a été refusé par ses évaluations", // lang: fr-ok
+  "agents.social.kind.nowResponsible": "est désormais sous votre responsabilité", // lang: fr-ok
   "agents.social.youWatch": "Agents que vous suivez", // lang: fr-ok
   "agents.social.unread": "{count} non lus", // lang: fr-ok
   "agents.social.markAllRead": "Tout marquer comme lu", // lang: fr-ok

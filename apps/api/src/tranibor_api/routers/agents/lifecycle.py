@@ -216,6 +216,7 @@ async def transfer_agent_ownership(
     agent.owner_id = new_owner.id
     await session.flush()
     await auto_watch(session, agent, new_owner.id)
+    await notify(session, agent, "now_responsible", principal, only=new_owner.id, reason="transfer")
     credential_count = (
         await session.execute(
             select(func.count(AgentCredential.id)).where(
