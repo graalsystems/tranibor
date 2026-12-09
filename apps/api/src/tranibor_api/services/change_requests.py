@@ -124,6 +124,48 @@ def change_set_state(states: Sequence[str]) -> str | None:
     return "open"
 
 
+async def member_of_event(
+    session: AsyncSession, *, org_id: str, project_id: str, repository: str, branch: str
+) -> ChangeRequest | None:
+    """The member of a change set a forge event is about (ADR 0275 §9): the row of `repository`'s pull
+    request on `branch`, among the project's own rows only. The webhooks' session sees every organisation:
+    the row is bound to the project the event routed to, and to its organisation, so an event never
+    reaches a row of another organisation's that names the same `owner/name` and branch. When a branch
+    served several work items in turn, the latest one's row."""
+    return (
+        (
+            await session.execute(
+                select(ChangeRequest)
+                .where(
+                    ChangeRequest.org_id == org_id,
+                    ChangeRequest.project_id == project_id,
+                    ChangeRequest.repo_path == repository_path(repository),
+                    ChangeRequest.branch == branch,
+                )
+                .order_by(ChangeRequest.created_at.desc(), ChangeRequest.id.desc())
+                .limit(1)
+            )
+        )
+        .scalars()
+        .first()
+    )
+
+
+async def record_ended(
+    session: AsyncSession, row: ChangeRequest, *, merged: bool, merged_sha: str | None
+) -> str | None:
+    """A member's pull request was merged (`merged_sha`, the commit the merge made) or closed unmerged;
+    answers the change set's state once it is recorded (`change_set_state`). A merged member stays merged:
+    a late `closed` never undoes it (ADR 0275 §7)."""
+    if merged:
+        row.state = "merged"
+        row.merged_sha = merged_sha or row.merged_sha
+    elif row.state != "merged":
+        row.state = "closed"
+    await session.flush()
+    return change_set_state([member.state for member in await change_set(session, row.work_item_id)])
+
+
 async def members_with_change(session: AsyncSession, work_item_id: str) -> list[str]:
     """The repositories of the work item's scope that carry a change: a pull request (a row of its change
     set) or a branch a stage pushed (`documents.repositories`). Narrowing a fixed scope may not drop one of
@@ -139,8 +181,10 @@ __all__ = [
     "change_set",
     "change_set_state",
     "change_sets",
+    "member_of_event",
     "members_with_change",
     "pushed_branches",
+    "record_ended",
     "record_opened",
     "repository_path",
 ]

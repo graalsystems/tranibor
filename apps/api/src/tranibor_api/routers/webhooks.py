@@ -153,9 +153,10 @@ def event_repository(event: InboundEvent) -> str | None:
     """The full repository name (`owner/name`) a GitHub or GitLab event comes from: its work item key is
     `<owner/name>#<number>`. `None` for the other sources, whose key is not a repository's."""
     key = event.work_item_key or ""
-    if event.source not in {"github", "gitlab"} or "#" not in key:
+    if event.source not in {"github", "gitlab"}:
         return None
-    full = key.rsplit("#", 1)[0]
+    # A forge event names its repository in its payload, whatever its branch is called (ADR 0275 §9).
+    full = key.rsplit("#", 1)[0] if "#" in key else str((event.payload or {}).get("repository") or "")
     return full if "/" in full else None
 
 
@@ -415,20 +416,33 @@ async def dispatch(
     payload): a work item born of the event carries it as `fields.tracker`, and an existing one has it
     replaced, so a requester or an answer changed in the tracker reaches the next stage (S51-04)."""
     delivered = 0
-    for event in events:
-        project = project_of or await project_for(session, event_repository(event) or event.project_slug)
+    for received in events:
+        project = project_of or await project_for(
+            session, event_repository(received) or received.project_slug
+        )
         if project is None:
-            logger.info("event without a known project", event_type=str(event.type), slug=event.project_slug)
+            logger.info(
+                "event without a known project", event_type=str(received.type), slug=received.project_slug
+            )
+            continue
+        # The member of a change set the event is about, before the `<repo>#<n>` of its branch: a pull
+        # request of another repository than the issue's reaches its work item (ADR 0275 §9).
+        item, event, merged_whole = await change_set_member(session, project, received)
+        if not merged_whole:
+            received_events.record(session, project, event, "ignored", item)
             continue
         key = event.work_item_key
         if key is None:
             received_events.record(session, project, event, "ignored_no_item_key")
             continue
         item = (
-            await session.execute(
-                select(WorkItem).where(WorkItem.project_id == project.id, WorkItem.tracker_key == key)
-            )
-        ).scalar_one_or_none()
+            item
+            or (
+                await session.execute(
+                    select(WorkItem).where(WorkItem.project_id == project.id, WorkItem.tracker_key == key)
+                )
+            ).scalar_one_or_none()
+        )
 
         should_start = event.type in {InboundEventType.ITEM_LABELED, InboundEventType.ITEM_CREATED} and (
             AGENT_READY_LABEL in event.payload.get("labels", [])
@@ -513,6 +527,56 @@ async def dispatch(
         )
         delivered += 1
     return delivered
+
+
+async def change_set_member(
+    session: Any, project: Project, event: InboundEvent
+) -> tuple[WorkItem | None, InboundEvent, bool]:
+    """The work item a forge event is about, found by its change set (ADR 0275 §9), and whether to go on.
+
+    A pull request's, a check's or a pipeline's event names its repository and its branch: the member of a
+    change set opened on that `(repository, branch)` in THIS project names the work item, whichever of the
+    project's repositories the event comes from, and whatever its branch is called. The event then carries
+    that work item's key. A merged or closed pull request is recorded on its member; a merge is delivered
+    only once EVERY member is merged, so one merged member of two delivers nothing and the console shows
+    the change set `partially_merged`. Without a member — any event of a work item that opened no pull
+    request, every event that is not a forge's — the work item is `None` and the event unchanged: the
+    `<repo>#<n>` of its branch decides, as before."""
+    from tranibor_adapters.forge_events import PR_CLOSED, PR_MERGED
+
+    from ..services.change_requests import member_of_event, record_ended
+
+    payload = event.payload or {}
+    kind = str(event.type)
+    branch = payload.get("head") or payload.get("branch")
+    repository = payload.get("repository") or event_repository(event)
+    if not (kind.startswith(("scm.", "ci.")) and isinstance(branch, str) and isinstance(repository, str)):
+        return None, event, True
+    if not (branch and repository):
+        return None, event, True
+    row = await member_of_event(
+        session, org_id=project.org_id, project_id=project.id, repository=repository, branch=branch
+    )
+    item = await session.get(WorkItem, row.work_item_id) if row is not None else None
+    if row is None or item is None or not item.tracker_key:
+        return None, event, True
+    event = event.model_copy(update={"work_item_key": item.tracker_key})
+    if kind not in {PR_MERGED, PR_CLOSED}:
+        return item, event, True
+    merged_sha = payload.get("merge_sha") or payload.get("sha")
+    state = await record_ended(
+        session, row, merged=kind == PR_MERGED, merged_sha=str(merged_sha) if merged_sha else None
+    )
+    if kind == PR_MERGED and state != "merged":
+        logger.info(
+            "a member of the change set merged, not the whole set: not delivered",
+            project=project.slug,
+            work_item=item.id,
+            repository=row.repository,
+            change_set_state=state,
+        )
+        return item, event, False
+    return item, event, True
 
 
 async def _responsible_from_the_tracker(

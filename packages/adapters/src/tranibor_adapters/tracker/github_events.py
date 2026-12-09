@@ -204,6 +204,10 @@ def _pull_request(delivery_id: str, payload: dict[str, Any]) -> list[InboundEven
         "draft": pr.get("draft"),
         "labels": [label.get("name") for label in pr.get("labels", [])],
         "merged": pr.get("merged", False),
+        # The commit the merge made, and the repository the pull request is in: a webhook matches
+        # `(repository, head)` against the work item's change set (ADR 0275 §9).
+        "merge_sha": pr.get("merge_commit_sha"),
+        "repository": _repo_slug(payload),
     }
     if action == "opened":
         return forge_events(PR_OPENED, payload=body, **common)
@@ -228,6 +232,8 @@ def _pull_request_review(delivery_id: str, payload: dict[str, Any]) -> list[Inbo
             "body": review.get("body") or "",
             "pr_url": pr.get("html_url"),
             "number": pr.get("number"),
+            "head": (pr.get("head") or {}).get("ref"),
+            "repository": _repo_slug(payload),
         },
         **common,
     )
@@ -249,6 +255,7 @@ def _check_suite(delivery_id: str, payload: dict[str, Any]) -> list[InboundEvent
             "branch": head_branch,
             "pr_numbers": [pr.get("number") for pr in prs],
             "url": suite.get("html_url"),
+            "repository": _repo_slug(payload),
         },
         **common,
     )
@@ -285,6 +292,7 @@ def _workflow_run(delivery_id: str, payload: dict[str, Any]) -> list[InboundEven
             "event": run.get("event"),
             "pr_numbers": [pr.get("number") for pr in run.get("pull_requests", []) or []],
             "url": run.get("html_url"),
+            "repository": _repo_slug(payload),
         },
         **common,
     )
