@@ -25,6 +25,9 @@ tasks:
   # the conversation. `max_cost_usd` tightens the workflow's own `budget.ticket_usd`.
   - name: research
     description: Research a question in the background and deliver a report with a Summary first and numbered sources.
+    i18n:
+      fr:
+        description: Rechercher une question en arrière-plan et livrer un rapport avec un résumé en tête et des sources numérotées.  # lang: fr-ok (the French text of the description)
     workflow: workflows/research.yaml
     triggers: [{ kind: on_demand }]
     delegation: none

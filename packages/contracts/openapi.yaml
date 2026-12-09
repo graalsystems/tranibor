@@ -14593,6 +14593,7 @@ components:
         warnings: { type: array, items: { type: string } }
         title_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "`title` as a phrase; null when the title is the proposal's own summary (S63-95)." }
         warning_phrases: { type: array, items: { $ref: "#/components/schemas/Phrase" }, description: "`warnings` as phrases; `warning_phrases[i]` is `warnings[i]` (S63-95)." }
+        title_i18n: { type: object, additionalProperties: { type: string }, description: "`title` translated by language, when the title is a task's own description and its manifest declares `i18n.<lang>.description`; the console picks the person's language, else `title` (S63-113)." }
         restricted: { type: boolean, default: false, description: The proposal inherits the mark of a restricted knowledge base the discussion read. }
     ActionLine:
       type: object
@@ -14601,6 +14602,7 @@ components:
         label: { type: string }
         value: { type: string }
         label_key: { type: [string, "null"], description: "The key of a label the server fixed; null for a label made from a field's name (S63-95)." }
+        label_params: { type: object, additionalProperties: { type: string }, description: "What fills the `{placeholders}` of the `label_key` message (`field`), when it has any (S63-113)." }
         value_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "The value as a phrase when the server wrote it; null when it is the person's or the model's own words (S63-95)." }
     ActionForm:
       type: object

@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ChangeList } from "@/components/ask/change-list";
-import { sayLabel, sayPhrase, unmarked } from "@/components/ask/phrase";
+import { sayLabel, sayPhrase, sayTitle, unmarked } from "@/components/ask/phrase";
 import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, Textarea } from "@/components/ui";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
 import type { ActionFormField } from "@tranibor/contracts/api";
@@ -106,7 +106,7 @@ export function ProposalCard({
   /** Cancels with a reason (kept on the action). */
   onCancel: (reason: string) => Promise<unknown>;
 }) {
-  const { t } = useMessages();
+  const { t, locale } = useMessages();
   const preview = action.preview;
   const form = preview?.form ?? null;
   const [formTitle, setFormTitle] = useState(form?.title ?? "");
@@ -118,7 +118,7 @@ export function ProposalCard({
   const [text, setText] = useState("");
 
   const restricted = preview?.restricted === true || action.tainted_restricted === true;
-  const title = preview ? sayPhrase(t, preview.title_phrase, preview.title) : unmarked(action.summary, action.tainted_restricted);
+  const title = preview ? sayTitle(t, locale, preview) : unmarked(action.summary, action.tainted_restricted);
   const warnings = (preview?.warnings ?? []).map((english, index) => sayPhrase(t, preview?.warning_phrases?.[index], english));
 
   const complete = !form || (formTitle.trim() !== "" && form.fields.every((f) => !f.required || !isEmpty(values[f.name])));
@@ -158,7 +158,7 @@ export function ProposalCard({
         <dl className="space-y-1 text-sm">
           {preview.lines.map((line, index) => (
             <div key={`${line.label}-${index}`} className="flex flex-wrap gap-x-2">
-              <dt className="text-ink-muted">{sayLabel(t, line.label_key, line.label)}</dt>
+              <dt className="text-ink-muted">{sayLabel(t, line.label_key, line.label, line.label_params)}</dt>
               <dd className="whitespace-pre-wrap">{sayPhrase(t, line.value_phrase, line.value)}</dd>
             </div>
           ))}
