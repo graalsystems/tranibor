@@ -149,7 +149,7 @@ async def test_an_opened_connectors_allowed_reads_are_offered_to_ask_and_a_close
     await _ask_turn(client, upstream)
     offered = _offered(upstream, 1)
     assert {f"{SUPPLIER}__suivi_commande", f"{SUPPLIER}__stock"} <= offered, offered
-    assert f"{SUPPLIER}__commander_poste" not in offered, "a write is not offered"
+    assert f"{SUPPLIER}__commander_poste" not in offered, "a write the policy leaves forbidden is not offered"
 
     assert (await client.delete(f"{ASK_CONNECTORS}/{SUPPLIER}")).status_code == 204
     await _ask_turn(client, upstream)
@@ -189,7 +189,7 @@ async def test_a_selected_projects_connector_opened_to_ask_is_offered_from_a_per
         )
 
 
-async def test_writes_approvals_forbidden_and_group_restricted_operations_are_not_offered(
+async def test_approvals_forbidden_and_group_restricted_operations_are_not_offered(
     client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
 ) -> None:
     await _house(client)
@@ -197,9 +197,9 @@ async def test_writes_approvals_forbidden_and_group_restricted_operations_are_no
     await _open_to_ask(client)
     assert (
         await client.patch(
-            f"{ORG}/connectors/{SUPPLIER}/operations/commander_poste", json={"policy": "allowed"}
+            f"{ORG}/connectors/{SUPPLIER}/operations/commander_poste", json={"policy": "approval"}
         )
-    ).status_code == 200  # a write, allowed
+    ).status_code == 200  # a write under approval stays out (S63-121)
     stock = f"{ORG}/connectors/{SUPPLIER}/operations/stock"
     for change in ({"policy": "approval"}, {"policy": "forbidden"}, {"policy": "allowed", "groups": ["x"]}):
         changed = await client.patch(stock, json=change)

@@ -13,8 +13,9 @@ ReachIdentity = Literal["user_exchange", "user_consent"]
 #: Why a connector cannot be opened: it answers under its own identity only (`own_identity_only`), is reached
 #: through an outpost (`outpost`) or the MCP gateway (`gateway`), or is not an MCP server (`not_mcp`).
 NotOfferable = Literal["own_identity_only", "outpost", "gateway", "not_mcp"]
-#: Why an operation that is read-only and allowed is still not offered: past the cap (`over_cap`), a name the
-#: model API refuses (`bad_name`), or a connector whose name a turn's own tools use (`reserved`).
+#: Why an operation that is allowed (a read, or a write Ask proposes) is still not offered: past the cap
+#: (`over_cap`), a name the model API refuses (`bad_name`), or a connector whose name a turn's own tools use
+#: (`reserved`).
 LeftOutReason = Literal["over_cap", "bad_name", "reserved"]
 
 

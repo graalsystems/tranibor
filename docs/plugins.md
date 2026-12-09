@@ -489,9 +489,12 @@ connector to Ask (`org_connectors.offered_to_ask`, audited as `ask.connector.off
 `ask.connector.withdrawn`). Every discussion of the house assistant is then offered that connector's
 operations as `<connector>__<operation>`, at every turn, whoever the member is. What is offered:
 
-- **reads only**, the ones the organisation's policy leaves `allowed` and that no project group restricts
-  (a personal space has none); a write, an operation under `approval` or `forbidden` is not offered. Writes
-  through a reached connector are a later phase (S63-121);
+- the operations the organisation's policy leaves `allowed` and that no project group restricts (a personal
+  space has none). A **read** is called. A **write** is a proposal (S63-121): calling it changes nothing, the
+  member sees a card and confirms or refuses it, and only then does the source act, as them. An operation under
+  `approval` or `forbidden` is not offered (an `approval` write would run under the connector's own identity).
+  A discussion opened with a read-only token gets no write, and an `exports_data` write is withheld once the
+  discussion read restricted content (ADR 0253);
 - **only connectors that call as the person**: `user_consent` with complete settings, else `user_exchange`
   with an audience. A connector that answers under its own identity only, an `mcp-outpost`, an `mcp-gateway`
   and a connector that is not MCP cannot be opened (`not_offerable`, with the reason on the administrator's
@@ -502,10 +505,11 @@ operations as `<connector>__<operation>`, at every turn, whoever the member is. 
   a need, S63-89);
 - at most `TRANIBOR_ASK_SOURCE_TOOL_CAP` tools a turn (96 by default), round-robin across connectors by name,
   so one large server does not crowd the others out; a tool name the model APIs refuse (longer than 64
-  characters, or outside `[A-Za-z0-9_-]`) and the tools of a connector named `launch` are left out. The
+  characters, or outside `[A-Za-z0-9_-]`) and the tools of a connector named `launch` are left out. Each
+  connector's reads come before its writes in the round-robin. The
   administrator's page names every tool left out and why.
 
-Ask's plugin 0.3.5 carries the instructions for using them. An older Ask is offered the tools too but does not
+Ask's plugin 0.3.6 carries the instructions for using them. An older Ask is offered the tools too but does not
 know when to use them: upgrade the plugin. The runner of a person's own runner gets the same set as the
 platform's loop (both go through `turn_toolset`). A source read does not taint the discussion (a decision of
 [ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md) to confirm with the product owner): web search stays available in the same discussion.
