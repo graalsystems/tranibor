@@ -820,10 +820,12 @@ GET    /api/v1/orgs/{org}/plugin-approvals
 POST   /api/v1/orgs/{org}/plugin-approvals/{id}/approve
 ```
 
-In the console: **Library → Plugins** (sources, what they offer, what is installed, the requests waiting
-for a second administrator). What is installed is a table (ADR 0265) whose rows open each plugin's page,
-`/library/plugins/installed?name=<plugin>`, where its contents, servers, upgrade and uninstall are; ticked
-rows can be uninstalled together, after one confirmation.
+In the console: **Library → Plugins** is one table (ADR 0265) with a row per plugin: installed, offered by a
+source, or waiting for a second administrator, filtered by status and source. Each row opens the plugin's own
+page, `/library/plugins/<plugin>`, where its pending requests, contents, servers, upgrade, uninstall and the
+versions each source offers (with the install) are; ticked rows can be installed, upgraded or uninstalled
+together, after one confirmation, and an install or upgrade that waits for a second administrator is named,
+not counted as done. The sources are a second table below it.
 
 **How a new version shows.** Each installed plugin's `latest` is the newest version its source's index
 offers to this core, as the API last read that index; the console shows it as "X available" with an
@@ -1019,7 +1021,7 @@ name), so a profile's `get_provider` can answer `{instance: ...}`. It is a reser
 `TRANIBOR_SERVER_TOKEN`: a server's `config_schema` or `x-env` cannot set it (any `TRANIBOR_*` name is refused at
 install). The eval fake and the in-process demo server get it too.
 
-In the console, each installed plugin's page (Library → Plugins, then its row) shows its servers with their instances and state
+In the console, each installed plugin's page (Library → Plugins, then its row, `/library/plugins/<plugin>`) shows its servers with their instances and state
 (`unconfigured`, `starting`, `ready`, `failing`). **Add instance** asks for a name (checked against the pattern
 above before the API is asked, which stays the judge), creates the instance and opens its connector page to
 configure it; **Delete** is offered on a named instance only, after a confirmation. Both are an organisation

@@ -8,6 +8,7 @@ import { Badge, Card, ReadState } from "@/components/ui";
 import { assistantsApi, type Assistant } from "@/lib/assistants-api";
 import { orgConnectorHref } from "@/lib/connector-link";
 import { useMessages, type MessageKey } from "@/lib/i18n";
+import { pluginHref } from "@/lib/plugins";
 
 /** Where each part of an installed assistant is changed (S63-88). */
 type Where = "plugin" | "here" | "policy";
@@ -145,7 +146,11 @@ export function InstallationMadeOf({
             )}
           </Row>
           <Row label={t("assistants.madeOf.plugin")} where="plugin">
-            <Link href="/library/plugins" className="underline" data-verbatim>
+            <Link
+              href={pluginHref(data.plugin)}
+              className="underline"
+              data-verbatim
+            >
               {data.plugin} {data.plugin_version}
             </Link>
           </Row>
