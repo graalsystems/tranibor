@@ -287,6 +287,21 @@ def fixed_name(
     return asked(fields) or repos.primary_name
 
 
+def in_every_member(patterns: Sequence[str], members: Sequence[str]) -> list[str]:
+    """`patterns` (the policy's denied paths, written from a repository's root: `.github/workflows/**`)
+    as they read in a scope of several repositories, whose paths are prefixed with each member's directory
+    (ADR 0275 §3, §6): each pattern as it was, then once under every member. A pattern that already names
+    a member's directory is kept as it is. A scope of one gets `patterns` unchanged."""
+    if len(members) < 2:
+        return list(patterns)
+    found = list(patterns)
+    for pattern in patterns:
+        if pattern.split("/", 1)[0] in members:
+            continue
+        found += [f"{member}/{pattern}" for member in members if f"{member}/{pattern}" not in found]
+    return found
+
+
 def from_labels(labels: Any) -> str | None:
     """The repository a `repository:<name>` label names, the first one; `None` without such a label."""
     for label in labels or ():
@@ -309,6 +324,7 @@ __all__ = [
     "fixing",
     "fixing_scope",
     "from_labels",
+    "in_every_member",
     "narrowing_removes",
     "scope",
     "target",

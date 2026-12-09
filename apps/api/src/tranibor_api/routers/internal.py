@@ -995,9 +995,11 @@ async def post_git_token(id: str, session: Db, claims: OpenRunAuth) -> GitToken:
     delivery = (run.stage_input or {}).get("delivery") or {}
     url = str((delivery.get("repo") or {}).get("url") or "")
     repository = github_repository(url)
-    members = [str(m.get("url") or "") for m in delivery.get("repositories") or [] if isinstance(m, dict)]
+    scope = [m for m in delivery.get("repositories") or [] if isinstance(m, dict)]
+    members = [str(m.get("url") or "") for m in scope]
     if len(members) > 1:
-        return await scope_git_token(session, project_row.org_id, members, repository)
+        read_only = [str(m.get("url") or "") for m in scope if m.get("access") == "read"]
+        return await scope_git_token(session, project_row.org_id, members, repository, read_only)
     # The deployment's App: its settings, else the one registered from a manifest (ADR 0167).
     app = await github_app_credentials.refresh(session)
     if repository is None or app is None:
