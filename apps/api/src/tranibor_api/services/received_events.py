@@ -46,6 +46,28 @@ OUTCOMES = frozenset(
 )
 
 
+#: The outcomes of an event that reached no work item, or was not delivered to it.
+NOT_DELIVERED = frozenset({"ignored", "ignored_no_item_key", "ignored_not_agent_ready"})
+
+
+async def delivered_before(session: Any, work_item_id: str, event_type: str) -> bool:
+    """Whether an event of `event_type` already reached the work item: a row of it with an outcome other
+    than one of `NOT_DELIVERED`. A change set of several pull requests announces its merge once (ADR 0275
+    §9), whichever of its members' merge events comes last."""
+    from sqlalchemy import select
+
+    found = await session.execute(
+        select(ReceivedEvent.id)
+        .where(
+            ReceivedEvent.work_item_id == work_item_id,
+            ReceivedEvent.event_type == event_type,
+            ReceivedEvent.outcome.not_in(NOT_DELIVERED),
+        )
+        .limit(1)
+    )
+    return found.first() is not None
+
+
 def _short(value: Any, limit: int = 80) -> str:
     return " ".join(str(value).split())[:limit]
 

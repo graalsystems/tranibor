@@ -1254,6 +1254,48 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.panel.hideSettings": "Masquer les réglages", // lang: fr-ok
   "admin.connectors.panel.settings": "Réglages", // lang: fr-ok
   "admin.connectors.panel.set": "Valider", // lang: fr-ok
+  "admin.connectors.suggestApproval": "Ses effets suggèrent plutôt de la soumettre à approbation.", // lang: fr-ok
+  "admin.connectors.effect.destructive": "destructrice", // lang: fr-ok
+  "admin.connectors.effect.external": "externe", // lang: fr-ok
+  "admin.connectors.effect.exportsData": "exporte des données", // lang: fr-ok
+  "admin.connectors.classification.of": "Classification de {name}", // lang: fr-ok
+  "admin.connectors.classification.access": "Accès", // lang: fr-ok
+  "admin.connectors.classification.accessOf": "Accès de {name}", // lang: fr-ok
+  "admin.connectors.classification.noEffect": "aucun effet", // lang: fr-ok
+  "admin.connectors.classification.noHint": "Son serveur n'a donné aucune indication.", // lang: fr-ok
+  "admin.connectors.classification.serverSuggests": "Son serveur suggère : {access}, {effects}.", // lang: fr-ok
+  "admin.connectors.classification.setByPerson": "Une personne a fixé la classification en vigueur : une découverte ne l'écrase jamais.", // lang: fr-ok
+  "admin.connectors.classification.fromHints": "La classification en vigueur vient des indications du serveur tant qu'une personne ne l'a pas fixée.", // lang: fr-ok
+  "admin.connectors.classification.differs": "diffère de la suggestion", // lang: fr-ok
+  "admin.connectors.classification.toReadStepUp": "Faire d'une écriture une lecture l'ouvre aux sessions et aux conversations : il vous est demandé de vous reconnecter.", // lang: fr-ok
+  "admin.connectors.condition.badge": "approbation conditionnelle", // lang: fr-ok
+  "admin.connectors.condition.asksWhen": "Condition d'approbation ({level}) : un appel dont les arguments la satisfont demande d'abord une personne.", // lang: fr-ok
+  "admin.connectors.condition.reads": "Elle lit : {names}.", // lang: fr-ok
+  "admin.connectors.condition.editOf": "Condition d'approbation de {name} (schéma JSON sur ses arguments)", // lang: fr-ok
+  "admin.connectors.condition.help": "Un appel dont les arguments la satisfont demande une personne. Une propriété que l'appel omet satisfait `properties` : écrivez ce qui est libre sous la forme {\"not\": …} avec `required`, pour qu'un doute demande une personne.", // lang: fr-ok
+  "admin.connectors.condition.clear": "Retirer la condition", // lang: fr-ok
+  "admin.connectors.condition.onlyAllowed": "Une condition ne s'écrit que sur une opération autorisée : en approbation ou interdite, chaque appel attend déjà ou est refusé.", // lang: fr-ok
+  "admin.connectors.condition.level.plugin": "serveur du plugin", // lang: fr-ok
+  "admin.connectors.condition.level.organisation": "organisation", // lang: fr-ok
+  "admin.connectors.condition.level.project": "projet", // lang: fr-ok
+  "admin.connectors.condition.level.agent": "habilitation de l'agent", // lang: fr-ok
+  "admin.connectors.drift.badge": "définition modifiée", // lang: fr-ok
+  "admin.connectors.drift.title": "Son serveur a modifié cet outil", // lang: fr-ok
+  "admin.connectors.drift.changed": "Modifié : {parts}.", // lang: fr-ok
+  "admin.connectors.drift.closed": "Il reste fermé, et les agents lisent la définition en vigueur, jusqu'à ce qu'une personne accepte la nouvelle.", // lang: fr-ok
+  "admin.connectors.drift.part.inputSchema": "schéma d'entrée", // lang: fr-ok
+  "admin.connectors.drift.part.description": "description", // lang: fr-ok
+  "admin.connectors.drift.part.title": "titre", // lang: fr-ok
+  "admin.connectors.drift.part.annotations": "indications", // lang: fr-ok
+  "admin.connectors.drift.part.access": "accès", // lang: fr-ok
+  "admin.connectors.drift.part.effects": "effets", // lang: fr-ok
+  "admin.connectors.drift.inForce": "{part}, en vigueur", // lang: fr-ok
+  "admin.connectors.drift.held": "{part}, en attente", // lang: fr-ok
+  "admin.connectors.drift.classification": "La suggestion du serveur passe de {before} à {after}.", // lang: fr-ok
+  "admin.connectors.drift.personKeeps": "Une personne a fixé la classification : elle reste.", // lang: fr-ok
+  "admin.connectors.drift.orphaned": "Sa contrainte d'arguments nomme ce que le nouveau schéma ne déclare plus ({names}) : modifiez la contrainte avant d'accepter.", // lang: fr-ok
+  "admin.connectors.drift.accept": "Accepter la nouvelle définition", // lang: fr-ok
+  "admin.connectors.drift.acceptKeepsClosed": "Accepter laisse l'outil fermé : ouvrez-le ensuite.", // lang: fr-ok
   "admin.connectors.auth.none": "Aucune", // lang: fr-ok
   "admin.connectors.auth.token": "Jeton statique", // lang: fr-ok
   "admin.connectors.auth.basic": "Basic (compte et jeton)", // lang: fr-ok

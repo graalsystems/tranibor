@@ -163,6 +163,10 @@ def _merge_request(delivery_id: str, payload: dict[str, Any]) -> list[InboundEve
         "draft": bool(attributes.get("work_in_progress")),
         "labels": _labels(payload),
         "merged": attributes.get("state") == "merged",
+        # The commit the merge made, and the project the merge request is in: a webhook matches
+        # `(repository, head)` against the work item's change set (ADR 0275 §9).
+        "merge_sha": attributes.get("merge_commit_sha"),
+        "repository": _project_path(payload),
     }
     action = attributes.get("action")
     if action == "open":
@@ -196,6 +200,7 @@ def _pipeline(delivery_id: str, payload: dict[str, Any]) -> list[InboundEvent]:
             "branch": attributes.get("ref"),
             "url": (payload.get("project") or {}).get("web_url"),
             "pipeline_id": attributes.get("id"),
+            "repository": _project_path(payload),
         },
         **common,
     )

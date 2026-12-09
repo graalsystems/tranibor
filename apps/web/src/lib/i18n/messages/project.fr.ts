@@ -30,6 +30,20 @@ export const project: Record<keyof typeof english, string> = {
   "project.action.notStarted": "Pas démarré", // lang: fr-ok
   "project.action.key": "Clé {key} · {attempts} tentative(s)", // lang: fr-ok
   "project.action.undoneBy": "Annulé par {effect}", // lang: fr-ok
+  "project.action.whyAPerson": "Pourquoi une personne décide", // lang: fr-ok
+  "project.action.conditionMatched": "La condition d'approbation ({level}) a été satisfaite par les arguments de cet appel, en {path}.", // lang: fr-ok
+  "project.action.rule": "Demande {asked} approbation(s), de : {roles}.", // lang: fr-ok
+  "project.action.inGroup": "du groupe {group}", // lang: fr-ok
+  "project.action.approvalsGiven": "{given} sur {asked} données pour l'appel tel qu'il est.", // lang: fr-ok
+  "project.action.changedArguments": "{by} a approuvé en modifiant les arguments :", // lang: fr-ok
+  "project.action.argument": "Argument", // lang: fr-ok
+  "project.action.proposed": "Proposé", // lang: fr-ok
+  "project.action.changedTo": "Modifié en", // lang: fr-ok
+  "project.action.changeWaits": "L'appel modifié par {by} attend qu'une autre personne le confirme.", // lang: fr-ok
+  "project.action.changeConfirmed": "L'appel modifié a été confirmé par {by}.", // lang: fr-ok
+  "project.action.changeRejected": "L'appel modifié a été rejeté par {by}.", // lang: fr-ok
+  "project.action.rejectedBy": "Rejetée par {by}", // lang: fr-ok
+  "project.action.agentReadsReason": "L'agent qui a proposé l'appel lit cette raison.", // lang: fr-ok
   "project.agents.projectAgents": "Agents du projet", // lang: fr-ok
   "project.agents.ownLead":
     "Les agents que possède ce projet : son responsable les modifie, et ils ne tournent que dans ses workflows.", // lang: fr-ok
@@ -878,6 +892,8 @@ export const project: Record<keyof typeof english, string> = {
   "project.general.repositoryN": "dépôt {n}", // lang: fr-ok
   "project.general.makePrimaryLabel": "Faire de {name} le principal", // lang: fr-ok
   "project.general.makePrimary": "Rendre principal", // lang: fr-ok
+  "project.general.makePrimaryReadOnly":
+    "Un dépôt en lecture seule ne peut pas être le principal : le principal est toujours modifié.", // lang: fr-ok
   "project.general.removeLabel": "Retirer {name}", // lang: fr-ok
   "project.general.remove": "Retirer", // lang: fr-ok
   "project.general.addRepository": "Ajouter un dépôt", // lang: fr-ok

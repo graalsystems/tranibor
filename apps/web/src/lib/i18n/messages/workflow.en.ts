@@ -520,6 +520,14 @@ export const workflow = {
     "Approving needs a recent sign-in (within {minutes} min).",
   "workflow.action.cannotDecide":
     "Whoever proposed it, or owns the agent that did, cannot decide.",
+  "workflow.action.agentReadsReason": "The agent that proposed this call reads your reason, and may propose again.",
+  "workflow.action.approveWithChanges": "Approve with changes",
+  "workflow.action.changedArguments": "The call's arguments, as they will run (JSON)",
+  "workflow.action.notAnObject": "Write a JSON object.",
+  "workflow.action.secondPerson": "Your approval counts once: another approver must confirm the changed call before it runs.",
+  "workflow.action.approveChanged": "Approve the changed call",
+  "workflow.action.cancelChanges": "Keep the call as proposed",
+  "workflow.action.oneApprovalNoChange": "This call needs one approval, so nobody would confirm a change: to correct it, reject it with a message; the agent reads it and proposes again.",
   "workflow.inDoubt.title":
     "In doubt: this write was sent, and nobody knows whether it was made",
   "workflow.inDoubt.explain":

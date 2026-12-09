@@ -36,6 +36,9 @@ class FakeScm:
         self.merged_at: dict[tuple[str, int], str] = {}
         # Scriptable hooks, called when a merge arrives, before the forge looks at it: a push that races it.
         self.before_merge: list[Any] = []
+        #: A forge whose merges go through a merge queue (S58-14): a merge asked is queued, and the pull
+        #: request reads merged only once `merge` lands it. By default a merge asked is merged at once.
+        self.queues_merges = False
         self.tokens_minted: list[tuple[str, int]] = []
         self._next_number = 1
         self._diffs: dict[tuple[str, str, str], DiffSummary] = {}
@@ -62,17 +65,22 @@ class FakeScm:
         )
         self._move_head(repo, head)
 
-    def push(self, repo: str, branch: str, files: list[tuple[Any, ...]] | None = None) -> str:
+    def push(
+        self, repo: str, branch: str, files: list[tuple[Any, ...]] | None = None, *, sha: str | None = None
+    ) -> str:
         """A commit lands on the branch and its head moves; returns the new head. With `files`, the
-        commit also changes what the branch holds against `main`, as `set_diff` scripts it."""
+        commit also changes what the branch holds against `main`, as `set_diff` scripts it. With `sha`,
+        the head is that commit: a test that mirrors a real git push gives the forge its commit id."""
         if files is not None:
             self.set_diff(repo, "main", branch, files)
-            return self.heads[(repo, branch)]
-        return self._move_head(repo, branch)
+            if sha is None:
+                return self.heads[(repo, branch)]
+        return self._move_head(repo, branch, sha)
 
-    def _move_head(self, repo: str, branch: str) -> str:
-        """A new commit at the head of the branch, holding the diffs scripted for it so far."""
-        sha = hashlib.sha1(  # a commit id, not a secret
+    def _move_head(self, repo: str, branch: str, sha: str | None = None) -> str:
+        """A new commit at the head of the branch (`sha`, or one drawn), holding the diffs scripted for it
+        so far."""
+        sha = sha or hashlib.sha1(  # a commit id, not a secret
             f"{repo}:{branch}:{len(self._commits)}".encode(), usedforsecurity=False
         ).hexdigest()
         self.heads[(repo, branch)] = sha
@@ -187,6 +195,7 @@ class FakeScm:
         pr.head_sha = (
             self.merged_at.get(key) or self.heads.get((pr.ref.repo, pr.ref.head or "")) or pr.head_sha
         )
+        pr.merged = pr.merged or (key in self.merged_at and not self.queues_merges)
         return pr
 
     async def request_review(self, ref: PrRef, reviewers: list[str]) -> None:

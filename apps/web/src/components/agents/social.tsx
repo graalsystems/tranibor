@@ -252,6 +252,7 @@ const KIND: Record<string, MessageKey> = {
   suspended: "agents.social.kind.suspended",
   eval_refused: "agents.social.kind.evalRefused",
   now_responsible: "agents.social.kind.nowResponsible",
+  tool_drifted: "agents.social.kind.toolDrifted",
 };
 
 /** The kinds told to the agent's responsible person, whose one word says why (ADR 0252 §1). */
@@ -323,6 +324,9 @@ export function WatchedAgentsCard({ org }: { org: string }) {
                   : ""}
                 {item.kind === "lifecycle_changed" && item.detail
                   ? t("agents.social.toState", { state: item.detail })
+                  : ""}
+                {item.kind === "tool_drifted" && item.detail
+                  ? t("agents.social.whichTool", { tool: item.detail })
                   : ""}
                 {item.kind !== "lifecycle_changed" &&
                 item.kind in WHY &&

@@ -70,6 +70,7 @@ from .broker import (
     call_id,
     check_arguments,
     effects_of,
+    member_audit,
     tool_action,
 )
 from .connected_accounts import NOT_CONNECTED
@@ -248,6 +249,7 @@ async def _book(
         provider=provider,
         status_code=code,
         **acting.audit(tool.connector.name),
+        **member_audit(),
     )
 
 
@@ -615,6 +617,7 @@ async def _execute(
             "status": action.status,
             "status_code": code,
             **acting.audit(tool.connector.name),
+            **member_audit(),
         },
     )
     await audit(

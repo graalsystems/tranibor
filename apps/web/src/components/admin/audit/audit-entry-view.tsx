@@ -7,9 +7,9 @@ import type { ReactNode } from "react";
 import { rendererFor } from "@/components/admin/audit/renderers";
 import { OutcomeBadge } from "@/components/admin/audit/outcome-badge";
 import { CopyButton } from "@/components/ask/message-actions";
-import { Badge, Breadcrumbs, Card, Empty, ErrorNote, ReadState, StateBadge } from "@/components/ui";
+import { Badge, Card, Empty, ErrorNote, ReadState, StateBadge } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
-import { actionLabel, correlatedIds, shortId, targetHref } from "@/lib/audit";
+import { actionLabel, correlatedIds, targetHref } from "@/lib/audit";
 import { fullDate, relative } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import type { AuditEntryDetail } from "@/lib/types";
@@ -67,7 +67,7 @@ function Actor({ entry, org }: { entry: AuditEntryDetail; org: string | null }) 
     <span className="flex flex-wrap items-center gap-2">
       <StateBadge state={entry.actor_kind} display={entry.actor_kind} kind="work" />
       {member ? (
-        <Link href={`/admin/members/${encodeURIComponent(entry.actor_id ?? "")}`} className="text-accent hover:underline">
+        <Link href={`/admin/members/${encodeURIComponent(entry.actor_id ?? "")}`} className="hover:underline">
           {label}
         </Link>
       ) : (
@@ -85,27 +85,21 @@ function Actor({ entry, org }: { entry: AuditEntryDetail; org: string | null }) 
  */
 export function AuditEntryView({ id, org }: { id: string; org: string | null }) {
   const read = useQuery({ queryKey: ["audit", "entry", id], queryFn: () => api.auditEntry(id), retry: false });
-  return <AuditEntryResult id={id} org={org} read={read} />;
+  return <AuditEntryResult org={org} read={read} />;
 }
 
 /** What the read shows: the entry, or the way it failed. Apart from the query so that each state can be drawn alone. */
 export function AuditEntryResult({
-  id,
   org,
   read,
 }: {
-  id: string;
   org: string | null;
   read: Parameters<typeof ReadState>[0]["lecture"] & { data?: AuditEntryDetail; error: unknown };
 }) {
   const { t } = useMessages();
-  const trail = (
-    <Breadcrumbs steps={[{ label: t("admin.audit.title"), href: "/admin/audit" }, { label: shortId(id) }]} />
-  );
   if (read.error instanceof ApiError && read.error.status === 404) {
     return (
       <div className="space-y-4">
-        {trail}
         <Empty title={t("admin.audit.detail.notFoundTitle")}>{t("admin.audit.detail.notFound")}</Empty>
       </div>
     );
@@ -113,7 +107,6 @@ export function AuditEntryResult({
   if (read.error) {
     return (
       <div className="space-y-4">
-        {trail}
         <ErrorNote>{String(read.error)}</ErrorNote>
       </div>
     );
@@ -122,7 +115,6 @@ export function AuditEntryResult({
   if (!entry) {
     return (
       <div className="space-y-4">
-        {trail}
         <ReadState lecture={read} quoi={t("admin.audit.detail.what")} />
       </div>
     );
@@ -132,7 +124,6 @@ export function AuditEntryResult({
   const related = correlatedIds(entry);
   return (
     <div className="space-y-4">
-      {trail}
       <Card title={actionLabel(t, entry.action)} verbatimTitle>
         <dl className="grid grid-cols-[minmax(8rem,max-content)_1fr] gap-x-4 gap-y-2 text-sm">
           <Row label={t("admin.audit.trace")}>
@@ -152,7 +143,8 @@ export function AuditEntryResult({
             <Actor entry={entry} org={org} />
           </Row>
           <Row label={t("admin.audit.action")}>
-            <code className="text-xs" data-verbatim>
+            {/* A dotted action id has no space to wrap at: on a 360 px phone it pushed the page sideways. */}
+            <code className="text-xs break-all" data-verbatim>
               {entry.action}
             </code>
           </Row>
@@ -169,7 +161,7 @@ export function AuditEntryResult({
                   </>
                 )}
                 {href && (
-                  <Link href={href} className="text-accent hover:underline">
+                  <Link href={href} className="hover:underline">
                     {t("admin.audit.detail.openTarget")}
                   </Link>
                 )}

@@ -104,6 +104,8 @@ export function SourcesChip({
           <span className="hidden truncate sm:inline">
             {t("ask.sourcesChipWord")}
           </span>
+          {/* The word and the count read "Sources 1", which the accessible name begins with (axe's
+              label-content-name-mismatch); a lone space takes no room between flex items. */}{" "}
           <span aria-hidden data-testid="sources-count">
             {items.length}
           </span>
