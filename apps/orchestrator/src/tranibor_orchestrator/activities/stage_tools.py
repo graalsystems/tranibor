@@ -337,13 +337,13 @@ async def _journal_profile_lines(session: Any, run_id: str, project: Any, agent:
     profile even when the stage is replayed."""
     spec = getattr(getattr(agent, "spec", None), "model_dump", None)
     stored = spec(mode="json") if spec is not None else None
-    from tranibor_api.services.broker import ProfileReport, profile_entries_of_spec, tools_of_selection
+    from tranibor_api.services.broker import ProfileReport, profile_entries_of_spec, profiles_of_run
 
     entries = profile_entries_of_spec(stored)
     if not entries:
         return
     note = ProfileReport()
-    await tools_of_selection(session, {}, project, profiles=entries, report=note)
+    await profiles_of_run(session, run_id, project, entries, note)
     unbound: list[dict[str, Any]] = [
         {"profile": profile, "reason": why} for profile, why in sorted(note.unbound.items())
     ]

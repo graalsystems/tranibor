@@ -11622,6 +11622,20 @@
     "type": "Boolean()"
    },
    {
+    "default": "<function list>",
+    "name": "manager_groups",
+    "nullable": false,
+    "server_default": "'[]'",
+    "type": "Json()"
+   },
+   {
+    "default": "<function list>",
+    "name": "user_groups",
+    "nullable": false,
+    "server_default": "'[]'",
+    "type": "Json()"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,

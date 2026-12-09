@@ -354,7 +354,20 @@ whether the role is an organisation role or only a project role. Each entry carr
 | install an organisation connector (MCP server, directory, documents, network operations) | yes | no | no |
 | configure a project connector (tracker, scm, ci, cd, notify) | yes | in their project | no |
 | set availability, operation policies and groups | yes | no | no |
+| configure one connector (settings, secrets, description, discovery) | yes | no | a member of its manager groups |
 | enable or disable an organisation connector for a project | any project | their project | no |
+
+**Who manages and who uses one connector** ([ADR 0279](adr/0279-a-connector-is-managed-and-used-by-the-groups-the-organisation-names.md)).
+`PATCH /orgs/{org}/connectors/{name}` `{"manager_groups": ["infrastructure-admins"], "user_groups":
+["infrastructure-admins"]}` (administrator only; slugs of the organisation's groups, [ADR 0160](adr/0160-groups-belong-to-the-organisation.md),
+or of the identity provider's; the console's *Access* fact on the connector's page does the same). A member of a
+manager group configures that connector (its settings, secrets, description and discovery) and nothing that
+decides who reaches it: availability, both lists, `allow_egress`, deleting it, its operations' policies and a
+key the deployment holds stay the administrator's. A non-empty `user_groups` offers the connector's tools only
+to a run acting for a member of one of those groups (the accepted responsible person, else the initiator) and
+to a member's discussions, Ask's included when the connector is opened to it; a run with nobody behind it is
+not offered them, and its reach report says `restricted to the groups …`. Empty lists are as before: the
+administrator configures, everyone uses. Each change of a list is audited as `org.connector.groups`.
 
 An organisation connector is `all_projects` (the default through the API: every project whose groups
 match reaches it) or `selected_projects`: only the projects it is enabled for. Set it with
@@ -3664,7 +3677,9 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   other gets `409`. An approver rule may also name a `group` (`{"role": "developer", "group":
   "netops-approvers"}`): the decider must then belong to that identity-provider group too, as its
   last OIDC sign-in stated it. The organisation names one per write operation with
-  `PATCH /orgs/{org}/connectors/{name}/operations/{op}` `{"approver_group": "netops-approvers"}`,
+  `PATCH /orgs/{org}/connectors/{name}/operations/{op}` `{"approver_group": "netops-approvers"}`
+  (a group of the organisation's own, [ADR 0160](adr/0160-groups-belong-to-the-organisation.md), counts as the
+  identity provider's),
   and the actions an agent proposes through it carry that rule (ADR 0052).
   A human group (a workflow actor's `group`, an approver rule's `group`, a knowledge base's group
   scope or grant) may arrive from the identity provider bare (`architects`) or as

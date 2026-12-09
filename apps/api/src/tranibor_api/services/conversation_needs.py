@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.models import AgentSessionRecord, AssistantToolBinding, OrgConnector, Project
 from .broker import SEPARATOR, BrokerTool, Selection, selection_of_spec, tools_of_selection
+from .connector_persons import groups_of_user
 
 if TYPE_CHECKING:
     from ..schemas import AgentSpec
@@ -60,6 +61,7 @@ async def _reached_needs(
     project: Project,
     *,
     through_binding: bool = True,
+    person: frozenset[str] | None = None,
 ) -> tuple[set[str], Reached]:
     """The entries of `selection` that name a bound need, and for each ENABLED one its binding and every tool
     (read or write) the agent's grants reach through the connector the need is bound to. `through_binding`
@@ -77,7 +79,7 @@ async def _reached_needs(
         # selected. Any other binding follows the connector's availability (ADR 0074).
         lifted = through_binding and binding.lifts_availability
         bound = frozenset({connector}) if lifted else frozenset()
-        tools = await tools_of_selection(session, {connector: grants}, project, bound=bound)
+        tools = await tools_of_selection(session, {connector: grants}, project, bound=bound, person=person)
         reached.append(
             (need, binding, [replace(t, name=f"{need}{SEPARATOR}{t.operation.name}") for t in tools.values()])
         )
@@ -97,8 +99,9 @@ async def _reached(
     if not record.installation_id:
         return spec, []
     selection = selection_of_spec(spec.model_dump(mode="json"))
+    person = await groups_of_user(session, project.org_id, record.user_id)
     needs, reached = await _reached_needs(
-        session, record.installation_id, selection, project, through_binding=through_binding
+        session, record.installation_id, selection, project, through_binding=through_binding, person=person
     )
     if not needs:
         return spec, []
@@ -111,13 +114,19 @@ def _reads(reached: Reached) -> dict[str, BrokerTool]:
 
 
 async def task_need_tools(
-    session: AsyncSession, installation_id: str, spec: dict[str, Any], project: Project
+    session: AsyncSession,
+    installation_id: str,
+    spec: dict[str, Any],
+    project: Project,
+    person: frozenset[str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, BrokerTool]]:
     """A task step's stored agent spec without the servers that name a bound need, and the read tools those
     needs reach: what a conversation of the same installation is offered (`need_tools`), the same lift of
     `selected_projects` included (module docstring). A task reads; a write it needs is a proposal the person
     confirms in a conversation (ADR 0137 point 3)."""
-    needs, reached = await _reached_needs(session, installation_id, selection_of_spec(spec), project)
+    needs, reached = await _reached_needs(
+        session, installation_id, selection_of_spec(spec), project, person=person
+    )
     if not needs:
         return spec, {}
     servers = [
