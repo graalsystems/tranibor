@@ -47,8 +47,8 @@ need this secret from each member", a place where the member types it, and a rul
    no new key, the shredding of an organisation's secrets covers it. It is **never read back**: no route
    returns it, and `GET /me/connector-secrets` says only, per field, whether it is set and when it was
    last replaced. The member replaces it by writing again and deletes it with `DELETE` on the same path.
-   A field the connector's server does not declare is a 404; a value is 1 to 4096 characters, with no
-   control character.
+   A field the connector's server does not declare is a 404; a value is 1 to 4096 characters of printable
+   ASCII with no space at either end (it travels in a header: a line break would be a second header), else 422.
 3. **Writing needs a person, freshly authenticated.** The write and the delete are refused (403) to an API
    token, a machine, an outpost and a run: only a console session, an embedded component or a developer
    surface writes it (`decision_session.require_person_session`, ADR 0154 §7). The write needs an authentication less than

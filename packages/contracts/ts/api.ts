@@ -1013,7 +1013,7 @@ export type ConnectedAccountList = {
 export type MemberSecretFieldSpec = {
   name: string;
   title: string;
-  description?: string;
+  description?: string | null;
 };
 
 export type MemberSecretValue = {
