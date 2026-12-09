@@ -11420,6 +11420,13 @@
     "type": "Json()"
    },
    {
+    "default": "False",
+    "name": "offered_to_ask",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,
@@ -18443,6 +18450,79 @@
      "personal_notices.user_id"
     ],
     false
+   ]
+  ]
+ },
+ "memory_ingestions": {
+  "columns": [
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_success_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_failure_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_error",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_facts",
+    "type": "Integer()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_memory_ingestions_project_id_projects"
+   ]
+  ],
+  "uniques": [],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_memory_ingestions_project_id",
+    [
+     "memory_ingestions.project_id"
+    ],
+    true
    ]
   ]
  }

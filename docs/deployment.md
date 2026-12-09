@@ -1195,6 +1195,11 @@ per-operation caps on its connectors too ([usage](usage.md), S40-17).
 agent's `mcp_servers` offers over all the instances that implement the profile; the ones left out are named
 in the run's journal ([plugins](plugins.md#calling-a-profile), ADR 0224).
 
+`TRANIBOR_ASK_SOURCE_TOOL_CAP` (96 by default, at least 1) bounds the tools the connectors an administrator
+opened to the house assistant offer to one discussion turn, over all of them, taken round-robin across
+connectors; 96 leaves the total under 128 with Ask's own tools. The ones left out are named on *Administration ›
+Ask* ([plugins](plugins.md#the-house-assistant-and-the-organisations-mcp-servers), [ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)).
+
 ### How a tool reaches the agent
 
 An agent never calls a provider. It calls an MCP server that runs **in its own pod**, on
@@ -2619,7 +2624,8 @@ database: `CREATE EXTENSION vector;` as a superuser, then `ALTER TABLE knowledge
 embedding_vec vector;` as the owner of the schema, then **reindex** each index base.
 
 **Checking the sign-in configuration from the console.** *Admin → Identity* shows a read-only card,
-"How people sign in to this instance", for the platform administrator: the OIDC issuer, client id and
+"How people sign in to this instance", for the platform administrator, as grouped lists (OpenID Connect,
+MCP OAuth, sessions and bootstrap) with a copy button on the identifiers: the OIDC issuer, client id and
 discovery URL, whether the client secret is set (never its value), the redirect URI to register at the
 identity provider (`<apiUrl>/api/v1/auth/callback`), the MCP door's OAuth issuer, audience and registered
 clients, the session lifetime, the development login switch, and the bootstrap organisation and the
@@ -3858,7 +3864,7 @@ chart's job as usual; what an operator does:
 | :-- | :-- | :-- |
 | `TRANIBOR_TOKEN_EXCHANGE_AUDIENCES` | The audiences a person's token may be exchanged for (`user_exchange`, ADR 0135). Unset, a connector's editor chooses any audience the identity provider allows. | Set it in `global.extraEnv` to a JSON list of your sources' audiences before binding a need under `user_exchange` ([security](security.md), "Review of the person's identity"). |
 | `TRANIBOR_TOKEN_EXCHANGE_SCOPES` | The scope sent with an exchange, by audience (a JSON object, e.g. `{"analytics-mcp": "analytics-mcp"}`). Unset, no scope is sent. | Keycloak grants an audience only through a scope the request names or a default scope of the client: name the scope here and keep it optional on the client, so the source's audience is not in every token the console is issued. |
-| The identity provider | `user_exchange` needs token exchange (RFC 8693) enabled for the API's client and limited to the sources' audiences; a standing delegation (ADR 0137) needs `offline_access`, bounded and revocable offline sessions. | Configure the realm; nothing changes for deployments without assistants. |
+| The identity provider | `user_exchange` needs token exchange (RFC 8693) enabled for the API's client and limited to the sources' audiences; a standing delegation (ADR 0137) needs `offline_access`, bounded and revocable offline sessions. The sign-in token a `user_exchange` source draws from lives as long as the single sign-on session (a Keycloak refresh token dies with it: idle about 30 minutes, at most about 10 hours by default), after which a member signs in again (the link the discussion shows); adding `offline_access` to the sign-in scopes (`TRANIBOR_OIDC_SCOPES`) lengthens it, an operations decision. The tenant-provider sign-in does not seal that token yet: `user_exchange` cannot serve those members. | Configure the realm; nothing changes for deployments without assistants. |
 | Open sessions of `/responses` | The migration that makes sessions durable closes the sessions open at upgrade time (`reason: migrated`, their spend booked). | Upgrade outside working hours if hosted prompt agents are in use. |
 | Connected accounts | Accounts are now bound to the authorization server the person consented to (`provider_digest`). | Accounts made before 0.26 (none outside a test deployment) are connected again once. |
 | Conversation suites (ADR 0140) | An installed assistant's conversation suites gate the promotion of its agent version: the platform plays them through the gateway and a judge model scores their rubrics (`conversation_judge_model`, else the `strong` model profile). | With no gateway key, a version whose assistant ships suites is refused promotion with the reason; `conversation_suites_require_model=false` opts out (no check then). |

@@ -39,6 +39,7 @@ from tranibor_core.temporal_connection import organisation_scope
 from ..db.models import (
     AgentVersion,
     ConnectorOperation,
+    Organization,
     OrgConnector,
     Project,
     ProjectOperationPolicy,
@@ -46,7 +47,7 @@ from ..db.models import (
 )
 from ..db.session import outside_the_transaction
 from .catalogue_rights import SELECTED_PROJECTS, enabled_ids
-from .connected_accounts import NOT_CONNECTED, AccountNotConnected, consented_token
+from .connected_accounts import NOT_CONNECTED, AccountNotConnected, connect_url, consented_token
 from .connectors import declared_operation, human_floor, stricter
 from .identity_exchange import (
     UNAVAILABLE,
@@ -54,6 +55,7 @@ from .identity_exchange import (
     USER_EXCHANGE,
     Acting,
     IdentityUnavailable,
+    SignInAgain,
     exchanged_token,
 )
 from .mcp_gateway import RouteRefusal, connector_client, route_of, tool_error
@@ -859,9 +861,21 @@ async def _client_for(
         from .plugin_servers import connector_client as direct_client
 
         if mode == USER_EXCHANGE:
-            return await direct_client(
-                session, instance, bearer=await exchanged_token(session, instance, acting)
-            )
+            try:
+                bearer = await exchanged_token(session, instance, acting)
+            except SignInAgain as again:
+                if acting.refresh_secret:
+                    raise  # a delegation's offline token is the delegator's: no link for the caller
+                # ADR 0277: the person's own sign-in token is gone; signing in again reseals it.
+                org = await session.get(Organization, instance.org_id)
+                url = connect_url(org.slug if org is not None else "", instance.name)
+                raise AccountNotConnected(
+                    instance.name,
+                    f"your sign-in no longer reaches `{instance.name}`: open {url} to sign in again, "
+                    "then ask again. Continue without this source until then.",
+                    url,
+                ) from again
+            return await direct_client(session, instance, bearer=bearer)
         token = await consented_token(session, instance, acting.user_id, acting.org_id)
         return await direct_client(session, instance, user_token=token)
     return await connector_client(

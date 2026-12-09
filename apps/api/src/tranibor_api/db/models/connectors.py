@@ -73,6 +73,9 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     #: What the MCP server said of itself at its last discovery (`serverInfo`: `name`, `title`, `version`,
     #: SEP-973's `description`), kept for its version and its description. `NULL` before a discovery.
     server_info: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: Opened to the house assistant by an organisation administrator (ADR 0277): Ask offers the connector's
+    #: read operations to every member's discussion, each calling as themselves.
+    offered_to_ask: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class OrgConnectorProject(Base, PkMixin, TimestampMixin):

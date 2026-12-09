@@ -32,7 +32,7 @@ from tranibor_contracts import (
     WorkItemRef,
 )
 from tranibor_contracts.delivery import Commands, Repository, StageDelivery
-from tranibor_tools_mcp.client import Relayed
+from tranibor_tools_mcp.client import GitGrant, Relayed
 
 FAKE_AGENT = Path(__file__).parent / "fixtures" / "fake_agent.py"
 
@@ -129,6 +129,9 @@ class FakeInternalClient:
         #: The git token that the API would mint for this run (S22-07), and how many times it was requested.
         self.git_token: str | None = None
         self.git_token_calls = 0
+        #: The grants it would mint for a scope of several repositories (ADR 0275 §8), and how often asked.
+        self.git_grants: list[GitGrant] = []
+        self.git_grants_calls = 0
         #: The egress token the internal API would mint (ADR 0115); an exception: an older API.
         self.egress_token: str | BaseException = "egress-tok"
         self.egress_token_calls = 0
@@ -211,6 +214,11 @@ class FakeInternalClient:
     async def fetch_git_token(self) -> str | None:
         self.git_token_calls += 1
         return self.git_token
+
+    async def fetch_git_grants(self) -> list[GitGrant]:
+        """The per-owner tokens of a scope of several repositories (ADR 0275 §8), `git_grants`."""
+        self.git_grants_calls += 1
+        return list(self.git_grants)
 
     async def fetch_egress_token(self) -> str:
         self.egress_token_calls += 1
