@@ -192,6 +192,8 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.social.kind.suspended": "a été suspendu", // lang: fr-ok
   "agents.social.kind.evalRefused": "a été refusé par ses évaluations", // lang: fr-ok
   "agents.social.kind.nowResponsible": "est désormais sous votre responsabilité", // lang: fr-ok
+  "agents.social.kind.toolDrifted": "un outil qui lui est accordé a modifié sa définition, et attend une personne", // lang: fr-ok
+  "agents.social.whichTool": " ({tool} : à revoir dans son connecteur)", // lang: fr-ok
   "agents.social.youWatch": "Agents que vous suivez", // lang: fr-ok
   "agents.social.unread": "{count} non lus", // lang: fr-ok
   "agents.social.markAllRead": "Tout marquer comme lu", // lang: fr-ok

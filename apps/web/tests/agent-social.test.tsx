@@ -146,4 +146,17 @@ describe("WatchedAgentsCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark all read" }));
     await waitFor(() => expect(api.readAllAgentNotifications).toHaveBeenCalledWith("acme"));
   });
+  it("names a drifted tool and where to review it (ADR 0254 §5, S90-21)", async () => {
+    vi.mocked(api.agentNotifications).mockResolvedValue({
+      unread: 1,
+      items: [
+        { id: "n3", kind: "tool_drifted", agent: "developer", detail: "ledger/pay", created_at: new Date().toISOString(), read_at: null },
+      ],
+    });
+    render(wrap(<WatchedAgentsCard org="acme" />));
+    const item = await screen.findByTestId("agent-news-n3");
+    expect(item).toHaveTextContent("a tool it is granted changed its definition, and waits for a person");
+    expect(item).toHaveTextContent("(ledger/pay: review it in its connector)");
+    expect(item).not.toHaveTextContent("tool_drifted");
+  });
 });
