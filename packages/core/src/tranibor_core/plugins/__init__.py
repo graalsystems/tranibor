@@ -252,6 +252,7 @@ def _check_server(path: Path, ref: str, problems: list[str]) -> dict[str, Any] |
     for name in (doc.get("egress") or {}).get("from_fields") or []:
         if name not in declared:
             problems.append(f"{ref}: egress field `{name}` is not in config_schema")
+    _check_member_secrets(doc, ref, problems)
     _check_fake(doc, ref, problems)
     return doc
 
@@ -275,6 +276,22 @@ def _check_condition(op: dict[str, Any], ref: str, problems: list[str]) -> None:
         problems.append(f"{where} names {', '.join(unknown)}, which its input_schema does not declare")
     if op.get("human_approval"):
         problems.append(f"{where} decides nothing: `human_approval` already asks a person for every call")
+
+
+def _check_member_secrets(doc: dict[str, Any], ref: str, problems: list[str]) -> None:
+    """`member_secret_fields` (ADR 0278): one name, one meaning. A name the member types is neither one the
+    organisation's administrator types (a `secret_fields` name, `_server_token`) nor a configuration
+    property, and is declared once: otherwise a header would carry two things under one name."""
+    fields = [str(f["name"]) for f in doc.get("member_secret_fields") or [] if isinstance(f, dict)]
+    taken = {
+        **dict.fromkeys(doc.get("secret_fields") or [], "a secret field"),
+        **dict.fromkeys((doc.get("config_schema") or {}).get("properties") or {}, "a configuration property"),
+        "_server_token": "the platform's own",
+    }
+    for name in sorted({n for n in fields if fields.count(n) > 1}):
+        problems.append(f"{ref}: member secret field `{name}` is declared twice")
+    for name in sorted(set(fields) & set(taken)):
+        problems.append(f"{ref}: member secret field `{name}` is already {taken[name]}")
 
 
 def configuration_variables(doc: dict[str, Any]) -> dict[str, str]:

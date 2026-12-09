@@ -24,6 +24,7 @@ import json
 import time
 import uuid
 from collections.abc import Callable, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from typing import Any, Literal
@@ -46,6 +47,7 @@ from ..db.models import (
     Run,
 )
 from ..db.session import outside_the_transaction
+from . import member_secrets
 from .catalogue_rights import SELECTED_PROJECTS, enabled_ids
 from .connected_accounts import NOT_CONNECTED, AccountNotConnected, connect_url, consented_token
 from .connectors import declared_operation, human_floor, stricter
@@ -989,6 +991,34 @@ async def call(
         return await _call(session, tool, arguments, run=run, project=project, acting=acting)
 
 
+#: The names of the member secrets the last call of this task sent (ADR 0278): never a value. The booking of
+#: the call reads it (`member_audit`) so that its event names what left; `_call` resets it at its start.
+_MEMBER_FIELDS_SENT: ContextVar[tuple[str, ...]] = ContextVar("member_fields_sent", default=())
+
+
+def member_audit() -> dict[str, Any]:
+    """`{"member_secrets": [field, ...]}` for the call this task just made, or nothing: the audit keeps the
+    NAMES of the member's own secrets the server received, never what they were (ADR 0278 §6)."""
+    sent = _MEMBER_FIELDS_SENT.get()
+    return {"member_secrets": list(sent)} if sent else {}
+
+
+async def _person_behind(
+    session: AsyncSession, instance: Any, run: Run | None, acting: Acting | None
+) -> str | None:
+    """The member a call is made for, whose own secrets the server may receive (ADR 0278 §5), or None: the
+    person of a `user_exchange` or `user_consent` call, the person of a conversation, the person a run's
+    `person:`/`mcp:` initiator names. A schedule, a trigger, a machine or a delegated start has none."""
+    if acting is not None:
+        if acting.mode in (USER_EXCHANGE, USER_CONSENT) and acting.user_id:
+            return acting.user_id
+        if acting.person:
+            return acting.person
+    if run is not None:
+        return await member_secrets.person_of_initiator(session, run.initiated_by, instance.org_id)
+    return None
+
+
 async def _client_for(
     session: AsyncSession,
     tool: BrokerTool,
@@ -1002,6 +1032,12 @@ async def _client_for(
     client only."""
     instance = tool.connector
     mode = acting.mode if acting is not None else None
+    # What the person types for this server (ADR 0278): for a plugin's server only, which never goes through
+    # a gateway or an outpost; `_person_behind` is None for a call nobody asked for.
+    member_headers, sent = await member_secrets.headers_for(
+        session, instance, await _person_behind(session, instance, run, acting)
+    )
+    _MEMBER_FIELDS_SENT.set(tuple(sent))
     if acting is not None and mode in (USER_EXCHANGE, USER_CONSENT):
         if via_gateway:
             raise IdentityUnavailable(f"the `{mode}` identity does not go through an MCP gateway")
@@ -1022,11 +1058,14 @@ async def _client_for(
                     "then ask again. Continue without this source until then.",
                     url,
                 ) from again
-            return await direct_client(session, instance, bearer=bearer)
+            return await direct_client(session, instance, bearer=bearer, member_headers=member_headers)
         token = await consented_token(session, instance, acting.user_id, acting.org_id)
-        return await direct_client(session, instance, user_token=token)
+        return await direct_client(session, instance, user_token=token, member_headers=member_headers)
     return await connector_client(
-        session, instance, lambda: identity_of_run(session, run, project, instance, tool.operation.name)
+        session,
+        instance,
+        lambda: identity_of_run(session, run, project, instance, tool.operation.name),
+        member_headers=member_headers,
     )
 
 
@@ -1060,6 +1099,7 @@ async def _call(
     from tranibor_core.secrets import SecretNotFound
 
     instance = tool.connector
+    _MEMBER_FIELDS_SENT.set(())
     # ADR 0105, ADR 0149: how the connector is reached is decided first; a refusal of the route (the
     # gateway's, an outpost's) leaves nothing behind.
     try:

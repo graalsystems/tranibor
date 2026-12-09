@@ -289,6 +289,14 @@ class OperationDto(Dto):
         return value or []
 
 
+class MemberSecretFieldSpec(Dto):
+    """A secret a plugin server asks of each member (`member_secret_fields`, ADR 0278)."""
+
+    name: str
+    title: str
+    description: str | None = None
+
+
 class OrgConnectorServer(Dto):
     """What the console needs to configure a plugin's server (ADR 0096, contract-change S43-08)."""
 
@@ -297,6 +305,7 @@ class OrgConnectorServer(Dto):
     server: str
     config_schema: dict[str, Any] = Field(default_factory=dict)
     secret_fields: list[str] = Field(default_factory=list)
+    member_secret_fields: list[MemberSecretFieldSpec] = Field(default_factory=list)
 
 
 #: How the platform signs in to a connector (OR-1204-22): `none`; a `token` it holds (Bearer or a named

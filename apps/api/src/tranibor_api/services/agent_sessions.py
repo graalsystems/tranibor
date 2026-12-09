@@ -974,7 +974,9 @@ async def _acting(
     for the connector, the connector's own identity otherwise (ADR 0135)."""
     mode = (identities or {}).get(tool.connector.name)
     if mode not in (USER_EXCHANGE, USER_CONSENT):
-        return Acting(SERVICE)
+        # The connector's own identity, for the person who is talking: a server that asks each member for a
+        # secret of their own (ADR 0278) receives that person's, beside the organisation's.
+        return Acting(SERVICE, org_id=record.org_id, person=record.user_id or "")
     user = await session.get(User, record.user_id) if record.user_id else None
     return Acting(
         USER_CONSENT if mode == USER_CONSENT else USER_EXCHANGE,
@@ -1000,7 +1002,7 @@ async def _book_the_tool_call(  # noqa: PLR0913 - one call, fact by fact
     """What the model reads back from a session's tool call, guarded, and what changes its meaning: the
     connector's side of it (the text of the result, the missing account); the booking itself is
     `conversation_booking.book_call`, the same for every tool of a conversation."""
-    from .broker import session_text
+    from .broker import member_audit, session_text
     from .conversation_booking import book_call, calls_left, refused_by_network
 
     text = session_text(body) if code < 400 else json.dumps(body, default=str)[:2000]
@@ -1018,7 +1020,7 @@ async def _book_the_tool_call(  # noqa: PLR0913 - one call, fact by fact
         mode=engine.policy.sandbox.prompt_injection,
         connector=tool.connector.name,
         operation=tool.operation.name,
-        audit=(acting or Acting(SERVICE)).audit(tool.connector.name),
+        audit={**(acting or Acting(SERVICE)).audit(tool.connector.name), **member_audit()},
     )
     if code == 422 and isinstance(body, dict) and body.get("connect_url"):
         # What the MCP door reports as `missing_accounts`: the need, and where the person connects it.

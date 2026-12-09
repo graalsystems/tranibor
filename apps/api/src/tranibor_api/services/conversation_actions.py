@@ -61,6 +61,7 @@ from .broker import (
     call,
     call_id,
     check_arguments,
+    member_audit,
     tool_action,
 )
 from .conversation_needs import need_identities, previews, write_tools
@@ -205,6 +206,7 @@ async def _book(
         provider=provider,
         status_code=code,
         **acting.audit(tool.connector.name),
+        **member_audit(),
     )
 
 
@@ -513,6 +515,7 @@ async def confirm(
             "status": action.status,
             "status_code": code,
             **acting.audit(entry.tool.connector.name),
+            **member_audit(),
         },
     )
     await audit(
