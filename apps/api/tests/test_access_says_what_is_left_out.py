@@ -2,9 +2,9 @@
 
 For each connector the version names, every operation it is not offered carries its reason: forbidden by
 the organisation or by the project, reserved to project groups, not named by the version, named but absent
-from the connector, closed by a drift of its definition. Each offered tool carries its effects, every level's argument constraint and every
-level's approval condition, an inert one marked. The run's listing is still read from the same function,
-so what `/access` says is offered is what a run gets.
+from the connector, closed by a drift of its definition. Each offered tool carries its effects, every
+level's argument constraint and every level's approval condition, an inert one marked. The run's listing
+is still read from the same function, so what `/access` says is offered is what a run gets.
 """
 
 from __future__ import annotations
