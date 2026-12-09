@@ -44,9 +44,11 @@ from .broker import SEPARATOR, BrokerTool, tools_of_selection
 from .catalogue_rights import CatalogueAction, decide
 from .connected_accounts import CONNECTED, RECONNECT, connect_url, consent_settings
 from .connected_accounts import account_state as consent_account_state
+from .connector_persons import groups_of_user
 from .connectors import human_floor
 from .identity_exchange import USER_CONSENT, USER_EXCHANGE, refresh_secret_name, supports_identity
 from .mcp_gateway import GATEWAY_TYPE, OUTPOST_TYPE
+from .org_connector_access import may_use
 
 #: A tool name the model APIs accept.
 _PORTABLE = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
@@ -199,8 +201,13 @@ async def reach_tools(
     names = [c.name for c in connectors]
     # The broker's own filters (the organisation's policy, the project's narrowing, the operation's groups);
     # `bound` lifts the `selected_projects` availability, as a binding does for a need (S63-89).
+    # A connector restricted to groups (ADR 0279) is offered to the discussion of a member only.
     found = await tools_of_selection(
-        session, {name: ["*"] for name in names}, project, bound=frozenset(names)
+        session,
+        {name: ["*"] for name in names},
+        project,
+        bound=frozenset(names),
+        person=await groups_of_user(session, project.org_id, record.user_id),
     )
     reads = {n: t for n, t in found.items() if not t.is_write and not t.needs_approval}
     grouped: dict[str, list[str]] = {}
@@ -281,6 +288,7 @@ async def admin_view(
                 read_operations=len(reads.get(connector.name, [])),
                 offered_operations=len(now.operations.get(connector.name, [])) if offered else 0,
                 left_out=now.left_out.get(connector.name, []) if offered else [],
+                user_groups=list(connector.user_groups or []),
             )
         )
     return AskConnectorList(
@@ -375,7 +383,9 @@ async def person_sources(
     session: AsyncSession, user_id: str, organisation: Organization
 ) -> ConversationSourceList:
     """The sources a discussion of this person may use and where each stands: `ready`, or what to do."""
-    connectors = await _opened(session, organisation.id)
+    person = await groups_of_user(session, organisation.id, user_id)
+    # A source restricted to groups (ADR 0279) is not listed for a person outside them, as it is not offered.
+    connectors = [c for c in await _opened(session, organisation.id) if may_use(c.user_groups, person)]
     reads = await _org_reads(session, connectors)
     chosen = choose(reads, get_settings().ask_source_tool_cap)
     items: list[ConversationSource] = []

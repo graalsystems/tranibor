@@ -63,6 +63,7 @@ from .identity_exchange import (
 )
 from .mcp_gateway import RouteRefusal, connector_client, route_of, tool_error
 from .mcp_gateway_identity import identity_of_run
+from .org_connector_access import may_use
 from .platform_network import (
     WHERE,
     PlatformNetworkRefused,
@@ -277,9 +278,31 @@ def profile_entries_of_spec(spec: dict[str, Any] | None) -> list[ProfileEntry]:
 async def broker_tools(
     session: AsyncSession, run: Run, project: Project, report: ProfileReport | None = None
 ) -> dict[str, BrokerTool]:
+    from .connector_persons import groups_of_run
+
     selection = await _selection_of_run(session, run, project.org_id)
     entries = [] if is_job_step(run) else await _profile_entries_of_run(session, run, project.org_id)
-    return await tools_of_selection(session, selection, project, profiles=entries, report=report)
+    # ADR 0279: the person the run acts for decides which restricted connectors it reaches.
+    person = await groups_of_run(session, run, project)
+    return await tools_of_selection(
+        session, selection, project, profiles=entries, report=report, person=person
+    )
+
+
+async def profiles_of_run(
+    session: AsyncSession,
+    run_id: str,
+    project: Project,
+    entries: Sequence[ProfileEntry],
+    report: ProfileReport,
+) -> None:
+    """What a run's profile entries open, for the journal of its page: read for the person the run acts for
+    (ADR 0279), so a connector restricted to groups is not told as unbound to a member."""
+    from .connector_persons import groups_of_run
+
+    run = await session.get(Run, run_id)
+    person = await groups_of_run(session, run, project) if run is not None else None
+    await tools_of_selection(session, {}, project, profiles=entries, report=report, person=person)
 
 
 async def _profile_entries_of_run(session: AsyncSession, run: Run, org_id: str) -> list[ProfileEntry]:
@@ -310,6 +333,7 @@ async def tools_of_selection(
     report: ProfileReport | None = None,
     bound: frozenset[str] = frozenset(),
     left_out: dict[str, str] | None = None,
+    person: frozenset[str] | None = None,
 ) -> dict[str, BrokerTool]:
     """What a selection reaches in a project: the run's, or a session's agent's (S41-09). `left_out`, when
     given, collects every operation of a named connector that is NOT offered, with why (S90-18): the same
@@ -318,16 +342,23 @@ async def tools_of_selection(
     (ADR 0224 §4); `report` collects what it left out. `bound` names the connectors an assistant
     installation's need is bound to (ADR 0133, S63-89): the binding is what reaches them from its
     discussions, so their `selected_projects` availability is not read against the person's personal
-    space; the organisation's operation policy, the project's narrowing and the operation's groups are."""
-    tools = await _tools_of_connectors(session, selection, project, None, bound, left_out)
+    space; the organisation's operation policy, the project's narrowing and the operation's groups are.
+    `person` is the groups the person behind the run or the discussion carries (`connector_persons`): a
+    connector with `user_groups` is offered only when one matches, and `None`, nobody, matches none of them
+    (ADR 0279)."""
+    tools = await _tools_of_connectors(session, selection, project, None, bound, left_out, person)
     for entry in profiles:
-        for name, tool in (await _profile_tools(session, entry, project, report)).items():
+        for name, tool in (await _profile_tools(session, entry, project, report, person)).items():
             tools.setdefault(name, tool)
     return tools
 
 
 async def _profile_tools(
-    session: AsyncSession, entry: ProfileEntry, project: Project, report: ProfileReport | None
+    session: AsyncSession,
+    entry: ProfileEntry,
+    project: Project,
+    report: ProfileReport | None,
+    person: frozenset[str] | None = None,
 ) -> dict[str, BrokerTool]:
     """The tools one profile entry offers: each instance's operations that are tools of the profile AND that
     the entry lists, then the cap. The instance's policy, groups and approvals apply as for any connector."""
@@ -352,7 +383,7 @@ async def _profile_tools(
         note.unbound[entry.profile] = "no connector of the organisation implements it"
         return {}
     found = await _tools_of_connectors(
-        session, {name: list(entry.grants) for name in instances}, project, set(profile)
+        session, {name: list(entry.grants) for name in instances}, project, set(profile), person=person
     )
     if not found:
         note.unbound[entry.profile] = "no instance is usable by this project with the tools the entry lists"
@@ -374,6 +405,7 @@ async def _tools_of_connectors(
     only: set[str] | None,
     bound: frozenset[str] = frozenset(),
     left_out: dict[str, str] | None = None,
+    person: frozenset[str] | None = None,
 ) -> dict[str, BrokerTool]:
     """The tools of named connectors; `only` keeps the operations of that set (a profile's tools); a
     connector of `bound` is reached whatever its availability (`tools_of_selection`). `left_out` collects
@@ -404,6 +436,10 @@ async def _tools_of_connectors(
         if only is not None and operation.name not in only:
             continue
         name = f"{connector.name}{SEPARATOR}{operation.name}"
+        # ADR 0279: a connector with `user_groups` is for the members of those groups only; `/access` says so
+        # once for the connector (`agent_reach._restricted_connectors`), not per operation.
+        if not may_use(connector.user_groups, person):
+            continue
         # ADR 0074: an organisation connector restricted to selected projects reaches only those.
         if (
             connector.availability == SELECTED_PROJECTS

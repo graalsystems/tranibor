@@ -76,6 +76,13 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     #: Opened to the house assistant by an organisation administrator (ADR 0277): Ask offers the connector's
     #: read operations to every member's discussion, each calling as themselves.
     offered_to_ask: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: Slugs of the groups whose members may configure THIS connector (ADR 0279): its settings, secrets,
+    #: description and discovery. Empty: the organisation's administrator only. Names, not rows, so a
+    #: group from the identity provider's claim counts as one of the organisation's table.
+    manager_groups: Mapped[list[str]] = mapped_column(Json, default=list, server_default="[]")
+    #: Slugs of the groups whose members may use its tools (ADR 0279). Empty: everyone, as before.
+    #: Non-empty: a run or a discussion acting for none of them is not offered the connector.
+    user_groups: Mapped[list[str]] = mapped_column(Json, default=list, server_default="[]")
 
 
 class OrgConnectorProject(Base, PkMixin, TimestampMixin):

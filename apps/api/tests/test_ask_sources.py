@@ -640,3 +640,40 @@ async def test_a_member_sees_where_each_source_stands(
     assert (await member.get(SOURCES, params={"conversation": conversation})).status_code == 404
     assert (await member.get(SOURCES, params={"org": "northwind"})).json()["items"][0]["state"] == "connect"
     assert (await member.get(SOURCES, params={"org": "elsewhere"})).status_code == 404
+
+
+async def test_a_connector_restricted_to_groups_is_offered_to_the_discussions_of_its_members_only(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    """ADR 0279: `user_groups` reaches Ask as it reaches a run. A discussion's person is its user: outside the
+    groups the opened connector is neither offered to the turn, nor listed as a source for them, while the
+    administrator's table says who it is restricted to."""
+    await _house(client)
+    await _declare(client)
+    await _open_to_ask(client)
+    groups = f"{ORG}/groups"
+    created = await client.post(groups, json={"slug": "infrastructure-admins", "name": "Infrastructure"})
+    assert created.status_code == 201, created.text
+    joined = await client.post(f"{groups}/infrastructure-admins/members", json={"email": MEMBER})
+    assert joined.status_code == 201, joined.text
+    restricted = await client.patch(
+        f"{ORG}/connectors/{SUPPLIER}", json={"user_groups": ["infrastructure-admins"]}
+    )
+    assert restricted.status_code == 200, restricted.text
+
+    await _ask_turn(client, upstream)
+    assert not {t for t in _sent_tools(upstream) if t.startswith(f"{SUPPLIER}__")}, (
+        "the discussion of a person outside the groups is offered nothing of it"
+    )
+    listed = await client.get(SOURCES, params={"org": "northwind"})
+    assert [i["connector"] for i in listed.json()["items"]] == [], "and it is not one of their sources"
+    table = {i["name"]: i for i in (await client.get(ASK_CONNECTORS)).json()["items"]}
+    assert table[SUPPLIER]["user_groups"] == ["infrastructure-admins"] and table[SUPPLIER]["offered"] is True
+
+    added = await client.post(f"{groups}/infrastructure-admins/members", json={"email": ADMIN})
+    assert added.status_code == 201, added.text
+    upstream.model.requests.clear()
+    await _ask_turn(client, upstream)
+    assert f"{SUPPLIER}__suivi_commande" in _sent_tools(upstream), "a member of a group is offered it"
+    listed = await client.get(SOURCES, params={"org": "northwind"})
+    assert [i["connector"] for i in listed.json()["items"]] == [SUPPLIER]
