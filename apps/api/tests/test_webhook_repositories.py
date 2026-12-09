@@ -86,10 +86,12 @@ async def test_a_secondary_repository_event_reaches_its_project(client: AsyncCli
         "acme/platform-ee#7",
         "acme/platform#7",
     }
-    assert by_key["acme/platform-agents#7"]["fields"]["repository"] == "agents"
-    assert by_key["acme/platform-ee#7"]["fields"]["repository"] == "ee"
-    # The primary is the default: nothing is written.
-    assert "repository" not in by_key["acme/platform#7"]["fields"]
+    # ADR 0275 §11: an issue of a secondary repository no longer narrows its work item to it — a ticket is
+    # a need, its scope the project's default (`all`), whichever repository its issue was filed in.
+    for key in by_key:
+        assert "repository" not in by_key[key]["fields"], key
+        assert by_key[key]["workspaces"] == ["platform", "agents", "ee"], key
+        assert by_key[key]["workspace"] == "platform", key
 
 
 async def test_the_repository_is_matched_whatever_its_case_or_form(client: AsyncClient, admin: str) -> None:
@@ -97,7 +99,9 @@ async def test_the_repository_is_matched_whatever_its_case_or_form(client: Async
 
     await _opened(client, "Acme/Platform-Agents", "d-case")
 
-    assert [i["fields"].get("repository") for i in await _items(client, project)] == ["agents"]
+    items = await _items(client, project)
+    assert len(items) == 1, "the event reached the project that declares the repository"
+    assert "repository" not in items[0]["fields"], "and does not narrow its scope (ADR 0275 §11)"
 
 
 async def test_a_repository_two_projects_hold_is_not_routed(client: AsyncClient, admin: str) -> None:
