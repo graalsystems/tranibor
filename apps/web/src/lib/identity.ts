@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { AdminSection } from "@/lib/types";
+import { CATALOGUES, type MessageKey } from "@/lib/i18n";
+import type { AdminFact, AdminForm, AdminSection } from "@/lib/types";
 
 /** The core route the instance sign-in card reads: a plugin block reading it again would show the same rows twice. */
 const CORE_IDENTITY_ROUTE = "/platform/identity";
@@ -142,6 +143,35 @@ export function formStatus(
 }
 
 /**
+ * The facts a form's read returned, in the order the block declares them: one whose value is missing,
+ * `null` or empty is not drawn (the platform has nothing to say about it yet).
+ */
+export function shownFacts(
+  facts: readonly AdminFact[] | undefined,
+  values: Record<string, unknown> | undefined,
+): AdminFact[] {
+  return (facts ?? []).filter((fact) => {
+    const value = values?.[fact.key];
+    return value !== undefined && value !== null && value !== "";
+  });
+}
+
+/**
+ * The form blocks `bloc` excludes (`excludes` names titles): never `bloc` itself, and a title with no
+ * block among `blocks` (the viewer's permissions filtered it out) is ignored.
+ */
+export function excludingBlocks(
+  bloc: AdminForm,
+  blocks: AdminSection["blocks"],
+): AdminForm[] {
+  const titles = new Set(bloc.excludes ?? []);
+  return blocks.filter(
+    (other): other is AdminForm =>
+      other.kind === "form" && other !== bloc && titles.has(other.title),
+  );
+}
+
+/**
  * The `secret_once` block a table block creates the rows of: the same route (a token is listed where it is
  * minted). Maps the table's index to the secret's index.
  */
@@ -180,4 +210,24 @@ export function pathSpans(
   }
   if (last < text.length) spans.push({ kind: "text", text: text.slice(last) });
   return spans;
+}
+
+const MCP_CLIENT_PREFIX = "mcp.oauth.client.";
+
+/**
+ * A sign-in row's label in the console's language (#2957): the catalogue's `admin.instanceIdentity.row.<key>`,
+ * a `mcp.oauth.client.<name>` row sharing one entry that takes the `name`. A key this console does not know
+ * (a newer server) keeps the API's English `label`.
+ */
+export function rowLabel(
+  row: InstanceRow,
+  t: (key: MessageKey, values?: Record<string, string | number>) => string,
+): string {
+  const client = row.key.startsWith(MCP_CLIENT_PREFIX);
+  const key = `admin.instanceIdentity.row.${client ? "mcp.oauth.client" : row.key}`;
+  if (!(key in CATALOGUES.en)) return row.label;
+  return t(
+    key as MessageKey,
+    client ? { name: row.key.slice(MCP_CLIENT_PREFIX.length) } : undefined,
+  );
 }

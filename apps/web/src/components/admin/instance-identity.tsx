@@ -9,6 +9,7 @@ import { useMessages } from "@/lib/i18n";
 import {
   groupInstanceRows,
   instanceValueKind,
+  rowLabel,
   type InstanceRow,
 } from "@/lib/identity";
 
@@ -38,7 +39,7 @@ function Value({ row }: { row: InstanceRow }) {
         </span>
       );
     case "identifier":
-      return <CopyableValue value={row.value} label={row.label} />;
+      return <CopyableValue value={row.value} label={rowLabel(row, t)} />;
     default:
       return (
         <span className="text-sm [overflow-wrap:anywhere]" data-verbatim>
@@ -93,7 +94,7 @@ export function InstanceIdentityCard() {
                   key={row.key}
                   className="grid gap-1 py-2 sm:grid-cols-[minmax(10rem,18rem)_minmax(0,1fr)] sm:gap-4"
                 >
-                  <dt className="text-ink-muted">{row.label}</dt>
+                  <dt className="text-ink-muted">{rowLabel(row, t)}</dt>
                   <dd className="flex min-w-0 flex-wrap items-center gap-2">
                     <Value row={row} />
                     {row.source !== "settings" && (

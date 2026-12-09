@@ -73,11 +73,11 @@ function optionOf(field: ActionFormField, text: string): unknown {
 
 /** The receipt of an executed action: "Created LEG-88 · Open", in the person's language (S63-96). */
 export function ProposalReceipt({ action }: { action: ConversationAction }) {
-  const { t } = useMessages();
+  const { t, locale } = useMessages();
   if (!action.receipt) return null;
   return (
     <span data-testid="proposal-receipt">
-      {sayPhrase(t, action.receipt.phrase, action.receipt.text)}
+      {sayPhrase(t, action.receipt.phrase, action.receipt.text, locale)}
       {action.receipt.href && (
         <>
           {" · "}
@@ -118,7 +118,7 @@ export function ProposalCard({
   const [text, setText] = useState("");
 
   const restricted = preview?.restricted === true || action.tainted_restricted === true;
-  const title = preview ? sayTitle(t, locale, preview) : unmarked(action.summary, action.tainted_restricted);
+  const title = preview ? sayTitle(t, locale, preview) : sayPhrase(t, action.summary_phrase, unmarked(action.summary, action.tainted_restricted), locale);
   const warnings = (preview?.warnings ?? []).map((english, index) => sayPhrase(t, preview?.warning_phrases?.[index], english));
 
   const complete = !form || (formTitle.trim() !== "" && form.fields.every((f) => !f.required || !isEmpty(values[f.name])));

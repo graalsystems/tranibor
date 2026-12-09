@@ -515,6 +515,17 @@ you change it, in the same request or before. You may also accept a definition w
 the digest alone. The first discovery after the upgrade that introduced the whole-definition pin learns each
 tool's definition and closes nothing. The output schema is not part of the pin: it follows the server.
 
+**Nobody has to press *Discover*** (ADR 0254 §4-5). The API discovers each MCP connector again once its
+interval has passed: the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S` (six hours by default, at least
+fifteen minutes, `0` turns it off), or the organisation's `connector_discovery_interval_s` (`PATCH /orgs/{org}`,
+its administrator) when that one is longer; a shorter one changes nothing. One replica discovers a connector at
+a time, under a PostgreSQL advisory lock. A connector at an outpost that is not active, and one whose server
+answers a person only (`user_exchange`, `user_consent`), are skipped; a server that does not answer marks the
+connector in error and closes nothing, as a manual discovery does. A drift, found by hand or on the schedule, is
+audited `org.connector.drift` with the parts that changed and the agents that use the tool, written as an inbox
+item `tool_drifted` to the responsible person and the administrators on each agent one of whose versions grants
+it (*Agents you watch*), and listed under *Changed tools* in the readiness of each project that reaches it.
+
 `auth_scheme` is `bearer` (the default, unchanged), `basic` or `oauth_client_credentials` (next
 section); `basic` needs `username`. The server allows about 1 000 calls per hour on Standard and
 Premium plans.

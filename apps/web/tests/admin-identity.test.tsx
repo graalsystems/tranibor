@@ -286,3 +286,110 @@ describe("the Identity page's form blocks are summaries (OR-1209-identity)", () 
     expect(await within(glance).findByText("2")).toBeInTheDocument();
   });
 });
+
+describe("a form block's facts and exclusions (#2955, #2956)", () => {
+  const withFacts = {
+    ...ee,
+    blocks: ee.blocks.map((bloc) => {
+      if (bloc.kind !== "form") return bloc;
+      return bloc.title === "SAML"
+        ? {
+            ...bloc,
+            excludes: ["OIDC"],
+            facts: [
+              { key: "sp_entity_id", label: "SP entity ID (audience)", format: "url" },
+              { key: "acs_url", label: "ACS URL", description: "Register it at the IdP", format: "url" },
+            ],
+          }
+        : {
+            ...bloc,
+            excludes: ["SAML"],
+            facts: [
+              { key: "lien_de_connexion", label: "Sign-in link", format: "url" }, // lang: fr-ok
+              { key: "secret_client_etat", label: "Client secret state", format: "state" }, // lang: fr-ok
+            ],
+          };
+    }),
+  } as AdminSection;
+  const SAML_FACTS = {
+    sp_entity_id: "https://tranibor.example.test/api/v1/saml/acme/metadata",
+    acs_url: "https://tranibor.example.test/api/v1/saml/acme/acs",
+  };
+  const OIDC_FACTS = {
+    lien_de_connexion: "https://tranibor.example.test/login?org=acme", // lang: fr-ok
+    secret_client_etat: "missing", // lang: fr-ok
+  };
+  const card = async (title: string) =>
+    (await screen.findByRole("heading", { name: title, level: 2 })).closest("section") as HTMLElement;
+
+  it("shows the facts under their labels with copy buttons, before the form is set up, and never their keys", async () => {
+    serve({
+      "/orgs/acme/saml": { ...SAML_FACTS },
+      "/orgs/acme/oidc": { issuer: "", ...OIDC_FACTS },
+    });
+    vi.mocked(api.adminSections).mockResolvedValue([withFacts]);
+    mount();
+    const saml = await card("SAML");
+    expect(await within(saml).findByText(SAML_FACTS.acs_url)).toBeInTheDocument();
+    expect(within(saml).getByText("ACS URL")).toBeInTheDocument();
+    expect(within(saml).getByText("Register it at the IdP")).toBeInTheDocument();
+    expect(within(saml).getByRole("button", { name: "Copy SP entity ID (audience)" })).toBeInTheDocument();
+    const oidc = await card("OIDC");
+    expect(await within(oidc).findByText("Sign-in link")).toBeInTheDocument();
+    expect(within(oidc).getByRole("button", { name: "Copy Sign-in link" })).toBeInTheDocument();
+    expect(within(oidc).getByText("missing")).toBeInTheDocument();
+    expect(within(oidc).getByText("Not set up")).toBeInTheDocument();
+    expect(screen.queryByText("lien_de_connexion")).toBeNull(); // lang: fr-ok
+    expect(screen.queryByText("secret_client_etat")).toBeNull(); // lang: fr-ok
+  });
+
+  it("never sends a fact back on save", async () => {
+    serve({ "/orgs/acme/saml": { idp_entity_id: "https://idp.example.test/saml", ...SAML_FACTS } });
+    vi.mocked(api.adminSections).mockResolvedValue([withFacts]);
+    mount();
+    const saml = await card("SAML");
+    fireEvent.click(await within(saml).findByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit SAML" });
+    fireEvent.change(within(dialog).getByLabelText(/^IdP entity id/), { target: { value: "https://idp2.example.test" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api.sectionCall).toHaveBeenCalledWith("PUT", "/orgs/acme/saml", { idp_entity_id: "https://idp2.example.test" }),
+    );
+  });
+
+  it("says Not available, and why, on the form that cannot be set up beside a configured one, in its drawer too", async () => {
+    serve({ "/orgs/acme/saml": { idp_entity_id: "https://idp.example.test/saml", ...SAML_FACTS }, "/orgs/acme/oidc": { issuer: "" } });
+    vi.mocked(api.adminSections).mockResolvedValue([withFacts]);
+    mount();
+    const oidc = await card("OIDC");
+    expect(await within(oidc).findByText("Not available")).toBeInTheDocument();
+    const warning = /SAML is set up, and an organisation signs in through one provider only: remove it before setting up OIDC/;
+    expect(within(oidc).getByText(warning)).toBeInTheDocument();
+    expect(within(oidc).queryByText("Not set up yet.")).toBeNull();
+    // The API decides: the button stays.
+    fireEvent.click(within(oidc).getByRole("button", { name: "Set up" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit OIDC" });
+    expect(within(dialog).getByText(warning)).toBeInTheDocument();
+    // The configured side is not told off.
+    expect(within(await card("SAML")).queryByText(/one provider only/)).toBeNull();
+  });
+
+  it("says nothing when neither is set up", async () => {
+    serve({ "/orgs/acme/saml": {}, "/orgs/acme/oidc": { issuer: "" } });
+    vi.mocked(api.adminSections).mockResolvedValue([withFacts]);
+    mount();
+    const oidc = await card("OIDC");
+    expect(await within(oidc).findByText("Not set up")).toBeInTheDocument();
+    expect(await within(await card("SAML")).findByText("Not set up")).toBeInTheDocument();
+    expect(screen.queryByText(/one provider only/)).toBeNull();
+    expect(screen.queryByText("Not available")).toBeNull();
+  });
+
+  it("says Not available in the overview too", async () => {
+    serve({ "/orgs/acme/saml": { idp_entity_id: "https://idp.example.test/saml" }, "/orgs/acme/oidc": { issuer: "" } });
+    vi.mocked(api.adminSections).mockResolvedValue([withFacts]);
+    mount();
+    const overview = (await screen.findByRole("heading", { name: "At a glance", level: 2 })).closest("section") as HTMLElement;
+    expect(await within(overview).findByText("Not available")).toBeInTheDocument();
+  });
+});

@@ -95,6 +95,7 @@ class HumansMixin(InterpreterBase):
                     or self.stopped
                     or self._rerun_playable()
                     or (yields and bool(self.migration))
+                    or self._awaited_settled()
                 ),
                 min(step, timeout - waited),
             )
@@ -107,8 +108,11 @@ class HumansMixin(InterpreterBase):
                 # `sandbox.suspend_max_hours` passed: the sandbox goes (the executor's platform
                 # deletes it at that instant anyway), and the answer will replay the stage.
                 await self._release_suspension()
+            await self._look_again_at_awaited()
             if await self._replay_requested():
                 return await self._resume("replay requested", self.pending_request, engine=engine)
+            if (answered := await self._answer_awaited(engine)) is not None:
+                return answered
             decision = self._take_decision()
             if decision is not None:
                 if self._answer_resumes(decision):

@@ -62,6 +62,10 @@ DECLARED_OUTPUTS_REQUIRED = "declared-outputs-required"
 #: one run, not two. Histories before this marker, and every executor without the two
 #: capabilities, replay the stage as before.
 SUSPEND_AROUND_HUMAN = "suspend-around-human"
+#: A step that ends `needs_human` and names, in `awaits_actions`, actions its run proposed through a tool
+#: waits for them (S90-11, ADR 0251 §3): once each has settled, the platform answers its question with
+#: their outcomes and the step resumes. Before this marker, `awaits_actions` was not read: a person answered.
+AWAITS_PROPOSED_ACTIONS = "awaits-proposed-actions"
 #: A stage stopped on budget — the gateway refused its key, or the work item is over its budget —
 #: goes to a person and is never retried (S27-01, ADR 0047). Before this marker, a `FAILED` result
 #: with `reason="budget"` and no `on_budget_exceeded` was retried with a fresh key.
@@ -205,6 +209,7 @@ def _attempts_ceiling(context: dict[str, Any], actor: Any) -> int | None:
 
 
 # The helpers and the mixins read the patch ids above: imported once they exist.
+from .interpreter_parts.awaiting import AwaitingMixin  # noqa: E402
 from .interpreter_parts.external import ExternalMixin  # noqa: E402
 from .interpreter_parts.gates import GatesMixin  # noqa: E402
 from .interpreter_parts.helpers import (  # noqa: E402, F401
@@ -257,6 +262,7 @@ def _is_a_trial(exc: BaseException) -> bool:
 
 @workflow.defn(name="WorkflowInterpreter", sandboxed=False)
 class WorkflowInterpreter(
+    AwaitingMixin,
     ExternalMixin,
     GatesMixin,
     HumansMixin,
@@ -312,6 +318,9 @@ class WorkflowInterpreter(
         self.ceilings: dict[str, Any] = {}
         #: The run suspended across a person's answer (S35-03): `{run_id, key, until, answered}`.
         self.suspension: dict[str, Any] | None = None
+        #: The actions a parked step waits for (S90-11):
+        #: `{request_id, run_id, statuses, deadline, reread_at}`.
+        self.awaited: dict[str, Any] | None = None
         #: How many suspended runs were resumed: names each resumption, for idempotence.
         self.resumptions: int = 0
         #: A request to resume (`rerun_stage`, an answer) on a work item this interpreter did not
@@ -436,6 +445,7 @@ class WorkflowInterpreter(
         if params.parked:
             self.resume_point = (params.parked[0], params.parked[1], params.parked[2])
         self.suspension = dict(params.suspended) if params.suspended else None
+        self.awaited = dict(params.awaited) if params.awaited else None
         self.project_id = params.project_id
         self.work_item_id = params.work_item_id
         self.cost_usd = params.cost_usd
@@ -517,6 +527,7 @@ class WorkflowInterpreter(
                         "parked": list(self.resume_point) if self.resume_point else None,
                         "suspended": self.suspension,
                         "last_outputs": self.last_outputs,
+                        **({"awaited": self.awaited} if self.awaited else {}),
                     }
                 )
 

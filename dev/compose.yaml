@@ -46,7 +46,7 @@ services:
     ports: ["${TRANIBOR_PORT_TEMPORAL:-7233}:7233"]
 
   temporal-ui:
-    image: temporalio/ui:2.58.1@sha256:ac3c13eddb4547d830991bb5eee93a5d97140134522b7297fdb2be1fe25ef925
+    image: temporalio/ui:2.59.0@sha256:ab8e1e9a4e7b06a297dc25f6eff131a5a1b83338d7e88341bd25f5e9ef10db89
     depends_on: [temporal]
     environment:
       TEMPORAL_ADDRESS: temporal:7233
@@ -54,7 +54,7 @@ services:
     ports: ["${TRANIBOR_PORT_TEMPORAL_UI:-8088}:8080"]
 
   litellm:
-    image: ghcr.io/berriai/litellm:main-stable@sha256:83ead050a8e93842f3468a6cad3c43a0abb267915cdc84a0db8354cfd42dfd7c
+    image: ghcr.io/berriai/litellm:main-stable@sha256:3c608333c550304e7fbfa2bcfc0cb9d6a901bba99d9b797d0ea1e3dcb268ed6f
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     environment:
       LITELLM_MASTER_KEY: sk-choregos-dev

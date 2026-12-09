@@ -2,7 +2,7 @@
 """Ask uses the MCP servers an administrator opens to it, each member as themselves (S63-118, ADR 0277).
 
 Found on production on 2026-12-09: a member asked Ask about the group's finances and it answered that it had
-no Insights360 tool. Ask declares no need and names no server, a need cannot be bound to it, and the group's
+no Group figures tool. Ask declares no need and names no server, a need cannot be bound to it, and the group's
 servers are `user_exchange` connectors restricted to selected projects, which a discussion's personal space is
 never among. Each test names the link it holds and fails without it:
 
@@ -28,6 +28,16 @@ from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
 
 from .agent_scopes_kit import as_user
 from .kits.assistant_rights import ME, _as
+from .kits.discussion_offers import (  # noqa: F401
+    ADMIN,
+    MEMBER,
+    _house,
+    _investment,
+    _offered,
+    _runner_lists,
+    plugins,
+    sources,
+)
 from .kits.user_exchange import (  # noqa: F401
     AUDIENCE,
     EMAIL,
@@ -42,16 +52,6 @@ from .kits.user_exchange import (  # noqa: F401
 )
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 from .test_conversation_runner_tokens import runner_http  # noqa: F401
-from .test_discussion_tools import (  # noqa: F401
-    ADMIN,
-    MEMBER,
-    _house,
-    _investment,
-    _offered,
-    _runner_lists,
-    plugins,
-    sources,
-)
 
 ORG = "/api/v1/orgs/northwind"
 ASK_CONNECTORS = f"{ORG}/ask/connectors"
@@ -216,7 +216,7 @@ async def test_another_assistant_is_not_offered_the_connectors_opened_to_ask(
     client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, sources: Any
 ) -> None:
     from .kits.assistant_rights import OPEN as OPEN_INVESTMENT
-    from .test_discussion_tools import READER
+    from .kits.discussion_offers import READER
 
     await _house(client)
     await _investment(client, selected=False)

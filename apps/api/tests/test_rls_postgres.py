@@ -1283,3 +1283,35 @@ async def test_event_proposals_are_the_owners_own_in_their_organisation(
         assert len((await session.execute(select(EventProposal))).scalars().all()) == 4
     async with session_scope() as session:
         assert (await session.execute(select(EventProposal))).scalars().all() == []
+
+
+async def test_a_change_set_is_invisible_across_organisations(two_organisations: dict[str, str]) -> None:
+    """The pull requests of a work item's change set (S58-12, ADR 0275 §5): org `a` reads none of `b`'s,
+    writes none in `b`'s name, and a session without a scope reads nothing."""
+    from sqlalchemy.exc import DBAPIError
+    from tranibor_api.db.models import ChangeRequest, Organization, WorkItem
+    from tranibor_api.db.session import session_scope
+
+    def row(org_id: str, project_id: str, work_item_id: str, repository: str) -> ChangeRequest:
+        return ChangeRequest(
+            org_id=org_id, project_id=project_id, work_item_id=work_item_id, repository=repository,
+            repo_path=f"acme/{repository}", url=f"https://github.com/acme/{repository}.git",
+            branch="feat/1",
+        )  # fmt: skip
+
+    async with session_scope(orgs="*") as session:
+        ids = {o.slug: o.id for o in (await session.execute(select(Organization))).scalars()}
+        keys = {slug: f"{slug}-1" for slug in ("a", "b")}
+        items = {
+            slug: (await session.execute(select(WorkItem.id).where(WorkItem.tracker_key == key))).scalar_one()
+            for slug, key in keys.items()
+        }
+        for slug in ("a", "b"):
+            session.add(row(ids[slug], two_organisations[slug], items[slug], f"api-{slug}"))
+    async with session_scope(orgs=["a"]) as session:
+        assert (await session.execute(select(ChangeRequest.repository))).scalars().all() == ["api-a"]
+    with pytest.raises(DBAPIError, match="row-level security"):
+        async with session_scope(orgs=["a"]) as session:
+            session.add(row(ids["b"], two_organisations["b"], items["b"], "stolen"))
+    async with session_scope() as session:
+        assert (await session.execute(select(ChangeRequest))).scalars().all() == [], "no scope, nothing"

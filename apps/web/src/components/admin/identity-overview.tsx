@@ -4,7 +4,11 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { CopyableValue } from "@/components/admin/copyable-value";
-import { useFormRead, useSectionRows } from "@/components/admin/section";
+import {
+  useExcludedBy,
+  useFormRead,
+  useSectionRows,
+} from "@/components/admin/section";
 import { Badge, Card } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
@@ -22,8 +26,17 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function FormFact({ bloc, org }: { bloc: AdminForm; org: string }) {
+function FormFact({
+  bloc,
+  blocks,
+  org,
+}: {
+  bloc: AdminForm;
+  blocks: AdminSection["blocks"];
+  org: string;
+}) {
   const { t } = useMessages();
+  const excludedBy = useExcludedBy(bloc, blocks, org);
   const read = useFormRead(bloc, org);
   const status = formStatus(
     bloc.schema as {
@@ -38,7 +51,9 @@ function FormFact({ bloc, org }: { bloc: AdminForm; org: string }) {
         <Badge tone={status === "configured" ? "ok" : "neutral"}>
           {status === "configured"
             ? t("admin.identity.status.configured")
-            : t("admin.identity.status.notSetUp")}
+            : excludedBy.length > 0
+              ? t("admin.identity.status.excluded")
+              : t("admin.identity.status.notSetUp")}
         </Badge>
       )}
     </Fact>
@@ -75,6 +90,7 @@ export function IdentityOverview({
   const blocks = sections.flatMap((section) =>
     keptBlocks(section).map(({ bloc, index }) => ({
       bloc,
+      blocks: section.blocks,
       key: `${section.id}-${index}`,
     })),
   );
@@ -129,9 +145,9 @@ export function IdentityOverview({
             </Fact>
           </>
         )}
-        {facts.map(({ bloc, key }) =>
+        {facts.map(({ bloc, blocks: siblings, key }) =>
           bloc.kind === "form" ? (
-            <FormFact key={key} bloc={bloc} org={org} />
+            <FormFact key={key} bloc={bloc} blocks={siblings} org={org} />
           ) : bloc.kind === "table" ? (
             <TableFact key={key} bloc={bloc} org={org} />
           ) : null,

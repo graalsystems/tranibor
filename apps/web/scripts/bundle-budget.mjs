@@ -125,7 +125,13 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // of keys out of the French chunk (5 kB) and the French message modules shipped without their keys (ADR 0274,
 // `scripts/catalogue-loader.mjs`, 170 kB) bring 86a5f054c to 3746 kB. Lazy loading does not move this total: it counts
 // every chunk served, the ones fetched on demand included.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3900);
+// 2026-12-09 (Next 16.4.6 -> 16.5.0, dependabot #2785): 3900 -> 3925 kB. The framework's own chunks grow by a few
+// kilobytes: the build measures 3906 kB, 6 kB over the line, with no change of ours.
+// 2026-12-09 (OR-1209, S63-119): 3925 -> 4000 kB. The owner review of 2026-12-09: Library > Plugins as one table
+// and a page per plugin, the Identity page's summaries, the audit log's entry page and its renderers by action
+// (#2951, #2953, #2954), and Ask's sources (the composer chip, the admin and member tables, #2959), with their
+// English and French messages: the build measures 3904 kB with main at 663bb861f. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4000);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

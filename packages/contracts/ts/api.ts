@@ -802,6 +802,8 @@ export type OrgConnectorServer = {
     [key: string]: unknown;
   };
   secret_fields: Array<string>;
+  /** the secrets each member types for themself (ADR 0278); empty when the server asks none */
+  member_secret_fields?: Array<MemberSecretFieldSpec>;
 };
 
 /** `all_projects`: every project whose groups match reaches it (the default). `selected_projects`: only the projects it is enabled for (ADR 0074). */
@@ -1009,6 +1011,58 @@ export type PushSubscriptionList = {
 
 export type ConnectedAccountList = {
   items: Array<ConnectedAccount>;
+};
+
+/** A secret a plugin server asks of each member (`member_secret_fields` of `plugin-server.schema.json`, ADR 0278). */
+export type MemberSecretFieldSpec = {
+  name: string;
+  title: string;
+  description?: string | null;
+};
+
+export type MemberSecretValue = {
+  /** The member's own secret, sealed at rest and never returned (ADR 0278). */
+  value: string;
+};
+
+export type MyConnectorSecretField = {
+  name: string;
+  title: string;
+  description?: string | null;
+  /** Whether the caller has set it. */
+  set: boolean;
+  /** When the caller last wrote it; null when it is not set. */
+  updated_at?: string | null;
+};
+
+export type MyConnectorSecret = {
+  org: string;
+  connector: string;
+  /** The plugin whose server asks for them. */
+  plugin?: string | null;
+  fields: Array<MyConnectorSecretField>;
+};
+
+export type MyConnectorSecretList = {
+  items: Array<MyConnectorSecret>;
+};
+
+export type ConnectorMemberSecretHolder = {
+  user_id: string;
+  email: string;
+  display_name?: string | null;
+  fields: Array<ConnectorMemberSecretSet>;
+};
+
+export type ConnectorMemberSecretSet = {
+  name: string;
+  updated_at: string;
+};
+
+export type ConnectorMemberSecrets = {
+  connector: string;
+  fields: Array<MemberSecretFieldSpec>;
+  members: Array<ConnectorMemberSecretHolder>;
 };
 
 export type ConnectedAccountConnect = {
@@ -3145,14 +3199,14 @@ export type AgentForkList = {
 export type AgentNotification = {
   id: string;
   /** `suspended` (detail: `budget` or `stopped`), `eval_refused` (detail: `publication` or `promotion`) and `now_responsible` (detail: why: `transfer`, `member_removed`, `role_changed`) are for the agent's responsible person (ADR 0252 §1); `now_responsible` reaches only the person who has just become responsible */
-  kind: "version_published" | "production_moved" | "candidate_started" | "candidate_promoted" | "candidate_withdrawn" | "rolled_back" | "forked" | "lifecycle_changed" | "suspended" | "eval_refused" | "now_responsible";
+  kind: "version_published" | "production_moved" | "candidate_started" | "candidate_promoted" | "candidate_withdrawn" | "rolled_back" | "forked" | "lifecycle_changed" | "tool_drifted" | "suspended" | "eval_refused" | "now_responsible";
   agent: string;
   /** the fork a `forked` item names */
   fork?: string | null;
   actor?: string | null;
   version?: number | null;
   previous_version?: number | null;
-  /** what the move was (`promote`, `rollback`, `publish`), the lifecycle reached, why the agent was suspended or its responsible person changed, or which gesture its eval gate refused */
+  /** what the move was (`promote`, `rollback`, `publish`), the lifecycle reached, why the agent was suspended or its responsible person changed, which gesture its eval gate refused, or for `tool_drifted` the `connector/operation` whose definition changed (ADR 0254 §5) */
   detail?: string | null;
   created_at: string;
   read_at?: string | null;
@@ -5634,6 +5688,8 @@ export type Org = {
   start_workflows?: "person" | "bound";
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
   language?: "en" | "fr" | null;
+  /** how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`. */
+  connector_discovery_interval_s?: number | null;
 };
 
 export type OrgCreate = {
@@ -5657,6 +5713,8 @@ export type OrgUpdate = {
   start_workflows?: "person" | "bound" | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
   language?: "en" | "fr" | null;
+  /** how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`. */
+  connector_discovery_interval_s?: number | null;
 };
 
 export type WorkItemCreate = {
@@ -5909,6 +5967,8 @@ export type ConversationAction = {
     [key: string]: unknown;
   };
   summary: string;
+  /** `summary` as a phrase for a task's proposal (S63-116): the description and the question, which the console says in the person's language. Absent for the other kinds; `summary` stays English for the journal and the approver. */
+  summary_phrase?: Phrase | null;
   /** `governed`: a console approval, decided as a governed action named in `result.action`. */
   status: "proposed" | "confirmed" | "executed" | "refused" | "expired" | "governed";
   /** `write`: a write need's operation (`need`, `operation`). `launch` (ADR 0158): the start of a project's workflow; `need` is the launch's name, `operation` is `start`, `arguments` are `{title, inputs}` and `target` names the project and the workflow; once executed, `result` holds `work_item_id`, `work_item_key`, `project`, `workflow` and `url`. */
@@ -5943,6 +6003,12 @@ export type Phrase = {
   key: string;
   params?: {
     [key: string]: string;
+  };
+  /** Parameter values a task's manifest wrote in another language, by language (`{fr: {what: ...}}`); the console puts the person's language over `params`, else `params` stand. Absent when there is none (S63-116). */
+  i18n?: {
+    [key: string]: {
+      [key: string]: string;
+    };
   };
 };
 
@@ -7232,6 +7298,33 @@ export type TrackerWrite = {
   account?: string | null;
 };
 
+export type RunAction = {
+  action: string;
+  status: "pending_approval" | "rejected" | "approved" | "running" | "awaiting_evidence" | "succeeded" | "failed" | "in_doubt";
+  title: string;
+  decisions?: Array<RunActionDecision>;
+  /** the reason the person wrote, once rejected: data from outside the frame */
+  reason?: string | null;
+  /** what the write returned, once succeeded, bounded as a tool result is */
+  result?: {
+    [key: string]: unknown;
+  } | null;
+  /** the error, once failed or in doubt */
+  error?: string | null;
+  /** what the injection guard suspected in the reason, the result or the error */
+  suspicions?: Array<{
+    [key: string]: string;
+  }>;
+};
+
+export type RunActionDecision = {
+  decision: string;
+  /** a role, never a person's name */
+  by: "approver" | "policy";
+  at?: string | null;
+  reason?: string | null;
+};
+
 export type EgressToken = {
   /** Accepted by `getRunNetwork` and `postRunNetworkDecisions` only. */
   token: string;
@@ -7886,6 +7979,8 @@ export type PendingItem = {
   id: string;
   /** one line saying what is asked */
   what: string;
+  /** `what` as a phrase when it is a task's proposal (S63-116); absent otherwise. */
+  what_phrase?: Phrase | null;
   /** Where it lives: any of these that applies */
   where: {
     org?: string | null;
@@ -7930,6 +8025,8 @@ export type WaitingItem = {
   source: "human_step" | "governed_action" | "conversation_action" | "launch" | "event_proposal";
   id: string;
   what: string;
+  /** `what` as a phrase when it is a task's proposal (S63-116); absent otherwise. */
+  what_phrase?: Phrase | null;
   where: {
     org?: string | null;
     project_slug?: string | null;
@@ -8799,11 +8896,13 @@ export interface Operations {
   deleteKnowledgeDocument: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}"; body: never; response: void };
   deleteKnowledgeSource: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/sources/{source_id}"; body: never; response: void };
   deleteMcpGateway: { method: "DELETE"; path: "/orgs/{org}/mcp-gateway"; body: never; response: void };
+  deleteMemberConnectorSecret: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}/member-secrets/{user_id}/{field}"; body: never; response: void };
   deleteMemberLinkedAccount: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}/linked-accounts/{account_id}"; body: never; response: void };
   deleteModelCatalogueEntry: { method: "DELETE"; path: "/orgs/{org}/models/{entry_id}"; body: never; response: void };
   deleteMyAssistantMemory: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: never; response: void };
   deleteMyAssistantSubjectMemory: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: void };
   deleteMyAvatar: { method: "DELETE"; path: "/me/avatar"; body: never; response: void };
+  deleteMyConnectorSecret: { method: "DELETE"; path: "/me/connector-secrets/{connector}/{field}"; body: never; response: void };
   deleteMyConversation: { method: "DELETE"; path: "/me/conversations/{conversation_id}"; body: never; response: void };
   deleteMyConversationFile: { method: "DELETE"; path: "/me/conversations/{conversation_id}/files/{file_id}"; body: never; response: void };
   deleteMyEventRule: { method: "DELETE"; path: "/me/event-rules/{rule_id}"; body: never; response: void };
@@ -9004,6 +9103,7 @@ export interface Operations {
     reasons?: Array<string>;
   }>;
 } };
+  getRunAction: { method: "GET"; path: "/internal/runs/{id}/actions/{action}"; body: never; response: RunAction };
   getRunCiLogs: { method: "GET"; path: "/internal/runs/{id}/ci-logs"; body: never; response: {
   logs?: string;
   ref?: string;
@@ -9090,6 +9190,7 @@ export interface Operations {
   listBackends: { method: "GET"; path: "/platform/backends"; body: never; response: Array<AgentBackendInfo> };
   listBudgetAlerts: { method: "GET"; path: "/orgs/{org}/budget-alerts"; body: never; response: BudgetAlertPage };
   listConnectorCatalogue: { method: "GET"; path: "/orgs/{org}/connector-catalogue"; body: never; response: ConnectorCatalogue };
+  listConnectorMemberSecrets: { method: "GET"; path: "/orgs/{org}/connectors/{name}/member-secrets"; body: never; response: ConnectorMemberSecrets };
   listConnectorTypes: { method: "GET"; path: "/connectors/types"; body: never; response: Array<ConnectorType> };
   listConnectors: { method: "GET"; path: "/projects/{id}/connectors"; body: never; response: Array<Connector> };
   listExecutors: { method: "GET"; path: "/platform/executors"; body: never; response: Array<ExecutorInfo> };
@@ -9110,6 +9211,7 @@ export interface Operations {
   listMemories: { method: "GET"; path: "/orgs/{org}/memories"; body: never; response: MemoryStorePage };
   listMyAssistants: { method: "GET"; path: "/me/assistants"; body: never; response: MyAssistantList };
   listMyConnectedAccounts: { method: "GET"; path: "/me/connected-accounts"; body: never; response: ConnectedAccountList };
+  listMyConnectorSecrets: { method: "GET"; path: "/me/connector-secrets"; body: never; response: MyConnectorSecretList };
   listMyConversationActions: { method: "GET"; path: "/me/conversations/{conversation_id}/actions"; body: never; response: ConversationActionList };
   listMyConversationFiles: { method: "GET"; path: "/me/conversations/{conversation_id}/files"; body: never; response: ConversationFileList };
   listMyConversationJobs: { method: "GET"; path: "/me/conversations/{conversation_id}/jobs"; body: never; response: ConversationJobList };
@@ -9325,6 +9427,7 @@ export interface Operations {
   setAgentReleasePolicy: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/release-policy"; body: AgentReleasePolicy; response: Agent };
   setAssistantDefaults: { method: "PUT"; path: "/orgs/{org}/assistant-defaults"; body: AssistantDefaults; response: AssistantDefaults };
   setConnectorSecret: { method: "PUT"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: SecretValue; response: Connector };
+  setMyConnectorSecret: { method: "PUT"; path: "/me/connector-secrets/{connector}/{field}"; body: MemberSecretValue; response: MyConnectorSecretField };
   setOrgConnectorSecret: { method: "PUT"; path: "/orgs/{org}/connectors/{name}/secrets/{field}"; body: SecretValue; response: OrgConnector };
   setOrgModelProviderKey: { method: "PUT"; path: "/orgs/{org}/providers/{name}/key"; body: SecretValue; response: ModelProvider };
   setOrgSaml: { method: "PUT"; path: "/orgs/{org}/saml"; body: SamlProviderIn; response: SamlProvider };

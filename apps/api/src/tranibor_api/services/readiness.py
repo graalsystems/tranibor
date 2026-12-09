@@ -34,6 +34,7 @@ from ..config import get_settings
 from ..db.models import (
     BackendRegistryRow,
     Connector,
+    ConnectorOperation,
     Membership,
     ModelProfileRow,
     Organization,
@@ -212,6 +213,9 @@ class Facts:
     #: sorted names of the organisation's direct `mcp` connectors this project can reach (not a
     #: plugin's server, ADR 0096)
     direct_mcp_connectors: tuple[str, ...] = ()
+    #: `connector/operation` of each operation this project can reach that a change of its definition closed
+    #: and that waits for a person (ADR 0254 §5), sorted
+    drifted_operations: tuple[str, ...] = ()
     now: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -372,6 +376,20 @@ def item_mcp_gateway(f: Facts) -> list[ReadinessItem]:
         return [_item("mcp_gateway", "connections", title, "check", detail, fix)]
     detail = "MCP servers go through the organisation's gateway."
     return [_item("mcp_gateway", "connections", title, "done", detail, fix)]
+
+
+def item_drifted_operations(f: Facts) -> list[ReadinessItem]:
+    """An operation its server changed is closed until an administrator reads the difference and reopens it
+    (ADR 0254 §3, §5): the project still runs, without it."""
+    if not f.drifted_operations:
+        return []
+    names = ", ".join(f.drifted_operations)
+    detail = (
+        "closed because their server changed their definition, until an administrator reviews the change "
+        f"and reopens them: {names}."
+    )
+    fix = ReadinessFix(href="/connectors/installed", by="org_admin")
+    return [_item("drifted-operations", "connections", "Changed tools", "check", detail, fix)]
 
 
 def item_github_app(f: Facts) -> list[ReadinessItem]:
@@ -902,6 +920,7 @@ ITEMS: tuple[Callable[[Facts], list[ReadinessItem]], ...] = (
     item_connectors,
     item_connector_secrets,
     item_mcp_gateway,
+    item_drifted_operations,
     item_github_app,
     item_stale_tests,
     # The items extensions declare go here (`extensions.declare_readiness_item`): the
@@ -1325,6 +1344,26 @@ async def _direct_mcp_connectors(session: AsyncSession, project: Project) -> tup
     )
 
 
+async def _drifted_operations(session: AsyncSession, project: Project) -> tuple[str, ...]:
+    """The operations a drift closed (a held definition) on the organisation's connectors this project can
+    reach, availability as the broker reads it. The held definition is filtered in Python: the JSON column
+    stores a JSON null, which `IS NULL` does not match."""
+    rows = await session.execute(
+        select(OrgConnector, ConnectorOperation)
+        .join(ConnectorOperation, ConnectorOperation.connector_id == OrgConnector.id)
+        .where(OrgConnector.org_id == project.org_id)
+    )
+    pairs = [(c, o) for c, o in rows.all() if o.pending_definition]
+    if not pairs:
+        return ()
+    enabled = await enabled_ids(session, project)
+    return tuple(
+        sorted(
+            f"{c.name}/{o.name}" for c, o in pairs if c.availability != SELECTED_PROJECTS or c.id in enabled
+        )
+    )
+
+
 async def _webhook_reach() -> WebhookReachFact | None:
     settings = get_settings()
     host = relay_host(settings.public_url, settings.env)
@@ -1386,6 +1425,7 @@ async def load_facts(session: AsyncSession, project: Project, org_slug: str) -> 
         mcp_gateway_mode=gateway.mode if gateway else None,
         webhook_reach=await _webhook_reach(),
         direct_mcp_connectors=await _direct_mcp_connectors(session, project),
+        drifted_operations=await _drifted_operations(session, project),
         file_outputs=file_outputs,
         object_store=await probe_object_store() if file_outputs else None,
         runtime=runtime_fact(connectors, policy),

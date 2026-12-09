@@ -41,6 +41,7 @@ def _waiting(item: PendingItem) -> WaitingItem:
         source=item.kind,
         id=item.id,
         what=item.what,
+        what_phrase=item.what_phrase,
         where=item.where,
         since=item.since,
         due_at=item.due_at,

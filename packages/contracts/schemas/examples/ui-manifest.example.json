@@ -24,7 +24,8 @@
         }
       },
       "read": "/orgs/{org}/scim/settings",
-      "write": "/orgs/{org}/scim/settings"
+      "write": "/orgs/{org}/scim/settings",
+      "facts": [{ "key": "base_url", "label": "SCIM base URL", "format": "url" }]
     },
     {
       "kind": "table",

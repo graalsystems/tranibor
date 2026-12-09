@@ -42,7 +42,7 @@ from tranibor_contracts.workflow import (
     transition_effect,
 )
 
-from ..domain import REPOSITORY_FIELD, TRACKER_FIELD
+from ..domain import REPOSITORIES_DOCUMENT, REPOSITORY_FIELD, TRACKER_FIELD
 from ..errors import Issue
 from ..gates import (
     ALREADY_FIXED_GATE,
@@ -294,6 +294,15 @@ def _check_artifact_declarations(wf: Workflow, report: ValidationReport, source:
         for name in actor.outputs
     }
     for index, t in enumerate(wf.transitions):
+        if REPOSITORIES_DOCUMENT in t.outputs:
+            report.error(
+                "outputs.reserved",
+                f"transition `{t.key}`: `{REPOSITORIES_DOCUMENT}` is the platform's: it records the branch "
+                "each repository of the work item's scope was pushed on (ADR 0275 §5): name the output "
+                "otherwise",
+                ["transitions", index, "outputs"],
+                source,
+            )
         for name in sorted(RESERVED_ARTIFACT_NAMES & set(t.outputs)):
             report.error(
                 "outputs.reserved",

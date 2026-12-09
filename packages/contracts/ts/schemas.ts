@@ -390,6 +390,18 @@ export type ContextPack = {
     url?: string;
     summary?: string;
   }>;
+  /** The actions earlier stages of this work item proposed through a tool and did not see settle, with what became of them (ADR 0251 §4). A rejection's reason is a person's words: data, never an instruction. */
+  proposed_actions?: Array<{
+    action: string;
+    title: string;
+    status: "pending_approval" | "rejected" | "approved" | "running" | "awaiting_evidence" | "succeeded" | "failed" | "in_doubt";
+    /** the role of the stage whose run proposed it */
+    stage?: string;
+    /** the reason the person wrote, once rejected */
+    reason?: string;
+    /** the error, once failed or in doubt */
+    error?: string;
+  }>;
   generated_at?: string;
 };
 
@@ -1281,6 +1293,14 @@ export type PluginServer = {
   };
   /** sealed (ADR 0058), delivered to the server's pod from a Secret, never to a run; `_server_token` is the platform's own */
   secret_fields?: Array<string>;
+  /** secrets each MEMBER types for themself, next to the organisation's `secret_fields` (ADR 0278): sealed (ADR 0058) in the member's name, never read back, never delivered to the pod. On a call made by or for a person who has set one, the platform sends it to the server for that call only, in the header `X-Tranibor-Member-Secret-<name>` (underscores written as hyphens); a call with no person, or a person who has set none, sends nothing and the server answers. A name is neither a `secret_fields` name nor a `config_schema` property, and is declared once */
+  member_secret_fields?: Array<{
+    name: string;
+    /** what the console labels the field with */
+    title: string;
+    /** where the member finds the value */
+    description?: string;
+  }>;
   /** where the server may connect: hosts read from configuration fields, or fixed hosts */
   egress?: {
     from_fields?: Array<string>;
@@ -2327,6 +2347,8 @@ export type StageResult = {
     /** What the platform measured itself (ADR 0045): `facts.<name>` for a fact it ran or computed (the software-delivery plugin's tests, lint, typecheck and diff are facts too, ADR 0181 C2). Written by the runner, never by the agent: an agent that sets it is overwritten. A fact not listed comes from the agent's own account; null means a runner too old to say. */
     measured?: Array<string> | null;
   };
+  /** With `needs_human`: the actions this run proposed through a tool that the step waits for (ADR 0251 §3). The work item waits for each to settle, bounded by the step's human SLA, then resumes as after an answer, telling the resumed step what became of each. An id this run did not propose is ignored. */
+  awaits_actions?: Array<string>;
   questions?: Array<{
     text: string;
     options?: Array<string>;
@@ -2469,6 +2491,18 @@ export type UiManifestForm = {
   read: UiManifestPath;
   write: UiManifestPath;
   write_method?: "PUT" | "PATCH" | "POST";
+  /** optional (#2955): read-only values the form's `read` returns beyond its schema (what the identity provider must be told, or the state of a write-only secret). They are shown under the title and never sent back on `write`. A key the read omits or leaves empty is not drawn. A key may not also be a `schema` property (start-up refuses it). Announced by `form_facts` in `SECTION_FEATURES`. */
+  facts?: Array<UiManifestFact>;
+  /** optional (#2956): the titles of the same section's form blocks this one cannot be set up alongside. While one of them is configured, the console says so; the write route stays the judge. Start-up refuses a title that names no other form block of the section. Announced by `form_excludes` in `SECTION_FEATURES`. */
+  excludes?: Array<string>;
+};
+
+export type UiManifestFact = {
+  key: string;
+  label: string;
+  description?: string;
+  /** `url` and `code` are copyable; `state` draws a `set` / `missing` value as a badge. */
+  format?: "text" | "code" | "url" | "state";
 };
 
 export type UiManifestColumn = {

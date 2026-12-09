@@ -41,7 +41,7 @@ const list = (over: Record<string, unknown> = {}) => ({
   items: [
     {
       ...base,
-      name: "insights360",
+      name: "figures",
       description: "Group figures",
       identity: "user_exchange",
       offered: true,
@@ -100,7 +100,7 @@ beforeEach(() => {
 describe("MCP servers Ask can use, on the Ask page of the administration (S63-119)", () => {
   it("shows each server with how it is read, its tools offered, why some are left out, and its state", async () => {
     show();
-    const row = await screen.findByTestId("ask-source-insights360");
+    const row = await screen.findByTestId("ask-source-figures");
     expect(within(row).getByText("Group figures")).toBeInTheDocument();
     expect(within(row).getByText("Your sign-in")).toBeInTheDocument();
     expect(within(row).getByText("96 of 100")).toBeInTheDocument();
@@ -117,7 +117,7 @@ describe("MCP servers Ask can use, on the Ask page of the administration (S63-11
     expect(within(jira).getByText("Closed")).toBeInTheDocument();
     expect(
       within(row).getByRole("link", { name: "Manage tools" }),
-    ).toHaveAttribute("href", "/connectors/installed/insights360");
+    ).toHaveAttribute("href", "/connectors/installed/figures");
   });
 
   it("opens the selected servers, one call each, and says each outcome", async () => {
@@ -128,7 +128,7 @@ describe("MCP servers Ask can use, on the Ask page of the administration (S63-11
     show();
     await screen.findByTestId("ask-source-jira");
     fireEvent.click(tick("jira"));
-    fireEvent.click(tick("insights360"));
+    fireEvent.click(tick("figures"));
     fireEvent.click(screen.getByRole("button", { name: "Open to Ask" }));
     await waitFor(() => expect(api.offerAskConnector).toHaveBeenCalledTimes(2));
     expect(api.offerAskConnector).toHaveBeenCalledWith("northwind", "jira");
@@ -138,13 +138,13 @@ describe("MCP servers Ask can use, on the Ask page of the administration (S63-11
 
   it("closes the selected servers with a DELETE each", async () => {
     show();
-    await screen.findByTestId("ask-source-insights360");
-    fireEvent.click(tick("insights360"));
+    await screen.findByTestId("ask-source-figures");
+    fireEvent.click(tick("figures"));
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() =>
       expect(api.withdrawAskConnector).toHaveBeenCalledWith(
         "northwind",
-        "insights360",
+        "figures",
       ),
     );
   });

@@ -57,6 +57,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.identity.copy": "Copier {label}", // lang: fr-ok
   "admin.identity.status.configured": "Configuré", // lang: fr-ok
   "admin.identity.status.notSetUp": "Non configuré", // lang: fr-ok
+  "admin.identity.status.excluded": "Indisponible", // lang: fr-ok
+  "admin.identity.excludedBy":
+    "{others} est configuré, et une organisation ne se connecte que par un seul fournisseur : retirez-le avant de configurer {title}.", // lang: fr-ok
   "admin.identity.notSetUpBody": "Pas encore configuré.", // lang: fr-ok
   "admin.identity.edit": "Modifier", // lang: fr-ok
   "admin.identity.setUp": "Configurer", // lang: fr-ok
@@ -78,6 +81,23 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.instanceIdentity.source.default": "par défaut", // lang: fr-ok
   "admin.instanceIdentity.source.derived": "déduit", // lang: fr-ok
   "admin.instanceIdentity.readOnly": "Lecture seule", // lang: fr-ok
+  "admin.instanceIdentity.row.oidc.issuer": "Émetteur OIDC", // lang: fr-ok
+  "admin.instanceIdentity.row.oidc.client_id": "Identifiant client OIDC", // lang: fr-ok
+  "admin.instanceIdentity.row.oidc.client_secret": "Secret client OIDC", // lang: fr-ok
+  "admin.instanceIdentity.row.oidc.scopes": "Périmètres OIDC", // lang: fr-ok
+  "admin.instanceIdentity.row.oidc.redirect_uri": "URI de redirection à déclarer chez le fournisseur d'identité", // lang: fr-ok
+  "admin.instanceIdentity.row.oidc.discovery": "Document de découverte", // lang: fr-ok
+  "admin.instanceIdentity.row.oidc.relink_window": "Fenêtre de re-liaison lors d'un changement de fournisseur d'identité", // lang: fr-ok
+  "admin.instanceIdentity.row.oidc.default_org": "Organisation des groupes sans préfixe", // lang: fr-ok
+  "admin.instanceIdentity.row.oidc.per_organisation": "Fournisseurs d'identité propres aux organisations", // lang: fr-ok
+  "admin.instanceIdentity.row.mcp.oauth.enabled": "La porte MCP accepte les jetons OAuth", // lang: fr-ok
+  "admin.instanceIdentity.row.mcp.oauth.issuer": "Émetteur OAuth MCP", // lang: fr-ok
+  "admin.instanceIdentity.row.mcp.oauth.audience": "Audience OAuth MCP", // lang: fr-ok
+  "admin.instanceIdentity.row.mcp.oauth.client": "Client OAuth MCP {name}", // lang: fr-ok
+  "admin.instanceIdentity.row.session.max_age": "Durée de session", // lang: fr-ok
+  "admin.instanceIdentity.row.dev_login.enabled": "Connexion de développement", // lang: fr-ok
+  "admin.instanceIdentity.row.bootstrap.org": "Organisation d'amorçage", // lang: fr-ok
+  "admin.instanceIdentity.row.bootstrap.admins": "Administrateurs d'amorçage", // lang: fr-ok
   "admin.accounts.title": "Comptes de forge liés", // lang: fr-ok
   "admin.accounts.linked": "Votre compte {provider} est lié.", // lang: fr-ok
   "admin.accounts.notLinked": "Le compte n'a pas été lié.", // lang: fr-ok
@@ -987,6 +1007,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.themePreview.notInUse": "Non appliqué", // lang: fr-ok
   "admin.themePreview.light": "Clair", // lang: fr-ok
   "admin.themePreview.dark": "Sombre", // lang: fr-ok
+  "admin.sectionBlocks.facts": "Valeurs fixées par la plateforme", // lang: fr-ok
   "admin.sectionBlocks.saved": "Enregistré", // lang: fr-ok
   "admin.sectionBlocks.nothingYet": "Rien pour l'instant", // lang: fr-ok
   "admin.sectionBlocks.refreshed":
