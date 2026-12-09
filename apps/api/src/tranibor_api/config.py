@@ -26,6 +26,8 @@ UNRESOLVED_TEMPLATE = ("<no value>", "<nil>")
 DEFAULT_SESSION_SECRET = "dev-session-secret-change-me"
 #: The shortest session secret a deployed instance accepts: a 256-bit HMAC key.
 MIN_SESSION_SECRET_BYTES = 32
+#: The shortest interval the connector discovery schedule takes (ADR 0254 §4).
+DISCOVERY_FLOOR_S = 900
 #: The longest re-link window a deployment may open at once (ADR 0164): a window is an event, not a mode.
 OIDC_RELINK_MAX_DAYS = 31
 
@@ -336,6 +338,10 @@ class Settings(BaseSettings):
     #: Where each replica keeps the last verified bundle, read back at start before any download.
     mcp_catalogue_feed_cache: str = "/tmp/tranibor-mcp-catalogue"  # noqa: S108 - the replica's own /tmp volume
     mcp_catalogue_feed_refresh_hours: float = Field(default=24.0, ge=1.0)
+    #: How often each organisation connector is discovered again without a person (ADR 0254 §4): a drift of a
+    #: tool's definition closes its operation within this time. Six hours by default, at least fifteen
+    #: minutes; `0` turns the schedule off. An organisation may lengthen it, never shorten it.
+    connector_discovery_interval_s: int = 21600
     #: The images an operator names for job steps (ADR 0056) and for agents written in code (ADR 0063),
     #: as JSON: name -> reference. The orchestrator reads the same variables; the API validates a
     #: version against the names, and lists them (names only) for the console.
@@ -769,6 +775,17 @@ class Settings(BaseSettings):
 
     def legacy_decision_route_set(self) -> frozenset[str]:
         return frozenset(part.strip() for part in self.legacy_decision_routes.split(",") if part.strip())
+
+    @model_validator(mode="after")
+    def _connector_discovery_is_off_or_at_least_a_quarter_hour(self) -> Settings:
+        """A schedule tighter than fifteen minutes is load on every server for a drift found minutes sooner
+        (ADR 0254 §4): refused at start-up rather than silently raised."""
+        interval = self.connector_discovery_interval_s
+        if interval != 0 and interval < DISCOVERY_FLOOR_S:
+            raise ValueError(
+                f"TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S: 0 (off) or at least {DISCOVERY_FLOOR_S} seconds"
+            )
+        return self
 
     @model_validator(mode="after")
     def _the_catalogue_feed_is_https_with_a_key(self) -> Settings:

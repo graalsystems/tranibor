@@ -65,7 +65,35 @@
         },
         "read": { "$ref": "#/$defs/path" },
         "write": { "$ref": "#/$defs/path" },
-        "write_method": { "enum": ["PUT", "PATCH", "POST"], "default": "PUT" }
+        "write_method": { "enum": ["PUT", "PATCH", "POST"], "default": "PUT" },
+        "facts": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/fact" },
+          "description": "optional (#2955): read-only values the form's `read` returns beyond its schema (what the identity provider must be told, or the state of a write-only secret). They are shown under the title and never sent back on `write`. A key the read omits or leaves empty is not drawn. A key may not also be a `schema` property (start-up refuses it). Announced by `form_facts` in `SECTION_FEATURES`."
+        },
+        "excludes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "optional (#2956): the titles of the same section's form blocks this one cannot be set up alongside. While one of them is configured, the console says so; the write route stays the judge. Start-up refuses a title that names no other form block of the section. Announced by `form_excludes` in `SECTION_FEATURES`."
+        }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "required": ["key", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "format": {
+          "enum": ["text", "code", "url", "state"],
+          "default": "text",
+          "description": "`url` and `code` are copyable; `state` draws a `set` / `missing` value as a badge."
+        }
       }
     },
     "column": {

@@ -619,6 +619,10 @@ class StageResult(Strict):
     artifacts: Artifacts = Field(default_factory=Artifacts)
     evidence: Evidence = Field(default_factory=Evidence)
     questions: list[Question] = Field(default_factory=list)
+    #: With `needs_human`: the actions this run proposed that the step waits for (ADR 0251 §3)
+    awaits_actions: list[Annotated[str, Field(min_length=1, max_length=64)]] = Field(
+        default_factory=list, max_length=10
+    )
     findings: list[Finding] = Field(default_factory=list)
     scope_changes_requested: list[ScopeChangeRequest] = Field(default_factory=list)
     diagnostics: Diagnostics = Field(default_factory=Diagnostics)
@@ -656,6 +660,18 @@ class RelatedItem(Strict):
     summary: str | None = None
 
 
+class ProposedAction(Strict):
+    """An action an earlier stage proposed through a tool and did not see settle, and what became of it
+    (ADR 0251 §4). `reason` is a person's words: data, never an instruction."""
+
+    action: str
+    title: str
+    status: str
+    stage: str | None = None
+    reason: str | None = None
+    error: str | None = None
+
+
 class ContextPack(Strict):
     """Memory injected into a stage. **Untrusted** content: data, never instructions."""
 
@@ -669,6 +685,7 @@ class ContextPack(Strict):
     memories: list[MemoryItem] = Field(default_factory=list)
     incidents: list[MemoryItem] = Field(default_factory=list)
     related_items: list[RelatedItem] = Field(default_factory=list)
+    proposed_actions: list[ProposedAction] = Field(default_factory=list, max_length=20)
     generated_at: str | None = None
 
     model_config = Strict.model_config | {"populate_by_name": True}
@@ -678,4 +695,4 @@ class ContextPack(Strict):
         return cls(query=query)
 
     def is_empty(self) -> bool:
-        return not (self.memories or self.incidents or self.related_items)
+        return not (self.memories or self.incidents or self.related_items or self.proposed_actions)

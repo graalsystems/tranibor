@@ -306,6 +306,13 @@ class InternalClient:
         payload = await self._request("POST", "/egress-token")
         return str((payload or {})["token"])
 
+    async def fetch_action(self, action: str) -> dict[str, Any]:
+        """An action this run proposed, and what became of it; another run's is a 404 (ADR 0251 §2)."""
+        from urllib.parse import quote
+
+        payload = await self._request("GET", f"/actions/{quote(action, safe='')}")
+        return dict(payload or {})
+
     async def fetch_ci_logs(self, tail: int = 500) -> str:
         payload = await self._request("GET", "/ci-logs", params={"tail": tail})
         return str((payload or {}).get("logs", ""))

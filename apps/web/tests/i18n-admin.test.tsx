@@ -265,3 +265,13 @@ describe("the network access modal, in French", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("the form facts and exclusions in French (#2955, #2956)", () => {
+  it("translates the three keys, the placeholders kept", () => {
+    expect(translated("admin.sectionBlocks.facts")).toBeTruthy();
+    expect(translated("admin.identity.status.excluded")).toBeTruthy();
+    const warning = translated("admin.identity.excludedBy", { others: "SAML", title: "OIDC" });
+    expect(warning).toContain("SAML");
+    expect(warning).toContain("OIDC");
+  });
+});

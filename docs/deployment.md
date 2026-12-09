@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.31.3 --namespace tranibor --create-namespace \
+  --version 0.31.4 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -1955,6 +1955,11 @@ belong to the deployment:
   `release-assets.githubusercontent.com` for a github.com URL) are added to it; open them in your
   network policy too. An air-gapped deployment keeps it off, or points `url` at an internal mirror,
   re-signed with its own key given as `publicKey` (base64 of the 32-byte Ed25519 public key).
+- **Connector discovery on a schedule** (ADR 0254 §4): each API replica looks every minute for the MCP
+  connectors whose last discovery is older than `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S` (21600, six hours, by
+  default; at least 900, else the API refuses to start; `0` turns the schedule off) and discovers them again,
+  one at a time under a PostgreSQL advisory lock, so that a changed tool closes within that interval. An
+  organisation may lengthen its own interval, never shorten it.
 
 A server that authenticates per user with OAuth is listed but cannot be installed yet, and a server
 that runs as a local process (stdio) is listed with what to run: neither is something an install
@@ -2413,7 +2418,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.31.3 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.31.4 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -2947,7 +2952,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.31.3","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.31.4","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:

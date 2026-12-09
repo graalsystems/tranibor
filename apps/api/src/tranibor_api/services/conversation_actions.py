@@ -52,7 +52,7 @@ from ..rbac import Principal
 from ..schemas import AgentSpec
 from ..schemas.conversation_actions import ConversationAction as ConversationActionDto
 from ..schemas.conversation_actions import ConversationActionConfirmation
-from .action_preview import preview_of, receipt_of
+from .action_preview import preview_of, receipt_of, summary_phrase_of
 from .agent_sessions import journal, tool_parameters
 from .broker import (
     ArgumentsOutsideGrant,
@@ -348,6 +348,7 @@ def to_dto(action: ConversationAction) -> ConversationActionDto:
         operation=action.operation,
         arguments=dict(action.arguments),
         summary=action.summary,
+        summary_phrase=summary_phrase_of(action),
         status=action.status,
         result=dict(action.result) if action.result is not None else None,
         diff=dict(action.diff) if action.diff is not None else None,

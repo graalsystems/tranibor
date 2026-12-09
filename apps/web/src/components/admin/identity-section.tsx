@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { FormFacts } from "@/components/admin/form-facts";
 import { SchemaValue } from "@/components/admin/schema-value";
 import {
   BlocSecret,
@@ -9,11 +10,13 @@ import {
   BoutonDAction,
   SecretOnceBody,
   sectionBlockHref,
+  useExcludedBy,
   useFormBlock,
 } from "@/components/admin/section";
 import { BlocApercu } from "@/components/admin/theme-preview";
 import { SchemaForm, type JsonSchema } from "@/components/schema-form";
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -78,7 +81,14 @@ export function IdentitySection({
       <div className="grid gap-4 lg:grid-cols-2">
         {kept.map(({ bloc, index }) => {
           if (bloc.kind === "form")
-            return <FormSummaryCard key={index} bloc={bloc} org={org} />;
+            return (
+              <FormSummaryCard
+                key={index}
+                bloc={bloc}
+                blocks={section.blocks}
+                org={org}
+              />
+            );
           if (bloc.kind === "table") {
             const secretIndex = pairs.get(index);
             const secret =
@@ -165,12 +175,31 @@ function TableWithSecret({
 }
 
 /** A form block as a summary: its status, its values, and an Edit drawer holding the form. */
-function FormSummaryCard({ bloc, org }: { bloc: AdminForm; org: string }) {
+function FormSummaryCard({
+  bloc,
+  blocks,
+  org,
+}: {
+  bloc: AdminForm;
+  blocks: AdminSection["blocks"];
+  org: string;
+}) {
   const { t } = useMessages();
+  const excludedBy = useExcludedBy(bloc, blocks, org);
   const form = useFormBlock(bloc, org);
   const [editing, setEditing] = useState(false);
   const { schema, read, values } = form;
   const status = formStatus(schema, read.data);
+  // Another provider is set up and this one is not: the platform allows one only (the API decides).
+  const excluded = status === "not_set_up" && excludedBy.length > 0;
+  const excludedNote = (
+    <Alert tone="warn">
+      {t("admin.identity.excludedBy", {
+        others: excludedBy.join(", "),
+        title: bloc.title,
+      })}
+    </Alert>
+  );
   const properties = Object.entries(schema.properties ?? {});
   const required = new Set(schema.required ?? []);
   const shown = [
@@ -203,7 +232,9 @@ function FormSummaryCard({ bloc, org }: { bloc: AdminForm; org: string }) {
             <Badge tone={status === "configured" ? "ok" : "neutral"}>
               {status === "configured"
                 ? t("admin.identity.status.configured")
-                : t("admin.identity.status.notSetUp")}
+                : excluded
+                  ? t("admin.identity.status.excluded")
+                  : t("admin.identity.status.notSetUp")}
             </Badge>
           )}
           <Button
@@ -224,11 +255,15 @@ function FormSummaryCard({ bloc, org }: { bloc: AdminForm; org: string }) {
         </p>
       )}
       <ReadState lecture={read} quoi={bloc.title} />
-      {status === "not_set_up" && (
-        <p className="text-sm text-ink-muted">
-          {t("admin.identity.notSetUpBody")}
-        </p>
-      )}
+      <FormFacts facts={bloc.facts} values={read.data} />
+      {status === "not_set_up" &&
+        (excluded ? (
+          excludedNote
+        ) : (
+          <p className="text-sm text-ink-muted">
+            {t("admin.identity.notSetUpBody")}
+          </p>
+        ))}
       {status === "configured" && (
         <dl className="divide-y divide-line text-sm">
           {shown.map(([name, prop]) => (
@@ -262,6 +297,7 @@ function FormSummaryCard({ bloc, org }: { bloc: AdminForm; org: string }) {
         {bloc.description && (
           <p className="text-sm text-ink-muted">{bloc.description}</p>
         )}
+        {excluded && excludedNote}
         <SchemaForm
           schema={schema as JsonSchema}
           value={values}

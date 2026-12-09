@@ -13,6 +13,7 @@ from typing import Any
 from ..tenant_host import org_base_url
 from .artifacts import record_held_note
 from .capabilities import expire_pending
+from .change_requests import members_with_change
 from .costs import (
     estimate_cost,
     record_cost,
@@ -63,6 +64,7 @@ from .projects import (
     project_dto,
     project_stats,
 )
+from .proposed_actions import awaited_actions, awaited_by_its_run, proposed_actions
 from .recurrence import (
     came_back_since,
     reopen_work_item,
@@ -126,6 +128,8 @@ __all__ = [
     "active_policy",
     "active_workflow",
     "active_workflow_named",
+    "awaited_actions",
+    "awaited_by_its_run",
     "came_back_since",
     "choose_workflow",
     "create_work_item",
@@ -139,6 +143,7 @@ __all__ = [
     "human_request_dto",
     "internal_work_item_key",
     "journey",
+    "members_with_change",
     "memory_ab_comparison",
     "move_edge",
     "new_human_request",
@@ -152,6 +157,7 @@ __all__ = [
     "project_config",
     "project_dto",
     "project_stats",
+    "proposed_actions",
     "publish_workflow",
     "record_cost",
     "record_decisions",

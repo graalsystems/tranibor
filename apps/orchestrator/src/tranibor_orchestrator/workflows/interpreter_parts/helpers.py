@@ -97,6 +97,8 @@ class InterpreterInput:
     #: (C1, `services/recurrence.py`). Said in the start payload and the Temporal history, so a pass
     #: reads as one; its attempts budget comes from `load_context` (`attempts_before_pass`).
     recurrence: int = 0
+    #: The actions a parked step waits for (S90-11), carried across a `continue_as_new`.
+    awaited: dict[str, Any] | None = None
 
 
 @dataclass

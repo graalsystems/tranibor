@@ -22,6 +22,7 @@ RECORDED_ACTIVITY_NAMES = {
     "accept_pending_facts",
     "action_state",
     "await_run",
+    "awaited_actions",
     "build_hosted_image",
     "cancel_run",
     "charger_l_action",  # lang: fr-ok

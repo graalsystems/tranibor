@@ -23,13 +23,18 @@ function known(key: string): key is MessageKey {
   return Object.prototype.hasOwnProperty.call(CATALOGUES.en, key);
 }
 
-/** The phrase in the person's language, else `english` (the server's own text). */
-export function sayPhrase(t: Say, phrase: Phrase | null | undefined, english: string): string {
+/**
+ * The phrase in the person's language, else `english` (the server's own text). With `locale`, a parameter
+ * the manifest of a task wrote in that language (`phrase.i18n`, S63-116) replaces the English one; a region
+ * (`fr-CA`) falls back to its language.
+ */
+export function sayPhrase(t: Say, phrase: Phrase | null | undefined, english: string, locale?: string): string {
   if (!phrase) return english;
   const key = `ask.phrase.${phrase.key}`;
   if (!known(key)) return english;
+  const own = locale ? (phrase.i18n?.[locale] ?? phrase.i18n?.[locale.split("-")[0] ?? ""] ?? {}) : {};
   const values: Record<string, string> = {};
-  for (const [name, value] of Object.entries(phrase.params ?? {})) {
+  for (const [name, value] of Object.entries({ ...(phrase.params ?? {}), ...own })) {
     const empty = EMPTY[name];
     values[name] = value === "" && empty ? t(empty) : value;
   }

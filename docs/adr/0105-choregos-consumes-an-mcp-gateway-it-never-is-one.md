@@ -188,3 +188,12 @@ graal: two products, each alone, meeting through public interfaces, with a test.
 - **A flag on the direct `mcp` connector** instead of a type. The direct connector holds a URL and a
   credential; a gateway connector holds neither, and a type is what `required` mode and the network checks
   can refuse by name.
+
+## Amendment, 2026-12-09: two routes that open a connector to Ask are configuration (ADR 0277)
+
+`PUT /orgs/{org}/ask/connectors/{name}` and `DELETE /orgs/{org}/ask/connectors/{name}` address one connector,
+so they enter `CONNECTOR_ROUTES` in `tests/licences/test_mcp_gateway_boundary.py`. They are configuration: an
+administrator opens a connector to the house assistant Ask, or closes it again, and the route records that
+choice (one row, one audit line). Neither forwards a request to the connector, relays a call or holds its
+address, and a member's call still goes through the broker under the same approvals, born-closed tools and
+ledger. The boundary is unchanged: a route that forwards to a connector remains a passthrough and a gateway.

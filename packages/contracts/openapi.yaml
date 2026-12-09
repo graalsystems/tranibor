@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.31.3
+  version: 0.31.4
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -1053,6 +1053,32 @@ paths:
       description: Remove the secret field's value or reference from the connector; a sealed value is deleted.
       responses:
         "200": { description: Cleared, content: { application/json: { schema: { $ref: "#/components/schemas/OrgConnector" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/connectors/{name}/member-secrets:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: name, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [connectors]
+      operationId: listConnectorMemberSecrets
+      description: "The fields the connector's plugin server asks of each member (`member_secret_fields`) and, for each member who has set at least one, which and when (ADR 0278). Never a value. `connector:write`."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConnectorMemberSecrets" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/connectors/{name}/member-secrets/{user_id}/{field}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: name, in: path, required: true, schema: { type: string } }
+      - { name: user_id, in: path, required: true, schema: { type: string } }
+      - { name: field, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9_]{0,63}$" } }
+    delete:
+      tags: [connectors]
+      operationId: deleteMemberConnectorSecret
+      description: "An administrator deletes a member's secret for the field (ADR 0278): a member who left, a token that leaked. An administrator never writes or reads one. Audited as `member_secret.admin_delete`. `connector:write`."
+      responses:
+        "204": { description: Deleted }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/connectors/{name}/discover:
@@ -5178,6 +5204,42 @@ paths:
         "204": { description: Disconnected }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /me/connector-secrets:
+    get:
+      tags: [connectors]
+      operationId: listMyConnectorSecrets
+      description: "The secrets the caller's connectors ask of each member (ADR 0278), in each of their organisations: for every connector whose plugin server declares `member_secret_fields`, each field's title and description and whether the caller has set it, and when. Never a value."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MyConnectorSecretList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/connector-secrets/{connector}/{field}:
+    parameters:
+      - { name: connector, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" } }
+      - { name: field, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9_]{0,63}$" } }
+      - { name: org, in: query, required: true, schema: { type: string } }
+    put:
+      tags: [connectors]
+      operationId: setMyConnectorSecret
+      description: "The caller types, or replaces, their own secret for a field the connector's plugin server declares in `member_secret_fields` (ADR 0278). Sealed (ADR 0058) in the caller's name, never returned. The person's own gesture: a console session, an embedded frame or a developer surface (403 `decision_requires_session` for an API token), authenticated less than 15 minutes ago (401 `step_up_required`). 404 when the connector declares no such field; 409 when the deployment has no secrets key."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MemberSecretValue" } } }
+      responses:
+        "200": { description: Set, content: { application/json: { schema: { $ref: "#/components/schemas/MyConnectorSecretField" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [connectors]
+      operationId: deleteMyConnectorSecret
+      description: "The caller deletes their own secret for the field, at once (ADR 0278). From then on a call sends nothing for it. A person's session only; no fresh authentication, since deleting reveals nothing."
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /me/linked-accounts:
     get:
       tags: [session]
@@ -8767,6 +8829,25 @@ paths:
       parameters: [{ name: tail, in: query, schema: { type: integer, default: 500, maximum: 5000 } }]
       responses:
         "200": { description: Logs, content: { application/json: { schema: { type: object, properties: { logs: { type: string }, ref: { type: string } } } } } }
+  /internal/runs/{id}/actions/{action}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: action, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      tags: [internal]
+      security: [{ runToken: [] }]
+      operationId: getRunAction
+      description: >-
+        An action THIS run proposed through a tool, and what became of it (ADR 0251 §2): the frame tool `get_action`.
+        Its status, its decisions (who decided is a role: `approver`, or `policy` for an action born approved), the
+        reason of a rejection, the result or the error once settled. Any other action is a 404, whoever proposed it.
+        A person's reason and a server's result are read by the injection guard as a tool's result is; under
+        `block` they are withheld.
+      responses:
+        "200": { description: The action, content: { application/json: { schema: { $ref: "#/components/schemas/RunAction" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /internal/runs/{id}/egress-token:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -9738,6 +9819,7 @@ components:
         server: { type: string }
         config_schema: { type: object, additionalProperties: true, description: "a JSON Schema" }
         secret_fields: { type: array, items: { type: string } }
+        member_secret_fields: { type: array, items: { $ref: "#/components/schemas/MemberSecretFieldSpec" }, description: "the secrets each member types for themself (ADR 0278); empty when the server asks none" }
     ConnectorAvailability:
       type: string
       enum: [all_projects, selected_projects]
@@ -9925,6 +10007,64 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/ConnectedAccount" } }
+    MemberSecretFieldSpec:
+      type: object
+      additionalProperties: false
+      required: [name, title]
+      description: "A secret a plugin server asks of each member (`member_secret_fields` of `plugin-server.schema.json`, ADR 0278)."
+      properties:
+        name: { type: string, pattern: "^[a-z][a-z0-9_]{0,63}$" }
+        title: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: [string, "null"], maxLength: 500 }
+    MemberSecretValue:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value: { type: string, minLength: 1, maxLength: 4096, writeOnly: true, description: "The member's own secret, sealed at rest and never returned (ADR 0278)." }
+    MyConnectorSecretField:
+      type: object
+      required: [name, title, set]
+      properties:
+        name: { type: string }
+        title: { type: string }
+        description: { type: [string, "null"] }
+        set: { type: boolean, description: "Whether the caller has set it." }
+        updated_at: { type: [string, "null"], format: date-time, description: "When the caller last wrote it; null when it is not set." }
+    MyConnectorSecret:
+      type: object
+      required: [org, connector, fields]
+      properties:
+        org: { type: string }
+        connector: { type: string }
+        plugin: { type: [string, "null"], description: "The plugin whose server asks for them." }
+        fields: { type: array, items: { $ref: "#/components/schemas/MyConnectorSecretField" } }
+    MyConnectorSecretList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/MyConnectorSecret" } }
+    ConnectorMemberSecretHolder:
+      type: object
+      required: [user_id, email, fields]
+      properties:
+        user_id: { type: string }
+        email: { type: string }
+        display_name: { type: [string, "null"] }
+        fields: { type: array, items: { $ref: "#/components/schemas/ConnectorMemberSecretSet" } }
+    ConnectorMemberSecretSet:
+      type: object
+      required: [name, updated_at]
+      properties:
+        name: { type: string }
+        updated_at: { type: string, format: date-time }
+    ConnectorMemberSecrets:
+      type: object
+      required: [connector, fields, members]
+      properties:
+        connector: { type: string }
+        fields: { type: array, items: { $ref: "#/components/schemas/MemberSecretFieldSpec" } }
+        members: { type: array, items: { $ref: "#/components/schemas/ConnectorMemberSecretHolder" } }
     ConnectedAccountConnect:
       type: object
       required: [authorization_url]
@@ -11956,13 +12096,13 @@ components:
       required: [id, kind, agent, created_at]
       properties:
         id: { type: string }
-        kind: { type: string, enum: [version_published, production_moved, candidate_started, candidate_promoted, candidate_withdrawn, rolled_back, forked, lifecycle_changed, suspended, eval_refused, now_responsible], description: "`suspended` (detail: `budget` or `stopped`), `eval_refused` (detail: `publication` or `promotion`) and `now_responsible` (detail: why: `transfer`, `member_removed`, `role_changed`) are for the agent's responsible person (ADR 0252 §1); `now_responsible` reaches only the person who has just become responsible" }
+        kind: { type: string, enum: [version_published, production_moved, candidate_started, candidate_promoted, candidate_withdrawn, rolled_back, forked, lifecycle_changed, tool_drifted, suspended, eval_refused, now_responsible], description: "`suspended` (detail: `budget` or `stopped`), `eval_refused` (detail: `publication` or `promotion`) and `now_responsible` (detail: why: `transfer`, `member_removed`, `role_changed`) are for the agent's responsible person (ADR 0252 §1); `now_responsible` reaches only the person who has just become responsible" }
         agent: { type: string }
         fork: { type: [string, "null"], description: the fork a `forked` item names }
         actor: { type: [string, "null"] }
         version: { type: [integer, "null"] }
         previous_version: { type: [integer, "null"] }
-        detail: { type: [string, "null"], description: "what the move was (`promote`, `rollback`, `publish`), the lifecycle reached, why the agent was suspended or its responsible person changed, or which gesture its eval gate refused" }
+        detail: { type: [string, "null"], description: "what the move was (`promote`, `rollback`, `publish`), the lifecycle reached, why the agent was suspended or its responsible person changed, which gesture its eval gate refused, or for `tool_drifted` the `connector/operation` whose definition changed (ADR 0254 §5)" }
         created_at: { type: string, format: date-time }
         read_at: { type: [string, "null"], format: date-time }
     AgentNotificationList:
@@ -14460,6 +14600,7 @@ components:
         complete_agents: { type: [string, "null"], enum: [required, null], default: null, description: "whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged." }
         start_workflows: { type: string, enum: [person, bound], default: person, description: "who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow." }
         language: { type: [string, "null"], enum: [en, fr, null], default: null, description: "the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins." }
+        connector_discovery_interval_s: { type: [integer, "null"], default: null, description: "how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`." }
     OrgCreate:
       type: object
       required: [slug, name]
@@ -14478,6 +14619,7 @@ components:
         complete_agents: { type: [string, "null"], enum: [required, null], description: "require complete agents (S60-05, ADR 0127 §8); org_admin only (403 otherwise). Absent: unchanged; `required`: required; null: no longer required. Audited in `org.update`." }
         start_workflows: { type: [string, "null"], enum: [person, bound, null], description: "who a discussion may propose to start a workflow for (S63-60); org_admin only (403 otherwise). Absent: unchanged; `person` or `bound`: the choice; null: back to the default, `person`. Audited in `org.update`." }
         language: { type: [string, "null"], enum: [en, fr, null], description: "the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`." }
+        connector_discovery_interval_s: { type: [integer, "null"], minimum: 900, description: "how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`." }
     WorkItemCreate:
       type: object
       required: [title]
@@ -14748,6 +14890,7 @@ components:
         operation: { type: string }
         arguments: { type: object, additionalProperties: true }
         summary: { type: string }
+        summary_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "`summary` as a phrase for a task's proposal (S63-116): the description and the question, which the console says in the person's language. Absent for the other kinds; `summary` stays English for the journal and the approver." }
         status: { type: string, enum: [proposed, confirmed, executed, refused, expired, governed], description: "`governed`: a console approval, decided as a governed action named in `result.action`." }
         kind:
           type: string
@@ -14779,6 +14922,7 @@ components:
       properties:
         key: { type: string }
         params: { type: object, additionalProperties: { type: string } }
+        i18n: { type: object, additionalProperties: { type: object, additionalProperties: { type: string } }, description: "Parameter values a task's manifest wrote in another language, by language (`{fr: {what: ...}}`); the console puts the person's language over `params`, else `params` stand. Absent when there is none (S63-116)." }
     ActionPreview:
       type: object
       required: [title, lines, warnings]
@@ -16122,6 +16266,26 @@ components:
       properties:
         type: { type: string, description: "The tracker connector's type: jira, github-issues, gitlab-issues, plugin…" }
         account: { type: [string, "null"] }
+    RunAction:
+      type: object
+      required: [action, status, title]
+      properties:
+        action: { type: string }
+        status: { type: string, enum: [pending_approval, rejected, approved, running, awaiting_evidence, succeeded, failed, in_doubt] }
+        title: { type: string }
+        decisions: { type: array, default: [], items: { $ref: "#/components/schemas/RunActionDecision" } }
+        reason: { type: [string, "null"], description: "the reason the person wrote, once rejected: data from outside the frame" }
+        result: { type: [object, "null"], additionalProperties: true, description: "what the write returned, once succeeded, bounded as a tool result is" }
+        error: { type: [string, "null"], description: "the error, once failed or in doubt" }
+        suspicions: { type: array, default: [], items: { type: object, additionalProperties: { type: string } }, description: "what the injection guard suspected in the reason, the result or the error" }
+    RunActionDecision:
+      type: object
+      required: [decision, by]
+      properties:
+        decision: { type: string }
+        by: { type: string, enum: [approver, policy], description: "a role, never a person's name" }
+        at: { type: [string, "null"] }
+        reason: { type: [string, "null"] }
     EgressToken:
       type: object
       required: [token, expires_at]
@@ -16858,6 +17022,7 @@ components:
           description: "`human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). `event_proposal`: the start of a workflow the caller's own rule proposed from a chat event, which only their session confirms (ADR 0273 §11)."
         id: { type: string, description: "the request's, the action's or the proposal's id; for `item_offered`, the responsibility history entry's (ADR 0246)" }
         what: { type: string, description: "one line saying what is asked" }
+        what_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "`what` as a phrase when it is a task's proposal (S63-116); absent otherwise." }
         where:
           type: object
           description: "Where it lives: any of these that applies"
@@ -16906,6 +17071,7 @@ components:
         source: { type: string, enum: [human_step, governed_action, conversation_action, launch, event_proposal] }
         id: { type: string }
         what: { type: string }
+        what_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "`what` as a phrase when it is a task's proposal (S63-116); absent otherwise." }
         where:
           type: object
           properties:

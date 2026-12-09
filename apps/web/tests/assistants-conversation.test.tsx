@@ -558,6 +558,49 @@ describe("a conversation", () => {
     );
 
     it(
+      "says a task's summary and its receipt in the manifest's French, the question as typed (S63-116)",
+      inFrench(async () => {
+        const what = "Research a question in the background";
+        const phrase = {
+          key: "summary.task_asked",
+          params: { what, question: "Salaries in Lyon" },
+          i18n: { fr: { what: "Rechercher une question en arrière-plan" } }, // lang: fr-ok
+        };
+        mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+        mocks.conversationActions.mockResolvedValue({
+          items: [
+            action("a1", { summary: `${what}: Salaries in Lyon`, summary_phrase: phrase }),
+            action("a2", {
+              status: "executed",
+              receipt: {
+                text: `Started: ${what}`,
+                href: "/p/me/items/w1",
+                phrase: { key: "receipt.task_started", params: { what }, i18n: { fr: { what: "Rechercher une question en arrière-plan" } } }, // lang: fr-ok
+              },
+            }),
+          ],
+        });
+        wrap(<ConversationView id="c1" />);
+        const card = await screen.findByTestId("proposal-card");
+        expect(card).toHaveTextContent("Rechercher une question en arrière-plan : Salaries in Lyon"); // lang: fr-ok
+        expect(card.textContent).not.toContain("Research a question");
+        const receipt = await screen.findByTestId("proposal-receipt");
+        expect(receipt).toHaveTextContent("Lancée : Rechercher une question en arrière-plan"); // lang: fr-ok
+        expect(receipt.textContent).not.toContain("Started");
+      }),
+    );
+
+    it("keeps the English summary of a task when the phrase has no text in the person's language (S63-116)", async () => {
+      const what = "Research a question in the background";
+      mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+      mocks.conversationActions.mockResolvedValue({
+        items: [action("a1", { summary: what, summary_phrase: { key: "summary.task", params: { what }, i18n: { de: { what: "x" } } } })],
+      });
+      wrap(<ConversationView id="c1" />);
+      expect(await screen.findByTestId("proposal-card")).toHaveTextContent(what);
+    });
+
+    it(
       "shows the restricted mark of a proposal drafted after a restricted read in the person's language, not the summary's English one",
       inFrench(async () => {
         mocks.conversation.mockResolvedValue({ ...summary, messages: [] });

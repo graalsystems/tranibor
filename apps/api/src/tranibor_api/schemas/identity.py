@@ -197,6 +197,9 @@ class OrgDto(Dto):
     #: The language its console speaks to a person who chose none (ADR 0241): `en` or `fr`; `None`
     #: follows each person's browser. A person's own choice always wins.
     language: ConsoleLanguage | None = None
+    #: How often its connectors are discovered again without a person, in seconds, when it chose longer than
+    #: the deployment (ADR 0254 §4); `None` follows the deployment. Its administrator changes it.
+    connector_discovery_interval_s: int | None = None
 
 
 class OrgPage(Dto):
@@ -230,6 +233,10 @@ class OrgUpdate(Dto):
     #: Absent: unchanged. `en` or `fr`: the console's language for a person who chose none (ADR 0241).
     #: `null`: back to each person's browser, like `tool_scripts`.
     language: ConsoleLanguage | None = None
+    #: Absent: unchanged. Seconds, at least 900: how often its connectors are discovered again (ADR 0254
+    #: §4); shorter than the deployment's interval changes nothing, the deployment's holds. `null`: back to
+    #: the deployment's.
+    connector_discovery_interval_s: int | None = Field(default=None, ge=900)
 
 
 class OAuthClientDto(Dto):

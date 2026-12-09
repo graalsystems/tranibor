@@ -24,8 +24,8 @@ vi.mock("@/lib/assistants-api", async (importOriginal) => {
 });
 
 const ready = {
-  connector: "insights360",
-  title: "Insights360",
+  connector: "figures",
+  title: "Group figures",
   identity: "user_exchange",
   state: "ready",
   connect_url: null,
@@ -113,7 +113,7 @@ describe("the sources chip", () => {
     ).toBeInTheDocument();
     // A source already connected has nothing to press.
     expect(
-      within(screen.getByTestId("source-insights360")).queryByRole("button"),
+      within(screen.getByTestId("source-figures")).queryByRole("button"),
     ).toBeNull();
   });
 

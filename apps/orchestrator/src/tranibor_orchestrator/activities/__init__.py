@@ -47,6 +47,7 @@ ALL_ACTIVITIES = [
     actions.close_action,
     actions.propose_transition_action,
     actions.action_state,
+    actions.awaited_actions_of_run,
     actions.mark_awaiting_evidence,
     # The French names stay registered: recorded histories and workflows in flight use them
     # (S34-02). Same implementation.
