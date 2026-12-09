@@ -2192,7 +2192,8 @@ they sign in. It reads top to bottom:
   under *Other*). A state is a badge (`set`, `enabled`, `disabled`, `missing`), an absence is muted, and an
   identifier (the issuer, the client id, the redirect URI to register at the identity provider) is on one
   line, cut with an ellipsis, with its whole value in the tooltip and a copy button. A `default` or
-  `derived` marker says a value was not set by the deployment.
+  `derived` marker says a value was not set by the deployment. The row labels follow the console's language
+  (English and French, from its catalogue), with the server's English label standing in for a row the console does not know yet; the values (`declared by an extension`, `instance provider only`) stay English.
 - **Every identity section an extension declares** (an `icon` of `fingerprint` or `log-in`: single
   sign-on, directory provisioning). A form block is a read-only summary: its status (*Configured* or *Not
   set up*) and its values, a password shown as *write-only*, a certificate as its first line and its
