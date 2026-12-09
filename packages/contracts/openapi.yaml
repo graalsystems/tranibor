@@ -1356,12 +1356,13 @@ paths:
     post:
       tags: [actions]
       operationId: decideAction
-      description: Approve (a recent human session — 401 `step_up_required` otherwise) or reject (with a reason). Whoever proposes does not decide; of two simultaneous approvals only one starts `action-<id>` in Temporal, and nothing runs within this request.
+      description: Approve (a recent human session — 401 `step_up_required` otherwise), approve with changed arguments (see `ActionDecision.arguments`), or reject (with a reason). Whoever proposes does not decide; of two simultaneous approvals only one starts `action-<id>` in Temporal, and nothing runs within this request.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ActionDecision" } } }
       responses:
         "200": { description: Decided, content: { application/json: { schema: { $ref: "#/components/schemas/Action" } } } }
+        "400": { description: "Changed arguments outside the operation's schema or a level's constraint (`arguments_outside_grant`)" }
         "401": { description: "Authentication too old: `errors[0].error` is `step_up_required`" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -10057,7 +10058,17 @@ components:
       required: [decision]
       properties:
         decision: { type: string, enum: [approve, reject] }
-        reason: { type: [string, "null"] }
+        reason: { type: [string, "null"], description: "required to reject; the agent whose run proposed the call reads it, as it reads an approval's note (ADR 0251)" }
+        arguments:
+          type: [object, "null"]
+          additionalProperties: true
+          description: >-
+            Approve with changes (ADR 0251 §5): the call's arguments as they will run. Only with `approve`, on an action
+            a run's tool call proposed, of one `connector.call`. Checked as a new call of that run would be: refused 400
+            outside the operation's input schema, 400 `arguments_outside_grant` outside a level's constraint (ADR 0128).
+            Refused 422 under a rule of one approval (nobody would confirm the change: reject with a message instead)
+            and when the arguments are unchanged. The decision records `arguments` and `replaces`; the change counts as
+            the changer's approval, and only approvals given since the last change count.
     ActionEffect:
       type: object
       required: [position, key, effect, status]

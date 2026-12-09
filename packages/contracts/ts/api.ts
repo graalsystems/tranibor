@@ -1278,7 +1278,12 @@ export type ActionCreate = {
 
 export type ActionDecision = {
   decision: "approve" | "reject";
+  /** required to reject; the agent whose run proposed the call reads it, as it reads an approval's note (ADR 0251) */
   reason?: string | null;
+  /** Approve with changes (ADR 0251 §5): the call's arguments as they will run. Only with `approve`, on an action a run's tool call proposed, of one `connector.call`. Checked as a new call of that run would be: refused 400 outside the operation's input schema, 400 `arguments_outside_grant` outside a level's constraint (ADR 0128). Refused 422 under a rule of one approval (nobody would confirm the change: reject with a message instead) and when the arguments are unchanged. The decision records `arguments` and `replaces`; the change counts as the changer's approval, and only approvals given since the last change count. */
+  arguments?: {
+    [key: string]: unknown;
+  } | null;
 };
 
 /** An effect under its key (`<action>:<n>`) — recorded before it is attempted, confirmed after. */

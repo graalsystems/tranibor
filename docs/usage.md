@@ -3545,6 +3545,17 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   A human group (a workflow actor's `group`, an approver rule's `group`, a knowledge base's group
   scope or grant) may arrive from the identity provider bare (`architects`) or as
   `tranibor:<org>:<group>`; the second counts only in `<org>` (S40-27).
+- **Approving with changes** ([ADR 0251](adr/0251-an-agent-learns-what-became-of-what-it-proposed-and-an-approver-may-answer-it.md)
+  §5): an approver who finds one wrong argument in a call an agent's run proposed may approve it changed,
+  `{"decision": "approve", "reason": "8443, not the admin UI", "arguments": {...}}`, instead of rejecting it. The
+  changed call is checked as a new call of that run would be: outside the operation's schema or a level's
+  constraint it is a `400` (`arguments_outside_grant` names the level and the path), and nothing is kept. Whoever
+  changes the call wrote what will run, so their decision is **one** approval and another approver must approve
+  the changed call; an approval given before the change approved another call and no longer counts. Under a rule
+  of `min: 1` (or for the sole member of a personal installation) nobody would confirm the change: it is refused
+  `422`, and the approver rejects with a message the agent reads. The decision keeps `arguments` and `replaces`,
+  and the action's effect runs with the change. A workflow's action is not changed this way: its parameters
+  come from its work item.
 - **Approvers from the work item** ([ADR 0196](adr/0196-an-actions-approvers-come-from-its-work-item.md)):
   in a workflow's action, an approver rule's `group` may read ONE declared field,
   `{"role": "approver", "group": "owners-{{ fields.tool }}"}`, and `excluded` lists who may not
