@@ -270,11 +270,15 @@ async def notify(
     version: int | None = None,
     previous_version: int | None = None,
     related: Agent | None = None,
+    only: str | None = None,
     **detail: Any,
 ) -> int:
     """One inbox item per watcher of `agent`, except whoever did it. The item is written for everyone
-    who watches; who may read it is decided when it is read. Returns how many were written."""
+    who watches; who may read it is decided when it is read. `only`: the one watcher it is for (the person
+    who has just become responsible, ADR 0252 §1). Returns how many were written."""
     query = select(AgentWatch.user_id).where(AgentWatch.agent_id == agent.id)
+    if only is not None:
+        query = query.where(AgentWatch.user_id == only)
     if kind not in RELEASE_KINDS:
         query = query.where(AgentWatch.level == "all")
     if actor is not None:
@@ -362,7 +366,7 @@ async def inbox_items(
                 actor=r.actor,
                 version=(r.detail or {}).get("version"),
                 previous_version=(r.detail or {}).get("previous_version"),
-                detail=(r.detail or {}).get("move") or (r.detail or {}).get("to"),
+                detail=_detail_of(r.detail or {}),
                 created_at=r.created_at,
                 read_at=r.read_at,
             )
@@ -370,6 +374,15 @@ async def inbox_items(
         ],
         unread=unread,
     )
+
+
+def _detail_of(detail: dict[str, Any]) -> str | None:
+    """The one word an item carries beside its kind: a release's move, a lifecycle's state, why an agent was
+    suspended or who it now answers to, which gesture its eval gate refused."""
+    for key in ("move", "to", "reason", "gesture"):
+        if detail.get(key):
+            return str(detail[key])
+    return None
 
 
 async def mark_read(

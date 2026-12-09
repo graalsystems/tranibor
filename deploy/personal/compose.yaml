@@ -236,9 +236,11 @@ services:
       TRANIBOR_BOOTSTRAP_ORG_NAME: ${TRANIBOR_BOOTSTRAP_ORG_NAME:-Personal}
       TRANIBOR_BOOTSTRAP_ADMINS: ${TRANIBOR_OWNER_EMAIL:?the owner's address (tranibor local init asks it)}
       # The person's runner is a personal outpost (ADR 0262): the outposts' door, at the root, on the
-      # loopback door only, as the runner reaches it on the `runs` network.
+      # loopback door only. Its origin is the one the runner signs: `tranibor local up` writes the loopback
+      # listener as the policy's `control_plane` and runs the runner on the computer, so a door named
+      # `http://edge:8080` refused its enrolment with `request_mismatch` (S89-32's first run).
       TRANIBOR_OUTPOSTS: "on"
-      TRANIBOR_OUTPOSTS_DOOR_URL: ${TRANIBOR_OUTPOSTS_DOOR_URL:-http://edge:8080}
+      TRANIBOR_OUTPOSTS_DOOR_URL: ${TRANIBOR_OUTPOSTS_DOOR_URL:-http://127.0.0.1:${TRANIBOR_LOOPBACK_PORT:-8700}}
       TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY: ${TRANIBOR_OUTPOSTS_DOOR_SIGNING_KEY:?missing from secrets.env (tranibor local init, then --env-file)}
       # The run's API answers at the run doors only (`TRANIBOR_RUN_DOOR_HOSTS`, above).
       TRANIBOR_INTERNAL_API_GUARD: enforce

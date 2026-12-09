@@ -1616,26 +1616,10 @@ async def _web_search(
 
 
 def _arguments_problem(refusal: Exception) -> ApiError:
-    """The 400 for arguments the broker refuses: a call outside a grant (S60-06) names the level and
-    the JSON path in a problem of its own, `arguments_outside_grant`; the schema's refusal stays plain."""
-    from ..services.broker import ArgumentsOutsideGrant
+    """The 400 for arguments the broker refuses (S60-06), as an approver's change gets it (S90-17)."""
+    from ..services.changed_arguments import arguments_problem
 
-    if isinstance(refusal, ArgumentsOutsideGrant):
-        return ApiError(
-            status.HTTP_400_BAD_REQUEST,
-            "Arguments outside the grant",
-            str(refusal),
-            type_=refusal.code,
-            errors=[
-                {
-                    "code": refusal.code,
-                    "loc": ["body", *refusal.path.strip("/").split("/")],
-                    "msg": str(refusal),
-                }
-            ],
-            extra={"code": refusal.code, "level": refusal.level, "path": refusal.path},
-        )
-    return ApiError(status.HTTP_400_BAD_REQUEST, "Arguments refused", str(refusal))
+    return arguments_problem(refusal)
 
 
 def _trace_id_sent(tool: Any, run: Run) -> str | None:
