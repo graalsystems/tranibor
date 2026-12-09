@@ -186,6 +186,8 @@ export const agents = {
   "agents.social.kind.suspended": "was suspended",
   "agents.social.kind.evalRefused": "was refused by its eval gate",
   "agents.social.kind.nowResponsible": "is now yours to answer for",
+  "agents.social.kind.toolDrifted": "a tool it is granted changed its definition, and waits for a person",
+  "agents.social.whichTool": " ({tool}: review it in its connector)",
   "agents.social.youWatch": "Agents you watch",
   "agents.social.unread": "{count} unread",
   "agents.social.markAllRead": "Mark all read",

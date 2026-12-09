@@ -1,0 +1,102 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ProjectOperations } from "@/components/project-operations";
+import { api } from "@/lib/api";
+import type { ProjectOperation } from "@/lib/types";
+
+/**
+ * A project's operations (S90-21): beside each policy, the approval conditions over the call's arguments, the
+ * organisation's and the project's, either of which asks a person when a call matches it (ADR 0250).
+ */
+vi.mock("@/lib/api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/api")>();
+  return {
+    ...real,
+    api: {
+      ...real.api,
+      projectOperations: vi.fn(),
+      tightenProjectOperation: vi.fn().mockResolvedValue({}),
+      relaxProjectOperation: vi.fn().mockResolvedValue(undefined),
+    },
+  };
+});
+
+const row = (operation: string, extra: Partial<ProjectOperation> = {}): ProjectOperation => ({
+  connector: "ledger",
+  operation,
+  access: "write",
+  org_policy: "allowed",
+  project_policy: null,
+  effective_policy: "allowed",
+  ...extra,
+});
+
+function show(items: ProjectOperation[]) {
+  vi.mocked(api.projectOperations).mockResolvedValue({ items, meta: { has_more: false, next_cursor: null } } as never);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ProjectOperations slug="billing" />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  vi.mocked(api.tightenProjectOperation).mockClear();
+  vi.mocked(api.relaxProjectOperation).mockClear();
+});
+
+describe("the conditions of a project's operations (ADR 0250)", () => {
+  it("shows the organisation's and the project's condition, each as written, and none where there is none", async () => {
+    vi.mocked(api.projectOperations).mockResolvedValue({
+      items: [
+        row("pay", {
+          org_approval_when: { properties: { amount: { minimum: 5000 } } },
+          project_approval_when: { properties: { currency: { not: { const: "EUR" } } } },
+        }),
+        row("list_payments", { access: "read" }),
+      ],
+      meta: { has_more: false, next_cursor: null },
+    } as never);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectOperations slug="billing" />
+      </QueryClientProvider>,
+    );
+    const conditions = await screen.findByTestId("conditions-ledger-pay");
+    expect(conditions).toHaveTextContent("conditional approval");
+    expect(conditions).toHaveTextContent("The organisation's approval condition");
+    expect(conditions).toHaveTextContent("It reads: amount.");
+    expect(conditions).toHaveTextContent("The project's approval condition");
+    expect(conditions).toHaveTextContent("It reads: currency.");
+    expect(within(conditions).getAllByText(/"minimum": 5000/)).toHaveLength(1);
+    expect(screen.getByTestId("conditions-ledger-list_payments")).not.toHaveTextContent("conditional approval");
+  });
+
+  it("writes the project's condition again with its policy and constraint, which a PUT would clear", async () => {
+    show([
+      row("pay", { project_policy: "allowed", project_arguments: { properties: { to: { const: "ACME" } } } }),
+    ]);
+    const editor = await screen.findByTestId("project-condition-ledger-pay");
+    fireEvent.change(within(editor).getByRole("textbox"), { target: { value: '{"properties": {"amount": {"minimum": 100}}}' } });
+    fireEvent.click(within(editor).getByRole("button", { name: "Set" }));
+    await waitFor(() =>
+      expect(api.tightenProjectOperation).toHaveBeenCalledWith("billing", "ledger", "pay", "allowed", {
+        arguments: { properties: { to: { const: "ACME" } } },
+        approval_when: { properties: { amount: { minimum: 100 } } },
+      }),
+    );
+  });
+
+  it("clearing a rule that holds nothing else removes it; an operation that already asks a person takes none", async () => {
+    show([
+      row("pay", { project_approval_when: { properties: { amount: { minimum: 100 } } } }),
+      row("refund", { org_policy: "approval", effective_policy: "approval" }),
+    ]);
+    const editor = await screen.findByTestId("project-condition-ledger-pay");
+    fireEvent.click(within(editor).getByRole("button", { name: "Clear the condition" }));
+    await waitFor(() => expect(api.relaxProjectOperation).toHaveBeenCalledWith("billing", "ledger", "pay"));
+    expect(api.tightenProjectOperation).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("conditions-ledger-refund")).toBeNull();
+  });
+});

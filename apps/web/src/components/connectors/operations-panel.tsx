@@ -4,6 +4,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Confirmation } from "@/components/confirmed-gesture";
+import { ApprovalCondition, ConditionEditor } from "@/components/connectors/approval-condition";
+import {
+  Classification,
+  EffectBadges,
+  HeldDefinitionReview,
+  suggestedPolicy,
+} from "@/components/connectors/operation-review";
 import { OperationStatements, type StatementRefusal } from "@/components/outposts/operation-statements";
 import { Badge, Button, ErrorNote, Input, buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -388,6 +395,17 @@ function OperationRow({
           <div className="flex flex-wrap items-center gap-2">
             <code className="text-sm">{operation.name}</code>
             <Badge tone={operation.access === "write" ? "warn" : "neutral"}>{operation.access}</Badge>
+            <EffectBadges name={operation.name} effects={operation.effects} />
+            {operation.pending_definition && (
+              <Badge tone="danger" data-testid={`drifted-${operation.name}`}>
+                {t("admin.connectors.drift.badge")}
+              </Badge>
+            )}
+            {operation.approval_when && (
+              <Badge tone="waiting" data-testid={`conditional-${operation.name}`}>
+                {t("admin.connectors.condition.badge")}
+              </Badge>
+            )}
             {isCustomised(operation) && (
               <Badge tone="accent" data-testid={`customised-${operation.name}`}>
                 {t("admin.connectors.panel.customised")}
@@ -426,15 +444,22 @@ function OperationRow({
         </button>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
+      <HeldDefinitionReview operation={operation} onAccept={change} />
       {loosen && (
         <div className="mt-2 max-w-sm">
           <Confirmation
             ton="primary"
-            question={t("admin.connectors.loosen", {
-              name: operation.name,
-              policy: loosen,
-              allows: t(WHAT_IT_ALLOWS[loosen]),
-            })}
+            question={
+              t("admin.connectors.loosen", {
+                name: operation.name,
+                policy: loosen,
+                allows: t(WHAT_IT_ALLOWS[loosen]),
+              }) +
+              // ADR 0253 §5: a write that is destructive, external or exports data is suggested on approval.
+              (loosen === "allowed" && suggestedPolicy(operation) === "approval"
+                ? ` ${t("admin.connectors.suggestApproval")}`
+                : "")
+            }
             confirmer={t("admin.connectors.setPolicy", { policy: loosen })}
             action={async () => {
               setRefused(null);
@@ -474,7 +499,10 @@ function OperationRow({
   );
 }
 
-/** Groups, approver and result cap: what a tool rarely needs, folded under its "Settings". */
+/**
+ * Its classification (ADR 0253), its approval condition (ADR 0250), groups, approver and result cap: what a
+ * tool rarely needs, folded under its "Settings".
+ */
 function OperationSettings({
   connector,
   operation,
@@ -494,6 +522,26 @@ function OperationSettings({
     .filter(Boolean);
   return (
     <>
+      <Classification connector={connector} operation={operation} onChange={onChange} />
+      <div className="space-y-2 sm:col-span-3">
+        {operation.approval_when && (
+          <ApprovalCondition
+            level="organisation"
+            condition={operation.approval_when}
+            testId={`condition-${connector}-${operation.name}`}
+          />
+        )}
+        {policyOf(operation) === "allowed" ? (
+          <ConditionEditor
+            id={`condition-editor-${connector}-${operation.name}`}
+            name={operation.name}
+            current={operation.approval_when}
+            onSave={(condition) => onChange({ approval_when: condition })}
+          />
+        ) : (
+          <p className="text-xs text-ink-muted">{t("admin.connectors.condition.onlyAllowed")}</p>
+        )}
+      </div>
       <form
         className="space-y-1"
         onSubmit={(event) => {

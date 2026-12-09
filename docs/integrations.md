@@ -491,7 +491,10 @@ opens the tool to agent sessions and conversations; a plugin's or a type's decla
 and never lower. Once you set them, a later discovery never overwrites them: a server that changes its hint
 closes the tool again (its policy goes back to `forbidden`), and you look at it again. A call to an
 `exports_data` operation from a run that read a restricted knowledge base is proposed to a person, whatever
-the operation's policy says.
+the operation's policy says. In the console (*Connectors → Installed*, a connector's tools), each tool's row
+shows its effects, and its *Settings* show what the server suggests beside the classification in force (and
+whether a person set it), with a form to confirm or correct `access` and `effects`; opening a write that has an
+effect to `allowed` suggests `approval` in its confirmation (ADR 0253 §5).
 
 **A tool the server changes waits for you** ([ADR 0254](adr/0254-a-tool-s-definition-is-pinned-whole-and-its-drift-is-looked-for-on-a-schedule.md)).
 Each discovered tool is pinned whole: `definition_digest` is the sha256 of its input schema, description, title
@@ -504,6 +507,11 @@ is `409 definition_held` with the digest that is held. A constraint naming a dro
 you change it, in the same request or before. You may also accept a definition without reopening by sending
 the digest alone. The first discovery after the upgrade that introduced the whole-definition pin learns each
 tool's definition and closes nothing. The output schema is not part of the pin: it follows the server.
+In the console, a tool with a held definition is marked *definition changed* and shows, without opening its
+settings, the parts that changed, each changed part in force beside the held one, the arguments the new schema
+drops, and *Accept the new definition*, which sends the digest alone: the tool stays closed and you open it
+afterwards. The button stays closed while the constraint names a dropped argument. The agent's watchers read
+the drift in *Agents* as "a tool it is granted changed its definition", with the tool's name.
 
 **Nobody has to press *Discover*** (ADR 0254 §4-5). The API discovers each MCP connector again once its
 interval has passed: the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S` (six hours by default, at least
