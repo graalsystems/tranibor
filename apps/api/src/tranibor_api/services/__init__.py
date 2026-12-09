@@ -103,6 +103,14 @@ async def task_instruction_values(session: Any, item: Any) -> dict[str, Any] | N
     return await values(session, item)
 
 
+async def unclaimed_owners(session: Any, org_id: str, urls: Any) -> list[str]:
+    """The GitHub owners of a scope of several repositories its organisation did not claim, for the
+    orchestrator's `prepare_stage` (ADR 0275 §8, `git_grants.unclaimed_owners`); imported on use."""
+    from .git_grants import unclaimed_owners as unclaimed
+
+    return await unclaimed(session, org_id, urls)
+
+
 __all__ = [
     "DEFAULT_POLICY_PRESET",
     "DEFAULT_WORKFLOW",
@@ -167,6 +175,7 @@ __all__ = [
     "tool_connectors_of",
     "totals_from",
     "tracker_is_internal",
+    "unclaimed_owners",
     "work_item_dto",
     "work_item_dtos",
     "work_item_workflow",

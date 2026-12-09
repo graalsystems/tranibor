@@ -1495,6 +1495,16 @@ migration role distinct from the API's own (each its own story).
 - External Secrets Operator ↔ the provider's vault; one hand-made `ClusterSecretStore`.
 - Git token minted **per run**, repository scope, 1 h TTL, injected in memory. It travels in
   `-c http.extraHeader`, command by command, never in `.git/config` nor on disk (S22-07).
+  A work item whose scope holds several repositories (ADR 0275
+  §8) gets **one token per GitHub owner** (`GitToken.grants[]`), opening that owner's repositories
+  of the scope and no other, `contents: write`; `token` stays the lead member's owner's, for a runner
+  that reads one. Every owner must be claimed by the run's organisation (ADR 0073): an unclaimed
+  one refuses the whole scope (409 `owner_unclaimed`, and `prepare_stage` refuses it before any
+  budget, `services.git_grants.unclaimed_owners`). A read-only member (`access: read`) shares its
+  owner's token, which can write: GitHub has no token that writes to one repository and only reads
+  another, so what keeps it read-only is the runner, which never pushes it. Without an App nothing is
+  minted, for one repository or ten; a forge reached with a connector's own token (GitLab) uses that
+  one token for every repository of its host.
 - **The runner's own git runs no repository-controlled code** (#1345). The agent can write
   `.git/config`, `.git/hooks/*` and `.git/info/attributes` from its shell — those are the workspace,
   a write root of the confinement (ADR 0094) — and the runner's `git` (`commit`, `push`, the

@@ -44,6 +44,23 @@ def target_or_none(bundle: Any, item: Any) -> Target | None:
         return None
 
 
+def refuse_unclaimed_owners(owners: Iterable[str]) -> None:
+    """Refuse, non-retryable and before any budget, a scope that holds a repository of a GitHub owner its
+    organisation did not claim (ADR 0275 §8): `owners` is what `tranibor_api.services.unclaimed_owners`
+    found. No token would be minted for it, so the run could clone or push none of that owner's
+    repositories; claiming the installation, then replaying the stage, is the way out."""
+    missing = list(owners)
+    if missing:
+        raise ApplicationError(
+            "the work item's scope holds repositories of "
+            + ", ".join(f"`{owner}`" for owner in missing)
+            + ", on which the organisation did not claim the GitHub App's installation (ADR 0073): "
+            "claim it in Settings, Connections, then replay the stage",
+            type=REPOSITORY_REFUSED,
+            non_retryable=True,
+        )
+
+
 def fix(bundle: Any, item: Any, found: Target, declared: Iterable[str] = ()) -> None:
     """Record the target at the work item's first git activity (ADR 0124 §3); a no-op afterwards and
     on a project with one repository.
@@ -80,6 +97,7 @@ __all__ = [
     "adopt",
     "adopted",
     "fix",
+    "refuse_unclaimed_owners",
     "repo_slug",
     "target_of",
     "target_or_none",

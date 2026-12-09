@@ -727,12 +727,26 @@ class RunTicket(Dto):
     comments: list[RunTicketComment] = Field(default_factory=list)
 
 
+class GitGrant(Dto):
+    """One owner's token of a scope of several repositories (ADR 0275 §8): it opens that owner's
+    repositories of the scope, and no other."""
+
+    owner: str
+    repositories: list[str]
+    token: str
+    expires_at: datetime
+
+
 class GitToken(Dto):
-    """A git token for ONE run: the App's, limited to its repository, one hour (S22-07)."""
+    """A git token for ONE run: the App's, limited to its repository, one hour (S22-07).
+
+    A scope of several repositories (ADR 0275 §8) adds `grants`, one per owner; `token`, `expires_at` and
+    `repository` stay the lead member's, so a runner that reads one token still reads one."""
 
     token: str | None = None
     expires_at: datetime | None = None
     repository: str | None = None
+    grants: list[GitGrant] | None = Field(default=None, exclude_if=absent)
 
 
 class CiLogs(Dto):
