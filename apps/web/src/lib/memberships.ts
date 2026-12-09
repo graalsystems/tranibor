@@ -117,3 +117,15 @@ export function canManageGroups(
 ): boolean {
   return memberships.some((m) => m.org === org && !m.project_slug && m.role === "org_admin");
 }
+
+/**
+ * Whether the person administers the organisation's connectors (the API's `tools:grant`, the organisation
+ * administrator's): who may see which members set their own secret for a connector, and delete one (ADR 0278).
+ * The API stays the judge.
+ */
+export function canAdministerConnectors(
+  memberships: Array<Pick<Membership, "org" | "project_slug" | "role">>,
+  org: string,
+): boolean {
+  return memberships.some((m) => m.org === org && !m.project_slug && m.role === "org_admin");
+}

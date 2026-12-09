@@ -182,6 +182,9 @@ import type {
   LinkedAccountDeclare,
   LinkedAccountStart,
   MyLinkedAccounts,
+  ConnectorMemberSecrets,
+  MyConnectorSecretField,
+  MyConnectorSecretList,
   EventProposal,
   EventRule,
   EventRuleCreate,
@@ -1295,6 +1298,32 @@ export const api = {
     request<LinkedAccountStart>(
       `/me/linked-accounts/${provider}/start?org=${encodeURIComponent(org)}&instance=${encodeURIComponent(instance)}`,
       { method: "POST" },
+    ),
+  /**
+   * The secrets my connectors' plugin servers ask of each member, and whether I set them (ADR 0278): never a
+   * value. Typing one is my own gesture, in a session younger than 15 minutes: a 401 `step_up_required` goes
+   * through the sign-in again, as every such gesture does.
+   */
+  myConnectorSecrets: () => request<MyConnectorSecretList>("/me/connector-secrets"),
+  setMyConnectorSecret: (connector: string, field: string, org: string, value: string) =>
+    request<MyConnectorSecretField>(
+      `/me/connector-secrets/${encodeURIComponent(connector)}/${encodeURIComponent(field)}?org=${encodeURIComponent(org)}`,
+      { method: "PUT", body: JSON.stringify({ value }) },
+    ),
+  deleteMyConnectorSecret: (connector: string, field: string, org: string) =>
+    request<void>(
+      `/me/connector-secrets/${encodeURIComponent(connector)}/${encodeURIComponent(field)}?org=${encodeURIComponent(org)}`,
+      { method: "DELETE" },
+    ),
+  /** Who has set which member secret of a connector, for its administrator: never a value. */
+  connectorMemberSecrets: (org: string, name: string) =>
+    request<ConnectorMemberSecrets>(
+      `/orgs/${encodeURIComponent(org)}/connectors/${encodeURIComponent(name)}/member-secrets`,
+    ),
+  deleteMemberConnectorSecret: (org: string, name: string, userId: string, field: string) =>
+    request<void>(
+      `/orgs/${encodeURIComponent(org)}/connectors/${encodeURIComponent(name)}/member-secrets/${encodeURIComponent(userId)}/${encodeURIComponent(field)}`,
+      { method: "DELETE" },
     ),
   deleteMyLinkedAccount: (accountId: string) =>
     request<void>(`/me/linked-accounts/${encodeURIComponent(accountId)}`, { method: "DELETE" }),
