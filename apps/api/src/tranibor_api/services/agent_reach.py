@@ -385,6 +385,16 @@ async def access_of(
     session: AsyncSession, agent: Agent, version: int, spec: AgentSpec, project: Project
 ) -> AgentAccess:
     """What `version` of `agent` reaches in `project`, from the function a run's tool listing reads."""
+    access, _ = await access_and_reach(session, agent, version, spec, project)
+    return access
+
+
+async def access_and_reach(
+    session: AsyncSession, agent: Agent, version: int, spec: AgentSpec, project: Project
+) -> tuple[AgentAccess, ToolReach | None]:
+    """`access_of`, with the `ToolReach` it was read from (None for a remote agent, offered none of our
+    tools): the export (S90-20) reads each connector tool's policy and approvers from the same brokered
+    tools the run is offered."""
     stored = spec.model_dump(mode="json")
     transient = Run(
         id="access-preview",
@@ -398,6 +408,7 @@ async def access_of(
     voice = isinstance(spec.runtime, VoiceRuntime)
 
     tools: list[AgentAccessTool] = []
+    reach: ToolReach | None = None
     if not remote:
         from tranibor_tools_mcp.tools import TOOL_SCHEMAS
 
@@ -426,7 +437,7 @@ async def access_of(
             if flag:
                 tools.append(_ok(name, "web", origin("web"), "read"))
         tools += reach.refused
-    return AgentAccess(
+    access = AgentAccess(
         agent=agent.slug,
         version=version,
         project=project.slug,
@@ -447,6 +458,7 @@ async def access_of(
             for m in spec.effective_memories()
         ],
     )
+    return access, reach
 
 
 async def _where_connectors_live(

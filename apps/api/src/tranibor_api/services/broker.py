@@ -26,7 +26,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +35,9 @@ from tranibor_core import telemetry
 from tranibor_core.argument_grants import conditional_policy, interpolate, narrowed, violation
 from tranibor_core.mcp import data_once, serializes
 from tranibor_core.temporal_connection import organisation_scope
+
+if TYPE_CHECKING:
+    from ..schemas.actions import ApprovalSpec
 
 from ..db.models import (
     AgentVersion,
@@ -599,6 +602,22 @@ def _rejection_reason(action: Any) -> str:
     return "no reason recorded"
 
 
+def approval_spec(tool: BrokerTool, project_slug: str) -> ApprovalSpec:
+    """Who approves a call of this tool that needs a person (ADR 0052): the members of the group the
+    organisation named for the operation — with at least a contributor's rank on the project —, otherwise
+    the project's owners (ADR 0035). `{project}-maintainers` is this project's maintainers (S59-11, as for
+    a workflow's people, S59-01): one operation rule of the organisation serves every project, the action
+    stores the resolved group. The proposed action and the export (S90-20) both read it here."""
+    from tranibor_core.dsl.groups import group_for
+
+    from ..schemas.actions import ApprovalSpec, Approver
+
+    if not tool.operation.approver_group:
+        return ApprovalSpec()
+    group = group_for(tool.operation.approver_group, project_slug)
+    return ApprovalSpec(approvers=[Approver.model_validate({"role": str(Role.CONTRIBUTOR), "group": group})])
+
+
 def _action_title(tool: Any) -> str:
     """The title of the action a governed tool call proposes: the tool's description, which an MCP server
     writes for a model and can run to several paragraphs, cut to what an action's title may hold (300).
@@ -669,7 +688,7 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
     from tranibor_contracts import ActionOrigin
 
     from ..rbac import SYSTEM
-    from ..schemas.actions import ActionCreate, ActionEffectSpec, ApprovalSpec, Approver
+    from ..schemas.actions import ActionCreate, ActionEffectSpec
     from .actions import propose
 
     effect: dict[str, Any] = {
@@ -688,26 +707,7 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
             "effect": "connector.call",
             "with": {"connector": tool.connector.name, **declared.compensation},
         }
-    # Who approves (ADR 0052): the members of the group the organisation named for this operation —
-    # with at least a contributor's rank on the project —, otherwise the project's owners (ADR 0035).
-    # `{project}-maintainers` is this project's maintainers (S59-11, as for a workflow's people, S59-01):
-    # one operation rule of the organisation serves every project, the action stores the resolved group.
-    from tranibor_core.dsl.groups import group_for
-
-    approval = (
-        ApprovalSpec(
-            approvers=[
-                Approver.model_validate(
-                    {
-                        "role": str(Role.CONTRIBUTOR),
-                        "group": group_for(tool.operation.approver_group, project.slug),
-                    }
-                )
-            ]
-        )
-        if tool.operation.approver_group
-        else ApprovalSpec()
-    )
+    approval = approval_spec(tool, project.slug)
     body = ActionCreate(
         kind=f"{tool.connector.name}.{tool.operation.name}",
         title=_action_title(tool),

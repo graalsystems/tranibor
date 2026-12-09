@@ -1625,6 +1625,39 @@ every level's approval `conditions` (`{level, rule, inert}`; `inert` when the op
 person for every call); each key is absent when there is none. The run's listing comes from the same function,
 so a tool shown as offered is one a run gets.
 
+### Export an agent's definition
+
+`GET /api/v1/orgs/{org}/agents/{slug}/export?project={project}&format=json|yaml|markdown` answers the agent's
+definition as the platform enforces it, for a person to read and keep
+([ADR 0249](adr/0249-an-agent-s-definition-is-exported-as-what-the-platform-enforces.md)): a document
+`kind: AgentExport` (`apiVersion: tranibor/v1`), validated by `agent-export.schema.json`. It holds:
+
+- **identity**: slug, version and the version's digest, scope, the responsible person, who may stop it
+  (`org_admin`; also `project_owner` for a project agent, the `owner` for a personal one) and where it comes
+  from (a plugin with its content digest and source, a fork's upstream, or written in the organisation);
+- **purpose**: the description and the instructions in full;
+- **model**, requested and resolved in the project;
+- **can**: every tool a run is offered, with its `access` (`read`, `write`, `unknown`, which counts as a
+  write), `effects`, `policy` (`allowed`, `approval`, `conditional`), who approves, and the argument
+  constraints and approval conditions per level;
+- **cannot**: every tool `/access` lists as refused, with a reason from a closed list
+  (`forbidden_by_organisation`, `forbidden_by_project`, `not_named_by_version`, `undeclared_by_plugin`,
+  `closed_by_drift`, `not_opened_by_project`) and `/access`'s sentence as `detail`;
+- **reads**: knowledge, skills, memories, the workspace and the network; **bounds**: limits, budgets, runtime
+  and isolation; **release**: the release policy and the eval cases;
+- **autonomy**: a level computed from the table, never declared: `0` advisory (no tool that writes, and a
+  workspace that is not `write`), `1` supervised (every write needs a person for every call), `2` bounded (a
+  write offered `allowed` or `conditional`, or a workspace that is `write`). Level `3` is never computed: a run
+  is always started by a workflow, a trigger, a schedule or a person, and `started_by` lists them.
+
+With `project`, its tools come from the function `/access` and a run's listing share, so the export cannot say a
+run is offered what it would not be. Without `project`, it is the version alone: the model, tools, knowledge,
+runtime and (when the version leaves it to the project) network are listed in `unresolved`, and the level is
+`null`. `version` picks another version (default: the one the project is served, else the latest). `yaml` is
+the same document; `markdown` is a sheet rendered from it, a table per tool source and the instructions in a
+fenced block. The export answers whoever may read `/access`, and is audited `agent.export` with the version,
+the project and the format.
+
 ## 3 ter. Register your agents
 
 An agent is an object of the organisation ([ADR 0033](adr/0033-agent-registry-and-skill-library.md)):
