@@ -44,6 +44,9 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     status: Mapped[str] = mapped_column(String(32), default="unknown")
     last_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: The last discovery its server answered, a person's or the schedule's (ADR 0254 §4); the schedule
+    #: discovers it again once the organisation's interval has passed. `last_check_at` moves on a test too.
+    discovered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: `<id>@<catalogue_version>` when installed from the MCP catalogue (ADR 0065); `NULL` otherwise.
     catalogue_entry: Mapped[str | None] = mapped_column(String(128), nullable=True)

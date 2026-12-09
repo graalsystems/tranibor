@@ -1950,6 +1950,11 @@ belong to the deployment:
   `release-assets.githubusercontent.com` for a github.com URL) are added to it; open them in your
   network policy too. An air-gapped deployment keeps it off, or points `url` at an internal mirror,
   re-signed with its own key given as `publicKey` (base64 of the 32-byte Ed25519 public key).
+- **Connector discovery on a schedule** (ADR 0254 §4): each API replica looks every minute for the MCP
+  connectors whose last discovery is older than `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S` (21600, six hours, by
+  default; at least 900, else the API refuses to start; `0` turns the schedule off) and discovers them again,
+  one at a time under a PostgreSQL advisory lock, so that a changed tool closes within that interval. An
+  organisation may lengthen its own interval, never shorten it.
 
 A server that authenticates per user with OAuth is listed but cannot be installed yet, and a server
 that runs as a local process (stdio) is listed with what to run: neither is something an install

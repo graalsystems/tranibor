@@ -11365,6 +11365,13 @@
    },
    {
     "default": null,
+    "name": "discovered_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
     "name": "created_by",
     "nullable": true,
     "server_default": null,

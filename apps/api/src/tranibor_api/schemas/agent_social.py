@@ -20,6 +20,7 @@ AgentNotificationKind = Literal[
     "rolled_back",
     "forked",
     "lifecycle_changed",
+    "tool_drifted",
 ]
 
 
