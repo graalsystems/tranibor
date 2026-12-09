@@ -4102,15 +4102,16 @@ as `org.update`), or on *Administration → Starting workflows from a discussion
 ### The MCP servers Ask can use
 
 *Administration › Ask* lists the organisation's connectors under **MCP servers Ask can use** ([ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)). An
-administrator opens a connector to Ask with its switch: every member's discussion with Ask can then read what
+administrator opens a connector to Ask by ticking its row and pressing **Open to Ask** (**Close** takes it back; several rows at once, each answered on its own): every member's discussion with Ask can then read what
 that server holds, **each as themselves**, so the server's own rights decide what each person sees. A connector
 that answers under its own identity only, an outpost, the MCP gateway and a non-MCP connector cannot be opened;
 the page says why. The page also names the tools Ask is not offered (past the cap, or a name the model APIs
 refuse), and a link to the connector opens the operations still closed in the organisation's policy: only the
 `allowed` reads are offered.
 
-A member sees, in the composer next to the model, the sources Ask can use and which one needs a connection; the
-same table is on *My connected accounts*. A source that reads with the person's own account (`user_consent`) is
+A member sees, in the composer next to the model, a **Sources** chip: the number of sources Ask can use, a dot when
+one needs a connection, and a list with a **Connect**, **Sign in again** or **Reconnect** button for it; the same
+table, **Sources Ask can use**, is on *My connected accounts*. The chip is absent when no source is open. A source that reads with the person's own account (`user_consent`) is
 connected once, from there. One that reads with the person's sign-in (`user_exchange`) asks to **sign in
 again** when the sign-in no longer reaches it (the sign-in lasts as long as the single sign-on session);
 after it the person is brought back to their discussion. Until then Ask says what it could not read and goes on

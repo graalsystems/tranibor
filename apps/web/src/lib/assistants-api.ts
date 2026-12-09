@@ -98,6 +98,8 @@ export type {
   ConversationModel,
   ConversationModelList,
   ConversationReport,
+  ConversationSource,
+  ConversationSourceList,
   ConversationSummary,
   Delegation,
   InboxItem,

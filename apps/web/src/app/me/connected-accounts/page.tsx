@@ -6,6 +6,7 @@ import {
   ConnectedAccounts,
   ReturnAfterConnection,
 } from "@/components/assistants/connected-accounts";
+import { MySources } from "@/components/assistants/my-sources";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { useMessages } from "@/lib/i18n";
 
@@ -23,6 +24,7 @@ export default function ConnectedAccountsPage() {
         title={t("shell.connectedAccounts.title")}
         eyebrow={t("shell.nav.assistants")}
       />
+      <MySources />
       <ConnectedAccounts />
     </div>
   );
