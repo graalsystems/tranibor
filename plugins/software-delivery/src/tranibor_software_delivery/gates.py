@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import fnmatch
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any
 
@@ -59,6 +59,10 @@ RUN_SCOPED_GATES: frozenset[str] = frozenset({"scope_respected"})
 PULL_REQUEST_GATES: frozenset[str] = frozenset(
     {"ci_green", "review_approved", "scans_ok", "provenance_signed"}
 )
+
+#: The CI conclusions `ci_green` takes for green, and a scan's results that hold nothing back.
+CI_GREEN: frozenset[str] = frozenset({"success", "succeeded", "neutral"})
+SCAN_OK: frozenset[str] = frozenset({"ok", "passed", "skipped"})
 
 
 @dataclass(slots=True, frozen=True)
@@ -107,6 +111,12 @@ class DeliveryFacts:
     head_sha: str | None = None
     repository: str | None = None
     branch: str | None = None
+    #: A change set of several repositories (ADR 0275 §6): each member's name, `url`, `branch`, judged
+    #: commit (`head_sha`), `pr_url` and its pull request's facts (`ci_status`, `review_state`, `scans`,
+    #: `signed`). The fields above then hold the whole change — the diff prefixed `<name>/`, the pull
+    #: requests' facts the worst of the members' — and a verdict names the member it comes from. Empty,
+    #: and left out of `as_mapping`, for a work item of one repository.
+    members: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
     def of(cls, ctx: GateContext) -> DeliveryFacts:
@@ -126,7 +136,16 @@ class DeliveryFacts:
         return cls(**values)
 
     def as_mapping(self) -> dict[str, Any]:
-        return asdict(self)
+        mapping = asdict(self)
+        if not self.members:
+            del mapping["members"]  # one repository: the facts it always had, key for key
+        return mapping
+
+    def where(self, test: Callable[[Mapping[str, Any]], bool]) -> str:
+        """` in `client`, `web``: the members of a change set whose pull request's fact `test` holds — the
+        ones a verdict comes from. Empty for one repository, whose verdict reads as it always did."""
+        names = [str(m.get("name")) for m in self.members if m.get("pr_url") and test(m)]
+        return f" in {', '.join(f'`{name}`' for name in names)}" if names else ""
 
 
 def delivery_context(facts: DeliveryFacts | None = None, **neutral: Any) -> GateContext:
@@ -413,17 +432,25 @@ def _ci_green(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     # failure escalated a work item whose CI, green 13 s later, had not finished (#5 of the
     # dev tenant, 09/10, S22-14).
     if d.ci_status in (None, "pending"):
-        return GateOutcome("ci_green", False, pending=True, detail="CI pending")
-    ok = d.ci_status in {"success", "succeeded", "neutral"}
-    return GateOutcome("ci_green", ok, detail=f"CI {d.ci_status}")
+        where = d.where(lambda m: m.get("ci_status") in (None, "pending"))
+        return GateOutcome("ci_green", False, pending=True, detail=f"CI pending{where}")
+    ok = d.ci_status in CI_GREEN
+    where = (
+        ""
+        if ok
+        else d.where(lambda m: m.get("ci_status") not in (None, "pending") and m["ci_status"] not in CI_GREEN)
+    )
+    return GateOutcome("ci_green", ok, detail=f"CI {d.ci_status}{where}")
 
 
 def _review_approved(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     d = DeliveryFacts.of(ctx)
     if d.review_state is None:
-        return GateOutcome("review_approved", False, pending=True, detail="review pending")
+        where = d.where(lambda m: m.get("review_state") is None)
+        return GateOutcome("review_approved", False, pending=True, detail=f"review pending{where}")
     ok = d.review_state == "approved"
-    return GateOutcome("review_approved", ok, detail=f"review {d.review_state}")
+    where = "" if ok else d.where(lambda m: m.get("review_state") not in (None, "approved"))
+    return GateOutcome("review_approved", ok, detail=f"review {d.review_state}{where}")
 
 
 def _scans_ok(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
@@ -438,12 +465,16 @@ def _scans_ok(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
                 "to the CI, or remove the `scans_ok` gate from the workflow",
             )
         return GateOutcome("scans_ok", False, pending=True, detail="scans pending")
-    failed = [name for name in required if d.scans.get(name, "pending") not in {"ok", "passed", "skipped"}]
+    failed = [name for name in required if d.scans.get(name, "pending") not in SCAN_OK]
     pending = [name for name in required if d.scans.get(name) is None]
     if pending:
-        return GateOutcome("scans_ok", False, pending=True, detail=f"scans pending: {', '.join(pending)}")
+        where = d.where(lambda m: any((m.get("scans") or {}).get(name) is None for name in pending))
+        return GateOutcome(
+            "scans_ok", False, pending=True, detail=f"scans pending: {', '.join(pending)}{where}"
+        )
+    where = d.where(lambda m: any((m.get("scans") or {}).get(name) not in SCAN_OK for name in failed))
     return GateOutcome(
-        "scans_ok", not failed, detail="scans OK" if not failed else f"failed: {', '.join(failed)}"
+        "scans_ok", not failed, detail="scans OK" if not failed else f"failed: {', '.join(failed)}{where}"
     )
 
 
@@ -453,15 +484,17 @@ def _scans_ok(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
 def _provenance_signed(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     d = DeliveryFacts.of(ctx)
     if d.signed is None:
+        where = d.where(lambda m: m.get("signed") is None)
         if d.ci_status in {"success", "failure", "neutral", "succeeded"}:
             return GateOutcome(
                 "provenance_signed",
                 False,
-                detail="no provenance check on the pull request: add one to the CI (a check named "
+                detail=f"no provenance check on the pull request{where}: add one to the CI (a check named "
                 "`provenance`), or remove the `provenance_signed` guarantee from the workflow",
             )
-        return GateOutcome("provenance_signed", False, pending=True, detail="provenance pending")
-    return GateOutcome("provenance_signed", d.signed, detail="signed" if d.signed else "not signed")
+        return GateOutcome("provenance_signed", False, pending=True, detail=f"provenance pending{where}")
+    where = "" if d.signed else d.where(lambda m: m.get("signed") is False)
+    return GateOutcome("provenance_signed", d.signed, detail="signed" if d.signed else f"not signed{where}")
 
 
 def _already_fixed_proven(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
@@ -612,11 +645,13 @@ def register_gates() -> None:
 
 __all__ = [
     "ADR_PATTERN",
+    "CI_GREEN",
     "DIFF_GATES",
     "GATES",
     "PROVIDER",
     "PULL_REQUEST_GATES",
     "RUN_SCOPED_GATES",
+    "SCAN_OK",
     "DeliveryFacts",
     "delivery_context",
     "register_gates",

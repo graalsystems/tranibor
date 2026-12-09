@@ -850,6 +850,19 @@ a member on the runner's file system (`file://`, a path) needs none. Without `de
 one repository is the root, exactly as before. Files the agent writes at the root, outside every member,
 are in no repository and are never delivered.
 
+**The guarantees of a change across several repositories** (ADR 0275 §6, S58-13). Once a ticket of a
+scope of several holds a pull request or a pushed branch in some `write` member, its guarantees judge the
+whole change at once. The diff is one: each member's files prefixed with its name (`client/src/api.ts`), so
+`scope_respected`, `diff_size_max` and the other diff guarantees hold over every repository together (a
+run's own writes are read from `start_commit:<name>` in each member). `ci_green`, `review_approved`,
+`scans_ok` and `provenance_signed` take the worst member's: a failure in one fails the change, a pending
+one keeps it pending, a review approved on one pull request only is not approved, and the verdict names
+the member ("CI failure in `client`"). Each evaluation reads every pull request again, so a missed event
+on one of them is caught by the next poll. The commit judged in each member is recorded by repository for
+the merge, and the `tranibor/scope` and `tranibor/evidence` checks are marked on each pull request at its
+own head, with that repository's files. A read-only member, or one the change left untouched, is not
+judged. A ticket of one repository is judged exactly as before.
+
 A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
 To make one ticket work on another repository, pick it in the ticket's *Repository* selector, give
