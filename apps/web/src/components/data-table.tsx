@@ -5,8 +5,10 @@ import { ArrowDown, ArrowUp, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type KeyboardEvent,
   type MouseEvent,
@@ -52,8 +54,8 @@ export interface BulkAction<T> {
    * the table with a button that runs it. An error the gesture throws stays shown there.
    */
   confirm?: (rows: T[]) => ReactNode;
-  /** The label of that button: the verb. Defaults to `label` when it is text. */
-  confirmLabel?: string;
+  /** The label of that button: the verb, or the verb said of these rows. Defaults to `label` when it is text. */
+  confirmLabel?: string | ((rows: T[]) => string);
   /** A reason the confirmation asks for (stopping work, ADR 0142 §3), handed to `run`. */
   reason?: { label: string; required?: boolean; maxLength?: number };
 }
@@ -170,6 +172,14 @@ export function DataTable<T>({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [running, setRunning] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<BulkAction<T> | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const refocus = useRef(false);
+  // Once the cancelled confirmation is gone and its button enabled again, the focus goes back to it.
+  useEffect(() => {
+    if (confirming !== null || !refocus.current) return;
+    refocus.current = false;
+    opener.current?.focus();
+  }, [confirming]);
 
   const found = useMemo(() => {
     const matched = matchRows(rows, query, searchText);
@@ -286,9 +296,12 @@ export function DataTable<T>({
             <button
               key={action.key}
               type="button"
-              onClick={() =>
-                action.confirm ? setConfirming(action) : void runAction(action)
-              }
+              onClick={(event) => {
+                if (!action.confirm) return void runAction(action);
+                // Cancelling gives the focus back to the button that asked (ADR 0034).
+                opener.current = event.currentTarget;
+                setConfirming(action);
+              }}
               disabled={
                 chosen.length === 0 ||
                 running !== null ||
@@ -316,7 +329,9 @@ export function DataTable<T>({
         <Confirmation
           question={confirming.confirm(chosen)}
           confirmer={
-            confirming.confirmLabel ??
+            (typeof confirming.confirmLabel === "function"
+              ? confirming.confirmLabel(chosen)
+              : confirming.confirmLabel) ??
             (typeof confirming.label === "string"
               ? confirming.label
               : t("dataTable.confirm"))
@@ -328,7 +343,10 @@ export function DataTable<T>({
             setSelected(new Set());
           }}
           onDone={() => setConfirming(null)}
-          onAnnuler={() => setConfirming(null)}
+          onAnnuler={() => {
+            setConfirming(null);
+            refocus.current = true;
+          }}
         />
       )}
 

@@ -207,6 +207,7 @@ export const shell = {
   "shell.tokensCard.col.lastUsed": "Last used",
   "shell.tokensCard.search": "Search the tokens",
   "shell.tokensCard.revokeManyQuestion": "Revoke these {n} tokens? Every client using one of them is refused from its next call — a token does not come back.",
+  "shell.tokensCard.revokeMany": "Revoke {n} tokens",
   "shell.tokensCard.new": "New access token",
   "shell.tokensCard.nameHint": "What the token is for (cli, claude-code…): it expires in 90 days.",
   "shell.tokensCard.copied": "I have copied it",

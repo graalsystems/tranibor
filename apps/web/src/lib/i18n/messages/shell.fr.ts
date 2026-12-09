@@ -215,6 +215,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.tokensCard.col.lastUsed": "Dernière utilisation", // lang: fr-ok
   "shell.tokensCard.search": "Rechercher un jeton", // lang: fr-ok
   "shell.tokensCard.revokeManyQuestion": "Révoquer ces {n} jetons ? Tout client qui en utilise un est refusé dès son prochain appel — un jeton ne revient pas.", // lang: fr-ok
+  "shell.tokensCard.revokeMany": "Révoquer {n} jetons", // lang: fr-ok
   "shell.tokensCard.new": "Nouveau jeton d’accès", // lang: fr-ok
   "shell.tokensCard.nameHint": "À quoi sert le jeton (cli, claude-code…) : il expire dans 90 jours.", // lang: fr-ok
   "shell.tokensCard.copied": "Je l’ai copié", // lang: fr-ok
