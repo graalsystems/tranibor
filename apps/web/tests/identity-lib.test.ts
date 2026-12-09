@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  excludingBlocks,
   formStatus,
   groupInstanceRows,
   instanceStatus,
@@ -7,8 +8,9 @@ import {
   keptBlocks,
   pairedSecret,
   pathSpans,
+  shownFacts,
 } from "@/lib/identity";
-import type { AdminSection } from "@/lib/types";
+import type { AdminForm, AdminSection } from "@/lib/types";
 
 const row = (key: string, value: string, label = key) => ({ key, label, value, source: "settings" });
 
@@ -103,5 +105,33 @@ describe("the Identity page's pure helpers (OR-1209-identity)", () => {
       ],
     } as AdminSection;
     expect(keptBlocks(section).map((k) => k.index)).toEqual([1]);
+  });
+});
+
+describe("a form block's facts and exclusions (#2955, #2956)", () => {
+  it("shows the facts the read returned, in the declared order, and drops the empty ones", () => {
+    const facts = [
+      { key: "b", label: "B" },
+      { key: "a", label: "A" },
+      { key: "c", label: "C" },
+      { key: "d", label: "D" },
+      { key: "e", label: "E" },
+    ];
+    expect(shownFacts(facts, { a: "1", b: "2", c: "", d: null })).toEqual([facts[0], facts[1]]);
+    expect(shownFacts(facts, undefined)).toEqual([]);
+    expect(shownFacts(undefined, { a: "1" })).toEqual([]);
+    // A falsy value that is not empty is a value.
+    expect(shownFacts([{ key: "n", label: "N" }], { n: 0 })).toHaveLength(1);
+  });
+
+  it("names the forms a block excludes, never itself, and ignores a title that is not among the blocks", () => {
+    const form = (title: string, excludes?: string[]) =>
+      ({ kind: "form", title, schema: {}, read: `/${title}`, write: `/${title}`, excludes }) as AdminForm;
+    const saml = form("SAML", ["OIDC", "SAML", "Gone"]);
+    const oidc = form("OIDC", ["SAML"]);
+    const table = { kind: "table", title: "OIDC", list: "/t", columns: [] } as unknown as AdminSection["blocks"][number];
+    expect(excludingBlocks(saml, [saml, oidc, table])).toEqual([oidc]);
+    expect(excludingBlocks(oidc, [oidc])).toEqual([]);
+    expect(excludingBlocks(form("x"), [saml, oidc])).toEqual([]);
   });
 });

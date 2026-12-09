@@ -471,6 +471,20 @@ def _check_the_sections(served: set[tuple[str, str]]) -> None:
         for block in section["blocks"]:
             if "permission" in block and block["permission"] not in known_permissions:
                 raise RuntimeError(f"section `{name}` : unknown block permission `{block['permission']}`")
+        forms = [b for b in section["blocks"] if b["kind"] == "form"]
+        for block in forms:
+            fields = set(block.get("schema", {}).get("properties", {}))
+            for fact in block.get("facts", []):
+                if fact["key"] in fields:
+                    raise RuntimeError(
+                        f"section `{name}` : fact `{fact['key']}` is also a field of form `{block['title']}`"
+                    )
+            for excluded in block.get("excludes", []):
+                if not any(other is not block and other["title"] == excluded for other in forms):
+                    raise RuntimeError(
+                        f"section `{name}` : form `{block['title']}` excludes `{excluded}`, "
+                        "which names no other form block"
+                    )
         for method, path in section_paths(section):
             if (method, shape(API_PREFIX + path)) not in known:
                 raise RuntimeError(

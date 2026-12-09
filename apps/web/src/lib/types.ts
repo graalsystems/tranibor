@@ -452,6 +452,7 @@ export type {
 export type {
   UiManifest as AdminSection,
   UiManifestAction as AdminAction,
+  UiManifestFact as AdminFact,
   UiManifestForm as AdminForm,
   UiManifestPreview as AdminPreview,
   UiManifestSecretOnce as AdminSecretOnce,

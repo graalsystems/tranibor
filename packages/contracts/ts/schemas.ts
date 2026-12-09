@@ -2465,6 +2465,18 @@ export type UiManifestForm = {
   read: UiManifestPath;
   write: UiManifestPath;
   write_method?: "PUT" | "PATCH" | "POST";
+  /** optional (#2955): read-only values the form's `read` returns beyond its schema (what the identity provider must be told, or the state of a write-only secret). They are shown under the title and never sent back on `write`. A key the read omits or leaves empty is not drawn. A key may not also be a `schema` property (start-up refuses it). Announced by `form_facts` in `SECTION_FEATURES`. */
+  facts?: Array<UiManifestFact>;
+  /** optional (#2956): the titles of the same section's form blocks this one cannot be set up alongside. While one of them is configured, the console says so; the write route stays the judge. Start-up refuses a title that names no other form block of the section. Announced by `form_excludes` in `SECTION_FEATURES`. */
+  excludes?: Array<string>;
+};
+
+export type UiManifestFact = {
+  key: string;
+  label: string;
+  description?: string;
+  /** `url` and `code` are copyable; `state` draws a `set` / `missing` value as a badge. */
+  format?: "text" | "code" | "url" | "state";
 };
 
 export type UiManifestColumn = {

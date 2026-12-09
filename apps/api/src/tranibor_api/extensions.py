@@ -96,9 +96,19 @@ _SECTIONS: list[dict[str, Any]] = []
 # (S91-31b): a `preview` block draws a mock of the console in light and dark from tokens it is given.
 # `table_list` (OR-1204A, ADR 0265): a `table` block is a list with search, pages and sortable columns, whose
 # rows open a page of their own; it may declare its `create` gesture (a Create button opening a page of its
-# own) and its `bulk_actions` (gestures on the ticked rows, never `reauth`).
+# own) and its `bulk_actions` (gestures on the ticked rows, never `reauth`). `form_facts` (#2955): a `form`
+# block may declare `facts`, read-only values its `read` returns (never written back). `form_excludes`
+# (#2956): a `form` block may name, in `excludes`, the other forms of its section it cannot coexist with.
 SECTION_FEATURES: frozenset[str] = frozenset(
-    {"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list"}
+    {
+        "block_permission",
+        "asset_upload",
+        "section_icon",
+        "theme_preview",
+        "table_list",
+        "form_facts",
+        "form_excludes",
+    }
 )
 
 #: The identity functions the core serves itself since ADR 0170, so that an extension that used to provide
