@@ -694,6 +694,10 @@ export type ConnectorOperation = {
   arguments?: {
     [key: string]: unknown;
   } | null;
+  /** the organisation's approval condition: a JSON Schema (2020-12, no $ref, at most 8 KiB) over the call's arguments: a call that satisfies it asks a person before it runs, whatever the policy says (ADR 0250). It only adds a person: it never frees a call the policy asks about or forbids, and a call it cannot evaluate asks a person. `{project}` is the run's project slug */
+  approval_when?: {
+    [key: string]: unknown;
+  } | null;
   /** the arguments the organisation's rule says the PLATFORM fills on a governed call of this operation, never the agent: what a connector type or a plugin's server declares for its own operations (`platform_arguments` of `plugin-server.schema.json`), said here by the administrator for a discovered tool, which declares nothing. Empty for an operation whose type or plugin server declares them. For a write through an outpost, listing `action_key` is the statement that the operation takes the platform's idempotency key: after a doubt it may be delivered again with the same key (ADR 0149 §5-6) */
   platform_arguments?: Array<PlatformArgument>;
   /** the administrator's explicit statement that an in-doubt outcome is accepted for this operation: a write through an outpost is delivered at most once, and when the instance that claimed it never answers, its action ends `in_doubt` (ADR 0149 §5-6). True only for a write of a connector of type `mcp-outpost` */
@@ -1205,6 +1209,10 @@ export type OperationPatch = {
   arguments?: {
     [key: string]: unknown;
   } | null;
+  /** the organisation's approval condition (see `ConnectorOperation`); same refusals as `arguments`, and refused (422) on an operation whose policy already asks a person or forbids; absent leaves it, null clears it */
+  approval_when?: {
+    [key: string]: unknown;
+  } | null;
   /** the arguments the platform fills on a governed call of this operation (see `ConnectorOperation`); absent leaves them, null or an empty list clears them. Refused (422) for a read, for an operation whose type or plugin server declares its own, when it names an argument the operation's input schema does not have, and when clearing `action_key` would leave an open write of a connector at an outpost with neither statement (ADR 0149 §6) */
   platform_arguments?: Array<PlatformArgument> | null;
   /** true: an in-doubt outcome is accepted for this operation, explicitly (see `ConnectorOperation`); absent leaves it, null or false withdraws it. Refused (422) for anything but a write of a connector at an outpost, and when withdrawing it would leave an open write of such a connector with neither statement (ADR 0149 §6) */
@@ -1227,12 +1235,24 @@ export type ProjectOperation = {
   project_arguments?: {
     [key: string]: unknown;
   } | null;
+  /** the organisation's approval condition (ADR 0250) */
+  org_approval_when?: {
+    [key: string]: unknown;
+  } | null;
+  /** this project's approval condition, beside the organisation's: either one that matches asks a person (ADR 0250) */
+  project_approval_when?: {
+    [key: string]: unknown;
+  } | null;
 };
 
 export type ProjectOperationPut = {
   policy: "allowed" | "approval" | "forbidden";
   /** binds the call's arguments on top of the organisation's rule and the agent's grant (ADR 0128); same refusals as the organisation's; absent or null clears it */
   arguments?: {
+    [key: string]: unknown;
+  } | null;
+  /** this project's approval condition (see `ConnectorOperation`), beside the organisation's; refused (422) when the effective policy already asks a person or forbids; absent or null clears it */
+  approval_when?: {
     [key: string]: unknown;
   } | null;
 };
@@ -3292,12 +3312,16 @@ export type AgentOwnerChange = {
   email: string;
 };
 
-/** A tool grant that binds the call's arguments (ADR 0128): `sync_application` on the application `shop` only. The call's arguments must satisfy `arguments` on top of the operation's input schema, and of the organisation's rule and the project's policy: all of them. A call outside is refused (400, problem `arguments_outside_grant`, naming the level and the JSON path). */
+/** A tool grant that binds the call's arguments (ADR 0128): `sync_application` on the application `shop` only. The call's arguments must satisfy `arguments` on top of the operation's input schema, and of the organisation's rule and the project's policy: all of them. A call outside is refused (400, problem `arguments_outside_grant`, naming the level and the JSON path). It may also carry `approval_when` (ADR 0250): a call of this agent that satisfies it asks a person before it runs; a session, which no person watches, refuses such a call (403, problem `approval_required`). A grant carries `arguments`, `approval_when` or both. */
 export type AgentToolGrant = {
   /** the operation, or a `prefix_*` pattern */
   name: string;
+  /** the grant's approval condition, with the refusals of `arguments`; it only adds a person, never frees a call */
+  approval_when?: {
+    [key: string]: unknown;
+  };
   /** a JSON Schema (2020-12, no $ref, no remote anything, at most 8 KiB); `{project}` is the run's project slug. It names only arguments the operation has, and the pattern must match an operation of an organisation connector (422 when the version is written) */
-  arguments: {
+  arguments?: {
     [key: string]: unknown;
   };
 };
