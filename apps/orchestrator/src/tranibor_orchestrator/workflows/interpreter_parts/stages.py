@@ -211,19 +211,9 @@ class StagesMixin(InterpreterBase):
             decision = self._identical_failure(engine, transition, result, decision)
             decision = await self._already_fixed(params, engine, transition, result, run_id, decision)
         if decision.next_state == engine.question_state() and result.status is StageStatus.NEEDS_HUMAN:
-            await self._create_request(
-                params,
-                transition,
-                kind="question" if result.questions else "approval",
-                payload={
-                    "question": result.questions[0].text if result.questions else result.summary,
-                    "options": list(result.questions[0].options) if result.questions else [],
-                    "summary": result.summary,
-                    "run_id": run_id,
-                },
-            )
+            await self._ask_the_person(params, transition, result, run_id)
             if (
-                result.questions
+                (result.questions or self.awaited is not None)
                 and {"suspend", "resume"} <= set(capabilities)
                 and workflow.patched(SUSPEND_AROUND_HUMAN)
             ):

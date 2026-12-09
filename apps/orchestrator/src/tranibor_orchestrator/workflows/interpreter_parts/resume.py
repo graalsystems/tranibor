@@ -151,6 +151,7 @@ class ResumeMixin(InterpreterBase):
         self.pending_request = None
         self.rerun_requested = False
         self.resume_point = None
+        self.awaited = None  # answered, by a person or by the platform: nothing left to wait for
         # The condition first, `patched` next: a rerun asks its marker, an answer its own.
         marker = ANSWER_GRANTS_ONE_ATTEMPT if answer is not None else RERUN_GRANTS_ONE_ATTEMPT
         if engine is not None and workflow.patched(marker):
