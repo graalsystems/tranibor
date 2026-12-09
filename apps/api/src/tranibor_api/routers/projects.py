@@ -527,7 +527,7 @@ async def delete_project(ctx: ProjectCtx, session: Db) -> None:
     from ..temporal import stop_memory_ingestion, stop_tracker_reconciliation
 
     await stop_tracker_reconciliation(ctx.slug)
-    await stop_memory_ingestion(ctx.slug)
+    await stop_memory_ingestion(ctx.slug, ctx.project.org_id)
 
 
 @router.post("/projects/{id}/suspend", response_model=ProjectDto, operation_id="suspendProject")
@@ -603,7 +603,7 @@ async def _activate_without_steps(ctx: ProjectCtx, session: Db, *, dry_run: bool
         await start_tracker_reconciliation(ctx.slug)
         # The memory is fed from activation on (S51-02), unless the project's policy disables it.
         if memory:
-            await start_memory_ingestion(ctx.slug)
+            await start_memory_ingestion(ctx.slug, ctx.project.org_id)
     return _provision_status(ctx.project)
 
 

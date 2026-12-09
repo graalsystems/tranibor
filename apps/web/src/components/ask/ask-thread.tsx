@@ -17,6 +17,7 @@ import { sayPhrase } from "./phrase";
 import { carriesFiles, Composer, type ComposerHandle } from "./composer";
 import { EffortChip } from "./effort-chip";
 import { takeFirstQuestion } from "./first-question";
+import { SourcesChip } from "./sources-chip";
 import { isModelRefusal, ModelChip, useConversationModels } from "./model-chip";
 import { SuggestionChips, useDiscussionSuggestions } from "./suggestions";
 import { useFocusTicket } from "./use-focus-ticket";
@@ -533,6 +534,7 @@ export function AskThread({
           <>
             <EffortChip value={effortOf(conversation?.effort)} disabled={!idle} onChange={(effort) => void chooseEffort(effort)} />
             <ModelChip models={models.data} value={conversation?.model ?? null} disabled={!idle} onChange={(model) => void chooseModel(model)} />
+            <SourcesChip conversation={id} returnTo={`/ask/${id}`} disabled={!idle} />
           </>
         }
         above={

@@ -1001,12 +1001,17 @@
     },
     "delivery": {
       "x-plugin": "software-delivery",
-      "description": "The software-delivery plugin's section (ADR 0181 C2): the repository the stage works on and the project's commands. Absent for a project without a repository: the runner then prepares an empty directory, clones nothing, pushes nothing, and the guarantees that read a diff refuse for lack of matter (ADR 0012, limit no. 1).",
+      "description": "The software-delivery plugin's section (ADR 0181 C2): the repository the stage works on and the project's commands. Absent for a project without a repository: the runner then prepares an empty directory, clones nothing, pushes nothing, and the guarantees that read a diff refuse for lack of matter (ADR 0012, limit no. 1). A work item whose scope holds several repositories (ADR 0275) also carries `repositories`, and `repo` is then its lead member.",
       "type": [
         "object",
         "null"
       ],
       "additionalProperties": false,
+      "dependentRequired": {
+        "repositories": [
+          "repo"
+        ]
+      },
       "properties": {
         "repo": {
           "type": [
@@ -1033,6 +1038,58 @@
               "type": "integer",
               "minimum": 1,
               "default": 50
+            }
+          }
+        },
+        "repositories": {
+          "description": "The work item's scope when it holds several repositories (ADR 0275), and only then: a scope of one is `repo` alone and this field is not written. Each member is cloned into `<root>/<path>/` with its own git directory; `repo` is the lead member (the project's primary when it is a member, else the first). Names, URLs and paths are each unique; `path` is never `.` here.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "required": [
+              "url",
+              "base_branch",
+              "work_branch",
+              "name",
+              "path"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "base_branch": {
+                "type": "string"
+              },
+              "work_branch": {
+                "type": "string"
+              },
+              "clone_depth": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 50
+              },
+              "name": {
+                "description": "The repository's name in its project (ADR 0124).",
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+              },
+              "access": {
+                "description": "`write`: cloned, changed and pushed. `read`: cloned for the agent to read, never pushed (ADR 0275 §4).",
+                "type": "string",
+                "enum": [
+                  "write",
+                  "read"
+                ],
+                "default": "write"
+              },
+              "path": {
+                "description": "The directory the member is cloned into, relative to the workspace's root: its name. `.` (the root) is only what a scope of one is read as.",
+                "type": "string",
+                "pattern": "^(\\.|[a-z0-9][a-z0-9-]{0,62})$"
+              }
             }
           }
         },

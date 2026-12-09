@@ -114,6 +114,8 @@ import type {
   SkillSources,
   SkillUpdate,
   SkillVersion,
+  AskConnector,
+  AskConnectorList,
   AskKnowledge,
   KnowledgeBase,
   KnowledgeDistillEstimate,
@@ -223,6 +225,8 @@ import type {
   PendingList,
   Memory,
   MemoryAbReport,
+  MemoryOverview,
+  ProjectMemorySummary,
   GatewayKeyPage,
   ActionPage,
   OrgConnectorPage,
@@ -1176,6 +1180,14 @@ export const api = {
     request<KnowledgeBase>(`/projects/${encodeURIComponent(project)}/knowledge`, { method: "POST", body: JSON.stringify(body) }),
   /** What Ask can read (S63-71): administrators only. */
   askKnowledge: (org: string) => request<AskKnowledge>(`/orgs/${org}/ask/knowledge`),
+  /** The MCP servers Ask can use (S63-118, ADR 0277): administrators only; every connector, why one cannot be opened. */
+  askConnectors: (org: string) => request<AskConnectorList>(`/orgs/${org}/ask/connectors`),
+  /** Opens a connector to Ask (idempotent): every member's discussion is offered its reads, each as the person. */
+  offerAskConnector: (org: string, name: string) =>
+    request<AskConnector>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, { method: "PUT" }),
+  /** Closes it to Ask again (idempotent, 204). */
+  withdrawAskConnector: (org: string, name: string) =>
+    request<void>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, { method: "DELETE" }),
   updateKnowledgeBase: (org: string, slug: string, body: KnowledgeBasePatch) =>
     request<KnowledgeBase>(`/orgs/${org}/knowledge/${slug}`, { method: "PATCH", body: JSON.stringify(body) }),
   /** Who holds a role on a base (S42-11): readable and replaceable by callers who can share it. */
@@ -2052,6 +2064,14 @@ export const api = {
   /** Tickets with and without a memory over the last `weeks` (1-52): the report's verdict says whether memory helps. */
   memoryAbReport: (org: string = DEFAULT_ORG, weeks = 4) =>
     request<MemoryAbReport>(`/orgs/${org}/memory/ab-report${query({ weeks: String(weeks) })}`),
+  /** The project memories the caller reads: on or off, answering or not, the queue and the runs given a memory (#2776). */
+  projectMemoryOverview: (org: string = DEFAULT_ORG, weeks = 4) =>
+    request<MemoryOverview>(`/orgs/${org}/memory/projects${query({ weeks: String(weeks) })}`),
+  /** The same summary for one project, for its memory page (#2776). */
+  projectMemoryHealth: (id: string, weeks = 4) =>
+    request<ProjectMemorySummary>(`/projects/${qualify(id)}/memory/health${query({ weeks: String(weeks) })}`),
+  /** The readable projects whose memory loop's last cycle failed, for the inbox (#2776). */
+  memoryIngestionFailures: (org: string = DEFAULT_ORG) => request<MemoryOverview>(`/orgs/${org}/memory/failures`),
   /** Platform administrators only: the keys the model gateway minted for runs, never the secret. */
   gatewayKeys: (params: { q?: string; state?: "active" | "revoked"; cursor?: string; limit?: number } = {}) =>
     request<GatewayKeyPage>(

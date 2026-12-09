@@ -15,6 +15,7 @@ import {
 import { Status, propose } from "@/components/actions/status";
 import { orgConnectorHref } from "@/lib/connector-link";
 import { WatchedAgentsCard } from "@/components/agents/social";
+import { MemoryFailuresCard } from "@/components/project-memories";
 import { DecisionBar } from "@/components/decision-bar";
 import {
   Alert,
@@ -498,6 +499,8 @@ export function InboxView({
           {t("inbox.addressedNote")}
         </p>
       </Disclosure>
+
+      <MemoryFailuresCard failures={inbox.memoryFailures} />
 
       {!project && <WatchedAgentsCard org={org} />}
     </div>

@@ -5220,6 +5220,46 @@ stories:
     size: S
     depends_on: [S63-45, S63-52, S63-75]
     notes: "Seen live on dev 2026-12-03 (0.30.3, ask 0.2.1, an organisation discussion): cited reads absent from sources and reach; an organisation card of what waits taken for 'the focus shown'; raw states, tool names and 'inbox' in answers; confirm_url on /conversations instead of /ask. ADRs 0235, 0236, 0239."
+  - id: S63-117
+    title: "docs(adr): ADR 0277, Ask uses the MCP servers an administrator opens to it, each member as themselves"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-89]
+    notes: "The decision, the amended-by banners, the index row."
+  - id: S63-118
+    title: "contract(api), feat(api): the reach, the identity link and the endpoints of ADR 0277"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-117]
+    notes: "org_connectors.offered_to_ask; the house assistant is offered the allowed reads of an opened connector as the person; SignInAgain becomes account_not_connected with a connect URL; three admin paths and GET /me/conversations/sources."
+  - id: S63-119
+    title: "feat(web): the Sources chip, the member's table and the administrator's table (ADR 0277)"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-118]
+    notes: "A chip in the composer, a table on My connected accounts, a table on /admin/ask with the open and close switch."
+  - id: S63-120
+    title: "fix(plugin): Ask 0.3.5 instructions for the organisation's sources (ADR 0277)"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-118]
+    notes: "How to use, cite and survive a refusal from a source."
+  - id: S63-121
+    title: "feat(api,web): inline writes through a reached connector (ADR 0277, phase 2)"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-118]
+    notes: "The allowed write operations of a reached connector as proposals the person confirms, run as the person."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
