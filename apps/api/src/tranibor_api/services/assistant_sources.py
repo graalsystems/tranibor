@@ -4,8 +4,10 @@
 The manifest says what each need reads and which operations it uses (`assistant_catalogue.needs_of`); the
 installation says which connector each need is bound to. This module puts the two together for the
 person's Sources tab: the connector's name and type, whether the person's conversations can reach it (a
-conversation runs in the person's own space, ADR 0134), and, operation by operation, whether a call can be
-made (the connector serves it and the organisation does not keep it `forbidden`).
+conversation runs in the person's own space, ADR 0134: a connector open to every project, one turned on for
+that space, or since S63-89 one whose binding an administrator made while it was `selected_projects`,
+`lifts_availability`), and, operation by operation, whether a call can be made (the connector serves it and
+the organisation does not keep it `forbidden`).
 
 It reveals no configuration, secret or error text; a link to the connector's page is offered only to a
 person who may read the organisation's connectors.
@@ -88,7 +90,11 @@ async def needs_for(
                         name=connector.name,
                         type=connector.type,
                         enabled=binding.enabled,
-                        reachable=connector.availability != SELECTED_PROJECTS or connector.id in enabled,
+                        # S63-89: an administrator's binding lifts `selected_projects` (ADR 0133 amendment);
+                        # any other binding follows the connector's availability (ADR 0074).
+                        reachable=connector.availability != SELECTED_PROJECTS
+                        or binding.lifts_availability
+                        or connector.id in enabled,
                         link=may_read,
                     ),
                 }

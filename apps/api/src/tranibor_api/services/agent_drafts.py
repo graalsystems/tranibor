@@ -59,8 +59,20 @@ PER_MINUTE = 10
 limiter = RateLimiter(PER_MINUTE)
 
 
+#: The code of a `DraftingError` raised because the organisation has no `agent-drafter` to draft with:
+#: a state the organisation fixes by installing a plugin, answered 409 (finding #2703).
+NO_DRAFTER = "no_drafter"
+#: Every other `DraftingError`: the gateway cannot draft, or its answer holds nothing usable (502).
+GATEWAY = "gateway"
+
+
 class DraftingError(RuntimeError):
-    """The gateway cannot draft, or its answer holds nothing usable; the message says why."""
+    """The platform cannot draft; the message says why and `code` says whose problem it is:
+    `no_drafter` (the organisation lacks the `agent-drafter` agent) or `gateway` (the model gateway)."""
+
+    def __init__(self, message: str, code: str = GATEWAY) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass
@@ -216,7 +228,7 @@ async def instructions_for_drafter(session: AsyncSession, org_id: str) -> str:
     # Not rendered: the drafter's text quotes the template variables it teaches, as plain words.
     text = (own or {}).get("instructions") or await catalogue_instructions(session, org_id, AGENT)
     if not text:
-        raise DraftingError(f"no `{AGENT}` agent: install the plugin `authoring`, which ships it")
+        raise DraftingError(f"no `{AGENT}` agent: install the plugin `authoring`, which ships it", NO_DRAFTER)
     return str(text)
 
 
@@ -417,6 +429,8 @@ async def draft(
 
 __all__ = [
     "AGENT",
+    "GATEWAY",
+    "NO_DRAFTER",
     "DraftingError",
     "FakeAgentDrafter",
     "GatewayAgentDrafter",

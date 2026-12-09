@@ -16,7 +16,7 @@ import { rich } from "@/components/assistants/rich";
 /**
  * Library → Plugins → one profile (S86-05, ADR 0224): the contract of tools a plugin declares, the servers
  * that say they implement it and the instances the organisation runs of each. Read only: instances are
- * added and deleted on the plugin's card, where the server is.
+ * added and deleted on the plugin's page, where the server is.
  */
 export default function ProfilePage() {
   return (

@@ -98,8 +98,8 @@ contents:
   declares a `webhook`. **A server's procedure applies to `connector: mcp/<plugin>`** (a plugin with one
   server) **or `mcp/<server>`**: the server's connector is an `mcp/mcp` connector, and the console's
   setup panel on it asks `connector:mcp/<plugin>`, then `connector:mcp/<server>`, then the generic
-  `connector:mcp/mcp`, the first that has a procedure winning (ADR 0215). Library → Plugins opens each
-  procedure an installed plugin brought, by its id. The documentation site publishes one page per
+  `connector:mcp/mcp`, the first that has a procedure winning (ADR 0215). An installed plugin's page
+  (Library → Plugins, then its row) opens each procedure it brought, by its id. The documentation site publishes one page per
   procedure of the plugins' repository, under **Connector setup**, rebuilt daily from its `main`
   (`tools/procedures/export_docs.py --site … --plugins …`).
 - **Servers** match `plugin-server.schema.json`:
@@ -503,7 +503,28 @@ PUT   /api/v1/orgs/{org}/assistants/{slug}/bindings/{need}  {"connector": "news-
 
 An installation is `incomplete` until its readiness has no item: each **required** need is bound to a
 connector of the organisation that serves every operation of the need (as discovered, with the same
-`access`) and can carry the need's identity mode, and each required key of `config_schema` has a value.
+`access`) and can carry the need's identity mode, each required key of `config_schema` has a value, and no required operation of a bound need is closed to a
+discussion (`need_closed`: `forbidden`, under `approval` for a `read` need, or restricted to `groups`, which a
+personal space never carries). The readiness also carries `warnings`, which never make it incomplete: an
+optional need's closed operations (`need_closed`), the web the agent names when the governed search does not
+serve a personal space (`web_not_offered`, with its reasons), and a house assistant whose manifest does not
+declare `knowledge: [{reach: person}]` (`knowledge_not_offered`). A need the
+administrator binds while its connector is `selected_projects` reaches the connector from the installation's
+discussions and task steps, which run in a personal space that is not among its projects (ADR 0133
+amendment, S63-89): the binding is the gesture, so only the administrator binds an enabled need to a
+`selected_projects` connector it is not bound to yet (403 for an owner group), and the binding records it
+(`lifts_availability`); an owner saving the same connector again (an approval, the switch of an optional
+need) keeps what is stored. Each `assistant.bind` audit row carries the connector's `availability`,
+`lifts_availability` and the binding's `previous_lift`, so a lift is audited like the availability change it
+amounts to (`org.connector.availability`). A binding made while the connector was open to every project, or before S63-89,
+lifts nothing: the need's discussions and tasks reach the connector only from the spaces it is turned on for,
+and the readiness names the audience members left out (`need_unreachable`, a warning, `rebind: true`) until
+the administrator binds the need again, from the installation page's "Give `X` to the assistant" button
+beside the warning or with `PUT /orgs/{org}/assistants/{slug}/bindings/{need}`. While such a lift stands, a
+change of the installation's audience is the administrator's as well (403 for an owner group), since the audience
+is who the lift reaches (a stored lift counts while its need is switched off or its connector reopened). A write approved in the console under the connector's own identity is never lifted: it is an
+action of the person's space, so a discussion proposes it only where the connector is turned on for that
+space, and the readiness names the audience members it leaves out (`need_unreachable`).
 The console draws the installation form from `config_schema`: scalars, choices (`enum`, or a `oneOf`/`anyOf` of
 `const`s with their `title`), nullable or mixed scalars (`anyOf` of simple types), lists of scalars or of fixed
 objects (nested to any depth that is written out), fixed objects, and local `$ref`s (`#/$defs/…`,
@@ -800,7 +821,9 @@ POST   /api/v1/orgs/{org}/plugin-approvals/{id}/approve
 ```
 
 In the console: **Library → Plugins** (sources, what they offer, what is installed, the requests waiting
-for a second administrator).
+for a second administrator). What is installed is a table (ADR 0265) whose rows open each plugin's page,
+`/library/plugins/installed?name=<plugin>`, where its contents, servers, upgrade and uninstall are; ticked
+rows can be uninstalled together, after one confirmation.
 
 **How a new version shows.** Each installed plugin's `latest` is the newest version its source's index
 offers to this core, as the API last read that index; the console shows it as "X available" with an
@@ -986,7 +1009,7 @@ name), so a profile's `get_provider` can answer `{instance: ...}`. It is a reser
 `TRANIBOR_SERVER_TOKEN`: a server's `config_schema` or `x-env` cannot set it (any `TRANIBOR_*` name is refused at
 install). The eval fake and the in-process demo server get it too.
 
-In the console, Library → Plugins shows each installed plugin's servers with their instances and state
+In the console, each installed plugin's page (Library → Plugins, then its row) shows its servers with their instances and state
 (`unconfigured`, `starting`, `ready`, `failing`). **Add instance** asks for a name (checked against the pattern
 above before the API is asked, which stays the judge), creates the instance and opens its connector page to
 configure it; **Delete** is offered on a named instance only, after a confirmation. Both are an organisation

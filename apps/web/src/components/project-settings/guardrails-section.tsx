@@ -83,10 +83,10 @@ export function shownRules(ceiling: PermissionsIn, project: PermissionsIn) {
   return { shown, defaults };
 }
 
-function permissionsSummary(rules: ShownRule[]): string {
-  if (rules.length === 0) return "no rule written";
+function permissionsSummary(rules: ShownRule[], t: (key: MessageKey, values?: Record<string, string | number>) => string): string {
+  if (rules.length === 0) return t("project.guardrails.noRule");
   const n = (e: Effect) => rules.filter((r) => r.effect === e).length;
-  return `${n("deny")} never · ${n("ask")} a person decides · ${n("allow")} allowed`;
+  return t("project.guardrails.rulesSummary", { deny: n("deny"), ask: n("ask"), allow: n("allow") });
 }
 
 /** What bounds the agents: the policy of the project, and what each connector operation may do. */
@@ -144,16 +144,17 @@ export function GuardrailsSection({ slug }: { slug: string }) {
       </Disclosure>
       <Disclosure
         id="permissions"
-        title="Permissions"
-        summary={permissionsSummary(shown)}
+        title={t("project.guardrails.permissions")}
+        summary={permissionsSummary(shown, t)}
       >
         <div className="space-y-6 p-4 pt-0" data-testid="permissions-panel">
           <RuleSentences rules={shown} defaults={defaults} />
           <div>
-            <h4 className="mb-2 text-sm font-semibold">Try a call</h4>
+            <h4 className="mb-2 text-sm font-semibold">
+              {t("agents.guardrails.tryCall")}
+            </h4>
             <p className="mb-2 text-xs text-ink-muted">
-              Ask what the rules say of one call, before an agent makes it.
-              Nothing is run.
+              {t("project.guardrails.tryLead")}
             </p>
             <TryCall org={org} project={slug} />
           </div>

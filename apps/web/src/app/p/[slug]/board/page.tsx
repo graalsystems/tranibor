@@ -15,7 +15,13 @@ import {
   orgCurrency,
   reportRate,
 } from "@/lib/spend";
-import { Button, Drawer, Empty, ErrorNote } from "@/components/ui";
+import {
+  Button,
+  buttonClasses,
+  Drawer,
+  Empty,
+  ErrorNote,
+} from "@/components/ui";
 import { WorkflowChip } from "@/components/workflow-chip";
 import { rich } from "@/components/project/rich";
 import { cn } from "@/lib/cn";
@@ -188,6 +194,13 @@ export default function BoardPage({
         )}
         <span className="ml-auto flex items-center gap-3">
           <LiveIndicator connection={feed.connection} wall={false} />
+          {/* The same work items as a list, searchable and sortable (OR-1204A-project-items). */}
+          <Link
+            href={`/p/${encodeURIComponent(slug)}/items`}
+            className={buttonClasses("secondary", "sm")}
+          >
+            {t("project.items.list")}
+          </Link>
           <Button tone="accent" size="sm" onClick={() => setNouvelle(true)}>
             {t("board.newWorkItem")}
           </Button>

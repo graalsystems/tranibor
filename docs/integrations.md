@@ -750,8 +750,10 @@ ADR 0093 and 0096); a project picks this tracker or the plugin's `tracker/plugin
   delivery answered `202`, a replay was a duplicate, a wrong secret `401`, and with the rule off the poll
   opened the incident within a minute; a project took an incident through the rule, its agent worked, and the
   incident carried the status work note, `In Progress` and the approval request (work notes only, `priority`
-  untouched). **Not proven**: an approval and a resolution written by a workflow's end on a live instance (a
-  workflow written for a generic board needs a release with #2538), and any of this by a test. Knowledge articles, configuration items, similar
+  untouched). On 0.30.7 (2026-12-05) the core's `default-request`, unchanged, carried an incident the same way:
+  its board words became incident states (`Todo` → `New`, `Needs review` → `In Progress`, #2538) and the
+  markers in the work notes were plain text (#2539). **Not proven**: an approval and a resolution written by a
+  workflow's end on a live instance, and any of this by a test. Knowledge articles, configuration items, similar
   incidents and a reply the caller reads are not part of it: they stay the plugin's governed tools.
 
 ## Your organisation's MCP gateway (ADR 0105)

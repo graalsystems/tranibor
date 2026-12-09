@@ -563,6 +563,67 @@ async def test_a_console_approval_of_a_service_write_is_a_governed_action_decide
     assert [r["status"] for r in rows if r["arguments"]["item"] == "mouse"] == ["refused"]
 
 
+async def test_a_governed_write_of_a_selected_projects_connector_is_proposed_only_where_the_space_reaches_it(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    source: Any,  # noqa: F811
+    idp: FakeIdentityProvider,  # noqa: F811
+) -> None:
+    """S63-89: the binding lifts a `selected_projects` connector for a discussion's reads and inline writes,
+    not for a governed action, which is an action of the person's space judged against it
+    (`actions.propose`, `effects._decided`). Offering it there made the model's call a 422 that failed the
+    whole turn ("action forbidden in this project"): it is not offered until the space reaches the
+    connector, and then it is a governed action as everywhere else."""
+    from tranibor_api.db.models import Action, Agent, AssistantToolBinding, OrgConnector, Project
+    from tranibor_api.db.models.connectors import OrgConnectorProject
+    from tranibor_api.db.session import session_scope
+
+    ids = await _ready(client, approval="console")
+    async with session_scope(orgs="*") as session:
+        binding = (await session.execute(select(AssistantToolBinding))).scalar_one()
+        binding.identity = "service"
+        # An administrator's binding, which lifts the restriction for reads and inline writes: the governed
+        # write must still not be offered (`governed_proposable` reads the connector without the binding).
+        binding.lifts_availability = True
+        connector = (
+            await session.execute(select(OrgConnector).where(OrgConnector.name == "fournisseur"))
+        ).scalar_one()
+        connector.availability = "selected_projects"  # turned on for no project
+    await _agent(client, mcp_servers=NEEDS)
+    async with session_scope(orgs="*") as session:
+        for agent in (await session.execute(select(Agent))).scalars():
+            agent.owner_id = None
+    upstream.model.call(WRITE, ARGUMENTS).say("I cannot order it from here.")
+    conversation = await _open("northwind", admin, installation_id=ids["installation"])
+    turn = await _say(client, conversation, "Order two laptops.")
+    assert turn.status_code == 200, turn.text
+    (_, first) = upstream.model.requests[0]
+    assert WRITE not in {t["function"]["name"] for t in first.get("tools") or []}, (
+        "the personal space does not reach the connector: the governed write is not offered"
+    )
+    assert (await client.get(f"{ME}/{conversation}/actions")).json()["items"] == []
+    assert _writes(source) == []
+
+    # The administrator turns the connector on for the person's space: the write is a governed action.
+    async with session_scope(orgs="*") as session:
+        space = (await session.execute(select(Project).where(Project.kind == "personal"))).scalar_one()
+        session.add(
+            OrgConnectorProject(
+                org_id=connector.org_id, connector_id=connector.id, project_id=space.id, enabled_by="admin"
+            )
+        )
+    upstream.model.call(WRITE, ARGUMENTS).say("I proposed it; it needs an approval.")
+    turn = await _say(client, conversation, "Order two laptops, now.")
+    assert turn.status_code == 200, turn.text
+    (row,) = (await client.get(f"{ME}/{conversation}/actions")).json()["items"]
+    assert row["status"] == "governed", row
+    async with session_scope(orgs="*") as session:
+        action = await session.get(Action, row["result"]["action"])
+        assert action is not None and action.status == "pending_approval"
+
+
 async def test_a_console_write_bound_to_a_persons_identity_is_not_offered(
     client: AsyncClient,
     admin: str,

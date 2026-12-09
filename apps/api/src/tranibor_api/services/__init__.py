@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..tenant_host import org_base_url
+from .artifacts import record_held_note
 from .capabilities import expire_pending
 from .costs import (
     estimate_cost,
@@ -146,6 +147,7 @@ __all__ = [
     "publish_workflow",
     "record_cost",
     "record_decisions",
+    "record_held_note",
     "record_human_verdict",
     "record_labels",
     "record_reopened",

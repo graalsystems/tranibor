@@ -1,10 +1,10 @@
 [project]
 name = "choregos-adapters"
-version = "0.30.12"
+version = "0.31.3"
 description = "Deprecated name of tranibor-adapters: an empty wheel that depends on it and ships the `choregos_adapters` import alias (ADR 0176, R2)"
 requires-python = ">=3.12,<3.13"
 license = { text = "Apache-2.0" }
-dependencies = ["tranibor-adapters==0.30.12", "tranibor-contracts==0.30.12"]
+dependencies = ["tranibor-adapters==0.31.3", "tranibor-contracts==0.31.3"]
 
 [build-system]
 requires = ["hatchling"]

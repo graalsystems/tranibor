@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { InboxView } from "@/components/inbox-view";
 
@@ -57,8 +57,11 @@ function view() {
 describe("acknowledging a budget alert (decision of 2026-10-16)", () => {
   it("offers the gesture only on the alerts the person may acknowledge, and says who can on the others", async () => {
     view();
-    expect(await screen.findByTestId("budget-owner-b2")).toHaveTextContent("An organisation owner or administrator acknowledges it.");
-    expect(screen.getAllByRole("button", { name: "Acknowledge" })).toHaveLength(1);
+    // The first alert is shown: its owner may acknowledge it.
+    expect(within(await screen.findByTestId("budget-b1")).getAllByRole("button", { name: "Acknowledge" })).toHaveLength(1);
+    fireEvent.click(screen.getByTestId("entry-budget:b2"));
+    expect(screen.getByTestId("budget-owner-b2")).toHaveTextContent("An organisation owner or administrator acknowledges it.");
+    expect(screen.queryByRole("button", { name: "Acknowledge" })).toBeNull();
   });
 
   it("shows the API's refusal, should the role change after the read, instead of swallowing it", async () => {

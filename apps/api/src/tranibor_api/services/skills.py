@@ -41,10 +41,11 @@ MAX_FILES = 256
 MAX_BYTES = 5 * 1024 * 1024
 NAME = re.compile(r"^[a-z][a-z0-9-]{1,62}$")
 #: Slugs a NEW skill may not take (S55-17): a skill's page is `/skills/<slug>`, and the console's own
-#: pages there win over it — `library` is the skills library, `catalogue` redirects to it (S55-15).
-#: The console's import says so first (`apps/web/src/lib/skill-slug.ts`). A skill that already has one
-#: keeps publishing its next versions. Every write that creates a skill asks `refuse_reserved_slug`.
-RESERVED_SKILL_SLUGS = frozenset({"library", "catalogue"})
+#: pages there win over it — `library` is the skills library, `catalogue` redirects to it (S55-15),
+#: `new` imports a skill (OR-1204A-skills). The console's import says so first
+#: (`apps/web/src/lib/skill-slug.ts`). A skill that already has one keeps publishing its next versions.
+#: Every write that creates a skill asks `refuse_reserved_slug`.
+RESERVED_SKILL_SLUGS = frozenset({"library", "catalogue", "new"})
 
 
 class SkillRefused(ValueError):  # noqa: N818 - a reasoned refusal, rendered as 422

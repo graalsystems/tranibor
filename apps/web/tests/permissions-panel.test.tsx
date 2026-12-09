@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessBody } from "@/components/agents/access-view";
 import { GuardrailsCard } from "@/components/agents/guardrails-view";
 import { RuleBuilder, RuleSentences, TryCall } from "@/components/permissions-panel";
 import { shownRules } from "@/components/project-settings/guardrails-section";
 import { api } from "@/lib/api";
+import { loadCatalogue, LOCALE_KEY, type MessageKey, translate } from "@/lib/i18n";
+import { ruleSentence } from "@/lib/permission-rules";
 import type { AgentAccess, TryAnswer } from "@/lib/types";
 
 /** S91-25 (ADR 0257 §9): the rules in plain words, built from pickers, tried against the API's decision. */
@@ -149,5 +151,61 @@ describe("the Access tab", () => {
       "href",
       "/agents/dev?tab=guardrails&project=billing",
     );
+  });
+});
+
+describe("in French (F-2714)", () => {
+  // The expected texts are read from the French catalogue (no French is written here, ADR 0098), each checked
+  // to differ from the English first.
+  const french = (key: MessageKey, values?: Record<string, string | number>) => translate("fr", key, values);
+  const frenchOf = (key: MessageKey, values?: Record<string, string | number>) => {
+    expect(french(key, values)).not.toBe(translate("en", key, values));
+    return french(key, values);
+  };
+  beforeAll(() => loadCatalogue("fr"));
+  beforeEach(() => window.localStorage.setItem(LOCALE_KEY, "fr"));
+  afterEach(() => window.localStorage.removeItem(LOCALE_KEY));
+
+  it("says the groups, the sentences, the levels and the lock in French", async () => {
+    const { shown, defaults } = shownRules(
+      { deny: ["egress(*.example.com)"], default: "ask" },
+      { deny: ["mcp:github/delete_*"], allow: ["mcp:github/get_*"] },
+    );
+    render(<RuleSentences rules={shown} defaults={defaults} />);
+    const never = within(await screen.findByRole("region", { name: frenchOf("agents.rules.group.deny") }));
+    const sentence = ruleSentence("deny", "mcp:github/delete_*", "project", french);
+    expect(sentence).not.toBe(ruleSentence("deny", "mcp:github/delete_*", "project", (key, values) => translate("en", key, values)));
+    expect(never.getByText(sentence)).toBeTruthy();
+    expect(never.getByText(frenchOf("agents.rules.group.denyHint"), { exact: false })).toBeTruthy();
+    const org = never.getByText(ruleSentence("deny", "egress(*.example.com)", "ceiling", french)).closest("li")!;
+    expect(within(org).getByTestId("level-ceiling").textContent).toContain(frenchOf("agents.rules.locked"));
+    expect(within(never.getAllByRole("listitem")[1]!).getByTestId("level-project").textContent).toBe(frenchOf("agents.rules.level.project"));
+    expect(screen.getByTestId("default-sentence").textContent).toContain(frenchOf("lib.rules.default.mustAsk.ceiling"));
+    expect(screen.getByRole("region", { name: frenchOf("agents.rules.group.allow") })).toBeTruthy();
+  });
+
+  it("builds and tries a call in French", async () => {
+    vi.mocked(api.tryPermissionCall).mockResolvedValue({
+      effect: "deny",
+      rule: "mcp:github/delete_*",
+      level: "project",
+      source: "rule",
+      sentence: "Refused by mcp:github/delete_* (project).",
+      trail: [{ level: "ceiling", effect: "allow", rule: null }],
+    });
+    render(wrap(<RuleBuilder onAdd={vi.fn()} />));
+    expect((await screen.findByTestId("rule-preview")).textContent).toBe(frenchOf("agents.rules.previewEmpty"));
+    fireEvent.change(screen.getByLabelText(frenchOf("agents.rules.targetHint.mcp")), { target: { value: "github" } });
+    fireEvent.change(screen.getByLabelText(frenchOf("agents.rules.toolHint")), { target: { value: "delete_*" } });
+    expect(screen.getByTestId("rule-preview").textContent).toContain(ruleSentence("deny", "mcp:github/delete_*", "project", french));
+    expect(screen.getByRole("button", { name: frenchOf("agents.rules.add") })).toBeTruthy();
+
+    render(wrap(<TryCall org="acme" project="billing" />));
+    fireEvent.change(screen.getByLabelText(frenchOf("agents.rules.target.mcp")), { target: { value: "github" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: frenchOf("agents.rules.try") })));
+    await waitFor(() => expect(screen.getByTestId("try-answer")).toBeTruthy());
+    expect(screen.getByText(frenchOf("agents.rules.verdict.deny"))).toBeTruthy();
+    expect(screen.getByTestId("try-why").textContent).toContain(frenchOf("agents.rules.atLevel", { level: french("agents.rules.level.project") }));
+    expect(screen.getByTestId("trail-ceiling").textContent).toContain(frenchOf("agents.rules.itsDefault"));
   });
 });

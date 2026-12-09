@@ -1,6 +1,6 @@
 # 0271 — An administrator administers through the MCP door, under a scope of its own
 
-- **Status**: proposed, 2026-12-06
+- **Status**: accepted, 2026-12-09 (proposed 2026-12-06), as written: agents keep no admin tool, the second administrator and the 0231 boundary stay
 - **Concerns**: the MCP door (`mcp/admin_tools.py`, `mcp/tools.py` `announced_tools`, `mcp/caller.py`,
   `mcp/oauth.py`), the `TokenScope` contract (`openapi.yaml`, `mcp:admin`), `docs/integrations.md`,
   `docs/security.md`, `docs/usage.md`; applies [ADR 0030](0030-an-mcp-door-for-external-clients.md) points 3 and 5
@@ -79,5 +79,5 @@ for a team must not also hold the means to widen a ceiling.
 - The audit answers "through which client": `mcp.admin.write` carries the tool, the client and the arguments'
   names (never secret values: none are accepted).
 - Proved: announcement and -32602, each write through the service and audited, secrets refused, pending path,
-  waiver closed. Not proved here: a real identity provider granting the scope; the web token card's wording for
-  an `mcp:admin`-only token (it falls back to the read sentence).
+  waiver closed. Not proved here: a real identity provider granting the scope. The web token card names an
+  `mcp:admin` token as one that administers the organisation (`shell.tokensCard.scopeMcpAdmin`).

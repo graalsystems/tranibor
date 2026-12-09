@@ -13,8 +13,15 @@ import {
   StateBadge,
 } from "@/components/ui";
 import { api } from "@/lib/api";
-import { relative, shortDate } from "@/lib/format";
-import type { PolicyDef } from "@/lib/types";
+import { duration, relative, shortDate } from "@/lib/format";
+import type { PolicyDef, ReleasePage } from "@/lib/types";
+import { BulkOutcomeNote } from "@/components/bulk-outcome";
+import { onEach, type BulkOutcome } from "@/lib/bulk";
+import {
+  DataTable,
+  type BulkAction,
+  type DataColumn,
+} from "@/components/data-table";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import { rich } from "@/components/project/rich";
 import { useMessages } from "@/lib/i18n";
@@ -175,114 +182,212 @@ function TrainCard({ slug, env }: { slug: string; env: string }) {
   );
 }
 
+type Release = ReleasePage["items"][number];
+
+/** Every batch of the project, page after page: the table searches, sorts and pages what it holds (ADR 0265 §6). */
+async function allReleases(slug: string): Promise<Release[]> {
+  const rows: Release[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await api.releases(slug, undefined, { cursor, limit: 200 });
+    rows.push(...page.items);
+    if (!page.meta.has_more || !page.meta.next_cursor) return rows;
+    cursor = page.meta.next_cursor;
+  }
+}
+
+function seconds(release: Release): number | null {
+  if (!release.started_at || !release.ended_at) return null;
+  return (
+    (new Date(release.ended_at).getTime() -
+      new Date(release.started_at).getTime()) /
+    1000
+  );
+}
+
+/**
+ * The batches the trains carried (rule A, ADR 0265): batch, environment, state, tickets, start, duration,
+ * approver and verdict in the console's table, searchable by a ticket's key or title. Ticked batches that
+ * wait for approval are approved together once confirmed; aborting one asks its own reason, on its row.
+ */
 function History({ slug }: { slug: string }) {
   const queryClient = useQueryClient();
   const { t } = useMessages();
+  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
   const releases = useQuery({
     queryKey: ["releases", slug],
-    queryFn: () => api.releases(slug),
+    queryFn: () => allReleases(slug),
   });
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: ["releases", slug] });
+  const columns: DataColumn<Release>[] = [
+    {
+      key: "batch",
+      header: t("project.trains.batch"),
+      cell: (release) => (
+        <span className="font-mono">R-{release.batch_no}</span>
+      ),
+      sortValue: (release) => release.batch_no,
+    },
+    {
+      key: "env",
+      header: t("project.trains.env"),
+      cell: (release) => release.env,
+      sortValue: (release) => release.env,
+    },
+    {
+      key: "status",
+      header: t("project.trains.status"),
+      cell: (release) => (
+        <StateBadge
+          state={release.status}
+          display={release.status}
+          kind={
+            release.status === "done"
+              ? "terminal"
+              : release.status === "rolled_back"
+                ? "blocked"
+                : "work"
+          }
+        />
+      ),
+      sortValue: (release) => release.status,
+    },
+    {
+      key: "tickets",
+      header: t("project.trains.tickets"),
+      cell: (release) => (
+        <span
+          title={(release.items ?? [])
+            .map((i) =>
+              i.title ? `${i.work_item_key} ${i.title}` : i.work_item_key,
+            )
+            .join("\n")}
+        >
+          {release.items?.length ?? 0}
+        </span>
+      ),
+      sortValue: (release) => release.items?.length ?? 0,
+      align: "right",
+    },
+    {
+      key: "when",
+      header: t("project.trains.when"),
+      cell: (release) => (
+        <span title={shortDate(release.started_at)}>
+          {relative(release.started_at)}
+        </span>
+      ),
+      sortValue: (release) => release.started_at,
+    },
+    {
+      key: "duration",
+      header: t("project.trains.duration"),
+      cell: (release) => duration(seconds(release)),
+      sortValue: (release) => seconds(release),
+    },
+    {
+      key: "approvedBy",
+      header: t("project.trains.approvedBy"),
+      cell: (release) =>
+        release.approved_by ?? <span className="text-ink-muted">—</span>,
+      sortValue: (release) => release.approved_by,
+      className: "text-xs",
+    },
+    {
+      key: "verdict",
+      header: t("project.trains.verdict"),
+      cell: (release) => (
+        <span className="text-xs text-ink-muted">
+          {String(release.verdict?.reason ?? (release.verdict?.go ? "go" : ""))}
+        </span>
+      ),
+    },
+    {
+      key: "actions",
+      header: <span className="sr-only">{t("project.trains.actions")}</span>,
+      cell: (release) =>
+        release.status === "awaiting_approval" ? (
+          <ConfirmedGesture
+            tonDuBouton="danger"
+            question={t("project.trains.abortQuestion", {
+              batch: release.batch_no,
+              env: release.env,
+            })}
+            confirmer={t("project.trains.abortConfirm", {
+              batch: release.batch_no,
+            })}
+            reason={{
+              label: t("project.trains.why"),
+              required: true,
+            }}
+            action={async (reason) => {
+              await api.abortRelease(release.id, reason);
+              await refresh();
+            }}
+          >
+            {t("project.trains.abort")}
+          </ConfirmedGesture>
+        ) : null,
+    },
+  ];
+  const bulkActions: BulkAction<Release>[] = [
+    {
+      key: "approve",
+      label: t("project.trains.approve"),
+      disabled: (rows) => rows.some((r) => r.status !== "awaiting_approval"),
+      confirm: (rows) =>
+        t("project.trains.approveBatchesQuestion", {
+          n: rows.length,
+          batches: rows
+            .map((r) => `R-${r.batch_no} (${r.env}, ${r.items?.length ?? 0})`)
+            .join(", "),
+        }),
+      run: async (rows) => {
+        setOutcome(null);
+        setOutcome(
+          await onEach(
+            rows,
+            (r) => `R-${r.batch_no}`,
+            (r) => api.approveRelease(r.id),
+          ),
+        );
+        await refresh();
+      },
+    },
+  ];
   return (
     <Card title={t("project.trains.history")}>
-      <div className="overflow-x-auto">
-        <table>
-          <thead>
-            <tr>
-              <th>{t("project.trains.batch")}</th>
-              <th>{t("project.trains.env")}</th>
-              <th>{t("project.trains.status")}</th>
-              <th>{t("project.trains.tickets")}</th>
-              <th>{t("project.trains.when")}</th>
-              <th>{t("project.trains.verdict")}</th>
-              <th>
-                <span className="sr-only">{t("project.trains.actions")}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {(releases.data?.items ?? []).map((release) => (
-              <tr key={release.id}>
-                <td>R-{release.batch_no}</td>
-                <td>{release.env}</td>
-                <td>
-                  <StateBadge
-                    state={release.status}
-                    display={release.status}
-                    kind={
-                      release.status === "done"
-                        ? "terminal"
-                        : release.status === "rolled_back"
-                          ? "blocked"
-                          : "work"
-                    }
-                  />
-                </td>
-                <td>{release.items?.length ?? 0}</td>
-                <td title={shortDate(release.started_at)}>
-                  {relative(release.started_at)}
-                </td>
-                <td className="text-xs text-ink-muted">
-                  {String(
-                    release.verdict?.reason ??
-                      (release.verdict?.go ? "go" : ""),
-                  )}
-                </td>
-                <td>
-                  {release.status === "awaiting_approval" && (
-                    <span className="flex flex-wrap gap-2">
-                      <ConfirmedGesture
-                        tonDuBouton="primary"
-                        ton="primary"
-                        question={t("project.trains.approveQuestion", {
-                          batch: release.batch_no,
-                          count: release.items?.length ?? 0,
-                          env: release.env,
-                        })}
-                        confirmer={t("project.trains.approveConfirm", {
-                          batch: release.batch_no,
-                        })}
-                        action={async () => {
-                          await api.approveRelease(release.id);
-                          await queryClient.invalidateQueries({
-                            queryKey: ["releases", slug],
-                          });
-                        }}
-                      >
-                        {t("project.trains.approve")}
-                      </ConfirmedGesture>
-                      <ConfirmedGesture
-                        tonDuBouton="danger"
-                        question={t("project.trains.abortQuestion", {
-                          batch: release.batch_no,
-                          env: release.env,
-                        })}
-                        confirmer={t("project.trains.abortConfirm", {
-                          batch: release.batch_no,
-                        })}
-                        reason={{
-                          label: t("project.trains.why"),
-                          required: true,
-                        }}
-                        action={async (reason) => {
-                          await api.abortRelease(release.id, reason);
-                          await queryClient.invalidateQueries({
-                            queryKey: ["releases", slug],
-                          });
-                        }}
-                      >
-                        {t("project.trains.abort")}
-                      </ConfirmedGesture>
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <ReadState lecture={releases} quoi={t("project.trains.readBatches")} />
-      {releases.data?.items.length === 0 && (
-        <Empty>{t("project.trains.noBatch")}</Empty>
+      {!releases.data ? (
+        <ReadState lecture={releases} quoi={t("project.trains.readBatches")} />
+      ) : (
+        <div className="space-y-3" data-testid="releases">
+          {outcome && (
+            <BulkOutcomeNote outcome={outcome} testId="releases-outcome" />
+          )}
+          <DataTable
+            rows={releases.data}
+            columns={columns}
+            rowKey={(release) => release.id}
+            searchText={(release) =>
+              [
+                `R-${release.batch_no}`,
+                release.env,
+                release.status,
+                release.approved_by ?? "",
+                ...(release.items ?? []).flatMap((i) => [
+                  i.work_item_key,
+                  i.title ?? "",
+                ]),
+              ].join(" ")
+            }
+            searchPlaceholder={t("project.trains.search")}
+            bulkActions={bulkActions}
+            caption={t("project.trains.history")}
+            empty={t("project.trains.noBatch")}
+            initialSort={{ key: "batch", direction: "desc" }}
+          />
+        </div>
       )}
     </Card>
   );

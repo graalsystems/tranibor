@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import PluginsPage from "@/app/library/plugins/page";
+import InstalledPluginPage from "@/app/library/plugins/installed/page";
 import { ApiError } from "@/lib/api";
 import { isPending, shortDigest, trustLabel } from "@/lib/plugins";
 import type { InstalledPlugin, MeDto, PluginApproval, PluginProfile, PluginServerInstance, PluginSource } from "@/lib/types";
@@ -12,7 +13,7 @@ import { proceduresApi } from "@/mocks/procedures";
  * refuses to the one who asked shows its error, upgrade and uninstall say what they did (the kept list),
  * a server says its connector's state with a link to configure it, and a member reads without a gesture.
  */
-const { api, session, push } = vi.hoisted(() => ({
+const { api, session, push, search } = vi.hoisted(() => ({
   api: {
     plugins: vi.fn(),
     checkPluginUpdates: vi.fn(),
@@ -30,9 +31,14 @@ const { api, session, push } = vi.hoisted(() => ({
   },
   session: { me: null as MeDto | null },
   push: vi.fn(),
+  search: { value: "" },
 }));
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/library/plugins", useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/library/plugins",
+  useRouter: () => ({ push }),
+  useSearchParams: () => new URLSearchParams(search.value),
+}));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: session.me }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -158,6 +164,7 @@ const PROFILE: PluginProfile = {
 };
 
 beforeEach(() => {
+  search.value = "";
   for (const fn of Object.values(api)) fn.mockReset();
   session.me = ADMIN;
   api.plugins.mockResolvedValue({ items: [SERVICENOW, TRIAGE] });
@@ -177,6 +184,16 @@ function page() {
   );
 }
 
+/** An installed plugin's own page (rule A, ADR 0265), where its former card now is. */
+function pluginPage(name: string) {
+  search.value = `name=${encodeURIComponent(name)}`;
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <InstalledPluginPage />
+    </QueryClientProvider>,
+  );
+}
+
 describe("the plugins page's pure parts", () => {
   it("tells a 202 from a 201 by its status, shortens a digest and says a trust policy", () => {
     expect(isPending({ status: "pending_approval", approval_id: "x", reason: "r" })).toBe(true);
@@ -189,21 +206,21 @@ describe("the plugins page's pure parts", () => {
 });
 
 describe("Catalogue → Plugins", () => {
-  it("lists sources, what they offer, and each installed plugin with its contents and server", async () => {
+  it("lists sources, what they offer, and the installed plugins as a table whose rows open their page", async () => {
     page();
-    const card = await screen.findByTestId("installed-servicenow");
-    expect(card).toHaveTextContent("Default");
-    expect(card).toHaveTextContent("0.2.0 available");
-    expect(card).toHaveTextContent("sha256:ab12ab12ab12");
-    expect(card).not.toHaveTextContent(DIGEST);
-    expect(card).toHaveTextContent("the platform (a default plugin)");
-    expect(within(card).getByTestId("contents-templates")).toHaveTextContent("plugin:servicenow/incident-flow");
-    expect(within(card).getByTestId("contents-procedures")).toHaveTextContent("connector.mcp.servicenow");
-    const server = await within(card).findByTestId("server-servicenow");
-    const line = await within(server).findByTestId("instance-servicenow");
-    expect(line).toHaveTextContent("unconfigured");
-    expect(line).toHaveTextContent("Default");
-    expect(within(line).getByRole("link", { name: "Configure" })).toHaveAttribute("href", "/connectors/installed/servicenow?settings=open");
+    const row = await screen.findByTestId("installed-servicenow");
+    expect(row.tagName).toBe("TR");
+    expect(row).toHaveTextContent("Default");
+    expect(row).toHaveTextContent("0.2.0 available");
+    expect(row).toHaveTextContent("the platform (a default plugin)");
+    expect(row).toHaveTextContent("Agents 1 · Skills 1 · Templates 1 · Evals 1 · Procedures 1 · Servers 1");
+    expect(within(row).getByRole("link", { name: /^servicenow/ })).toHaveAttribute(
+      "href",
+      "/library/plugins/installed?name=servicenow",
+    );
+    // What a plugin brought in detail, its servers and gestures are on its page, not in the list.
+    expect(screen.queryByTestId("server-servicenow")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Upgrade to/ })).toBeNull();
 
     expect(screen.getByTestId("trust-northwind")).toHaveTextContent("keyless");
     expect(screen.getByTestId("source-partner")).toHaveTextContent("did not answer");
@@ -214,6 +231,47 @@ describe("Catalogue → Plugins", () => {
     const triage = screen.getByTestId("entry-northwind-triage");
     expect(within(triage).queryByRole("button", { name: "Install" })).toBeNull();
     expect(triage).toHaveTextContent("Installed (1.0.0)");
+  });
+
+  it("opens an installed plugin's page with its digest, contents and servers", async () => {
+    pluginPage("servicenow");
+    const card = await screen.findByTestId("installed-servicenow");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("servicenow 0.1.0");
+    expect(screen.getByRole("link", { name: "All plugins" })).toHaveAttribute("href", "/library/plugins");
+    expect(card).toHaveTextContent("sha256:ab12ab12ab12");
+    expect(card).not.toHaveTextContent(DIGEST);
+    expect(within(card).getByTestId("contents-templates")).toHaveTextContent("plugin:servicenow/incident-flow");
+    expect(within(card).getByTestId("contents-procedures")).toHaveTextContent("connector.mcp.servicenow");
+    const server = await within(card).findByTestId("server-servicenow");
+    const line = await within(server).findByTestId("instance-servicenow");
+    expect(line).toHaveTextContent("unconfigured");
+    expect(line).toHaveTextContent("Default");
+    expect(within(line).getByRole("link", { name: "Configure" })).toHaveAttribute("href", "/connectors/installed/servicenow?settings=open");
+  });
+
+  it("says when the plugin a page names is not installed", async () => {
+    pluginPage("ghost");
+    expect(await screen.findByText("ghost is not installed in this organisation.")).toBeInTheDocument();
+  });
+
+  it("uninstalls the ticked plugins from the table, once confirmed, and names each refusal", async () => {
+    api.uninstallPlugin.mockImplementation(async (_org: string, name: string) => {
+      if (name === "servicenow") throw new ApiError(409, { title: "a project pins its agent" });
+      return { name, version: "1.0.0", removed: { agents: [], skills: [] }, kept: { agents: [], skills: [] } };
+    });
+    page();
+    await screen.findByTestId("installed-servicenow");
+    for (const name of ["servicenow", "triage"])
+      fireEvent.click(within(screen.getByTestId(`installed-${name}`)).getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Uninstall" }));
+    expect(api.uninstallPlugin).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Uninstall 2 plugin\(s\): servicenow 0\.1\.0, triage 1\.0\.0\?/)).toBeInTheDocument();
+    const buttons = screen.getAllByRole("button", { name: "Uninstall" });
+    fireEvent.click(buttons[buttons.length - 1]!);
+    const outcome = await screen.findByTestId("plugins-bulk-outcome");
+    expect(outcome).toHaveTextContent("Done for 1.");
+    expect(outcome).toHaveTextContent("servicenow: a project pins its agent");
+    expect(api.uninstallPlugin).toHaveBeenCalledWith("acme", "triage");
   });
 
   it("shows the shape of the lists while they are read, then the plugins (OR-1204-13)", async () => {
@@ -275,7 +333,7 @@ describe("Catalogue → Plugins", () => {
 
   it("upgrades to the latest version and names what was offered instead of overwritten", async () => {
     api.upgradePlugin.mockResolvedValue({ plugin: { ...TRIAGE, version: "1.2.0", latest: null }, previous_version: "1.0.0", offered: ["triage-lead"] });
-    page();
+    pluginPage("triage");
     const card = await screen.findByTestId("installed-triage");
     fireEvent.click(within(card).getByRole("button", { name: "Upgrade to 1.2.0" }));
     await waitFor(() => expect(api.upgradePlugin).toHaveBeenCalledWith("acme", "triage", { version: "1.2.0" }));
@@ -284,7 +342,7 @@ describe("Catalogue → Plugins", () => {
 
   it("an upgrade answered 202 waits too", async () => {
     api.upgradePlugin.mockResolvedValue({ status: "pending_approval", approval_id: "pa-3", reason: "it brings the server `servicenow`" });
-    page();
+    pluginPage("servicenow");
     const card = await screen.findByTestId("installed-servicenow");
     fireEvent.click(within(card).getByRole("button", { name: "Upgrade to 0.2.0" }));
     expect(await screen.findByTestId("outcome-pending")).toHaveTextContent("servicenow 0.2.0 needs another administrator");
@@ -297,7 +355,7 @@ describe("Catalogue → Plugins", () => {
       removed: { agents: ["triage-bot"], skills: [] },
       kept: { agents: ["triage-lead"], skills: ["sizing"] },
     });
-    page();
+    pluginPage("triage");
     const card = await screen.findByTestId("installed-triage");
     fireEvent.click(within(card).getByRole("button", { name: "Uninstall" }));
     expect(api.uninstallPlugin).not.toHaveBeenCalled();
@@ -318,19 +376,34 @@ describe("Catalogue → Plugins", () => {
     expect(reason).toHaveTextContent("Only an organisation administrator");
     const gestures = [
       ...screen.getAllByRole("button", {
-        name: /^(Install|Uninstall|Upgrade to .*|Approve and install|Check for updates)$/,
+        name: /^(Install|Approve and install|Check for updates)$/,
       }),
     ];
-    expect(gestures.length).toBeGreaterThanOrEqual(7);
+    expect(gestures.length).toBeGreaterThanOrEqual(3);
+    // The table's Uninstall stays disabled whatever is ticked (ADR 0074).
+    fireEvent.click(within(screen.getByTestId("installed-triage")).getByRole("checkbox"));
+    expect(screen.getByRole("button", { name: "Uninstall" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Check for updates" })).toBeDisabled();
     for (const button of gestures) {
       expect(button).toBeDisabled();
       expect(button).toHaveAttribute("aria-describedby", "plugins-not-admin");
     }
-    expect(screen.queryByRole("link", { name: "Configure" })).toBeNull();
-    expect(screen.getByRole("link", { name: "View its connector" })).toBeInTheDocument();
     expect(api.installPlugin).not.toHaveBeenCalled();
     expect(api.checkPluginUpdates).not.toHaveBeenCalled();
+  });
+
+  it("a member reads a plugin's page, and its gestures are disabled with the reason", async () => {
+    session.me = MEMBER;
+    pluginPage("servicenow");
+    await screen.findByTestId("installed-servicenow");
+    expect(screen.getByTestId("plugins-rights")).toHaveTextContent("Only an organisation administrator");
+    for (const name of ["Upgrade to 0.2.0", "Uninstall"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute("aria-describedby", "plugins-not-admin");
+    }
+    expect(screen.queryByRole("link", { name: "Configure" })).toBeNull();
+    expect(await screen.findByRole("link", { name: "View its connector" })).toBeInTheDocument();
   });
 });
 
@@ -346,8 +419,7 @@ describe("checking the sources for new versions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
     expect(await screen.findByTestId("outcome-checked")).toHaveTextContent("Available: notes 1.1.0.");
     expect(api.checkPluginUpdates).toHaveBeenCalledWith("acme");
-    expect(await within(card).findByRole("button", { name: "Upgrade to 1.1.0" })).toBeEnabled();
-    expect(card).toHaveTextContent("1.1.0 available");
+    await waitFor(() => expect(screen.getByTestId("installed-notes")).toHaveTextContent("1.1.0 available"));
     await waitFor(() => expect(api.pluginSources.mock.calls.length).toBeGreaterThan(sourcesRead));
   });
 
@@ -373,7 +445,7 @@ describe("checking the sources for new versions", () => {
 describe("an installed plugin's procedures (S84-06, ADR 0215)", () => {
   it("open in the setup panel by their id, with the procedure's own text", async () => {
     window.localStorage.clear();
-    page();
+    pluginPage("servicenow");
     const card = await screen.findByTestId("installed-servicenow");
     const open = await within(within(card).getByTestId("contents-procedures")).findByRole("button", {
       name: "connector.mcp.servicenow",
@@ -388,7 +460,7 @@ describe("an installed plugin's procedures (S84-06, ADR 0215)", () => {
 
   it("an id the API does not serve stays plain text", async () => {
     api.getProcedure.mockRejectedValue(new ApiError(404, { title: "Not found" }));
-    page();
+    pluginPage("servicenow");
     const card = await screen.findByTestId("installed-servicenow");
     const line = within(card).getByTestId("contents-procedures");
     await waitFor(() => expect(api.getProcedure).toHaveBeenCalled());
@@ -403,7 +475,7 @@ describe("profiles, servers and instances (S86-05, ADR 0224)", () => {
 
   it("shows a plugin's profiles and what each server implements, with every instance and its state", async () => {
     api.pluginServerInstances.mockResolvedValue({ items: [DEFAULT_INSTANCE, READY, ARCHIVE] });
-    page();
+    pluginPage("servicenow");
     const card = await screen.findByTestId("installed-servicenow");
     const profile = within(card).getByTestId("profile-servicenow/itsm@1");
     expect(within(profile).getByRole("link", { name: "servicenow/itsm@1" })).toHaveAttribute(
@@ -422,7 +494,7 @@ describe("profiles, servers and instances (S86-05, ADR 0224)", () => {
   it("deletes a named instance after a confirmation, and offers no delete on the default one", async () => {
     api.pluginServerInstances.mockResolvedValue({ items: [DEFAULT_INSTANCE, READY] });
     api.deletePluginServerInstance.mockResolvedValue(undefined);
-    page();
+    pluginPage("servicenow");
     const server = await within(await screen.findByTestId("installed-servicenow")).findByTestId("server-servicenow");
     const named = await within(server).findByTestId("instance-servicenow-eu");
     expect(within(within(server).getByTestId("instance-servicenow")).queryByRole("button", { name: "Delete" })).toBeNull();
@@ -436,7 +508,7 @@ describe("profiles, servers and instances (S86-05, ADR 0224)", () => {
 
   it("adds an instance by its name, then lands on that instance's connector page", async () => {
     api.createPluginServerInstance.mockResolvedValue(instance("servicenow-eu"));
-    page();
+    pluginPage("servicenow");
     const server = await within(await screen.findByTestId("installed-servicenow")).findByTestId("server-servicenow");
     fireEvent.click(await within(server).findByRole("button", { name: "Add instance" }));
     const add = within(server).getByRole("button", { name: "Add and configure" });
@@ -458,7 +530,7 @@ describe("profiles, servers and instances (S86-05, ADR 0224)", () => {
 
   it("says why the API refused a name and stays on the page", async () => {
     api.createPluginServerInstance.mockRejectedValue(new ApiError(409, { title: "the organisation already has a connector `crm`" }));
-    page();
+    pluginPage("servicenow");
     const server = await within(await screen.findByTestId("installed-servicenow")).findByTestId("server-servicenow");
     fireEvent.click(await within(server).findByRole("button", { name: "Add instance" }));
     fireEvent.change(within(server).getByLabelText(/Name of the new instance/), { target: { value: "crm" } });
@@ -470,7 +542,7 @@ describe("profiles, servers and instances (S86-05, ADR 0224)", () => {
   it("a member reads the instances but has neither Add instance nor Delete", async () => {
     session.me = MEMBER;
     api.pluginServerInstances.mockResolvedValue({ items: [DEFAULT_INSTANCE, READY] });
-    page();
+    pluginPage("servicenow");
     const server = await within(await screen.findByTestId("installed-servicenow")).findByTestId("server-servicenow");
     await within(server).findByTestId("instance-servicenow-eu");
     expect(within(server).getByRole("button", { name: "Add instance" })).toBeDisabled();

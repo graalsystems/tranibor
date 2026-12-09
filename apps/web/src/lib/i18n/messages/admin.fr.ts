@@ -87,7 +87,27 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.accounts.providers":
     "Forges prises en charge : GitHub (github.com et GitHub Enterprise Server), GitLab (gitlab.com et auto-hébergé) et Forgejo. Les liens sur une autre forge que github.com sont enregistrés et affichés ; rien ne s'en sert encore.", // lang: fr-ok
   "admin.accounts.privateForges":
-    "Déclarer par login lit le profil public de la forge, sans jeton. Une forge qui masque ses profils (GitHub Enterprise Server en mode privé, un GitLab qui exige une connexion) ne peut pas être lue ainsi : la personne lie alors le compte elle-même depuis Mon compte, en se connectant à la forge, une fois qu'un administrateur a configuré cette forge dans Connecteurs. Une forge que la plateforme ne peut pas joindre du tout, par exemple derrière un proxy d'authentification unique, ne peut pas être liée.", // lang: fr-ok
+    "Déclarer par nom d'utilisateur lit le profil sur la forge, sans jeton, sauf si le connecteur Comptes des membres de la forge porte un lookup_token en lecture seule. Une forge qui masque ses profils (GitHub Enterprise Server en mode privé, un GitLab qui exige une connexion) se déclare par l'identifiant numérique du compte sous Une autre instance, ou la personne lie le compte elle-même depuis Mon compte, en se connectant à la forge, une fois qu'un administrateur a configuré cette forge dans Connecteurs. Une forge derrière un proxy d'authentification (une passerelle d'authentification unique placée devant la forge) n'est pas prise en charge : seule une déclaration par identifiant y fonctionne.", // lang: fr-ok
+  "admin.accounts.userId":
+    "Identifiant utilisateur (facultatif)", // lang: fr-ok
+  "admin.accounts.userIdHint":
+    "Si l'instance masque ses profils à la plateforme, saisissez l'identifiant numérique du compte : la forge n'est alors pas interrogée, et le nom d'utilisateur sert seulement à l'affichage.", // lang: fr-ok
+  "admin.accounts.userIdWhere.github":
+    "Sur GitHub Enterprise Server, c'est le champ « id » de {instance}/api/v3/users/<login>, lu en étant connecté.", // lang: fr-ok
+  "admin.accounts.userIdWhere.gitlab":
+    "Sur GitLab, c'est l'« User ID » de la page de profil du membre, ou le champ « id » de {instance}/api/v4/users?username=<login>, lu en étant connecté.", // lang: fr-ok
+  "admin.accounts.userIdWhere.forgejo":
+    "Sur Forgejo, c'est le champ « id » de {instance}/api/v1/users/<login>, lu en étant connecté.", // lang: fr-ok
+  "admin.accounts.userIdInvalid":
+    "Un identifiant utilisateur est un nombre, par exemple 583231.", // lang: fr-ok
+  "admin.accounts.refused.private":
+    "{instance} ne montre pas ce profil à la plateforme (elle masque ses profils aux lecteurs anonymes). Déclarez le compte par son identifiant numérique sous Une autre instance, ajoutez un lookup_token en lecture seule au connecteur Comptes des membres de cette forge, ou demandez au membre de le lier depuis Mon compte en se connectant à la forge.", // lang: fr-ok
+  "admin.accounts.refused.privateToken":
+    "{instance} a refusé le jeton de recherche du connecteur {connector}. Vérifiez ce jeton (en lecture seule : read:user, ou read_user sur GitLab), ou déclarez le compte par son identifiant numérique sous Une autre instance.", // lang: fr-ok
+  "admin.accounts.refused.proxy":
+    "{instance} a répondu par une page de connexion ou une redirection : elle se trouve derrière un proxy d'authentification que la plateforme ne peut pas traverser, si bien que ni la recherche ni la connexion du membre ne peuvent l'atteindre. Déclarez le compte par son identifiant numérique sous Une autre instance.", // lang: fr-ok
+  "admin.accounts.refused.tokenUnusable":
+    "Le jeton de recherche du connecteur {connector} est illisible : saisissez-le de nouveau dans Connecteurs.", // lang: fr-ok
   "admin.accounts.declareGesture": "Déclarer le compte de forge {login}", // lang: fr-ok
   "admin.accounts.declareReason":
     "lecture du profil public de {login} pour lier le compte d'un membre", // lang: fr-ok
@@ -179,7 +199,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.groups.reading": "les groupes", // lang: fr-ok
   "admin.groups.emptyTitle": "Aucun groupe pour l'instant", // lang: fr-ok
   "admin.groups.emptyManage":
-    "Créez-en un ci-dessous, puis ajoutez-y des membres de l'organisation.", // lang: fr-ok
+    "Créez-en un avec « Nouveau groupe », puis ajoutez-y des membres de l'organisation.", // lang: fr-ok
   "admin.groups.emptyRead": "Un administrateur de l'organisation les crée.", // lang: fr-ok
   "admin.groups.title": "Groupes", // lang: fr-ok
   "admin.groups.group": "Groupe", // lang: fr-ok
@@ -196,6 +216,12 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.groups.nameHint":
     "Ce que lisent les personnes ; l'identifiant s'il est laissé vide.", // lang: fr-ok
   "admin.groups.create": "Créer le groupe", // lang: fr-ok
+  "admin.groups.search": "Rechercher un groupe", // lang: fr-ok
+  "admin.groups.delete": "Supprimer", // lang: fr-ok
+  "admin.groups.deleteQuestion": "Supprimer {n} groupe(s) : {names} ? Les étapes et les approbations qui les nomment n’y trouvent plus personne.", // lang: fr-ok
+  "admin.groups.slugReserved": "« new » est l’adresse de cette page : choisissez un autre slug.", // lang: fr-ok
+  "admin.groups.back": "Retour aux groupes", // lang: fr-ok
+  "admin.groups.forbidden": "Seul un administrateur de {org} crée ses groupes.", // lang: fr-ok
   "admin.egressProvider.refused": "la demande a été refusée", // lang: fr-ok
   "admin.group.reading": "le groupe", // lang: fr-ok
   "admin.group.scimTitle": "Ce groupe vient du fournisseur d'identité", // lang: fr-ok
@@ -429,7 +455,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.outposts.switchedOff": "Les avant-postes sont désactivés", // lang: fr-ok
   "admin.outposts.emptyTitle": "Aucun avant-poste pour l'instant", // lang: fr-ok
   "admin.outposts.empty":
-    "Créez-en un ci-dessous, puis enrôlez sa première instance avec un jeton.", // lang: fr-ok
+    "Créez-en un avec « Nouvel avant-poste », puis enrôlez sa première instance avec un jeton.", // lang: fr-ok
   "admin.outposts.title": "Avant-postes", // lang: fr-ok
   "admin.outposts.status": "Statut", // lang: fr-ok
   "admin.outposts.instances": "Instances", // lang: fr-ok
@@ -447,6 +473,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.outposts.slugError":
     "Lettres minuscules, chiffres et tirets, 63 au plus, sans tiret au début.", // lang: fr-ok
   "admin.outposts.create": "Créer l'avant-poste", // lang: fr-ok
+  "admin.outposts.search": "Rechercher un avant-poste", // lang: fr-ok
+  "admin.outposts.deleteManyQuestion": "Supprimer ces {n} avant-postes ? Leurs instances, la mémoire de leurs clés et ce qui reste de leurs appels partent avec eux, et rien ne revient. Un avant-poste se supprime une fois révoqué et quand aucun connecteur n’y passe plus.", // lang: fr-ok
+  "admin.outposts.back": "Retour aux avant-postes", // lang: fr-ok
   "admin.connectorFields.notForTools": "non activé pour les outils", // lang: fr-ok
   "admin.connectorFields.revoked": "révoqué", // lang: fr-ok
   "admin.connectorFields.createInOutposts": "En créer un dans Avant-postes", // lang: fr-ok
@@ -662,6 +691,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.entries": "Entrées d'audit", // lang: fr-ok
   "admin.audit.action": "Action", // lang: fr-ok
   "admin.audit.target": "Cible", // lang: fr-ok
+  "admin.audit.filters": "Filtrer le journal sur le serveur", // lang: fr-ok
+  "admin.audit.search": "Rechercher dans les entrées chargées", // lang: fr-ok
   "admin.githubApp.onlyPlatformAdmin":
     "Seul un administrateur de la plateforme gère la GitHub App de l'instance.", // lang: fr-ok
   "admin.githubApp.createdTitle": "La GitHub App est créée", // lang: fr-ok
@@ -857,6 +888,17 @@ export const admin: Record<keyof typeof english, string> = {
     "Copiez-le maintenant : il n'est affiché qu'une fois, et Tranibor ne le conserve pas.", // lang: fr-ok
   "admin.sectionBlocks.theSecret": "{label} : le secret", // lang: fr-ok
   "admin.sectionBlocks.copied": "Je l'ai copié", // lang: fr-ok
+  "admin.sectionBlocks.search": "Rechercher dans {title}", // lang: fr-ok
+  "admin.sectionBlocks.create": "Créer", // lang: fr-ok
+  "admin.sectionBlocks.actions": "Gestes", // lang: fr-ok
+  "admin.sectionBlocks.bulkQuestion": "{label} : {n} lignes sélectionnées, un appel chacune.", // lang: fr-ok
+  "admin.sectionBlocks.bulkMissing": "À remplir : {fields}", // lang: fr-ok
+  "admin.sectionBlocks.bulkRefused": "{n} sur {total} refusées : {detail}", // lang: fr-ok
+  "admin.sectionBlocks.backToList": "Retour à {title}", // lang: fr-ok
+  "admin.sectionBlocks.noBlock": "Cette section n'a pas cette liste.", // lang: fr-ok
+  "admin.sectionBlocks.noCreate": "Cette liste ne déclare pas de création.", // lang: fr-ok
+  "admin.sectionBlocks.noRow": "Cette ligne n'est plus dans la liste.", // lang: fr-ok
+  "admin.sectionBlocks.reading": "Lecture de la liste…", // lang: fr-ok
   "admin.gateway.title": "Passerelle MCP", // lang: fr-ok
   "admin.gateway.timeoutError": "Un nombre entier de secondes, de 1 à 300.", // lang: fr-ok
   "admin.gateway.gesture": "Définir la passerelle MCP", // lang: fr-ok

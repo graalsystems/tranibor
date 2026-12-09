@@ -87,6 +87,19 @@ def _not_reserved(slug: str) -> None:
         raise unprocessable(f"`{slug}` is reserved for the implicit memories of every project")
 
 
+#: Slugs a NEW global memory may not take: a global memory's page is `/memories/<slug>`, and the console's
+#: own page there wins over it — `new` creates a memory (OR-1204A-memories).
+CONSOLE_PAGES = frozenset({"new"})
+
+
+def _not_a_console_page(slug: str) -> None:
+    if slug in CONSOLE_PAGES:
+        raise unprocessable(
+            f"`{slug}` is reserved: the console's page `/memories/{slug}` creates a memory, so a memory of "
+            "that slug could never be opened"
+        )
+
+
 async def _used_by(
     session: AsyncSession, principal: Me, organisation: Organization
 ) -> dict[tuple[str, str], list[MemoryStoreUser]]:
@@ -213,6 +226,7 @@ async def create_global_memory(
 ) -> MemoryStoreDto:
     _manage(principal, org)
     _not_reserved(body.slug)
+    _not_a_console_page(body.slug)
     organisation = await organisation_by_slug(session, org)
     if (
         await session.execute(

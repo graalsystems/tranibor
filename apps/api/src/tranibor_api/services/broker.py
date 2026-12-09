@@ -265,11 +265,15 @@ async def tools_of_selection(
     *,
     profiles: Sequence[ProfileEntry] = (),
     report: ProfileReport | None = None,
+    bound: frozenset[str] = frozenset(),
 ) -> dict[str, BrokerTool]:
     """What a selection reaches in a project: the run's, or a session's agent's (S41-09). A profile entry
     resolves to the instances that implement it, then goes through the same path as a named connector
-    (ADR 0224 §4); `report` collects what it left out."""
-    tools = await _tools_of_connectors(session, selection, project, None)
+    (ADR 0224 §4); `report` collects what it left out. `bound` names the connectors an assistant
+    installation's need is bound to (ADR 0133, S63-89): the binding is what reaches them from its
+    discussions, so their `selected_projects` availability is not read against the person's personal
+    space; the organisation's operation policy, the project's narrowing and the operation's groups are."""
+    tools = await _tools_of_connectors(session, selection, project, None, bound)
     for entry in profiles:
         for name, tool in (await _profile_tools(session, entry, project, report)).items():
             tools.setdefault(name, tool)
@@ -322,8 +326,10 @@ async def _tools_of_connectors(
     selection: Selection,
     project: Project,
     only: set[str] | None,
+    bound: frozenset[str] = frozenset(),
 ) -> dict[str, BrokerTool]:
-    """The tools of named connectors; `only` keeps the operations of that set (a profile's tools)."""
+    """The tools of named connectors; `only` keeps the operations of that set (a profile's tools); a
+    connector of `bound` is reached whatever its availability (`tools_of_selection`)."""
     if not selection:
         return {}
     groups = {str(g) for g in ((project.config or {}).get("groups") or [])}
@@ -349,7 +355,11 @@ async def _tools_of_connectors(
         if only is not None and operation.name not in only:
             continue
         # ADR 0074: an organisation connector restricted to selected projects reaches only those.
-        if connector.availability == SELECTED_PROJECTS and connector.id not in enabled:
+        if (
+            connector.availability == SELECTED_PROJECTS
+            and connector.id not in enabled
+            and connector.name not in bound
+        ):
             continue
         effective = human_floor(
             connector, operation.name, stricter(operation.policy, tightened.get(operation.id))

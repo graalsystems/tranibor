@@ -125,8 +125,13 @@ async def proposable(
 async def governed_proposable(
     session: AsyncSession, record: AgentSessionRecord, spec: AgentSpec, project: Project
 ) -> dict[str, Proposable]:
-    """The writes of `console` needs bound with the connector's own identity: proposed as governed actions."""
-    found = await write_tools(session, record, spec, project, approval="console", identities=(SERVICE,))
+    """The writes of `console` needs bound with the connector's own identity: proposed as governed actions.
+    A governed action is an action of the person's space, judged against it when proposed and when run
+    (`actions.action_policy`, `effects._decided`): the binding does not lift the connector's
+    `selected_projects` availability here (S63-89), and the readiness names the writes this leaves out."""
+    found = await write_tools(
+        session, record, spec, project, approval="console", identities=(SERVICE,), through_binding=False
+    )
     shown = await previews(session, record, spec, project)
     return {
         name: Proposable(name, need, tool, governed=True, preview=shown.get(name))

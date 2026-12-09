@@ -3,10 +3,16 @@
 Each guard has its test:
 - a `required` operation the organisation keeps `forbidden`, or under `approval` for a read need, is a
   readiness item (`need_closed`): the installation is not `ready`, since the broker offers no tool for it;
+  the connector type's own floor (`connectors.human_floor`) counts as the organisation's policy does;
 - the same on an optional need is a warning, and the installation stays `ready`;
-- a `selected_projects` connector that an audience member's personal space cannot reach is a warning
-  (`need_unreachable`) naming the people, or counting those with no space yet. It never holds the
-  installation back: `incomplete` would refuse every new conversation;
+- a `selected_projects` connector the audience members' personal spaces were never turned on for is no
+  warning when the administrator bound the need while it was restricted (`lifts_availability`, S63-89, ADR
+  0133 amendment; that the turn is offered the tools is `test_discussion_tools`'). Restricted after the
+  binding, it is a warning (`need_unreachable`) naming the people, or counting those with no space yet, and
+  it never holds the installation back: `incomplete` would refuse every new conversation. A write governed in
+  the console under the connector's identity is one whatever the binding (`test_discussion_tools`), and the
+  people it names are read in the platform scope: on PostgreSQL, under RLS, an administrator sees every
+  member's space, not only their own (#2744);
 - the audience is recognised under a namespaced group (`tranibor:<org>:<group>`) as under its bare name.
 """
 
@@ -29,6 +35,7 @@ from .kits.assistant_install import (
     _install,
     _member,
     _plugin,
+    _type_keeps_under_approval,
     offline,  # noqa: F401
 )
 
@@ -103,6 +110,25 @@ async def test_a_closed_required_operation_holds_the_installation_back(
     assert body["status"] == "ready" and body["items"] == []
 
 
+async def test_a_read_operation_its_type_keeps_under_approval_holds_the_installation_back(
+    client: AsyncClient,
+    org: str,
+    offline: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The organisation's policy says `allowed`, the type's floor says `approval`: the broker drops the
+    operation from a conversation's read tools, so the readiness says it, not `ready`."""
+    await _ready_install(client)
+    assert (await _readiness(client))["status"] == "ready"
+
+    _type_keeps_under_approval(monkeypatch, "get_article")
+    body = await _readiness(client)
+    assert body["status"] == "incomplete"
+    (item,) = body["items"]
+    assert (item["kind"], item["need"], item["fix_by"]) == ("need_closed", "news", "org_admin")
+    assert "`get_article` (under approval)" in item["message"], item["message"]
+
+
 async def test_a_closed_optional_operation_is_a_warning(
     client: AsyncClient,
     org: str,
@@ -118,11 +144,14 @@ async def test_a_closed_optional_operation_is_a_warning(
     assert ("need_closed", "bank_accounts") in _kinds(body["warnings"])
 
 
-async def test_a_connector_the_audience_cannot_reach_is_a_warning_that_never_blocks(
+async def test_a_restriction_set_after_the_binding_is_a_warning_that_never_blocks(
     client: AsyncClient,
     org: str,
     offline: Path,  # noqa: F811
 ) -> None:
+    """The need was bound while its connector was open to every project, so the binding lifts nothing: once
+    the connector is restricted, the readiness names who it leaves out, never holding the installation back,
+    until the administrator binds the need again while it is restricted (`lifts_availability`)."""
     from sqlalchemy import select
     from tranibor_api.db.models import Organization, OrgConnector, User
     from tranibor_api.db.models.connectors import OrgConnectorProject
@@ -153,9 +182,18 @@ async def test_a_connector_the_audience_cannot_reach_is_a_warning_that_never_blo
         connector = (
             await session.execute(select(OrgConnector).where(OrgConnector.name == "news-feed"))
         ).scalar_one()
-        session.add(OrgConnectorProject(org_id=org_id, connector_id=connector.id, project_id=space_id))
+        link = OrgConnectorProject(org_id=org_id, connector_id=connector.id, project_id=space_id)
+        session.add(link)
     body = await _readiness(client)
     assert body["status"] == "ready" and body["warnings"] == []
+
+    # Turned off again, then the administrator binds the need while it is restricted: the binding lifts it.
+    async with session_scope() as session:
+        for row in (await session.execute(select(OrgConnectorProject))).scalars():
+            await session.delete(row)
+    assert (await _readiness(client))["warnings"] != []
+    assert (await _bind(client, "news", "news-feed")).status_code == 200
+    assert (await _readiness(client))["warnings"] == []
 
 
 def test_the_audience_is_read_under_a_namespaced_group_as_under_its_bare_name() -> None:
@@ -187,18 +225,31 @@ async def organisation_a(pg_app: Any) -> str:
 async def test_an_administrator_sees_every_member_s_space_and_what_it_reaches(
     pg_app: Any, organisation_a: str
 ) -> None:
-    """Prod, 0.30.6: the administrator asking for readiness saw only their own space, so the two other
-    members of the audience, whose spaces exist and reach the connector, were counted as having none."""
+    """Prod, 0.30.6 (#2744): the administrator asking for readiness saw only their own space, so the two other
+    members of the audience, whose spaces exist and reach the connector, were counted as having none. Here
+    the write need is governed in the console under the connector's identity, the case `unproposable_item`
+    still warns about, bound to a `selected_projects` connector turned on for all three spaces."""
     from sqlalchemy import select
-    from tranibor_api.db.models import AssistantInstallation, Organization, OrgConnector, User
+    from tranibor_api.db.models import (
+        AssistantInstallation,
+        AssistantToolBinding,
+        Organization,
+        OrgConnector,
+        User,
+    )
     from tranibor_api.db.models.connectors import OrgConnectorProject
     from tranibor_api.db.session import name_the_user, session_scope
     from tranibor_api.services.assistant_access import MEMBERS
-    from tranibor_api.services.assistant_reach import audience_spaces, unreachable_item
+    from tranibor_api.services.assistant_reach import (
+        _audience_spaces,
+        governed_by_service,
+        unproposable_item,
+    )
     from tranibor_api.services.personal_spaces import personal_space
 
+    people = ("admin@a.test", "dev@a.test", "ops@a.test")
     async with AsyncClient(transport=ASGITransport(app=pg_app), base_url="http://test") as client:
-        for email in ("admin@a.test", "dev@a.test", "ops@a.test"):
+        for email in people:
             await login(client, email)
     async with session_scope(orgs="*") as session:
         organisation = await session.get(Organization, organisation_a)
@@ -206,7 +257,7 @@ async def test_an_administrator_sees_every_member_s_space_and_what_it_reaches(
         users = {u.email: u for u in (await session.execute(select(User))).scalars()}
         connector = OrgConnector(
             org_id=organisation_a,
-            name="finance",
+            name="broker",
             kind="mcp",
             type="mcp",
             config={},
@@ -214,7 +265,7 @@ async def test_an_administrator_sees_every_member_s_space_and_what_it_reaches(
         )
         session.add(connector)
         await session.flush()
-        for email in ("admin@a.test", "dev@a.test", "ops@a.test"):
+        for email in people:
             space = await personal_space(session, organisation, users[email])
             session.add(
                 OrgConnectorProject(org_id=organisation_a, connector_id=connector.id, project_id=space.id)
@@ -230,6 +281,17 @@ async def test_an_administrator_sees_every_member_s_space_and_what_it_reaches(
         )
         session.add(installation)
         await session.flush()
+        session.add(
+            AssistantToolBinding(
+                org_id=organisation_a,
+                installation_id=installation.id,
+                need="orders",
+                connector_id=connector.id,
+                operations=["place_order"],
+                identity="service",
+                approval="console",
+            )
+        )
         ids = installation.id, connector.id, users["admin@a.test"].id
 
     async with session_scope(orgs=["a"]) as session:
@@ -237,10 +299,8 @@ async def test_an_administrator_sees_every_member_s_space_and_what_it_reaches(
         row = await session.get(AssistantInstallation, ids[0])
         connector_row = await session.get(OrgConnector, ids[1])
         assert row is not None and connector_row is not None
-        people, _ = await audience_spaces(session, row)
-        assert sorted(u.email for u, space in people.values() if space is not None) == [
-            "admin@a.test",
-            "dev@a.test",
-            "ops@a.test",
-        ]
-        assert await unreachable_item(session, "finance", connector_row, people) is None
+        binding = (await session.execute(select(AssistantToolBinding))).scalar_one()
+        assert governed_by_service(binding, {"access": "write"}), "the case the readiness still warns about"
+        spaces = await _audience_spaces(session, row)
+        assert sorted(u.email for u, space in spaces.values() if space is not None) == sorted(people)
+        assert await unproposable_item(session, row, "orders", connector_row) is None

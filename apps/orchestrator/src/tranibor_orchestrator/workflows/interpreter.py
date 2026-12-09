@@ -184,6 +184,13 @@ STATUS_COMMENT_MISS_PUBLISHED = "status-comment-miss-published"
 #: `needs_human`), is journaled and ignored instead of deciding whatever waits now: it moved a work
 #: item `needs_human -> abandoned`. A decision without `request_id` (an old sender) is applied as before.
 DECISION_NAMES_ITS_REQUEST = "decision-names-its-request"
+#: A step that failed and escalates back to the state it started from (no retry policy, or one whose
+#: `escalate_to` is that state, and no question state) holds there, paused, until a person resumes or
+#: stops it (tranibor#2808). Before this marker the loop selected the same step again at once: an
+#: assistant task ran its failing step 50 times in an hour, nothing changed between attempts. A work item
+#: that names a task also gets a `step_failed` note, which its person reads in their inbox. Asked only
+#: on such an escalation: no history before this marker holds one that was not replayed in a loop.
+FAILED_STEP_HOLDS = "failed-step-holds-where-it-started"
 
 
 def _attempts_ceiling(context: dict[str, Any], actor: Any) -> int | None:
@@ -497,6 +504,7 @@ class WorkflowInterpreter(
             self.ledger_run = self._recorded_run(kind, transition, decision)
             self.state = decision.next_state
             await self._mirror(params, decision.reason)
+            await self._hold_where_it_started(params, kind, transition, decision)
 
             if workflow.info().get_current_history_length() > params.history_threshold:
                 workflow.continue_as_new(

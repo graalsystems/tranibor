@@ -67,10 +67,15 @@ test("the organisation's registry lists its memories, and an administrator creat
   const table = page.getByTestId("memories");
   await expect(table).toContainText("Security lessons");
   await expect(table).toContainText("projects billing-api");
-  await page.getByRole("button", { name: "New memory" }).click();
-  const drawer = page.getByRole("dialog");
-  await drawer.getByLabel("Slug").fill("lessons-two");
-  await drawer.getByRole("button", { name: "Create" }).click();
+  // The creation has its own page (ADR 0265), which opens the new memory.
+  await page.getByRole("link", { name: "New memory" }).click();
+  await expect(page).toHaveURL(/\/memories\/new$/);
+  await page.getByLabel("Slug").fill("lessons-two");
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page).toHaveURL(/\/memories\/lessons-two$/);
+  // The memory's page goes back to the table through its breadcrumb.
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Memories" }).click();
+  await expect(page).toHaveURL(/\/memories$/);
   await expect(table).toContainText("lessons-two");
   const barre = page.getByRole("complementary", { name: "Sidebar" });
   await expect(barre.getByRole("link", { name: "Memories" })).toHaveAttribute("aria-current", "page");
