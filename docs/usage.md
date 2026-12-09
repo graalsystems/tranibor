@@ -138,6 +138,11 @@ The list is one half of the organisation's network policy; the other half is its
 a host the ceiling denies, or that lies outside its allowed set, is refused before any opening is
 asked for (422 at the add, 403 at the call, in every egress mode), and cannot be opened at all.
 The hosts opened for `runners` join every run's network as implied hosts, under the same deny lists.
+A connector's hosts are opened for `api` and `workers`: the API calls them for a discovery, a test and
+an agent step's tool call (the broker), the workers for a job step's tool call and a governed action's
+effect; a run never calls them itself, so never `runners` (#2835). A call refused because the host is
+open for other families only says so: ``egress refused: `x.test` is allowed in organisation acme for
+api but not for workers (used_by)``, and the fix is that family in the rule's `used_by`, not a new host.
 
 **An outbound proxy for web reading and search** ([ADR 0087](adr/0087-an-organisation-has-one-outbound-proxy.md)).
 An `org_admin` can route the organisation's `web_fetch`, `web_search` and knowledge web crawl through one

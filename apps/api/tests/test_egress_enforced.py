@@ -72,10 +72,10 @@ async def test_a_broker_call_during_a_run_on_a_revoked_host_is_a_tool_error_not_
     server = FakeMcpServer(tools=[dict(o) for o in BROKER_TOOLS])
     monkeypatch.setattr(tranibor_adapters, "FAKE_MCP", server)
     monkeypatch.setenv("CONNECTOR_TEST_CLE_FOURNISSEUR", "x")
-    # open the host first (the setup declares and discovers under enforce)
-    assert (
-        await client.post(f"{ORG}/egress/rules", json={"host": "fournisseur.test", "used_by": ["api"]})
-    ).status_code == 201
+    # open the host first (the setup declares and discovers under enforce), for every family that
+    # calls a connector (#2835)
+    opened = {"host": "fournisseur.test", "used_by": ["api", "workers"]}
+    assert (await client.post(f"{ORG}/egress/rules", json=opened)).status_code == 201
     base, headers = await _prepare(client, project, ["*"])
     ok = await client.post(f"{base}/fournisseur__stock", headers=headers, json={})
     assert ok.json()["status_code"] == 200, ok.text
@@ -260,3 +260,67 @@ async def test_creating_a_web_source_checks_its_start_url_inside_the_organisatio
     )
     assert created.status_code == 201, created.text
     assert sent, "the start URL was checked, through the guarded client"
+
+
+@pytest.fixture
+def connector_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    import tranibor_adapters
+    from tranibor_adapters.fakes.mcp import FakeMcpServer
+
+    server = FakeMcpServer(tools=[dict(o) for o in BROKER_TOOLS], token="cle-fournisseur")
+    monkeypatch.setattr(tranibor_adapters, "FAKE_MCP", server)
+    monkeypatch.setenv("CONNECTOR_TEST_CLE_FOURNISSEUR", "cle-fournisseur")
+    yield server
+
+
+async def _job_step_call(project: dict[str, Any]) -> Any:
+    """What a job step's tool call plays (`effects._connector_call`, under the workers' family)."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import Action, Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.effects import EffectContext, _connector_call
+
+    async with session_scope() as session:
+        stored = (await session.execute(select(Project).where(Project.id == project["id"]))).scalar_one()
+        action = Action(id="a-2835", project_id=project["id"], kind="x", title="t", status="approved")
+        return await _connector_call(
+            EffectContext(session, action, stored),
+            {"connector": "fournisseur", "operation": "stock", "arguments": {}},
+        )
+
+
+async def test_a_job_step_calls_the_connector_its_registration_opened(
+    client: AsyncClient, admin: str, project: dict[str, Any], enforce: None, connector_server: Any
+) -> None:
+    """#2835: the rules a connector's registration writes cover the workers too, so a job step's call goes
+    out; narrowed to the API, the refusal names the family the rule lacks, not a host nobody opened."""
+    from tranibor_api.effects import EffectRefused
+
+    body = {"name": "fournisseur", "type": "mcp", "config": {"url": "https://fournisseur.test/mcp"},
+            "secret_refs": {"token": "env:CONNECTOR_TEST_CLE_FOURNISSEUR"}, "allow_egress": True}  # fmt: skip
+    assert (await client.post(f"{ORG}/connectors", json=body)).status_code == 201
+    (rule,) = await rules_in_db("allowed")
+    assert (rule.host, rule.used_by, rule.origin) == (
+        "fournisseur.test",
+        ["api", "workers"],
+        "org-connector:fournisseur",
+    )
+    assert (await client.post(f"{ORG}/connectors/fournisseur/discover")).status_code == 200
+    approval = {"policy": "approval"}
+    assert (
+        await client.patch(f"{ORG}/connectors/fournisseur/operations/stock", json=approval)
+    ).status_code == 200
+    reached = len(connector_server.received)
+    await _job_step_call(project)
+    assert len(connector_server.received) > reached, "the job step's call reached the connector"
+    # the rule as #2835 found it: allowed, for the API only
+    narrowed = await client.patch(f"{ORG}/egress/rules/{rule.id}", json={"used_by": ["api"]})
+    assert narrowed.status_code == 200, narrowed.text
+    reached = len(connector_server.received)
+    with pytest.raises(EffectRefused) as refused:
+        await _job_step_call(project)
+    message = str(refused.value)
+    missing = "`fournisseur.test` is allowed in organisation northwind for api but not for workers (used_by)"
+    assert missing in message
+    assert "is not allowed" not in message
+    assert len(connector_server.received) == reached, "the refused call never left"
