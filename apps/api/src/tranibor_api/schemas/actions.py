@@ -53,6 +53,9 @@ class ActionCreate(Dto):
 class ActionDecisionBody(Dto):
     decision: Literal["approve", "reject"]
     reason: str | None = Field(default=None, max_length=2000)
+    #: Approve WITH CHANGES (ADR 0251 §5): the call's arguments as they will run, checked as a new call of the
+    #: run would be. Only with `approve`, on a run's tool call whose rule asks for two approvals or more.
+    arguments: dict[str, Any] | None = None
 
 
 class ActionSettlementBody(Dto):
