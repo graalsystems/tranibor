@@ -95,7 +95,7 @@ async def test_an_allowed_write_of_an_opened_connector_is_a_proposal_and_reaches
     assert action["status"] == "proposed" and action["need"] == SUPPLIER
     assert action["operation"] == "commander_poste" and action["target"]["source"] == SUPPLIER
     assert action["arguments"] == ARGS and action["kind"] == "write"
-    assert action["preview"]["title"] == "Commander poste"
+    assert action["preview"]["title"] == "Commander poste"  # lang: fr-ok (from `commander_poste`)
     assert _calls(source) == [], "calling the tool proposed; nothing reached the source"
 
 
