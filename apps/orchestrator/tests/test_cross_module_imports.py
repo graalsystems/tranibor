@@ -40,6 +40,7 @@ ALLOWED_SOURCES = {
     "test_restarted_interpreter_resumes",
     "test_result_from_journal",
     "test_run_closed_when_the_wait_ends",
+    "test_several_repositories",
     "test_suspend_around_human",
     "test_trial_item_has_no_interpreter",
 }

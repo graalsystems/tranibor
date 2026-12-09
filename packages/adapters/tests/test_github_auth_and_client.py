@@ -207,6 +207,39 @@ async def test_a_pinned_installation_refuses_another_owner(private_key: tuple[st
     assert wire.requests == [], "nothing left for GitHub: no token for a repository of another owner"
 
 
+async def test_one_token_opens_one_owner_s_repositories_of_a_scope_and_no_other(
+    private_key: tuple[str, str],
+) -> None:
+    """ADR 0275 §8 (S58-10): a scope of several repositories gets one token per owner, listing them all."""
+    pem, _ = private_key
+    wire = Wire({("POST", "/app/installations/77/access_tokens"): (201, {"token": "ghs_scope"})})
+    auth = GitHubAppAuth(
+        app_id="1", private_key=pem, base_url=API, pinned_installation=77, pinned_account="northwind"
+    )
+    repos = ["northwind/billing-api", "northwind/billing-web"]
+    async with wire.client() as client:
+        token = await auth.token_for_repositories(client, repos, permissions=RUNNER_PERMISSIONS)
+        again = await auth.token_for_repositories(client, repos, permissions=RUNNER_PERMISSIONS)
+    assert again is token and token.repositories == tuple(repos)
+    assert wire.body(-1) == {
+        "repositories": ["billing-api", "billing-web"],
+        "permissions": RUNNER_PERMISSIONS,
+    }
+    assert len(wire.requests) == 1, "the same repositories and permissions: the cache"
+
+
+async def test_a_token_never_spans_two_owners(private_key: tuple[str, str]) -> None:
+    from tranibor_adapters.errors import ConfigurationError
+
+    pem, _ = private_key
+    wire = Wire({("POST", "/app/installations/77/access_tokens"): (201, {"token": "ghs_both"})})
+    auth = GitHubAppAuth(app_id="1", private_key=pem, base_url=API, pinned_installation=77)
+    async with wire.client() as client:
+        with pytest.raises(ConfigurationError, match="one owner's repositories"):
+            await auth.token_for_repositories(client, ["northwind/billing", "othercorp/rules"])
+    assert wire.requests == []
+
+
 async def test_list_installations_paginates(private_key: tuple[str, str]) -> None:
     pem, _ = private_key
     first = [{"id": n} for n in range(100)]

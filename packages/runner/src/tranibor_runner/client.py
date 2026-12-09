@@ -9,6 +9,6 @@ moved to the one that needs it most; the runner depends on it, not the other way
 
 from __future__ import annotations
 
-from tranibor_tools_mcp.client import InternalApiError, InternalClient
+from tranibor_tools_mcp.client import GitGrant, InternalApiError, InternalClient
 
-__all__ = ["InternalApiError", "InternalClient"]
+__all__ = ["GitGrant", "InternalApiError", "InternalClient"]

@@ -8,7 +8,7 @@ import { Suspense } from "react";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { Badge, Card, Code, Empty, ReadState } from "@/components/ui";
 import { api } from "@/lib/api";
-import { configureHref, instanceState } from "@/lib/plugins";
+import { configureHref, instanceState, pluginHref } from "@/lib/plugins";
 import { useSession } from "@/lib/session";
 import { useMessages } from "@/lib/i18n";
 import { rich } from "@/components/assistants/rich";
@@ -62,7 +62,11 @@ function Profile() {
           </p>
           <p className="max-w-3xl text-sm text-ink-muted">
             {rich(t("assistants.profile.declaredBy"), {
-              plugin: <strong data-verbatim>{profile.plugin}</strong>,
+              plugin: (
+                <Link href={pluginHref(profile.plugin)} className="underline">
+                  <strong data-verbatim>{profile.plugin}</strong>
+                </Link>
+              ),
               key: <Code>mcp_servers</Code>,
             })}
           </p>

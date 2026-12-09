@@ -40,6 +40,7 @@ def declared_operation(connector: OrgConnector, operation: str) -> OperationSpec
             human_approval=bool(found.get("human_approval")),
             compensation=found.get("compensation"),
             platform_arguments=tuple(found.get("platform_arguments") or ()),
+            effects=tuple(found.get("effects") or ()),
         )
     return operation_spec(connector.kind, connector.type, operation)
 

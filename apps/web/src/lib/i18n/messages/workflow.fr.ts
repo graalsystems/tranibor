@@ -522,12 +522,16 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.runOutcome.done": "terminée", // lang: fr-ok
   "workflow.runOutcome.failed": "échouée", // lang: fr-ok
   "workflow.runOutcome.running": "en cours", // lang: fr-ok
-  "workflow.repository.refused": "refusé", // lang: fr-ok
-  "workflow.repository.label": "Dépôt", // lang: fr-ok
-  "workflow.repository.primaryName": "{name} (principal)", // lang: fr-ok
-  "workflow.repository.set": "Définir le dépôt", // lang: fr-ok
-  "workflow.repository.primary": " (principal)", // lang: fr-ok
-  "workflow.repository.fixed": "Fixé : une étape y a déjà travaillé.", // lang: fr-ok
+  "workflow.scope.label": "Dépôts", // lang: fr-ok
+  "workflow.scope.all": "Les {count} dépôts", // lang: fr-ok
+  "workflow.changeSet.title": "Ensemble de changements", // lang: fr-ok
+  "workflow.changeSet.open": "Demande de fusion de {workspace} ({ref}), s'ouvre dans un nouvel onglet", // lang: fr-ok
+  "workflow.changeSet.state.open": "ouverte", // lang: fr-ok
+  "workflow.changeSet.state.merged": "fusionnée", // lang: fr-ok
+  "workflow.changeSet.state.closed": "fermée", // lang: fr-ok
+  "workflow.changeSet.partial.title": "Fusion partielle", // lang: fr-ok
+  "workflow.changeSet.partial.body": // lang: fr-ok
+    "Certaines demandes de fusion sont fusionnées, d'autres pas encore. Ce qui est fusionné le reste ; le reste doit encore être fusionné ou fermé.", // lang: fr-ok
   "workflow.action.refused": "refusé", // lang: fr-ok
   "workflow.action.approve": "Approuver", // lang: fr-ok
   "workflow.action.reasonToReject": "Motif du refus", // lang: fr-ok
