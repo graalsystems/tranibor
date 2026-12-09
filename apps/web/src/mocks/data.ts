@@ -1744,6 +1744,68 @@ export const sectionScim = {
     },
   ],
 };
+/** An identity section an edition declares (icon `fingerprint`): single sign-on forms and SCIM tokens (OR-1209-identity). */
+export const sectionIdentity = {
+  id: "ee-identity",
+  title: "Single sign-on and provisioning",
+  icon: "fingerprint",
+  description:
+    "SAML metadata is served at /api/v1/saml/<slug>/metadata and the sign-in link at /login?org=<slug>. SAML and OIDC exclude each other.",
+  scope: "organisation",
+  permission: "member:manage",
+  blocks: [
+    {
+      kind: "form",
+      title: "SAML",
+      description: "Your identity provider signs your people in with SAML 2.0.",
+      schema: {
+        type: "object",
+        required: ["idp_entity_id", "idp_sso_url", "idp_certificate"],
+        properties: {
+          idp_entity_id: { type: "string", title: "IdP entity id" },
+          idp_sso_url: { type: "string", format: "uri", title: "IdP sign-on URL" },
+          idp_certificate: { type: "string", format: "multiline", title: "IdP certificate" },
+          group_map: { type: "object", additionalProperties: { type: "string" }, title: "IdP group to role group" },
+        },
+      },
+      read: "/orgs/{org}/saml",
+      write: "/orgs/{org}/saml",
+    },
+    {
+      kind: "form",
+      title: "OIDC",
+      description: "Your identity provider signs your people in with OpenID Connect.",
+      schema: {
+        type: "object",
+        required: ["issuer", "client_id"],
+        properties: {
+          issuer: { type: "string", format: "uri", title: "Issuer" },
+          client_id: { type: "string", title: "Client ID" },
+          client_secret: { type: "string", format: "password", title: "Client secret" },
+          email_domains: { type: "array", items: { type: "string" }, title: "E-mail domains" },
+        },
+      },
+      read: "/orgs/{org}/oidc",
+      write: "/orgs/{org}/oidc",
+    },
+    {
+      kind: "table",
+      title: "SCIM tokens",
+      list: "/orgs/{org}/scim/tokens",
+      columns: [
+        { key: "name", label: "name" },
+        { key: "created_at", label: "created", format: "date" },
+      ],
+    },
+    {
+      kind: "secret_once",
+      label: "create a SCIM token",
+      path: "/orgs/{org}/scim/tokens",
+      secret_field: "token",
+      params: { type: "object", required: ["name"], properties: { name: { type: "string" } } },
+    },
+  ],
+};
 /** One screen, two levels (S42-02): an organisation form, and a block only a platform administrator sees. */
 export const sectionAcmeLayered = {
   id: "acme-layered",
@@ -5232,7 +5294,33 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/orgs\/[^/]+\/knowledge\/[^/]+$/, { ...withWrittenGrants(knowledgeBase), documents: knowledgeBase.documents!.map((d) => ({ ...d, markdown: null })) }],
     [/^\/orgs\/[^/]+\/skills\/[^/]+\/versions\/\d+$/, skillVersion],
     [/^\/orgs\/[^/]+\/skills\/[^/]+$/, skills[0]],
-    [/^\/ui\/admin-sections$/, [sectionScim, sectionAcmeLayered, sectionAppearance]],
+    [/^\/ui\/admin-sections$/, [sectionScim, sectionAcmeLayered, sectionAppearance, sectionIdentity]],
+    [
+      /^\/platform\/identity$/,
+      {
+        items: [
+          { key: "oidc.issuer", label: "OIDC issuer", value: "https://sso.example.test/realms/a-very-long-realm-name-that-must-not-overflow", source: "settings" },
+          { key: "oidc.client_id", label: "OIDC client id", value: "tranibor-console-0123456789abcdef0123456789abcdef", source: "settings" },
+          { key: "oidc.client_secret", label: "OIDC client secret", value: "set", source: "settings" },
+          { key: "oidc.scopes", label: "OIDC scopes", value: "openid email profile", source: "default" },
+          { key: "oidc.redirect_uri", label: "Redirect URI to register at the identity provider", value: "https://tranibor.example.test/api/v1/auth/callback", source: "derived" },
+          { key: "mcp.oauth.enabled", label: "MCP door accepts OAuth tokens", value: "disabled", source: "default" },
+          { key: "session.max_age", label: "Session lifetime", value: "8 h", source: "default" },
+          { key: "dev_login.enabled", label: "Development sign-in", value: "disabled", source: "default" },
+          { key: "bootstrap.org", label: "Bootstrap organisation", value: "none", source: "default" },
+        ],
+      },
+    ],
+    [
+      /^\/orgs\/[^/]+\/saml$/,
+      {
+        idp_entity_id: "https://idp.example.test/saml/metadata",
+        idp_sso_url: "https://idp.example.test/saml/sso",
+        idp_certificate: "-----BEGIN CERTIFICATE-----\nMIIC8DCCAdigAwIBAgIQ\n-----END CERTIFICATE-----",
+        group_map: { "eng-admins": "org-admins", "eng-readers": "viewers" },
+      },
+    ],
+    [/^\/orgs\/[^/]+\/oidc$/, { issuer: "", client_id: "", email_domains: [] }],
     [/^\/orgs\/[^/]+\/scim\/settings$/, { enabled: true, default_role: "viewer" }],
     [/^\/orgs\/[^/]+\/scim\/tokens$/, { items: [{ id: "t1", name: "okta", created_at: iso(60 * 24 * 12) }] }],
     [/^\/orgs\/[^/]+\/members$/, membersOf(path)],

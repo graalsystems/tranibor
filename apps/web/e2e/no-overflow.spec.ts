@@ -76,6 +76,7 @@ const PAGES = [
   "/admin/audit/01a25b4d-a11c-7614-b87a-69fc671160de",
   "/admin/platform",
   "/admin/edition",
+  "/admin/identity",
   "/projects/new",
   "/login",
 ];
