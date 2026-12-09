@@ -225,4 +225,9 @@ describe("DataTable", () => {
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     expect(nth(run.mock.calls, 0)[1]).toBe("wrong ticket");
   });
+
+  it("names its pages after its table, so two lists on one page keep distinct landmarks", () => {
+    table();
+    expect(screen.getByRole("navigation", { name: "Pages of Rows" })).toBeInTheDocument();
+  });
 });

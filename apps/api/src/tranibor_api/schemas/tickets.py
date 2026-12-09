@@ -509,6 +509,20 @@ class RunPage(Dto):
     meta: PageMeta
 
 
+class ProjectRunDto(RunDto):
+    """A run in a project's list of runs (OR-1204A-project-runs): the run, and the work item it ran for."""
+
+    work_item_key: str
+    work_item_title: str
+
+
+class ProjectRunPage(Dto):
+    """One page of a project's runs, newest first (ADR 0206)."""
+
+    items: list[ProjectRunDto]
+    meta: PageMeta
+
+
 class RunEventDto(Dto):
     seq: int
     type: str

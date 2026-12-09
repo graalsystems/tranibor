@@ -3,10 +3,16 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ProjectAgentsPage from "@/app/p/[slug]/agents/page";
+import PinProjectAgentPage from "@/app/p/[slug]/agents/pin/page";
 import { ApiError, api } from "@/lib/api";
 import type { Agent } from "@/lib/types";
 
 /** A project chooses which channel its agents run, and pins by channel or by revision (S40-02c). */
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace: vi.fn() }),
+  usePathname: () => "/p/dev/agents",
+}));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: { email: "lea@acme.dev", memberships: [] } }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -69,9 +75,22 @@ describe("the project's channel", () => {
   });
 });
 
+/** Pinning has its own page since OR-1204A-project-agents (rule A, ADR 0265 §4). */
+async function openPin() {
+  await act(async () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Suspense fallback="…">
+          <PinProjectAgentPage params={Promise.resolve({ slug: "dev" })} />
+        </Suspense>
+      </QueryClientProvider>,
+    );
+  });
+}
+
 describe("pinning", () => {
   async function pin(mode: string) {
-    await open();
+    await openPin();
     const agent = await screen.findByLabelText("Agent");
     await waitFor(() => expect(within(agent).getByRole("option", { name: "Reviewer" })).toBeInTheDocument());
     fireEvent.change(agent, { target: { value: "reviewer" } });
@@ -82,6 +101,8 @@ describe("pinning", () => {
   it("follows production by default", async () => {
     await pin("stable");
     await waitFor(() => expect(api.pinProjectAgent).toHaveBeenCalledWith("dev", "reviewer", { channel: "stable", overrides: {} }));
+    // Once pinned, the project's agents open again.
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/p/dev/agents"));
   });
 
   it("follows testing", async () => {
@@ -90,7 +111,7 @@ describe("pinning", () => {
   });
 
   it("holds a fixed revision", async () => {
-    await open();
+    await openPin();
     const agent = await screen.findByLabelText("Agent");
     await waitFor(() => expect(within(agent).getByRole("option", { name: "Reviewer" })).toBeInTheDocument());
     fireEvent.change(agent, { target: { value: "reviewer" } });

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.31.1
+  version: 0.31.2
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -2632,6 +2632,23 @@ paths:
         - { $ref: "#/components/parameters/Limit" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/RunPage" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /projects/{id}/runs:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [runs]
+      operationId: listProjectRuns
+      description: >-
+        A project's runs, newest first, one page at a time (ADR 0206), each with the work item it ran
+        for (OR-1204A-project-runs). A trial's runs are left out, and so are the runs of a marked work
+        item the caller may not read (ADR 0114).
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [queued, running, succeeded, failed, cancelled, timed_out] } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ProjectRunPage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /runs/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -17150,6 +17167,22 @@ components:
       required: [items, meta]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Run" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    ProjectRun:
+      description: A run in a project's list of runs, with the work item it ran for (OR-1204A-project-runs).
+      allOf:
+        - $ref: "#/components/schemas/Run"
+        - type: object
+          required: [work_item_key, work_item_title]
+          properties:
+            work_item_key: { type: string }
+            work_item_title: { type: string }
+    ProjectRunPage:
+      type: object
+      description: One page of a project's runs, newest first (ADR 0206).
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ProjectRun" } }
         meta: { $ref: "#/components/schemas/PageMeta" }
     AgentCredentialPage:
       type: object

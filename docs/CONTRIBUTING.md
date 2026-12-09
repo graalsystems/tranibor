@@ -81,7 +81,7 @@ work builds on it, and ask before naming a **product** as if it were ours.
 | `make docs-cli` then a clean tree | `docs/cli.md` is current |
 | `make charts-lint` | charts render and validate, four environments including the embedded one |
 | `make web-ci` | lint, types, tests and build of the front |
-| gitleaks | no secret in the history (the documented fake ones are allowlisted by path) |
+| gitleaks | no secret in the history (a made-up one carries `gitleaks:allow` on its line; older ones are allowlisted by value in `.gitleaks.toml`) |
 
 The nightly adds: e2e on kind, conformance of every ACP backend, playbook evals, replay of
 archived Temporal histories, a blocking dependency scan.

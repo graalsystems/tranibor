@@ -234,7 +234,7 @@ Base `/api/v1`. Auth: OIDC session (cookie) or `Authorization: Bearer <api_token
 | Workflow / policy | `GET/PUT /projects/{id}/workflow`, `POST /workflows/validate`, `GET /workflows/templates`, `GET/PUT /projects/{id}/policy` |
 | Models | `GET /platform/models`, `GET/PUT /projects/{id}/models`, `GET /projects/{id}/models/matrix` (backend × model evals) |
 | Work items | `GET /projects/{id}/work-items`, `GET /work-items/{id}`, `GET /work-items/{id}/timeline`, `POST /work-items/{id}/decisions` (approve, reject, answer, scope_change), `POST /work-items/{id}/actions` (pause, resume, stop, migrate, rerun_stage, mark_agent_ready) |
-| Runs | `GET /work-items/{id}/runs`, `GET /runs/{id}`, `GET /runs/{id}/events` (SSE), `GET /runs/{id}/transcript`, `GET /runs/{id}/diff` |
+| Runs | `GET /work-items/{id}/runs`, `GET /projects/{id}/runs`, `GET /runs/{id}`, `GET /runs/{id}/events` (SSE), `GET /runs/{id}/transcript`, `GET /runs/{id}/diff` |
 | Trains | `GET /projects/{id}/releases`, `GET /releases/{id}`, `POST /projects/{id}/trains/{env}/depart`, `POST /projects/{id}/trains/{env}/freeze`, `POST /projects/{id}/trains/{env}/unfreeze`, `POST /releases/{id}/approve`, `POST /releases/{id}/abort` |
 | Findings | `GET /projects/{id}/findings`, `POST /findings/{id}/actions` (create_ticket, mark_duplicate, dismiss, agent_ready) |
 | Memory | `GET /projects/{id}/memory/search?q=`, `GET/POST /projects/{id}/memory/pending`, `POST /projects/{id}/memory/reimport` |

@@ -448,7 +448,12 @@ export function DataTable<T>({
 
       {rows.length > 0 && (
         <nav
-          aria-label={t("dataTable.pages")}
+          // Named after its table: two lists on one page keep two distinct landmarks (axe landmark-unique).
+          aria-label={
+            caption
+              ? t("dataTable.pagesOf", { caption })
+              : t("dataTable.pages")
+          }
           className="flex items-center justify-between gap-2 text-xs text-ink-muted"
         >
           <span>

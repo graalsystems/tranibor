@@ -4,6 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AgentPage from "@/app/agents/[slug]/page";
 import ProjectAgentsPage from "@/app/p/[slug]/agents/page";
+import PinProjectAgentPage from "@/app/p/[slug]/agents/pin/page";
 import { creatableScopes, forkSlug, makeScopes, scopeLabel } from "@/components/agents/registry";
 import { api } from "@/lib/api";
 import type { Agent } from "@/lib/types";
@@ -250,11 +251,17 @@ describe("a project's agents", () => {
     const owned = await screen.findByTestId("project-owned");
     expect(owned.textContent).toContain("Dev agent");
     expect(owned.textContent).not.toContain("Ops agent");
-    const choices = [...(screen.getByLabelText("Agent") as HTMLSelectElement).options].map((o) => o.textContent);
+    expect(screen.getByRole("link", { name: "New project agent" })).toHaveAttribute("href", "/agents/new?scope=project&project=dev");
+    // What may be pinned is offered on the pin page (OR-1204A-project-agents).
+    document.body.innerHTML = "";
+    await open(<PinProjectAgentPage params={Promise.resolve({ slug: "dev" })} />);
+    const select = (await screen.findByLabelText("Agent")) as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBeGreaterThan(1));
+    const choices = [...select.options].map((o) => o.textContent);
     expect(choices).toContain("Dev agent");
     expect(choices).toContain("Shared");
     expect(choices).not.toContain("Scratch");
     expect(choices).not.toContain("Ops agent");
-    expect(screen.getByRole("link", { name: "New project agent" })).toHaveAttribute("href", "/agents/new?scope=project&project=dev");
+    expect(choices[1]).toBe("Dev agent");
   });
 });

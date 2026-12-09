@@ -39,3 +39,13 @@ def test_the_nightly_scans_every_branch_and_alerts_on_a_finding() -> None:
     assert any("refs/heads/*" in str(s.get("run", "")) for s in job["steps"]), "every branch is fetched"
     assert "--log-opts=--all" in _gitleaks(job)
     assert "secrets-all-branches" in jobs["alerte"]["needs"], "a finding must reach the alert job"
+
+
+def test_the_instructions_tell_a_made_up_secret_to_say_so_on_its_line() -> None:
+    """The nightly scans every branch, a pull request's or not, so a fixture shaped like a secret on any
+    branch turned it red (#2448, #2721, #2747, #2818, #2841 each allowlisted one more value). gitleaks skips
+    a line that carries `gitleaks:allow` (checked with the nightly's pinned v8.24.3); the instructions every
+    session reads say so."""
+    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert "`gitleaks:allow`" in agents and "secrets-all-branches" in agents
+    assert "gitleaks:v8." in _gitleaks(_jobs("nightly.yml")["secrets-all-branches"])

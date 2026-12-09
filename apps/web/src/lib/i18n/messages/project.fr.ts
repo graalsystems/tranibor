@@ -48,7 +48,6 @@ export const project: Record<keyof typeof english, string> = {
   "project.agents.nothingPinned": "Rien d'épinglé", // lang: fr-ok
   "project.agents.nothingPinnedText":
     "Un acteur de workflow qui nomme un agent fait tourner sa version de production ; épinglez-en un pour conserver une révision ou suivre un canal, et le restreindre.", // lang: fr-ok
-  "project.agents.more": "Plus", // lang: fr-ok
   "project.agents.refused": "refusé", // lang: fr-ok
   "project.agents.channelTitle": "Les versions que fait tourner ce projet", // lang: fr-ok
   "project.agents.runs": "Ce projet fait tourner :", // lang: fr-ok
@@ -63,14 +62,19 @@ export const project: Record<keyof typeof english, string> = {
   "project.agents.followsProduction": "suit la production", // lang: fr-ok
   "project.agents.fixedRevision": "révision fixe", // lang: fr-ok
   "project.agents.tightened": "Restreint", // lang: fr-ok
-  "project.agents.unpinQuestion":
-    "Désépingler {agent} ? Ses workflows font désormais tourner sa version de production.", // lang: fr-ok
-  "project.agents.unpinQuestionTightened":
-    "Désépingler {agent} ? Ses workflows font désormais tourner sa version de production, et les limites restreintes ici sont perdues.", // lang: fr-ok
-  "project.agents.unpinConfirm": "Désépingler {agent}", // lang: fr-ok
   "project.agents.unpin": "Désépingler", // lang: fr-ok
   "project.agents.pinRefused": "épinglage refusé", // lang: fr-ok
   "project.agents.pinTitle": "Épingler un agent", // lang: fr-ok
+  "project.agents.effective": "Ce qu'obtient une exécution", // lang: fr-ok
+  "project.agents.searchPins": "Rechercher dans les épinglages : agent, révision, canal…", // lang: fr-ok
+  "project.agents.searchRuns": "Rechercher : acteur, workflow, agent, rôle, modèle…", // lang: fr-ok
+  "project.agents.unpinMany":
+    "Désépingler ces {n} agent(s) : {agents} ? Leurs workflows exécutent désormais leur version de production.", // lang: fr-ok
+  "project.agents.unpinManyTightened":
+    "Désépingler ces {n} agent(s) : {agents} ? Leurs workflows exécutent désormais leur version de production, et les limites resserrées ici sont perdues.", // lang: fr-ok
+  "project.agents.registry": "le registre des agents", // lang: fr-ok
+  "project.agents.nothingToPin": "Aucun agent du registre ne peut être épinglé à ce projet : enregistrez-en un, ou créez un agent de projet.", // lang: fr-ok
+  "project.agents.back": "Retour aux agents du projet", // lang: fr-ok
   "project.agents.agent": "L'agent", // lang: fr-ok
   "project.agents.follow": "Suivre", // lang: fr-ok
   "project.agents.followProduction": "Suivre la production", // lang: fr-ok
@@ -121,6 +125,32 @@ export const project: Record<keyof typeof english, string> = {
   "project.board.allWorkflows": "Tous les workflows", // lang: fr-ok
   "project.board.default": "(par défaut)", // lang: fr-ok
   "project.findings.refused": "action refusée", // lang: fr-ok
+  "project.runs.heading": "Exécutions", // lang: fr-ok
+  "project.runs.read": "les exécutions", // lang: fr-ok
+  "project.runs.none": "Aucune exécution pour l'instant : les étapes d'un dossier s'exécutent ici dès qu'il démarre.", // lang: fr-ok
+  "project.runs.search": "Rechercher dans les exécutions : dossier, étape, agent, statut, modèle…", // lang: fr-ok
+  "project.runs.filter": "Statut", // lang: fr-ok
+  "project.runs.all": "Toutes", // lang: fr-ok
+  "project.runs.queued": "En file", // lang: fr-ok
+  "project.runs.running": "En cours", // lang: fr-ok
+  "project.runs.succeeded": "Réussies", // lang: fr-ok
+  "project.runs.failed": "Échouées", // lang: fr-ok
+  "project.runs.cancelled": "Annulées", // lang: fr-ok
+  "project.runs.timedOut": "Expirées", // lang: fr-ok
+  "project.runs.run": "Exécution", // lang: fr-ok
+  "project.runs.workItem": "Dossier", // lang: fr-ok
+  "project.runs.step": "Étape", // lang: fr-ok
+  "project.runs.attempt": "tentative {n}", // lang: fr-ok
+  "project.runs.agent": "L'agent", // lang: fr-ok
+  "project.runs.status": "Statut", // lang: fr-ok
+  "project.runs.started": "Démarrée", // lang: fr-ok
+  "project.runs.duration": "Durée", // lang: fr-ok
+  "project.runs.cost": "Coût", // lang: fr-ok
+  "project.runs.model": "Modèle", // lang: fr-ok
+  "project.runs.stop": "Arrêter", // lang: fr-ok
+  "project.runs.why": "Pourquoi", // lang: fr-ok
+  "project.runs.stopQuestion":
+    "Arrêter maintenant ces {n} exécution(s) : {runs} ? Leurs dossiers attendent alors une personne.", // lang: fr-ok
   "project.items.heading": "Dossiers", // lang: fr-ok
   "project.items.read": "les dossiers", // lang: fr-ok
   "project.items.none": "Aucun dossier pour l'instant : déposez-en un, ou laissez un déclencheur ou l'outil de suivi les apporter.", // lang: fr-ok

@@ -51,6 +51,7 @@ back to the page and the account shows with a **Verified** badge and your GitLab
 | `base_url` | https://gitlab.com, or your self-managed instance's address |
 | `client_id` | the application's Application ID |
 | `client_secret` | the application's Secret, typed once |
+| `lookup_token` | optional: a read-only token with the `read_user` scope, used only to look up a login an administrator declares when the instance hides its profiles |
 
 ## Network egress
 

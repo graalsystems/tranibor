@@ -248,6 +248,7 @@ import type {
   HandOffPage,
   RunEventPage,
   RunPage,
+  ProjectRunPage,
   TimelinePage,
   MemoryStore,
   MemoryStoreCreate,
@@ -1967,6 +1968,12 @@ export const api = {
   /** A ticket's runs, oldest first, every page: the table, the proposal and the journey fold the whole set. */
   runs: (itemId: string): Promise<Run[]> =>
     everyRow((cursor) => request<RunPage>(`/work-items/${itemId}/runs${pageQuery({ cursor, limit: 200 })}`)),
+  /**
+   * One page of a project's runs, newest first, each with its work item (OR-1204A-project-runs, ADR 0206):
+   * the list follows the cursor a page at a time, it does not read the whole history.
+   */
+  projectRuns: (id: string, page: PageParams & { status?: string } = {}) =>
+    request<ProjectRunPage>(`/projects/${qualify(id)}/runs${pageQuery(page, { status: page.status })}`),
   run: (runId: string) => request<Run>(`/runs/${runId}`),
   /**
    * Stops one run now, with a reason (ADR 0142 §2): its work item then waits for a person. 409 when the

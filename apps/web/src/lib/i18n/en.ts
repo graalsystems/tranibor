@@ -27,6 +27,7 @@ export const en = {
   "dataTable.selectRow": "Select this row",
   "dataTable.noMatch": "No row matches this search.",
   "dataTable.pages": "Pages",
+  "dataTable.pagesOf": "Pages of {caption}",
   "dataTable.range": "{from}–{to} of {total}",
   "dataTable.previous": "Previous",
   "dataTable.next": "Next",
