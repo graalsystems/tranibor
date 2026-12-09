@@ -1270,4 +1270,34 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.outposts.personalNote": "Chacun est enrôlé et approuvé par son propriétaire dans Mon runner, jamais ici : vous pouvez le mettre en pause ou le révoquer, rien de plus.", // lang: fr-ok
   "admin.outpost.personalTitle": "Le runner personnel d'une personne", // lang: fr-ok
   "admin.outpost.personal": "Son propriétaire enrôle et approuve ses machines. Un administrateur ne peut ni enrôler, ni approuver, ni lire les appels d'un runner : seulement le mettre en pause, le révoquer ou le supprimer.", // lang: fr-ok
+  "admin.askSources.title": "Serveurs MCP que Ask peut utiliser", // lang: fr-ok
+  "admin.askSources.intro": "Ouvrez un serveur à Ask : la discussion de chaque membre peut utiliser ses outils de lecture, chacun en son nom. Ce qu'un membre peut voir là est ce que Ask voit pour lui. Les outils d'écriture restent fermés.", // lang: fr-ok
+  "admin.askSources.limit": "Au plus {n} outils sont proposés à une discussion, tous serveurs ouverts confondus.", // lang: fr-ok
+  "admin.askSources.source": "Serveur", // lang: fr-ok
+  "admin.askSources.readsAs": "Lu en tant que", // lang: fr-ok
+  "admin.askSources.availability": "Disponibilité", // lang: fr-ok
+  "admin.askSources.tools": "Outils proposés", // lang: fr-ok
+  "admin.askSources.offered": "Proposé à Ask", // lang: fr-ok
+  "admin.askSources.open": "Ouvrir à Ask", // lang: fr-ok
+  "admin.askSources.close": "Fermer", // lang: fr-ok
+  "admin.askSources.yes": "Ouvert", // lang: fr-ok
+  "admin.askSources.no": "Fermé", // lang: fr-ok
+  "admin.askSources.toolsOf": "{n} sur {m}", // lang: fr-ok
+  "admin.askSources.leftOut": "{n} laissés de côté : {reasons}", // lang: fr-ok
+  "admin.askSources.leftOutReason.over_cap": "au-delà de la limite d'outils", // lang: fr-ok
+  "admin.askSources.leftOutReason.bad_name": "nom inutilisable par Ask", // lang: fr-ok
+  "admin.askSources.leftOutReason.reserved": "nom réservé", // lang: fr-ok
+  "admin.askSources.availabilityValue.all_projects": "Tous les projets", // lang: fr-ok
+  "admin.askSources.availabilityValue.selected_projects": "Projets choisis (levé pour Ask)", // lang: fr-ok
+  "admin.askSources.notOfferable.own_identity_only": "Ne répond que sous sa propre identité : il ne peut pas être lu en tant que membre.", // lang: fr-ok
+  "admin.askSources.notOfferable.outpost": "Atteint par un avant-poste : indisponible pour Ask.", // lang: fr-ok
+  "admin.askSources.notOfferable.gateway": "Atteint par la passerelle MCP : indisponible pour Ask.", // lang: fr-ok
+  "admin.askSources.notOfferable.not_mcp": "Ce n'est pas un serveur MCP.", // lang: fr-ok
+  "admin.askSources.cannotChange": "Seul un administrateur qui peut accorder des outils peut ouvrir ou fermer un serveur.", // lang: fr-ok
+  "admin.askSources.noTools": "Aucun outil de lecture n'est ouvert sur ce serveur : ouvrez d'abord ses outils sur la page de son connecteur.", // lang: fr-ok
+  "admin.askSources.manage": "Gérer les outils", // lang: fr-ok
+  "admin.askSources.empty": "Aucun connecteur dans cette organisation.", // lang: fr-ok
+  "admin.askSources.search": "Chercher un serveur", // lang: fr-ok
+  "admin.askSources.error": "Les serveurs n'ont pas pu être lus.", // lang: fr-ok
+  "admin.askSources.notInstalled": "Ask n'est pas installé : les serveurs ouverts serviront dès qu'il le sera.", // lang: fr-ok
 };

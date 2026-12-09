@@ -471,6 +471,45 @@ Four more rules keep the owners' decisions:
   task deliveries, `policy_overrides.delivery.email`); nothing configured, nothing sent, and the proposals stay
   listed. A proposal already open is refreshed, not announced again.
 
+#### The house assistant and the organisation's MCP servers
+
+The house assistant (plugin `ask`, assistant `ask`) declares no need and cannot be bound one: a need names fixed
+operations, and Ask carries no business vocabulary. The organisation's servers reach it by a **platform rule**
+instead, which does not depend on the installed Ask version ([ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md), S63-118):
+
+```
+GET    /api/v1/orgs/{org}/ask/connectors          # every connector, why one cannot be opened, what the cap leaves out
+PUT    /api/v1/orgs/{org}/ask/connectors/{name}   # open it to Ask (idempotent); 422 not_offerable
+DELETE /api/v1/orgs/{org}/ask/connectors/{name}   # close it again
+GET    /api/v1/me/conversations/sources?org=&conversation=   # a member's view: ready, connect, reconnect
+```
+
+An organisation administrator (the right that sets a connector's availability, ADR 0074) **opens** an MCP
+connector to Ask (`org_connectors.offered_to_ask`, audited as `ask.connector.offered` and
+`ask.connector.withdrawn`). Every discussion of the house assistant is then offered that connector's
+operations as `<connector>__<operation>`, at every turn, whoever the member is. What is offered:
+
+- **reads only**, the ones the organisation's policy leaves `allowed` and that no project group restricts
+  (a personal space has none); a write, an operation under `approval` or `forbidden` is not offered. Writes
+  through a reached connector are a later phase (S63-121);
+- **only connectors that call as the person**: `user_consent` with complete settings, else `user_exchange`
+  with an audience. A connector that answers under its own identity only, an `mcp-outpost`, an `mcp-gateway`
+  and a connector that is not MCP cannot be opened (`not_offerable`, with the reason on the administrator's
+  page): a person's identity never goes through an outpost or the gateway, and never falls back to the
+  connector's own;
+- a **`selected_projects` connector** is reached too: opening it is the gesture that lifts its availability
+  for Ask's discussions, which run in a personal space no administrator selects (as a binding's lift does for
+  a need, S63-89);
+- at most `TRANIBOR_ASK_SOURCE_TOOL_CAP` tools a turn (96 by default), round-robin across connectors by name,
+  so one large server does not crowd the others out; a tool name the model APIs refuse (longer than 64
+  characters, or outside `[A-Za-z0-9_-]`) and the tools of a connector named `launch` are left out. The
+  administrator's page names every tool left out and why.
+
+Ask's plugin 0.3.5 carries the instructions for using them. An older Ask is offered the tools too but does not
+know when to use them: upgrade the plugin. The runner of a person's own runner gets the same set as the
+platform's loop (both go through `turn_toolset`). A source read does not taint the discussion (a decision of
+[ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md) to confirm with the product owner): web search stays available in the same discussion.
+
 #### Installing an assistant and binding its needs
 
 Installing the plugin makes its assistants available; installing an assistant (S63-02) makes one of them an

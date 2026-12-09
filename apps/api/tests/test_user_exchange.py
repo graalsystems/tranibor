@@ -113,7 +113,12 @@ async def test_without_a_token_of_the_person_nothing_is_called_under_the_connect
     assert [f for f in idp.requests if f["grant_type"].endswith("token-exchange")] == []
     (_, last) = upstream.model.requests[-1]
     told = [m["content"] for m in last["messages"] if m["role"] == "tool"]
-    assert any("identity_unavailable" in text for text in told), told
+    # ADR 0277: a sign-in token that is missing is a connection to make, so the answer carries the link; an
+    # exchange the provider refuses stays `identity_unavailable` (the next test).
+    assert any(
+        "account_not_connected" in text and "/me/connected-accounts/fournisseur/connect" in text
+        for text in told
+    ), told
     (event,) = await _tool_events(answer["session_id"])
     assert event["status_code"] == 422 and event["as"] == f"person:{SUBJECT}"
 
