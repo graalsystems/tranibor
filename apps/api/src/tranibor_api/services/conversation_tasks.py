@@ -65,6 +65,19 @@ def comes_back(declared: dict[str, Any] | None) -> str:
     return "in this same discussion" if back_to(declared) == "conversation" else "in the person's inbox"
 
 
+def description_i18n(declared: dict[str, Any]) -> dict[str, str]:
+    """The task's description in the other languages its manifest declares (`i18n.<lang>.description`,
+    S63-113), whitespace folded: what the card says for a person whose language is not English. The English
+    `description` stays the fallback and the journal's wording; a language without a description is absent."""
+    translated = declared.get("i18n")
+    out: dict[str, str] = {}
+    for lang, entry in (translated if isinstance(translated, dict) else {}).items():
+        text = " ".join(str(entry.get("description") or "").split()) if isinstance(entry, dict) else ""
+        if text:
+            out[str(lang)] = text
+    return out
+
+
 def in_words(declared: dict[str, Any], inputs: dict[str, Any]) -> str:
     """What a proposed task does, in the words a person reads on the card (S63-94): its declared description
     and the question it was given, never the task's or the assistant's code name."""
@@ -203,6 +216,7 @@ async def _propose(
             "task": task,
             "installation": row.slug,
             "description": " ".join(str(declared.get("description") or "").split()),
+            "description_i18n": description_i18n(declared),
             "back": back_to(declared),
         },
     )

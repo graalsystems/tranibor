@@ -28,15 +28,28 @@ const nextConfig = {
     // 2026-12-02: 5 kB -> 1 kB. Main measured 2819 kB, 19 kB over the budget, with modules of 1 to 5 kB
     // still copied into several chunks; at 1 kB the same code measures 2657 kB (2643 at 1 byte, 3432 at
     // 50 kB / 20 kB), for about 25 more small files. The budget stays at 2800 kB.
-    turbopackChunking: { maxMergeChunkSize: 1_000, minChunkSize: 1_000 },
+    // 2026-12-08 (#2717): 1 kB -> 1 byte. Main measured 3888 kB against 3900 with the modules of 1 to 2 kB
+    // (the effort words, the token hook, the organisation page header, the imported badge…) copied into
+    // six to eight chunks each; at 1 byte the same code measures 26 kB less, with the same number of files.
+    turbopackChunking: { maxMergeChunkSize: 1, minChunkSize: 1 },
   },
   // A live build does not ship the demo fixtures: the bundler emits the chunk of every `import()`
   // it sees, even behind `IS_MOCK` — 80 kB of fake data in every live console. The demo build
   // (`NEXT_PUBLIC_API_MODE=mock`) keeps them.
-  turbopack:
-    process.env.NEXT_PUBLIC_API_MODE === "mock"
+  turbopack: {
+    ...(process.env.NEXT_PUBLIC_API_MODE === "mock"
       ? {}
-      : { resolveAlias: { "@/mocks/data": "./src/mocks/absent.ts" } },
+      : { resolveAlias: { "@/mocks/data": "./src/mocks/absent.ts" } }),
+    // The French message modules ship without their keys, each message named by the position of its key in
+    // the English module, which ships anyway (#2717, ADR 0274): about 170 kB less. `scripts/catalogue-loader.mjs`.
+    rules: {
+      "*.fr.ts": {
+        condition: { path: /src[\\/]lib[\\/]i18n[\\/]messages[\\/]/ },
+        loaders: ["./scripts/catalogue-loader.mjs"],
+        as: "*.ts",
+      },
+    },
+  },
   async rewrites() {
     return [
       { source: "/api/v1/:path*", destination: `${apiUrl}/api/v1/:path*` },
@@ -63,9 +76,8 @@ const nextConfig = {
   // after the ontology itself was removed (ADR 0181, O4-1).
   async redirects() {
     return [
-      // Ask is the home (2026-12-05): `/` opens it. Not permanent, so that a browser never caches the
-      // choice of the start page. The projects list moved to `/projects`.
-      { source: "/", destination: "/ask", permanent: false },
+      // `/` is the home again (OR-1205-02): the Ask box as its hero, what waits, where the person left off. It
+      // redirected to `/ask` from 2026-12-05 (S63-104); the projects list stays at `/projects`.
       { source: "/p/:slug/proposals", destination: "/p/:slug/actions", permanent: true },
       { source: "/p/:slug/proposals/:id", destination: "/p/:slug/actions/:id", permanent: true },
       // The decisions box became the inbox (S23-02): tickets AND actions that wait for someone.

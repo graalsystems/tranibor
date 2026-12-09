@@ -26,6 +26,7 @@ with workflow.unsafe.imports_passed_through():
 
 from ..interpreter import (
     ESCALATION_CONTEXT_STORED,
+    FAILED_STEP_HOLDS,
     MIGRATION_BY_DEFINITION,
     STATUS_COMMENT_BEST_EFFORT,
     STATUS_COMMENT_MISS_PUBLISHED,
@@ -151,6 +152,39 @@ class ExternalMixin(InterpreterBase):
                     if transitions:
                         return transitions[0].to
         return None
+
+    async def _hold_where_it_started(
+        self, params: InterpreterInput, kind: str, transition: Any, decision: Any
+    ) -> None:
+        """A failed step escalated back to the state it started from (`FAILED_STEP_HOLDS`, tranibor#2808):
+        selecting it again would replay the same failure at once. The work item holds there, paused, until a
+        person resumes or stops it, and a work item that names a task leaves its person a note in their
+        inbox (`note_held_step`), with the reason and what the work item has cost. A step already held
+        (a person's stop, a subscription's) is left as it is."""
+        # The condition first, `patched` next: a history without such an escalation never asks.
+        if not (
+            kind in ("agent", "job", "decision")
+            and decision.escalated
+            and decision.next_state == transition.from_
+            and not self.paused
+            and workflow.patched(FAILED_STEP_HOLDS)
+        ):
+            return
+        reason = str(decision.reason or "")
+        self.paused = True
+        await execute_on_its_queue(
+            tracker_activities.note_held_step,
+            {
+                "project_id": params.project_id,
+                "work_item_id": params.work_item_id,
+                "transition": transition.key,
+                "reason": reason[:500],
+                "run_id": self.last_run,
+                "cost_usd": round(self.cost_usd, 4),
+            },
+            start_to_close_timeout=timedelta(minutes=1),
+            retry_policy=DEFAULT_RETRY,
+        )
 
     async def _mirror(self, params: InterpreterInput, reason: str) -> None:
         mirrored: dict[str, Any] = {

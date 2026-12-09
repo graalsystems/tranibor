@@ -90,7 +90,7 @@ export function Confirmation({
       className="space-y-2 rounded border border-line border-l-2 border-l-warn bg-surface p-2 text-sm"
       data-testid="confirmation"
     >
-      <p id={`${id}-question`}>{question}</p>
+      <div id={`${id}-question`}>{question}</div>
       {reason && (
         <label className="block space-y-1">
           <span className="text-xs text-ink-muted">

@@ -5,6 +5,7 @@ import {
   keepPreviousData,
   useInfiniteQuery,
   useQuery,
+  useQueryClient,
 } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -19,35 +20,31 @@ import {
   type AgentScope,
 } from "@/components/agents/registry";
 import { TagFilter, TagList } from "@/components/agents/tags";
+import { BulkOutcomeNote } from "@/components/bulk-outcome";
+import {
+  DataTable,
+  type BulkAction,
+  type DataColumn,
+} from "@/components/data-table";
 import { Glossary } from "@/components/glossary";
 import { ModelMark } from "@/components/model-mark";
-import {
-  Badge,
-  Button,
-  Card,
-  Drawer,
-  Empty,
-  ErrorNote,
-  Input,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
-  buttonClasses,
-} from "@/components/ui";
+import { Badge, Button, Drawer, ErrorNote, buttonClasses } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api, type AgentsParams } from "@/lib/api";
-import { nextCursor } from "@/lib/paging";
-import { percent, usd } from "@/lib/format";
+import { onEach, type BulkOutcome } from "@/lib/bulk";
+import { nextCursor, useEveryPage } from "@/lib/paging";
+import { percent, relative, shortDate, usd } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
+import type { Agent } from "@/lib/types";
 
 /**
- * The organisation's agents (ADR 0033): the registry, and nothing else (S30-04, plan item 7). A new
- * agent has its own page (`/agents/new`, S39-05) and the catalogue opens in a drawer; AI clients and their tokens live on the AI clients'
- * page. Each column comes from one request: the registry, and the metrics of every agent at once.
+ * The organisation's agents (ADR 0033): the registry, and nothing else (S30-04, plan item 7). The list is
+ * the console's table (rule A, ADR 0265): search, sortable columns, pages, ticks with Suspend, Reactivate
+ * and Revoke at the top right, and Create opening `/agents/new` (S39-05). The catalogue opens in a drawer;
+ * AI clients and their tokens live on the AI clients' page. The filters (scope, tags, starred, awaiting
+ * approval, retired) are the server's query parameters; every page of the answer is read before the table
+ * (ADR 0265 §6), and the metrics of every agent come in one paged request.
  */
 export default function AgentsPage() {
   return (
@@ -64,9 +61,16 @@ const STATUS: Record<string, MessageKey> = {
   revoked: "agents.page.revoked",
 };
 
+/** The agent's page says the same (`AgentStatus`): a gesture the server says the caller may not make is refused. */
+const locked = (agent: Agent) => agent.can?.manage === false;
+
+const chip = (active: boolean) =>
+  `rounded-pill border px-3 py-1 text-xs ${active ? "border-accent-line bg-accent-soft text-accent-strong" : "border-line text-ink-muted hover:bg-surface-muted"}`;
+
 function Agents() {
   const { t } = useMessages();
   const { org } = useSession();
+  const client = useQueryClient();
   // `/agents?catalogue=1`: the way back from the new-agent page's "add one from the catalogue".
   const search = useSearchParams();
   const router = useRouter();
@@ -80,37 +84,34 @@ function Agents() {
     const text = query.toString();
     router.replace(text ? `/agents?${text}` : "/agents");
   }
-  // Every filter is a query parameter and the server pages (ADR 0206): "More" asks for the next page.
   const [awaitingOnly, setOnlyAwaiting] = useState(false);
   const [scope, setScope] = useState<AgentScope | null>(null);
-  // Stars and the caller's own stars (ADR 0152): a sort and a filter the server applies.
+  // The caller's own stars (ADR 0152): a filter the server applies.
   const [onlyStarred, setOnlyStarred] = useState(false);
-  const [byStars, setByStars] = useState(false);
   // A retired agent is gone for good: it stays readable, but out of the way unless asked for.
   const [showRetired, setShowRetired] = useState(false);
   const [drawer, setDrawer] = useState<"catalogue" | null>(
     catalogue ? "catalogue" : null,
   );
-  const [text, setText] = useState("");
-  const [q, setQ] = useState("");
+  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
   const filters: AgentsParams = {
-    q: q || undefined,
     scope: scope ?? undefined,
     tag: tags,
     starred: onlyStarred,
-    sort: byStars ? "stars" : "name",
+    sort: "name",
     retired: showRetired,
     awaiting_approval: awaitingOnly,
   };
   const agents = useInfiniteQuery({
     queryKey: ["agents", org, filters],
     queryFn: ({ pageParam }) =>
-      api.agentsPage(org, { ...filters, cursor: pageParam, limit: 50 }),
+      api.agentsPage(org, { ...filters, cursor: pageParam, limit: 100 }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: nextCursor,
     // The rows stay while a filter's answer is on its way.
     placeholderData: keepPreviousData,
   });
+  useEveryPage(agents);
   const shown = agents.data?.pages.flatMap((page) => page.items);
   // The metrics are paged by name too: read pages until the last agent shown is covered (the names go up).
   const metrics = useInfiniteQuery({
@@ -144,12 +145,236 @@ function Agents() {
   });
   const awaiting = new Set((waiting.data?.items ?? []).map((r) => r.agent));
   const filtered =
-    q !== "" ||
-    scope !== null ||
-    onlyStarred ||
-    awaitingOnly ||
-    tags.length > 0;
+    scope !== null || onlyStarred || awaitingOnly || tags.length > 0;
   const parAgent = new Map(metricLines.map((m) => [m.agent, m]));
+  const version = (agent: Agent) =>
+    agent.versions?.find((v) => v.version === agent.latest_version)?.spec;
+
+  async function settle(result: BulkOutcome) {
+    setOutcome(result);
+    await client.invalidateQueries({ queryKey: ["agents", org] });
+  }
+  const setStatus = (rows: Agent[], status: "active" | "suspended" | "revoked") =>
+    onEach(
+      rows,
+      (agent) => agent.slug,
+      (agent) => api.updateAgent(org, agent.slug, { status }),
+    ).then(settle);
+
+  const bulkActions: BulkAction<Agent>[] = [
+    {
+      key: "suspend",
+      label: t("agents.agentPage.suspend"),
+      run: (rows) => setStatus(rows, "suspended"),
+      disabled: (rows) =>
+        rows.some((agent) => locked(agent) || agent.status !== "active"),
+    },
+    {
+      key: "reactivate",
+      label: t("agents.lifecycle.reactivate"),
+      run: (rows) => setStatus(rows, "active"),
+      disabled: (rows) =>
+        rows.some((agent) => locked(agent) || agent.status !== "suspended"),
+    },
+    {
+      key: "revoke",
+      label: t("agents.credentials.revoke"),
+      tone: "danger",
+      // Revoking is final (S18-06): it is confirmed first, as on the agent's page.
+      confirm: (rows) =>
+        t("agents.page.revokeQuestion", {
+          n: rows.length,
+          names: rows.map((agent) => agent.slug).join(", "),
+        }),
+      run: (rows) => setStatus(rows, "revoked"),
+      disabled: (rows) =>
+        rows.some((agent) => locked(agent) || agent.status === "revoked"),
+    },
+  ];
+
+  const columns: DataColumn<Agent>[] = [
+    {
+      key: "name",
+      header: t("agents.catalogue.agent"),
+      cell: (agent) => (
+        <span className="flex flex-col">
+          <span data-verbatim>{agent.display_name}</span>
+          <span className="font-mono text-xs font-normal text-ink-muted">
+            {agent.slug}
+          </span>
+        </span>
+      ),
+      sortValue: (agent) => agent.display_name,
+    },
+    {
+      key: "scope",
+      header: t("agents.governance.scope"),
+      cell: (agent) => (
+        <span className="flex flex-col items-start gap-1">
+          <ScopeBadge agent={agent} />
+          {(agent.tags ?? []).length > 0 && <TagList tags={agent.tags} />}
+        </span>
+      ),
+      sortValue: (agent) =>
+        scopeLabel(agent.scope ?? undefined, agent.project ?? null, t),
+    },
+    {
+      key: "kind",
+      header: t("agents.page.kind"),
+      cell: (agent) =>
+        agent.kind === "internal" ? (
+          <span className="text-xs text-ink-muted">
+            {t("agents.page.internal")}
+          </span>
+        ) : (
+          <Badge tone="accent">
+            {agent.kind === "remote"
+              ? t("agents.page.remote")
+              : t("agents.page.external")}
+          </Badge>
+        ),
+      sortValue: (agent) => agent.kind,
+    },
+    {
+      key: "owner",
+      header: t("agents.social.owner"),
+      cell: (agent) => (
+        <span className="text-xs text-ink-muted">{agent.owner ?? "—"}</span>
+      ),
+      sortValue: (agent) => agent.owner,
+    },
+    {
+      key: "status",
+      header: t("agents.page.status"),
+      cell: (agent) => (
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          <Badge tone={agent.status === "active" ? "ok" : "danger"}>
+            {agent.status in STATUS ? t(STATUS[agent.status]!) : agent.status}
+          </Badge>
+          <LifecycleBadges agent={agent} />
+        </span>
+      ),
+      sortValue: (agent) => `${agent.status} ${agent.lifecycle ?? "active"}`,
+    },
+    {
+      key: "version",
+      header: t("agents.definition.version"),
+      cell: (agent) => (
+        <span className="font-mono">
+          <ModelMark model={version(agent)?.model} className="mr-2 align-middle" />
+          v{agent.latest_version}
+          <span className="ml-2 font-sans text-xs text-ink-muted">
+            {versionSummary(version(agent), t)}
+          </span>
+        </span>
+      ),
+      sortValue: (agent) => agent.latest_version,
+    },
+    {
+      key: "channels",
+      header: t("agents.page.channels"),
+      cell: (agent) => (
+        <ChannelBadges
+          agent={agent}
+          pending={awaiting.has(agent.slug) || agent.pending_release != null}
+        />
+      ),
+    },
+    {
+      key: "social",
+      header: t("agents.page.social"),
+      align: "right",
+      cell: (agent) => (
+        <span className="font-mono text-xs" data-testid={`social-${agent.slug}`}>
+          {agent.social?.watchers ?? 0} / {agent.social?.stars ?? 0} /{" "}
+          {agent.social?.forks ?? 0}
+        </span>
+      ),
+      // The stars are what the registry is sorted on (ADR 0152).
+      sortValue: (agent) => agent.social?.stars ?? 0,
+    },
+    {
+      key: "runs",
+      header: t("agents.page.runs"),
+      align: "right",
+      cell: (agent) => (
+        <span className="font-mono">{parAgent.get(agent.slug)?.runs ?? "—"}</span>
+      ),
+      sortValue: (agent) => parAgent.get(agent.slug)?.runs,
+    },
+    {
+      key: "cost",
+      header: t("agents.page.cost"),
+      align: "right",
+      cell: (agent) => {
+        const m = parAgent.get(agent.slug);
+        return <span className="font-mono">{m ? usd(m.cost_usd) : "—"}</span>;
+      },
+      sortValue: (agent) => parAgent.get(agent.slug)?.cost_usd,
+    },
+    {
+      key: "success",
+      header: t("agents.page.successRate"),
+      align: "right",
+      cell: (agent) => {
+        const rate = parAgent.get(agent.slug)?.success_rate;
+        return <span className="font-mono">{rate != null ? percent(rate) : "—"}</span>;
+      },
+      sortValue: (agent) => parAgent.get(agent.slug)?.success_rate,
+    },
+    {
+      key: "lastRun",
+      header: t("agents.page.lastRun"),
+      cell: (agent) => (
+        <span
+          className="text-xs"
+          title={agent.last_run_at ? shortDate(agent.last_run_at) : undefined}
+        >
+          {agent.last_run_at ? relative(agent.last_run_at) : t("agents.page.never")}
+        </span>
+      ),
+      sortValue: (agent) => agent.last_run_at,
+    },
+    {
+      key: "created",
+      header: t("agents.page.created"),
+      cell: (agent) => (
+        <span className="text-xs">
+          {agent.created_at ? shortDate(agent.created_at) : "—"}
+        </span>
+      ),
+      sortValue: (agent) => agent.created_at,
+    },
+  ];
+
+  const empty = !filtered ? (
+    <>
+      <strong className="block">{t("agents.page.noAgent")}</strong>
+      {t("agents.page.noAgentBody")}
+    </>
+  ) : tags.length > 0 ? (
+    <>
+      <strong className="block">
+        {t("agents.page.noTagged", { tags: tags.join(" + ") })}
+      </strong>
+      <button type="button" className="underline" onClick={() => selectTags([])}>
+        {t("agents.page.clearTags")}
+      </button>
+      {(scope !== null || awaitingOnly) && t("agents.page.orAnotherScope")}
+    </>
+  ) : (
+    <>
+      <strong className="block">
+        {awaitingOnly && scope === null
+          ? t("agents.page.noReleaseWaiting")
+          : t("agents.page.noScoped", {
+              scope: scopeLabel(scope ?? undefined, null, t).toLowerCase(),
+            })}
+      </strong>
+      {t("agents.page.pickAnother")}
+    </>
+  );
+
   return (
     <div className="space-y-6">
       <OrgPageHeader
@@ -163,251 +388,80 @@ function Agents() {
             <Link href="/agents/import" className={buttonClasses("secondary")}>
               {t("agents.page.import")}
             </Link>
-            <Link href="/agents/new" className={buttonClasses("primary")}>
-              {t("agents.newAgent.title")}
-            </Link>
           </>
         }
       />
       <Glossary ici="agents" />
-      {(shown?.length ?? 0) > 0 || filtered ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              setQ(text.trim());
-            }}
-          >
-            <Input
-              type="search"
-              aria-label={t("agents.page.find")}
-              placeholder={t("agents.page.findPlaceholder")}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              className="max-w-xs"
-            />
-          </form>
-          <ScopeFilter value={scope} onChange={setScope} />
-          {awaiting.size > 0 && (
-            <button
-              type="button"
-              aria-pressed={awaitingOnly}
-              onClick={() => setOnlyAwaiting(!awaitingOnly)}
-              data-testid="awaiting-chip"
-              className={`rounded-pill border px-3 py-1 text-xs ${awaitingOnly ? "border-accent-line bg-accent-soft text-accent-strong" : "border-line text-ink-muted hover:bg-surface-muted"}`}
-            >
-              {t("agents.page.awaiting")}
-            </button>
-          )}
-          <button
-            type="button"
-            aria-pressed={onlyStarred}
-            onClick={() => setOnlyStarred(!onlyStarred)}
-            data-testid="starred-chip"
-            className={`rounded-pill border px-3 py-1 text-xs ${onlyStarred ? "border-accent-line bg-accent-soft text-accent-strong" : "border-line text-ink-muted hover:bg-surface-muted"}`}
-          >
-            {t("agents.social.starred")}
-          </button>
-          <button
-            type="button"
-            aria-pressed={byStars}
-            onClick={() => setByStars(!byStars)}
-            data-testid="sort-stars"
-            className={`rounded-pill border px-3 py-1 text-xs ${byStars ? "border-accent-line bg-accent-soft text-accent-strong" : "border-line text-ink-muted hover:bg-surface-muted"}`}
-          >
-            {t("agents.page.mostStarred")}
-          </button>
-          {
-            <button
-              type="button"
-              aria-pressed={showRetired}
-              onClick={() => setShowRetired(!showRetired)}
-              data-testid="retired-chip"
-              className={`rounded-pill border px-3 py-1 text-xs ${showRetired ? "border-accent-line bg-accent-soft text-accent-strong" : "border-line text-ink-muted hover:bg-surface-muted"}`}
-            >
-              {t("agents.page.showRetired")}
-            </button>
+      {outcome && <BulkOutcomeNote outcome={outcome} testId="agents-bulk-outcome" />}
+      {agents.error ? (
+        <ErrorNote>{String(agents.error)}</ErrorNote>
+      ) : !shown ? (
+        <p className="text-sm text-ink-muted">{t("agents.page.reading")}</p>
+      ) : (
+        <DataTable
+          rows={shown}
+          columns={columns}
+          rowKey={(agent) => agent.slug}
+          searchText={(agent) =>
+            [
+              agent.slug,
+              agent.display_name,
+              agent.description ?? "",
+              agent.owner ?? "",
+              agent.kind,
+              agent.status,
+              agent.lifecycle ?? "",
+              agent.project ?? "",
+              ...(agent.tags ?? []),
+            ].join(" ")
           }
-        </div>
-      ) : null}
-      {shown && <TagFilter agents={shown} value={tags} onChange={selectTags} />}
-      <Card
-        title={t("agents.page.registry")}
-        padding="none"
-        className="overflow-hidden"
-      >
-        {agents.error ? (
-          <div className="p-5">
-            <ErrorNote>{String(agents.error)}</ErrorNote>
-          </div>
-        ) : !shown ? (
-          <p className="p-5 text-sm text-ink-muted">
-            {t("agents.page.reading")}
-          </p>
-        ) : shown.length === 0 && !filtered ? (
-          <div className="p-5">
-            <Empty title={t("agents.page.noAgent")}>
-              {t("agents.page.noAgentBody")}
-            </Empty>
-          </div>
-        ) : shown.length === 0 ? (
-          <div className="p-5">
-            {tags.length > 0 ? (
-              <Empty
-                title={t("agents.page.noTagged", { tags: tags.join(" + ") })}
-              >
+          searchPlaceholder={t("agents.page.findPlaceholder")}
+          rowHref={(agent) => `/agents/${encodeURIComponent(agent.slug)}`}
+          bulkActions={bulkActions}
+          createHref="/agents/new"
+          createLabel={t("agents.newAgent.title")}
+          caption={t("agents.page.registry")}
+          testId="registry"
+          rowTestId={(agent) => `agent-${agent.slug}`}
+          initialSort={{ key: "name", direction: "asc" }}
+          empty={empty}
+          toolbar={
+            <div className="flex flex-wrap items-center gap-2">
+              <ScopeFilter value={scope} onChange={setScope} />
+              {awaiting.size > 0 && (
                 <button
                   type="button"
-                  className="underline"
-                  onClick={() => selectTags([])}
+                  aria-pressed={awaitingOnly}
+                  onClick={() => setOnlyAwaiting(!awaitingOnly)}
+                  data-testid="awaiting-chip"
+                  className={chip(awaitingOnly)}
                 >
-                  {t("agents.page.clearTags")}
+                  {t("agents.page.awaiting")}
                 </button>
-                {(scope !== null || awaitingOnly) &&
-                  t("agents.page.orAnotherScope")}
-              </Empty>
-            ) : (
-              <Empty
-                title={
-                  awaitingOnly && scope === null
-                    ? t("agents.page.noReleaseWaiting")
-                    : t("agents.page.noScoped", {
-                        scope: scopeLabel(
-                          scope ?? undefined,
-                          null,
-                          t,
-                        ).toLowerCase(),
-                      })
-                }
+              )}
+              <button
+                type="button"
+                aria-pressed={onlyStarred}
+                onClick={() => setOnlyStarred(!onlyStarred)}
+                data-testid="starred-chip"
+                className={chip(onlyStarred)}
               >
-                {t("agents.page.pickAnother")}
-              </Empty>
-            )}
-          </div>
-        ) : (
-          <Table data-testid="registry">
-            <THead>
-              <TR>
-                <TH>{t("agents.catalogue.agent")}</TH>
-                <TH>{t("agents.social.owner")}</TH>
-                <TH align="right">{t("agents.page.social")}</TH>
-                <TH>{t("agents.page.status")}</TH>
-                <TH>{t("agents.definition.version")}</TH>
-                <TH>{t("agents.page.channels")}</TH>
-                <TH align="right">{t("agents.page.runs")}</TH>
-                <TH align="right">{t("agents.page.cost")}</TH>
-                <TH align="right">{t("agents.page.successRate")}</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {shown.map((agent) => {
-                const m = parAgent.get(agent.slug);
-                return (
-                  <TR
-                    key={agent.slug}
-                    interactive
-                    data-testid={`agent-${agent.slug}`}
-                  >
-                    <TD>
-                      <Link
-                        href={`/agents/${agent.slug}`}
-                        className="font-medium hover:underline"
-                      >
-                        {agent.display_name}
-                      </Link>
-                      <span className="ml-2 font-mono text-xs text-ink-muted">
-                        {agent.slug}
-                      </span>
-                      <span className="ml-2">
-                        <ScopeBadge agent={agent} />
-                      </span>
-                      {agent.kind !== "internal" && (
-                        <Badge tone="accent" className="ml-2">
-                          {agent.kind === "remote"
-                            ? t("agents.page.remote")
-                            : t("agents.page.external")}
-                        </Badge>
-                      )}
-                      {(agent.tags ?? []).length > 0 && (
-                        <div className="mt-1">
-                          <TagList tags={agent.tags} />
-                        </div>
-                      )}
-                    </TD>
-                    <TD className="text-xs text-ink-muted">
-                      {agent.owner ?? "—"}
-                    </TD>
-                    <TD
-                      align="right"
-                      className="font-mono text-xs"
-                      data-testid={`social-${agent.slug}`}
-                    >
-                      {agent.social?.watchers ?? 0} / {agent.social?.stars ?? 0}{" "}
-                      / {agent.social?.forks ?? 0}
-                    </TD>
-                    <TD>
-                      <Badge tone={agent.status === "active" ? "ok" : "danger"}>
-                        {agent.status in STATUS
-                          ? t(STATUS[agent.status]!)
-                          : agent.status}
-                      </Badge>
-                      <LifecycleBadges agent={agent} />
-                    </TD>
-                    <TD className="font-mono">
-                      <ModelMark
-                        model={
-                          agent.versions?.find(
-                            (v) => v.version === agent.latest_version,
-                          )?.spec?.model
-                        }
-                        className="mr-2 align-middle"
-                      />
-                      v{agent.latest_version}
-                      <span className="ml-2 font-sans text-xs text-ink-muted">
-                        {versionSummary(
-                          agent.versions?.find(
-                            (v) => v.version === agent.latest_version,
-                          )?.spec,
-                          t,
-                        )}
-                      </span>
-                    </TD>
-                    <TD>
-                      <ChannelBadges
-                        agent={agent}
-                        pending={
-                          awaiting.has(agent.slug) ||
-                          agent.pending_release != null
-                        }
-                      />
-                    </TD>
-                    <TD align="right" className="font-mono">
-                      {m ? m.runs : "—"}
-                    </TD>
-                    <TD align="right" className="font-mono">
-                      {m ? usd(m.cost_usd) : "—"}
-                    </TD>
-                    <TD align="right" className="font-mono">
-                      {m?.success_rate != null ? percent(m.success_rate) : "—"}
-                    </TD>
-                  </TR>
-                );
-              })}
-            </TBody>
-          </Table>
-        )}
-        {agents.hasNextPage && (
-          <div className="p-3">
-            <Button
-              size="sm"
-              onClick={() => void agents.fetchNextPage()}
-              disabled={agents.isFetchingNextPage}
-            >
-              {t("agents.common.more")}
-            </Button>
-          </div>
-        )}
-      </Card>
+                {t("agents.social.starred")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={showRetired}
+                onClick={() => setShowRetired(!showRetired)}
+                data-testid="retired-chip"
+                className={chip(showRetired)}
+              >
+                {t("agents.page.showRetired")}
+              </button>
+              <TagFilter agents={shown} value={tags} onChange={selectTags} />
+            </div>
+          }
+        />
+      )}
       <Drawer
         open={drawer === "catalogue"}
         onClose={() => setDrawer(null)}

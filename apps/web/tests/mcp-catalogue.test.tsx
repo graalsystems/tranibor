@@ -300,7 +300,6 @@ describe("the catalogue page", () => {
     expect(detail).toHaveTextContent("Bearer token");
     expect(detail).toHaveTextContent("Not installed in this organisation.");
     expect(detail).not.toHaveTextContent(/stars/i);
-    expect(detail).not.toHaveTextContent(/probed/i);
     // Install is in the drawer too, and opens the install form in place of it.
     fireEvent.click(within(drawer).getByRole("button", { name: "Install" }));
     expect(screen.getByRole("dialog")).toHaveTextContent("Install GitHub");

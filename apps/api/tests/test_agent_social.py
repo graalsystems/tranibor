@@ -101,7 +101,7 @@ async def test_an_agent_the_caller_cannot_see_has_no_forks_to_list_watch_or_star
 # ───────────────────────────── watch and star ─────────────────────────────
 
 
-async def test_the_owner_watches_what_they_create_and_a_fork_and_can_stop(
+async def test_the_owner_watches_what_they_create_and_a_fork_and_cannot_stop_while_responsible(
     client: AsyncClient, org: str
 ) -> None:
     await install_common(client)
@@ -118,9 +118,12 @@ async def test_the_owner_watches_what_they_create_and_a_fork_and_can_stop(
     assert fork.json()["social"]["watching"] == "all", "the fork's owner watches it"
     assert (await _social(client, "developer"))["watching"] is None, "forking is not watching the source"
 
+    # The owner is the agent's responsible person: they watch everything it does (ADR 0252 §1).
     off = await client.delete(f"{ORG}/agents/mine/watch")
-    assert off.status_code == 200 and off.json()["watching"] is None and off.json()["watchers"] == 0
-    assert (await client.delete(f"{ORG}/agents/mine/watch")).status_code == 200, "idempotent"
+    assert off.status_code == 409 and "responsible" in off.text
+    lowered = await client.put(f"{ORG}/agents/mine/watch", json={"level": "releases"})
+    assert lowered.status_code == 409
+    assert (await _social(client, "mine"))["watching"] == "all"
 
 
 async def test_watch_and_star_count_people_once_and_retune_the_level(client: AsyncClient, org: str) -> None:

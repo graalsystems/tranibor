@@ -86,7 +86,7 @@ async def watch_agent(
 
 @router.delete("/orgs/{org}/agents/{slug}/watch", response_model=AgentSocial, operation_id="unwatchAgent")
 async def unwatch_agent(org: str, slug: Slug, session: Db, principal: Me) -> AgentSocial:
-    """Stop following. Idempotent. The owner who unwatches stays unwatched."""
+    """Stop following. Idempotent. The responsible person cannot stop while responsible (409, ADR 0252 §1)."""
     return await _gesture(
         session, principal, org, slug, "agent.unwatch", lambda a: social.unwatch(session, principal, a)
     )

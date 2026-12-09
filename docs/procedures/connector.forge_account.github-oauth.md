@@ -60,6 +60,7 @@ back to the page and the account shows with a **Verified** badge and your GitHub
 | `base_url` | https://github.com, or your GitHub Enterprise Server's address |
 | `client_id` | the OAuth app's Client ID |
 | `client_secret` | a client secret of the OAuth app, typed once |
+| `lookup_token` | optional: a read-only token with the `read:user` scope, used only to look up a login an administrator declares when the instance hides its profiles; leave it empty on github.com |
 
 ## Network egress
 

@@ -6,25 +6,20 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ConfirmedGesture } from "@/components/confirmed-gesture";
+import { DataTable, type DataColumn } from "@/components/data-table";
 import {
   Alert,
   Badge,
   Button,
   Card,
-  Empty,
   ErrorNote,
   ReadState,
   Field,
   Input,
   Select,
-  Table,
-  TBody,
-  TD,
-  TH,
-  THead,
-  TR,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { relative } from "@/lib/format";
@@ -71,10 +66,16 @@ export function statusLine(
   }
 }
 
+/** The page that adds a credential (ADR 0265 §4). */
+export const NEW_CREDENTIAL_HREF = "/admin/remote-agents/credentials/new";
+
 /**
- * The organisation's credentials for remote agents (ADR 0062). An OAuth credential is registered from
- * an agent card, then a person authorises it: the remote agent acts with THAT person's permissions,
- * which this page says in the open. No secret is ever shown; reconnecting replaces the sealed one.
+ * The organisation's credentials for remote agents (ADR 0062; OR-1204A-admin-remote-agents, ADR 0265): one row
+ * per credential — name, kind, state, host, last refresh — searchable, sortable, in pages the server sends by
+ * cursor (Next on the last loaded page asks for the following one). An OAuth credential is registered from an
+ * agent card, then a person authorises it from its row: the remote agent acts with THAT person's permissions,
+ * which the row says in the open. Ticked credentials are revoked together after a confirmation; adding one
+ * opens its own page. No secret is ever shown; reconnecting replaces the sealed one.
  */
 export function RemoteCredentials({
   org,
@@ -112,6 +113,87 @@ export function RemoteCredentials({
       ),
   });
 
+  const columns: DataColumn<RemoteCredential>[] = [
+    {
+      key: "name",
+      header: t("agents.common.name"),
+      cell: (credential) => (
+        <span className="font-mono text-xs" data-verbatim>
+          {credential.name}
+        </span>
+      ),
+      sortValue: (credential) => credential.name,
+    },
+    {
+      key: "type",
+      header: t("agents.credentials.type"),
+      cell: (credential) => (
+        <span className="text-xs">{t(CREDENTIAL_TYPES[credential.type])}</span>
+      ),
+      sortValue: (credential) => t(CREDENTIAL_TYPES[credential.type]),
+    },
+    {
+      key: "status",
+      header: t("agents.page.status"),
+      cell: (credential) => (
+        <>
+          <Badge tone={STATUS_TONE[credential.status]}>
+            {t(STATUS_WORD[credential.status])}
+          </Badge>
+          <p
+            className="mt-1 text-xs text-ink-muted"
+            data-testid={`status-${credential.name}`}
+          >
+            {statusLine(credential, t)}
+          </p>
+        </>
+      ),
+      sortValue: (credential) => t(STATUS_WORD[credential.status]),
+    },
+    {
+      key: "host",
+      header: t("agents.credentials.host"),
+      cell: (credential) => (
+        <span className="font-mono text-xs">{credential.host ?? "—"}</span>
+      ),
+      sortValue: (credential) => credential.host,
+    },
+    {
+      key: "refreshed",
+      header: t("agents.credentials.refreshed"),
+      cell: (credential) => (
+        <span className="text-xs">
+          {credential.last_refresh_at
+            ? relative(credential.last_refresh_at)
+            : t("agents.credentials.never")}
+        </span>
+      ),
+      sortValue: (credential) => credential.last_refresh_at,
+    },
+    {
+      key: "actions",
+      header: <span className="sr-only">{t("agents.common.actions")}</span>,
+      align: "right",
+      cell: (credential) =>
+        credential.type === "oauth2_authorization_code" &&
+        credential.status !== "revoked" ? (
+          <Button
+            size="sm"
+            tone={credential.status === "connected" ? "default" : "primary"}
+            disabled={authorize.isPending}
+            onClick={() => {
+              setError(null);
+              authorize.mutate(credential.name);
+            }}
+          >
+            {credential.status === "connected"
+              ? t("agents.credentials.reconnect")
+              : t("agents.catalogue.connect")}
+          </Button>
+        ) : null,
+    },
+  ];
+
   return (
     <div className="space-y-4">
       {connected && (
@@ -127,118 +209,113 @@ export function RemoteCredentials({
         <p className="mb-3 max-w-3xl text-xs text-ink-muted">
           {t("agents.credentials.intro")}
         </p>
-        <ReadState lecture={credentials} quoi="the remote credentials" />
-        {credentials.data && rows.length === 0 && (
-          <Empty title={t("agents.credentials.none")}>
-            {t("agents.credentials.noneBody")}
-          </Empty>
-        )}
-        {rows.length > 0 && (
-          <Table
-            aria-label={t("agents.credentials.tableLabel")}
-            data-testid="remote-credentials"
-          >
-            <THead>
-              <TR>
-                <TH>{t("agents.common.name")}</TH>
-                <TH>{t("agents.credentials.type")}</TH>
-                <TH>{t("agents.page.status")}</TH>
-                <TH>{t("agents.credentials.host")}</TH>
-                <TH>{t("agents.credentials.refreshed")}</TH>
-                <TH align="right">{t("agents.common.actions")}</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {rows.map((credential) => (
-                <TR key={credential.name}>
-                  <TD className="font-mono text-xs" data-verbatim>
-                    {credential.name}
-                  </TD>
-                  <TD className="text-xs">
-                    {t(CREDENTIAL_TYPES[credential.type])}
-                  </TD>
-                  <TD>
-                    <Badge tone={STATUS_TONE[credential.status]}>
-                      {t(STATUS_WORD[credential.status])}
-                    </Badge>
-                    <p
-                      className="mt-1 text-xs text-ink-muted"
-                      data-testid={`status-${credential.name}`}
-                    >
-                      {statusLine(credential, t)}
-                    </p>
-                  </TD>
-                  <TD className="font-mono text-xs">
-                    {credential.host ?? "—"}
-                  </TD>
-                  <TD className="text-xs">
-                    {credential.last_refresh_at
-                      ? relative(credential.last_refresh_at)
-                      : t("agents.credentials.never")}
-                  </TD>
-                  <TD align="right">
-                    <span className="inline-flex flex-wrap items-start justify-end gap-2">
-                      {credential.type === "oauth2_authorization_code" &&
-                        credential.status !== "revoked" && (
-                          <Button
-                            size="sm"
-                            tone={
-                              credential.status === "connected"
-                                ? "default"
-                                : "primary"
-                            }
-                            disabled={authorize.isPending}
-                            onClick={() => {
-                              setError(null);
-                              authorize.mutate(credential.name);
-                            }}
-                          >
-                            {credential.status === "connected"
-                              ? t("agents.credentials.reconnect")
-                              : t("agents.catalogue.connect")}
-                          </Button>
-                        )}
-                      {credential.status !== "revoked" && (
-                        <ConfirmedGesture
-                          ton="danger"
-                          question={t("agents.credentials.revokeQuestion", {
-                            name: credential.name,
-                          })}
-                          confirmer={t("agents.credentials.revokeConfirm")}
-                          action={() =>
-                            api.revokeRemoteCredential(org, credential.name)
-                          }
-                          onDone={() => void refresh()}
-                        >
-                          {t("agents.credentials.revoke")}
-                        </ConfirmedGesture>
-                      )}
-                    </span>
-                  </TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        )}
-        {credentials.hasNextPage && (
-          <div className="mt-3">
-            <Button
-              size="sm"
-              onClick={() => void credentials.fetchNextPage()}
-              disabled={credentials.isFetchingNextPage}
-            >
-              {t("agents.common.more")}
-            </Button>
+        {credentials.error ? (
+          <ErrorNote>{String(credentials.error)}</ErrorNote>
+        ) : !credentials.data ? (
+          <ReadState lecture={credentials} quoi="the remote credentials" />
+        ) : (
+          <div data-testid="remote-credentials">
+            <DataTable
+              rows={rows}
+              columns={columns}
+              rowKey={(credential) => credential.name}
+              searchText={(credential) =>
+                [
+                  credential.name,
+                  credential.host,
+                  credential.authorised_as,
+                  t(CREDENTIAL_TYPES[credential.type]),
+                  t(STATUS_WORD[credential.status]),
+                ]
+                  .filter(Boolean)
+                  .join(" ")
+              }
+              searchPlaceholder={t("agents.credentials.search")}
+              bulkActions={[
+                {
+                  key: "revoke",
+                  label: t("agents.credentials.revoke"),
+                  tone: "danger",
+                  disabled: (picked) =>
+                    picked.every((credential) => credential.status === "revoked"),
+                  confirm: (picked) =>
+                    picked.length === 1
+                      ? t("agents.credentials.revokeQuestion", {
+                          name: picked[0]!.name,
+                        })
+                      : t("agents.credentials.revokeManyQuestion", {
+                          n: picked.length,
+                        }),
+                  confirmLabel: t("agents.credentials.revokeConfirm"),
+                  run: async (picked) => {
+                    try {
+                      for (const credential of picked)
+                        if (credential.status !== "revoked")
+                          await api.revokeRemoteCredential(org, credential.name);
+                    } finally {
+                      await refresh();
+                    }
+                  },
+                },
+              ]}
+              createHref={NEW_CREDENTIAL_HREF}
+              createLabel={t("agents.credentials.add")}
+              empty={
+                <>
+                  <span className="block font-medium">
+                    {t("agents.credentials.none")}
+                  </span>
+                  {t("agents.credentials.noneBody")}
+                </>
+              }
+              caption={t("agents.credentials.tableLabel")}
+              more={{
+                hasMore: Boolean(credentials.hasNextPage),
+                loading: credentials.isFetchingNextPage,
+                load: () => credentials.fetchNextPage(),
+              }}
+            />
           </div>
         )}
         {error && <ErrorNote>{error}</ErrorNote>}
       </Card>
-      <AddCredential org={org} onAdded={refresh} />
     </div>
   );
 }
 
-function AddCredential({ org, onAdded }: { org: string; onAdded: () => void }) {
+/**
+ * Add a credential (ADR 0265 §4): the creation page of the credentials' list. Once added, the page goes back
+ * to the list, where an OAuth credential is authorised from its row.
+ */
+export function NewRemoteCredential({ org }: { org: string }) {
+  const { t } = useMessages();
+  const client = useQueryClient();
+  const router = useRouter();
+  return (
+    <div className="space-y-4">
+      <AddCredential
+        org={org}
+        onAdded={async () => {
+          await client.invalidateQueries({
+            queryKey: ["remote-credentials", org],
+          });
+          router.push("/admin/remote-agents");
+        }}
+      />
+      <p className="text-sm">
+        <Link href="/admin/remote-agents">{t("agents.credentials.back")}</Link>
+      </p>
+    </div>
+  );
+}
+
+function AddCredential({
+  org,
+  onAdded,
+}: {
+  org: string;
+  onAdded: () => unknown;
+}) {
   const { t } = useMessages();
   const [name, setName] = useState("");
   const [type, setType] = useState<RemoteCredential["type"]>(

@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 import pytest
-from tranibor_api.services.conversation_platform_reads import SOURCE_PHRASES, _list_title
+from tranibor_api.services.conversation_platform_reads import SOURCE_PHRASES, _list_title, _run_title
 
 from .kits.web_catalogues import catalogue as _catalogue
 
@@ -35,7 +35,33 @@ def _emitted() -> list[tuple[str, dict[str, str]]]:
                 titled = _list_title(tool, structured, arguments, "https://c")
                 if titled is not None:
                     out.append((titled[0], titled[1]))
+    for structured in ({"stage": "triage", "status": "succeeded"}, {"status": "failed"}, {}):
+        phrase, params = _run_title(structured)
+        out.append((phrase, params))
     return out
+
+
+def test_a_run_is_titled_by_its_stage_and_its_status_code() -> None:
+    """S63-113: the run source was English text built in `_numbered`; now a key plus params like lists."""
+    assert _run_title({"stage": "triage", "status": "succeeded"}) == (
+        "ask.source.run",
+        {"stage": "triage", "status": "succeeded"},
+    )
+    assert _run_title({"status": "failed"}) == ("ask.source.run_no_stage", {"status": "failed"})
+    assert _run_title({}) == ("ask.source.run_no_stage", {"status": "?"}), "no status: the old question mark"
+    said = SOURCE_PHRASES["ask.source.run"].format(stage="triage", status="succeeded")
+    assert said == "Run triage (succeeded)"
+    assert SOURCE_PHRASES["ask.source.run_no_stage"].format(status="failed") == "Run (failed)"
+
+
+@pytest.mark.parametrize("catalogue", ["en.ts", "fr.ts"])
+def test_every_run_status_has_its_words_in_both_catalogues(catalogue: str) -> None:
+    from tranibor_contracts import RunStatus
+
+    held = _catalogue(catalogue)
+    wanted = [f"ask.source.status.{s.value}" for s in RunStatus]
+    missing = [key for key in wanted if key not in held]
+    assert not missing, f"{catalogue} lacks {missing}"
 
 
 @pytest.mark.parametrize("catalogue", ["en.ts", "fr.ts"])

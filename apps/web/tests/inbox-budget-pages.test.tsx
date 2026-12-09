@@ -68,13 +68,17 @@ describe("the budget alerts are paged by the server (ADR 0206)", () => {
       await screen.findByText(/Project alpha has spent/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Project beta/)).toBeNull();
-    expect(screen.getByText("1+ open")).toBeInTheDocument();
+    // More waits on the server: the count says it is a lower bound.
+    expect(screen.getByTestId("inbox-summary")).toHaveTextContent(
+      "1+ waiting for you",
+    );
     expect(budgetAlerts).toHaveBeenNthCalledWith(1, "acme", {
       project: undefined,
       cursor: undefined,
       limit: 50,
     });
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("button", { name: "More budget alerts" }));
+    fireEvent.click(await screen.findByTestId("entry-budget:b2"));
     expect(
       await screen.findByText(/Project beta has spent/),
     ).toBeInTheDocument();
@@ -84,9 +88,13 @@ describe("the budget alerts are paged by the server (ADR 0206)", () => {
       limit: 50,
     });
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "More" })).toBeNull(),
+      expect(
+        screen.queryByRole("button", { name: "More budget alerts" }),
+      ).toBeNull(),
     );
-    expect(screen.getByText("2 open")).toBeInTheDocument();
+    expect(screen.getByTestId("inbox-summary")).toHaveTextContent(
+      "2 waiting for you",
+    );
   });
 
   it("sends a project's own inbox to the server as a filter instead of narrowing in the browser", async () => {

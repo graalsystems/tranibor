@@ -180,8 +180,10 @@ async def test_check_derives_the_hosts_and_reports_both_layers(
     )
     assert checked.status_code == 200, checked.text
     body = checked.json()
-    (verdict,) = body["verdicts"]
+    verdict, workers = body["verdicts"]
     assert (verdict["host"], verdict["org"], verdict["ceiling"]) == ("mcp.example.test", "allowed", "outside")
+    # the rule above opens the host to the API only; a connector is called by the workers too (#2835)
+    assert (workers["host"], workers["used_by"], workers["org"]) == ("mcp.example.test", "workers", "absent")
     assert verdict["can_allow"] and body["ok"] is False
     change = verdict["platform_change"]
     assert change["needed"] and "mcp.example.test" in change["snippet"], "the snippet names the host"

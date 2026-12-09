@@ -57,7 +57,11 @@ const isKey = (key: string): key is MessageKey => Object.prototype.hasOwnPropert
 export function sourceTitle(source: AgentSource, t: Translate): string {
   const key = source.title_key;
   if (!key || !isKey(key)) return source.title;
-  return t(key, source.params ?? {});
+  const params = { ...(source.params ?? {}) };
+  // A run's status is a code (`succeeded`): said in words when the catalogue has them (S63-113).
+  const status = params.status ? `ask.source.status.${params.status}` : "";
+  if (status && isKey(status)) params.status = t(status);
+  return t(key, params);
 }
 
 function SourceChip({ source, id }: { source: AgentSource; id: string }) {

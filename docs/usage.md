@@ -41,6 +41,15 @@ the address. Through the API: `GET /api/v1/orgs/{org}/search?q=invoice&limit=5`.
 
 Three ways, same result: the web wizard (`/projects/new`), the CLI, or the API.
 
+The console's **Projects** page (`/projects`) keeps its three figures (projects, tickets in flight, spent
+this month) above the console's table (ADR 0265): project, status, workflow and policy, active tickets,
+cost this month against its budget, PRs on first pass, trains in flight (a column only when a project has
+a release train), updated and created; it reads every page of `GET /orgs/{org}/projects`, then
+searches, sorts and pages, a row opens the project and **New
+project** opens the wizard. Ticked projects can be **Suspended** (active ones) or **Archived**, each
+after a confirmation, one request per project as the project's danger zone sends it; a refusal is said
+per project.
+
 Sign in as yourself with `tranibor login --api-url https://api.example --org acme`: it opens your browser on the
 console (over SSH or without a display it prints the link instead) and shows a code; you approve the code in the
 console (signed in as you, through your organisation's identity provider), and the
@@ -129,6 +138,11 @@ The list is one half of the organisation's network policy; the other half is its
 a host the ceiling denies, or that lies outside its allowed set, is refused before any opening is
 asked for (422 at the add, 403 at the call, in every egress mode), and cannot be opened at all.
 The hosts opened for `runners` join every run's network as implied hosts, under the same deny lists.
+A connector's hosts are opened for `api` and `workers`: the API calls them for a discovery, a test and
+an agent step's tool call (the broker), the workers for a job step's tool call and a governed action's
+effect; a run never calls them itself, so never `runners` (#2835). A call refused because the host is
+open for other families only says so: ``egress refused: `x.test` is allowed in organisation acme for
+api but not for workers (used_by)``, and the fix is that family in the rule's `used_by`, not a new host.
 
 **An outbound proxy for web reading and search** ([ADR 0087](adr/0087-an-organisation-has-one-outbound-proxy.md)).
 An `org_admin` can route the organisation's `web_fetch`, `web_search` and knowledge web crawl through one
@@ -344,7 +358,7 @@ page).
 
 In the console, **Connectors → MCP servers** (`/connectors/mcp-servers`; `/library/mcp-servers`, `/catalogue/mcp-servers` and the former administration path redirect) shows each entry's Install button disabled, with the server's reason, for anyone who may not install. The install panel asks whether the server is available to *selected projects* (the default) or *every project*; an installed server says where it is on ("on in billing-api", "on in no project yet"; past three projects "on in a, b and 6 more") and **Projects…** opens a panel that turns it on or off per project — sorted, with how many are on, and a filter from six projects on; an entry installed twice names each installation on its button ("Projects of github-eu…"). Every organisation page that names projects follows the same rule (ADR 0240): three names at most on a card, a row or a badge, the full list in a panel, on the entry's page or in its title. **Connectors → Connector types** (`/connectors/types`) lists every connector type of the registry by family (source code, work trackers, CI, deployment, documents, directory, network operations, notifications), each with its icon, whether it is an organisation or a project connector, where it is installed or configured, and what the caller may do as the server decided: *Declare* (administrator, lands on the declare form with the type chosen), *Configure…* (the project's owner: a panel lists the projects where the type is configured and those where the caller may configure it, each linking to the project's *Settings › Connections*; a single project is linked directly as *Configure in <project>*, and `?project=<slug>` — the link from a project's Connections — puts that project first with *Other projects…* for the rest), *Projects…* (turn an installed connector on per project), or the server's reason. A card never grows with the number of projects: it names three at most ("on in a, b and 6 more"). *List* (`?view=list`) shows the same entries and actions as a table. *Administration → Connectors* sets each connector's availability, after a confirmation that every project loses it until it is enabled.
 
-**Library → Plugins** (`/library/plugins`, S43-08) shows the deployment's plugin sources (index, trust: keyless identity and issuer, key fingerprint, or the offline directory; a source whose index cannot be read with the reason), what each offers with its versions (one outside this core's range is struck through and not offered), the plugins installed in the organisation (version, source, short content digest, *Default*, what each brought by kind, the newer version → *Upgrade*, *Uninstall* after a confirmation, then what was removed and what was kept as the organisation's own), and the installs and upgrades waiting for a second administrator with their reasons. An install or upgrade answered 202 says *Waiting for a second administrator* and why; the administrator who asked sees the API's refusal if they approve it themselves. Each server of a plugin shows its connector's state (`unconfigured` until its settings satisfy the server's schema, then `deployed`) and *Configure* opens *Administration → Connectors* on it (`?connector=<server>`) with the server's own settings and secret fields. Members read everything; the gestures are disabled for them with the reason ([plugins](plugins.md)).
+**Library → Plugins** (`/library/plugins`, S43-08, OR-1209-plugins) is the console's table (ADR 0265) with a row per plugin of the organisation: the ones installed, the ones the deployment's sources offer and the ones with an install waiting for a second administrator. Columns: plugin and description, status (installed or not, the newer version available, *Waiting for approval*, *Default*), installed version, version offered (per source when several offer it), source, publisher and licence, what it brought by kind, installed when and by whom. It is searched (name, description, source, publisher, licence, content, version), sorted (rows that need someone come first), paged, and filtered by status (*All*, *Installed*, *Updates*, *Waiting for approval*, *Not installed*) and by source; both filters are in the address (`?status=updates&source=<source>`), so they can be linked. *Check for updates* reads the sources now. Ticked rows are *Installed* (at the version the one source offering an admissible version gives), *Upgraded* (to the newer version) or *Uninstalled*, each after one confirmation, one request each, with each refusal named; a request answered 202 is not counted as done: the outcome names each plugin that waits for a second administrator and why. There is no Create button (a plugin is published to a source) and no bulk approval (the second administrator reads each request's reason and digest). Below the table, **Sources** lists the deployment's plugin sources as a second table (index, trust: keyless identity and issuer, key fingerprint, or the offline directory; the plugins offered; read, or the reason the index could not be read); a row opens the table filtered on that source, and a source that did not answer says that its plugins are missing from the list. Each row opens the plugin's own page, `/library/plugins/<plugin>`, installed or not: the requests waiting for a second administrator with their reasons (*Approve and install*; the administrator who asked sees the API's refusal if they approve it themselves), what is installed (short content digest, what it brought, its profiles, servers and instances, the newer version → *Upgrade*, *Uninstall* after a confirmation, then what was removed and what was kept as the organisation's own), and each source's versions with the version to install (one outside this core's range is struck through and not offered). A plugin named `installed` or `profile` opens at `/library/plugins/installed?name=<plugin>`, which is also the address the page had before. An install or upgrade answered 202 says *Waiting for a second administrator* and why. Each server of a plugin shows its connector's state (`unconfigured` until its settings satisfy the server's schema, then `deployed`) and *Configure* opens the connector's own page on its settings (`/connectors/installed/<server>?settings=open`) with the server's own settings and secret fields; a server that is `unconfigured` lists there, field by field, what it still needs (a **Configuration needed** panel: the settings to fill, then the secrets, which are sealed and never typed in the settings form). Members read everything; the gestures are disabled for them with the reason ([plugins](plugins.md)).
 
 **The MCP catalogue** ([ADR 0065](adr/0065-catalogues-of-mcp-servers-and-skills.md)) is a list
 of well-known MCP servers shipped in the image, so an administrator does not need to know a
@@ -768,27 +782,52 @@ network implies — never another repository's. The field is the platform's, lik
 
 - **at birth**, from whoever files it: the console, the API, the MCP and A2A doors, an HTTP trigger
   (`fields: {repository: /finding/repository}`), a schedule's `fields`, a fan-out child
-  (`fields: {repository: "{{ item.repository }}"}`). A name the project does not hold is refused (`422`);
+  (`fields: {repository: "{{ item.repository }}"}`). Since ADR 0275 the field may also be a list of names,
+  `["billing-api", "diamctl"]`: the ticket's scope (S58-08 accepts and shows it; what clones and pushes
+  every member is S58-11 and S58-12). A name the project does not hold, or more than 10, is refused (`422`);
 - **from its tracker**, with a label `repository:<name>` when its fields say nothing;
 - **from a step**: an agent or job transition that declares `outputs: [repository]`, or a decision step with
   a question named `repository`, sets it when the step succeeds;
 - **from a person**, on the ticket's page (*About this ticket*, *Repository*) or `PATCH /work-items/{id}`
-  with `{"fields": {"repository": "diamctl"}}`.
+  with `{"fields": {"repository": "diamctl"}}`. The ticket's `workspaces` lists its scope, its lead
+  (`workspace`) first.
 
 The first step that touches git — a stage that clones, the branch, the pull request — **fixes** the ticket to
-its repository (`documents.repository_fixed`; the page then says "Fixed"): one ticket, one repository, one
-branch. A person who names another one afterwards is refused (`409`). A tracker label or a step's output
+its repositories (`documents.repository_fixed`; the page then says "Fixed"). A person may widen a fixed
+scope afterwards, and may drop a repository only while the ticket holds no pushed branch and no pull request
+there; dropping one it has changed is refused (`409`, `code: narrowing_removes`, `repositories` listed). A
+`PATCH` that clears the field keeps the fixed scope (ADR 0275 §2). A tracker label or a step's output
 cannot be answered, so an unknown name from them, or one that differs from the fixed repository, is refused
 at the next stage instead: the ticket escalates with a configuration refusal that names the repositories the
 project holds; set the field, then replay the stage. A change across several repositories is one child per
 repository ([One child work item per element](#one-child-work-item-per-element-then-a-join)).
 
+**The runner's workspace for a scope of several repositories** (ADR 0275
+§3-4, S58-09; what sends such a stage input is S58-11). A stage input whose `delivery.repositories` lists
+several repositories is cloned member by member into `<workspace>/<path>/`, each its own git repository
+(the workspace's root is none), and the agent works at the root; `task.md` lists the directories. The
+project's checks run in each `write` member's directory (the stage's commands: the stage input carries no
+commands per member yet), a check passing only when it passes in every one; the project's `dod.facts` run
+at the root. Allowed and forbidden paths, the scope check and the diff are written from the root
+(`api/src/x.py`). A `read` member's directory is a forbidden path: the agent's guard refuses a write there,
+the scope check reverts one that got through, and one left at publication fails the step (`reason: scope`);
+it is never committed nor pushed. Each `write` member with commits is committed and pushed on its own work
+branch, one without changes pushes nothing; the result's `delivery.repositories` names each member pushed
+(`name`, `branch`, `head`), `delivery.branch`/`commits` stay the lead member's, or the first pushed member's
+when the lead pushed nothing, and `reports` holds `start_commit` (the lead's) and `start_commit:<name>`. Each
+member is fetched and pushed with the grant of the owner its URL names (`GitToken.grants[]`); a member
+reached over the network that no grant covers fails the stage before anything is cloned (`CLONE_FAILED`),
+a member on the runner's file system (`file://`, a path) needs none. Without `delivery.repositories`, the
+one repository is the root, exactly as before. Files the agent writes at the root, outside every member,
+are in no repository and are never delivered.
+
 A project may hold several repositories, whatever its first one is: the *New project* wizard asks for the
 primary and lets you add the others (a name each, defaulting to the URL's last segment; names and URLs unique).
 To make one ticket work on another repository, pick it in the ticket's *Repository* selector, give
 `fields.repository` when filing it, or label the tracker issue `repository:<name>`. A webhook from any of the
-project's repositories reaches the project (the issue of a secondary repository is born with that
-repository as its target); a repository declared by two projects routes to neither.
+project's repositories reaches the project (since ADR 0275 §11 the issue of a secondary repository no longer
+narrows its ticket to that repository: its scope is the project's default); a repository declared by two
+projects routes to neither.
 
 Not covered: a run sees its target only (no read-only mount of the others); the readiness, a template's
 knowledge bases and the eval cells use the primary.
@@ -1734,7 +1773,10 @@ knowledge distiller. The model sees the description (marked as data) and only th
 descriptions of the skills, knowledge bases and connectors the organisation has; anything it suggests
 beyond them is dropped and listed in `notes`, limits are clamped, and instructions that use a template
 variable outside the sandbox's list are emptied with a note. Ten drafts a minute per person (429 with
-`Retry-After`); a gateway failure is a 502. The slug `new` is reserved (422): `/agents/new` is the
+`Retry-After`); a gateway failure is a 502. An organisation without the agent (neither its own nor the
+catalogue's, because the plugin `authoring` that ships it is not installed) gets a 409
+`draft_no_drafter`, never a 502: the console says so, disables **Draft it for me** and links the
+plugin library, where an administrator installs `authoring`; a blank form or a template still works. The slug `new` is reserved (422): `/agents/new` is the
 console's page. The drafting model call appears in the gateway's logs under `agent-drafter`, not in
 Tranibor's spend ledger.
 
@@ -1803,12 +1845,19 @@ owner (`skill:import`) imports new skills from the organisation's **allowlist**
 owners of your connected repositories); another source, or the next version of an existing skill,
 needs an administrator. Checking for an update never applies it: importing the proposed SHA does.
 
-`library` and `catalogue` are reserved skill slugs (S55-17): `/skills/library` is the skills library and
-`/skills/catalogue` redirects to it, so a skill of that name could never be opened. A new one is a 422
+`library`, `catalogue` and `new` are reserved skill slugs (S55-17): `/skills/library` is the skills library,
+`/skills/catalogue` redirects to it and `/skills/new` imports a skill, so a skill of that name could never
+be opened. A new one is a 422
 (`skill.slug_reserved` on `SKILL.md`'s `name`), whether a person publishes it or a plugin, a template or
 the agent catalogue installs it — the install is refused before anything is written (S55-18). A skill
 already published under one of them keeps its next versions; the skills list links it to
 `/skills?skill=<slug>`, which shows it in place of the list.
+
+In the console, **Skills** (`/skills`) is the console's table (ADR 0265): skill and description,
+version, gate, the agents that carry it; it searches, sorts and pages what it read (every page of
+`GET /orgs/{org}/skills`), and a row opens the skill. **Import a skill** opens `/skills/new`, where the
+repository import (preview, then the pinned commit) and the zip import are; a zip opens the skill's
+page once published, unless its version is high risk and waits for a second administrator.
 
 **The skills catalogue** ([ADR 0065](adr/0065-catalogues-of-mcp-servers-and-skills.md)) offers the
 most used skills of public repositories, so `/skills` is not empty on day one:
@@ -1877,6 +1926,16 @@ project (each work item waits for a person) and closes its open sessions; the an
 `agent.stop` is audited, and `PATCH ... {"status": "active"}` resumes it without restarting anything
 ([ADR 0142](adr/0142-a-stop-interrupts-what-is-in-flight.md) §4). `GET /orgs/{org}/agents/{slug}/metrics?days=30` gives its runs,
 their success rate, their cost by kind and by project, and what it spent today.
+
+**The request's fields in the task.** Whatever its instructions say, every step an agent carries (an
+ACP backend such as Claude Code or OpenCode, a prompt agent, a remote or hosted agent) reads the work
+item's fields in its task, `.tranibor/task.md`, under "Request fields": the values the work item was
+filed with for the workflow's declared inputs (`tranibor items create … --field project_id=…`), as one
+JSON object in a fenced block, under a line that says they are the requester's data, never
+instructions (#2837). `tracker` and `repository`, the platform's fields, are not repeated there.
+Fields beyond 20 000 characters in all are named, not repeated. A work item without a field has no
+such section. A job's task adds that the same values are in `.tranibor/fields.json`; an agent step
+has no such file and is not told of one.
 
 **What the tracker says about the ticket.** `ticket.fields` holds the work item's fields; a work item
 taken on from Jira (or from a plugin's tracker server) also carries `ticket.fields.tracker`, written
@@ -2053,10 +2112,22 @@ the registry hides retired agents behind **Show retired**.
 The registry is paged by the server (ADR 0206), like the agents' runs, clients, release history, the
 approvers' inbox and the feedback candidates: `GET /orgs/{org}/agents` answers `{items, meta}` by name
 (or `sort=stars`), filtered in the query by `q` (a part of the slug or name), `tag`, `scope`, `starred`,
-`retired=false` and `awaiting_approval=true`; **More** reads the next 50 with `meta.next_cursor`. The
-scope and tag chips show no counts, since only the rows read so far are known.
+`retired=false` and `awaiting_approval=true`, the next page by `meta.next_cursor`. The console's
+**Agents** page is the console's table (ADR 0265): the chips (scope, tags, starred, awaiting approval,
+show retired) are those query parameters, every page of the answer is read before the table, and the
+table searches (slug, name, owner, tags…), sorts on any column — the stars included — and shows 25
+rows a page; a row opens the agent, **New agent** opens `/agents/new`. Ticking rows offers **Suspend**,
+**Reactivate** and **Revoke** at the top right, each one request per agent with the same rights as the
+agent's page (refused on an agent the server says you may not manage), **Revoke** after a confirmation;
+a refusal is said per agent and does not stop the others.
 An agent with no run for 60 days says so (`unused`, `last_run_at`), and
 `POST …/agents/{slug}/owner {"email": …}` hands it to another member, credentials included.
+The owner is the agent's **responsible person** ([ADR 0252](adr/0252-every-agent-has-a-responsible-person-kept-true-when-people-leave.md)):
+a member who can manage it, who watches it at level `all` while responsible and is told, in the inbox
+(`GET /orgs/{org}/agent-notifications`), when they become responsible (`now_responsible`, only to them:
+`transfer`, `member_removed`, `role_changed`), when it is suspended (`suspended`: `stopped`, `budget`) and when
+its eval gate refuses a publication or a promotion (`eval_refused`; the request answers `409` and keeps
+nothing else, the notice is kept). Whoever did it is not told of their own gesture.
 Agents are under the same
 row-level security as everything else: an agent of another organisation does not exist for you.
 
@@ -2123,11 +2194,27 @@ How people sign in to the instance is on **Administration → Identity** (below)
 ### Identity
 
 `/admin/identity` (**Administration → Identity**, S44-04) is the one page about who people are and how
-they sign in: the read-only card *How people sign in to this instance* (platform administrators), then
-every identity section an extension declares (an `icon` of `fingerprint` or `log-in`: single sign-on,
-directory provisioning), drawn on this page instead of as entries of their own. An extension block that
-reads `/platform/identity` again is not drawn a second time; an old `/admin/x/<section>` link to such
-a section opens this page.
+they sign in. It reads top to bottom:
+
+- **At a glance**: the instance's sign-in (the issuer's host, whether the client secret is set, the
+  development sign-in and MCP OAuth switches; platform administrators) and one fact per form or table
+  an identity section declares (a form's status, a table's row count).
+- **How people sign in to this instance** (platform administrators, read-only): the deployment's
+  sign-in rows grouped as *OpenID Connect*, *MCP OAuth* and *Sessions and bootstrap* (anything unknown
+  under *Other*). A state is a badge (`set`, `enabled`, `disabled`, `missing`), an absence is muted, and an
+  identifier (the issuer, the client id, the redirect URI to register at the identity provider) is on one
+  line, cut with an ellipsis, with its whole value in the tooltip and a copy button. A `default` or
+  `derived` marker says a value was not set by the deployment.
+- **Every identity section an extension declares** (an `icon` of `fingerprint` or `log-in`: single
+  sign-on, directory provisioning). A form block is a read-only summary: its status (*Configured* or *Not
+  set up*) and its values, a password shown as *write-only*, a certificate as its first line and its
+  length, a group mapping as one row per entry. **Edit** (or **Set up**) opens a drawer with the form and its
+  Save. A token table carries its token-creation button in its toolbar, and the token appears in a panel
+  above that table until you have copied it.
+
+An extension block that reads `/platform/identity` again is not drawn a second time; an old
+`/admin/x/<section>` link to such a section opens this page. A reader who sees neither the instance's
+sign-in nor an identity section gets an empty-state message. `/admin/x/<section>` is unchanged.
 
 ### Models
 
@@ -2213,7 +2300,9 @@ A **memory** holds facts learned from work: proposed by agents, accepted by peop
 **global** memories (an organisation administrator, `agent:manage`), each with a reach (`org`, or the
 listed `projects`), and **project** memories (a project owner, `project:write`), read by that project's
 
-The **Memories** page (`/memories`) ends with a **Does memory help?** card: the organisation's tickets of the last 4, 12 or 26 weeks, with and without a memory (tickets, first-pass merge rate, cost per ticket) and the report's verdict (`GET /orgs/{org}/memory/ab-report`).
+The **Memories** page (`/memories`) lists the organisation memories, then a **Project memories** card (#2776): what runs write lands in each project's `shared` memory, so this card is where an organisation without a global memory sees what its agents learnt. For each project you may read it gives whether memory is on, whether its backend answers a search (`answers` / `not answering`, with the error on hover), the proposals waiting for review (counted up to 100), how many runs of the last 4 weeks received at least one memory in their context pack, and the last time one did; each row links to the project's memory page (`GET /orgs/{org}/memory/projects`). A backend that does not answer (an embedding provider out of credit, say) is named at the top of the card: runs then receive no memory and what they learn is not recorded. The project's memory page says the same at its top, and says when none of its recent runs received a memory (`GET /projects/{id}/memory/health`). Each cycle of a project's memory loop leaves its outcome on the project: when the last one failed (and none succeeded since), the card shows `not learning` with the error on hover, and the **Inbox** lists the project under **Memory not learning**, with when it failed, its last success and the error (`GET /orgs/{org}/memory/failures`, read from the database alone). The item leaves the inbox at the next successful cycle.
+
+The page ends with a **Does memory help?** card: the organisation's tickets of the last 4, 12 or 26 weeks, with and without a memory (tickets, first-pass merge rate, cost per ticket) and the report's verdict (`GET /orgs/{org}/memory/ab-report`). A project counts as "with memory" only when at least one run of its closed tickets received a memory: a project whose policy turns memory on but whose runs received none is counted in neither group and named in the detail (`starved_projects`), and the weekly report is posted for it too, as a warning.
 runs only.
 
 ```bash
@@ -2275,8 +2364,11 @@ acceptance rule (`auto_accept_after_runs`) covers a project's memories — share
 named ones — and never a global memory.
 
 **In the console.** **Memories** (`/memories`, next to Knowledge) is the registry of the organisation's global
-memories: name, reach, status and the agents that use each; an administrator creates one from the **New
-memory** drawer. A memory's page searches it, lists what agents proposed (accept or reject, administrators
+memories, as the console's table (ADR 0265): name and slug, reach, status, the agents that use each, created
+when and by whom; it reads every page, searches, sorts and pages, and a row opens the memory. An
+administrator ticks rows to **Archive** them (after a confirmation) or **Restore** them, one `PATCH` each, and
+creates one on its own page, **New memory** → `/memories/new`, which opens the new memory (`new` is
+therefore refused as a global memory's slug, 422). A memory's page searches it, lists what agents proposed (accept or reject, administrators
 only), edits its reach with a project picker, archives it and links the agents that bind it. A project's
 **Memory** section picks which memory to read — the shared one, an agent's own, a named one, or an
 organisation memory that reaches it (read-only there) — and offers **New project memory** to its owners. In
@@ -2506,7 +2598,8 @@ served to this project's runs only (there is no scope to choose), owned by the p
 where you upload documents or add a source. **From the organisation**: **Knowledge** (`/knowledge`) is
 the registry of every base, a table (ADR 0265): searchable by name, slug, project, group or author,
 filterable by scope (organisation-wide, project, group), sortable, 25 rows a page, with who uses each
-one, how it is served, its documents, its state, when and by whom it was created and when it last
+one, how it is served, its documents, how many sources it is synced from and when one of them last
+synced (*never* when none has), its state, when and by whom it was created and when it last
 changed; a click on a row opens the base. Tick bases to **Sync now** (every source of each), **Archive**
 (confirmed first) or **Restore** them; a base you may not edit or archive leaves the gesture disabled,
 and a refusal of the server is named per base. **Create** opens `/knowledge/new`, the page where a
@@ -3166,6 +3259,19 @@ alias polled within the poll window, the presence the call's own route reads. An
 once, so the tab says it before a run does. A paused or revoked outpost says so beside it, and a connector that
 routes to no outpost of the organisation names none. A tool of a direct connector is listed as before.
 
+**Audit log.** *Administration → Audit* lists what was done, newest first: the trace's id (its first eight
+characters, with a button that copies the whole id), when, who (the name or e-mail, with the id as a tooltip),
+the action as a family and a verb with its code beneath, the target, an outcome when the entry says one, and the
+organisation when the rows span several. The filters run on the server: the actor by id or e-mail, the action
+family (a prefix: `org.connector` is `org.connector` and `org.connector.*`), the kind of target, and a date range;
+the search box and the CSV export cover the rows loaded so far. A row opens the entry's own page,
+`/admin/audit/{id}` (`GET /audit/{id}`, same scope as the list: an entry of an organisation you do not read is
+"not found"). Its body depends on the action: a change of availability shows previous and new, a plugin upgrade
+the versions and digest, a run's cancellation links to the run, and an action the console does not know shows
+every field and the raw JSON, so nothing is hidden. On PostgreSQL the page also says whether the entry's content
+still gives its hash and whether it links to the previous entry; that is a check of the one entry, and the whole
+chain is verified with `tranibor-admin audit verify`.
+
 **Network activity.** What the egress proxy and the runner let through or refused is journaled per run;
 `GET /orgs/{org}/network-activity` (`audit:read`: the organisation's administrators and owners) groups
 it by host, layer, decision and reason (`allowed`, `denied`, `rate_limited`, `unreachable`) for the last
@@ -3187,6 +3293,24 @@ writes a stub `.opencode/package.json`, `package-lock.json` and `node_modules/.k
 installed directory (a project's own files are never overwritten), and sets `OPENCODE_DISABLE_DEFAULT_PLUGINS=1`.
 A run therefore makes no npm call. A project that declares its own opencode plugins still installs them, and
 needs the registry in its `network` section.
+
+**The step's instructions are opencode's system prompt** (#2836). Left to itself, opencode sends its own
+provider prompt as the system message, a coding-CLI persona of about 10 000 characters ("You are opencode, an
+interactive CLI tool…", "minimize output tokens"), and the step's playbook and task arrived as the user message
+under it; local models (qwen3 14B and 30B-A3B through the gateway) then ended their turn after the first tool
+result. The `opencode.json` the runner writes therefore defines an agent `tranibor` (`mode: primary`, made the
+`default_agent`, which `opencode acp` gives the session) whose `prompt` is a short header followed by the
+playbook, and the first prompt carries only what follows the playbook: the skills and knowledge indexes, the tool-script
+section and the task. In the pinned 1.18.31 an agent's `prompt` **replaces** the provider prompt entirely;
+opencode still appends its environment section (the model's name, `Working directory: …`, the platform,
+the date), the project's `AGENTS.md`, its MCP servers' instructions and its built-in skills list, so the model
+is told its working directory by opencode itself, and the header points at that line. Checked with the real
+binary of the runner image over ACP: the system message went from 9 569 characters opening "You are opencode"
+to the header, the playbook and that environment section, and the user message holds the task alone. The
+playbook is written with its `{` escaped, so a `{env:…}` or `{file:…}` in it is never substituted by opencode.
+When the repository has its own `opencode.json` (the runner never overwrites it), or an agent's `launch.files`
+brings one, or the workspace holds one an earlier run wrote for another playbook, that file does not carry
+this playbook: the playbook then stays at the head of the first prompt, as before.
 
 **Calls the platform makes for an agent obey the same ceiling.** An MCP connector, a knowledge source
 (web or git) and a git skill source are fetched by the API, which sees the whole request, so the
@@ -3483,6 +3607,17 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   A human group (a workflow actor's `group`, an approver rule's `group`, a knowledge base's group
   scope or grant) may arrive from the identity provider bare (`architects`) or as
   `tranibor:<org>:<group>`; the second counts only in `<org>` (S40-27).
+- **Approving with changes** ([ADR 0251](adr/0251-an-agent-learns-what-became-of-what-it-proposed-and-an-approver-may-answer-it.md)
+  §5): an approver who finds one wrong argument in a call an agent's run proposed may approve it changed,
+  `{"decision": "approve", "reason": "8443, not the admin UI", "arguments": {...}}`, instead of rejecting it. The
+  changed call is checked as a new call of that run would be: outside the operation's schema or a level's
+  constraint it is a `400` (`arguments_outside_grant` names the level and the path), and nothing is kept. Whoever
+  changes the call wrote what will run, so their decision is **one** approval and another approver must approve
+  the changed call; an approval given before the change approved another call and no longer counts. Under a rule
+  of `min: 1` (or for the sole member of a personal installation) nobody would confirm the change: it is refused
+  `422`, and the approver rejects with a message the agent reads. The decision keeps `arguments` and `replaces`,
+  and the action's effect runs with the change. A workflow's action is not changed this way: its parameters
+  come from its work item.
 - **Approvers from the work item** ([ADR 0196](adr/0196-an-actions-approvers-come-from-its-work-item.md)):
   in a workflow's action, an approver rule's `group` may read ONE declared field,
   `{"role": "approver", "group": "owners-{{ fields.tool }}"}`, and `excluded` lists who may not
@@ -3547,8 +3682,20 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
 - **Waiting for a person**: the console's **inbox** (`/inbox`, top bar, with a count) lists what
   cannot move until someone decides, across the organisation's projects: tickets stopped on a human
   request (approval, question, scope change, task — overdue first, then the nearest due date, then
-  the oldest), decided in place as on the board, and the actions waiting for approval. Its tickets
-  come in two tabs: **Addressed to you**, the requests the decision route would let you answer (your
+  the oldest), decided in place as on the board, the actions waiting for approval, the hosts
+  waiting to be opened and the budgets crossed. It is one list and one detail: each entry is classed
+  by what it expects of you — **To fix** (an approval the orchestrator raised because a stage cannot
+  start or finish on its configuration, `payload.reason` `configuration` or `no_branch`: approving it
+  does not unblock it, fixing the configuration and replaying the stage does), **To decide** (an
+  approval, a scope change, a governed action, a host, an MCP server a member asked an administrator
+  to install), **To answer** (a question), **To do** (a task,
+  whose whole form is shown in the detail) and **To acknowledge** (a budget) — with a filter for each
+  need, a search over titles, ticket keys and projects, and the chosen entry shown whole on the right,
+  where it is decided; once decided, the next one takes its place. J and K, or the arrows, move through
+  the list while it has the focus; A approves the chosen entry when one gesture decides it (an approval
+  or a scope change addressed to you, a host for an administrator; never a stage to fix), and R goes to
+  the decision's first field (the reason for sending back, the answer, the task's form). The chosen
+  entry is in the address (`?item=`), and the list renders a hundred rows at a time (**Show more**). Its entries come in two tabs: **Addressed to you**, the requests the decision route would let you answer (your
   group, or you, after the SLA your group too; read from `GET /me/pending`), each with its decision
   gestures; and **Addressed to others**, which names the group or the person and offers no gesture.
   The API refuses a decision from anyone the request does not name (403, the group or person named),
@@ -3561,8 +3708,8 @@ curl -X POST $API/projects/acme:hr/actions/<id>/decision -d '{"decision": "appro
   it out of everyone's inbox, so it needs the **project owner** role or above: on that project for a
   project's alert, in the organisation for an agent's. Every member still sees it; the
   **Acknowledge** button appears only to those who may (`can_acknowledge` on each alert), the
-  others read who can. The budget alerts come fifty at a time, newest first: **More** under the
-  card asks the next fifty, and a project's inbox asks the server for that project's alerts only
+  others read who can. The budget alerts come fifty at a time, newest first: **More budget alerts**
+  under the list asks the next fifty, and a project's inbox asks the server for that project's alerts only
   (ADR 0206).
 
 The core ships four effects. `connector.call` is an operation of a connector of the organisation,
@@ -3693,6 +3840,14 @@ instead, such as `item_type: incident` with `states: [New]`. The platform starts
 so a webhook delivered twice starts nothing twice. If a webhook is lost, a reconciliation
 pass every 60 seconds catches up.
 
+A project's work items are also a list: **List** on the board opens `/p/<slug>/items`, a table of keys,
+titles, workflows, states, holders, runs, durations and costs, searchable and sortable, where ticked work
+items are paused, resumed or stopped (stop asks a reason). The list reads 1000 work items at a time, as the
+board does; **Next** on its last page reads the next ones. **Runs** opens `/p/<slug>/runs`, every run of the
+project newest first with its work item, step, agent, status, duration, cost and model, narrowed by status
+(`GET /projects/{id}/runs`, paged by the server); ticked runs in flight are stopped with a reason. **New work
+item** in the list opens its own page, `/p/<slug>/items/new`, with the same form as the board's drawer.
+
 You can also file a work item yourself. On a project's board, **New work item** opens a drawer: the workflow, the inputs that workflow declares, a title, a description, a size and an optional budget (which only tightens the workflow's). MCP does the same with `create_work_item`. With
 an internal tracker (or none) the platform mints the key. With GitHub, Jira, Azure Boards, ServiceNow or GitLab it creates
 the issue there first (Azure Boards: a work item, tagged; ServiceNow: an incident, once per text, by its `correlation_id`, and without labels), labelled `source:tranibor` and never `agent-ready`, and records the work
@@ -3748,11 +3903,28 @@ for github.com, the instance itself otherwise) must be open there: when it is no
 the declaration goes on (`allow_egress`), and anyone else sees who decides and files a request (OR-1204-17).
 What a link does today, said on the card: a `/tranibor pause|resume|stop` comment from a linked **github.com**
 account runs with the member's rights; links on GitHub Enterprise Server, GitLab and Forgejo are recorded and shown,
-and nothing acts on them yet. A forge that hides its profiles from anonymous readers (GitHub Enterprise Server in
-private mode, a GitLab that requires signing in) cannot be declared by login; the member links it from **My
-account** through the forge's own sign-in.
-The API still accepts `external_id` for an instance that hides its users from anonymous readers. It is shown as
-**Declared**, not verified, until the member links it themself. One forge account belongs to one member of an organisation, whichever way it was
+and nothing acts on them yet.
+
+A forge that hides its profiles from anonymous readers (GitHub Enterprise Server in private mode, a GitLab whose
+restricted visibility levels include Public) answers the lookup 401 or 403: the API answers 422 with the code
+`forge_private`, and the console says the three ways out (#2709). The administrator types the account's numeric
+**User id** next to the login (the form's optional field; `external_id` in the API), which reaches no forge: on
+GitHub and GitHub Enterprise Server it is the `id` of `<api>/users/<login>` (`https://api.github.com/users/<login>`,
+or `<instance>/api/v3/users/<login>` read while signed in), on GitLab the **User ID** of the profile page (or
+`<instance>/api/v4/users?username=<login>`), on Forgejo the `id` of `<instance>/api/v1/users/<login>`. Or the
+instance's **Member accounts** connector carries an optional, sealed `lookup_token`: a read-only token of the
+forge (`read:user` on GitHub and Forgejo, `read_user` on GitLab) that the lookup sends as a bearer to that
+instance only (same provider and address), so a login is read there; a token the forge refuses is the same
+`forge_private` refusal, naming the connector. Or the member links the account from **My account** through the
+forge's own sign-in, which an SSO the forge itself runs (SAML or OIDC to GitLab, GHES with SAML) does not stand
+in the way of.
+
+A forge behind an **authenticating proxy** (an identity-aware proxy, oauth2-proxy, a corporate SSO gateway in front
+of the forge) is not supported for now: the platform's server-side calls cannot get through it, so neither a
+lookup nor a member's sign-in (whose code exchange and user read are server to server) can reach the forge. The
+lookup recognises it by a redirect or an HTML page where JSON was asked, and answers 422 `forge_behind_proxy`; the
+administrator can still declare the account by its numeric user id, which stays **Declared**, not verified. An
+account declared by id is shown as **Declared**, not verified, until the member links it themself. One forge account belongs to one member of an organisation, whichever way it was
 linked. Today a declared github.com link is honoured for the signed comments above like a verified one (it
 always was); requiring `verified` is a later switch. A verified link also makes the member the one a work item
 is **offered** to when its tracker assigns the issue to that forge account (GitHub, GitLab, a Forgejo tracker
@@ -3970,6 +4142,25 @@ curl -X PATCH "$TRANIBOR_URL/api/v1/orgs/<org>" -H "Authorization: Bearer $TRANI
 
 (`null` returns to `person`; anyone but the organisation's administrator gets `403`, and each change is audited
 as `org.update`), or on *Administration → Starting workflows from a discussion*.
+
+### The MCP servers Ask can use
+
+*Administration › Ask* lists the organisation's connectors under **MCP servers Ask can use** ([ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)). An
+administrator opens a connector to Ask by ticking its row and pressing **Open to Ask** (**Close** takes it back; several rows at once, each answered on its own): every member's discussion with Ask can then read what
+that server holds, **each as themselves**, so the server's own rights decide what each person sees. A connector
+that answers under its own identity only, an outpost, the MCP gateway and a non-MCP connector cannot be opened;
+the page says why. The page also names the tools Ask is not offered (past the cap, or a name the model APIs
+refuse), and a link to the connector opens the operations still closed in the organisation's policy: only the
+`allowed` reads are offered.
+
+A member sees, in the composer next to the model, a **Sources** chip: the number of sources Ask can use, a dot when
+one needs a connection, and a list with a **Connect**, **Sign in again** or **Reconnect** button for it; the same
+table, **Sources Ask can use**, is on *My connected accounts*. The chip is absent when no source is open. A source that reads with the person's own account (`user_consent`) is
+connected once, from there. One that reads with the person's sign-in (`user_exchange`) asks to **sign in
+again** when the sign-in no longer reaches it (the sign-in lasts as long as the single sign-on session);
+after it the person is brought back to their discussion. Until then Ask says what it could not read and goes on
+without that source. To prepare a product's tickets, Ask reads the tracker and the documents as the member, then
+proposes the request with the card the member confirms.
 
 ### Handing files to a work item
 

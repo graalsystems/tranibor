@@ -14,7 +14,7 @@ from typing import Any
 
 from temporalio.exceptions import ApplicationError
 from tranibor_api.db.models import Run
-from tranibor_api.services import persist_event
+from tranibor_api.services import persist_event, unclaimed_owners
 from tranibor_api.services.artifacts import producing_runs
 from tranibor_contracts import (
     AgentRef,
@@ -30,7 +30,6 @@ from tranibor_contracts import (
     WorkItemLinks,
     WorkItemRef,
 )
-from tranibor_contracts.delivery import Repository, stage_section
 from tranibor_core import telemetry, utcnow
 from tranibor_core.redaction import REDACTED
 
@@ -39,7 +38,7 @@ from .base import declared_artifact_displays, without_secrets
 from .images import named_image
 from .placement import JOB_BACKEND, place_run, record_placement
 from .plan import StagePlan
-from .repositories import fix, target_of
+from .repositories import fix, refuse_unclaimed_owners, scope_of, scope_urls, stage_delivery
 from .run_network import network_permissions, run_network
 
 #: The model placeholder of a job's StageInput: nothing is called, the runner never reads it.
@@ -74,6 +73,12 @@ async def prepare_job(
         raise ApplicationError("a job step without a command", type="job_invalid", non_retryable=True)
     image = job_image(settings, job.get("image"))
     engine = bundle.engine
+    # The work item's scope (ADR 0275), its lead first: a job clones it, as an agent step does. Refused,
+    # before anything is placed or admitted, for a repository the project does not serve or a GitHub owner
+    # the organisation did not claim (ADR 0275 §8).
+    members = scope_of(bundle, item)
+    if urls := scope_urls(members):
+        refuse_unclaimed_owners(await unclaimed_owners(session, bundle.project.org_id, urls))
     budget = engine.budget_for(plan.role, item.size)
     if plan.max_minutes:
         budget = Budget(usd=budget.usd, max_turns=budget.max_turns, max_minutes=plan.max_minutes)
@@ -94,9 +99,8 @@ async def prepare_job(
     await admit(bundle, item, run_id, plan, JOB_BACKEND, budget.usd)
     allowed_paths = list(item.allowed_paths or []) or ["**"]
     documents = item.documents or {}
-    # The work item's target repository (ADR 0124): a job clones it, as an agent step does.
-    found = target_of(bundle, item)
-    depot = found.repo if found is not None else None
+    found = members[0] if members else None
+    delivery = stage_delivery(bundle.config, item.tracker_key, members, clones=found is not None)
     stage_input = StageInput(
         run_id=run_id,
         # The stage span's context, derived from the run id (ADR 0018): the runner's span hangs off it.
@@ -130,18 +134,9 @@ async def prepare_job(
             output_types=plan.output_types or {},
             artifact_displays=await declared_artifact_displays(session, item, plan.outputs or []),
         ),
-        # The repository and its commands: the software-delivery plugin's section (ADR 0181 C2).
-        delivery=stage_section(
-            Repository(
-                url=depot.url,
-                base_branch=depot.default_branch,
-                work_branch=bundle.config.delivery_section.branch_for(item.tracker_key, repo=depot),
-                clone_depth=depot.clone_depth,
-            )
-            if depot
-            else None,
-            depot,
-        ),
+        # The scope's repositories and its lead's commands: the software-delivery plugin's section (ADR
+        # 0181 C2); its lead alone, as before, for a scope of one (ADR 0275).
+        delivery=delivery,
         agent=AgentRef(backend=JOB_BACKEND),
         model=NO_MODEL,
         gateway_key=None,
@@ -154,7 +149,8 @@ async def prepare_job(
                 None,
                 settings,
                 await org_runner_hosts(session, bundle.project.org_id),
-                repo_url=depot.url if depot else None,
+                repo_url=found.repo.url if found is not None else None,
+                repo_urls=scope_urls(members),
             ),
             write_paths=allowed_paths,
             deny_paths=engine.deny_paths(),

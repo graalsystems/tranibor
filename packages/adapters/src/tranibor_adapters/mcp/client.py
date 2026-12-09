@@ -119,6 +119,13 @@ class McpTool:
     #: `outputSchema`: what the tool promises its `structuredContent` looks like; the broker holds
     #: the server to it (#755). Not part of the schema digest: it does not change what the tool does.
     output_schema: dict[str, Any] | None = None
+    #: `annotations.destructiveHint` and `annotations.openWorldHint`, true only when the server says so.
+    #: Kept as a suggestion of the operation's effects (ADR 0253 §3), never a decision.
+    destructive: bool = False
+    open_world: bool = False
+    #: `annotations.idempotentHint`: names no effect the platform reads, but is part of the definition
+    #: an organisation opened (ADR 0254 §1).
+    idempotent: bool = False
     #: `title` (or `annotations.title`): the name a person reads. Not part of the schema digest.
     title: str | None = None
 
@@ -131,6 +138,30 @@ def _title_of(raw: dict[str, Any], annotations: dict[str, Any]) -> str | None:
 def schema_digest(schema: dict[str, Any]) -> str:
     """The canonical digest of an input schema: a drift, even of one character, changes it."""
     canonical = json.dumps(schema or {}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def definition_of(tool: Any) -> dict[str, Any]:
+    """What a tool is, as an organisation opened it (ADR 0254 §1): its input schema, its description, its
+    title and its four MCP hints. `outputSchema` stays out: it bounds what the agent reads (#755) and does
+    not change what the tool does."""
+    return {
+        "inputSchema": dict(getattr(tool, "input_schema", None) or {}),
+        "description": str(getattr(tool, "description", None) or ""),
+        "title": getattr(tool, "title", None),
+        "annotations": {
+            "readOnlyHint": bool(getattr(tool, "read_only", False)),
+            "destructiveHint": bool(getattr(tool, "destructive", False)),
+            "idempotentHint": bool(getattr(tool, "idempotent", False)),
+            "openWorldHint": bool(getattr(tool, "open_world", False)),
+        },
+    }
+
+
+def definition_digest(definition: dict[str, Any]) -> str:
+    """The canonical digest of a tool's whole definition (`definition_of`): a change of its description
+    alone changes it, as a change of its schema does."""
+    canonical = json.dumps(definition, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -336,6 +367,9 @@ class McpClient:
                             input_schema=dict(raw.get("inputSchema") or {}),
                             read_only=annotations.get("readOnlyHint") is True,
                             output_schema=dict(output) if isinstance(output, dict) else None,
+                            destructive=annotations.get("destructiveHint") is True,
+                            open_world=annotations.get("openWorldHint") is True,
+                            idempotent=annotations.get("idempotentHint") is True,
                             title=_title_of(raw, annotations),
                         )
                     )

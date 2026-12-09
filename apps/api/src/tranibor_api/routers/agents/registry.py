@@ -255,6 +255,9 @@ async def draft_agent(org: str, body: AgentDraftRequest, session: Db, principal:
     try:
         proposal = await agent_drafts.draft(session, organisation, body, principal)
     except agent_drafts.DraftingError as exc:
+        if exc.code == agent_drafts.NO_DRAFTER:
+            # The organisation's state, not the gateway's: a plugin to install (finding #2703).
+            raise conflict(str(exc), extra={"code": "draft_no_drafter"}) from exc
         raise upstream("gateway", str(exc)) from exc
     await record(
         session,

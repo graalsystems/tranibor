@@ -88,6 +88,6 @@ describe("a plugin server's connector", () => {
     expect(within(card).queryByTestId("secret-_server_token")).toBeNull();
     // A plugin's server is uninstalled with its plugin, not from here.
     expect(screen.queryByRole("button", { name: "Uninstall" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Uninstalled with its plugin" })).toHaveAttribute("href", "/library/plugins");
+    expect(screen.getByRole("link", { name: "Uninstalled with its plugin" })).toHaveAttribute("href", "/library/plugins/servicenow");
   });
 });

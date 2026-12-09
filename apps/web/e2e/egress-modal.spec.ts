@@ -40,7 +40,7 @@ test("catalogue-style add: the modal names the host, shows the platform change, 
 
 test("a developer asks an administrator: the request carries the prefilled reason and origin", async ({ page }) => {
   await page.addInitScript(() => window.sessionStorage.setItem("tranibor.mock.role", "contributor"));
-  await page.goto("/skills");
+  await page.goto("/skills/new");
   await page.getByLabel("Repository").fill("https://gitlab.com/acme/skills");
   await page.getByRole("button", { name: "Preview" }).click();
   const modal = page.getByTestId("egress-modal");
@@ -60,11 +60,12 @@ test("a developer asks an administrator: the request carries the prefilled reaso
 
 test("an administrator decides a request from the inbox", async ({ page }) => {
   await page.goto("/inbox");
-  const card = page.getByTestId("egress-requests");
+  await page.getByTestId("entry-egress:eg-3").click();
+  const card = page.getByTestId("egress-eg-3");
   await expect(card).toContainText("mcp.pending.test");
   await expect(card).toContainText("asked by lea@acme.dev");
   await card.getByRole("button", { name: "Approve" }).click();
-  await expect(card.getByText("mcp.pending.test")).toHaveCount(0);
+  await expect(page.getByTestId("entry-egress:eg-3")).toHaveCount(0);
   expect((await writes(page)).some((w) => w.path.endsWith("/egress/requests/eg-3/approve"))).toBe(true);
 });
 

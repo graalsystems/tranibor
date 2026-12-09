@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Gauge, Paperclip, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { EffortSelect } from "@/components/effort-select";
 import { openDiscussion } from "@/lib/ask-api";
-import { EVERYTHING } from "@/lib/ask-focus";
+import { EVERYTHING, type Focus } from "@/lib/ask-focus";
 import { handOver } from "@/lib/ask-handoff";
 import { assistantsApi } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
@@ -24,7 +24,9 @@ import {
 import type { Effort } from "@/lib/types";
 import { Textarea } from "@/components/ui";
 import type { ConversationUpdate } from "@tranibor/contracts/api";
+import { SourcesChip } from "./sources-chip";
 import { isModelRefusal, ModelChip, useConversationModels } from "./model-chip";
+import { SuggestionChips } from "./suggestions";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { MeDto } from "@/lib/types";
@@ -60,6 +62,19 @@ function carriesFiles(data: DataTransfer | null): boolean {
   return !!data && Array.from(data.types ?? []).includes("Files");
 }
 
+export interface AskStartProps {
+  /**
+   * `page` (default): the `/ask` start screen, with its own heading and static ideas. `hero`: the box of the
+   * console's home, which brings its own heading; it glows softly and offers the questions computed from the
+   * person's state (`GET /me/suggestions`), a chosen one being sent at once.
+   */
+  variant?: "page" | "hero";
+  /** What the discussion is about; everything by default. */
+  focus?: Focus;
+  /** Extra controls in the box's tool row (the home's scope chip). */
+  controls?: ReactNode;
+}
+
 /**
  * The Ask home (S63-90): a greeting, one large box and a few questions to start from. Sending opens a discussion
  * (`POST /me/conversations` in the current organisation, never reusing one), uploads the files given here to it,
@@ -71,7 +86,7 @@ function carriesFiles(data: DataTransfer | null): boolean {
  * exists, keeps the person here and says so; one changed after the opening (a retry after a failed file) goes with
  * the effort, in the `PATCH`.
  */
-export function AskStart() {
+export function AskStart({ variant = "page", focus = EVERYTHING, controls }: AskStartProps = {}) {
   const { t } = useMessages();
   const router = useRouter();
   const client = useQueryClient();
@@ -96,6 +111,13 @@ export function AskStart() {
   const hintId = useId();
   const titleId = useId();
   const name = firstName(me);
+  const hero = variant === "hero";
+  const suggestions = useQuery({
+    queryKey: ["me-suggestions", org],
+    queryFn: () => assistantsApi.suggestions({ org }),
+    staleTime: 60_000,
+    enabled: hero,
+  });
 
   useEffect(() => {
     field.current?.focus();
@@ -157,15 +179,15 @@ export function AskStart() {
     return done.every((f) => f.state === "ready" && f.id) ? done : null;
   }
 
-  async function start() {
-    const value = text.trim();
+  async function start(question?: string) {
+    const value = (question ?? text).trim();
     if (!value || opening) return;
     setOpening(true);
     setError(null);
     try {
       let id = opened.current;
       if (!id) {
-        const conversation = await openDiscussion(EVERYTHING, { org: org || undefined, ...(model ? { model } : {}) });
+        const conversation = await openDiscussion(focus, { org: org || undefined, ...(model ? { model } : {}) });
         id = conversation.id;
         opened.current = id;
         appliedModel.current = model;
@@ -196,17 +218,31 @@ export function AskStart() {
   }
 
   return (
-    <section aria-labelledby={titleId} className="mx-auto flex w-full max-w-3xl flex-col items-stretch gap-6 pt-[12vh] pb-10">
-      <h1 id={titleId} className="text-center text-3xl font-semibold tracking-tight text-ink">
-        {name ? t("ask.home.hello", { name }) : t("ask.home.helloAnonymous")}
-      </h1>
+    <section
+      aria-labelledby={hero ? undefined : titleId}
+      aria-label={hero ? t("ask.composerLabel") : undefined}
+      className={cn("mx-auto flex w-full max-w-3xl flex-col items-stretch gap-6", !hero && "pt-[12vh] pb-10")}
+    >
+      {!hero && (
+        <h1 id={titleId} className="text-center text-3xl font-semibold tracking-tight text-ink">
+          {name ? t("ask.home.hello", { name }) : t("ask.home.helloAnonymous")}
+        </h1>
+      )}
+      <div className="relative">
+        {hero && (
+          <span
+            aria-hidden
+            data-testid="start-glow"
+            className="pointer-events-none absolute -inset-1.5 rounded-panel border border-accent-line bg-accent-soft opacity-70 blur-[2px] motion-safe:animate-pulse motion-safe:[animation-duration:5s]"
+          />
+        )}
       {/* Dropping is a pointer shortcut; the paperclip is the keyboard path. */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <form
         data-testid="start-composer"
         aria-busy={opening}
         className={cn(
-          "rounded-panel border border-line-strong bg-raised px-3 pt-3 pb-2 shadow-sm transition-colors focus-within:border-ink-subtle",
+          "relative rounded-panel border border-line-strong bg-raised px-3 pt-3 pb-2 shadow-sm transition-colors focus-within:border-ink-subtle",
           dragging && "border-dashed border-accent",
         )}
         onDragOver={(event) => {
@@ -271,7 +307,7 @@ export function AskStart() {
               event.target.value = "";
             }}
           />
-          <div className="flex min-w-0 items-center gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
             <button
               type="button"
               aria-label={t("ask.attach")}
@@ -301,6 +337,8 @@ export function AskStart() {
               />
             </div>
             <ModelChip models={models.data} value={model} disabled={opening} onChange={setModel} />
+            <SourcesChip disabled={opening} />
+            {controls}
           </div>
           <button
             type="submit"
@@ -313,6 +351,7 @@ export function AskStart() {
           </button>
         </div>
       </form>
+      </div>
       {opening && (
         <p role="status" className="text-center text-sm text-ink-muted">
           {t("ask.home.opening")}
@@ -328,6 +367,9 @@ export function AskStart() {
           {error}
         </p>
       )}
+      {hero ? (
+        <SuggestionChips items={suggestions.data?.items ?? []} disabled={opening} onChoose={(question) => void start(question)} />
+      ) : (
       <ul aria-label={t("ask.home.suggestions")} className="flex flex-wrap justify-center gap-2">
         {SUGGESTIONS.map((key) => (
           <li key={key}>
@@ -345,6 +387,7 @@ export function AskStart() {
           </li>
         ))}
       </ul>
+      )}
     </section>
   );
 }

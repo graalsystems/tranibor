@@ -18,14 +18,16 @@ from tranibor_core.tool_ledger import IN_FLIGHT
 
 from ..db.models import CostLedger, Project, Run, RunEvent, WorkItem
 from ..db.session import ALL_ORGS, session_scope
-from ..deps import Db, Me, Page, Pagination, resolve_project
+from ..deps import Db, Me, Page, Pagination, ProjectCtx, resolve_project
 from ..errors import forbidden, not_found
 from ..events import get_bus, sse_format
 from ..keyset import keyset_page
-from ..knowledge.marked import readable, require_readable
+from ..knowledge.marked import readable, readable_ids, require_readable
 from ..rbac import Permission
 from ..schemas import (
     ArtifactRef,
+    ProjectRunDto,
+    ProjectRunPage,
     RunAgentList,
     RunAgentNode,
     RunContextDto,
@@ -87,6 +89,61 @@ async def list_runs(id: str, session: Db, principal: Me, page: Pagination) -> Ru
         descending=False,
     )
     return RunPage(items=[run_dto(row, project.slug) for row in rows], meta=meta)
+
+
+async def _hidden_items(session: Any, ctx: Any) -> list[str]:
+    """The ids of the project's marked work items (ADR 0114) whose content this caller does not read."""
+    rows = (
+        await session.execute(
+            select(WorkItem.id, WorkItem.restricted_knowledge).where(WorkItem.project_id == ctx.id)
+        )
+    ).all()
+    marked = [str(row[0]) for row in rows if row[1]]
+    if not marked:
+        return []
+    items = (await session.execute(select(WorkItem).where(WorkItem.id.in_(marked)))).scalars().all()
+    seen = await readable_ids(session, ctx.principal, items, ctx.project.org_id)
+    return [item.id for item in items if item.id not in seen]
+
+
+#: The statuses a run takes (`RunSummary.status` in the contract): what the list may be narrowed to.
+RUN_STATUSES = ("queued", "running", "succeeded", "failed", "cancelled", "timed_out")
+
+
+@router.get("/projects/{id}/runs", response_model=ProjectRunPage, operation_id="listProjectRuns")
+async def list_project_runs(
+    ctx: ProjectCtx,
+    session: Db,
+    page: Pagination,
+    status_filter: Annotated[
+        str | None, Query(alias="status", pattern="^(" + "|".join(RUN_STATUSES) + ")$")
+    ] = None,
+) -> ProjectRunPage:
+    """A project's runs, newest first, one page at a time (ADR 0206; OR-1204A-project-runs), each with the
+    work item it ran for. A trial's runs are left out, as the work items list leaves the trial out; so are
+    the runs of a marked work item the caller may not read (ADR 0114), in SQL, before the page is cut."""
+    query = (
+        select(Run, WorkItem.tracker_key, WorkItem.title)
+        .join(WorkItem, WorkItem.id == Run.work_item_id)
+        .where(Run.project_id == ctx.id, WorkItem.state != "trial")
+    )
+    if status_filter:
+        query = query.where(Run.status == status_filter)
+    hidden = await _hidden_items(session, ctx)
+    if hidden:
+        query = query.where(Run.work_item_id.not_in(hidden))
+    rows, meta = await keyset_page(session, query, sort=Run.created_at, tiebreak=Run.id, page=page)
+    return ProjectRunPage(
+        items=[
+            ProjectRunDto(
+                **run_dto(run, ctx.slug).model_dump(),
+                work_item_key=key,
+                work_item_title=title,
+            )
+            for run, key, title in rows
+        ],
+        meta=meta,
+    )
 
 
 @router.get("/runs/{id}", response_model=RunDto, operation_id="getRun")

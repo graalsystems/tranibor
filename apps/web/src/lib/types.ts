@@ -29,6 +29,7 @@ export type {
   PushSubscriptionList,
   VapidPublicKey,
   ArtifactRef,
+  AuditEntryDetail,
   AuditPage,
   ConnectorType,
   ExecutorInfo,
@@ -372,6 +373,8 @@ export type {
 export type { Artifact } from "@tranibor/contracts/schemas";
 /** Knowledge bases (ADR 0051). */
 export type {
+  AskConnector,
+  AskConnectorList,
   AskKnowledge,
   AskKnowledgeBase,
   KnowledgeBase,
@@ -419,13 +422,17 @@ export type {
   MembershipPage,
   MemoryAbGroup,
   MemoryAbReport,
+  MemoryOverview,
   OrgConnectorPage,
   OrgPage,
+  ProjectMemorySummary,
   ProjectOperationPage,
   ProjectOrgConnectorPage,
   RemoteCredentialPage,
   RunEventPage,
   RunPage,
+  ProjectRun,
+  ProjectRunPage,
   TimelinePage,
 } from "@tranibor/contracts/api";
 
