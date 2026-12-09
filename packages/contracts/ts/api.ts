@@ -5892,6 +5892,8 @@ export type ConversationAction = {
     [key: string]: unknown;
   };
   summary: string;
+  /** `summary` as a phrase for a task's proposal (S63-116): the description and the question, which the console says in the person's language. Absent for the other kinds; `summary` stays English for the journal and the approver. */
+  summary_phrase?: Phrase | null;
   /** `governed`: a console approval, decided as a governed action named in `result.action`. */
   status: "proposed" | "confirmed" | "executed" | "refused" | "expired" | "governed";
   /** `write`: a write need's operation (`need`, `operation`). `launch` (ADR 0158): the start of a project's workflow; `need` is the launch's name, `operation` is `start`, `arguments` are `{title, inputs}` and `target` names the project and the workflow; once executed, `result` holds `work_item_id`, `work_item_key`, `project`, `workflow` and `url`. */
@@ -5926,6 +5928,12 @@ export type Phrase = {
   key: string;
   params?: {
     [key: string]: string;
+  };
+  /** Parameter values a task's manifest wrote in another language, by language (`{fr: {what: ...}}`); the console puts the person's language over `params`, else `params` stand. Absent when there is none (S63-116). */
+  i18n?: {
+    [key: string]: {
+      [key: string]: string;
+    };
   };
 };
 
@@ -7896,6 +7904,8 @@ export type PendingItem = {
   id: string;
   /** one line saying what is asked */
   what: string;
+  /** `what` as a phrase when it is a task's proposal (S63-116); absent otherwise. */
+  what_phrase?: Phrase | null;
   /** Where it lives: any of these that applies */
   where: {
     org?: string | null;
@@ -7940,6 +7950,8 @@ export type WaitingItem = {
   source: "human_step" | "governed_action" | "conversation_action" | "launch" | "event_proposal";
   id: string;
   what: string;
+  /** `what` as a phrase when it is a task's proposal (S63-116); absent otherwise. */
+  what_phrase?: Phrase | null;
   where: {
     org?: string | null;
     project_slug?: string | null;

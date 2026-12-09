@@ -12,7 +12,8 @@ from typing import Literal
 
 from pydantic import Field
 
-from .base import Dto
+from .base import Dto, absent
+from .conversation_actions import Phrase
 from .pending import PendingKind, PendingWhere
 
 #: The questions the API proposes, by the situation that made them. The client holds the text of each, in
@@ -57,6 +58,8 @@ class WaitingItem(Dto):
     source: PendingKind
     id: str
     what: str
+    #: `what` as a phrase (S63-116), as `PendingItem.what_phrase`.
+    what_phrase: Phrase | None = Field(default=None, exclude_if=absent)
     where: PendingWhere
     since: datetime
     due_at: datetime | None = None

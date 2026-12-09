@@ -16,7 +16,7 @@ import pytest
 from httpx import AsyncClient
 from tranibor_api.db.models import ConversationAction
 from tranibor_api.schemas.conversation_actions import ActionPreview, Phrase
-from tranibor_api.services.action_preview import humanise, preview_of, receipt_of
+from tranibor_api.services.action_preview import humanise, preview_of, receipt_of, summary_phrase_of
 
 from .kits.assistant_install import offline  # noqa: F401
 from .kits.conversation_proposals import (
@@ -459,3 +459,46 @@ def test_every_verb_a_write_title_can_start_with_is_a_phrase_key() -> None:
 
     keyed = {key for key in PHRASES if key.startswith("title.write.")}
     assert keyed == {f"title.write.{v}" for v in WRITE_VERBS}
+
+
+def test_a_task_proposals_summary_and_receipt_are_phrases_in_the_manifests_languages() -> None:
+    """S63-116: the summary (`in_words`) and the receipt named the task in English whatever the person's
+    language; the phrase carries the English parts with the manifest's translations beside them. The stored
+    English summary (journal, approver) is untouched."""
+    fr = {"fr": "Rechercher une question en arrière-plan."}  # lang: fr-ok
+
+    def task(**target: Any) -> ConversationAction:
+        return _row(
+            need="research",
+            operation="start",
+            kind="launch",
+            status="executed",
+            arguments={"inputs": {"question": "Is the sector overheated?"}},
+            summary="Research a question in the background: Is the sector overheated?",
+            result={"work_item_key": "ASK-1", "work_item_id": "w", "project": "me"},
+            target={"task": "research", "installation": "ask", **target},
+        )
+
+    asked = summary_phrase_of(task(description="Research a question in the background.", description_i18n=fr))
+    assert asked == Phrase(
+        key="summary.task_asked",
+        params={"what": "Research a question in the background", "question": "Is the sector overheated?"},
+        i18n={"fr": {"what": "Rechercher une question en arrière-plan"}},  # lang: fr-ok
+    )
+    assert summary_phrase_of(task()) == Phrase(
+        key="summary.task_start_asked", params={"question": "Is the sector overheated?"}
+    ), "no description: the keyed fallback"
+    assert summary_phrase_of(_row(kind="launch", target={"project": "p", "workflow": "w"})) is None
+    assert summary_phrase_of(_row()) is None, "only a task's summary is a phrase"
+
+    receipt = receipt_of(task(description="Research a question in the background.", description_i18n=fr))
+    assert receipt is not None and receipt.text == "Started: Research a question in the background"
+    assert receipt.phrase == Phrase(
+        key="receipt.task_started",
+        params={"what": "Research a question in the background"},
+        i18n={"fr": {"what": "Rechercher une question en arrière-plan"}},  # lang: fr-ok
+    )
+    undescribed = receipt_of(task())
+    assert undescribed is not None and undescribed.phrase == Phrase(
+        key="receipt.created", params={"key": "ASK-1"}
+    ), "a task with no description keeps the older receipt"
