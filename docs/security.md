@@ -928,6 +928,39 @@ All eleven are fixed in this change. Nothing found was left open.
 - **Redirects with credentials.** The MCP and plugin clients do not follow redirects, so `X-Tranibor-User-Token`
   and the bearer never follow one to another host.
 
+### A secret of a member's own (ADR 0278)
+
+A plugin server may declare `member_secret_fields`: secrets each member types for themself (BoondManager's API
+user token), beside the organisation's `secret_fields`. The rules, each with the test that fails without it
+(`apps/api/tests/test_member_secrets.py`):
+
+- **Sealed, write-only.** Sealed under `user/<user id>/member/<connector>/<field>` (ADR 0058); no route returns
+  it, to the member or to an administrator. The list says `set` and `updated_at` only
+  (`test_a_member_sets_replaces_and_deletes_their_own_secret_and_none_is_ever_returned`).
+- **A person's own gesture, freshly authenticated.** Writing is refused to an API token, a machine and an
+  outpost (`decision_requires_session`) and to a session older than 15 minutes (`step_up_required`): a workstation
+  left open must not let someone swap the token under which the owner's reads are made
+  (`test_typing_a_secret_is_a_persons_own_gesture_not_a_tokens`,
+  `test_typing_a_secret_needs_a_recent_authentication_and_deleting_one_does_not`).
+- **A header cannot carry two things.** A value is printable ASCII with no space at either end: a line break would
+  start a second header (`test_a_value_that_cannot_travel_in_a_header_is_refused`; the check is `fullmatch`, a `$`
+  accepts a trailing newline).
+- **Only the member's own, only with a person.** The values sent are those of the person the call is made for
+  (`user_exchange` or `user_consent`, the person of a conversation, the `person:` or `mcp:` initiator of a run
+  or action); a schedule, a trigger, a machine and a `subscriber:` start send nothing, and a member who has set
+  nothing sends nothing (`test_no_person_or_no_link_sends_nothing_and_the_server_decides`). Never another
+  member's, never the organisation's in their place (`test_a_member_has_their_own_secret_and_no_one_elses`).
+- **Never kept, never shown.** Opened for the one call, sent in `X-Tranibor-Member-Secret-<field>` to the plugin's
+  Service (no redirect is followed, as for `X-Tranibor-User-Token`), registered with the redactor so that an error
+  that quotes it is masked (`test_a_secret_a_server_quotes_in_an_error_is_masked_and_is_not_in_the_audit`),
+  never in a pod's environment, a log line, an event or the model's context. The audit of the call, and of every
+  write and delete, names the field, never the value.
+- **An administrator may delete, never read or write.** `member_secret.admin_delete` is audited
+  (`test_an_administrator_sees_who_has_one_and_removes_it_and_never_reads_it`).
+
+Residual: the server receives the plaintext (it must, to use it) and a server that echoes it in a tool result puts
+it in the model's context; the platform cannot mask what a result says. A plugin author must not.
+
 ### Residual risks (not fixed, and why)
 
 - **A connector administrator names the source.** For `user_exchange` they choose both the connector's URL and its

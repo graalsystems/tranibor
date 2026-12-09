@@ -1024,6 +1024,57 @@ config_schema:
 "Documentation"; any other scheme is not drawn, because a schema is a plugin's text). Both are for the person
 filling the form: the API ignores them like any keyword it does not validate with.
 
+### A secret each member types
+
+Some sources sign a call with a secret that belongs to one person: BoondManager, for instance, wants the
+organisation's `client_token` and `client_key` (the server's `secret_fields`, typed once by an administrator)
+**and** an API user token of the member who asks, so that the source decides what that member may read. A
+server declares the second kind with `member_secret_fields` (ADR 0278), beside `secret_fields`:
+
+```yaml
+secret_fields: [client_token, client_key]
+member_secret_fields:
+  - name: user_token                       # ^[a-z][a-z0-9_]{0,63}$, at most 8 fields
+    title: Your BoondManager user token    # what the console labels the field with (1 to 100 characters)
+    description: In BoondManager, Settings > Security > API access   # optional, at most 500 characters
+```
+
+A member field is not a `secret_fields` name, not a `config_schema` property and not declared twice: the
+plugin refuses to load otherwise. It is **never an environment variable of the pod**: the platform does not hold
+it for the server, it sends it with the call.
+
+- **Typing it.** The member opens My account (`/me/connector-secrets`), finds the connector and types the value
+  (`PUT /me/connector-secrets/{connector}/{field}?org=`: 1 to 4096 characters of printable ASCII, no space at
+  either end, since it travels in a header). It is sealed (ADR 0058) in the store under
+  `user/<user id>/member/<connector>/<field>`, **never read back by any route**, replaced by typing again and
+  deleted by the member (`DELETE` on the same path). Typing needs the person's own session (a console session,
+  an embedded component or a developer surface, never an API token) authenticated less than 15 minutes ago
+  (401 `step_up_required` otherwise); deleting needs the session only.
+- **The administrator** (`tools:grant`) sees which members have set which field and when
+  (`GET /orgs/{org}/connectors/{name}/member-secrets`) and may delete one
+  (`DELETE .../member-secrets/{user_id}/{field}`), for a member who left or a value that leaked. They never read
+  one and never write one. Every write and delete is in the audit log (`member_secret.set`,
+  `member_secret.delete`, `member_secret.admin_delete`) with the field, never the value.
+- **What the server receives.** On a call made **for a person**, the platform sends each field that person has set
+  in the header `X-Tranibor-Member-Secret-<field>` (the field's underscores written as hyphens:
+  `user_token` is `X-Tranibor-Member-Secret-user-token`; header names are case-insensitive; there is no former
+  name, since no server ever read one), next to the platform's bearer token, which still authenticates the
+  platform to the server. The headers are those of that call's requests only: the next call
+  of another person carries that person's. A call is made for a person when it is made in `user_exchange` or
+  `user_consent` (ADR 0135), when a conversation calls it (whichever identity mode the need picked), or when a
+  run, or the action of a run, was started by a person (`person:` or `mcp:` initiator, ADR 0077 §2) who belongs
+  to the organisation. A schedule, a trigger, a tracker event, a machine, a start by `subscriber:` and a
+  discovery or a health check have no person: **nothing is sent**, and nothing is sent for a person who has set
+  nothing. The platform never substitutes the organisation's value or another member's.
+- **What the server does without one.** It decides. Answer the tool call with an error that says what is
+  missing and where to set it (`not linked: open My account > <connector>`): the platform surfaces the server's own
+  error text to the agent and the person and adds none, since only the server knows whether it needed the value.
+- **Handle it as a secret.** Never log, echo or return a header's value, never put it in a tool result: the
+  platform masks an error that quotes it (`redact`), but a result a server writes is the model's to read. The
+  platform's audit of a call lists the field names it sent (`member_secrets`), never a value.
+- **Not a gateway's.** A connector reached through the organisation's MCP gateway or an outpost is not a plugin's
+  server and is never sent one.
+
 ### Named instances of a server
 
 The connector the install creates is the server's **default instance**. An administrator of the organisation
