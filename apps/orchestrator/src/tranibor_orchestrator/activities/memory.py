@@ -6,9 +6,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from temporalio import activity
-from tranibor_api.db.models import Finding, MemoryIngestionRecord, Project, Release, Run, WorkItem
+from tranibor_api.db.models import Finding, MemoryIngestionRecord, Organization, Project, Release, Run, WorkItem
 from tranibor_core import Fact, Message, Provenance, memory_namespace, utcnow
 from tranibor_core.memory_scope import parse_namespace
 from tranibor_core.restricted import is_marked
@@ -154,28 +154,49 @@ async def ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
 
     How the cycle went is kept on the project (#2776): a backend that refuses every ingestion (its
     embedding provider out of credit, on dev) failed here for a week with no trace in the product."""
+    org = str(payload.get("org") or "")
     try:
         result = await _ingest_sources(payload)
     except Exception as error:
-        await _record_ingestion(payload["project_slug"], error=error)
+        await _record_ingestion(payload["project_slug"], org, error=error)
         raise
-    if "skipped" not in result:
-        await _record_ingestion(payload["project_slug"], facts=int(result["facts"]))
+    if result.get("skipped") == "memory disabled":
+        # A memory switched off no longer learns, so a failure kept from before is not an alert any more.
+        await _record_ingestion(payload["project_slug"], org, clear=True)
+    elif "skipped" not in result:
+        await _record_ingestion(payload["project_slug"], org, facts=int(result["facts"]))
     return result
 
 
 async def _record_ingestion(
-    key: str, *, facts: int | None = None, error: BaseException | None = None
+    key: str,
+    org: str = "",
+    *,
+    facts: int | None = None,
+    error: BaseException | None = None,
+    clear: bool = False,
 ) -> None:
     """In its own session, so a failure is kept although the cycle's session rolled back. Never fails
-    the activity: the record is a reading, the ingestion is the work."""
+    the activity: the record is a reading, the ingestion is the work. The project is the organisation's
+    (`org` is its slug): a slug alone may name a project in several organisations."""
     try:
         async with db() as session:
             project = await session.get(Project, key)
             if project is None:
-                rows = (await session.execute(select(Project).where(Project.slug == key))).scalars().all()
+                query = select(Project).where(Project.slug == key)
+                if org:
+                    query = query.join(Organization, Organization.id == Project.org_id).where(
+                        Organization.slug == org
+                    )
+                rows = (await session.execute(query)).scalars().all()
                 project = rows[0] if len(rows) == 1 else None
-            if project is not None:
+            if project is None:
+                return
+            if clear:
+                await session.execute(
+                    delete(MemoryIngestionRecord).where(MemoryIngestionRecord.project_id == project.id)
+                )
+            else:
                 await MemoryIngestionRecord.record(session, project.id, facts=facts, error=error)
     except Exception as failure:
         activity.logger.warning("memory ingestion not recorded for %s: %s", key, failure)

@@ -206,3 +206,13 @@ async def test_a_failing_memory_loop_is_not_shown_to_who_may_not_read_its_projec
     async with session_scope() as session:
         organisation: Organization = await organisation_by_slug(session, "northwind")
         assert await failing_ingestions(session, stranger, organisation) == []
+
+
+async def test_a_failure_is_not_listed_once_the_memory_is_switched_off(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    await _ingestion(project["id"], error="504 : embedding provider: no credits")
+    await _memory(project["id"], enabled=False)
+    response = await client.get("/api/v1/orgs/northwind/memory/failures")
+    assert response.status_code == 200, response.text
+    assert response.json()["projects"] == []

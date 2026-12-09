@@ -99,6 +99,8 @@ class MemoryIngestion:
             wanted = self.requested or sources
             self.requested = None
             request: dict[str, Any] = {"project_slug": params.project_slug, "sources": wanted}
+            if params.org:  # the project is the organisation's: a slug alone may name two
+                request["org"] = params.org
             if self.run_lessons_since and not reimport:  # a requested re-import reads everything again
                 request["run_lessons_since"] = self.run_lessons_since
             outcome = await execute_on_its_queue(

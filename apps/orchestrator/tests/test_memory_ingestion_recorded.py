@@ -70,3 +70,66 @@ async def test_a_failing_cycle_is_recorded_then_cleared_by_a_success(
     assert not done.failing
     assert done.last_facts == result["facts"] >= 1
     assert "no credits" in done.last_error, "the last error stays readable"
+
+
+async def _switch_memory_off(setup: Fixture) -> None:
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import active_policy, policy_model
+
+    async with session_scope() as session:
+        row = await active_policy(session, setup.project_id)
+        assert row is not None
+        model = policy_model(row)
+        model.memory.enabled = False
+        row.json_doc = model.model_dump(mode="json", exclude_none=True)
+
+
+async def test_a_failure_kept_before_the_memory_was_switched_off_is_cleared(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_orchestrator.activities.memory import ingest_sources
+
+    await _finding(setup)
+
+    async def refused(namespace: str, events: list[dict[str, Any]]) -> None:
+        raise RuntimeError("no credits")
+
+    monkeypatch.setattr(setup.adapters.memory, "ingest_events", refused)
+    with pytest.raises(RuntimeError):
+        await ingest_sources({"project_slug": setup.project_slug, "sources": ["findings"]})
+    assert (await _record(setup)).failing
+
+    await _switch_memory_off(setup)
+    result = await ingest_sources({"project_slug": setup.project_slug, "sources": ["findings"]})
+
+    assert result["skipped"] == "memory disabled"
+    assert await _record(setup) is None, "a memory that is off no longer learns: nothing left to alert on"
+
+
+async def test_two_organisations_with_a_same_slug_project_each_keep_their_own_failure(
+    setup: Fixture,
+) -> None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import MemoryIngestionRecord, Organization, Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_orchestrator.activities.memory import ingest_sources
+
+    async with session_scope() as session:
+        other = Organization(slug="acme", name="Acme")
+        session.add(other)
+        await session.flush()
+        twin = Project(org_id=other.id, slug=setup.project_slug, name="Twin", status="active", config={})
+        session.add(twin)
+        await session.flush()
+        twin_id = twin.id
+
+    # The slug alone names two projects: the cycle refuses it, and the failure is the organisation's own.
+    with pytest.raises(ValueError, match="ambiguous"):
+        await ingest_sources({"project_slug": setup.project_slug, "org": "northwind", "sources": []})
+
+    assert (await _record(setup)) is not None
+    async with session_scope(orgs="*") as session:
+        rows = (
+            await session.execute(select(MemoryIngestionRecord).where(MemoryIngestionRecord.project_id == twin_id))
+        ).scalars().all()
+    assert rows == []

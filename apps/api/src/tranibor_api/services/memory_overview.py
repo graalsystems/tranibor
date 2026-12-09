@@ -193,6 +193,14 @@ async def failing_ingestions(
             .order_by(Project.slug)
         )
     ).all()
+    # A memory switched off no longer learns: a failure kept from before is not an alert (the policy rules).
+    live = [
+        (project, row)
+        for project, row in rows
+        if ingestion_failing(row)
+        and principal.can(Permission.PROJECT_READ, organisation.slug, project.slug)
+        and (await effective_policy(session, project.id)).memory.enabled
+    ]
     return [
         ProjectMemorySummary(
             project=project.slug,
@@ -204,6 +212,5 @@ async def failing_ingestions(
             ingestion_failed_at=row.last_failure_at,
             ingestion_error=row.last_error or "",
         )
-        for project, row in rows
-        if ingestion_failing(row) and principal.can(Permission.PROJECT_READ, organisation.slug, project.slug)
+        for project, row in live
     ]
