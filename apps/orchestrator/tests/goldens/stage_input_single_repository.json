@@ -1,0 +1,485 @@
+{
+  "one repository, agent step": {
+    "schema": "tranibor/StageInput/v1",
+    "run_id": "<run>",
+    "attempt": 1,
+    "project": {
+      "slug": "billing-api",
+      "org": "northwind",
+      "fact_commands": {}
+    },
+    "work_item": {
+      "key": "northwind/billing-api#123",
+      "title": "Credit notes are not deducted from the total",
+      "body": "When an order carries a credit note, the total shown ignores the discount.",
+      "url": null,
+      "size": "M",
+      "risk": "low",
+      "links": {
+        "spec_comment": null,
+        "plan_comment": null,
+        "change_request": null
+      }
+    },
+    "transition": {
+      "id": "t-implement",
+      "role": "implement",
+      "from": "ready",
+      "to": "done",
+      "outputs": [],
+      "inputs": [],
+      "output_types": {},
+      "artifact_displays": {
+        "diff": {
+          "type": "diff",
+          "show": "facts",
+          "title": "Changes",
+          "diff": null,
+          "levels": null,
+          "unit": null,
+          "min": null,
+          "max": null,
+          "better": null
+        }
+      }
+    },
+    "delivery": {
+      "repo": {
+        "url": "https://github.com/northwind/billing-api.git",
+        "base_branch": "main",
+        "work_branch": "choregos/123",
+        "clone_depth": 50
+      },
+      "commands": {
+        "test": "make test",
+        "lint": null,
+        "typecheck": null
+      }
+    },
+    "agent": {
+      "backend": "claude-code",
+      "launch": {
+        "command": [],
+        "env": {},
+        "files": {}
+      },
+      "image": null
+    },
+    "model": {
+      "litellm_model": "platform/standard",
+      "base_url": "http://localhost:4000",
+      "api_format": "anthropic",
+      "params": {
+        "temperature": 0
+      },
+      "provider_name": null,
+      "provider_model": "anthropic/claude-sonnet-5"
+    },
+    "gateway_key": null,
+    "budget": {
+      "usd": 12.0,
+      "max_turns": 120,
+      "max_minutes": 90
+    },
+    "allowed_paths": [
+      "src/orders/**",
+      "tests/orders/**"
+    ],
+    "context_pack_url": "s3://choregos/runs/<run>/context.json",
+    "playbook": {
+      "ref": "implement@sha256:ba2129bb5945",
+      "prompt_url": null,
+      "prompt": "You implement the specification. This is the only role allowed to write application code.\n\n## Work item\n**northwind/billing-api#123** \u2014 Credit notes are not deducted from the total\n\nWhen an order carries a credit note, the total shown ignores the discount.\n\n## Allowed paths\n- `src/orders/**`\n- `tests/orders/**`\n\n## Invariants\n- Write `.tranibor/result.json`, conforming to the contract, before you finish.\n- Write in English everything a person will read \u2014 the summary, the documents you produce, your\n  questions, your findings \u2014 even when the work item, its fields or its names are in another language.\n- Never widen the scope yourself: call `request_scope_change(paths, justification)`.\n- A problem out of scope is reported with `report_finding(...)`; it is not fixed.\n- Prefer `ask_human(question)` to an assumption that commits the product.\n- Conventional commits (`fix(orders): \u2026`), one commit per intent.\n- Touch no OTHER file under `.tranibor/**`: `result.json` is the only output there that\n  belongs to you; the rest is the run's configuration.\n- Check `search_memory(query)` before any architecture decision.\n\n## Your task\n1. Start with the failing test, then make it pass (TDD encouraged, not mandatory).\n2. Stay **strictly** within the allowed paths. A write outside them will be refused\n   by the platform, then reverted: you would be wasting your time.\n3. Run the repository's tests, lint and type check before you conclude.\n4. Report with `report_finding` what you notice that does not belong to this work item; do not fix it.\n5. Conventional commits, one intent per commit.\n\nA security fix that is **critical and within the allowed paths** is made and reported.\nOut of scope, it is only reported.\n\nWrite `.tranibor/result.json` \u2014 exactly this shape (the runner validates it against\n`tranibor/StageResult/v1`; a malformed result is sent back to you for repair, and the\n`validate_result` tool tells you BEFORE you finish whether yours passes):\n\n```json\n{\n  \"schema\": \"tranibor/StageResult/v1\",\n  \"status\": \"done | blocked | needs_human | failed\",\n  \"summary\": \"one sentence that says what was done\",\n  \"outputs\": { \"<output name declared by the transition>\": \"text (Markdown)\" },\n  \"evidence\": {\n    \"facts\": { \"tests_passed\": true, \"tests_run\": 0, \"<fact named by the playbook>\": 3, \"<another>\": true }\n  },\n  \"findings\": [\n    { \"title\": \"\u2026\", \"type\": \"bug | perf | security | tech-debt | docs | flaky-test | ux\",\n      \"severity\": \"low | medium | high | critical\", \"evidence\": \"path:line or output\" }\n  ],\n  \"scope_changes_requested\": [ { \"paths\": [\"\u2026\"], \"justification\": \"\u2026\" } ],\n  \"questions\": [ { \"text\": \"the question, in one sentence\", \"options\": [\"\u2026\"] } ]\n}\n```\n\n`questions`, `findings` and `scope_changes_requested` are lists of OBJECTS, never of\nstrings. An empty list is `[]`.\n\n`evidence.facts` must reflect reality: `tests_passed`, `tests_run`, `tests_failed`, `coverage_delta`.\nLying about evidence is the only unforgivable fault: the platform checks it again.\n"
+    },
+    "tools": {
+      "mcp": {
+        "choregos": {
+          "url": "http://localhost:7777/mcp",
+          "command": [],
+          "env": {},
+          "scope_arguments": {},
+          "allowed_tools": null
+        },
+        "memory": {
+          "url": "http://fake-memory:8432/mcp",
+          "command": [],
+          "env": {},
+          "scope_arguments": {
+            "tenant_id": "billing-api"
+          },
+          "allowed_tools": [
+            "search_memory",
+            "get_memories",
+            "list_contradictions",
+            "add_memory",
+            "remember"
+          ]
+        }
+      }
+    },
+    "skills": [],
+    "knowledge": [],
+    "memory_scope": "project",
+    "memories": [
+      {
+        "label": "project:shared",
+        "scope": "project",
+        "slug": "shared",
+        "mode": "write",
+        "namespace": "billing-api"
+      }
+    ],
+    "permissions": {
+      "rule_levels": [],
+      "write_paths": [
+        "src/orders/**",
+        "tests/orders/**"
+      ],
+      "deny_paths": [
+        ".tranibor/**",
+        ".choregos/**",
+        ".github/workflows/**"
+      ],
+      "deny_commands": [
+        "kubectl",
+        "terraform apply",
+        "git push --force",
+        "sudo"
+      ],
+      "allow_domains": [
+        "pypi.org",
+        "github.com"
+      ],
+      "deny_domains": [],
+      "egress": "listed",
+      "builtin_web_tools": true,
+      "dod_iterations": 3,
+      "max_findings": 5,
+      "unknown_requests": "allow"
+    },
+    "callbacks": {
+      "api_url": "http://localhost:8000/api/v1/internal",
+      "run_token": "[REDACTED]"
+    },
+    "job": null,
+    "remote": null,
+    "hosted": null,
+    "prompt": null
+  },
+  "one repository, job step": {
+    "schema": "tranibor/StageInput/v1",
+    "run_id": "<run>",
+    "attempt": 2,
+    "project": {
+      "slug": "billing-api",
+      "org": "northwind",
+      "fact_commands": {}
+    },
+    "work_item": {
+      "key": "northwind/billing-api#123",
+      "title": "Credit notes are not deducted from the total",
+      "body": "When an order carries a credit note, the total shown ignores the discount.",
+      "url": null,
+      "size": "M",
+      "risk": "low",
+      "links": {
+        "spec_comment": null,
+        "plan_comment": null,
+        "change_request": null
+      }
+    },
+    "transition": {
+      "id": "t-implement",
+      "role": "implement",
+      "from": "ready",
+      "to": "done",
+      "outputs": [],
+      "inputs": [],
+      "output_types": {},
+      "artifact_displays": {
+        "diff": {
+          "type": "diff",
+          "show": "facts",
+          "title": "Changes",
+          "diff": null,
+          "levels": null,
+          "unit": null,
+          "min": null,
+          "max": null,
+          "better": null
+        }
+      }
+    },
+    "delivery": {
+      "repo": {
+        "url": "https://github.com/northwind/billing-api.git",
+        "base_branch": "main",
+        "work_branch": "choregos/123",
+        "clone_depth": 50
+      },
+      "commands": {
+        "test": "make test",
+        "lint": null,
+        "typecheck": null
+      }
+    },
+    "agent": {
+      "backend": "job",
+      "launch": {
+        "command": [],
+        "env": {},
+        "files": {}
+      },
+      "image": null
+    },
+    "model": {
+      "litellm_model": "none",
+      "base_url": "",
+      "api_format": "openai",
+      "params": {},
+      "provider_name": null,
+      "provider_model": null
+    },
+    "gateway_key": null,
+    "budget": {
+      "usd": 12.0,
+      "max_turns": 120,
+      "max_minutes": 90
+    },
+    "allowed_paths": [
+      "src/orders/**",
+      "tests/orders/**"
+    ],
+    "context_pack_url": null,
+    "playbook": {
+      "ref": "job:runner@sha256:7f4859ebbf1e",
+      "prompt_url": null,
+      "prompt": null
+    },
+    "tools": {
+      "mcp": {},
+      "scripts": null
+    },
+    "skills": [],
+    "knowledge": [],
+    "memory_scope": "project",
+    "memories": [],
+    "permissions": {
+      "rule_levels": [],
+      "write_paths": [
+        "src/orders/**",
+        "tests/orders/**"
+      ],
+      "deny_paths": [
+        ".tranibor/**",
+        ".choregos/**",
+        ".github/workflows/**"
+      ],
+      "deny_commands": [
+        "kubectl",
+        "terraform apply",
+        "git push --force",
+        "sudo"
+      ],
+      "allow_domains": [
+        "pypi.org",
+        "github.com"
+      ],
+      "deny_domains": [],
+      "egress": "listed",
+      "builtin_web_tools": true,
+      "dod_iterations": 0,
+      "max_findings": 5,
+      "unknown_requests": "allow"
+    },
+    "context": {
+      "shell_filter": "none",
+      "compression": "none",
+      "headroom_profile": "coding",
+      "on_unavailable": "bypass",
+      "rtk_exclude_commands": []
+    },
+    "callbacks": {
+      "api_url": "http://localhost:8000/api/v1/internal",
+      "run_token": "[REDACTED]"
+    },
+    "job": {
+      "command": [
+        "make",
+        "scan"
+      ],
+      "image": null,
+      "tools": {}
+    },
+    "remote": null,
+    "hosted": null,
+    "prompt": null
+  },
+  "two repositories, the work item names one": {
+    "schema": "tranibor/StageInput/v1",
+    "run_id": "<run>",
+    "attempt": 3,
+    "project": {
+      "slug": "billing-api",
+      "org": "northwind",
+      "fact_commands": {}
+    },
+    "work_item": {
+      "key": "northwind/billing-api#123",
+      "title": "Credit notes are not deducted from the total",
+      "body": "When an order carries a credit note, the total shown ignores the discount.",
+      "url": null,
+      "size": "M",
+      "risk": "low",
+      "links": {
+        "spec_comment": null,
+        "plan_comment": null,
+        "change_request": null
+      }
+    },
+    "transition": {
+      "id": "t-implement",
+      "role": "implement",
+      "from": "ready",
+      "to": "done",
+      "outputs": [],
+      "inputs": [],
+      "output_types": {},
+      "artifact_displays": {
+        "diff": {
+          "type": "diff",
+          "show": "facts",
+          "title": "Changes",
+          "diff": null,
+          "levels": null,
+          "unit": null,
+          "min": null,
+          "max": null,
+          "better": null
+        }
+      }
+    },
+    "delivery": {
+      "repo": {
+        "url": "https://git.acme.example/northwind/diamctl.git",
+        "base_branch": "trunk",
+        "work_branch": "fix/123",
+        "clone_depth": 50
+      },
+      "commands": {
+        "test": "go test ./...",
+        "lint": null,
+        "typecheck": null
+      }
+    },
+    "agent": {
+      "backend": "claude-code",
+      "launch": {
+        "command": [],
+        "env": {},
+        "files": {}
+      },
+      "image": null
+    },
+    "model": {
+      "litellm_model": "platform/standard",
+      "base_url": "http://localhost:4000",
+      "api_format": "anthropic",
+      "params": {
+        "temperature": 0
+      },
+      "provider_name": null,
+      "provider_model": "anthropic/claude-sonnet-5"
+    },
+    "gateway_key": null,
+    "budget": {
+      "usd": 12.0,
+      "max_turns": 120,
+      "max_minutes": 90
+    },
+    "allowed_paths": [
+      "src/orders/**",
+      "tests/orders/**"
+    ],
+    "context_pack_url": "s3://choregos/runs/<run>/context.json",
+    "playbook": {
+      "ref": "implement@sha256:ba2129bb5945",
+      "prompt_url": null,
+      "prompt": "You implement the specification. This is the only role allowed to write application code.\n\n## Work item\n**northwind/billing-api#123** \u2014 Credit notes are not deducted from the total\n\nWhen an order carries a credit note, the total shown ignores the discount.\n\n## Allowed paths\n- `src/orders/**`\n- `tests/orders/**`\n\n## Invariants\n- Write `.tranibor/result.json`, conforming to the contract, before you finish.\n- Write in English everything a person will read \u2014 the summary, the documents you produce, your\n  questions, your findings \u2014 even when the work item, its fields or its names are in another language.\n- Never widen the scope yourself: call `request_scope_change(paths, justification)`.\n- A problem out of scope is reported with `report_finding(...)`; it is not fixed.\n- Prefer `ask_human(question)` to an assumption that commits the product.\n- Conventional commits (`fix(orders): \u2026`), one commit per intent.\n- Touch no OTHER file under `.tranibor/**`: `result.json` is the only output there that\n  belongs to you; the rest is the run's configuration.\n- Check `search_memory(query)` before any architecture decision.\n\n## Your task\n1. Start with the failing test, then make it pass (TDD encouraged, not mandatory).\n2. Stay **strictly** within the allowed paths. A write outside them will be refused\n   by the platform, then reverted: you would be wasting your time.\n3. Run the repository's tests, lint and type check before you conclude.\n4. Report with `report_finding` what you notice that does not belong to this work item; do not fix it.\n5. Conventional commits, one intent per commit.\n\nA security fix that is **critical and within the allowed paths** is made and reported.\nOut of scope, it is only reported.\n\nWrite `.tranibor/result.json` \u2014 exactly this shape (the runner validates it against\n`tranibor/StageResult/v1`; a malformed result is sent back to you for repair, and the\n`validate_result` tool tells you BEFORE you finish whether yours passes):\n\n```json\n{\n  \"schema\": \"tranibor/StageResult/v1\",\n  \"status\": \"done | blocked | needs_human | failed\",\n  \"summary\": \"one sentence that says what was done\",\n  \"outputs\": { \"<output name declared by the transition>\": \"text (Markdown)\" },\n  \"evidence\": {\n    \"facts\": { \"tests_passed\": true, \"tests_run\": 0, \"<fact named by the playbook>\": 3, \"<another>\": true }\n  },\n  \"findings\": [\n    { \"title\": \"\u2026\", \"type\": \"bug | perf | security | tech-debt | docs | flaky-test | ux\",\n      \"severity\": \"low | medium | high | critical\", \"evidence\": \"path:line or output\" }\n  ],\n  \"scope_changes_requested\": [ { \"paths\": [\"\u2026\"], \"justification\": \"\u2026\" } ],\n  \"questions\": [ { \"text\": \"the question, in one sentence\", \"options\": [\"\u2026\"] } ]\n}\n```\n\n`questions`, `findings` and `scope_changes_requested` are lists of OBJECTS, never of\nstrings. An empty list is `[]`.\n\n`evidence.facts` must reflect reality: `tests_passed`, `tests_run`, `tests_failed`, `coverage_delta`.\nLying about evidence is the only unforgivable fault: the platform checks it again.\n"
+    },
+    "tools": {
+      "mcp": {
+        "choregos": {
+          "url": "http://localhost:7777/mcp",
+          "command": [],
+          "env": {},
+          "scope_arguments": {},
+          "allowed_tools": null
+        },
+        "memory": {
+          "url": "http://fake-memory:8432/mcp",
+          "command": [],
+          "env": {},
+          "scope_arguments": {
+            "tenant_id": "billing-api"
+          },
+          "allowed_tools": [
+            "search_memory",
+            "get_memories",
+            "list_contradictions",
+            "add_memory",
+            "remember"
+          ]
+        }
+      }
+    },
+    "skills": [],
+    "knowledge": [],
+    "memory_scope": "project",
+    "memories": [
+      {
+        "label": "project:shared",
+        "scope": "project",
+        "slug": "shared",
+        "mode": "write",
+        "namespace": "billing-api"
+      }
+    ],
+    "permissions": {
+      "rule_levels": [],
+      "write_paths": [
+        "src/orders/**",
+        "tests/orders/**"
+      ],
+      "deny_paths": [
+        ".tranibor/**",
+        ".choregos/**",
+        ".github/workflows/**"
+      ],
+      "deny_commands": [
+        "kubectl",
+        "terraform apply",
+        "git push --force",
+        "sudo"
+      ],
+      "allow_domains": [
+        "pypi.org",
+        "git.acme.example"
+      ],
+      "deny_domains": [],
+      "egress": "listed",
+      "builtin_web_tools": true,
+      "dod_iterations": 3,
+      "max_findings": 5,
+      "unknown_requests": "allow"
+    },
+    "callbacks": {
+      "api_url": "http://localhost:8000/api/v1/internal",
+      "run_token": "[REDACTED]"
+    },
+    "job": null,
+    "remote": null,
+    "hosted": null,
+    "prompt": null
+  }
+}

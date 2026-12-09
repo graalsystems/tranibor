@@ -249,7 +249,13 @@ const KIND: Record<string, MessageKey> = {
   rolled_back: "agents.social.kind.rolledBack",
   forked: "agents.social.kind.forked",
   lifecycle_changed: "agents.social.kind.lifecycleChanged",
+  suspended: "agents.social.kind.suspended",
+  eval_refused: "agents.social.kind.evalRefused",
+  now_responsible: "agents.social.kind.nowResponsible",
 };
+
+/** The kinds told to the agent's responsible person, whose one word says why (ADR 0252 §1). */
+const WHY = new Set(["suspended", "eval_refused", "now_responsible"]);
 
 /** What happened to the agents you watch (ADR 0152): only what you may still read. */
 export function WatchedAgentsCard({ org }: { org: string }) {
@@ -317,6 +323,11 @@ export function WatchedAgentsCard({ org }: { org: string }) {
                   : ""}
                 {item.kind === "lifecycle_changed" && item.detail
                   ? t("agents.social.toState", { state: item.detail })
+                  : ""}
+                {item.kind !== "lifecycle_changed" &&
+                item.kind in WHY &&
+                item.detail
+                  ? ` (${item.detail})`
                   : ""}
               </span>
               <span className="text-xs text-ink-muted">

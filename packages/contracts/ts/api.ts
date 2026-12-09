@@ -698,7 +698,43 @@ export type ConnectorOperation = {
   platform_arguments?: Array<PlatformArgument>;
   /** the administrator's explicit statement that an in-doubt outcome is accepted for this operation: a write through an outpost is delivered at most once, and when the instance that claimed it never answers, its action ends `in_doubt` (ADR 0149 §5-6). True only for a write of a connector of type `mcp-outpost` */
   in_doubt_accepted?: boolean;
+  /** what the operation does beyond `access` (ADR 0253): the organisation's classification, with the floor its plugin or its type declares */
+  effects?: Array<OperationEffect>;
+  /** what the server's `readOnlyHint` said at the last discovery: a suggestion that decides nothing once a person opened the operation, and what a drift is judged against (ADR 0253 §3-4) */
+  hinted_access?: "read" | "write" | null;
+  /** the effects the server's `destructiveHint` and `openWorldHint` suggest (ADR 0253 §3) */
+  hinted_effects?: Array<OperationEffect>;
+  /** a person set `access` and `effects`: a discovery never overwrites them (ADR 0253 §2) */
+  access_set_by_person?: boolean;
+  /** the sha256 of the tool's whole definition in force: its input schema, description, title and four MCP hints (ADR 0254 §1). Null until the first discovery after an upgrade, which learns it without closing anything */
+  definition_digest?: string | null;
+  /** the definition in force: `inputSchema`, `description`, `title`, `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) */
+  definition?: {
+    [key: string]: unknown;
+  } | null;
+  /** what the server changed the tool to, held while the operation is closed: the description the model reads stays the one in force until a person accepts it (ADR 0254 §3) */
+  pending_definition?: HeldDefinition | null;
 };
+
+export type HeldDefinition = {
+  /** what `definition_digest` of `OperationPatch` names to accept it */
+  definition_digest: string;
+  /** the held definition, shaped as `definition` of `ConnectorOperation` */
+  definition: {
+    [key: string]: unknown;
+  };
+  /** the access that comes into force when it is accepted, unless a person set it (ADR 0253 §2) */
+  access: "read" | "write";
+  /** the effects that come into force when it is accepted, unless a person set them */
+  effects?: Array<OperationEffect>;
+  /** the parts that differ from the definition in force */
+  changed?: Array<"inputSchema" | "description" | "title" | "annotations" | "access" | "effects">;
+  /** the arguments the operation's constraint (`arguments`) names that the held input schema no longer declares: accepting is refused (422) until the constraint is changed */
+  orphaned_arguments?: Array<string>;
+};
+
+/** What a write does beyond `access` (ADR 0253). `destructive`: it removes or overwrites what no compensation restores. `external`: it reaches people or systems outside the organisation. `exports_data`: it sends the organisation's data out; such a call needs a person once its run read a restricted base. `destructive` and `external` only on a write. */
+export type OperationEffect = "destructive" | "external" | "exports_data";
 
 /** An argument the platform fills, never the agent; whatever was written under its name is dropped first. `action_key`: an idempotency key, stable for one governed action and call (the same at every retry and at every delivery, another for another call). `work_item_key`: the work item the action belongs to. The same list as `platform_arguments` of a plugin server's operation (`plugin-server.schema.json`). */
 export type PlatformArgument = "action_key" | "work_item_key";
@@ -1180,6 +1216,12 @@ export type OrgConnectorUpdate = {
 
 export type OperationPatch = {
   policy?: "allowed" | "approval" | "forbidden" | null;
+  /** the organisation's classification (ADR 0253 §2). Refused (422) to lower what a plugin or a type declares; a write turned into a read asks for a fresh authentication (401 `step_up_required`). Once set, a discovery never overwrites it; absent leaves it */
+  access?: "read" | "write" | null;
+  /** the operation's effects (ADR 0253). Refused (422) to remove a declared one, and `destructive` or `external` on a read; null or empty clears the ones the organisation added; absent leaves them */
+  effects?: Array<OperationEffect> | null;
+  /** accepts the held definition (`pending_definition`) by its digest, which then comes into force (ADR 0254 §3). Required to reopen (a policy other than `forbidden`) an operation whose server changed the tool: without it, or naming another digest, 409 `definition_held` with the held digest. With nothing held, a digest other than the one in force is a 409 */
+  definition_digest?: string | null;
   groups?: Array<string> | null;
   price_usd?: number | null;
   /** an identity-provider group; null clears it */
@@ -1263,7 +1305,12 @@ export type ActionCreate = {
 
 export type ActionDecision = {
   decision: "approve" | "reject";
+  /** required to reject; the agent whose run proposed the call reads it, as it reads an approval's note (ADR 0251) */
   reason?: string | null;
+  /** Approve with changes (ADR 0251 §5): the call's arguments as they will run. Only with `approve`, on an action a run's tool call proposed, of one `connector.call`. Checked as a new call of that run would be: refused 400 outside the operation's input schema, 400 `arguments_outside_grant` outside a level's constraint (ADR 0128). Refused 422 under a rule of one approval (nobody would confirm the change: reject with a message instead) and when the arguments are unchanged. The decision records `arguments` and `replaces`; the change counts as the changer's approval, and only approvals given since the last change count. */
+  arguments?: {
+    [key: string]: unknown;
+  } | null;
 };
 
 /** An effect under its key (`<action>:<n>`) — recorded before it is attempted, confirmed after. */
@@ -3077,14 +3124,15 @@ export type AgentForkList = {
 
 export type AgentNotification = {
   id: string;
-  kind: "version_published" | "production_moved" | "candidate_started" | "candidate_promoted" | "candidate_withdrawn" | "rolled_back" | "forked" | "lifecycle_changed";
+  /** `suspended` (detail: `budget` or `stopped`), `eval_refused` (detail: `publication` or `promotion`) and `now_responsible` (detail: why: `transfer`, `member_removed`, `role_changed`) are for the agent's responsible person (ADR 0252 §1); `now_responsible` reaches only the person who has just become responsible */
+  kind: "version_published" | "production_moved" | "candidate_started" | "candidate_promoted" | "candidate_withdrawn" | "rolled_back" | "forked" | "lifecycle_changed" | "suspended" | "eval_refused" | "now_responsible";
   agent: string;
   /** the fork a `forked` item names */
   fork?: string | null;
   actor?: string | null;
   version?: number | null;
   previous_version?: number | null;
-  /** what the move was (`promote`, `rollback`, `publish`) or the lifecycle reached */
+  /** what the move was (`promote`, `rollback`, `publish`), the lifecycle reached, why the agent was suspended or its responsible person changed, or which gesture its eval gate refused */
   detail?: string | null;
   created_at: string;
   read_at?: string | null;
@@ -3957,6 +4005,40 @@ export type AskKnowledge = {
   max_bases_per_search: number;
   bases: Array<AskKnowledgeBase>;
   /** The slug of the house assistant's installation, whose readiness says why a base is not searched (`knowledge_not_offered`, S63-89); null when Ask is not installed. */
+  ask_installation?: string | null;
+};
+
+export type AskLeftOut = {
+  tool: string;
+  /** past the cap (`over_cap`), a tool name the model APIs refuse (`bad_name`), or a connector whose name a turn's own tools use (`reserved`) */
+  reason: "over_cap" | "bad_name" | "reserved";
+};
+
+/** One connector of the organisation as the "MCP servers Ask can use" table shows it (S63-118, ADR 0277). */
+export type AskConnector = {
+  name: string;
+  description?: string | null;
+  /** how Ask would call it, always as the person; null when it cannot (see `not_offerable`) */
+  identity?: "user_exchange" | "user_consent" | null;
+  /** why it cannot be opened to Ask: it answers under its own identity only, it is reached through an outpost or the MCP gateway, or it is not an MCP server */
+  not_offerable?: "own_identity_only" | "outpost" | "gateway" | "not_mcp" | null;
+  /** `all_projects` or `selected_projects`; opening a `selected_projects` connector lifts that for Ask's discussions */
+  availability: string;
+  offered: boolean;
+  /** the read operations the organisation's policy leaves `allowed`, not restricted to groups */
+  read_operations: number;
+  /** of those, the ones Ask is offered (0 when not offered) */
+  offered_operations: number;
+  left_out?: Array<AskLeftOut>;
+};
+
+export type AskConnectorList = {
+  items: Array<AskConnector>;
+  /** `TRANIBOR_ASK_SOURCE_TOOL_CAP`: the most tools all the open connectors offer to one turn */
+  tool_cap: number;
+  /** whether the caller may open and withdraw */
+  can_change: boolean;
+  /** the slug of the house assistant's installation; null when Ask is not installed */
   ask_installation?: string | null;
 };
 
@@ -5719,6 +5801,24 @@ export type ConversationModelList = {
   default?: string | null;
 };
 
+/** One MCP server Ask may use in a discussion, as the person's own (S63-118, ADR 0277). */
+export type ConversationSource = {
+  connector: string;
+  title: string;
+  /** how Ask calls it for this person */
+  identity: "user_exchange" | "user_consent";
+  /** `ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose source's settings changed or whose grant the source ended) */
+  state: "ready" | "connect" | "reconnect";
+  /** where the person goes to connect, when `state` is not `ready` */
+  connect_url?: string | null;
+  /** the tools of this source a turn offers */
+  tools: number;
+};
+
+export type ConversationSourceList = {
+  items: Array<ConversationSource>;
+};
+
 export type ConversationFileList = {
   items: Array<ConversationFile>;
 };
@@ -6801,6 +6901,12 @@ export type WorkItem = {
   workspace?: string | null;
   /** Whether the workspace is fixed (ADR 0124 §3): a step touched it, so `fields.repository` may no longer name another one. */
   workspace_fixed?: boolean;
+  /** Every workspace the work item works on (ADR 0275 §1): its scope, `workspace` first, then the others in the project's order. One entry for a scope of one, empty for a project without one. */
+  workspaces?: Array<string>;
+  /** The change requests the work item proposes, one per workspace it changed (ADR 0275 §5), in the order they were opened. `links` still holds the lead's as `change_request`. Empty before the first one opens. */
+  change_set?: Array<ChangeSetMember>;
+  /** The change set as a whole (ADR 0275 §7), derived from its members' states: `open` while none is merged and one is still open; `merged` when every member is merged; `partially_merged` when at least one is merged and another is not (a merge in progress, or one that stopped at a failure: merged members are never reverted); `closed` when every member is closed unmerged. Null while `change_set` is empty. */
+  change_set_state?: "open" | "merged" | "partially_merged" | "closed" | null;
   totals: Totals;
   /** The budget given at launch or by the workflow (ADR 0047); the policy's applies otherwise. */
   budget_usd?: number | null;
@@ -6817,6 +6923,17 @@ export type WorkItem = {
   redacted?: boolean;
   created_at?: string;
   closed_at?: string | null;
+};
+
+/** One change request of a work item's change set (ADR 0275 §5): the workspace it changes, where it can be seen, the work ref it proposes and its state. `partially_merged` is the change set's state (`WorkItem.change_set_state`), never a member's. */
+export type ChangeSetMember = {
+  /** The workspace's name in its project (ADR 0124). */
+  workspace: string;
+  /** Where the change request can be seen. */
+  url: string;
+  /** The work ref the change request proposes to bring in. */
+  ref: string;
+  state: "open" | "merged" | "closed";
 };
 
 /** The person who holds a work item (ADR 0247 §1-2). `offered` names them and gives nothing: they are told, and act for nobody, until they accept. `accepted` is set by the person themself, from their own session; nobody accepts for someone else. */
@@ -7085,6 +7202,15 @@ export type GitToken = {
   expires_at?: string | null;
   /** `owner/name`: the only repository the token opens. */
   repository?: string | null;
+  /** A scope of several repositories (ADR 0275 §8): one token per owner, opening that owner's repositories of the scope and no other. Absent for a scope of one, where `token`, `expires_at` and `repository` say everything as before; when present, `token`, `expires_at` and `repository` are the lead member's owner's grant, so a reader of one token still reads one. */
+  grants?: Array<{
+    /** The account or organisation that owns the repositories. */
+    owner: string;
+    /** `owner/name` of each repository the token opens. */
+    repositories: Array<string>;
+    token: string;
+    expires_at: string;
+  }>;
 };
 
 /** A work item's path through its workflow (S22-01). `graph` and `process` describe the version the item is pinned to, not the project's current one; `moves` and `steps` are in time order. */
@@ -7965,6 +8091,40 @@ export type MemoryAbReport = {
   without_memory?: MemoryAbGroup;
   verdict: string;
   detail?: string;
+  /** Projects with memory on whose runs received no memory over the window (#2776): counted in neither group */
+  starved_projects?: Array<string>;
+};
+
+export type ProjectMemorySummary = {
+  project: string;
+  name?: string;
+  enabled?: boolean;
+  /** the caller may change this memory; only they get the provider's raw error */
+  can_manage?: boolean;
+  /** `ok`: the memory loop's last cycle did not fail; `failing`: it did (no search is made to tell); `off`: memory is off for the project */
+  health?: "ok" | "failing" | "off";
+  /** the raw error, for who can manage the memory; empty otherwise */
+  health_detail?: string;
+  /** proposals waiting for review, counted up to 100; null when the queue could not be read */
+  pending?: number;
+  pending_more?: boolean;
+  /** runs created over the window */
+  runs?: number;
+  /** those whose context pack carried at least one memory */
+  runs_fed?: number;
+  last_fed_at?: string;
+  /** the memory loop's last cycle failed, and none succeeded since */
+  ingestion_failing?: boolean;
+  last_ingested_at?: string;
+  ingestion_failed_at?: string;
+  /** the raw error, for who can manage the memory; empty otherwise */
+  ingestion_error?: string;
+};
+
+export type MemoryOverview = {
+  org: string;
+  weeks?: number;
+  projects?: Array<ProjectMemorySummary>;
 };
 
 export type CrossBackendArm = {
@@ -8370,6 +8530,23 @@ export type AuditEntry = {
     [key: string]: unknown;
   };
   ts: string;
+  /** The organisation's slug; null for a platform entry. */
+  org?: string | null;
+  actor_email?: string | null;
+  actor_name?: string | null;
+};
+
+/** The local check of one entry; the whole chain is verified by `tranibor-admin audit verify`. */
+export type AuditEntryIntegrity = {
+  seq: number;
+  prev_hash: string;
+  hash: string;
+  content_matches: boolean;
+  links_to_previous: boolean;
+};
+
+export type AuditEntryDetail = AuditEntry & {
+  integrity?: AuditEntryIntegrity | null;
 };
 
 export type AuditPage = {
@@ -8677,6 +8854,7 @@ export interface Operations {
   getAssistantInstallationMemory: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/memory/{space}"; body: never; response: MemorySpace };
   getAssistantMadeOf: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/made-of"; body: never; response: AssistantMadeOf };
   getAssistantReadiness: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/readiness"; body: never; response: AssistantReadiness };
+  getAuditEntry: { method: "GET"; path: "/audit/{id}"; body: never; response: AuditEntryDetail };
   getAuthMethods: { method: "GET"; path: "/auth/methods"; body: never; response: AuthMethods };
   getDeviceRequest: { method: "GET"; path: "/auth/device/requests/{user_code}"; body: never; response: DeviceRequest };
   getGitHubAppStatus: { method: "GET"; path: "/orgs/{org}/github"; body: never; response: GitHubAppStatus };
@@ -8691,6 +8869,7 @@ export interface Operations {
   getMemberProfile: { method: "GET"; path: "/orgs/{org}/members/{user_id}/profile"; body: never; response: MemberProfile };
   getMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}"; body: never; response: MemoryStore };
   getMemoryAbReport: { method: "GET"; path: "/orgs/{org}/memory/ab-report"; body: never; response: MemoryAbReport };
+  getMemoryIngestionFailures: { method: "GET"; path: "/orgs/{org}/memory/failures"; body: never; response: MemoryOverview };
   getModelCatalogue: { method: "GET"; path: "/orgs/{org}/models"; body: never; response: ModelCatalogue };
   getModelMatrix: { method: "GET"; path: "/projects/{id}/models/matrix"; body: never; response: ModelMatrix };
   getMyAssistantMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: never; response: MemorySpace };
@@ -8725,6 +8904,8 @@ export interface Operations {
   getProjectCosts: { method: "GET"; path: "/projects/{id}/costs"; body: never; response: CostReport };
   getProjectCrossBackend: { method: "GET"; path: "/projects/{id}/metrics/cross-backend"; body: never; response: CrossBackendReport };
   getProjectDora: { method: "GET"; path: "/projects/{id}/metrics/dora"; body: never; response: DoraReport };
+  getProjectMemoryHealth: { method: "GET"; path: "/projects/{id}/memory/health"; body: never; response: ProjectMemorySummary };
+  getProjectMemoryOverview: { method: "GET"; path: "/orgs/{org}/memory/projects"; body: never; response: MemoryOverview };
   getProjectModels: { method: "GET"; path: "/projects/{id}/models"; body: never; response: ProjectModels };
   getProjectNetwork: { method: "GET"; path: "/projects/{id}/network"; body: never; response: ProjectNetwork };
   getProjectReadiness: { method: "GET"; path: "/projects/{id}/readiness"; body: never; response: ProjectReadiness };
@@ -8860,6 +9041,7 @@ export interface Operations {
   listAgentRuns: { method: "GET"; path: "/orgs/{org}/agents/{slug}/runs"; body: never; response: AgentRunPage };
   listAgentSessionTools: { method: "GET"; path: "/internal/agent-sessions/{id}/tools"; body: never; response: AgentSessionTools };
   listAgents: { method: "GET"; path: "/orgs/{org}/agents"; body: never; response: AgentPage };
+  listAskConnectors: { method: "GET"; path: "/orgs/{org}/ask/connectors"; body: never; response: AskConnectorList };
   listAssistantKnowledgeUpdates: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/knowledge/updates"; body: never; response: KnowledgeUpdateList };
   listAssistantReads: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/reads"; body: never; response: AssistantReadPage };
   listAssistants: { method: "GET"; path: "/orgs/{org}/assistants"; body: never; response: AssistantList };
@@ -8891,6 +9073,7 @@ export interface Operations {
   listMyConversationFiles: { method: "GET"; path: "/me/conversations/{conversation_id}/files"; body: never; response: ConversationFileList };
   listMyConversationJobs: { method: "GET"; path: "/me/conversations/{conversation_id}/jobs"; body: never; response: ConversationJobList };
   listMyConversationModels: { method: "GET"; path: "/me/conversations/models"; body: never; response: ConversationModelList };
+  listMyConversationSources: { method: "GET"; path: "/me/conversations/sources"; body: never; response: ConversationSourceList };
   listMyConversations: { method: "GET"; path: "/me/conversations"; body: never; response: ConversationPage };
   listMyDelegations: { method: "GET"; path: "/me/delegations"; body: never; response: DelegationList };
   listMyEventRules: { method: "GET"; path: "/me/event-rules"; body: never; response: EventRuleList };
@@ -8959,6 +9142,7 @@ export interface Operations {
   mintMyEmbedToken: { method: "POST"; path: "/me/assistants/{org}/{slug}/embed-token"; body: never; response: EmbedToken };
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
   nextAgentSessionTurn: { method: "GET"; path: "/internal/agent-sessions/{id}/turns/next"; body: never; response: AgentSessionTurn };
+  offerAskConnector: { method: "PUT"; path: "/orgs/{org}/ask/connectors/{name}"; body: never; response: AskConnector };
   offerWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/offer"; body: WorkItemOffer; response: WorkItem };
   openMyAssistantConversation: { method: "POST"; path: "/me/assistants/{org}/{slug}/conversations"; body: AssistantConversationOpen; response: Conversation };
   openMyConversation: { method: "POST"; path: "/me/conversations"; body: MyConversationOpen; response: Conversation };
@@ -9184,6 +9368,7 @@ export interface Operations {
   validateProjectWorkflow: { method: "POST"; path: "/projects/{id}/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   validateWorkflow: { method: "POST"; path: "/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   watchAgent: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/watch"; body: AgentWatchPut; response: AgentSocial };
+  withdrawAskConnector: { method: "DELETE"; path: "/orgs/{org}/ask/connectors/{name}"; body: never; response: void };
 }
 
 export type OperationId = keyof Operations;

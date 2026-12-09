@@ -62,15 +62,16 @@ async def connect_my_account(
 ) -> ConnectedAccountConnect:
     url, cookie = await service.begin(session, principal, org, connector)
     settings = get_settings()
-    response.set_cookie(
-        service.HANDSHAKE_COOKIE,
-        cookie,
-        max_age=service.HANDSHAKE_S,
-        path=CONSENT_PATH,
-        httponly=True,
-        samesite="lax",
-        secure=settings.cookies_secure,
-    )
+    if cookie:  # a `user_exchange` source needs no handshake: the sign-in is the connection (ADR 0277)
+        response.set_cookie(
+            service.HANDSHAKE_COOKIE,
+            cookie,
+            max_age=service.HANDSHAKE_S,
+            path=CONSENT_PATH,
+            httponly=True,
+            samesite="lax",
+            secure=settings.cookies_secure,
+        )
     return ConnectedAccountConnect(authorization_url=url)
 
 

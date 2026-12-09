@@ -1,8 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { Check, Copy, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Check,
+  Copy,
+  Pencil,
+  RotateCcw,
+  ThumbsDown,
+  ThumbsUp,
+} from "lucide-react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Button, ErrorNote, Textarea } from "@/components/ui";
 import { assistantsApi } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
@@ -21,7 +35,7 @@ export const ICON_ACTION = cn(
  * bubble), ending with their button, so the tip of the row's last button never runs past the screen's edge (a
  * centred "Modifier" ran 6 px past a 390 px screen and let the page scroll sideways, S63-91b).
  */
-const TipAlign = createContext<"center" | "end">("center");
+export const TipAlign = createContext<"center" | "end">("center");
 
 /** A small ghost icon button with a tooltip: the one shape of every action under a message (S63-91). */
 export function IconAction({
@@ -52,7 +66,14 @@ export function IconAction({
 }
 
 /** Copies `text` to the clipboard and says so for two seconds. */
-export function CopyButton({ text }: { text: string }) {
+export function CopyButton({
+  text,
+  label,
+}: {
+  text: string;
+  /** A name for this button when several sit on a page (default: "Copy"). */
+  label?: string;
+}) {
   const { t } = useMessages();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -62,12 +83,16 @@ export function CopyButton({ text }: { text: string }) {
   }, [copied]);
   return (
     <IconAction
-      label={copied ? t("ask.copied") : t("ask.copy")}
+      label={copied ? t("ask.copied") : (label ?? t("ask.copy"))}
       onClick={() => {
         void navigator.clipboard?.writeText(text).then(() => setCopied(true));
       }}
     >
-      {copied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
+      {copied ? (
+        <Check size={15} aria-hidden />
+      ) : (
+        <Copy size={15} aria-hidden />
+      )}
     </IconAction>
   );
 }
@@ -133,7 +158,9 @@ export function MessageActions({
       await assistantsApi.conversationFeedback(feedback.conversation, {
         rating,
         comment: comment.trim() || null,
-        ...(typeof feedback.response === "number" ? { response: feedback.response } : {}),
+        ...(typeof feedback.response === "number"
+          ? { response: feedback.response }
+          : {}),
       });
       setSent(true);
     } catch {
@@ -144,14 +171,21 @@ export function MessageActions({
   const shown = always || (rating !== null && !sent);
   return (
     <TipAlign.Provider value={align === "end" ? "end" : "center"}>
-      <div className={cn("space-y-2", align === "end" && "flex flex-col items-end")}>
+      <div
+        className={cn(
+          "space-y-2",
+          align === "end" && "flex flex-col items-end",
+        )}
+      >
         <div
           data-testid="message-actions"
           data-always={shown ? "" : undefined}
           className={cn(
             "-ml-1.5 flex min-h-7 flex-wrap items-center gap-0.5 transition-opacity duration-150",
             align === "end" && "-mr-1.5 ml-0",
-            shown ? "opacity-100" : "opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100",
+            shown
+              ? "opacity-100"
+              : "opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100",
           )}
         >
           {copy !== undefined && <CopyButton text={copy} />}
@@ -160,17 +194,40 @@ export function MessageActions({
           {more}
           {feedback &&
             (sent ? (
-              <span className="ml-1 inline-flex items-center gap-1 text-xs text-ink-muted" role="status">
-                {rating === "down" ? <ThumbsDown size={13} aria-hidden /> : <ThumbsUp size={13} aria-hidden />}
+              <span
+                className="ml-1 inline-flex items-center gap-1 text-xs text-ink-muted"
+                role="status"
+              >
+                {rating === "down" ? (
+                  <ThumbsDown size={13} aria-hidden />
+                ) : (
+                  <ThumbsUp size={13} aria-hidden />
+                )}
                 {t("ask.feedbackThanks")}
               </span>
             ) : (
               <>
-                <IconAction label={t("ask.goodAnswer")} pressed={rating === "up"} onClick={() => setRating("up")}>
-                  <ThumbsUp size={15} aria-hidden fill={rating === "up" ? "currentColor" : "none"} />
+                <IconAction
+                  label={t("ask.goodAnswer")}
+                  pressed={rating === "up"}
+                  onClick={() => setRating("up")}
+                >
+                  <ThumbsUp
+                    size={15}
+                    aria-hidden
+                    fill={rating === "up" ? "currentColor" : "none"}
+                  />
                 </IconAction>
-                <IconAction label={t("ask.badAnswer")} pressed={rating === "down"} onClick={() => setRating("down")}>
-                  <ThumbsDown size={15} aria-hidden fill={rating === "down" ? "currentColor" : "none"} />
+                <IconAction
+                  label={t("ask.badAnswer")}
+                  pressed={rating === "down"}
+                  onClick={() => setRating("down")}
+                >
+                  <ThumbsDown
+                    size={15}
+                    aria-hidden
+                    fill={rating === "down" ? "currentColor" : "none"}
+                  />
                 </IconAction>
               </>
             ))}

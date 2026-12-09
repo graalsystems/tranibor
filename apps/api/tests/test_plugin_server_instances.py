@@ -143,7 +143,7 @@ async def test_an_instance_is_its_own_connector_with_its_own_objects(
         "default": False,
         "state": "unconfigured",
         "status": "unconfigured",
-        "last_error": "configuration incomplete: (root): required",
+        "last_error": "configuration incomplete: missing greeting",
     }
     default, named = await _connector("hello"), await _connector("hello-b")
     assert (

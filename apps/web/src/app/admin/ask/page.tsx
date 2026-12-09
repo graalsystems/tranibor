@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { installationHref } from "@/components/assistants/installations-list";
+import { AskSourcesAdmin } from "@/components/ask-sources-admin";
 import { Badge, Card, Empty, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
@@ -56,6 +57,7 @@ export default function AskReachPage() {
   }
 
   return (
+    <div className="space-y-6">
     <Card title={t("askReach.title")}>
       <div className="space-y-4 text-sm" data-testid="ask-reach">
         {unreached ? (
@@ -165,5 +167,9 @@ export default function AskReachPage() {
         )}
       </div>
     </Card>
+    <Card title={t("admin.askSources.title")}>
+      <AskSourcesAdmin org={org} />
+    </Card>
+    </div>
   );
 }

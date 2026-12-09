@@ -36,9 +36,11 @@ from ..schemas.agent_sessions import (
     ConversationMessageCreate,
     ConversationModelList,
     ConversationPage,
+    ConversationSourceList,
     ConversationSummary,
     ConversationUpdate,
 )
+from ..services.ask_sources import is_house, person_sources
 from ..services.assistant_conversations import require_audience
 from ..services.conversation_assistant import with_assistant
 from ..services.conversation_feedback import feedback_dto, give_feedback
@@ -180,6 +182,44 @@ async def list_my_conversation_models(
             raise not_found("Organisation", org)
         organisation = await organisation_by_slug(session, org)
     return await choosable(session, organisation, record)
+
+
+@router.get(
+    "/me/conversations/sources",
+    response_model=ConversationSourceList,
+    operation_id="listMyConversationSources",
+)
+async def list_my_conversation_sources(
+    session: Db,
+    principal: Me,
+    org: Annotated[
+        str | None, Query(max_length=100, description="The organisation; optional for a person of one")
+    ] = None,
+    conversation: Annotated[
+        str | None,
+        Query(
+            max_length=36,
+            description="A discussion of the caller's: empty unless it runs the house assistant",
+        ),
+    ] = None,
+) -> ConversationSourceList:
+    """The MCP servers Ask may use for the caller (S63-118, ADR 0277) and where each stands: `ready`, or
+    `connect`/`reconnect` with the URL to go to. Every member reads their own state; no token is drawn."""
+    record = await mine(session, principal, conversation) if conversation else None
+    if record is not None:
+        organisation = await session.get(Organization, record.org_id)
+        assert organisation is not None  # `mine` answered 404 otherwise
+        if not await is_house(session, record):
+            return ConversationSourceList(items=[])
+    else:
+        if org is None:
+            if len(principal.org_roles) != 1:
+                raise unprocessable("`org` is required: the person belongs to several organisations or none")
+            org = next(iter(principal.org_roles))
+        if org not in principal.org_roles:
+            raise not_found("Organisation", org)
+        organisation = await organisation_by_slug(session, org)
+    return await person_sources(session, principal.user_id, organisation)
 
 
 @router.get(

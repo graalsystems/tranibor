@@ -380,6 +380,44 @@ async def test_a_connector_that_does_not_declare_the_mode_cannot_be_connected(
     assert unknown.status_code == 404
 
 
+async def test_a_user_exchange_source_is_connected_by_signing_in_again_not_by_a_consent(
+    client: AsyncClient, project: dict[str, Any], provider: FakeOAuthProvider, source: Any
+) -> None:
+    """ADR 0277: a source that reads with the person's sign-in has no account of its own to consent to; the
+    link answers the platform's own sign-in, back to the console, and sets no handshake cookie. One that
+    declares `user_exchange` without an audience cannot read that way, so it is still a 422."""
+    from urllib.parse import parse_qs, urlparse
+
+    from tranibor_api.config import get_settings
+    from tranibor_api.routers.auth import redirection_sure
+
+    exchange = {
+        "url": "https://fournisseur.test/mcp",
+        "identity_modes": ["service", "user_exchange"],
+        "token_exchange": {"audience": "supplier-mcp"},
+    }
+    await _declare(client, exchange)
+    started = await client.post(
+        "/api/v1/me/connected-accounts/fournisseur/connect", params={"org": "northwind"}
+    )
+    assert started.status_code == 200, started.text
+    assert "set-cookie" not in started.headers, "no handshake: the sign-in is the connection"
+    url = urlparse(started.json()["authorization_url"])
+    settings = get_settings()
+    assert f"{url.scheme}://{url.netloc}{url.path}" == settings.api_url.rstrip("/") + "/api/v1/auth/login"
+    (back,) = parse_qs(url.query)["redirect_to"]
+    assert back == f"{settings.public_url.rstrip('/')}/me/connected-accounts?connected=fournisseur"
+    assert redirection_sure(back, settings) == back, "the sign-in accepts the console's own address"
+
+    unusable = {"url": "https://fournisseur.test/mcp", "identity_modes": ["service", "user_exchange"]}
+    await client.delete(f"{ORG}/connectors/fournisseur")
+    await _declare(client, unusable)
+    refused = await client.post(
+        "/api/v1/me/connected-accounts/fournisseur/connect", params={"org": "northwind"}
+    )
+    assert refused.status_code == 422, "an exchange with no audience is not a connection either"
+
+
 async def test_a_plugin_server_receives_the_persons_token_next_to_the_platforms(
     client: AsyncClient, org: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

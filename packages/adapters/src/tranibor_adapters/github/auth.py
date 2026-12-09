@@ -117,23 +117,48 @@ class GitHubAppAuth:
         permissions: dict[str, str] | None = None,
         ttl_s: int = 3600,
     ) -> InstallationToken:
+        """A token for ONE repository, `owner/name`."""
+        return await self.token_for_repositories(
+            client, [repo], installation_id=installation_id, permissions=permissions, ttl_s=ttl_s
+        )
+
+    async def token_for_repositories(
+        self,
+        client: httpx.AsyncClient,
+        repos: list[str],
+        *,
+        installation_id: int | None = None,
+        permissions: dict[str, str] | None = None,
+        ttl_s: int = 3600,
+    ) -> InstallationToken:
+        """A token for the repositories `repos` (`owner/name`) of ONE owner, and no other (ADR 0275 §8).
+
+        An installation token is one account's: repositories of two owners are refused, the caller asks
+        for one token per owner. Its permissions hold for every repository it opens: GitHub has no token
+        that writes to one of them and only reads another."""
+        if not repos:
+            raise ConfigurationError("an installation token opens at least one repository")
+        owners = sorted({repo.split("/", 1)[0].lower() for repo in repos})
+        if len(owners) > 1:
+            raise ConfigurationError(
+                f"one installation token opens one owner's repositories, not those of {', '.join(owners)}"
+            )
         scope = ",".join(f"{k}={v}" for k, v in sorted((permissions or {}).items()))
         if installation_id is None and self.pinned_installation is not None:
-            owner = repo.split("/", 1)[0]
+            owner = repos[0].split("/", 1)[0]
             if self.pinned_account and owner.lower() != self.pinned_account.lower():
                 raise ConfigurationError(
                     f"the GitHub installation of this connector belongs to `{self.pinned_account}`, "
-                    f"not to `{owner}`: no token is issued for {repo}"
+                    f"not to `{owner}`: no token is issued for {', '.join(repos)}"
                 )
             installation_id = self.pinned_installation
-        cache_key = (repo, scope)
+        cache_key = (",".join(repos), scope)
         cached = self._cache.get(cache_key)
         if cached is not None and not cached.expired:
             return cached
         if installation_id is None:
-            installation_id = await self.installation_id_for(client, repo)
-        name = repo.split("/", 1)[1]
-        body: dict[str, Any] = {"repositories": [name]}
+            installation_id = await self.installation_id_for(client, repos[0])
+        body: dict[str, Any] = {"repositories": [repo.split("/", 1)[1] for repo in repos]}
         if permissions:
             body["permissions"] = permissions
         response = await client.post(
@@ -159,7 +184,7 @@ class GitHubAppAuth:
         token = InstallationToken(
             token=payload["token"],
             expires_at=time.time() + ttl_s,
-            repositories=(repo,),
+            repositories=tuple(repos),
         )
         self._cache[cache_key] = token
         return token
