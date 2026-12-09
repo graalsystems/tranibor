@@ -248,6 +248,7 @@ import type {
   HandOffPage,
   RunEventPage,
   RunPage,
+  ProjectRunPage,
   TimelinePage,
   MemoryStore,
   MemoryStoreCreate,
@@ -451,6 +452,11 @@ export type Problem = {
   refusal?: OutpostRefusalCode;
   /** Seconds before asking again, on a 429 (an outpost's quota at discovery, ADR 0148 §10). */
   retry_after?: number;
+  /** The forge instance a declaration's lookup refusal concerns (`forge_private`, `forge_behind_proxy`). */
+  base_url?: string;
+  /** The connector whose lookup token was sent or could not be read (`forge_private`,
+   * `forge_lookup_token_unusable`). */
+  connector?: string;
 };
 
 export class ApiError extends Error {
@@ -1365,6 +1371,9 @@ export const api = {
   runLogs: (runId: string) => request<RunLogs>(`/runs/${runId}/logs`),
 
   projects: (org: string = DEFAULT_ORG) => request<ProjectPage>(`/orgs/${org}/projects`),
+  /** Every project the caller may read, every page (ADR 0206): what the projects table searches and sorts (ADR 0265 §6). */
+  allProjects: (org: string) =>
+    everyRow((cursor) => request<ProjectPage>(`/orgs/${org}/projects${pageQuery({ cursor, limit: 200 })}`)),
   project: (id: string) => request<ProjectDto>(`/projects/${qualify(id)}`),
   /** What the project still lacks to run, computed by the API from stored state (S40-06). */
   projectReadiness: (id: string) => request<ProjectReadiness>(`/projects/${qualify(id)}/readiness`),
@@ -1959,6 +1968,12 @@ export const api = {
   /** A ticket's runs, oldest first, every page: the table, the proposal and the journey fold the whole set. */
   runs: (itemId: string): Promise<Run[]> =>
     everyRow((cursor) => request<RunPage>(`/work-items/${itemId}/runs${pageQuery({ cursor, limit: 200 })}`)),
+  /**
+   * One page of a project's runs, newest first, each with its work item (OR-1204A-project-runs, ADR 0206):
+   * the list follows the cursor a page at a time, it does not read the whole history.
+   */
+  projectRuns: (id: string, page: PageParams & { status?: string } = {}) =>
+    request<ProjectRunPage>(`/projects/${qualify(id)}/runs${pageQuery(page, { status: page.status })}`),
   run: (runId: string) => request<Run>(`/runs/${runId}`),
   /**
    * Stops one run now, with a reason (ADR 0142 §2): its work item then waits for a person. 409 when the
@@ -1983,7 +1998,8 @@ export const api = {
   /** What fills the run's model context: the last call's sections and the series of totals (ADR 0141 §6). */
   runContext: (runId: string) => request<RunContext>(`/runs/${runId}/context-breakdown`),
 
-  releases: (id: string, env?: string) => request<ReleasePage>(`/projects/${qualify(id)}/releases${query(env ? { env } : undefined)}`),
+  releases: (id: string, env?: string, page: PageParams = {}) =>
+    request<ReleasePage>(`/projects/${qualify(id)}/releases${pageQuery(page, { env })}`),
   train: (id: string, env: string) => request<TrainStatus>(`/projects/${qualify(id)}/trains/${env}`),
   departTrain: (id: string, env: string) => request<unknown>(`/projects/${qualify(id)}/trains/${env}/depart`, { method: "POST" }),
   freezeTrain: (id: string, env: string, reason: string) =>

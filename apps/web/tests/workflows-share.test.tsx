@@ -5,6 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import WorkflowsPage from "@/app/p/[slug]/workflows/page";
 import { api } from "@/lib/api";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/p/hr/workflows",
+}));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -33,11 +37,19 @@ describe("sharing a workflow to the organisation's catalogue (S49-07b)", () => {
         </QueryClientProvider>,
       );
     });
-    await screen.findByTestId("workflow-card-onboarding");
-    const cards = screen.getByRole("list", { name: "Workflows" });
-    await waitFor(() => expect(within(cards).getAllByRole("button", { name: "Share to the library" })).toHaveLength(1));
-    fireEvent.click(within(cards).getByRole("button", { name: "Share to the library" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Share onboarding" }));
+    await screen.findByTestId("workflow-row-onboarding");
+    const share = screen.getByRole("button", { name: "Share to the library" });
+    const tick = (name: string) =>
+      fireEvent.click(within(screen.getByTestId(`workflow-row-${name}`).closest("tr")!).getByRole("checkbox"));
+    // Offered where the server says so: a ticked workflow it does not offer refuses the gesture.
+    tick("offboarding");
+    expect(share).toBeDisabled();
+    tick("offboarding");
+    tick("onboarding");
+    await waitFor(() => expect(share).toBeEnabled());
+    fireEvent.click(share);
+    expect(screen.getByTestId("confirmation")).toHaveTextContent("onboarding v2");
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Share to the library" }));
     await waitFor(() => expect(api.shareWorkflow).toHaveBeenCalledWith("acme", { project: "hr", name: "onboarding" }));
   });
 });

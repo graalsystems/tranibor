@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RemoteCredentials, statusLine } from "@/components/remote/credentials";
+import { NewRemoteCredential, RemoteCredentials, statusLine } from "@/components/remote/credentials";
 import { RemoteAgentForm } from "@/components/remote/remote-agent-form";
 import { CardChangedWarning, RemoteDefinition } from "@/components/remote/remote-definition";
 import { RemoteTaskCard } from "@/components/remote/remote-task";
@@ -10,7 +10,8 @@ import { remoteTask } from "@/lib/remote-run";
 import { agents, remoteCredentials, rovoDiscovery } from "@/mocks/data";
 import type { A2aRuntime, RemoteCredential } from "@/lib/types";
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push, replace: vi.fn() }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -40,17 +41,18 @@ describe("the remote credentials page (ADR 0062)", () => {
     vi.mocked(api.createRemoteCredential).mockClear();
   });
 
-  it("reads the next page of credentials on More (ADR 0206)", async () => {
+  it("reads the next page of credentials on Next from the last loaded page (ADR 0206, ADR 0265)", async () => {
     vi.mocked(api.remoteCredentials)
       .mockResolvedValueOnce({ items: [remoteCredentials[0]!], meta: { has_more: true, next_cursor: "c1" } })
       .mockResolvedValueOnce({ items: [remoteCredentials[1]!], meta: { has_more: false, next_cursor: null } });
     wrap(<RemoteCredentials org="acme" />);
     const table = await screen.findByTestId("remote-credentials");
     expect(within(table).queryByText(remoteCredentials[1]!.name)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByText("1–1 of 1+")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(await within(screen.getByTestId("remote-credentials")).findByText(remoteCredentials[1]!.name)).toBeInTheDocument();
     expect(api.remoteCredentials).toHaveBeenLastCalledWith("acme", expect.objectContaining({ cursor: "c1" }));
-    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    expect(screen.getByText("1–2 of 2")).toBeInTheDocument();
   });
 
   it("lists each credential with its state and whose permissions it carries", async () => {
@@ -87,10 +89,21 @@ describe("the remote credentials page (ADR 0062)", () => {
     expect(await screen.findByText("the provider is unreachable")).toBeInTheDocument();
   });
 
-  it("revoking asks first, then says what is lost", async () => {
+  it("is a list: searched, with Create on a page of its own", async () => {
+    wrap(<RemoteCredentials org="acme" />);
+    await screen.findByTestId("remote-credentials");
+    expect(screen.getByRole("link", { name: "Add a credential" })).toHaveAttribute("href", "/admin/remote-agents/credentials/new");
+    expect(screen.queryByRole("button", { name: "Add the credential" })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "partner" } });
+    expect(screen.queryByText("atlassian-rovo")).toBeNull();
+    expect(screen.getByText("partner-agent")).toBeInTheDocument();
+  });
+
+  it("revoking the ticked credentials asks first, then says what is lost", async () => {
     wrap(<RemoteCredentials org="acme" />);
     const row = (await screen.findByText("atlassian-rovo")).closest("tr")!;
-    fireEvent.click(within(row).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(row).getByRole("checkbox", { name: "Select this row" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
     expect(screen.getByTestId("confirmation")).toHaveTextContent(/sealed secrets are deleted/i);
     expect(api.revokeRemoteCredential).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Revoke the credential" }));
@@ -98,8 +111,7 @@ describe("the remote credentials page (ADR 0062)", () => {
   });
 
   it("adds an OAuth credential from a card, and a bearer token is a password field that is sent once", async () => {
-    wrap(<RemoteCredentials org="acme" />);
-    await screen.findByTestId("remote-credentials");
+    wrap(<NewRemoteCredential org="acme" />);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "atlassian-two" } });
     fireEvent.change(screen.getByLabelText(/Agent card URL/), { target: { value: "https://a2a.atlassian.com/.well-known/agent.json" } });
     fireEvent.click(screen.getByRole("button", { name: "Add the credential" }));
@@ -118,11 +130,11 @@ describe("the remote credentials page (ADR 0062)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add the credential" }));
     await waitFor(() => expect(api.createRemoteCredential).toHaveBeenLastCalledWith("acme", { name: "static-one", type: "bearer", token: "the-typed-value" }));
     await waitFor(() => expect(screen.getByLabelText("Name")).toHaveValue(""));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/remote-agents"));
   });
 
   it("an OAuth credential cannot be added without an https card", async () => {
-    wrap(<RemoteCredentials org="acme" />);
-    await screen.findByTestId("remote-credentials");
+    wrap(<NewRemoteCredential org="acme" />);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "atlassian-two" } });
     fireEvent.change(screen.getByLabelText(/Agent card URL/), { target: { value: "http://plain.example/card" } });
     expect(screen.getByRole("button", { name: "Add the credential" })).toBeDisabled();

@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import NewEventRulePage from "@/app/me/event-rules/new/page";
 import EventRulesPage from "@/app/me/event-rules/page";
 import { parseFields } from "@/components/event-rules/event-rules";
 import { api } from "@/lib/api";
@@ -12,7 +13,8 @@ import type { EventProposal, EventRule, PendingItem } from "@/lib/types";
  * order, a form that cannot write a `task` or a `start` rule for events from anyone (the API refuses it too: a
  * 422), and the proposals their `propose` rules filed, which only this session confirms or refuses.
  */
-vi.mock("next/navigation", () => ({ usePathname: () => "/me/event-rules", useRouter: () => ({ push: vi.fn() }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ usePathname: () => "/me/event-rules", useRouter: () => ({ push }) }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: null }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -73,14 +75,20 @@ const pending = (id: string): PendingItem => ({
   decision: { method: "POST", path: `/me/event-proposals/${id}/confirm`, url: "/me/event-rules" },
 });
 
-function show() {
+function show(Page: () => React.ReactNode = EventRulesPage) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <EventRulesPage />
+      <Page />
     </QueryClientProvider>,
   );
 }
+
+/** The creation page of the rules (ADR 0265 §4). */
+const showNew = () => show(NewEventRulePage);
+
+/** A rule's row: the row its testid'd name cell sits in. */
+const rowOf = (id: string) => within(screen.getByTestId(`event-rule-${id}`).closest("tr")!);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -98,12 +106,27 @@ describe("my event rules (S89-71)", () => {
     show();
     const rows = await screen.findAllByTestId(/^event-rule-/);
     expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual(["event-rule-r1", "event-rule-r2"]);
-    expect(within(rows[1]!).getByText("Ask me")).toBeTruthy();
+    expect(rowOf("r2").getByText("Ask me")).toBeTruthy();
+    expect(rowOf("r2").getByText("Propose a work item")).toBeTruthy();
+    expect(rowOf("r2").getByText("anyone")).toBeTruthy();
     expect(api.myEventRules).toHaveBeenCalledWith("acme");
   });
 
-  it("offers no task or start rule for events from anyone, and writes the rule it was given", async () => {
+  it("is a list: searched, with Create on a page of its own and no inline form (ADR 0265)", async () => {
+    vi.mocked(api.myEventRules).mockResolvedValue({
+      items: [rule(), rule({ id: "r2", name: "Ask me", position: 1, action: "propose", from: "anyone" })],
+    });
     show();
+    await screen.findByTestId("event-rule-r1");
+    expect(screen.getByRole("link", { name: "Add a rule" })).toHaveAttribute("href", "/me/event-rules/new");
+    expect(screen.queryByRole("button", { name: "Add the rule" })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "propose" } });
+    expect(screen.queryByTestId("event-rule-r1")).toBeNull();
+    expect(screen.getByTestId("event-rule-r2")).toBeTruthy();
+  });
+
+  it("offers no task or start rule for events from anyone, and writes the rule it was given", async () => {
+    showNew();
     const from = (await screen.findByLabelText("Events from")) as HTMLSelectElement;
     const action = screen.getByLabelText("Action") as HTMLSelectElement;
     fireEvent.change(action, { target: { value: "task" } });
@@ -132,33 +155,33 @@ describe("my event rules (S89-71)", () => {
         target: { project: "web", workflow: "triage" },
       }),
     );
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/me/event-rules"));
   });
 
-  it("shows the API's refusal of a rule and deletes one", async () => {
+  it("shows the API's refusal of a rule, and stays on the page", async () => {
     vi.mocked(api.createMyEventRule).mockRejectedValue(new Error("a person keeps at most 50 rules"));
-    show();
+    showNew();
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "One too many" } });
     fireEvent.click(screen.getByRole("button", { name: "Add the rule" }));
     expect(await screen.findByText("a person keeps at most 50 rules")).toBeTruthy();
-    fireEvent.click(within(screen.getByTestId("event-rule-r1")).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(api.deleteMyEventRule).toHaveBeenCalledWith("r1"));
+    expect(push).not.toHaveBeenCalled();
   });
 
-  it("reads the list again after a rule is written, and after one is deleted", async () => {
+  it("deletes the ticked rules after a confirmation, and reads the list again", async () => {
     vi.mocked(api.myEventRules)
-      .mockResolvedValueOnce({ items: [rule()] })
       .mockResolvedValueOnce({ items: [rule(), rule({ id: "r2", name: "Second", position: 1 })] })
       .mockResolvedValueOnce({ items: [rule({ id: "r2", name: "Second", position: 1 })] });
     show();
     expect(await screen.findByTestId("event-rule-r1")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Second" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add the rule" }));
-    expect(await screen.findByTestId("event-rule-r2")).toBeTruthy();
-    expect(api.myEventRules).toHaveBeenCalledTimes(2);
-    fireEvent.click(within(screen.getByTestId("event-rule-r1")).getByRole("button", { name: "Delete" }));
+    fireEvent.click(rowOf("r1").getByRole("checkbox", { name: "Select this row" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByTestId("confirmation")).toHaveTextContent("Delete 1 rule(s): Slack mentions?");
+    expect(api.deleteMyEventRule).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(api.deleteMyEventRule).toHaveBeenCalledWith("r1"));
     await waitFor(() => expect(screen.queryByTestId("event-rule-r1")).toBeNull());
     expect(screen.getByTestId("event-rule-r2")).toBeTruthy();
-    expect(api.myEventRules).toHaveBeenCalledTimes(3);
+    expect(api.myEventRules).toHaveBeenCalledTimes(2);
   });
 
   it("links to the My accounts card, where a Slack, Teams or Notion account is linked", async () => {
@@ -169,7 +192,7 @@ describe("my event rules (S89-71)", () => {
   });
 
   it("writes the fields a proposal takes from the event, and refuses a line that is not name=/pointer", async () => {
-    show();
+    showNew();
     fireEvent.change(await screen.findByLabelText("Action"), { target: { value: "propose" } });
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Triage" } });
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: "web" } });
@@ -193,7 +216,7 @@ describe("my event rules (S89-71)", () => {
   });
 
   it("offers no fields for the other actions", async () => {
-    show();
+    showNew();
     await screen.findByLabelText("Action");
     expect(screen.queryByLabelText("Fields taken from the event")).toBeNull();
   });

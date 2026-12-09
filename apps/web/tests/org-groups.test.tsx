@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import GroupPage from "@/app/admin/groups/[slug]/page";
+import NewGroupPage from "@/app/admin/groups/new/page";
 import GroupsPage from "@/app/admin/groups/page";
 import { adminGroups, sectionOf } from "@/components/shell/navigation";
 import { api, ApiError } from "@/lib/api";
@@ -66,6 +67,17 @@ function list() {
   );
 }
 
+function creation() {
+  return render(
+    <QueryClientProvider client={client()}>
+      <NewGroupPage />
+    </QueryClientProvider>,
+  );
+}
+
+/** A group's row in the list: the row its testid'd first cell sits in. */
+const rowOf = async (slug: string) => within((await screen.findByTestId(`group-${slug}`)).closest("tr")!);
+
 async function one(slug = "release-captains") {
   const params = Promise.resolve({ slug });
   await act(async () => {
@@ -91,21 +103,58 @@ describe("the Groups page (ADR 0160)", () => {
       items: [group(), group({ slug: "platform-team", name: "Platform team", source: "scim", member_count: 4, description: null })],
     });
     list();
-    const captains = within(await screen.findByTestId("group-release-captains"));
+    const captains = await rowOf("release-captains");
     expect(api.orgGroups).toHaveBeenCalledWith("acme");
-    expect(captains.getByRole("link", { name: "Release captains" })).toHaveAttribute("href", "/admin/groups/release-captains");
+    expect(captains.getByRole("link", { name: /Release captains/ })).toHaveAttribute("href", "/admin/groups/release-captains");
     expect(captains.getByText("Internal")).toBeInTheDocument();
     expect(captains.getByTestId("member-count")).toHaveTextContent("1");
-    const platform = within(screen.getByTestId("group-platform-team"));
+    const platform = await rowOf("platform-team");
     expect(platform.getByText("Identity provider (SCIM)")).toBeInTheDocument();
     expect(platform.getByTestId("member-count")).toHaveTextContent("4");
   });
 
-  it("an administrator creates an internal group and lands on its page", async () => {
-    vi.mocked(api.orgGroups).mockResolvedValue({ items: [] });
-    vi.mocked(api.createOrgGroup).mockResolvedValue(group({ member_count: 0 }));
+  it("is a list: searched, a row opening its group, Create on a page of its own (ADR 0265)", async () => {
+    vi.mocked(api.orgGroups).mockResolvedValue({
+      items: [group(), group({ slug: "platform-team", name: "Platform team", source: "scim", member_count: 4, description: null })],
+    });
     list();
-    expect(await screen.findByText("No group yet")).toBeInTheDocument();
+    await rowOf("release-captains");
+    expect(screen.getByRole("link", { name: "New group" })).toHaveAttribute("href", "/admin/groups/new");
+    expect(screen.queryByRole("button", { name: "Create the group" })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "platform" } });
+    expect(screen.queryByTestId("group-release-captains")).toBeNull();
+    fireEvent.click((await rowOf("platform-team")).getByText("4"));
+    expect(push).toHaveBeenCalledWith("/admin/groups/platform-team");
+  });
+
+  it("deletes the ticked internal groups after a confirmation, never one the identity provider pushes", async () => {
+    vi.mocked(api.orgGroups).mockResolvedValue({
+      items: [
+        group(),
+        group({ slug: "night-shift", name: "Night shift" }),
+        group({ slug: "platform-team", name: "Platform team", source: "scim", member_count: 4 }),
+      ],
+    });
+    vi.mocked(api.deleteOrgGroup).mockResolvedValue(undefined);
+    list();
+    (await rowOf("platform-team")).getByRole("checkbox", { name: "Select this row" }).click();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
+    (await rowOf("platform-team")).getByRole("checkbox", { name: "Select this row" }).click();
+    (await rowOf("release-captains")).getByRole("checkbox", { name: "Select this row" }).click();
+    (await rowOf("night-shift")).getByRole("checkbox", { name: "Select this row" }).click();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByTestId("confirmation")).toHaveTextContent("Delete 2 group(s)");
+    expect(api.deleteOrgGroup).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(api.deleteOrgGroup).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.deleteOrgGroup).mock.calls.map((c) => c[1]).sort()).toEqual(["night-shift", "release-captains"]);
+  });
+
+  it("an administrator creates an internal group and lands on its page", async () => {
+    vi.mocked(api.createOrgGroup).mockResolvedValue(group({ member_count: 0 }));
+    creation();
+    fireEvent.change(screen.getByLabelText("Slug"), { target: { value: "new" } });
+    expect(screen.getByText(/is the address of this page/)).toBeInTheDocument();
     const create = screen.getByRole("button", { name: "Create the group" });
     fireEvent.change(screen.getByLabelText("Slug"), { target: { value: "Release Captains" } });
     expect(create).toBeDisabled();
@@ -121,7 +170,8 @@ describe("the Groups page (ADR 0160)", () => {
     vi.mocked(api.orgGroups).mockResolvedValue({ items: [group()] });
     list();
     expect(await screen.findByTestId("group-release-captains")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Create the group" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "New group" })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("is an entry of the administration, current on a group's page too", () => {

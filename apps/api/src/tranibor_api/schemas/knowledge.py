@@ -179,6 +179,10 @@ class KnowledgeBaseDto(Dto):
     eval_result: dict[str, Any] | None = None
     #: where its documents are synced from (S33-04); a reading of ONE base carries them
     sources: list[KnowledgeSourceDto] | None = None
+    #: how many sources the base is synced from, and the latest sync across them (None: none synced);
+    #: a listing carries both, read for its whole page in one query
+    sources_count: int = 0
+    last_synced_at: datetime | None = None
     #: the last distillation into a principles skill (S33-05)
     distillation: dict[str, Any] | None = None
     #: the project this base was created from (S39-14): its owners curate it and widen its reach

@@ -122,6 +122,7 @@ describe("the project catalogue (ADR 0241)", () => {
         "project.groups.a2a",
         "project.groups.agents",
         "project.groups.notifications",
+        "project.guardrails.permissions",
         "project.home.total",
         "project.notifications.title",
         "project.workflow.yaml",

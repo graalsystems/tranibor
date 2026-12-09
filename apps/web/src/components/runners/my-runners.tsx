@@ -3,22 +3,28 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { usePlatformRelease } from "@/components/outposts/install-outpost";
+import { DataTable, type DataColumn } from "@/components/data-table";
 import { Badge, Card, Empty, Lead, ReadState } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
-import {
-  claudeConnected,
-  connectClaudeStep,
-  type ConnectClaudeStep,
-} from "@/lib/my-runners";
+import { claudeConnected, connectClaudeStep, type ConnectClaudeStep } from "@/lib/my-runners";
 import { presence } from "@/lib/outposts";
 import type { PersonalRunner, PersonalRunnerInstance } from "@/lib/types";
 
+/** One machine of mine, with the organisation its runner belongs to. */
+interface MyInstance {
+  runner: PersonalRunner;
+  instance: PersonalRunnerInstance;
+}
+
 /**
- * My runner (S89-54, ADR 0262): the person's own machines, what each announced (modes, provider names, never a
- * value), when it was last seen, the runs that wait for it, and for each whether Claude is connected with the one
- * next step that connects it. There is no field for a token here or anywhere (ADR 0264 §4): the step is a link or
- * a command the person runs on their own machine.
+ * My runner (S89-54, ADR 0262; OR-1204A-me-runners, ADR 0265): the person's own machines in one table — the
+ * machine, its organisation, whether Claude is connected, what it announced (modes, provider names, never a
+ * value), when it was last seen, what it runs — searchable, sortable, in pages; above it, per organisation, the
+ * runs that wait for it; below it, for each machine where Claude is not connected, the one next step that
+ * connects it. There is no field for a token here or anywhere (ADR 0264 §4): the step is a link or a command the
+ * person runs on their own machine. No Create (a machine is enrolled from itself), no gesture (the API offers
+ * none on one's own runner) and no machine page: a row opens nothing.
  */
 export function MyRunners() {
   const { t } = useMessages();
@@ -31,97 +37,137 @@ export function MyRunners() {
   });
   const release = usePlatformRelease();
   const items = runners.data?.items ?? [];
+  const machines: MyInstance[] = items.flatMap((runner) =>
+    runner.instances.map((instance) => ({ runner, instance })),
+  );
+  const unconnected = machines.filter(({ instance }) => !claudeConnected(instance));
+  const columns: DataColumn<MyInstance>[] = [
+    {
+      key: "machine",
+      header: t("shell.myRunners.col.machine"),
+      cell: ({ instance }) => (
+        <span className="font-mono text-xs" data-verbatim>
+          {instance.facts.hostname ?? instance.id}
+        </span>
+      ),
+      sortValue: ({ instance }) => instance.facts.hostname ?? instance.id,
+    },
+    {
+      key: "org",
+      header: t("shell.myRunners.col.org"),
+      cell: ({ runner }) => <span data-verbatim>{runner.org}</span>,
+      sortValue: ({ runner }) => runner.org,
+    },
+    {
+      key: "claude",
+      header: t("shell.myRunners.col.claude"),
+      cell: ({ instance }) => {
+        const connected = claudeConnected(instance);
+        return (
+          <Badge tone={connected ? "ok" : "warn"} data-testid="claude-state">
+            {connected ? t("shell.myRunners.claudeConnected") : t("shell.myRunners.claudeNot")}
+          </Badge>
+        );
+      },
+      sortValue: ({ instance }) => (claudeConnected(instance) ? 1 : 0),
+    },
+    {
+      key: "modes",
+      header: t("shell.myRunners.modes"),
+      cell: ({ instance }) => (
+        <span data-verbatim>{instance.modes.join(", ") || t("shell.myRunners.modesNone")}</span>
+      ),
+      sortValue: ({ instance }) => instance.modes.join(", "),
+    },
+    {
+      key: "providers",
+      header: t("shell.myRunners.providers"),
+      cell: ({ instance }) => (
+        <span data-verbatim>{instance.providers.join(", ") || t("shell.myRunners.providersNone")}</span>
+      ),
+      sortValue: ({ instance }) => instance.providers.join(", "),
+    },
+    {
+      key: "lastSeen",
+      header: t("shell.myRunners.lastSeen"),
+      cell: ({ instance }) => presence(instance).label,
+      sortValue: ({ instance }) => instance.last_seen_at,
+    },
+    {
+      key: "running",
+      header: t("shell.myRunners.col.running"),
+      cell: ({ instance }) => (
+        <span className="text-ink-muted">
+          {t("shell.myRunners.running", { running: instance.runs_running, capacity: instance.capacity })}
+        </span>
+      ),
+      sortValue: ({ instance }) => instance.runs_running,
+    },
+  ];
   return (
     <div className="space-y-4">
       <Lead>{t("shell.myRunners.lead")}</Lead>
       <ReadState lecture={runners} quoi={t("shell.myRunners.reading")} />
       {runners.data && items.length === 0 && <Empty>{t("shell.myRunners.empty")}</Empty>}
       {items.map((runner) => (
-        <RunnerCard key={runner.slug} runner={runner} posture={methods.data?.posture} release={release} />
+        <RunnerSummary key={runner.slug} runner={runner} />
+      ))}
+      {machines.length > 0 && (
+        <DataTable
+          rows={machines}
+          columns={columns}
+          rowKey={({ instance }) => instance.id}
+          rowTestId={({ instance }) => `instance-${instance.id}`}
+          searchText={({ runner, instance }) =>
+            [runner.org, instance.facts.hostname, instance.id, ...instance.modes, ...instance.providers]
+              .filter(Boolean)
+              .join(" ")
+          }
+          searchPlaceholder={t("shell.myRunners.search")}
+          caption={t("shell.myRunners.instances")}
+          initialSort={{ key: "machine", direction: "asc" }}
+        />
+      )}
+      {unconnected.map(({ instance }) => (
+        <Card
+          key={instance.id}
+          title={t("shell.myRunners.nextOn", { machine: instance.facts.hostname ?? instance.id })}
+          verbatimTitle
+          data-testid={`step-${instance.id}`}
+        >
+          <div data-testid="next-step">
+            <p className="font-medium">{t("shell.myRunners.next")}</p>
+            <Step step={connectClaudeStep(methods.data?.posture, instance, release)} />
+          </div>
+        </Card>
       ))}
     </div>
   );
 }
 
-function RunnerCard({
-  runner,
-  posture,
-  release,
-}: {
-  runner: PersonalRunner;
-  posture: "organisation" | "personal" | undefined;
-  release: string | null;
-}) {
+/** What one organisation's runner says as a whole: whether anyone is there, the runs that wait, a pause. */
+function RunnerSummary({ runner }: { runner: PersonalRunner }) {
   const { t } = useMessages();
   const seen = presence(runner);
   return (
-    <Card
-      title={t("shell.myRunners.org", { org: runner.org })}
-      verbatimTitle
-      action={<Badge tone={seen.online ? "ok" : "neutral"}>{seen.label}</Badge>}
+    <div
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"
       data-testid={`my-runner-${runner.org}`}
     >
-      <p className="text-sm text-ink-muted" data-testid="runs-waiting">
+      <span className="font-medium" data-verbatim>
+        {t("shell.myRunners.org", { org: runner.org })}
+      </span>
+      <Badge tone={seen.online ? "ok" : "neutral"}>{seen.label}</Badge>
+      <span className="text-ink-muted" data-testid="runs-waiting">
         {runner.runs_waiting === 1
           ? t("shell.myRunners.waitingOne")
           : t("shell.myRunners.waiting", { count: runner.runs_waiting })}
-      </p>
+      </span>
       {runner.paused_by && (
-        <p className="text-sm text-ink-muted">{t("shell.myRunners.pausedBy", { who: runner.paused_by })}</p>
+        <span className="text-ink-muted">{t("shell.myRunners.pausedBy", { who: runner.paused_by })}</span>
       )}
-      {runner.instances.length === 0 ? (
-        <p className="mt-2 text-sm">{t("shell.myRunners.noInstances")}</p>
-      ) : (
-        <ul className="mt-3 space-y-3" aria-label={t("shell.myRunners.instances")}>
-          {runner.instances.map((instance) => (
-            <InstanceRow key={instance.id} instance={instance} posture={posture} release={release} />
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
-function InstanceRow({
-  instance,
-  posture,
-  release,
-}: {
-  instance: PersonalRunnerInstance;
-  posture: "organisation" | "personal" | undefined;
-  release: string | null;
-}) {
-  const { t } = useMessages();
-  const seen = presence(instance);
-  const connected = claudeConnected(instance);
-  return (
-    <li className="rounded-md border border-line p-3 text-sm" data-testid={`instance-${instance.id}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-xs" data-verbatim>
-          {instance.facts.hostname ?? instance.id}
-        </span>
-        <Badge tone={connected ? "ok" : "warn"} data-testid="claude-state">
-          {connected ? t("shell.myRunners.claudeConnected") : t("shell.myRunners.claudeNot")}
-        </Badge>
-      </div>
-      <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
-        <dt className="text-ink-muted">{t("shell.myRunners.modes")}</dt>
-        <dd data-verbatim>{instance.modes.join(", ") || t("shell.myRunners.modesNone")}</dd>
-        <dt className="text-ink-muted">{t("shell.myRunners.providers")}</dt>
-        <dd data-verbatim>{instance.providers.join(", ") || t("shell.myRunners.providersNone")}</dd>
-        <dt className="text-ink-muted">{t("shell.myRunners.lastSeen")}</dt>
-        <dd>{seen.label}</dd>
-        <dd className="sm:col-span-2 text-ink-muted">
-          {t("shell.myRunners.running", { running: instance.runs_running, capacity: instance.capacity })}
-        </dd>
-      </dl>
-      {!connected && (
-        <div className="mt-2" data-testid="next-step">
-          <p className="font-medium">{t("shell.myRunners.next")}</p>
-          <Step step={connectClaudeStep(posture, instance, release)} />
-        </div>
-      )}
-    </li>
+      {runner.instances.length === 0 && <span>{t("shell.myRunners.noInstances")}</span>}
+    </div>
   );
 }
 

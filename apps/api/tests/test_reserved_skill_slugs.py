@@ -1,8 +1,8 @@
 """A new skill may not take the slug of a console page (S55-17).
 
 A skill's page is `/skills/<slug>`, and the console's own pages there win over it: `library` is the
-skills library, `catalogue` redirects to it (S55-15). A skill of that slug was published, listed, and
-could never be opened.
+skills library, `catalogue` redirects to it (S55-15), `new` imports a skill (OR-1204A-skills). A skill
+of that slug was published, listed, and could never be opened.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def _reserved(response: Any) -> None:
     ]
 
 
-@pytest.mark.parametrize("slug", ["library", "catalogue"])
+@pytest.mark.parametrize("slug", ["library", "catalogue", "new"])
 async def test_a_new_skill_named_after_a_console_page_is_refused(
     client: AsyncClient, admin: str, slug: str
 ) -> None:

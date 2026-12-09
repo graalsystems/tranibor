@@ -526,7 +526,8 @@ export function projectTrail(
   t: Translate = english,
 ): BreadcrumbStep[] | null {
   const base = `/p/${encodeURIComponent(slug)}`;
-  if (/\/(items|runs)\//.test(pathname.slice(base.length))) return null;
+  // A ticket and a run write their own trail; the page that files a new ticket does not.
+  if (/\/(items|runs)\/(?!new$)/.test(pathname.slice(base.length))) return null;
   const section = sectionOf(pathname, projectGroups(slug, {}, t));
   if (!section || section.href === base) return [];
   const reste = pathname.slice(section.href.length).split("/").filter(Boolean);
@@ -547,7 +548,12 @@ export function projectTrail(
 /** The fixed pages under a section, by their path below the project: named, never shown as a raw segment. */
 const PAGES_OF_A_SECTION: Record<string, MessageKey> = {
   "/workflows/library": "shell.nav.pageLibrary",
+  "/agents/pin": "shell.nav.pagePinAgent",
+  "/knowledge/new": "shell.nav.pageNewKnowledgeBase",
+  // `/items/new` sits under the board's section, which `/items` belongs to.
+  "/board/new": "shell.nav.pageNewWorkItem",
   "/workflows/new": "shell.nav.pageNewWorkflow",
+  "/members/new": "shell.nav.pageInviteMember",
   // The settings' groups (S55-07, `components/project-settings/groups.tsx`).
   "/settings/general": "shell.nav.pageGeneral",
   "/settings/connections": "shell.nav.pageConnections",

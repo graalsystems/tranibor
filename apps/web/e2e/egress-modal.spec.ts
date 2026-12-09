@@ -40,7 +40,7 @@ test("catalogue-style add: the modal names the host, shows the platform change, 
 
 test("a developer asks an administrator: the request carries the prefilled reason and origin", async ({ page }) => {
   await page.addInitScript(() => window.sessionStorage.setItem("tranibor.mock.role", "contributor"));
-  await page.goto("/skills");
+  await page.goto("/skills/new");
   await page.getByLabel("Repository").fill("https://gitlab.com/acme/skills");
   await page.getByRole("button", { name: "Preview" }).click();
   const modal = page.getByTestId("egress-modal");

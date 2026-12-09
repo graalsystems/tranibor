@@ -92,9 +92,9 @@ describe("a workflow under a console page's name is renamed from the list (S55-1
     await act(async () => {
       render(wrap(<WorkflowsPage params={Promise.resolve({ slug: "hr" })} />));
     });
-    await screen.findByTestId("workflow-card-library");
-    const cards = screen.getByRole("list", { name: "Workflows" });
-    const hrefs = within(cards)
+    await screen.findByTestId("workflow-row-library");
+    const table = screen.getByRole("table", { name: "Workflows" });
+    const hrefs = within(table)
       .getAllByRole("link")
       .map((link) => link.getAttribute("href"));
     expect(hrefs).toContain("/p/hr/workflows/offboarding");
@@ -152,13 +152,14 @@ describe("a skill under a console page's slug opens on the list (S55-18)", () =>
   it("links to the list's view of it, never to its hidden page, and says why", async () => {
     expect(skillHref("library")).toBe("/skills?skill=library");
     expect(skillHref("catalogue")).toBe("/skills?skill=catalogue");
+    expect(skillHref("new")).toBe("/skills?skill=new");
     expect(skillHref("pdf")).toBe("/skills/pdf");
     await act(async () => {
       render(wrap(<SkillsPage />));
     });
     const table = await screen.findByTestId("installed-skills");
-    expect(within(table).getByRole("link", { name: "library" })).toHaveAttribute("href", "/skills?skill=library");
-    expect(within(table).getByRole("link", { name: "pdf" })).toHaveAttribute("href", "/skills/pdf");
+    expect(within(table).getByRole("link", { name: /^library/ })).toHaveAttribute("href", "/skills?skill=library");
+    expect(within(table).getByRole("link", { name: /^pdf/ })).toHaveAttribute("href", "/skills/pdf");
     expect(screen.getByTestId("skill-hidden-library")).toHaveTextContent("This name is now used by a console page");
     expect(screen.queryByTestId("skill-hidden-pdf")).toBeNull();
   });
