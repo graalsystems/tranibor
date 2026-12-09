@@ -32,6 +32,10 @@ class LaunchPlan:
     #: Loopback ports the agent connects to in its own process tree (opencode's ACP layer talks to its own
     #: HTTP server): the confinement's port rule must let them through (S65-04a).
     local_ports: tuple[int, ...] = ()
+    #: The file of `files` whose configuration makes the step's playbook the agent's system prompt
+    #: (opencode's `opencode.json`, #2836). When the runner wrote it, the first prompt carries the task
+    #: without the playbook; when it did not (the repository has its own), the playbook stays in it.
+    instructions_file: str | None = None
 
     def materialize_home(self, home: Path) -> list[str]:
         """Writes `home_files` under the agent's `$HOME`. The directory belongs to the run, so

@@ -137,6 +137,27 @@ async def test_the_administrator_sees_the_sections_the_developer_does_not(
             id="method-not-served",
         ),
         pytest.param(lambda m: m.update(icon="rocket"), INVALID, id="icon-outside-the-vocabulary"),
+        pytest.param(
+            lambda m: m["blocks"][1].update(
+                create={"kind": "action", "label": "add", "path": "/orgs/{org}/scim/nowhere"}
+            ),
+            NO_ROUTE,
+            id="create-path-not-served",
+        ),
+        pytest.param(
+            lambda m: m["blocks"][1].update(
+                bulk_actions=[{"kind": "action", "label": "x", "path": "/orgs/{org}/scim/tokens/{id}"}]
+            ),
+            NO_ROUTE,
+            id="bulk-method-not-served",
+        ),
+        pytest.param(
+            lambda m: m["blocks"][1].update(
+                bulk_actions=[{**m["blocks"][1]["row_actions"][0], "reauth": True}]
+            ),
+            INVALID,
+            id="bulk-action-with-reauth",
+        ),
     ],
 )
 def test_a_section_that_does_not_hold_stops_the_start_up(alteration: Any, reason: str) -> None:
@@ -316,3 +337,25 @@ def test_the_core_announces_theme_preview_and_serves_its_list_path() -> None:
     # A preview needs its list, and takes nothing the schema does not name.
     assert list(validator.iter_errors({**SCIM, "blocks": [{"kind": "preview", "title": "t"}]}))
     assert list(validator.iter_errors({**SCIM, "blocks": [{**block, "tokens": {}}]}))
+
+
+def test_the_core_announces_table_list_and_serves_create_and_bulk_paths() -> None:
+    """OR-1204A (ADR 0265): a table declares its creation and bulk gestures; the console calls their paths."""
+    from jsonschema import Draft202012Validator
+    from tranibor_api.extensions import SECTION_FEATURES, section_paths
+
+    assert "table_list" in SECTION_FEATURES
+    section = copy.deepcopy(SCIM)
+    table = section["blocks"][1]
+    table["create"] = {"kind": "action", "label": "add a token", "path": "/orgs/{org}/scim/tokens"}
+    table["bulk_actions"] = [copy.deepcopy(table["row_actions"][0])]
+    validator = Draft202012Validator(contracts.load_schema("ui-manifest.schema.json"))
+    assert not list(validator.iter_errors(section))
+    paths = section_paths(section)
+    assert ("POST", "/orgs/{org}/scim/tokens") in paths
+    assert paths.count(("DELETE", "/orgs/{org}/scim/tokens/{id}")) == 2, "the row action and the bulk one"
+    # A bulk gesture never needs a fresh sign-in: one step-up would otherwise replay on every row.
+    table["bulk_actions"][0]["reauth"] = True
+    assert list(validator.iter_errors(section))
+    table["bulk_actions"][0]["reauth"] = False
+    assert not list(validator.iter_errors(section))

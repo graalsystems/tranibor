@@ -573,7 +573,9 @@ async def run_turn(
                 if on_delta is not None and answer.output_text.startswith(streamed) and rest:
                     await on_delta(rest)  # what the answer pruned before this look read it
                 return answer
-            gone = await _gone(runner, offer_id)
+            # The look writes (it lapses a lease, closes a lost run): a cancel inside one of its statements
+            # left its lock behind, and the withdrawal and the turn's end were refused (SQLite).
+            gone = await _finishing(_gone(runner, offer_id))
             if gone is None and time.monotonic() - began > (TURN_MINUTES + 1) * 60:
                 gone = (TIMEOUT, f"the turn took more than {TURN_MINUTES} minutes")
             if gone is None:

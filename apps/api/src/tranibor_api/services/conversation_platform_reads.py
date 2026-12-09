@@ -217,8 +217,11 @@ def _numbered(tool: str, structured: Any, arguments: Mapping[str, Any], console:
         title = f"{structured.get('key') or 'artefact'} · {structured['name']}"
         return turn.number("artifact", key, title, _path(structured), version)
     if tool == "summarize_run" and structured.get("run"):
-        title = f"Run {structured.get('stage') or ''} ({structured.get('status') or '?'})".replace("  ", " ")
-        return turn.number("run", str(structured["run"]), title, _path(structured))
+        phrase, params = _run_title(structured)
+        title = SOURCE_PHRASES[phrase].format(**params)
+        return turn.number(
+            "run", str(structured["run"]), title, _path(structured), title_key=phrase, params=params
+        )
     return _numbered_list(turn, tool, structured, arguments, console.rstrip("/"))
 
 
@@ -265,7 +268,20 @@ SOURCE_PHRASES: dict[str, str] = {
     "ask.source.workflow_of": "How {project} works",
     "ask.source.changes_since": "What changed since {since}",
     "ask.source.changes": "What changed",
+    # A run read by `summarize_run` (S63-113): `status` is the run's code (`succeeded`); the console says
+    # it in words through `ask.source.status.<code>` (the English keeps the code).
+    "ask.source.run": "Run {stage} ({status})",
+    "ask.source.run_no_stage": "Run ({status})",
 }
+
+
+def _run_title(structured: dict[str, Any]) -> tuple[str, dict[str, str]]:
+    """The source line of a run: the stage it ran and its status, as a catalogue key plus what fills it."""
+    status = str(structured.get("status") or "?")
+    stage = str(structured.get("stage") or "").strip()
+    if stage:
+        return "ask.source.run", {"stage": stage, "status": status}
+    return "ask.source.run_no_stage", {"status": status}
 
 
 def _list_title(

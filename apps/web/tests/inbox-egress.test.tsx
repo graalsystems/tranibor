@@ -16,6 +16,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       projects: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false } }),
       workItems: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false } }),
       orgActions: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } }),
+      myPending: vi.fn().mockResolvedValue({ items: [] }),
       budgetAlerts: vi.fn().mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } }),
       orgEgress: vi.fn(),
       approveOrgEgressRequest: vi.fn().mockResolvedValue({}),
@@ -55,7 +56,7 @@ function view() {
 
 beforeEach(() => vi.clearAllMocks());
 
-describe("the inbox's network access card (S39-22)", () => {
+describe("a network access request in the inbox (S39-22)", () => {
   it("lists the request with its host, family, reason, origin link and who asked", async () => {
     vi.mocked(api.orgEgress).mockResolvedValue(overview([request()], true));
     view();
@@ -73,7 +74,7 @@ describe("the inbox's network access card (S39-22)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
     await waitFor(() => expect(api.approveOrgEgressRequest).toHaveBeenCalledWith("acme", "eg-1"));
     await waitFor(() => expect(screen.queryByTestId("egress-eg-1")).toBeNull());
-    expect(screen.getByText("No request waits")).toBeInTheDocument();
+    expect(screen.getByText("Nothing waits for you")).toBeInTheDocument();
   });
 
   it("an administrator can refuse", async () => {
@@ -83,12 +84,15 @@ describe("the inbox's network access card (S39-22)", () => {
     await waitFor(() => expect(api.refuseOrgEgressRequest).toHaveBeenCalledWith("acme", "eg-1"));
   });
 
-  it("anyone else reads it, and is told an administrator decides", async () => {
+  it("anyone else reads it among what waits for others, and is told an administrator decides", async () => {
     vi.mocked(api.orgEgress).mockResolvedValue(overview([request()], false));
     view();
+    // Not the caller's to decide: it is not counted as theirs, and is listed under the others.
+    fireEvent.click(await screen.findByRole("tab", { name: "Addressed to others (1)" }));
+    expect(screen.getByRole("tab", { name: "Addressed to you (0)" })).toBeInTheDocument();
     const card = await screen.findByTestId("egress-eg-1");
     expect(within(card).queryByRole("button", { name: "Approve" })).toBeNull();
-    expect(card.textContent).toContain("an administrator decides");
+    expect(card.textContent).toMatch(/an administrator decides/i);
   });
 
   it("is an organisation card: a project's inbox does not read it", () => {
@@ -99,7 +103,7 @@ describe("the inbox's network access card (S39-22)", () => {
       </QueryClientProvider>,
     );
     expect(api.orgEgress).not.toHaveBeenCalled();
-    expect(screen.queryByText("Network access")).toBeNull();
+    expect(screen.queryByText(/network access/i)).toBeNull();
   });
 });
 

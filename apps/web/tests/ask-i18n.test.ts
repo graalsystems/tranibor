@@ -7,6 +7,7 @@ import { ASK_ERROR_CODES, askErrorCodeOf, askErrorKey } from "@/lib/ask-errors";
 import { dispatchEvent, type TurnHandlers } from "@/lib/assistants-api";
 import { en } from "@/lib/i18n/en";
 import { fr } from "@/lib/i18n/fr";
+import { hardCodedStrings, strip } from "./ask-scan";
 
 const SRC = path.resolve(__dirname, "../src");
 // Every Ask screen: the components, the /ask pages and the conversation view (home box, strip, cards).
@@ -27,25 +28,8 @@ const files = [
   ...SCREEN_FILES,
 ];
 
-/** Source with comments and imports removed, so that only what a person could read is left. */
-function code(name: string): string {
-  return readFileSync(path.join(SRC, name), "utf8")
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/^\s*\/\/.*$/gm, "")
-    .replace(/^import .*$/gm, "")
-    // Type arguments (`Promise<unknown>`) are not text.
-    .replace(/\b[A-Z]\w*<[^<>()]*>/g, "T");
-}
-
-/** Plain words touching a JSX expression (`Hello {name}`, `{count} items`): punctuation of code is not text. */
-const KEYWORDS = new Set(["catch", "finally", "return", "else", "try", "default", "void", "async"]);
-function textNextToExpressions(source: string): string[] {
-  const out: string[] = [];
-  const words = String.raw`([A-Za-z][A-Za-z ,.'!?…-]*[A-Za-z.!?…:])`;
-  for (const m of source.matchAll(new RegExp(String.raw`[>}]\s*${words}\s*\{`, "g"))) out.push(m[1]!);
-  for (const m of source.matchAll(new RegExp(String.raw`\}\s*${words}\s*<`, "g"))) out.push(m[1]!);
-  return out.filter((w) => !KEYWORDS.has(w.trim()) && w.trim().length > 1 && !/^(export|interface|function|const|let|type|import)\b/.test(w.trim()));
-}
+/** A file's source with comments and imports removed. */
+const code = (name: string): string => strip(readFileSync(path.join(SRC, name), "utf8"));
 
 describe("the Ask screens are in the catalogues (S63-47)", () => {
   it("finds the Ask components", () => {
@@ -79,30 +63,7 @@ describe("the Ask screens are in the catalogues (S63-47)", () => {
   });
 
   it("has no hard-coded user-facing string: no JSX text, no literal prop, no literal message", () => {
-    const found: string[] = [];
-    // Props that carry code, not words: a literal in any other string prop that reads as words is a finding.
-    const TECHNICAL = new Set([
-      "aria-keyshortcuts", "className", "href", "type", "key", "id", "role", "name", "htmlFor", "target", "rel", "tone", "size", "variant",
-      "value", "data-testid", "autoComplete", "inputMode", "method", "action", "src", "width", "height", "viewBox",
-      "d", "fill", "stroke", "strokeWidth", "side", "align", "padding", "as", "kind", "mode", "lang", "dir", "icon",
-      "accept", "pattern", "step", "min", "max", "rows", "cols", "style", "color", "level", "density",
-    ]);
-    const words = (v: string) => /[A-Za-z]{2,}/.test(v) && (/\s/.test(v.trim()) || /^[A-Z]/.test(v));
-    for (const name of files) {
-      // A key given to `t(...)` is the catalogue's business, checked above.
-      const source = code(name).replace(/\bt\(\s*"[^"]+"/g, "t(KEY");
-      if (name.endsWith(".tsx")) {
-        // Text between two tags, across lines; and text touching an expression (`Hello {name}`, `{count} items`).
-        for (const m of source.matchAll(/>\s*([A-Za-z][^<>{}=;]*[A-Za-z.!?…])\s*</g)) found.push(`${name}: text "${m[1]}"`);
-        for (const w of textNextToExpressions(source)) found.push(`${name}: text next to an expression "${w}"`);
-      }
-      // A literal string prop whatever its name, minus the technical ones (this replaces a fixed list of four).
-      for (const m of source.matchAll(/\s([A-Za-z][\w-]*)="([^"{}]+)"/g)) {
-        const [, prop, value] = m;
-        if (!TECHNICAL.has(prop!) && !prop!.startsWith("data-") && words(value!)) found.push(`${name}: prop ${prop}="${value}"`);
-      }
-      for (const m of source.matchAll(/\bsetError\([^;\n]*[(:?]\s*"([A-Za-z][A-Za-z ,.'-]{5,})"/g)) found.push(`${name}: message "${m[1]}"`);
-    }
+    const found = files.flatMap((name) => hardCodedStrings(name, readFileSync(path.join(SRC, name), "utf8")));
     expect(found).toEqual([]);
   });
 
@@ -112,15 +73,30 @@ describe("the Ask screens are in the catalogues (S63-47)", () => {
     // literal (`${a} left`), a string in a .ts module that a screen imports (lib/*), and text produced by a
     // component the scan does not read. Those are covered by the key checks above only when they go through
     // t(...); the English/French pair of tests for a screen renders it in French and compares.
-    const scan = (source: string) => {
-      const out: string[] = [];
-      for (const m of source.matchAll(/>\s*([A-Za-z][^<>{}=;]*[A-Za-z.!?…])\s*</g)) out.push(m[1]!);
-      return [...out, ...textNextToExpressions(source)];
-    };
+    const scan = (source: string) => hardCodedStrings("x.tsx", source).map((f) => f.replace(/^x\.tsx: /, ""));
     expect(scan("<p>\n  Nothing to do\n  here.\n</p>")).toHaveLength(1); // multi-line text
-    expect(scan("<p>Hello {name}</p>")).toEqual(["Hello"]); // text before an expression
-    expect(scan("<p>{count} items</p>")).toEqual(["items"]); // text after an expression
+    expect(scan("<p>Hello {name}</p>")).toEqual(['text next to an expression "Hello"']); // text before an expression
+    expect(scan("<p>{count} items</p>")).toEqual(['text next to an expression "items"']); // text after an expression
     expect(scan("<p>{t(KEY)}</p>")).toEqual([]);
+    expect(scan('<p>{t("ask.title")}</p>')).toEqual([]); // a key is the catalogue's business
+  });
+
+  // The scan used by the real screens is the one tested here (S63-113): a violating snippet is found by it.
+  it("finds a violating snippet with the same function the screens are scanned with", () => {
+    const snippet = [
+      "export function Card() {",
+      '  return <section aria-label="Close the panel"><p>Nothing to show</p><Button title="Retry the turn" kind="primary" /></section>;',
+      "}",
+      'function f() { setError(ok ? "The research could not start" : null); }',
+    ].join("\n");
+    expect(hardCodedStrings("card.tsx", snippet)).toEqual([
+      'card.tsx: text "Nothing to show"',
+      'card.tsx: prop aria-label="Close the panel"',
+      'card.tsx: prop title="Retry the turn"',
+      'card.tsx: message "The research could not start"',
+    ]);
+    // A .ts module has no JSX: only its literal messages count.
+    expect(hardCodedStrings("lib.ts", "<p>Nothing to show</p>")).toEqual([]);
   });
 });
 

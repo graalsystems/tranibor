@@ -70,6 +70,37 @@ def declares_person_reach(document: dict[str, Any] | None) -> bool:
     return any(isinstance(item, dict) and item.get("reach") == "person" for item in needs)
 
 
+async def house_assistant_reach(session: AsyncSession, org_id: str) -> tuple[str | None, bool]:
+    """The organisation's house assistant (`ask`, ADR 0236): its installation's slug (None when Ask is not
+    installed) and whether it declares `reach: person`, the one thing that makes it search the bases its
+    person reads (S63-89): without it, "What Ask can read" would say a base is searched when no discussion
+    is offered `knowledge_search` over it, and the page links the installation whose readiness says why."""
+    from .ask_install import ASSISTANT, PLUGIN
+    from .assistants import manifest
+
+    # Only (org, slug) is unique: an organisation may install Ask more than once (one per audience). Every
+    # such installation reads the organisation's one plugin row, so the first by slug says it for all.
+    row = (
+        (
+            await session.execute(
+                select(AssistantInstallation)
+                .where(
+                    AssistantInstallation.org_id == org_id,
+                    AssistantInstallation.plugin == PLUGIN,
+                    AssistantInstallation.assistant_name == ASSISTANT,
+                )
+                .order_by(AssistantInstallation.slug)
+                .limit(1)
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if row is None:
+        return None, False
+    return row.slug, declares_person_reach(await manifest(session, row))
+
+
 def _focus_project(record: AgentSessionRecord) -> str | None:
     """The project slug the discussion is about, when the opening context says so: a hint that only ranks."""
     value = (record.context or {}).get("project")

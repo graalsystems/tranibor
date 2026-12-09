@@ -4,53 +4,114 @@
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { KeyRound } from "lucide-react";
 import {
   Badge,
   Button,
   Card,
-  Empty,
   ErrorNote,
+  Field,
   Input,
   ReadState,
 } from "@/components/ui";
-import { ConfirmedGesture } from "@/components/confirmed-gesture";
+import { DataTable, type DataColumn } from "@/components/data-table";
 import { api } from "@/lib/api";
 import { relative, shortDate } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
+import type { ApiToken } from "@/lib/types";
 import { useTokens } from "@/lib/use-tokens";
 
+/** The page that creates an access token (ADR 0265 §4): its clear text is shown there, once. */
+export const NEW_TOKEN_HREF = "/account/tokens/new";
+
 /**
- * The signed-in person's access tokens: the list, their creation and their revocation. They belong to
- * the person, not to the organisation: the card lives on "My account" (`/account`), not in the
- * administration.
+ * The signed-in person's access tokens (OR-1204A-account-lists, ADR 0265): one row per token — its name, what it
+ * opens, when it expires, when and by what it was last used — searchable, sortable, in pages; the server pages
+ * them (ADR 0206), so Next on the last loaded page asks for the following one. Ticked tokens are revoked
+ * together, after a confirmation; creating one opens its own page. They belong to the person, not to the
+ * organisation: the list lives on "My account" (`/account`), not in the administration.
  */
 export function AccessTokensCard({ className }: { className?: string }) {
   const queryClient = useQueryClient();
   const tokens = useTokens();
   const { t } = useMessages();
-  const [error, setError] = useState<string | null>(null);
-  const [tokenName, setTokenName] = useState("");
-  const [tokenClair, setTokenClair] = useState<string | null>(null);
   // The instant the page opened: a token is said expired against it, not against each render.
   const [openedAt] = useState(() => Date.now());
+  const expired = (token: ApiToken) =>
+    token.expires_at != null &&
+    new Date(token.expires_at).getTime() <= openedAt;
 
-  async function frapper() {
-    setError(null);
-    try {
-      const created = await api.createToken({
-        name: tokenName || "cli",
-        expires_in_days: 90,
-      });
-      setTokenClair(created.token);
-      setTokenName("");
-      void queryClient.invalidateQueries({ queryKey: ["tokens"] });
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("shell.tokensCard.refused"),
-      );
-    }
-  }
+  const columns: DataColumn<ApiToken>[] = [
+    {
+      key: "name",
+      header: t("shell.tokensCard.name"),
+      cell: (token) => (
+        <span className="flex flex-wrap items-center gap-2" data-testid="token">
+          <KeyRound
+            aria-hidden
+            className="size-4 shrink-0 text-ink-muted"
+            strokeWidth={1.75}
+          />
+          <span className="font-mono" data-verbatim>
+            {token.name}
+          </span>
+          {expired(token) && (
+            <Badge tone="warn" variant="soft">
+              {t("shell.tokensCard.expiredBadge")}
+            </Badge>
+          )}
+        </span>
+      ),
+      sortValue: (token) => token.name,
+    },
+    {
+      key: "opens",
+      header: t("shell.tokensCard.col.opens"),
+      cell: (token) => (
+        <span className="text-xs">{t(tokenScopeSentence(token.scopes))}</span>
+      ),
+      sortValue: (token) => t(tokenScopeSentence(token.scopes)),
+    },
+    {
+      key: "expires",
+      header: t("shell.tokensCard.col.expires"),
+      cell: (token) => (
+        <span className="text-xs">
+          {token.expires_at
+            ? t(
+                expired(token)
+                  ? "shell.tokensCard.expiredOn"
+                  : "shell.tokensCard.expiresOn",
+                { date: shortDate(token.expires_at) },
+              )
+            : t("shell.tokensCard.expiresNever")}
+        </span>
+      ),
+      sortValue: (token) => token.expires_at,
+    },
+    {
+      key: "lastUsed",
+      header: t("shell.tokensCard.col.lastUsed"),
+      cell: (token) => (
+        <span className="text-xs">
+          {token.last_used_at
+            ? t("shell.tokensCard.lastUsedOn", {
+                when: relative(token.last_used_at),
+              })
+            : t("shell.tokensCard.lastUsedNever")}
+          {token.last_client && (
+            <>
+              {" "}
+              {t("shell.tokensCard.by")}{" "}
+              <span data-verbatim>{token.last_client}</span>
+            </>
+          )}
+        </span>
+      ),
+      sortValue: (token) => token.last_used_at,
+    },
+  ];
 
   // One token, one name, one place (S23-14): "API token", "token for Claude Code" and "MCP client" were
   // three names for the same object. Here, the list of ALL the person's tokens, and their revocation;
@@ -63,131 +124,149 @@ export function AccessTokensCard({ className }: { className?: string }) {
         {t("shell.tokensCard.or")}{" "}
         <Link href="/agents">{t("shell.nav.agents")}</Link>).
       </p>
-      {error && <ErrorNote>{error}</ErrorNote>}
-      {/* The clear text exists only here, once: it is never stored or shown again. */}
-      {tokenClair && (
-        <div className="mb-3 border border-line border-l-2 border-l-accent bg-surface p-3 text-sm">
-          <p className="text-xs text-ink-muted">
-            {t("shell.tokensCard.copyNow")}
-          </p>
-          <code className="block break-all font-mono text-xs">
-            {tokenClair}
-          </code>
-        </div>
-      )}
-      <form
-        className="mb-4 flex flex-wrap items-end gap-2 text-sm"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void frapper();
-        }}
-      >
-        <label className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-xs text-ink-muted">
-            {t("shell.tokensCard.name")}
-          </span>
-          <Input
-            value={tokenName}
-            onChange={(event) => setTokenName(event.target.value)}
-            placeholder="cli"
-            className="min-w-0 flex-1"
-          />
-        </label>
-        <Button size="sm" tone="primary" type="submit">
-          {t("shell.tokensCard.create")}
-        </Button>
-      </form>
-      <ul
-        aria-label={t("shell.tokensCard.yours")}
-        className="divide-y divide-line"
-      >
-        {tokens.rows.map((token) => {
-          const expired =
-            token.expires_at != null &&
-            new Date(token.expires_at).getTime() <= openedAt;
-          return (
-            <li
-              key={token.id}
-              data-testid="token"
-              className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0"
-            >
-              <KeyRound
-                aria-hidden
-                className="mt-0.5 size-4 shrink-0 text-ink-muted"
-                strokeWidth={1.75}
-              />
-              <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="font-mono" data-verbatim>
-                    {token.name}
-                  </span>
-                  {expired && (
-                    <Badge tone="warn" variant="soft">
-                      {t("shell.tokensCard.expiredBadge")}
-                    </Badge>
-                  )}
-                </p>
-                <p className="text-xs text-ink-muted">
-                  {t(tokenScopeSentence(token.scopes))} ·{" "}
-                  {token.expires_at
-                    ? t(
-                        expired
-                          ? "shell.tokensCard.expiredOn"
-                          : "shell.tokensCard.expiresOn",
-                        {
-                          date: shortDate(token.expires_at),
-                        },
-                      )
-                    : t("shell.tokensCard.expiresNever")}{" "}
-                  ·{" "}
-                  {token.last_used_at
-                    ? t("shell.tokensCard.lastUsedOn", {
-                        when: relative(token.last_used_at),
-                      })
-                    : t("shell.tokensCard.lastUsedNever")}
-                  {token.last_client && (
-                    <>
-                      {" "}
-                      {t("shell.tokensCard.by")}{" "}
-                      <span data-verbatim>{token.last_client}</span>
-                    </>
-                  )}
-                </p>
-              </div>
-              <ConfirmedGesture
-                tonDuBouton="danger"
-                question={t("shell.tokensCard.revokeQuestion", {
-                  name: token.name,
-                })}
-                confirmer={t("shell.tokensCard.revokeConfirm", {
-                  name: token.name,
-                })}
-                action={async () => {
-                  await api.revokeToken(token.id);
+      {tokens.error ? (
+        <ErrorNote>{String(tokens.error)}</ErrorNote>
+      ) : !tokens.data ? (
+        <ReadState lecture={tokens} quoi={t("shell.tokensCard.read")} />
+      ) : (
+        <DataTable
+          rows={tokens.rows}
+          columns={columns}
+          rowKey={(token) => token.id}
+          searchText={(token) =>
+            [token.name, token.last_client, t(tokenScopeSentence(token.scopes))]
+              .filter(Boolean)
+              .join(" ")
+          }
+          searchPlaceholder={t("shell.tokensCard.search")}
+          bulkActions={[
+            {
+              key: "revoke",
+              label: t("shell.tokensCard.revoke"),
+              tone: "danger",
+              confirm: (rows) =>
+                rows.length === 1
+                  ? t("shell.tokensCard.revokeQuestion", {
+                      name: rows[0]!.name,
+                    })
+                  : t("shell.tokensCard.revokeManyQuestion", {
+                      n: rows.length,
+                    }),
+              confirmLabel: (rows) =>
+                rows.length === 1
+                  ? t("shell.tokensCard.revokeConfirm", { name: rows[0]!.name })
+                  : t("shell.tokensCard.revokeMany", { n: rows.length }),
+              run: async (rows) => {
+                try {
+                  for (const token of rows) await api.revokeToken(token.id);
+                } finally {
                   await queryClient.invalidateQueries({ queryKey: ["tokens"] });
-                }}
+                }
+              },
+            },
+          ]}
+          createHref={NEW_TOKEN_HREF}
+          createLabel={t("shell.tokensCard.new")}
+          empty={t("shell.tokensCard.none")}
+          caption={t("shell.tokensCard.yours")}
+          more={{
+            hasMore: Boolean(tokens.hasNextPage),
+            loading: tokens.isFetchingNextPage,
+            load: () => tokens.fetchNextPage(),
+          }}
+        />
+      )}
+    </Card>
+  );
+}
+
+/**
+ * Create an access token (ADR 0265 §4): a name, 90 days. The clear text exists only on this page, once,
+ * after the creation: it is never stored or shown again.
+ */
+export function NewAccessToken() {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  const { t } = useMessages();
+  const [name, setName] = useState("");
+  const [clear, setClear] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function create() {
+    setError(null);
+    setBusy(true);
+    try {
+      const created = await api.createToken({
+        name: name || "cli",
+        expires_in_days: 90,
+      });
+      setClear(created.token);
+      setName("");
+      void queryClient.invalidateQueries({ queryKey: ["tokens"] });
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : t("shell.tokensCard.refused"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title={t("shell.tokensCard.new")}>
+      <div className="space-y-4">
+        {clear ? (
+          <div className="space-y-3">
+            <div className="border border-line border-l-2 border-l-accent bg-surface p-3 text-sm">
+              <p className="text-xs text-ink-muted">
+                {t("shell.tokensCard.copyNow")}
+              </p>
+              <code
+                className="block break-all font-mono text-xs"
+                data-testid="token-clear"
               >
-                {t("shell.tokensCard.revoke")}
-              </ConfirmedGesture>
-            </li>
-          );
-        })}
-      </ul>
-      <ReadState lecture={tokens} quoi={t("shell.tokensCard.read")} />
-      {tokens.isSuccess && tokens.rows.length === 0 && (
-        <Empty>{t("shell.tokensCard.none")}</Empty>
-      )}
-      {tokens.hasNextPage && (
-        <div className="mt-3">
-          <Button
-            size="sm"
-            onClick={() => void tokens.fetchNextPage()}
-            disabled={tokens.isFetchingNextPage}
+                {clear}
+              </code>
+            </div>
+            <Button
+              tone="primary"
+              onClick={() => router.push("/account#tokens")}
+            >
+              {t("shell.tokensCard.copied")}
+            </Button>
+          </div>
+        ) : (
+          <form
+            className="max-w-md space-y-3 text-sm"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy) void create();
+            }}
           >
-            {t("shell.common.more")}
-          </Button>
-        </div>
-      )}
+            <Field
+              label={t("shell.tokensCard.name")}
+              hint={t("shell.tokensCard.nameHint")}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="cli"
+                />
+              )}
+            </Field>
+            <Button tone="primary" type="submit" disabled={busy}>
+              {t("shell.tokensCard.create")}
+            </Button>
+            {error && <ErrorNote>{error}</ErrorNote>}
+          </form>
+        )}
+        <p className="text-sm">
+          <Link href="/account#tokens">{t("shell.tokensCard.back")}</Link>
+        </p>
+      </div>
     </Card>
   );
 }
@@ -196,8 +275,10 @@ export function AccessTokensCard({ className }: { className?: string }) {
 function tokenScopeSentence(scopes: string[] | null | undefined): MessageKey {
   const scopeList = scopes ?? [];
   if (scopeList.length > 0 && scopeList.every((s) => s.startsWith("mcp:")))
-    return scopeList.includes("mcp:write")
-      ? "shell.tokensCard.scopeMcpWrite"
-      : "shell.tokensCard.scopeMcpRead";
+    return scopeList.includes("mcp:admin")
+      ? "shell.tokensCard.scopeMcpAdmin"
+      : scopeList.includes("mcp:write")
+        ? "shell.tokensCard.scopeMcpWrite"
+        : "shell.tokensCard.scopeMcpRead";
   return "shell.tokensCard.scopeApi";
 }

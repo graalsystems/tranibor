@@ -30,6 +30,7 @@ import httpx
 #: Response headers worth keeping. The rest (cookies, rate-limit counters, dates) would make a
 #: re-recording differ for no reason.
 KEPT_HEADERS = ("content-type",)
+WIRE_HEADERS = ("content-encoding", "content-length", "transfer-encoding")
 
 
 class RecordingMissError(RuntimeError):
@@ -115,9 +116,12 @@ class RecordTransport(httpx.BaseTransport):
         self.directory.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         self.recorded.add(path)
+        # `content` is already decoded: the headers that describe the wire form would make
+        # httpx decode it a second time (a gzipped REST answer fails with "incorrect header check").
+        headers = [(k, v) for k, v in response.headers.multi_items() if k.lower() not in WIRE_HEADERS]
         return httpx.Response(
             response.status_code,
-            headers=response.headers,
+            headers=headers,
             content=response.content,
             request=request,
         )

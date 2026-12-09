@@ -277,6 +277,9 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.detail.readinessReading": "l'état de préparation", // lang: fr-ok
   "assistants.detail.nothingMissing": "Rien ne manque", // lang: fr-ok
   "assistants.detail.toFix": "à corriger par : {who}", // lang: fr-ok
+  "assistants.detail.notOffered":
+    "Déclaré, mais pas proposé dans les discussions (l'assistant reste prêt)", // lang: fr-ok
+  "assistants.detail.giveConnector": "Donner {connector} à l'assistant", // lang: fr-ok
   "assistants.detail.anAdmin": "un administrateur", // lang: fr-ok
   "assistants.detail.theOwners": "les propriétaires", // lang: fr-ok
   "assistants.detail.connectorFor": "Connecteur pour {need}", // lang: fr-ok
@@ -786,20 +789,18 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.plugins.title": "Plugins", // lang: fr-ok
   "assistants.plugins.intro":
     "Un plugin regroupe des agents et ce dont ils ont besoin : compétences, modèles, évaluations, procédures d'installation et serveurs MCP que la plateforme exécute. Il provient d'une source que le déploiement déclare et à laquelle il se fie par sa signature. Un plugin qui apporte un serveur ou une compétence à haut risque attend un second administrateur avant toute installation.", // lang: fr-ok
-  "assistants.plugins.installedTitle": "Installés ({count})", // lang: fr-ok
+  "assistants.plugins.uninstallMany":
+    "Désinstaller {n} plugin(s) : {names} ? Ce que chacun a apporté et que personne n'a modifié est retiré et ses serveurs s'arrêtent ; ce que l'organisation a modifié ou qu'un projet épingle reste à l'organisation.", // lang: fr-ok
+  "assistants.plugins.allPlugins": "Tous les plugins", // lang: fr-ok
   "assistants.plugins.checking": "Vérification…", // lang: fr-ok
   "assistants.plugins.check": "Rechercher des mises à jour", // lang: fr-ok
   "assistants.plugins.checkNote":
     "La version la plus récente de chaque plugin est lue depuis sa source au démarrage de la plateforme puis toutes les dix minutes. Vérifier lit les sources maintenant.", // lang: fr-ok
   "assistants.plugins.installedReading": "les plugins installés", // lang: fr-ok
-  "assistants.plugins.noneTitle": "Aucun plugin installé", // lang: fr-ok
-  "assistants.plugins.none": "Installez-en un depuis une source ci-dessous.", // lang: fr-ok
   "assistants.plugins.waitingTitle":
     "En attente d'un second administrateur ({count})", // lang: fr-ok
   "assistants.plugins.waitingIntro":
     "Chaque demande a été entièrement vérifiée à la version et à l'empreinte de contenu affichées. Un autre administrateur que celui qui l'a demandée l'approuve ; le plugin est alors récupéré de nouveau et installé seulement si son empreinte est inchangée.", // lang: fr-ok
-  "assistants.plugins.approvalsReading": "les approbations de plugins", // lang: fr-ok
-  "assistants.plugins.nothingWaits": "Rien n'attend.", // lang: fr-ok
   "assistants.plugins.approvedEarlier": "Approuvés précédemment ({count})", // lang: fr-ok
   "assistants.plugins.approvedBy": "{version} — {action}, approuvé par {by}", // lang: fr-ok
   "assistants.plugins.sources": "Sources", // lang: fr-ok
@@ -883,18 +884,48 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.plugins.index": "Index", // lang: fr-ok
   "assistants.plugins.trust": "Confiance", // lang: fr-ok
   "assistants.plugins.indexError": "L'index n'a pas pu être lu", // lang: fr-ok
-  "assistants.plugins.noPlugin": "Son index ne propose aucun plugin.", // lang: fr-ok
   "assistants.plugins.installedFrom":
-    "Installé ({version}{from}) : mettez-le à jour ou désinstallez-le ci-dessus.", // lang: fr-ok
+    "Installé ({version}{from}).", // lang: fr-ok
   "assistants.plugins.fromSource": " depuis {source}", // lang: fr-ok
   "assistants.plugins.noVersion": "Aucune version n'admet ce cœur.", // lang: fr-ok
-  "assistants.plugins.installedVersion": "Installé {version}", // lang: fr-ok
   "assistants.plugins.versions": "Versions :", // lang: fr-ok
   "assistants.plugins.core": "cœur {core}", // lang: fr-ok
   "assistants.plugins.needsCore": " (exige le cœur {core})", // lang: fr-ok
   "assistants.plugins.version": "Version", // lang: fr-ok
   "assistants.plugins.installing": "Installation…", // lang: fr-ok
   "assistants.plugins.install": "Installer", // lang: fr-ok
+  "assistants.plugins.search": "Nom, source, éditeur ou contenu", // lang: fr-ok
+  "assistants.plugins.status": "État", // lang: fr-ok
+  "assistants.plugins.offeredVersion": "Proposée", // lang: fr-ok
+  "assistants.plugins.statusNotInstalled": "Non installé", // lang: fr-ok
+  "assistants.plugins.statusNoVersion": "Aucune version pour ce cœur", // lang: fr-ok
+  "assistants.plugins.statusWaiting": "En attente d'approbation", // lang: fr-ok
+  "assistants.plugins.filterLabel": "Afficher les plugins qui sont", // lang: fr-ok
+  "assistants.plugins.filterAll": "Tous ({count})", // lang: fr-ok
+  "assistants.plugins.filterInstalled": "Installés ({count})", // lang: fr-ok
+  "assistants.plugins.filterUpdates": "Mises à jour ({count})", // lang: fr-ok
+  "assistants.plugins.filterWaiting": "En attente d'approbation ({count})", // lang: fr-ok
+  "assistants.plugins.filterAvailable": "Non installés ({count})", // lang: fr-ok
+  "assistants.plugins.sourceFilter": "Filtrer par source", // lang: fr-ok
+  "assistants.plugins.sourceAll": "Toutes les sources", // lang: fr-ok
+  "assistants.plugins.noMatchFilter": "Aucun plugin ne correspond à ce filtre.", // lang: fr-ok
+  "assistants.plugins.emptyTitle": "Aucun plugin pour l'instant", // lang: fr-ok
+  "assistants.plugins.empty": "Les sources que le déploiement déclare n'en proposent aucun, et aucun n'est installé.", // lang: fr-ok
+  "assistants.plugins.installMany": "Installer {n} plugin(s) : {names} ? Un plugin qui apporte un serveur ou une compétence à haut risque attend un second administrateur avant toute installation.", // lang: fr-ok
+  "assistants.plugins.upgrade": "Mettre à jour", // lang: fr-ok
+  "assistants.plugins.upgradeMany": "Mettre à jour {n} plugin(s) : {names} ? Ce que l'organisation a modifié reste en l'état ; un plugin qui apporte un nouveau serveur attend un second administrateur.", // lang: fr-ok
+  "assistants.plugins.bulkWaitingTitle": "En attente d'un second administrateur ({count})", // lang: fr-ok
+  "assistants.plugins.bulkWaiting": "Rien n'est encore changé pour {plugin} : il faut l'approbation d'un autre administrateur, sur sa page. Raison : {reason}", // lang: fr-ok
+  "assistants.plugins.sourcesReadingNote": "Lecture des sources : les plugins qu'elles proposent rejoignent la liste à mesure qu'elles répondent.", // lang: fr-ok
+  "assistants.plugins.sourceUnreadable": "La source {source} n'a pas répondu : les plugins qu'elle propose manquent à cette liste : {error}", // lang: fr-ok
+  "assistants.plugins.offersCount": "Plugins proposés", // lang: fr-ok
+  "assistants.plugins.sourceState": "État", // lang: fr-ok
+  "assistants.plugins.sourceRead": "Lue", // lang: fr-ok
+  "assistants.plugins.installSection": "Installer", // lang: fr-ok
+  "assistants.plugins.versionsSection": "Versions proposées", // lang: fr-ok
+  "assistants.plugins.installedSection": "Installé", // lang: fr-ok
+  "assistants.plugins.unknown": "{name} n'est ni installé dans cette organisation ni proposé par une source.", // lang: fr-ok
+  "assistants.plugins.noOffer": "Aucune source ne le propose.", // lang: fr-ok
   "assistants.mcp.custom.add": "Ajouter un serveur personnalisé", // lang: fr-ok
   "assistants.mcp.custom.title": "Un serveur MCP personnalisé", // lang: fr-ok
   "assistants.mcp.custom.intro":

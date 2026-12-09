@@ -62,6 +62,10 @@ TRIAL_STATE = "trial"
 #: repository names, the primary when absent. The platform's, not the workflow's: a workflow input may
 #: not take this name, and `metadata.inputs` does not validate it.
 REPOSITORY_FIELD = "repository"
+#: The work item document that records, for a scope of several repositories (ADR 0275 §5), what each
+#: member's steps pushed: `{"<repository name>": {"branch": ..., "head": ...}}`, the lead member included.
+#: A scope of one records nothing here: its branch stays the step result's `delivery.branch`, as before.
+REPOSITORIES_DOCUMENT = "repositories"
 
 
 #: The code forges whose people a member links to their account (ADR 0161 §1).

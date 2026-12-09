@@ -211,7 +211,8 @@ async def verify_birth(
 async def new_work_item(session: AsyncSession, project: Project, birth: WorkItemBirth) -> WorkItem:
     """The only constructor: the initial state OF the chosen workflow, and the pin of its version."""
     refuse_reserved_fields(birth.fields)
-    # The repository it works on (ADR 0124): a given one is checked, a `repository:<name>` label copied.
+    # The repositories it works on (ADR 0124, ADR 0275): a given name or list of names is checked, a
+    # `repository:<name>` label copied.
     fields = birth_fields(project, birth.fields, birth.labels)
     routed = await route(session, project, birth)
     row = routed.row

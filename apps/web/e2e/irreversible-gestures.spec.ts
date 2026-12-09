@@ -18,12 +18,16 @@ function sansDialogueNatif(page: Page) {
 test("revoking a token is confirmed; Escape cancels and gives back the focus", async ({ page }) => {
   await page.goto("/account");
   const tokens = page.getByTestId("confirmation");
-  await page.getByRole("button", { name: "Revoke" }).first().click();
+  // Revoking is a gesture on the ticked tokens of the table since OR-1204A-account-lists (ADR 0265).
+  const table = page.getByRole("table", { name: "Your access tokens" });
+  await table.getByRole("checkbox", { name: "Select this row" }).first().check();
+  const revoke = page.getByRole("button", { name: "Revoke", exact: true });
+  await revoke.click();
   await expect(tokens).toContainText("a token does not come back");
   await expect(tokens.getByRole("button", { name: /^Revoke / })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(tokens).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Revoke" }).first()).toBeFocused();
+  await expect(revoke).toBeFocused();
 });
 
 test("stopping a ticket and rerunning a step are confirmed", async ({ page }) => {
@@ -51,9 +55,11 @@ test("a train is approved and abandoned in the page, abandoning requires a reaso
   await expect(abandon).toBeEnabled();
   await confirmation.getByRole("button", { name: "Cancel" }).click();
 
-  await page.getByRole("button", { name: "Approve" }).click();
-  await expect(confirmation).toContainText("go to prod");
-  await confirmation.getByRole("button", { name: "Approve R-43" }).click();
+  // Approving is a gesture on the ticked batches of the history's table (OR-1204A-project-trains).
+  await page.getByRole("row", { name: /R-43/ }).getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(confirmation).toContainText("R-43 (prod");
+  await confirmation.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(confirmation).toHaveCount(0);
   expect(dialogues).toEqual([]);
 });
@@ -85,6 +91,8 @@ test("loosening an operation's policy is confirmed, tightening it is not", async
 
 test("unpinning an agent says what is lost", async ({ page }) => {
   await page.goto("/p/billing-api/agents");
-  await page.getByTestId("pins").getByRole("button", { name: "Unpin" }).first().click();
-  await expect(page.getByTestId("confirmation")).toContainText("Its workflows run its production version from now on");
+  // Unpinning acts on the ticked pins of the table since OR-1204A-project-agents.
+  await page.getByTestId("pins").getByRole("checkbox", { name: "Select this row" }).first().check();
+  await page.getByRole("button", { name: "Unpin", exact: true }).click();
+  await expect(page.getByTestId("confirmation")).toContainText("Their workflows run their production version from now on");
 });

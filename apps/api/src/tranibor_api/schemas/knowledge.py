@@ -179,6 +179,10 @@ class KnowledgeBaseDto(Dto):
     eval_result: dict[str, Any] | None = None
     #: where its documents are synced from (S33-04); a reading of ONE base carries them
     sources: list[KnowledgeSourceDto] | None = None
+    #: how many sources the base is synced from, and the latest sync across them (None: none synced);
+    #: a listing carries both, read for its whole page in one query
+    sources_count: int = 0
+    last_synced_at: datetime | None = None
     #: the last distillation into a principles skill (S33-05)
     distillation: dict[str, Any] | None = None
     #: the project this base was created from (S39-14): its owners curate it and widen its reach
@@ -369,7 +373,8 @@ class AskKnowledgeBase(Dto):
     projects: list[str] = Field(default_factory=list)
     #: the people and groups holding a role through a grant, with their display name
     grants: list[KnowledgeGrantDto] = Field(default_factory=list)
-    #: whether Ask searches it for the people who may read it
+    #: whether Ask searches it for the people who may read it: not when hidden, nor when the house assistant
+    #: does not declare `knowledge: [{reach: person}]` (S63-89)
     searched_by_ask: bool = True
 
 
@@ -378,3 +383,6 @@ class AskKnowledge(Dto):
 
     max_bases_per_search: int
     bases: list[AskKnowledgeBase]
+    #: the slug of the house assistant's installation, whose readiness says why a base is not searched
+    #: (S63-89); None when Ask is not installed
+    ask_installation: str | None = None

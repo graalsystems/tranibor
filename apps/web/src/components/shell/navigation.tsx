@@ -21,6 +21,7 @@ import {
   PlugZap,
   ChevronsUpDown,
   FolderKanban,
+  House,
   Inbox,
   Cable,
   Library,
@@ -80,7 +81,9 @@ export const NAV: {
   key: MessageKey;
   icone: LucideIcon;
 }[] = [
-  // Ask comes first: it is where a person starts (S63-55).
+  // The home comes first (OR-1205-02): the Ask box as its hero, what waits, and where the person left off.
+  { href: "/", label: "Home", key: "shell.nav.home", icone: House },
+  // Ask follows: the discussions (S63-55).
   {
     href: "/ask",
     label: "Ask",
@@ -150,6 +153,8 @@ export const NAV: {
 ];
 
 export function isActiveEntry(href: string, pathname: string): boolean {
+  // The home is current on itself only: every address starts with `/`.
+  if (href === "/") return pathname === "/";
   // Projects own the list (`/projects`; `/projects/new` has its own header) and everything inside a project (`/p/*`).
   if (href === "/projects")
     return pathname === href || pathname.startsWith("/p/");
@@ -178,7 +183,7 @@ export const GROUPS: {
     titre: "Work",
     key: "shell.nav.groupWork",
     hue: GROUP_HUES.work,
-    entrees: ["/ask", "/projects", "/assistants", "/inbox", "/activity"],
+    entrees: ["/", "/ask", "/projects", "/assistants", "/inbox", "/activity"],
   },
   {
     titre: "Library",
@@ -526,7 +531,8 @@ export function projectTrail(
   t: Translate = english,
 ): BreadcrumbStep[] | null {
   const base = `/p/${encodeURIComponent(slug)}`;
-  if (/\/(items|runs)\//.test(pathname.slice(base.length))) return null;
+  // A ticket and a run write their own trail; the page that files a new ticket does not.
+  if (/\/(items|runs)\/(?!new$)/.test(pathname.slice(base.length))) return null;
   const section = sectionOf(pathname, projectGroups(slug, {}, t));
   if (!section || section.href === base) return [];
   const reste = pathname.slice(section.href.length).split("/").filter(Boolean);
@@ -547,7 +553,12 @@ export function projectTrail(
 /** The fixed pages under a section, by their path below the project: named, never shown as a raw segment. */
 const PAGES_OF_A_SECTION: Record<string, MessageKey> = {
   "/workflows/library": "shell.nav.pageLibrary",
+  "/agents/pin": "shell.nav.pagePinAgent",
+  "/knowledge/new": "shell.nav.pageNewKnowledgeBase",
+  // `/items/new` sits under the board's section, which `/items` belongs to.
+  "/board/new": "shell.nav.pageNewWorkItem",
   "/workflows/new": "shell.nav.pageNewWorkflow",
+  "/members/new": "shell.nav.pageInviteMember",
   // The settings' groups (S55-07, `components/project-settings/groups.tsx`).
   "/settings/general": "shell.nav.pageGeneral",
   "/settings/connections": "shell.nav.pageConnections",

@@ -50,6 +50,7 @@ back to the page and the account shows with a **Verified** badge and your Forgej
 | `base_url` | your Forgejo's address, https://forge.example |
 | `client_id` | the OAuth2 application's Client ID |
 | `client_secret` | the OAuth2 application's Client secret, typed once |
+| `lookup_token` | optional: a read-only token with the `read:user` scope, used only to look up a login an administrator declares when the instance hides its profiles |
 
 ## Vendor documentation
 

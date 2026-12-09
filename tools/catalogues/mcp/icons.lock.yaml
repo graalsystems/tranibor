@@ -29,10 +29,6 @@ icons:
     file: argocd.png
     sha256: e772faa789b5e370e08bac7a5178c1b123c85933fc90b52b010f8e0b7336e2c5
     source: https://github.com/argoproj-labs.png?size=128
-  arxiv:
-    file: arxiv.png
-    sha256: dba420bb336ffa441c8473982927ec3a8ab4623ee9f52100dfd939d7342f2788
-    source: https://github.com/blazickjp.png?size=128
   asana:
     file: asana.png
     sha256: e5468ad595726c720ef87e5ffea5f40e786a81eb5b5cc5123051faca239b8e37
@@ -50,9 +46,9 @@ icons:
     sha256: f392aa8d10f8a024c5c7f86a4ac23c0be763f537a6edda8ecbcb2b8fd9c7faf5
     source: https://attio.com/favicon.ico
   auth0:
-    file: auth0.png
-    sha256: 63ffab138da21c294f0bbe35d4395e34e4cb3cb3a3f6e350bb63e979fbb0179b
-    source: https://github.com/auth0.png?size=128
+    file: auth0.svg
+    sha256: 93d0b5d0902321df336489015d04deca0c6f6e86527b18ccd63c41d33655aaaa
+    source: https://cdn.auth0.com/website/website/favicons/auth0-favicon.svg
   autodesk-help:
     file: autodesk-help.png
     sha256: 8193ce45b9e7d0c605cd0c7649d85a9d11d27f1303f3f9c009b05694a12041f8
@@ -156,7 +152,7 @@ icons:
   close:
     file: close.png
     sha256: 03cdb3bf2a9f84a229107632371eea3416b35f0e498941f27b551560b4d32f47
-    source: https://close.com/apple-touch-icon.png
+    source: https://www.close.com/apple-touch-icon.png
   cloudflare-bindings:
     file: cloudflare-bindings.png
     sha256: aca66f23f8a0c81cee706c913c3192e9eb70e99a809baaeb733951cc89a2e5ba
@@ -197,10 +193,6 @@ icons:
     file: dbt.png
     sha256: 8d9f0bb7d03dc28ad75ff227929329a37fc6fded73f53d2a8329f12fd8389c68
     source: https://github.com/dbt-labs.png?size=128
-  deepwiki:
-    file: deepwiki.png
-    sha256: cf54994afaf099b744414367470de7e09cbd813f88631093d38f1373487f4236
-    source: https://deepwiki.com/favicon.ico
   devcycle:
     file: devcycle.svg
     sha256: 26d25779696a43fdfdd5cbc73aa9ea0f055b5f00c95cf00c47ebd6f6d93fb3d1
@@ -208,7 +200,7 @@ icons:
   digitalocean:
     file: digitalocean.svg
     sha256: 45cc794d591f7d59a5775272fd90cd0a229d73cecc1c22f181662c4500e5325d
-    source: https://www.digitalocean.com/_do-www-marketing/637b0331/_next/static/media/favicon.91372345.svg
+    source: https://www.digitalocean.com/_do-www-marketing/9c64c1eb/_next/static/media/favicon.91372345.svg
   docker-hub:
     file: docker-hub.png
     sha256: 6c323ea65f22e5b00ec97b85ea832988712768a6e28103267abf7b4aee1949ab
@@ -271,8 +263,8 @@ icons:
     source: https://github.com/modelcontextprotocol.png?size=128
   gitguardian:
     file: gitguardian.png
-    sha256: a102353f856332c828e4da01f32e2b062639e9504a9546711d052cad10a907c0
-    source: https://github.com/GitGuardian.png?size=128
+    sha256: 254d0c3940a59b3b3f865460bb6ae4cfcbc8eae8cc3283a6526d276400152cf5
+    source: https://cdn.prod.website-files.com/5ee25cbe47310017adf964da/68cd6f3765230295aba6fa73_GG%20-%2032px.png
   github:
     file: github.png
     sha256: aa9df6908ddb89a19d560e004c67a348b66f962c96ef118b65034b89bfb394eb
@@ -315,8 +307,8 @@ icons:
     source: https://www.granola.ai/favicon/favicon.ico
   heroku:
     file: heroku.png
-    sha256: eedb848b392000d6a98dcc617498ccfd3e84788199f31ac943ea98b89f330257
-    source: https://github.com/heroku.png?size=128
+    sha256: 0c92dcb3bef5701690f1b1ecd76e76f7cd9e0b9d5df9d382b113511bff726c57
+    source: https://www.heroku.com/wp-content/uploads/2025/01/apple-touch-icon-180x180-1.png?w=180
   honeycomb:
     file: honeycomb.png
     sha256: 3ddfa579eb56663c1a5cb861a326a38ea9e428c290a006cace88f2b3a7d7a555
@@ -395,8 +387,8 @@ icons:
     source: https://cdn.prod.website-files.com/6a294495bc84130c6dd0c4fd/6a7b9441e295d2f297063147_favicon-32x32.png
   mapbox:
     file: mapbox.png
-    sha256: 62ac19ebf90134d4de6ca8a124db1f3d665cb4d8a93ad16f659f6a1fffa0eece
-    source: https://github.com/mapbox.png?size=128
+    sha256: e7f8a3b8d6821521c32fba153135def7af92fff7aaef5d700a20569e8ee2b1b5
+    source: https://cdn.prod.website-files.com/6050a76fa6a633d5d54ae714/6050ac000ff99b5cdba92d07_mapbox_favicon_32x32%202.png
   mariadb-docs:
     file: mariadb-docs.png
     sha256: c7741f3ef426f4828e1818a60969e0f38d8da6db7394aecdbe0c985e515a6f71
@@ -413,10 +405,6 @@ icons:
     file: mercado-pago.png
     sha256: 878d3c1eef978f65d687c20412764a1f492958664cdf99f0e747ea5ee780947c
     source: https://mercadopago.com/favicon.ico
-  microsoft-365:
-    file: microsoft-365.png
-    sha256: c53f3a46de3da5f2d30a4a2d29238e13c9d1a9278eda346aa7d98857e3deb515
-    source: https://github.com/Softeria.png?size=128
   microsoft-learn:
     file: microsoft-learn.png
     sha256: 8dcc32d341fd1676581f2b1a26c9ee43d110c02596e6916f960603669a6145ac
@@ -431,8 +419,8 @@ icons:
     source: https://miro.com/favicon.ico
   monday:
     file: monday.png
-    sha256: ddc1e5e9bc4ac7c3ae2e9d65115051a2978f5ad2823edd9c88598240775307f3
-    source: https://github.com/mondaycom.png?size=128
+    sha256: 44a614f39361b9935f27590d11292f2116d1c262aae744a140094de0d7081af3
+    source: https://cdn.prod.website-files.com/656da6fea306219773d04208/65af6bd29fc8bb3d3d4ea39a_6464d702c3ac5c56000c2438_favicon-monday5-32.png
   mongodb:
     file: mongodb.png
     sha256: a0f5bb87f3197f31386c819e3a529b47bc190b5875692e812fcafd804b862b0e
@@ -458,9 +446,9 @@ icons:
     sha256: 67760b17c48e03ec4d0df8343bc6fe2c155f7f8bc06dddbfcf69dce940c73687
     source: https://newrelic.com/favicon.ico
   notion:
-    file: notion.png
-    sha256: f97c42192fd1a722ca3be7e8867c0ebe72b07c854498dc18a5b297968e98436c
-    source: https://github.com/makenotion.png?size=128
+    file: notion.svg
+    sha256: 994ad17e2ff5e480b7a0a9fbe60bd7871bd53e0459bf89d843bf5e83abc95aef
+    source: https://www.notion.com/front-static/shared/logos/block-sticker.svg
   nvidia-cuda-docs:
     file: nvidia-cuda-docs.png
     sha256: ff88c7a5e6b6172cf668a5a85c0a9a16ed06a55c66a251dd3601fb016a9a676e
@@ -495,8 +483,8 @@ icons:
     source: https://pagerduty.com/favicon.ico
   pandadoc:
     file: pandadoc.png
-    sha256: ba5fe86f61bb6b96570a8503aaabf6de4484d460bfae2b985afcd4b4cec59978
-    source: https://raw.githubusercontent.com/PandaDoc/mcp-server-guide/main/assets/pd-logo_green.png
+    sha256: cbeae9a5126b20fda9f3431771a2b621898be5c583cd4d25200291c82f9616dc
+    source: https://raw.githubusercontent.com/PandaDoc/mcp-server-guide/main/assets/pd-logo_black.png
   parallel-search:
     file: parallel-search.svg
     sha256: 71b7928ead17fd301c1a4243f71359579dae602328e96f637080ad4ed5f4cdda
@@ -533,10 +521,6 @@ icons:
     file: port.svg
     sha256: 4aa598f9f4429a71a5df6c71696ef27683c810b5f72847037da28d65bac9e355
     source: https://cdn.prod.website-files.com/622996415264e2107087774c/65f7539b76116e14d602f334_Favicon%20256.svg
-  postgres:
-    file: postgres.png
-    sha256: 014fbb1160efc052bdbba769baf4ab758dfa5140d5d436feda5e7771bcf3f1bf
-    source: https://github.com/crystaldba.png?size=128
   posthog:
     file: posthog.svg
     sha256: 3b076454667f3ce18ccaa3de92f62ce8e7025da7748d9db2c92bf021385b483c
@@ -580,7 +564,7 @@ icons:
   render:
     file: render.svg
     sha256: 6cf5f191283c02fdc425362524ca49cbd1070aedcb69845ea2e448ada878b329
-    source: https://render.com/icon.svg?icon.00d01gt742wgb.svg?dpl=52928a67c0a0
+    source: https://render.com/icon.svg?icon.00d01gt742wgb.svg?dpl=51bc7c2e14af
   resend:
     file: resend.png
     sha256: 6fe4a222d46950f92131764c4760f4dc4aadbe114044e81027aac64e9b0e0358
@@ -593,6 +577,10 @@ icons:
     file: sanity.png
     sha256: aaaaecc757cd8cc34779c5f5c94528544e76be20c43661105bf695fe289bff4e
     source: https://sanity.io/apple-touch-icon.png
+  scite:
+    file: scite.png
+    sha256: 707d5c72ca18e22073734ba79838ac58e17a40443fc97671d672e2eb2060c845
+    source: https://cdn.scite.ai/assets/images/favicon.ico
   searchapi:
     file: searchapi.png
     sha256: 28fd7b3f8962a37cb99bb06b13b23619fe418f40bf52e4a119229065ae1c5cc6
@@ -647,8 +635,8 @@ icons:
     source: https://stripe.com/favicon.ico
   supabase:
     file: supabase.png
-    sha256: 3e60969fc5f44f158af6762e12d4be7440c58a120ee301f928f3e447d1bcc498
-    source: https://github.com/supabase.png?size=128
+    sha256: d79c061161d6a6e980deb3beb4417f584cdebd27869f8d6cfb9cfc6a3a1b55dc
+    source: https://supabase.com/favicon/apple-icon-180x180.png
   tavily:
     file: tavily.png
     sha256: c20eff56a2a9306350a89da56152a2db2307ff12afef74898c406393fe1cfa17
@@ -668,7 +656,7 @@ icons:
   thoughtspot:
     file: thoughtspot.svg
     sha256: 818ada6be7ded414e55900da1da15187d1410760019729d6528ada6e2195f4a1
-    source: https://www.thoughtspot.com/images/TS-FAV-48x48_Dark.svg
+    source: https://www.thoughtspot.com/images/TS-FAV-48x48_Dark.svg?v=2026
   thousandeyes:
     file: thousandeyes.png
     sha256: 9f942507d048236d6b60a27dd43855a33bcf47cd45690235088f03c604a47d21
@@ -711,8 +699,8 @@ icons:
     source: https://vercel.com/apple-touch-icon.png
   victoriametrics:
     file: victoriametrics.png
-    sha256: 849f688836243c9201e0af6e7c6414b6c22e0ce1230d33a1235d835c1da342f7
-    source: https://github.com/VictoriaMetrics.png?size=128
+    sha256: 90b7bd7043210f80507b3674a6b94601043df54598815e847e0f247cf1777cb4
+    source: https://victoriametrics.com/icons/apple-touch-icon.webp
   visa-developer:
     file: visa-developer.svg
     sha256: ceb56f2cb27800abc8380973bb0d9b63b770d955d29ad0187e86fcfb6ce4d919

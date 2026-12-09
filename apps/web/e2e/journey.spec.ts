@@ -109,7 +109,9 @@ test("trains : gel impossible sans motif", async ({ page }) => {
 test("findings : triage disponible", async ({ page }) => {
   await page.goto("/p/billing-api/findings");
   await expect(page.getByText("N+1 query when loading order lines")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create the ticket" })).toBeVisible();
+  // Triage acts on the ticked findings of the table (OR-1204A-project-findings).
+  await page.getByRole("row", { name: /N\+1 query when loading order lines/ }).getByRole("checkbox").check();
+  await expect(page.getByRole("button", { name: "Create the tickets" })).toBeEnabled();
 });
 
 test("wizard: slug validation before continuing", async ({ page }) => {
@@ -130,11 +132,15 @@ test("sign-in: the page exists and says what it expects", async ({ page }) => {
 test("administration: members have a screen, my tokens are on my account", async ({ page }) => {
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "Organisation" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Create an API token/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "New access token" })).toHaveCount(0);
   // What belongs to the person is in the menu under their name.
   await page.getByRole("button", { name: /^Account of / }).click();
   await page.getByRole("link", { name: "My access tokens" }).click();
   await expect(page).toHaveURL(/\/account#tokens$/);
+  // The tokens are a table; creating one has its own page since OR-1204A-account-lists (ADR 0265).
+  await expect(page.getByRole("table", { name: "Your access tokens" })).toBeVisible();
+  await page.getByRole("link", { name: "New access token" }).click();
+  await expect(page).toHaveURL(/\/account\/tokens\/new$/);
   await expect(page.getByRole("button", { name: /Create an API token/ })).toBeVisible();
   await page.goto("/admin");
   await page.getByRole("link", { name: "Members" }).click();
@@ -171,10 +177,14 @@ test("members: a person appears once; a project has its members; org_admin is no
   await page.goto("/p/billing-api/members");
   const barre = page.getByRole("complementary", { name: "Sidebar" });
   await expect(barre.getByRole("link", { name: "Members" })).toHaveAttribute("aria-current", "page");
+  // A project's members are a read-only table since OR-1204A-project-members: roles change on ticked rows,
+  // inviting has its own page, which offers project roles only.
   await expect(page.getByTestId("members").getByRole("row")).toHaveCount(3);
-  const role = page.getByRole("combobox", { name: "Role of lea@acme.dev on billing-api" });
-  await expect(role).toHaveValue("project_owner");
-  await expect(role.locator("option[value=org_admin]")).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /lea@acme\.dev/ })).toContainText("Project owner");
+  await expect(page.getByLabel("Project role to give").locator("option[value=org_admin]")).toHaveCount(0);
+  await page.getByRole("link", { name: "Invite a member" }).click();
+  await expect(page).toHaveURL(/\/p\/billing-api\/members\/new$/);
+  await expect(page.getByLabel("Role", { exact: true }).locator("option[value=org_admin]")).toHaveCount(0);
 });
 
 test("administration: a section declared by an extension renders, and its secret shows only once", async ({
@@ -239,8 +249,10 @@ test("an ontology proposal is an action: a former link leads there, and it still
 
 test("workflows: a project carries several, each reads as a process and as a map", async ({ page }) => {
   await page.goto("/p/billing-api/workflows");
-  await expect(page.getByTestId("workflow-card-default-simple")).toContainText("Whatever no rule claims");
-  await expect(page.getByTestId("workflow-card-hotfix")).toContainText("labelled incident");
+  // The workflows are the console's table since OR-1204A-project-workflows: one row each.
+  const row = (name: string) => page.getByRole("row").filter({ has: page.getByTestId(`workflow-row-${name}`) });
+  await expect(row("default-simple")).toContainText("Whatever no rule claims");
+  await expect(row("hotfix")).toContainText("labelled incident");
   await page.getByRole("link", { name: "default-simple" }).click();
   await expect(page).toHaveURL(/\/p\/billing-api\/workflows\/default-simple$/);
   // A workflow opens on its graph (S55-06); its steps in words are one tab away.
@@ -621,7 +633,9 @@ test("the decision inbox: an action proposed by an agent waits for a person", as
   const inbox = page.getByTestId("inbox");
   await expect(inbox).toContainText("Order Léa's laptop");
   await expect(inbox).toContainText("proposed by the agent onboarding-coordinator");
-  await inbox.getByRole("link", { name: /Order Léa's laptop/ }).click();
+  // The list shows it; the detail, once chosen, leads to the action's page, where it is decided.
+  await inbox.getByTestId("inbox-list").getByRole("button", { name: /Order Léa's laptop/ }).click();
+  await inbox.getByTestId("inbox-detail").getByRole("link", { name: /Order Léa's laptop/ }).click();
   await expect(page).toHaveURL(/\/p\/billing-api\/actions\/act-poste$/);
   await expect(page.getByRole("button", { name: "Reject" })).toBeDisabled();
   // Its rule asks for a recent sign-in (10 minutes): the relay door's way is a passkey, then back here (S89-46's
@@ -657,15 +671,15 @@ test("inbox: a work item stopped on a human request is decided there, and the he
   await expect(page.getByRole("link", { name: /^Inbox/ })).toContainText("8");
   await page.getByRole("link", { name: /^Inbox/ }).click();
   await expect(page).toHaveURL(/\/inbox$/);
+  await page.getByTestId("inbox-list").getByRole("button", { name: /Export invoices as PDF/ }).click();
   const ticket = page.getByTestId("waiting-w2");
   await expect(ticket).toContainText("Export invoices as PDF");
   await expect(ticket).toContainText("Approval of the specification requested");
-  await expect(ticket).toContainText("billing-api · acme/billing-api#124 · Spec to approve · asked");
+  await expect(ticket).toContainText("acme/billing-api#124 · Spec to approve");
   await expect(ticket).toContainText("due in 21 hours");
+  await expect(ticket.getByRole("link", { name: "Export invoices as PDF" })).toHaveAttribute("href", "/p/billing-api/items/w2");
   await ticket.getByRole("button", { name: "Approve" }).click();
-  await expect(ticket.getByRole("alert")).toHaveCount(0);
-  await ticket.getByRole("link", { name: "Export invoices as PDF" }).click();
-  await expect(page).toHaveURL(/\/p\/billing-api\/items\/w2$/);
+  await expect(page.getByTestId("inbox-detail").getByRole("alert")).toHaveCount(0);
 });
 
 test("getting started: a new project says what it lacks; a running project says nothing (S23-03)", async ({ page }) => {
@@ -758,8 +772,10 @@ test("a token, a name, a place: the three pages speak of \"access token\" and le
   await page.goto("/account");
   const checklist = page.getByRole("heading", { name: "Access tokens" });
   await expect(checklist).toBeVisible();
-  // The list says what each token opens: the API, or a client's MCP door.
-  await expect(page.getByText(/^(API and CLI|AI client, (read-only|can open work items)) ·/).first()).toBeVisible();
+  // The list says what each token opens: the API, or a client's MCP door, in its own column (OR-1204A-account-lists).
+  const tokens = page.getByRole("table", { name: "Your access tokens" });
+  await expect(tokens.getByRole("columnheader", { name: "Opens" })).toBeVisible();
+  await expect(tokens.getByText(/^(API and CLI|AI client, (read-only|can open work items))$/).first()).toBeVisible();
 
   await page.goto("/integrations/claude-code");
   await expect(page.getByText(/Connected this way, Claude Code acts as you/)).toBeVisible();

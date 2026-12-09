@@ -20,8 +20,12 @@ test("the joiners-leavers project shows no trains tab; the software delivery one
 
 test("the project list counts trains only for the projects that have some", async ({ page }) => {
   await page.goto("/projects");
-  const card = (name: string) => page.getByRole("link").filter({ has: page.getByRole("heading", { name }) });
-  await expect(card("People Ops")).toContainText("Active tickets");
-  await expect(card("People Ops")).not.toContainText("Trains in flight");
-  await expect(card("Billing API")).toContainText("Trains in flight");
+  // The list is a table (ADR 0265): a "Trains in flight" column, "—" for a project without trains.
+  const projects = page.getByTestId("projects");
+  await expect(page.getByTestId("project-people-ops")).toBeVisible();
+  const column = await projects.getByRole("columnheader").allTextContents();
+  const at = column.indexOf("Trains in flight");
+  expect(at).toBeGreaterThan(0);
+  await expect(page.getByTestId("project-people-ops").getByRole("cell").nth(at)).toHaveText("—");
+  await expect(page.getByTestId("project-billing-api").getByRole("cell").nth(at)).toHaveText(/^\d+$/);
 });

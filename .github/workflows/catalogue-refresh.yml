@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           token: ${{ secrets.CATALOGUE_REFRESH_TOKEN || github.token }}
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --frozen
       - name: the catalogue before the refresh
         run: cp packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml "$RUNNER_TEMP/base.yaml"
@@ -62,7 +62,9 @@ jobs:
       - name: candidates outside the seed
         if: env.UNCHANGED != '1'
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          # The stars of ~5 000 repositories: the workflow's own token met a 403 halfway on
+          # 2026-12-09, a personal token reads them all. The refresh token, when there is one.
+          GITHUB_TOKEN: ${{ secrets.CATALOGUE_REFRESH_TOKEN || github.token }}
         # A source that cannot be read leaves the candidates out, never the refresh.
         run: uv run python -m tools.catalogues.discover_mcp --report "$RUNNER_TEMP/candidates.md" || echo "discovery failed" > "$RUNNER_TEMP/candidates.md"
       - name: the pull request
@@ -76,7 +78,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add tools/catalogues/mcp/overrides.yaml tools/catalogues/mcp/probes.lock.yaml packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml \
+          # Everything `--record` rewrites: the logos too (added, replaced, removed), or the
+          # catalogue names icons the commit does not carry.
+          git add tools/catalogues/mcp/overrides.yaml tools/catalogues/mcp/probes.lock.yaml tools/catalogues/mcp/icons.lock.yaml \
+            packages/core/src/tranibor_core/mcp_catalogue/catalogue.yaml packages/core/src/tranibor_core/mcp_catalogue/icons \
             apps/web/src/mocks/mcp-catalogue.json tests/fixtures/catalogues/mcp
           git commit -s -m "chore(catalogue): the MCP library refreshed, $version" -m "Recorded by .github/workflows/catalogue-refresh.yml (ADR 0065)."
           git push --force origin "$BRANCH"

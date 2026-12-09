@@ -47,7 +47,12 @@ ANN, BOB = "ann@northwind.dev", "bob@northwind.dev"
 
 
 @pytest.fixture
-async def door(app: Any) -> AsyncIterator[AsyncClient]:
+async def door(app: Any, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncClient]:
+    # The intake's deadline is the door's answer to a slow intake, tested where it is the point (with its
+    # own short value); elsewhere a loaded CI runner must not turn a routed event into a 503.
+    from tranibor_api.services import chat_intake
+
+    monkeypatch.setattr(chat_intake, "DEADLINE_S", 60.0)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
         yield http
 

@@ -48,7 +48,9 @@ def test_the_spec_and_its_driver_are_where_the_plan_names_them() -> None:
 
 def test_linux_drives_the_app_against_a_real_engine_and_the_owners_console() -> None:
     job = _job("desktop-e2e-linux")
-    assert job["runs-on"] == "ubuntu-latest"
+    # WebKitGTK's driver package exists on 24.04; 26.04 (`ubuntu-latest` from 2026-11-29) replaced it and apt
+    # refused it.
+    assert job["runs-on"] == "ubuntu-24.04"
     runs = _runs(job)
     # WebKitGTK and its driver, the driver of Tauri, a display and a session bus (the single-instance plugin).
     assert "webkit2gtk-driver" in runs and "libwebkit2gtk-4.1-dev" in runs

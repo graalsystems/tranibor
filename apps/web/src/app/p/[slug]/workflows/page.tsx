@@ -4,18 +4,22 @@
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { use, useState } from "react";
-import { ConfirmedGesture } from "@/components/confirmed-gesture";
+import { BulkOutcomeNote } from "@/components/bulk-outcome";
+import { onEach, type BulkOutcome } from "@/lib/bulk";
+import {
+  DataTable,
+  type BulkAction,
+  type DataColumn,
+} from "@/components/data-table";
 import { moveWorkflow } from "@/components/workflows/rename";
 import { RoutingCalibrationCard } from "@/components/workflows/routing-calibration";
 import { cn } from "@/lib/cn";
 import { workflowHueClasses } from "@/lib/workflow-hue";
-import { Workflow as WorkflowIcon } from "lucide-react";
 import {
   Badge,
   Button,
   buttonClasses,
   Card,
-  Empty,
   ErrorNote,
   Field,
   ReadState,
@@ -102,11 +106,13 @@ function labelsOf(text: string): string[] {
 
 /**
  * The project's workflows (ADR 0031): a project carries as many as it has processes: arrival and
- * departure for an HR project, delivery and hotfix for a product team. Each card gives its
- * active version, whether it is the default, what is routed to it and how many tickets are pinned to it.
+ * departure for an HR project, delivery and hotfix for a product team. The list is the console's table
+ * (rule A, ADR 0265): name, active version, default, open tickets, what is routed to it, who published it
+ * and when; search, pages, sortable headers; a row opens the workflow. Ticked workflows are made the
+ * default (one at a time), deactivated or shared to the library, each confirmed first, each disabled where
+ * the API would refuse it and each refusal named. Create opens `/workflows/new`.
  *
- * The API already knew how to choose the default, route by label or by type, and deactivate a workflow;
- * the console could only say so (second pass of 8 Oct, S23-13). These three gestures are here.
+ * The routing (by label, by type, by a model) and its trial stay below the table (S23-13, ADR 0116).
  */
 export default function WorkflowsPage({
   params,
@@ -116,6 +122,7 @@ export default function WorkflowsPage({
   const { slug } = use(params);
   const client = useQueryClient();
   const { t } = useMessages();
+  const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
   const workflows = useQuery({
     queryKey: ["workflows", slug],
     queryFn: () => api.workflows(slug),
@@ -136,55 +143,225 @@ export default function WorkflowsPage({
 
   if (workflows.error) return <ErrorNote>{String(workflows.error)}</ErrorNote>;
   const rules = routing.data?.rules ?? [];
+  const org = project.data?.org ?? "";
+  const all = workflows.data ?? [];
+  const taken = all.map((w) => w.name);
+  const routedTo = (name: string) => rules.filter((r) => r.workflow === name);
+  const hidden = all.filter((w) => RESERVED_WORKFLOW_NAMES.includes(w.name));
+  // What the API refuses, said beforehand: the default and a rule's target cannot be deactivated.
+  const cannotDeactivate = (w: WorkflowSummary) =>
+    w.is_default || routedTo(w.name).length > 0;
+
+  async function onTicked(
+    rows: WorkflowSummary[],
+    gesture: (w: WorkflowSummary) => Promise<unknown>,
+  ) {
+    setOutcome(null);
+    setOutcome(await onEach(rows, (w) => w.name, gesture));
+    await relire();
+  }
+  const names = (rows: WorkflowSummary[]) => rows.map((w) => w.name).join(", ");
+
+  const bulkActions: BulkAction<WorkflowSummary>[] = [
+    {
+      key: "default",
+      label: t("project.workflows.makeDefault"),
+      disabled: (rows) =>
+        !routing.data || rows.length !== 1 || Boolean(rows[0]?.is_default),
+      confirm: (rows) =>
+        t("project.workflows.makeDefaultQuestion", {
+          name: rows[0]?.name ?? "",
+        }),
+      run: (rows) =>
+        onTicked(rows, async (w) => {
+          if (!routing.data) return;
+          await api.putWorkflowRouting(slug, {
+            ...routing.data,
+            default: w.name,
+          });
+        }),
+    },
+    {
+      key: "share",
+      label: t("project.workflows.share"),
+      // Offered only where the server says so (ADR 0074); sharing copies the active version (ADR 0111 §4).
+      disabled: (rows) => !org || rows.some((w) => !w.can_share),
+      confirm: (rows) =>
+        t("project.workflows.shareManyQuestion", {
+          n: rows.length,
+          names: rows.map((w) => `${w.name} v${w.version ?? ""}`).join(", "),
+          org,
+        }),
+      run: (rows) =>
+        onTicked(rows, (w) =>
+          api.shareWorkflow(org, { project: slug, name: w.name }),
+        ),
+    },
+    {
+      key: "deactivate",
+      label: t("project.workflows.deactivate"),
+      tone: "danger",
+      disabled: (rows) => rows.some(cannotDeactivate),
+      confirm: (rows) =>
+        t("project.workflows.deactivateManyQuestion", {
+          n: rows.length,
+          names: names(rows),
+          count: rows.reduce((sum, w) => sum + (w.open_items ?? 0), 0),
+        }),
+      run: (rows) =>
+        onTicked(rows, (w) => api.deactivateWorkflow(slug, w.name)),
+    },
+  ];
+
+  const routedHere = (w: WorkflowSummary) =>
+    [
+      ...routedTo(w.name).map((rule) => condition(rule, t)),
+      ...((routing.data?.strategy ?? "labels") !== "labels"
+        ? [t("project.workflows.whenModel")]
+        : []),
+    ].join("; ") ||
+    (w.is_default
+      ? t("project.workflows.whatever")
+      : t("project.workflows.onlyNamed"));
+
+  const columns: DataColumn<WorkflowSummary>[] = [
+    {
+      key: "name",
+      header: t("project.workflows.name"),
+      cell: (w) => (
+        // Its own colour on its dot (ADR 0120): the same as on the board and on its tickets.
+        <span
+          className="inline-flex items-center gap-2"
+          data-testid={`workflow-row-${w.name}`}
+        >
+          <span
+            aria-hidden
+            className={cn(
+              "size-2.5 shrink-0 rounded-full",
+              workflowHueClasses(w.name).solid,
+            )}
+          />
+          <span data-verbatim>{w.name}</span>
+        </span>
+      ),
+      sortValue: (w) => w.name,
+    },
+    {
+      key: "version",
+      header: t("project.workflows.activeVersion"),
+      cell: (w) => `v${w.version}`,
+      sortValue: (w) => w.version,
+    },
+    {
+      key: "default",
+      header: t("project.workflows.default"),
+      cell: (w) =>
+        w.is_default ? (
+          <Badge tone="neutral" title={t("workflow.timing.defaultHint")}>
+            {t("project.workflows.default")}
+          </Badge>
+        ) : null,
+      sortValue: (w) => (w.is_default ? 1 : 0),
+    },
+    {
+      key: "open",
+      header: t("project.workflows.openItems"),
+      cell: (w) => w.open_items ?? 0,
+      sortValue: (w) => w.open_items ?? 0,
+      align: "right",
+    },
+    {
+      key: "routed",
+      header: t("project.workflows.routedHere"),
+      cell: (w) => <span className="text-xs">{routedHere(w)}</span>,
+      sortValue: (w) => routedHere(w),
+    },
+    {
+      key: "published",
+      header: t("project.workflows.published"),
+      cell: (w) =>
+        w.created_by ? (
+          <span className="flex flex-col text-xs">
+            <span>{w.created_by}</span>
+            {w.updated_at && (
+              <span className="text-ink-muted">{shortDate(w.updated_at)}</span>
+            )}
+          </span>
+        ) : (
+          <span className="text-ink-muted">—</span>
+        ),
+      sortValue: (w) => w.updated_at,
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-2xl text-sm text-ink-muted">
-          {t("project.workflows.intro")}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href={`/p/${slug}/workflows/library`}
-            className={buttonClasses("secondary", "sm")}
-          >
-            {t("project.workflows.browse")}
-          </Link>
-          <Link
-            href={`/p/${slug}/workflows/new`}
-            className={buttonClasses("secondary", "sm")}
-          >
-            {t("project.workflows.new")}
-          </Link>
-        </div>
-      </div>
+      <p className="max-w-2xl text-sm text-ink-muted">
+        {t("project.workflows.intro")}
+      </p>
 
-      {workflows.data?.length === 0 && (
-        <Empty
-          title={t("project.workflows.noneTitle")}
-          icon={WorkflowIcon}
-          hue={2}
-        >
-          {t("project.workflows.none")}
-        </Empty>
-      )}
-      <ul
-        className="grid gap-4 md:grid-cols-2"
-        aria-label={t("project.workflows.label")}
-      >
-        {workflows.data?.map((workflow) => (
-          <li key={workflow.name}>
-            <WorkflowCard
-              slug={slug}
-              org={project.data?.org ?? ""}
-              workflow={workflow}
-              taken={workflows.data?.map((w) => w.name) ?? []}
-              routing={routing.data}
-              routed={rules.filter((rule) => rule.workflow === workflow.name)}
-              onChange={relire}
+      <Card title={t("project.workflows.label")}>
+        {!workflows.data ? (
+          <ReadState
+            lecture={workflows}
+            quoi={t("project.workflows.readWorkflows")}
+          />
+        ) : (
+          <div className="space-y-3" data-testid="workflows">
+            {outcome && (
+              <BulkOutcomeNote outcome={outcome} testId="workflows-outcome" />
+            )}
+            <DataTable
+              rows={all}
+              columns={columns}
+              rowKey={(w) => w.name}
+              searchText={(w) =>
+                [
+                  w.name,
+                  `v${w.version}`,
+                  w.created_by ?? "",
+                  routedHere(w),
+                ].join(" ")
+              }
+              searchPlaceholder={t("project.workflows.search")}
+              // A console page took its name (S55-15): its link would open that page, never this workflow.
+              rowHref={(w) =>
+                RESERVED_WORKFLOW_NAMES.includes(w.name)
+                  ? null
+                  : `/p/${slug}/workflows/${encodeURIComponent(w.name)}`
+              }
+              bulkActions={bulkActions}
+              createHref={`/p/${slug}/workflows/new`}
+              createLabel={t("project.workflows.new")}
+              caption={t("project.workflows.label")}
+              initialSort={{ key: "name", direction: "asc" }}
+              empty={
+                <>
+                  <strong>{t("project.workflows.noneTitle")}</strong>{" "}
+                  {t("project.workflows.none")}
+                </>
+              }
+              toolbar={
+                <Link
+                  href={`/p/${slug}/workflows/library`}
+                  className={buttonClasses("secondary", "md")}
+                >
+                  {t("project.workflows.browse")}
+                </Link>
+              }
             />
-          </li>
-        ))}
-      </ul>
+            {hidden.map((w) => (
+              <RenameHidden
+                key={w.name}
+                slug={slug}
+                name={w.name}
+                taken={taken}
+                onChange={relire}
+              />
+            ))}
+          </div>
+        )}
+      </Card>
 
       <Card title={t("project.workflows.routing")}>
         {!routing.data || !workflows.data ? (
@@ -219,171 +396,6 @@ export default function WorkflowsPage({
         </Card>
       )}
     </div>
-  );
-}
-
-function WorkflowCard({
-  slug,
-  org,
-  workflow,
-  taken,
-  routing,
-  routed,
-  onChange,
-}: {
-  slug: string;
-  org: string;
-  workflow: WorkflowSummary;
-  taken: string[];
-  routing: WorkflowRouting | undefined;
-  routed: Rule[];
-  onChange: () => Promise<void>;
-}) {
-  const { t } = useMessages();
-  const name = workflow.name;
-  // A console page took its name (S55-15): its link would open that page, never this workflow.
-  const hidden = RESERVED_WORKFLOW_NAMES.includes(name);
-  // What the API would refuse, said beforehand: the default and a rule's target cannot be deactivated.
-  const whyNot = workflow.is_default
-    ? t("project.workflows.defaultCannot")
-    : routed.length > 0
-      ? t("project.workflows.ruleSends")
-      : null;
-  return (
-    <Card
-      // Its own colour on its edge and its dot (ADR 0120): the same as on the board and on its tickets.
-      className={cn("border-t-4", workflowHueClasses(name).stripe)}
-      title={
-        <span className="inline-flex items-center gap-2">
-          <span
-            aria-hidden
-            className={cn(
-              "size-2.5 shrink-0 rounded-full",
-              workflowHueClasses(name).solid,
-            )}
-          />
-          {hidden ? (
-            <span data-verbatim>{name}</span>
-          ) : (
-            <Link
-              href={`/p/${slug}/workflows/${encodeURIComponent(name)}`}
-              className="hover:underline"
-            >
-              {name}
-            </Link>
-          )}
-        </span>
-      }
-      action={
-        workflow.is_default ? (
-          <Badge tone="neutral" title={t("workflow.timing.defaultHint")}>
-            {t("project.workflows.default")}
-          </Badge>
-        ) : undefined
-      }
-    >
-      <dl
-        className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"
-        data-testid={`workflow-card-${name}`}
-      >
-        <dt className="text-ink-muted">
-          {t("project.workflows.activeVersion")}
-        </dt>
-        <dd>v{workflow.version}</dd>
-        <dt className="text-ink-muted">{t("project.workflows.openItems")}</dt>
-        <dd>{workflow.open_items}</dd>
-        <dt className="text-ink-muted">{t("project.workflows.routedHere")}</dt>
-        <dd>
-          {[
-            ...routed.map((rule) => condition(rule, t)),
-            ...((routing?.strategy ?? "labels") !== "labels"
-              ? [t("project.workflows.whenModel")]
-              : []),
-          ].join("; ") ||
-            (workflow.is_default
-              ? t("project.workflows.whatever")
-              : t("project.workflows.onlyNamed"))}
-        </dd>
-        {workflow.created_by && (
-          <>
-            <dt className="text-ink-muted">
-              {t("project.workflows.published")}
-            </dt>
-            <dd>
-              {workflow.created_by}
-              {workflow.updated_at ? `, ${shortDate(workflow.updated_at)}` : ""}
-            </dd>
-          </>
-        )}
-      </dl>
-      {hidden && (
-        <RenameHidden
-          slug={slug}
-          name={name}
-          taken={taken}
-          onChange={onChange}
-        />
-      )}
-      {!workflow.is_default && (
-        <div className="mt-4 flex flex-wrap items-start gap-2 border-t border-line pt-3">
-          {routing && (
-            <ConfirmedGesture
-              ton="primary"
-              question={t("project.workflows.makeDefaultQuestion", { name })}
-              confirmer={t("project.workflows.makeDefaultConfirm", { name })}
-              action={async () => {
-                await api.putWorkflowRouting(slug, {
-                  ...routing,
-                  default: name,
-                });
-                await onChange();
-              }}
-            >
-              {t("project.workflows.makeDefault")}
-            </ConfirmedGesture>
-          )}
-          {whyNot ? (
-            <p className="self-center text-xs text-ink-muted">{whyNot}</p>
-          ) : (
-            <ConfirmedGesture
-              tonDuBouton="danger"
-              question={t(
-                workflow.open_items === 1
-                  ? "project.workflows.deactivateQuestionOne"
-                  : "project.workflows.deactivateQuestionMany",
-                { name, count: workflow.open_items ?? 0 },
-              )}
-              confirmer={t("project.workflows.deactivateConfirm", { name })}
-              action={async () => {
-                await api.deactivateWorkflow(slug, name);
-                await onChange();
-              }}
-            >
-              {t("project.workflows.deactivate")}
-            </ConfirmedGesture>
-          )}
-        </div>
-      )}
-      {workflow.can_share && org && (
-        // Shown only when the server says so (ADR 0074); sharing copies this version (ADR 0111 §4).
-        <div className="mt-3 border-t border-line pt-3">
-          <ConfirmedGesture
-            question={t("project.workflows.shareQuestion", {
-              name,
-              version: workflow.version ?? "",
-              org,
-            })}
-            confirmer={t("project.workflows.shareConfirm", { name })}
-            action={async () => {
-              await api.shareWorkflow(org, { project: slug, name: name });
-              await onChange();
-            }}
-          >
-            {t("project.workflows.share")}
-          </ConfirmedGesture>
-        </div>
-      )}
-    </Card>
   );
 }
 

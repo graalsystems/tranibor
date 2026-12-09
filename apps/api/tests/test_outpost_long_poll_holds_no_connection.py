@@ -125,6 +125,7 @@ async def _connections() -> int:
 async def test_a_hundred_waiting_polls_hold_no_pooled_connection(
     client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from sqlalchemy.exc import TimeoutError as PoolTimeout
     from tranibor_api.config import get_settings
     from tranibor_api.db.models import OutpostInstance
     from tranibor_api.db.session import get_engine
@@ -140,7 +141,14 @@ async def test_a_hundred_waiting_polls_hold_no_pooled_connection(
     try:
 
         async def all_wait() -> bool:
-            rows = await kit.rows_of(SLUG, OutpostInstance)
+            # The test reads through the pool the hundred polls take their slot through. While they look,
+            # a saturated runner kept it full past the pool's 10 s and the read itself timed out (#2905):
+            # that is the observer waiting its turn, not a connection held. Asked again, under `_until`'s
+            # deadline; what the polls hold once they wait is measured below.
+            try:
+                rows = await kit.rows_of(SLUG, OutpostInstance)
+            except PoolTimeout:
+                return False
             return sum(1 for row in rows if row.poll_holder is not None) == 100
 
         await _until(all_wait)

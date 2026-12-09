@@ -40,6 +40,10 @@ def declared_operation(connector: OrgConnector, operation: str) -> OperationSpec
             human_approval=bool(found.get("human_approval")),
             compensation=found.get("compensation"),
             platform_arguments=tuple(found.get("platform_arguments") or ()),
+            effects=tuple(found.get("effects") or ()),
+            approval_when=found.get("approval_when")
+            if isinstance(found.get("approval_when"), dict)
+            else None,
         )
     return operation_spec(connector.kind, connector.type, operation)
 
@@ -243,6 +247,22 @@ async def policy_for_project(session: AsyncSession, project: Project, connector:
     """The policy of an operation for THIS project (ADR 0034): the organisation's, tightened by
     the project. An unknown operation, or one whose groups do not meet the project's, is
     forbidden: what the broker hides from a run, an action does not play either."""
+    policy, _why = await policy_for_call(session, project, connector, operation, None)
+    return policy
+
+
+async def policy_for_call(
+    session: AsyncSession,
+    project: Project,
+    connector: str,
+    operation: str,
+    arguments: dict[str, Any] | None,
+) -> tuple[str, dict[str, str] | None]:
+    """The policy of ONE call of an operation for this project (ADR 0250 §4): `policy_for_project`'s, raised
+    to `approval` when a level's condition — the plugin's or the type's floor, the organisation's rule, the
+    project's — matches `arguments`, with why (`{level, path}`). `None` arguments: the operation's policy."""
+    from tranibor_core.argument_grants import conditional_policy, interpolate
+
     found_row = (
         await session.execute(
             select(ConnectorOperation, OrgConnector)
@@ -255,22 +275,34 @@ async def policy_for_project(session: AsyncSession, project: Project, connector:
         )
     ).one_or_none()
     if found_row is None:
-        return "forbidden"
+        return "forbidden", None
     found, instance = found_row
     if not await connector_enabled_for(session, instance, project):
-        return "forbidden"
+        return "forbidden", None
     groups = {str(g) for g in ((project.config or {}).get("groups") or [])}
     if found.groups and not groups & set(found.groups):
-        return "forbidden"
-    tightened = (
+        return "forbidden", None
+    rule = (
         await session.execute(
-            select(ProjectOperationPolicy.policy).where(
+            select(ProjectOperationPolicy).where(
                 ProjectOperationPolicy.project_id == project.id,
                 ProjectOperationPolicy.operation_id == found.id,
             )
         )
     ).scalar_one_or_none()
-    return human_floor(instance, operation, stricter(found.policy, tightened))
+    policy = human_floor(
+        instance, operation, stricter(found.policy, rule.policy if rule is not None else None)
+    )
+    if arguments is None:
+        return policy, None
+    declared = declared_operation(instance, operation)
+    written = [
+        ("plugin", declared.approval_when if declared is not None else None),
+        ("organisation", found.approval_when),
+        ("project", rule.approval_when if rule is not None else None),
+    ]
+    conditions = [(level, interpolate(schema, project.slug)) for level, schema in written if schema]
+    return conditional_policy(policy, conditions, arguments)
 
 
 def consent_env_reference(config: dict[str, Any] | None) -> str | None:

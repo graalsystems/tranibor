@@ -223,6 +223,24 @@ OperationPolicy = Literal["allowed", "approval", "forbidden"]
 PlatformArgument = Literal["action_key", "work_item_key"]
 
 
+class HeldDefinition(Dto):
+    """A tool's definition its server changed to, held until a person reopens the operation (ADR 0254 §3)."""
+
+    #: what a reopening names in `definition_digest` to accept it
+    definition_digest: str
+    #: the held definition: `inputSchema`, `description`, `title`, `annotations`
+    definition: dict[str, Any]
+    #: what comes into force when it is accepted, unless a person set them (ADR 0253 §2)
+    access: Literal["read", "write"]
+    effects: list[str] = Field(default_factory=list)
+    #: the parts that differ from the definition in force (`inputSchema`, `description`, `title`,
+    #: `annotations`, `access`, `effects`)
+    changed: list[str] = Field(default_factory=list)
+    #: the arguments the operation's constraint names that the held schema no longer declares: reopening is
+    #: refused until the constraint is changed
+    orphaned_arguments: list[str] = Field(default_factory=list)
+
+
 class OperationDto(Dto):
     name: str
     access: str
@@ -240,13 +258,28 @@ class OperationDto(Dto):
     #: a JSON Schema every call's arguments must also satisfy, whichever agent calls; `{project}` is the
     #: run's project slug (S60-06, ADR 0128)
     arguments: dict[str, Any] | None = None
+    #: a JSON Schema a call's arguments are tested against: a call that matches needs a person (ADR 0250)
+    approval_when: dict[str, Any] | None = None
     #: the arguments the organisation's rule says the platform fills, for a discovered tool; listing
     #: `action_key` for a write through an outpost says it takes the idempotency key (ADR 0149 §6)
     platform_arguments: list[PlatformArgument] = Field(default_factory=list)
     #: an in-doubt outcome is accepted for this write through an outpost, explicitly (ADR 0149 §6)
     in_doubt_accepted: bool = False
+    #: what the write does beyond `access` (ADR 0253)
+    effects: list[str] = Field(default_factory=list)
+    #: what the server's annotations said at the last discovery: a suggestion, never a decision (ADR 0253 §3)
+    hinted_access: str | None = None
+    hinted_effects: list[str] = Field(default_factory=list)
+    #: a person set `access` and `effects`; a discovery never overwrites them (ADR 0253 §2)
+    access_set_by_person: bool = False
+    #: the digest of the tool's whole definition in force (ADR 0254 §1); none until its next discovery
+    definition_digest: str | None = None
+    #: the definition in force: `inputSchema`, `description`, `title`, `annotations` (ADR 0254 §1)
+    definition: dict[str, Any] | None = None
+    #: what the server changed the tool to, held until a person reopens it (ADR 0254 §3)
+    pending_definition: HeldDefinition | None = None
 
-    @field_validator("platform_arguments", mode="before")
+    @field_validator("platform_arguments", "effects", "hinted_effects", mode="before")
     @classmethod
     def _none_stated(cls, value: Any) -> Any:
         return value or []
@@ -396,8 +429,20 @@ class ProjectOrgConnectorPage(Dto):
     meta: PageMeta
 
 
+#: What a write does beyond `access` (ADR 0253).
+OperationEffect = Literal["destructive", "external", "exports_data"]
+
+
 class OperationPatch(Dto):
     policy: OperationPolicy | None = None
+    #: The organisation's classification of what the operation does (ADR 0253 §2): a plugin's or a type's
+    #: declaration is a floor; a write turned into a read asks for a fresh authentication. Absent leaves it.
+    access: Literal["read", "write"] | None = None
+    #: null or empty (sent) clears the effects the organisation added; a declared effect stays
+    effects: list[OperationEffect] | None = None
+    #: the held definition a reopening accepts, by its digest (ADR 0254 §3); required to reopen an operation
+    #: whose server changed the tool, refused (409) when it names another
+    definition_digest: str | None = Field(default=None, max_length=80)
     groups: list[str] | None = None
     price_usd: float | None = Field(default=None, ge=0)
     #: null (sent) clears it; absent leaves it
@@ -407,6 +452,9 @@ class OperationPatch(Dto):
     #: null (sent) clears it; absent leaves it; refused when it is not a schema the platform reads or
     #: names an argument the operation does not have (S60-06, ADR 0128)
     arguments: dict[str, Any] | None = None
+    #: null (sent) clears it; absent leaves it; refused when it is not a schema the platform reads, names an
+    #: argument the operation does not have, or the operation's policy already needs a person (ADR 0250 §6)
+    approval_when: dict[str, Any] | None = None
     #: null or empty (sent) clears them; absent leaves them (S65-14, ADR 0149 §6)
     platform_arguments: list[PlatformArgument] | None = None
     #: null or false (sent) withdraws it; absent leaves it (S65-14, ADR 0149 §6)
@@ -431,6 +479,9 @@ class ProjectOperationDto(Dto):
     #: what the organisation binds of the call's arguments, and what this project binds on top (S60-06)
     org_arguments: dict[str, Any] | None = None
     project_arguments: dict[str, Any] | None = None
+    #: when a call needs a person: the organisation's condition, and what this project adds (ADR 0250)
+    org_approval_when: dict[str, Any] | None = None
+    project_approval_when: dict[str, Any] | None = None
 
 
 class ProjectOperationPage(Dto):
@@ -444,6 +495,9 @@ class ProjectOperationPut(Dto):
     policy: OperationPolicy
     #: binds the call's arguments on top of the organisation's; absent clears (S60-06, ADR 0128)
     arguments: dict[str, Any] | None = None
+    #: when a call of this project needs a person, on top of the organisation's condition; absent clears
+    #: (ADR 0250). Refused with a policy that already needs a person or refuses the call.
+    approval_when: dict[str, Any] | None = None
 
 
 class ConnectorDiscovery(Dto):

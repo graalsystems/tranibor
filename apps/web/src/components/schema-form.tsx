@@ -146,6 +146,27 @@ export function mixedValue(raw: string, types: string[]): unknown {
 
 type Values = Record<string, unknown>;
 
+/**
+ * The schema without some fields (properties and `required` entries). A plugin server's descriptor lists
+ * its secret fields among its properties, for their `x-env` and `x-help`; a secret is never a setting, so
+ * the settings form and its "save" rule are drawn from the schema without them.
+ */
+export function withoutFields(
+  schema: JsonSchema,
+  names: readonly string[],
+): JsonSchema {
+  if (names.length === 0) return schema;
+  const properties = Object.fromEntries(
+    Object.entries(schema.properties ?? {}).filter(
+      ([name]) => !names.includes(name),
+    ),
+  );
+  const next: JsonSchema = { ...schema, properties };
+  if (schema.required)
+    next.required = schema.required.filter((name) => !names.includes(name));
+  return next;
+}
+
 /** The required fields left empty: enough to disable "save" before the API. */
 export function missingFields(schema: JsonSchema, values: Values): string[] {
   return (schema.required ?? []).filter((name) => {

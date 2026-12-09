@@ -258,6 +258,36 @@ describe("the knowledge list is the console's table (OR-1204-24, ADR 0265)", () 
     expect(push).toHaveBeenCalledWith("/knowledge/base-29");
   });
 
+  it("shows each base's sources count and last sync, never when none synced, both sortable", async () => {
+    const synced = new Date(Date.now() - 3 * 3_600_000).toISOString();
+    const older = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    vi.mocked(api.knowledgeBases).mockResolvedValue([
+      { ...many[0]!, sources_count: 2, last_synced_at: synced },
+      { ...many[1]!, sources_count: 0, last_synced_at: null },
+      { ...many[2]!, sources_count: 5, last_synced_at: older },
+    ]);
+    wrap(<KnowledgePage />);
+    const table = await screen.findByTestId("knowledge-bases");
+    await waitFor(() => expect(table).toHaveTextContent("Base 02"));
+    const header = within(table).getAllByRole("columnheader").map((cell) => cell.textContent);
+    expect(header).toEqual(expect.arrayContaining(["Sources", "Last sync"]));
+    const row = (name: string) => within(table).getByRole("link", { name: new RegExp(name) }).closest("tr")!;
+    expect(row("Base 00")).toHaveTextContent("3 hours ago");
+    expect(within(row("Base 00")).getByText("3 hours ago")).toHaveAttribute("title", expect.stringMatching(/\d/));
+    expect(row("Base 01")).toHaveTextContent("never");
+    expect(row("Base 02")).toHaveTextContent("2 days ago");
+    const order = () =>
+      within(table)
+        .getAllByRole("link")
+        .map((link) => link.textContent?.match(/Base \d{2}/)?.[0])
+        .filter(Boolean);
+    fireEvent.click(within(table).getByRole("button", { name: "Sources" }));
+    expect(order()).toEqual(["Base 01", "Base 00", "Base 02"]);
+    fireEvent.click(within(table).getByRole("button", { name: "Last sync" }));
+    // oldest first; a base never synced goes last
+    expect(order()).toEqual(["Base 02", "Base 00", "Base 01"]);
+  });
+
   it("syncs the ticked bases and says which one the server refused", async () => {
     vi.mocked(api.knowledgeBases).mockResolvedValue(many.slice(0, 3));
     vi.mocked(api.syncKnowledgeBase).mockImplementation(async (_org, slug) => {

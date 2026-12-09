@@ -352,6 +352,7 @@
 2	apps/orchestrator/src/tranibor_orchestrator/markdown.py
 1	apps/orchestrator/src/tranibor_orchestrator/queues.py
 2	apps/orchestrator/src/tranibor_orchestrator/worker.py
+9	apps/orchestrator/tests/goldens/stage_input_single_repository.json
 1	apps/orchestrator/tests/test_admission.py
 1	apps/orchestrator/tests/test_agent_session_pod.py
 1	apps/orchestrator/tests/test_agent_session_workflow.py

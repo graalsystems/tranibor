@@ -32,13 +32,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role
 from tranibor_core import telemetry
-from tranibor_core.argument_grants import interpolate, narrowed, violation
+from tranibor_core.argument_grants import conditional_policy, interpolate, narrowed, violation
 from tranibor_core.mcp import data_once, serializes
 from tranibor_core.temporal_connection import organisation_scope
 
 from ..db.models import (
     AgentVersion,
     ConnectorOperation,
+    Organization,
     OrgConnector,
     Project,
     ProjectOperationPolicy,
@@ -46,7 +47,7 @@ from ..db.models import (
 )
 from ..db.session import outside_the_transaction
 from .catalogue_rights import SELECTED_PROJECTS, enabled_ids
-from .connected_accounts import NOT_CONNECTED, AccountNotConnected, consented_token
+from .connected_accounts import NOT_CONNECTED, AccountNotConnected, connect_url, consented_token
 from .connectors import declared_operation, human_floor, stricter
 from .identity_exchange import (
     UNAVAILABLE,
@@ -54,6 +55,7 @@ from .identity_exchange import (
     USER_EXCHANGE,
     Acting,
     IdentityUnavailable,
+    SignInAgain,
     exchanged_token,
 )
 from .mcp_gateway import RouteRefusal, connector_client, route_of, tool_error
@@ -111,6 +113,15 @@ class ArgumentConstraint:
 
 
 @dataclass(frozen=True)
+class ApprovalCondition:
+    """When one level asks a person for a call (ADR 0250): `plugin` (the server's or the type's floor),
+    `organisation`, `project` or `agent`. `schema` has its `{project}` placeholders already replaced."""
+
+    level: Literal["plugin", "organisation", "project", "agent"]
+    schema: dict[str, Any]
+
+
+@dataclass(frozen=True)
 class BrokerTool:
     name: str
     connector: OrgConnector
@@ -120,6 +131,24 @@ class BrokerTool:
     #: Every level's constraint on the call's arguments: ALL must pass, on top of the operation's own
     #: input schema (intersection, S60-06).
     constraints: tuple[ArgumentConstraint, ...] = ()
+    #: Every level's condition (ADR 0250): ANY that matches a call's arguments sends THAT call to a person
+    #: (union). Moot while `needs_approval`, which already asks for every call.
+    conditions: tuple[ApprovalCondition, ...] = ()
+
+    @property
+    def conditional(self) -> bool:
+        """Some calls need a person, depending on their arguments (ADR 0250)."""
+        return bool(self.conditions) and not self.needs_approval
+
+    def approval_for(self, arguments: dict[str, Any]) -> dict[str, str] | None:
+        """Why THIS call needs a person — `{level, path}`: the level whose condition matched and what made
+        it match —, or `None` when the operation's policy decides it (ADR 0250 §4, `conditional_policy`)."""
+        policy, why = conditional_policy(
+            "approval" if self.needs_approval else "allowed",
+            [(condition.level, condition.schema) for condition in self.conditions],
+            arguments,
+        )
+        return why if policy == "approval" else None
 
     @property
     def is_write(self) -> bool:
@@ -140,6 +169,17 @@ class BrokerTool:
         description = self.operation.description or self.operation.name
         if self.needs_approval:
             description += " — needs a human approval: calling it proposes the action, it does not run it"
+        elif self.conditional:
+            # The model is told before it calls (ADR 0250 §5): which calls a person decides.
+            conditions = "; ".join(
+                f"{c.level}: {json.dumps(c.schema, sort_keys=True, ensure_ascii=False)}"
+                for c in self.conditions
+            )
+            description += (
+                " — needs a human approval when its arguments match the condition below: such a call proposes"
+                " the action, it does not run it. Condition (JSON Schema, any level that matches): "
+                f"{conditions}"
+            )
         elif self.is_write:
             description += " — runs as a governed action: journaled, done once, undone if a later step fails"
         return {
@@ -147,7 +187,7 @@ class BrokerTool:
             "description": f"[{self.connector.name}] {description}",
             # What the model reads is what the broker enforces: the operation's schema AND the bounds.
             "inputSchema": narrowed(self.operation.input_schema, [c.schema for c in self.constraints]),
-            "annotations": {"readOnlyHint": self.access == "read"},
+            "annotations": {"readOnlyHint": self.access == "read" and not self.conditional},
         }
 
 
@@ -265,11 +305,15 @@ async def tools_of_selection(
     *,
     profiles: Sequence[ProfileEntry] = (),
     report: ProfileReport | None = None,
+    bound: frozenset[str] = frozenset(),
 ) -> dict[str, BrokerTool]:
     """What a selection reaches in a project: the run's, or a session's agent's (S41-09). A profile entry
     resolves to the instances that implement it, then goes through the same path as a named connector
-    (ADR 0224 §4); `report` collects what it left out."""
-    tools = await _tools_of_connectors(session, selection, project, None)
+    (ADR 0224 §4); `report` collects what it left out. `bound` names the connectors an assistant
+    installation's need is bound to (ADR 0133, S63-89): the binding is what reaches them from its
+    discussions, so their `selected_projects` availability is not read against the person's personal
+    space; the organisation's operation policy, the project's narrowing and the operation's groups are."""
+    tools = await _tools_of_connectors(session, selection, project, None, bound)
     for entry in profiles:
         for name, tool in (await _profile_tools(session, entry, project, report)).items():
             tools.setdefault(name, tool)
@@ -322,8 +366,10 @@ async def _tools_of_connectors(
     selection: Selection,
     project: Project,
     only: set[str] | None,
+    bound: frozenset[str] = frozenset(),
 ) -> dict[str, BrokerTool]:
-    """The tools of named connectors; `only` keeps the operations of that set (a profile's tools)."""
+    """The tools of named connectors; `only` keeps the operations of that set (a profile's tools); a
+    connector of `bound` is reached whatever its availability (`tools_of_selection`)."""
     if not selection:
         return {}
     groups = {str(g) for g in ((project.config or {}).get("groups") or [])}
@@ -349,7 +395,11 @@ async def _tools_of_connectors(
         if only is not None and operation.name not in only:
             continue
         # ADR 0074: an organisation connector restricted to selected projects reaches only those.
-        if connector.availability == SELECTED_PROJECTS and connector.id not in enabled:
+        if (
+            connector.availability == SELECTED_PROJECTS
+            and connector.id not in enabled
+            and connector.name not in bound
+        ):
             continue
         effective = human_floor(
             connector, operation.name, stricter(operation.policy, tightened.get(operation.id))
@@ -384,12 +434,39 @@ async def _tools_of_connectors(
             operation,
             needs_approval=effective == "approval",
             constraints=tuple(constraints),
+            conditions=tuple(_conditions(connector, operation, project_rule, grants, project.slug)),
         )
     return tools
 
 
+def _conditions(
+    connector: OrgConnector,
+    operation: ConnectorOperation,
+    project_rule: ProjectOperationPolicy | None,
+    grants: list[Any],
+    slug: str,
+) -> list[ApprovalCondition]:
+    """Every level's `approval_when` for one operation (ADR 0250 §3), each with `{project}` replaced: the
+    plugin's or the type's floor, the organisation's rule, the project's, then each agent grant's."""
+    declared = declared_operation(connector, operation.name)
+    written: list[tuple[Literal["plugin", "organisation", "project", "agent"], Any]] = [
+        ("plugin", declared.approval_when if declared is not None else None),
+        ("organisation", operation.approval_when),
+        ("project", project_rule.approval_when if project_rule is not None else None),
+        *(("agent", g.get("approval_when")) for g in grants if isinstance(g, dict)),
+    ]
+    return [ApprovalCondition(level, interpolate(schema, slug)) for level, schema in written if schema]
+
+
 async def propose_call(
-    session: AsyncSession, run: Run, project: Project, tool: BrokerTool, arguments: dict[str, Any]
+    session: AsyncSession,
+    run: Run,
+    project: Project,
+    tool: BrokerTool,
+    arguments: dict[str, Any],
+    *,
+    reason: str | None = None,
+    approval_reason: dict[str, str] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """A tool under approval, called: a governed action, proposed in the name of the run's agent
     (`agent:<slug>`), or of its job step (`job:<actor>`, `proposer_of`). Nothing reaches the server
@@ -420,7 +497,9 @@ async def propose_call(
     action_id = call_id(run.id, tool.name, arguments)
     action = await session.get(Action, action_id)
     if action is None:
-        action = await _propose_tool_action(session, run, project, tool, arguments, action_id)
+        action = await _propose_tool_action(
+            session, run, project, tool, arguments, action_id, reason=reason, approval_reason=approval_reason
+        )
     return await _outcome_of_proposal(session, project, tool, action)
 
 
@@ -496,9 +575,18 @@ async def _propose_tool_action(
     tool: BrokerTool,
     arguments: dict[str, Any],
     action_id: str | None = None,
+    *,
+    reason: str | None = None,
+    approval_reason: dict[str, str] | None = None,
 ) -> Any:
-    """A tool call's action: a `connector.call` effect, in the name of the run's proposer (`proposer_of`)."""
+    """A tool call's action: a `connector.call` effect, in the name of the run's proposer (`proposer_of`).
+    `reason` says why a person is asked when the operation's own policy would not ask one (ADR 0253 §1);
+    `approval_reason`, the condition that matched this call (ADR 0250 §5)."""
     proposed_by, justification = proposer_of(run)
+    if reason:
+        justification = f"{justification}; {reason}"
+    if approval_reason:
+        justification = f"{justification}; {condition_said(approval_reason)}"
     return await tool_action(
         session,
         project,
@@ -509,7 +597,14 @@ async def _propose_tool_action(
         justification=justification,
         run_id=run.id,
         work_item_id=run.work_item_id,
+        approval_reason=approval_reason,
     )
+
+
+def condition_said(why: dict[str, str]) -> str:
+    """Why a person decides this call, in words (ADR 0250 §5): the level whose condition matched, and
+    where."""
+    return f"a person approves it because the {why['level']}'s approval condition matched at {why['path']}"
 
 
 async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keyword-only
@@ -523,9 +618,11 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
     justification: str,
     run_id: str | None = None,
     work_item_id: str | None = None,
+    approval_reason: dict[str, str] | None = None,
 ) -> Any:
     """A governed action of one `connector.call` effect (ADR 0035), proposed by `proposed_by`: a run's
-    (`proposer_of`) or an assistant's conversation (S63-10, `conversation_actions`)."""
+    (`proposer_of`) or an assistant's conversation (S63-10, `conversation_actions`). `approval_reason`: the
+    condition that sent this call to a person, which the action records (`approval.reason`, ADR 0250 §5)."""
     from tranibor_contracts import ActionOrigin
 
     from ..rbac import SYSTEM
@@ -577,7 +674,7 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
         approval=approval,
         work_item_id=work_item_id,
     )
-    return await propose(
+    action = await propose(
         session,
         project,
         body,
@@ -587,6 +684,9 @@ async def tool_action(  # noqa: PLR0913 - one action: what, by whom, why, keywor
         run_id=run_id,
         action_id=action_id,
     )
+    if approval_reason:
+        action.approval = {**(action.approval or {}), "reason": dict(approval_reason)}
+    return action
 
 
 def proposer_of(run: Run) -> tuple[dict[str, Any], str]:
@@ -838,9 +938,21 @@ async def _client_for(
         from .plugin_servers import connector_client as direct_client
 
         if mode == USER_EXCHANGE:
-            return await direct_client(
-                session, instance, bearer=await exchanged_token(session, instance, acting)
-            )
+            try:
+                bearer = await exchanged_token(session, instance, acting)
+            except SignInAgain as again:
+                if acting.refresh_secret:
+                    raise  # a delegation's offline token is the delegator's: no link for the caller
+                # ADR 0277: the person's own sign-in token is gone; signing in again reseals it.
+                org = await session.get(Organization, instance.org_id)
+                url = connect_url(org.slug if org is not None else "", instance.name)
+                raise AccountNotConnected(
+                    instance.name,
+                    f"your sign-in no longer reaches `{instance.name}`: open {url} to sign in again, "
+                    "then ask again. Continue without this source until then.",
+                    url,
+                ) from again
+            return await direct_client(session, instance, bearer=bearer)
         token = await consented_token(session, instance, acting.user_id, acting.org_id)
         return await direct_client(session, instance, user_token=token)
     return await connector_client(
@@ -1152,3 +1264,30 @@ def readable_text(payload: Any) -> str:
 
     walk(payload)
     return "\n".join(strings)
+
+
+#: Why a call that sends data out needs a person once its run read a restricted base (ADR 0253 §1).
+EXPORTS_AFTER_RESTRICTED_READ = (
+    "a person approves it because the run read restricted content and the operation sends data out "
+    "(exports_data)"
+)
+
+
+def effects_of(tool: BrokerTool) -> set[str]:
+    """What the operation does beyond `access`: the organisation's classification and the floor its plugin
+    or its type declares (ADR 0253 §2)."""
+    declared = declared_operation(tool.connector, tool.operation.name)
+    return set(tool.operation.effects or []) | set(declared.effects if declared is not None else ())
+
+
+async def exports_after_restricted_read(session: AsyncSession, run: Run, tool: BrokerTool) -> bool:
+    """Whether this call sends the organisation's data out from a run whose work item read a restricted base
+    (ADR 0114): it then needs a person, whatever the operation's policy says (ADR 0253 §1)."""
+    if "exports_data" not in effects_of(tool):
+        return False
+    from tranibor_core.restricted import is_marked
+
+    from ..db.models import WorkItem
+
+    item = await session.get(WorkItem, run.work_item_id) if run.work_item_id else None
+    return is_marked(item)

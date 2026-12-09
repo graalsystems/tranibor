@@ -26,6 +26,19 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]{0,63}$"
         },
+        "effects": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "destructive",
+              "external",
+              "exports_data"
+            ]
+          },
+          "description": "what the operation does beyond `access` (ADR 0253): `destructive` (removes or overwrites what no compensation restores), `external` (reaches people or systems outside the organisation), `exports_data` (sends the organisation's data out, which needs a person once the run read a restricted base). A floor an organisation may add to and never lower; `destructive` and `external` only on a write"
+        },
         "access": {
           "enum": [
             "read",
@@ -41,6 +54,10 @@
           "type": "boolean",
           "default": false,
           "description": "a floor: an organisation may raise it, never lower it"
+        },
+        "approval_when": {
+          "type": "object",
+          "description": "a JSON Schema (2020-12, no `$ref`, `$id` or `$anchor`, at most 8 KiB) the call's arguments are tested against: a call that matches needs a person, for that call only (ADR 0250). A floor an organisation cannot remove; it may name only arguments the operation's `input_schema` declares, and is moot beside `human_approval`. `{project}` is the run's project slug. Write what is free as \"not\": `{not: {properties: {amount: {type: number, maximum: 1000}}, required: [amount]}}`"
         },
         "compensation": {
           "type": "object",
@@ -102,6 +119,13 @@
           "required": [
             "compensation"
           ]
+        },
+        "properties": {
+          "effects": {
+            "items": {
+              "const": "exports_data"
+            }
+          }
         }
       }
     }

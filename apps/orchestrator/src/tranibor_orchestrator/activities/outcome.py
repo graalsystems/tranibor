@@ -38,7 +38,7 @@ from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import Message, Spend, elapsed_seconds, utcnow
 from tranibor_core.decision_ledger import declared_confidences
-from tranibor_core.domain import DiffSummary
+from tranibor_core.domain import REPOSITORIES_DOCUMENT, DiffSummary
 from tranibor_core.finding_types import refusal
 from tranibor_core.placement import SUBSCRIPTION_KIND, provider_of
 from tranibor_core.run_stop import stopped_by_a_person
@@ -358,6 +358,9 @@ async def record_run_outcome(payload: dict[str, Any]) -> dict[str, Any]:
             # item's target from now on, checked at the next stage that touches git.
             adopt(item, outputs.model_dump(mode="json", exclude_none=True), declared_outputs)
         documents = store_outputs(item, outputs, declared_outputs)
+        # What the step pushed in each member of a scope of several repositories (ADR 0275 §5), for the
+        # change set to open one pull request per member; a scope of one records nothing more.
+        documents = with_pushed_members(documents, result)
         # An infrastructure PR declared by the agent (`artifacts.reports["infra_pr"]`) follows the
         # work item to the train, which triggers its Atlantis `apply` after approval.
         infra_pr = result.artifacts.reports.get("infra_pr")
@@ -393,6 +396,22 @@ async def record_run_outcome(payload: dict[str, Any]) -> dict[str, Any]:
     if outcome["status"] == "failed":
         await _keep_the_lesson(payload["run_id"])
     return outcome
+
+
+def with_pushed_members(documents: dict[str, Any], result: StageResult) -> dict[str, Any]:
+    """`documents` with the branch and head each member of a scope of several repositories was pushed at
+    (`ResultDelivery.repositories`) in `REPOSITORIES_DOCUMENT`, by name, over what earlier steps recorded:
+    a member a later step did not push keeps its entry. Unchanged for a result without the list (a scope of
+    one, whose branch stays the result's `delivery.branch`). The same result writes the same map: a replay
+    changes nothing (ADR 0008)."""
+    section = result.artifacts.delivery
+    pushed = section.repositories if section is not None else None
+    if not pushed:
+        return documents
+    kept = documents.get(REPOSITORIES_DOCUMENT)
+    recorded = dict(kept) if isinstance(kept, dict) else {}
+    recorded.update({m.name: {"branch": m.branch, "head": m.head} for m in pushed})
+    return {**documents, REPOSITORIES_DOCUMENT: recorded}
 
 
 async def _guarded_answer(session: AsyncSession, run: Run, result: StageResult) -> StageResult:

@@ -112,11 +112,22 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // add about 6 kB: the build measures 3788 kB with main at #2802, under this line. No new dependency.
 // 2026-12-06 (S63-92): 3800 -> 3825 kB. The model chip of the composer (its popover of choosable models, the
 // default first) and its catalogue lines add about 12 kB: the build measures 3801 kB with main at fb4fb8e0b. No new dependency.
+// 2026-12-06 (inbox-list-and-detail): no change. The inbox as one list and one detail (the classing by need, the
+// filters and search, the keyboard, the paged list, one detail per kind of entry) adds about 11 kB: the build
+// measures 3812 kB with main at d08e242, under this line. No new dependency.
 // 2026-12-06 (S89, PR #2841): 3825 -> 3900 kB. Stream S89's console pages and cards (the personal runner and
 // its placement line, relay pairing, passkeys, linked chat accounts, event rules, event proposals, notice
 // channels, web push, the triggers' chat connector) and their English and French messages: the `web` job of the
 // pull request measured 3876 kB. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3900);
+// 2026-12-08 (#2717): no change, and 203 kB less. Main measured 3888 kB at 9f07bd9a2, then 3949 kB at
+// 86a5f054c once the day's list pages and messages had landed. The chunking at 1 byte
+// (`next.config.mjs`: small modules were still copied into two to eight chunks, 26 kB), the catalogue test's list
+// of keys out of the French chunk (5 kB) and the French message modules shipped without their keys (ADR 0274,
+// `scripts/catalogue-loader.mjs`, 170 kB) bring 86a5f054c to 3746 kB. Lazy loading does not move this total: it counts
+// every chunk served, the ones fetched on demand included.
+// 2026-12-09 (Next 16.4.6 -> 16.5.0, dependabot #2785): 3900 -> 3925 kB. The framework's own chunks grow by a few
+// kilobytes: the build measures 3906 kB, 6 kB over the line, with no change of ours.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 3925);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

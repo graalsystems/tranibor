@@ -148,9 +148,9 @@ describe("the routing strategy (ADR 0116)", () => {
     });
   });
 
-  it("a card says the model may send requests there", async () => {
+  it("a workflow's row says the model may send requests there", async () => {
     await open({ default: "onboarding", rules: [], strategy: "llm", hints: {} });
-    expect(screen.getByTestId("workflow-card-offboarding")).toHaveTextContent("when the model chooses it");
+    expect(screen.getByTestId("workflow-row-offboarding").closest("tr")).toHaveTextContent("when the model chooses it");
   });
 
   it("tries a request against the saved routing and says why it lands where it does", async () => {

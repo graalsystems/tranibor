@@ -5,6 +5,7 @@
 import type { shell as english } from "./shell.en";
 
 export const shell: Record<keyof typeof english, string> = {
+  "shell.nav.home": "Accueil", // lang: fr-ok
   "shell.nav.ask": "Ask", // lang: fr-ok
   "shell.nav.projects": "Projets", // lang: fr-ok
   "shell.nav.agents": "Agents", // lang: fr-ok
@@ -51,7 +52,11 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.edition": "Édition", // lang: fr-ok
   "shell.nav.profile": "Profil", // lang: fr-ok
   "shell.nav.pageLibrary": "Bibliothèque", // lang: fr-ok
+  "shell.nav.pagePinAgent": "Épingler un agent", // lang: fr-ok
+  "shell.nav.pageNewKnowledgeBase": "Nouvelle base de connaissances", // lang: fr-ok
+  "shell.nav.pageNewWorkItem": "Nouveau dossier", // lang: fr-ok
   "shell.nav.pageNewWorkflow": "Nouveau workflow", // lang: fr-ok
+  "shell.nav.pageInviteMember": "Inviter un membre", // lang: fr-ok
   "shell.nav.pageGeneral": "Général", // lang: fr-ok
   "shell.nav.pageConnections": "Connexions", // lang: fr-ok
   "shell.nav.pageGuardrails": "Garde-fous", // lang: fr-ok
@@ -206,8 +211,19 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.tokensCard.revoke": "Révoquer", // lang: fr-ok
   "shell.tokensCard.read": "vos jetons d'accès", // lang: fr-ok
   "shell.tokensCard.none": "Aucun jeton", // lang: fr-ok
+  "shell.tokensCard.col.opens": "Ouvre", // lang: fr-ok
+  "shell.tokensCard.col.expires": "Expiration", // lang: fr-ok
+  "shell.tokensCard.col.lastUsed": "Dernière utilisation", // lang: fr-ok
+  "shell.tokensCard.search": "Rechercher un jeton", // lang: fr-ok
+  "shell.tokensCard.revokeManyQuestion": "Révoquer ces {n} jetons ? Tout client qui en utilise un est refusé dès son prochain appel — un jeton ne revient pas.", // lang: fr-ok
+  "shell.tokensCard.revokeMany": "Révoquer {n} jetons", // lang: fr-ok
+  "shell.tokensCard.new": "Nouveau jeton d’accès", // lang: fr-ok
+  "shell.tokensCard.nameHint": "À quoi sert le jeton (cli, claude-code…) : il expire dans 90 jours.", // lang: fr-ok
+  "shell.tokensCard.copied": "Je l’ai copié", // lang: fr-ok
+  "shell.tokensCard.back": "Retour à vos jetons d’accès", // lang: fr-ok
   "shell.common.more": "Plus", // lang: fr-ok
   "shell.tokensCard.scopeMcpWrite": "Client d'IA, peut ouvrir des dossiers", // lang: fr-ok
+  "shell.tokensCard.scopeMcpAdmin": "Client d'IA, peut administrer l'organisation", // lang: fr-ok
   "shell.tokensCard.scopeMcpRead": "Client d'IA, lecture seule", // lang: fr-ok
   "shell.tokensCard.scopeApi": "API et CLI", // lang: fr-ok
   "shell.avatar.wrongType": "Une photo est une image PNG, JPEG ou WebP.", // lang: fr-ok
@@ -284,6 +300,13 @@ export const shell: Record<keyof typeof english, string> = {
     "Mettre fin à cette session ({label}) ? Ce navigateur devra se reconnecter à son prochain clic.", // lang: fr-ok
   "shell.sessions.endConfirm": "Mettre fin à la session", // lang: fr-ok
   "shell.sessions.end": "Terminer", // lang: fr-ok
+  "shell.sessions.col.where": "Où", // lang: fr-ok
+  "shell.sessions.col.ip": "Adresse", // lang: fr-ok
+  "shell.sessions.col.signedIn": "Connexion", // lang: fr-ok
+  "shell.sessions.col.active": "Dernière activité", // lang: fr-ok
+  "shell.sessions.col.ends": "Fin", // lang: fr-ok
+  "shell.sessions.search": "Rechercher une session", // lang: fr-ok
+  "shell.sessions.endManyQuestion": "Terminer ces {n} sessions ? Chacun de ces navigateurs devra se reconnecter à son prochain clic.", // lang: fr-ok
   "shell.home.title": "Projets", // lang: fr-ok
   "shell.home.eyebrow": "Organisation {org}", // lang: fr-ok
   "shell.home.description":
@@ -301,6 +324,15 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.home.costThisMonth": "Coût ce mois-ci", // lang: fr-ok
   "shell.home.prsFirstPass": "PR acceptées du premier coup", // lang: fr-ok
   "shell.home.trainsInFlight": "Trains en cours", // lang: fr-ok
+  "shell.home.project": "Projet", // lang: fr-ok
+  "shell.home.status": "État", // lang: fr-ok
+  "shell.home.updated": "Mis à jour", // lang: fr-ok
+  "shell.home.created": "Créé", // lang: fr-ok
+  "shell.home.search": "Nom, identifiant, workflow ou politique", // lang: fr-ok
+  "shell.home.suspendQuestion":
+    "Suspendre {n} projet(s) : {names} ? Les exécutions en cours se terminent ; aucune nouvelle ne démarre, et rien n'est supprimé.", // lang: fr-ok
+  "shell.home.archiveQuestion":
+    "Archiver {n} projet(s) : {names} ? Leur travail s'arrête et ils quittent les listes de projets. Ce n'est pas annulable depuis la console.", // lang: fr-ok
   "shell.inboxPage.project": "Projet", // lang: fr-ok
   "shell.inboxPage.allProjects": "Tous les projets", // lang: fr-ok
   "shell.activityPage.title": "Activité", // lang: fr-ok
@@ -423,6 +455,32 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.memories.someProjects": "Certains projets", // lang: fr-ok
   "shell.memories.projectsReading": "Projets qui la lisent", // lang: fr-ok
   "shell.memories.create": "Créer", // lang: fr-ok
+  "shell.memories.created": "Créée", // lang: fr-ok
+  "shell.memories.search": "Nom, identifiant, projet ou agent", // lang: fr-ok
+  "shell.memories.allMemories": "Toutes les mémoires", // lang: fr-ok
+  "shell.memories.createDescription":
+    "Une mémoire que chaque projet de sa portée peut lire. Ce que les agents y écrivent attend un administrateur.", // lang: fr-ok
+  "shell.memories.adminOnly": "Seul un administrateur de l'organisation crée une mémoire d'organisation.", // lang: fr-ok
+  "shell.memories.archiveQuestion":
+    "Archiver {n} mémoire(s) : {names} ? Les agents cessent de les lire et rien n'y est plus écrit ; elles peuvent être restaurées.", // lang: fr-ok
+  "shell.memories.projectMemories": "Mémoires des projets", // lang: fr-ok
+  "shell.memories.noProject": "Aucun projet lisible", // lang: fr-ok
+  "shell.memories.noProjectHint": "Ce que les agents apprennent dans un projet est gardé dans la mémoire de ce projet.", // lang: fr-ok
+  "shell.memories.project": "Projet", // lang: fr-ok
+  "shell.memories.health": "Mémoire", // lang: fr-ok
+  "shell.memories.healthOk": "répond", // lang: fr-ok
+  "shell.memories.healthFailing": "ne répond pas", // lang: fr-ok
+  "shell.memories.healthOff": "désactivée", // lang: fr-ok
+  "shell.memories.pending": "À examiner", // lang: fr-ok
+  "shell.memories.fedRuns": "Runs nourris ({weeks} sem.)", // lang: fr-ok
+  "shell.memories.lastFed": "Dernier apport", // lang: fr-ok
+  "shell.memories.failing": // lang: fr-ok
+    "La mémoire de {projects} ne répond pas : les runs ne reçoivent aucune mémoire et ce qu'ils apprennent n'est pas enregistré. Survolez l'état pour voir l'erreur.", // lang: fr-ok
+  "shell.memories.learningStopped": "La mémoire n'apprend plus", // lang: fr-ok
+  "shell.memories.learningStoppedHint":
+    "La dernière écriture en mémoire des runs de ces projets a échoué : ce que les agents apprennent est perdu tant que cela ne marche pas.", // lang: fr-ok
+  "shell.memories.learningStoppedSince": "échec {when} ; dernier succès {last}", // lang: fr-ok
+  "shell.memories.never": "jamais", // lang: fr-ok
   "shell.memory.decisionRefused": "décision refusée", // lang: fr-ok
   "shell.memory.changeRefused": "changement refusé", // lang: fr-ok
   "shell.memory.eyebrow": "Mémoire d'organisation", // lang: fr-ok
@@ -490,6 +548,9 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.andMore": "et {count} de plus", // lang: fr-ok
   "shell.knowledge.search":
     "Rechercher par nom, identifiant, projet, groupe, auteur", // lang: fr-ok
+  "shell.knowledge.sources": "Sources", // lang: fr-ok
+  "shell.knowledge.lastSync": "Dernière synchronisation", // lang: fr-ok
+  "shell.knowledge.neverSynced": "jamais", // lang: fr-ok
   "shell.knowledge.state": "État", // lang: fr-ok
   "shell.knowledge.stateActive": "En service", // lang: fr-ok
   "shell.knowledge.stateArchived": "Archivée", // lang: fr-ok
@@ -656,6 +717,12 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.myRunners.claudeConnected": "Claude connecté", // lang: fr-ok
   "shell.myRunners.claudeNot": "Claude non connecté", // lang: fr-ok
   "shell.myRunners.next": "Étape suivante", // lang: fr-ok
+  "shell.myRunners.col.machine": "Machine", // lang: fr-ok
+  "shell.myRunners.col.org": "Organisation", // lang: fr-ok
+  "shell.myRunners.col.claude": "Claude", // lang: fr-ok
+  "shell.myRunners.col.running": "Exécutions", // lang: fr-ok
+  "shell.myRunners.search": "Rechercher parmi mes machines", // lang: fr-ok
+  "shell.myRunners.nextOn": "Connecter Claude sur {machine}", // lang: fr-ok
   "shell.myRunners.stepLink": "Ouvrir la fenêtre Connect Claude de l'application de bureau", // lang: fr-ok
   "shell.myRunners.stepLinkNote": "Le lien ne transporte rien. Collez dans cette fenêtre le jeton qu'a affiché `claude setup-token`, jamais dans une page.", // lang: fr-ok
   "shell.myRunners.stepCli": "Lancez ceci dans un terminal, puis collez ce qu'a affiché `claude setup-token` quand on vous le demande :", // lang: fr-ok
@@ -714,4 +781,10 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.eventRules.fieldsHint": "Un par ligne, nom=/pointeur, par exemple text=/text. Seul le contenu de l'événement peut être visé, jamais ses personnes.", // lang: fr-ok
   "shell.eventRules.fieldsInvalid": "Chaque ligne doit s'écrire nom=/pointeur, par exemple text=/text.", // lang: fr-ok
   "shell.eventRules.notDecided": "Elle n'a pas été décidée.", // lang: fr-ok
+  "shell.eventRules.col.order": "Ordre", // lang: fr-ok
+  "shell.eventRules.col.state": "État", // lang: fr-ok
+  "shell.eventRules.enabled": "active", // lang: fr-ok
+  "shell.eventRules.search": "Rechercher dans mes règles", // lang: fr-ok
+  "shell.eventRules.deleteQuestion": "Supprimer {n} règle(s) : {names} ? Les événements auxquels elles répondaient ne font plus rien, sauf si une règle suivante correspond.", // lang: fr-ok
+  "shell.eventRules.back": "Retour à mes règles d’événements", // lang: fr-ok
 };

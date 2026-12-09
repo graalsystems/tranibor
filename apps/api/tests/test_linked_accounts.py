@@ -341,6 +341,95 @@ async def test_a_forge_that_does_not_answer_is_a_bad_gateway(
     assert (await client.get(f"{ORG}/members/{dev}/linked-accounts")).json()["items"] == []
 
 
+async def test_a_forge_that_hides_its_profiles_is_a_named_refusal_saying_what_to_do(
+    client: AsyncClient, admin: str, forge: FakeForge
+) -> None:
+    """#2709: a GHES in private mode answers 401 to the anonymous lookup. It is a 422 with the code
+    `forge_private` that says how to declare the account anyway, not a 502 blaming the forge."""
+    dev = await _member(client, "dev@northwind.dev")
+    forge.private = True
+    forge.user("devon", 77)
+
+    refused = await client.post(
+        f"{ORG}/members/{dev}/linked-accounts",
+        json={"provider": "github", "base_url": "https://ghe.corp.example", "login": "devon"},
+    )
+
+    assert refused.status_code == 422, refused.text
+    problem = refused.json()
+    assert problem["code"] == "forge_private" and problem["base_url"] == "https://ghe.corp.example"
+    assert "numeric user id" in problem["detail"] and "lookup_token" in problem["detail"]
+    assert (await client.get(f"{ORG}/members/{dev}/linked-accounts")).json()["items"] == []
+    # The way out the refusal names: the numeric id, which reaches no forge.
+    by_id = await client.post(
+        f"{ORG}/members/{dev}/linked-accounts",
+        json={
+            "provider": "github",
+            "base_url": "https://ghe.corp.example",
+            "login": "devon",
+            "external_id": "77",
+        },
+    )
+    assert by_id.status_code == 201, by_id.text
+    assert len(forge.requests) == 1
+
+
+async def test_the_instance_connectors_lookup_token_reads_a_private_forge(
+    client: AsyncClient, admin: str, forge: FakeForge
+) -> None:
+    """#2709: the organisation's sign-in connector for that instance may carry a read-only `lookup_token`;
+    the lookup sends it as a bearer, so a private instance is read; another instance's token is never sent."""
+    dev = await _member(client, "dev@northwind.dev")
+    forge.private = True
+    forge.lookup_tokens = {"ghe-read-only"}
+    forge.user("devon", 77)
+    body = {
+        "name": "ghe",
+        "kind": "forge_account",
+        "type": "github-oauth",
+        "config": {"client_id": forge.client_id, "base_url": "https://ghe.corp.example"},
+        "secret_values": {"client_secret": forge.client_secret, "lookup_token": "ghe-read-only"},
+        "allow_egress": True,
+    }
+    assert (await client.post(f"{ORG}/connectors", json=body)).status_code == 201
+
+    declared = await client.post(
+        f"{ORG}/members/{dev}/linked-accounts",
+        json={"provider": "github", "base_url": "https://ghe.corp.example/", "login": "devon"},
+    )
+    elsewhere = await client.post(
+        f"{ORG}/members/{dev}/linked-accounts",
+        json={"provider": "gitlab", "base_url": "https://gitlab.corp.example", "login": "devon"},
+    )
+
+    assert declared.status_code == 201, declared.text
+    assert declared.json()["external_id"] == "77" and declared.json()["verified"] is False
+    ghe, gitlab = forge.requests
+    assert ghe.headers["authorization"] == "Bearer ghe-read-only"
+    assert "authorization" not in gitlab.headers, "a token is only sent to its own instance"
+    assert elsewhere.status_code == 422 and elsewhere.json()["code"] == "forge_private"
+    assert "connector" not in elsewhere.json()
+
+
+async def test_a_forge_behind_an_authenticating_proxy_is_a_named_refusal(
+    client: AsyncClient, admin: str, forge: FakeForge
+) -> None:
+    """#2709: a redirect to a sign-in page is a proxy the platform cannot get through: a 422
+    `forge_behind_proxy` pointing to the numeric id, the redirect never followed."""
+    dev = await _member(client, "dev@northwind.dev")
+    forge.behind_proxy = True
+
+    refused = await client.post(
+        f"{ORG}/members/{dev}/linked-accounts",
+        json={"provider": "gitlab", "base_url": "https://gitlab.corp.example", "login": "devon"},
+    )
+
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["code"] == "forge_behind_proxy"
+    assert "numeric user id" in refused.json()["detail"]
+    assert len(forge.requests) == 1
+
+
 async def test_one_forge_account_belongs_to_one_member(
     client: AsyncClient, admin: str, forge: FakeForge
 ) -> None:

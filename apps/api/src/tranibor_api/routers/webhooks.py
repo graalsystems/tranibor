@@ -149,14 +149,6 @@ def _claims(project: Project, full_name: str) -> bool:
     return any(path == wanted for _, path in repository_names_of(project))
 
 
-def repository_name_in(project: Project, full_name: str | None) -> str | None:
-    """The name, in `project`, of the repository an event comes from; `None` when it is not declared."""
-    if not full_name:
-        return None
-    wanted = repository_path(full_name)
-    return next((name for name, path in repository_names_of(project) if path == wanted), None)
-
-
 def event_repository(event: InboundEvent) -> str | None:
     """The full repository name (`owner/name`) a GitHub or GitLab event comes from: its work item key is
     `<owner/name>#<number>`. `None` for the other sources, whose key is not a repository's."""
@@ -188,6 +180,10 @@ async def project_for(session: Any, slug_or_repo: str | None) -> Project | None:
     ]
     if len(rows) > 1 and full:
         rows = [r for r in rows if _claims(r, slug_or_repo)]
+    if rows and full:
+        # A slug is unique per organisation only: when an organisation claimed the owner's installation, a
+        # project of another one that merely shares the repository's name receives nothing (#2764).
+        rows = await _of_the_claiming_organisations(session, slug_or_repo, rows)
     if len(rows) == 1:
         return rows[0]
     if not rows and full:
@@ -404,13 +400,6 @@ async def _answer_tracker_command(
 TrackerOf = Callable[[Project, str], Awaitable[dict[str, Any] | None]]
 
 
-def _secondary_repository_field(project: Project, event: InboundEvent) -> dict[str, Any]:
-    name = repository_name_in(project, event_repository(event))
-    names = repository_names_of(project)
-    primary = names[0][0] if names else None
-    return {"repository": name} if name is not None and name != primary else {}
-
-
 async def dispatch(
     session: Any,
     events: list[InboundEvent],
@@ -468,9 +457,8 @@ async def dispatch(
                     reporter=event.payload.get("reporter"),
                     initiated_by=initiator("tracker", event.source),
                     tracker=tracker,
-                    # An issue of another repository of the project is worked on there (ADR 0124);
-                    # the primary is the default and is not written.
-                    fields=_secondary_repository_field(project, event),
+                    # An issue of another repository of the project does not narrow its scope: a ticket
+                    # is a need, its scope the project's default (ADR 0275 §11), so nothing is written.
                 ),
             )
         if item is None:

@@ -35,7 +35,7 @@ from ..schemas import (
     AgentBackendInfo,
     AgentBackendUpdate,
     AgentImageInfo,
-    AuditEntry,
+    AuditEntryDetail,
     AuditPage,
     ConformanceReport,
     ExecutorInfo,
@@ -47,6 +47,7 @@ from ..schemas import (
     SecretsRewrap,
 )
 from ..schemas.network import NetworkActivity, NetworkActivityRow
+from ..services.audit_reading import entry_detail, entry_of, readable_scope
 from ..services.responsibility import MEMBERSHIP_REMOVED, ROLE_LOWERED, release_after_membership
 
 router = APIRouter(tags=["admin"])
@@ -376,6 +377,13 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
         session.add(existing)
     else:
         existing.role = str(stored)
+    if lowered:
+        # A role that no longer lets the person manage the agents they answer for hands them over
+        # (ADR 0252 §3), as a removal does.
+        from ..services.agent_responsible import hand_over
+
+        await session.flush()
+        await hand_over(session, principal, organization, user.id, "role_changed")
     await record(
         session,
         principal,
@@ -459,6 +467,12 @@ async def remove_member(
         if administrateurs <= 1:
             raise conflict(f"the last administrator of {org} cannot be removed: appoint another one first")
     await session.delete(membership)
+    await session.flush()
+    # The agents this person answered for and can no longer manage are handed over in the same
+    # transaction (ADR 0252 §3).
+    from ..services.agent_responsible import hand_over
+
+    await hand_over(session, principal, organization, user_id, "member_removed")
     await record(
         session,
         principal,
@@ -474,6 +488,10 @@ async def remove_member(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _like_escape(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 @router.get("/audit", response_model=AuditPage, operation_id="listAudit")
 async def list_audit(
     session: Db,
@@ -481,39 +499,40 @@ async def list_audit(
     page: Pagination,
     actor: Annotated[str | None, Query()] = None,
     target_type: Annotated[str | None, Query()] = None,
+    action: Annotated[str | None, Query()] = None,
+    since: Annotated[datetime | None, Query()] = None,
+    until: Annotated[datetime | None, Query()] = None,
 ) -> AuditPage:
-    from ..rbac import Permission
-
-    # The organisations where the principal REALLY may read the audit — not those where they
-    # are merely a member. The RLS already bounds the session to their organisations, but it cannot
-    # tell "member of b" from "allowed to read the audit of b": this filter is finer, and it is
-    # the one that was missing. Until 2026-09-26 the query had no `where` at all.
-    readable = [org for org in principal.org_roles if principal.can(Permission.AUDIT_READ, org)]
-    if not readable:
-        raise forbidden("reading the audit log is reserved for owners and administrators")
-
-    # Deliberately WITHOUT `is_platform_admin()`: that predicate is true for EVERY `org_admin`
-    # of ANY organisation (`rbac.py:112`), so using it here would reopen the leak for the most
-    # common role. Platform rows (`org_id IS NULL`: connections, tokens) only come out if the
-    # right covers ALL the organisations of the instance — the normal case of a single-organisation
-    # installation, and never true for one tenant among others.
-    # Under the RLS of `organizations` (0.11), this count is the number of READABLE organisations, and
-    # the administrator of every second organisation would pass for covering the instance. No effect:
-    # the RLS of `audit_log` only shows `org_id IS NULL` rows in the `*` scope. The filter below
-    # is still useful without RLS (SQLite, development).
-    total = (await session.execute(select(func.count()).select_from(Organization))).scalar_one()
-    whole_instance = len(readable) >= int(total)
-
-    query = select(AuditLog)
-    ids = select(Organization.id).where(Organization.slug.in_(readable))
-    scope = AuditLog.org_id.in_(ids)
-    query = query.where(or_(scope, AuditLog.org_id.is_(None)) if whole_instance else scope)
+    scope = await readable_scope(session, principal)
+    query = (
+        select(AuditLog, Organization.slug, User.email, User.display_name)
+        .outerjoin(Organization, Organization.id == AuditLog.org_id)
+        .outerjoin(User, User.id == AuditLog.actor_id)
+        .where(scope)
+    )
     if actor:
-        query = query.where(AuditLog.actor_id == actor)
+        # An id, or an e-mail: the column holds the user's id, which nobody types. The RLS of `users`
+        # still bounds which people an e-mail can resolve to.
+        by_email = select(User.id).where(func.lower(User.email) == actor.lower())
+        query = query.where(or_(AuditLog.actor_id == actor, AuditLog.actor_id.in_(by_email)))
     if target_type:
         query = query.where(AuditLog.target_type == target_type)
+    if action:
+        # The action itself or the family under it: `org.connector` is `org.connector` and `org.connector.*`.
+        query = query.where(
+            or_(AuditLog.action == action, AuditLog.action.like(f"{_like_escape(action)}.%", escape="\\"))
+        )
+    if since:
+        query = query.where(AuditLog.ts >= since)
+    if until:
+        query = query.where(AuditLog.ts <= until)
     window, meta = await keyset_page(session, query, sort=AuditLog.ts, tiebreak=AuditLog.id, page=page)
-    return AuditPage(items=[AuditEntry.model_validate(row) for row in window], meta=meta)
+    return AuditPage(items=[entry_of(row[0], row[1], row[2], row[3]) for row in window], meta=meta)
+
+
+@router.get("/audit/{id}", response_model=AuditEntryDetail, operation_id="getAuditEntry")
+async def get_audit_entry(id: str, session: Db, principal: Me) -> AuditEntryDetail:
+    return await entry_detail(session, principal, id)
 
 
 @router.get("/orgs/{org}/network-activity", response_model=NetworkActivity, operation_id="getNetworkActivity")

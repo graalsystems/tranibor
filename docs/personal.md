@@ -102,7 +102,7 @@ are not written yet (S89-29 for the first):
 | `release.env` | the release to run, `TRANIBOR_VERSION`, and the digest of each of its images the bundle runs (the list is `x-release-env`); `tranibor local up` writes it from the signed release (S89-28) | nowhere: compose reads it with a second `--env-file` |
 | `owner.key` | the private half of the owner key, mode 0600; `tranibor local open` signs tickets with it | nowhere |
 | `owner.pub` | its public half | read-only, into the API alone |
-| `runner/policy.yaml` | the runner's policy: the door it dials (`http://edge:8080`), the door keys it pins, and its `runs` block, whose `network` is `tranibor_runs` by default, the bundle's `runs` network, and whose `egress_proxy` is `http://egress:3128`, the bundle's egress proxy on it | read-only, into the runner (profile `runner`) |
+| `runner/policy.yaml` | the runner's policy: the door it dials (the loopback listener, `http://127.0.0.1:8700`), the door keys it pins, and its `runs` block, whose `network` is `tranibor_runs` by default, the bundle's `runs` network, and whose `egress_proxy` is `http://egress:3128`, the bundle's egress proxy on it | read-only, into the runner (profile `runner`) |
 | `litellm.yaml` | the gateway's models (profile `gateway`) | read-only, into `litellm` |
 
 `secrets.env` holds the session secret, the database passwords (the superuser's reaches PostgreSQL
@@ -185,7 +185,7 @@ docker compose -f deploy/personal/compose.yaml --env-file "$TRANIBOR_DATA_DIR/se
 | `TRANIBOR_PUBLIC_URL` | the loopback URL | the relay's URL, once the relay is set up |
 | `TRANIBOR_RELAY_HOST` | `relay.invalid` | the relay door's name, `<id>.<relay-domain>` |
 | `TRANIBOR_RELAY_SUBNET`, `TRANIBOR_RELAY_EDGE_ADDRESS` | `10.231.89.0/29`, `10.231.89.2` | the `relay` network, and the relay edge's address in it, which its listener binds |
-| `TRANIBOR_OUTPOSTS_DOOR_URL` | `http://edge:8080` | the outposts' door, as the runner reaches it |
+| `TRANIBOR_OUTPOSTS_DOOR_URL` | `http://127.0.0.1:8700` (the loopback port) | the outposts' door's origin, the one the runner signs |
 | `TRANIBOR_BOOTSTRAP_ORG`, `TRANIBOR_BOOTSTRAP_ORG_NAME` | `personal`, `Personal` | the installation's one organisation |
 | `TRANIBOR_DOCKER_SOCKET`, `TRANIBOR_DOCKER_GID` | `/var/run/docker.sock`, `0` | the engine's socket the runner mounts, and its group on the host |
 
@@ -343,12 +343,9 @@ after 30 days without a visit to the console.
   (`api.anthropic.com`) and no other run's. No test has a real run's tunnel cross the edge, the proxy and
   the provider (S89-32), and a runner on another machine than this bundle has no egress proxy on its runs
   network.
-- The core's `plugins/offline/plugins.lock` has no `personal-assistant` entry yet: the plugin (PP-01, in
-  the agents repository) is not published, so every start logs `personal_seed.starter_unavailable`
-  and the owner's personal space gets no starter until a release's lock carries it. Locking it moves
-  `requests` too, from 1.1.2 to 1.1.4, the first version PP-01 accepts (`uv run python -m
-  tools.plugins.update_lock --plugin personal-assistant@0.1.0 --plugin requests@1.1.4`, with cosign v3);
-  with `requests` 1.1.2 the seed is refused, and says so.
+- The core's `plugins/offline/plugins.lock` carries the starter, `personal-assistant` 0.1.0 (PP-01, signed by the
+  agents repository's publishing workflow), with the `requests` 1.1.4 it requires: the owner's personal space
+  gets the starter at the first start after the owner exists.
 - `tranibor local init|up|down|status|doctor|open|logs` are built (S89-28); the runner beside the stack is S89-29
   (`status` reports it `not_installed`, `up` does not start it); backups and their restore are built (S89-30);
   `tranibor local relay enable|disable|status` are built (S89-43). The release workflow does not yet write the release manifest (`release-images.json`) into the
@@ -387,6 +384,6 @@ after 30 days without a visit to the console.
   Docker and the bundle's Caddy by `tests/deploy/test_personal_edge_networks.py` (skipped where no
   Docker engine answers), which starts the two edges as the bundle places them; not tried under Podman
   or Docker Desktop, and not with the whole bundle started (S89-32).
-- A runner run natively on the computer, outside the `runner` profile, reaches the door at
-  `http://127.0.0.1:8700` while the door's origin is `http://edge:8080`: one of the two must change
-  before S89-29 can enrol it.
+- The door's origin is the loopback listener (`http://127.0.0.1:8700`), the one the runner run natively on
+  the computer signs. A runner in the `runner` profile dials `http://edge:8080` and is refused
+  `request_mismatch` until its policy names the loopback origin too (not tried).

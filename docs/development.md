@@ -737,7 +737,7 @@ only through a private object, and a route nobody can see is a route nobody can 
 An extension that serves administration routes gives them **screens without shipping code to the
 console** ([ADR 0032](adr/0032-admin-sections-by-manifest.md)): it declares each
 section as data — `form` (a JSON Schema, a read path, a write path), `table` (a list path, columns,
-row actions), `action` (a confirmation, `danger`, `reauth`), `secret_once` (a secret shown once,
+row actions, and optionally its creation and bulk actions), `action` (a confirmation, `danger`, `reauth`), `secret_once` (a secret shown once,
 never kept), `preview` (a mock of the console drawn in light and dark from tokens the extension serves, so a theme can be seen before it is switched on; announced as `theme_preview`) — and the console renders it under `/admin/x/{section}`:
 
 ```python
@@ -767,9 +767,21 @@ One screen can mix levels (S42-02): every block may carry its own `permission`, 
 vocabulary (`"permission": "platform:admin"` on an instance-wide form next to organisation blocks). The
 section's permission still applies first; `GET /api/v1/ui/admin-sections` then leaves out the blocks the
 caller lacks, and lists the section only if at least one block remains. Start-up stops on an unknown
-block permission, as on a section's. Nested `row_actions` have no permission of their own. An extension
+block permission, as on a section's. Nested `row_actions`, `bulk_actions` and `create` have no permission of their own. An extension
 detects the feature without parsing versions: `tranibor_api.extensions.SECTION_FEATURES` is a frozenset,
-currently `{"block_permission", "asset_upload", "section_icon"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032). Give a block a `description` ("this organisation", "the whole
+currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
+
+A `table` block is the console's list ([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md),
+announced as `table_list`): a search box over every column, 25 rows a page, every column sortable, and a
+row opens a page of its own (`/admin/x/{section}/{block}/rows/{key}`) that shows every field the list
+returned for it, with its `row_actions`. Two optional fields complete it: `create`, an `action` without a
+row key, becomes a Create button above the table that opens a page of its own
+(`/admin/x/{section}/{block}/new`) with the action's parameters and returns to the list once done — declare
+it there rather than as a sibling `action` block; `bulk_actions`, `action`s shown above the table once rows
+are ticked, called once per ticked row with `{…}` filled by its key, their confirmation and parameters asked
+once for the whole selection. A bulk action never carries `reauth` (the schema refuses it): one fresh sign-in
+would otherwise stand for a gesture on every row. Their paths are checked at start-up like the others. An
+extension declares them only when the core announces `table_list`: an older core refuses the unknown fields. Give a block a `description` ("this organisation", "the whole
 instance") to say which level it edits; every block kind renders it.
 
 ```python

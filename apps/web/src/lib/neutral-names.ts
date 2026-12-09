@@ -15,6 +15,11 @@ export function changeRequestOf(item: Linked | null | undefined): string | null 
   return item.links?.find((link) => link.rel === CHANGE_REQUEST)?.url ?? null;
 }
 
+/** Every change a work item or a step's artifacts propose, in order: one per repository of a change set. */
+export function changeRequestsOf(item: Linked | null | undefined): string[] {
+  return (item?.links ?? []).filter((link) => link.rel === CHANGE_REQUEST).map((link) => link.url);
+}
+
 /** The workspace a work item works on, and whether it is fixed. */
 export function workspaceOf(item: { workspace?: string | null }): string | null {
   return item.workspace ?? null;
