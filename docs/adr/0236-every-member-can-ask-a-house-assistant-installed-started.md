@@ -1,5 +1,7 @@
 # 0236 — Every member can Ask: one house assistant, installed started, for every member of an organisation
 
+> **Amended by [ADR 0277](0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)** (2026-12-09): the house assistant still declares no business vocabulary; the connectors an administrator opens to Ask reach it by a platform rule.
+
 - **Status**: accepted, 2026-11-30 (product owner's decisions of 2026-11-30, after the chat redesign
   review; stories S63-39 onwards)
 - **Concerns**: a new bundled plugin `plugins/ask` (offline archive and `plugins.lock`),

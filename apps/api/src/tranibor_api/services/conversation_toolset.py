@@ -183,6 +183,7 @@ async def turn_toolset(
     conversation tells its model beside its tools (the citation rule, what is remembered) is added to it, so a
     caller that only lists the tools passes a copy."""
     from .agent_sessions import session_tools
+    from .ask_sources import reach_tools
     from .conversation_actions import offered_writes
     from .conversation_extras import conversation_extras
     from .conversation_needs import identities_of, need_tools
@@ -193,4 +194,12 @@ async def turn_toolset(
     extras = await conversation_extras(session, record, messages)
     extras.actions = await offered_writes(session, record, spec, project)
     extras.web = await offered_web(session, record, spec, project)
-    return TurnToolset(tools, extras, await identities_of(session, record, spec))
+    identities = await identities_of(session, record, spec)
+    # ADR 0277: the house assistant is also offered the reads of the connectors an administrator opened to
+    # it, each as the person. A name the turn already serves (a need's tool, a proposal) is never replaced.
+    reached, reached_as = await reach_tools(session, record, project)
+    for name, tool in reached.items():
+        if name not in tools and not extras.serves(name):
+            tools[name] = tool
+            identities.setdefault(tool.connector.name, reached_as[tool.connector.name])
+    return TurnToolset(tools, extras, identities)

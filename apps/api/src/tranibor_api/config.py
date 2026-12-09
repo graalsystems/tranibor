@@ -305,6 +305,11 @@ class Settings(BaseSettings):
     #: implement the profile (ADR 0224 §4): each instance brings its tools under its own name, and a model
     #: given a hundred of them chooses worse. The ones left out are named in the run's journal.
     broker_profile_tool_cap: int = Field(default=16, ge=1)
+    #: The most tools the connectors an administrator opened to the house assistant offer to one discussion
+    #: turn, over all of them (ADR 0277): taken round-robin across connectors, so one large server does not
+    #: crowd out the others. 96 leaves the total under 128 with Ask's own tools. The ones left out are named
+    #: on the administrator's page.
+    ask_source_tool_cap: int = Field(default=96, ge=1)
     #: The most an operation or a catalogue tool may raise its own cap to (S40-17): an organisation
     #: that needs one large answer opens it for that operation, never for the whole platform. The
     #: default is what the prompt loop lets through of one tool answer (`RESULT_CEILING_BYTES`).

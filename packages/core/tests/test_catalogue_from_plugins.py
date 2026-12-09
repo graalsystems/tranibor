@@ -43,7 +43,7 @@ PLUGINS = {
 #: renames the product in its clients' descriptions without moving their version). requests 1.1.4 is the
 #: one PP-01 requires (S89-31).
 PLUGIN_VERSIONS = {
-    "ask": "0.3.3",
+    "ask": "0.3.5",
     "software-delivery": "1.3.0",
     "netops": "1.2.2",
     "authoring": "1.1.2",

@@ -28,7 +28,9 @@ class AuditLog(Base, PkMixin):
 
     On PostgreSQL it is a hash chain per organisation and append-only (ADR 0182): `seq`, `prev_hash` and
     `hash` are written by the database's own trigger at the insert, whatever the writer put there, and
-    stay NULL on SQLite. Nothing in the application reads them; `tranibor_api.audit_chain` verifies them."""
+    stay NULL on SQLite. `tranibor_api.audit_chain` verifies them, and reads them for the local check of ONE
+    entry that the console's entry page shows (ADR 0276); the whole chain is verified by `tranibor-admin audit
+    verify`."""
 
     __tablename__ = "audit_log"
     __table_args__ = (Index("ix_audit_log_chain", "org_id", "seq"),)

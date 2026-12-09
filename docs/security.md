@@ -39,7 +39,7 @@ organisations must assume **a member of one will try to read another**.
 | reading another organisation | PostgreSQL row-level security, **fail-closed**: every session declares the organisations it may see, an undeclared session sees nothing | `db/session.py`, `deps.py`, migrations `b2d4f6a8c0e1` and `c3e5a7f9b1d4` |
 | a second person in one person's own installation | the posture is recorded once in the `installation` row at the first start; when it says `personal`, the trigger `tranibor_sole_member()` refuses a membership for a second person whoever writes it (a route, a sign-in, the bootstrap, a raw `INSERT` from any row-level security scope), a machine account excepted, and `tranibor_sole_member_flip()` on `users` refuses to turn a machine account holding a membership into that second person (both lock the `installation` row before they read, so a membership and a flip written at once are put in a line); the bootstrap records the posture before its first membership, so `tranibor-admin orgs bootstrap` on a database the API never started is governed too; and the API refuses to start on a posture mismatch, two persons or two bootstrap addresses ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md)) | `personal_installation.py`, `bootstrap.py`, migrations `8a00629d828e` and `42cc5be65e2b`, `apps/api/tests/test_personal_single_member_postgres.py` |
 | one person approving their own agents' proposals without being there | separation of duties is gone on purpose in one person's own installation, and only there: when the `installation` row says `personal` and exactly one person holds a membership (counted across the installation, whatever scope the request is in), that person, in their own session (never a token, an MCP client, a machine account or a run), meets alone what a rule asks of other people: the separation of duties of a governed action and of an agent release, an approver group and a human step addressed to a group (which an owner-ticket session does not carry), an exclusion of ADR 0196 §2 and an approver count above one, never the rank. Every decision that person takes needs a fresh authentication, the rule's `step_up_minutes` or 10 minutes when it names none, whether or not the rule asked anything of another person: an approval, a rejection, a settlement, every release vote and the answer to any step, one addressed to nobody included (a stale one gets the usual 401 `step_up_required`); when the rule did ask, the decision entry, the release vote, the settlement, the answered request and their audit rows carry `sole_member: true` and what the rule asked (`rule_asked`), fields the contract names as optional and an answer carries only when they are set. Outside the posture, or with two persons, every case keeps today's refusal and message ([ADR 0242](adr/0242-a-personal-installation-is-one-person-s-production.md) §3) | `personal_installation.py` (`sole_member`, `decides_alone`), `services/actions.py`, `services/agent_releases.py`, `services/human_assignee.py` (`step_verdict`), `apps/api/tests/test_sole_member_decides.py` |
-| reading another organisation's audit trail | `audit_log` carries an organisation and is under the same policy; `GET /audit` additionally restricts to the organisations where the caller really holds `audit:read` — being a member is not enough. Platform-level rows (`org_id IS NULL`: logins, API tokens) are returned only when that right covers every organisation of the instance | `routers/admin.py`, `audit.py`, migration `c3e5a7f9b1d4` |
+| reading another organisation's audit trail | `audit_log` carries an organisation and is under the same policy; `GET /audit` additionally restricts to the organisations where the caller really holds `audit:read` — being a member is not enough. Platform-level rows (`org_id IS NULL`: logins, API tokens) are returned only when that right covers every organisation of the instance. `GET /audit/{id}` has the same scope and answers **404**, never 403, for an entry that does not exist or is outside it; the actor's name and e-mail come from a join on `users`, which stays under its own row-level security ([ADR 0276](adr/0276-an-audit-entry-has-a-page-and-shows-its-own-link-not-the-chains.md)) | `routers/admin.py`, `services/audit_reading.py`, `audit.py`, migration `c3e5a7f9b1d4`, `apps/api/tests/test_audit_entry.py`, `apps/api/tests/test_rls_postgres.py` |
 | changing or erasing the audit trail after the fact | on PostgreSQL the log is a hash chain per organisation (and one for the platform's entries) that the database links at every insert, whoever writes; `UPDATE` and `TRUNCATE` are revoked from the API's role and refused by a trigger, and an entry is deleted only by its organisation's own deletion; `tranibor-admin audit verify` reports the first altered, missing, forked or unlinked entry, and checkpoints signed with a key kept outside the database see a rewrite of the whole chain; an opt-in export ships every chain to a SIEM with the hashes the receiver verifies ([ADR 0182](adr/0182-the-audit-log-is-a-hash-chain-the-database-keeps.md), [ADR 0207](adr/0207-the-audit-chains-are-shipped-to-a-siem-from-a-durable-cursor.md); [below](#the-audit-log-as-evidence)) | migration `e2a4c6b8d0f3`, `audit_chain.py`, `admin_cli.py`, `apps/api/tests/test_audit_chain_postgres.py`, `apps/api/tests/test_audit_chain.py`, `audit_export/`, `apps/api/tests/test_audit_export.py` |
 | a governed action running without a kept approval, or an approval never run | its workflow starts only after the approval commits, a relay in every API replica starts an action left `approved` (every `TRANIBOR_ACTION_RELAY_INTERVAL_S`, 30 s by default; two API processes relaying it still run it once, S40-23j), and the workflow's first activity runs nothing for an action that is not `approved` (a failed commit, a hand-made start, a finished action); an audit row and an event commit with the change they record, or not at all ([ADR 0085](adr/0085-the-approved-row-is-the-outbox-of-a-governed-action.md)) | `db/session.py`, `services/action_relay.py`, `activities/actions.py` |
 | an imported demonstration action playing its effects | an action a demonstration history import proposed is marked `imported`; approving it records the decision and starts no `ActionWorkflow`, and the relay never starts one, so none of its effects is sent ([ADR 0216](adr/0216-a-demonstration-history-is-taken-in-through-the-api-and-marked-imported.md), point 14) | `services/actions.py` (`decide`), `services/action_relay.py`, `apps/api/tests/test_demo_history_actions.py` |
@@ -826,6 +826,30 @@ only client the offline token is bound to and its audiences are limited to the c
 sealed-store keyring and its rotation; and the `max_days` the organisation sets. The tests prove the platform's
 side against a fake provider, not a real provider's offline-session behaviour.
 
+
+### The sign-in as the connection, and what Ask can reach (ADR 0277, S63-118)
+
+A `user_exchange` source has no account of the person's own: it reads with a token the identity provider
+exchanges from the sign-in token sealed at sign-in (`user/<id>/oidc_refresh`). When that token is missing or
+the provider no longer renews it (a refresh token dies with the SSO session), the broker no longer answers a bare
+`identity_unavailable`: `SignInAgain` (a subclass of `IdentityUnavailable`) becomes `account_not_connected`
+with the console's connect URL, so the same cards, the step's `connect_url` and the MCP door's
+`missing_accounts` work for it. `POST /me/connected-accounts/{connector}/connect` then returns the platform's
+own sign-in URL, which redirects back to `/me/connected-accounts?connected=<name>` and reseals the token; it sets
+no handshake cookie. Two cases stay `identity_unavailable`, with no link: an exchange the identity provider
+refuses (a rights decision: signing in again would not change it) and a delegation's missing offline token (it
+is the delegator's, not the caller's, to renew).
+
+The MCP servers an administrator opens to Ask are reached only under this person's identity: a connector that
+declares neither `user_consent` nor `user_exchange`, a connector at an outpost, one behind the MCP gateway and
+a non-MCP connector cannot be opened (422 `not_offerable`), so no member's discussion ever reads through the
+bot's own credential. Only reads the organisation's policy allows are offered; booking, the per-turn cap, the
+injection guard, egress and the network policy are those of every tool call (`answer_session_tool`). A text
+a source returns is data, never an instruction. Reading a source does not taint the discussion (a decision to
+confirm with the product owner, ADR 0277 point 8); the possible follow-up is a connector marked restricted that
+does. Opening and closing are audited (`ask.connector.offered`, `ask.connector.withdrawn`) and are the
+`SET_AVAILABILITY` gesture of an organisation administrator, never an `admin_*` tool of the MCP door (ADR 0271 §6).
+
 ## Review of the person's identity (S63-07, S63-08, S63-14), 2026-11-11
 
 [ADR 0135](adr/0135-a-tool-call-may-carry-the-person-s-identity.md) and
@@ -1416,6 +1440,11 @@ chained. The API's role cannot update or truncate the log (the privilege is revo
 it anyway) and cannot delete an entry; an organisation's deletion takes its own chain with it, and nothing
 else.
 
+The console's entry page (`/admin/audit/{id}`, [ADR 0276](adr/0276-an-audit-entry-has-a-page-and-shows-its-own-link-not-the-chains.md))
+shows, for one entry, whether its content still gives its hash and whether it links to the entry before it.
+That is a local check, not the chain's: a rewrite of the whole chain from that entry on, hashes recomputed,
+passes it, and only `audit verify` against a checkpoint kept outside the database sees it.
+
 What an operator does with it:
 
 ```bash
@@ -1494,7 +1523,10 @@ migration role distinct from the API's own (each its own story).
   secret to the new host on the next call: the move is theirs, and the new host must be opened first.
 - External Secrets Operator ↔ the provider's vault; one hand-made `ClusterSecretStore`.
 - Git token minted **per run**, repository scope, 1 h TTL, injected in memory. It travels in
-  `-c http.extraHeader`, command by command, never in `.git/config` nor on disk (S22-07).
+  `-c http.extraHeader`, command by command, never in `.git/config` nor on disk (S22-07). A scope of
+  several repositories (ADR 0275 §8) gets one token per owner (`GitToken.grants[]`): the runner fetches and
+  pushes each member with its owner's, refuses the stage before any clone when a remote member has none
+  (never an unauthenticated clone), and never pushes a `read` member (S58-09).
 - **The runner's own git runs no repository-controlled code** (#1345). The agent can write
   `.git/config`, `.git/hooks/*` and `.git/info/attributes` from its shell — those are the workspace,
   a write root of the confinement (ADR 0094) — and the runner's `git` (`commit`, `push`, the
