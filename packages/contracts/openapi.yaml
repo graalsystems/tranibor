@@ -14561,6 +14561,7 @@ components:
         operation: { type: string }
         arguments: { type: object, additionalProperties: true }
         summary: { type: string }
+        summary_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "`summary` as a phrase for a task's proposal (S63-116): the description and the question, which the console says in the person's language. Absent for the other kinds; `summary` stays English for the journal and the approver." }
         status: { type: string, enum: [proposed, confirmed, executed, refused, expired, governed], description: "`governed`: a console approval, decided as a governed action named in `result.action`." }
         kind:
           type: string
@@ -14592,6 +14593,7 @@ components:
       properties:
         key: { type: string }
         params: { type: object, additionalProperties: { type: string } }
+        i18n: { type: object, additionalProperties: { type: object, additionalProperties: { type: string } }, description: "Parameter values a task's manifest wrote in another language, by language (`{fr: {what: ...}}`); the console puts the person's language over `params`, else `params` stand. Absent when there is none (S63-116)." }
     ActionPreview:
       type: object
       required: [title, lines, warnings]
@@ -16612,6 +16614,7 @@ components:
           description: "`human_step`: a workflow's human request. `governed_action`: an action waiting for an approver. `conversation_action`: a write an assistant proposed. `launch`: the start of a workflow an assistant proposed (ADR 0158). `item_offered`: a work item offered to the caller, which they accept or refuse (ADR 0247 §11). `event_proposal`: the start of a workflow the caller's own rule proposed from a chat event, which only their session confirms (ADR 0273 §11)."
         id: { type: string, description: "the request's, the action's or the proposal's id; for `item_offered`, the responsibility history entry's (ADR 0246)" }
         what: { type: string, description: "one line saying what is asked" }
+        what_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "`what` as a phrase when it is a task's proposal (S63-116); absent otherwise." }
         where:
           type: object
           description: "Where it lives: any of these that applies"
@@ -16660,6 +16663,7 @@ components:
         source: { type: string, enum: [human_step, governed_action, conversation_action, launch, event_proposal] }
         id: { type: string }
         what: { type: string }
+        what_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "`what` as a phrase when it is a task's proposal (S63-116); absent otherwise." }
         where:
           type: object
           properties:

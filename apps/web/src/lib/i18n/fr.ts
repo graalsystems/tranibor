@@ -635,6 +635,10 @@ export const fr: Messages = {
   "ask.phrase.title.create_request": "Créer une demande", // lang: fr-ok
   "ask.phrase.title.start_workflow": "Démarrer {workflow} dans {project}", // lang: fr-ok
   "ask.phrase.title.start_task": "Lancer une tâche en arrière-plan", // lang: fr-ok
+  "ask.phrase.summary.task": "{what}", // lang: fr-ok
+  "ask.phrase.summary.task_asked": "{what} : {question}", // lang: fr-ok
+  "ask.phrase.summary.task_start_asked": "Lancer une tâche en arrière-plan : {question}", // lang: fr-ok
+  "ask.phrase.receipt.task_started": "Lancée : {what}", // lang: fr-ok
   "ask.phrase.warning.restricted_content": "Peut contenir du contenu de {names}. Le nouveau ticket sera marqué restreint.", // lang: fr-ok
   "ask.phrase.warning.restricted_mark": "Rédigé après la lecture de contenu restreint.", // lang: fr-ok
   "ask.phrase.warning.approval_in_console": "Une personne habilitée l'approuve dans la console avant qu'il s'exécute.", // lang: fr-ok

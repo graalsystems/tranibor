@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, StringConstraints
 
-from .base import Dto
+from .base import Dto, absent
 
 ActionStatus = Literal["proposed", "confirmed", "executed", "refused", "expired", "governed"]
 
@@ -20,6 +20,9 @@ class Phrase(Dto):
 
     key: str
     params: dict[str, str] = Field(default_factory=dict)
+    #: Parameter values the manifest of a task wrote in another language (`{"fr": {"what": "…"}}`,
+    #: S63-116): the console puts the person's language over `params`, else `params` stand (English).
+    i18n: dict[str, dict[str, str]] = Field(default_factory=dict, exclude_if=lambda value: not value)
 
 
 class ActionLine(Dto):
@@ -98,6 +101,10 @@ class ConversationAction(Dto):
     #: What is proposed, in plain words. After a restricted read it ends with an English mark, which is what
     #: an approver reads; `tainted_restricted` says it so the web can show the mark in the person's language.
     summary: str
+    #: `summary` as a phrase (S63-116): a task's proposal, its description and question, which the console
+    #: says in the person's language. `None` for the other kinds; `summary` (English, with the mark) is what
+    #: the journal and an approver's text keep.
+    summary_phrase: Phrase | None = Field(default=None, exclude_if=absent)
     status: ActionStatus
     #: `write` (a write need's operation) or `launch` (the start of a project's workflow, ADR 0158).
     kind: Literal["write", "launch"] = "write"

@@ -96,6 +96,25 @@ describe("the badge in the top bar", () => {
     expect(linkFr).not.toHaveTextContent("ask.home.source");
   });
 
+  it("says a task's pending line from its phrase, in the manifest's French (S63-116)", async () => {
+    const what = "Research a question in the background";
+    mocks.waiting.mockResolvedValue({
+      count: 1,
+      items: [
+        item({
+          kind: "proposal", source: "conversation_action", id: "t1", what: `${what}: Salaries`, open_path: "/ask/c1",
+          what_phrase: { key: "summary.task_asked", params: { what, question: "Salaries" }, i18n: { fr: { what: "Rechercher une question en arrière-plan" } } }, // lang: fr-ok
+        }),
+      ],
+    });
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    wrap(<WaitingBadge org="northwind" />);
+    fireEvent.click(await screen.findByRole("button"));
+    const link = await screen.findByRole("link", { name: /Rechercher une question/ }); // lang: fr-ok
+    expect(link).toHaveTextContent("Rechercher une question en arrière-plan : Salaries"); // lang: fr-ok
+    expect(link).not.toHaveTextContent("Research a question");
+  });
+
   it("closes its popover when an item is chosen: the top bar outlives the navigation", async () => {
     wrap(<WaitingBadge org="northwind" />);
     fireEvent.click(await screen.findByRole("button", { name: en["ask.home.needsOkCount"].replace("{count}", "4") }));

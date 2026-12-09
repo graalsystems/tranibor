@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useWaiting } from "@/components/ask/waiting";
 import { buttonClasses, Card } from "@/components/ui";
 import { relative } from "@/lib/format";
+import { sayPhrase } from "@/components/ask/phrase";
 import { useMessages } from "@/lib/i18n";
 
 /** The band shows this many of what waits; "See all" goes to the inbox. */
@@ -13,7 +14,7 @@ export const BAND_ITEMS = 3;
 
 /** What needs the person's OK: up to three cards that open the place where they answer. Nothing at all while nothing waits. */
 export function NeedsOkBand({ org }: { org: string }) {
-  const { t } = useMessages();
+  const { t, locale } = useMessages();
   const waiting = useWaiting(org);
   const list = waiting.data;
   // Nothing drawn while nothing waits, and nothing on a reply without its list (the band shows items, not a bare count).
@@ -50,7 +51,7 @@ export function NeedsOkBand({ org }: { org: string }) {
                 className="h-full border-accent-line"
                 eyebrow={t(`ask.home.source.${item.source}`)}
               >
-                <p className="line-clamp-2 text-sm text-ink">{item.what}</p>
+                <p className="line-clamp-2 text-sm text-ink">{sayPhrase(t, item.what_phrase, item.what, locale)}</p>
                 <p className="mt-2 text-xs text-ink-muted">
                   {t("ask.home.since", { when: relative(item.since) })}
                 </p>
