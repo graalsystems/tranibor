@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { InstanceIdentityCard } from "@/components/admin/instance-identity";
 import { ApiError, api } from "@/lib/api";
+import { LOCALE_KEY, translate } from "@/lib/i18n";
 import type { PlatformIdentityRow } from "@/lib/types";
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -108,5 +109,29 @@ describe("how people sign in to this instance (S42-03)", () => {
       screen.getByRole("button", { name: "Copy Redirect URI to register at the identity provider" }),
     );
     expect(writeText).toHaveBeenCalledWith("https://api.example.test/api/v1/auth/callback");
+  });
+
+  describe("the rows in the console's language (#2957)", () => {
+    afterEach(() => window.localStorage.removeItem(LOCALE_KEY));
+
+    it("labels a row from the catalogue, the API's label standing in for a key it does not know", async () => {
+      window.localStorage.setItem(LOCALE_KEY, "fr");
+      vi.mocked(api.platformIdentity).mockResolvedValue({
+        items: [
+          { key: "oidc.issuer", label: "OIDC issuer", value: "https://sso.example.test/realms/x", source: "settings" },
+          { key: "mcp.oauth.client.cli", label: "MCP OAuth client cli", value: "abc", source: "settings" },
+          { key: "x.new", label: "Something new", value: "x", source: "settings" },
+        ],
+      });
+      wrap(<InstanceIdentityCard />);
+      const issuer = translate("fr", "admin.instanceIdentity.row.oidc.issuer");
+      expect(issuer).not.toBe("OIDC issuer");
+      expect(await screen.findByText(issuer)).toBeInTheDocument();
+      expect(screen.queryByText("OIDC issuer")).toBeNull();
+      const client = translate("fr", "admin.instanceIdentity.row.mcp.oauth.client", { name: "cli" });
+      expect(client).toContain("cli");
+      expect(screen.getByText(client)).toBeInTheDocument();
+      expect(screen.getByText("Something new")).toBeInTheDocument();
+    });
   });
 });

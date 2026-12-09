@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { CATALOGUES, type MessageKey } from "@/lib/i18n";
 import type { AdminSection } from "@/lib/types";
 
 /** The core route the instance sign-in card reads: a plugin block reading it again would show the same rows twice. */
@@ -180,4 +181,24 @@ export function pathSpans(
   }
   if (last < text.length) spans.push({ kind: "text", text: text.slice(last) });
   return spans;
+}
+
+const MCP_CLIENT_PREFIX = "mcp.oauth.client.";
+
+/**
+ * A sign-in row's label in the console's language (#2957): the catalogue's `admin.instanceIdentity.row.<key>`,
+ * a `mcp.oauth.client.<name>` row sharing one entry that takes the `name`. A key this console does not know
+ * (a newer server) keeps the API's English `label`.
+ */
+export function rowLabel(
+  row: InstanceRow,
+  t: (key: MessageKey, values?: Record<string, string | number>) => string,
+): string {
+  const client = row.key.startsWith(MCP_CLIENT_PREFIX);
+  const key = `admin.instanceIdentity.row.${client ? "mcp.oauth.client" : row.key}`;
+  if (!(key in CATALOGUES.en)) return row.label;
+  return t(
+    key as MessageKey,
+    client ? { name: row.key.slice(MCP_CLIENT_PREFIX.length) } : undefined,
+  );
 }
