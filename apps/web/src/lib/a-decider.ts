@@ -173,13 +173,14 @@ export function useADecider(org: string, project?: string) {
   const canDecideMcp = !project && !!mcp.data?.can_decide;
   const mcpRequests: McpRequest[] = canDecideMcp ? (mcp.data?.items ?? []).filter((r) => r.status === "requested") : [];
   // A project's memory loop whose last cycle failed (#2776): read from the database alone, cheap on every page.
+  // Only for who can change that memory: a reader cannot act on it, so it is not in their inbox.
   const memory = useQuery({
     queryKey: ["memory-failures", org],
     queryFn: () => api.memoryIngestionFailures(org),
     staleTime: 60_000,
   });
   const memoryFailures: ProjectMemorySummary[] = (memory.data?.projects ?? []).filter(
-    (row) => !project || row.project === project,
+    (row) => row.can_manage === true && (!project || row.project === project),
   );
   const read = tickets.flatMap((lecture) => lecture.data?.items ?? []);
   const waiting = waitingTickets(read);

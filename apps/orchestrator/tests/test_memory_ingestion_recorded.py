@@ -114,6 +114,10 @@ async def test_two_organisations_with_a_same_slug_project_each_keep_their_own_fa
     from tranibor_api.db.session import session_scope
     from tranibor_orchestrator.activities.memory import ingest_sources
 
+    async with session_scope(orgs="*") as session:
+        mine = await session.get(Project, setup.project_id)
+        assert mine is not None
+        org_id = mine.org_id
     async with session_scope() as session:
         other = Organization(slug="acme", name="Acme")
         session.add(other)
@@ -123,13 +127,24 @@ async def test_two_organisations_with_a_same_slug_project_each_keep_their_own_fa
         await session.flush()
         twin_id = twin.id
 
-    # The slug alone names two projects: the cycle refuses it, and the failure is the organisation's own.
+    # The slug alone names two projects: the cycle refuses it...
     with pytest.raises(ValueError, match="ambiguous"):
-        await ingest_sources({"project_slug": setup.project_slug, "org": "northwind", "sources": []})
+        await ingest_sources({"project_slug": setup.project_slug, "sources": []})
+
+    # ...and the organisation's id (what the loop carries) or slug picks its own project.
+    for scope in ({"project_org_id": org_id}, {"org": "northwind"}):
+        result = await ingest_sources({"project_slug": setup.project_slug, "sources": [], **scope})
+        assert result["facts"] == 0
 
     assert (await _record(setup)) is not None
     async with session_scope(orgs="*") as session:
         rows = (
-            await session.execute(select(MemoryIngestionRecord).where(MemoryIngestionRecord.project_id == twin_id))
-        ).scalars().all()
+            (
+                await session.execute(
+                    select(MemoryIngestionRecord).where(MemoryIngestionRecord.project_id == twin_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
     assert rows == []

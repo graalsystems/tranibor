@@ -35,6 +35,9 @@ class MemoryInput:
     last_report_week: int = 0
     #: Cursor of the `run_lessons` source (ISO timestamp): runs touched after it are not yet ingested.
     run_lessons_since: str = ""
+    #: The project's organisation (its id): a slug alone may name a project in several organisations. Not
+    #: `org`, which also makes the loop post the organisation's weekly report.
+    project_org_id: str = ""
 
 
 @workflow.defn(name="MemoryIngestion", sandboxed=False)
@@ -91,14 +94,14 @@ class MemoryIngestion:
                 event = self.events.popleft()
                 await execute_on_its_queue(
                     memory_activities.ingest_alert,
-                    {"project_slug": params.project_slug, "event": event},
+                    {**self._scope(params), "event": event},
                     start_to_close_timeout=timedelta(minutes=2),
                     retry_policy=RETRY,
                 )
             reimport = self.requested is not None
             wanted = self.requested or sources
             self.requested = None
-            request: dict[str, Any] = {"project_slug": params.project_slug, "sources": wanted}
+            request: dict[str, Any] = {**self._scope(params), "sources": wanted}
             if params.org:  # the project is the organisation's: a slug alone may name two
                 request["org"] = params.org
             if self.run_lessons_since and not reimport:  # a requested re-import reads everything again
@@ -121,6 +124,14 @@ class MemoryIngestion:
             # carries on as a new run instead of returning. Only `stop` (the project archived) ends it.
             workflow.continue_as_new(self._carried(payload))
         return {"cycles": self.cycles, "ingested": self.ingested}
+
+    @staticmethod
+    def _scope(params: MemoryInput) -> dict[str, Any]:
+        """Which project the activities load: its slug, and its organisation when the loop knows it."""
+        scope: dict[str, Any] = {"project_slug": params.project_slug}
+        if params.project_org_id:
+            scope["project_org_id"] = params.project_org_id
+        return scope
 
     def _carried(self, payload: dict[str, Any]) -> dict[str, Any]:
         """The payload of the next run: what the loop remembers goes with it."""

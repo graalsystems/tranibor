@@ -16892,12 +16892,13 @@ components:
         project: { type: string }
         name: { type: string, nullable: true }
         enabled: { type: boolean, default: false }
+        can_manage: { type: boolean, default: false, description: "the caller may change this memory; only they get the provider's raw error" }
         health:
           type: string
           enum: [ok, failing, "off"]
           default: "off"
-          description: "`ok`: the backend answered a search; `failing`: it did not (`health_detail` says why); `off`: memory is off for the project"
-        health_detail: { type: string, default: "" }
+          description: "`ok`: the memory loop's last cycle did not fail; `failing`: it did (no search is made to tell); `off`: memory is off for the project"
+        health_detail: { type: string, default: "", description: "the raw error, for who can manage the memory; empty otherwise" }
         pending: { type: integer, nullable: true, description: "proposals waiting for review, counted up to 100; null when the queue could not be read" }
         pending_more: { type: boolean, default: false }
         runs: { type: integer, default: 0, description: runs created over the window }
@@ -16906,7 +16907,7 @@ components:
         ingestion_failing: { type: boolean, default: false, description: "the memory loop's last cycle failed, and none succeeded since" }
         last_ingested_at: { type: string, format: date-time, nullable: true }
         ingestion_failed_at: { type: string, format: date-time, nullable: true }
-        ingestion_error: { type: string, default: "" }
+        ingestion_error: { type: string, default: "", description: "the raw error, for who can manage the memory; empty otherwise" }
     MemoryOverview:
       type: object
       required: [org]

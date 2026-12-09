@@ -7988,8 +7988,11 @@ export type ProjectMemorySummary = {
   project: string;
   name?: string;
   enabled?: boolean;
-  /** `ok`: the backend answered a search; `failing`: it did not (`health_detail` says why); `off`: memory is off for the project */
+  /** the caller may change this memory; only they get the provider's raw error */
+  can_manage?: boolean;
+  /** `ok`: the memory loop's last cycle did not fail; `failing`: it did (no search is made to tell); `off`: memory is off for the project */
   health?: "ok" | "failing" | "off";
+  /** the raw error, for who can manage the memory; empty otherwise */
   health_detail?: string;
   /** proposals waiting for review, counted up to 100; null when the queue could not be read */
   pending?: number;
@@ -8003,6 +8006,7 @@ export type ProjectMemorySummary = {
   ingestion_failing?: boolean;
   last_ingested_at?: string;
   ingestion_failed_at?: string;
+  /** the raw error, for who can manage the memory; empty otherwise */
   ingestion_error?: string;
 };
 

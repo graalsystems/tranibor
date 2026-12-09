@@ -433,6 +433,9 @@ export const project: Record<keyof typeof english, string> = {
   "project.memory.failing":
     "La mémoire de ce projet ne répond pas : les runs ne reçoivent aucune mémoire et ce qu'ils apprennent n'est pas enregistré ({detail}).", // lang: fr-ok
   // lang: fr-ok
+  "project.memory.failingReader":
+    "La mémoire de ce projet est en échec : les runs peuvent ne recevoir aucune mémoire et ce qu'ils apprennent peut ne pas être enregistré. Un administrateur du projet peut voir l'erreur.", // lang: fr-ok
+  // lang: fr-ok
   "project.memory.unfed":
     "Aucun des {runs} runs des {weeks} dernières semaines n'a reçu de mémoire : elle est vide, ou rien ne correspondait à leur travail.", // lang: fr-ok
   "project.memory.thisProject": "Ce projet", // lang: fr-ok

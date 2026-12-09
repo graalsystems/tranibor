@@ -71,7 +71,8 @@ async def test_reimport_starts_a_loop_that_does_not_run_then_signals_it(
         f"/api/v1/projects/{project['id']}/memory/reimport", json={"sources": ["adr"]}
     )
     assert response.status_code == 202, response.text
-    assert get_temporal().started["mem-billing-api"] == {"project_slug": "billing-api"}
+    started = get_temporal().started["mem-billing-api"]
+    assert started["project_slug"] == "billing-api" and started.get("project_org_id")
     assert ("mem-billing-api", "reimport", {"sources": ["adr"]}) in get_temporal().signals
 
 

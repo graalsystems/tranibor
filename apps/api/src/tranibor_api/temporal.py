@@ -567,12 +567,17 @@ async def stop_tracker_reconciliation(project_slug: str) -> None:
         logger.warning("tracker catch-up not stopped", project=project_slug, reason=str(exc))
 
 
+def _loop_payload(project_slug: str, org_id: str | None) -> dict[str, Any]:
+    """A memory loop's input: the project's organisation goes with its slug, which may name two projects."""
+    return {"project_slug": project_slug, **({"project_org_id": org_id} if org_id else {})}
+
+
 def memory_loop_id(project_slug: str) -> str:
     """The id of a project's memory loop (`MemoryIngestion`), the one the orchestrator's worker starts."""
     return f"mem-{project_slug}"
 
 
-async def start_memory_ingestion(project_slug: str) -> None:
+async def start_memory_ingestion(project_slug: str, org_id: str = "") -> None:
     """Start the memory loop of a project that just became active (S51-02).
 
     Nothing started `MemoryIngestion` before: the memory was never fed, and every signal to `mem-<slug>`
@@ -582,7 +587,7 @@ async def start_memory_ingestion(project_slug: str) -> None:
     """
     try:
         await get_temporal().start_memory_ingestion(
-            memory_loop_id(project_slug), {"project_slug": project_slug}
+            memory_loop_id(project_slug), _loop_payload(project_slug, org_id)
         )
     except Exception as exc:  # the activation is saved; the worker start catches up
         logger.warning("memory loop not started", project=project_slug, reason=str(exc))
@@ -630,7 +635,7 @@ async def signal_memory_loop(
         if exc.status != RPCStatusCode.NOT_FOUND:
             raise
     with organisation_scope(org_id):  # the loop's payloads under its organisation's key (ADR 0225)
-        await get_temporal().start_memory_ingestion(workflow_id, {"project_slug": project_slug})
+        await get_temporal().start_memory_ingestion(workflow_id, _loop_payload(project_slug, org_id))
     try:
         await get_temporal().signal(workflow_id, name, payload)
     except RPCError as exc:

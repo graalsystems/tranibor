@@ -143,7 +143,9 @@ export function ProjectMemoryHealthNote({ project }: { project: string }) {
   if (summary.health === "failing") {
     return (
       <ErrorNote>
-        {t("project.memory.failing", { detail: summary.health_detail ?? "" })}
+        {summary.health_detail
+          ? t("project.memory.failing", { detail: summary.health_detail })
+          : t("project.memory.failingReader")}
       </ErrorNote>
     );
   }
@@ -199,9 +201,11 @@ export function MemoryFailuresCard({
                   : t("shell.memories.never"),
               })}
             </span>
-            <span className="w-full text-xs text-danger" data-verbatim>
-              {row.ingestion_error}
-            </span>
+            {row.ingestion_error ? (
+              <span className="w-full text-xs text-danger" data-verbatim>
+                {row.ingestion_error}
+              </span>
+            ) : null}
           </li>
         ))}
       </ul>

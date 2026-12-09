@@ -134,7 +134,9 @@ async def test_activation_starts_the_memory_loop_and_archiving_stops_it(
 
     project = await _project(client, "remembers")
     assert (await client.post(f"/api/v1/projects/{project['id']}/provision", json={})).status_code == 202
-    assert get_temporal().started["mem-remembers"] == {"project_slug": "remembers"}
+    started = get_temporal().started["mem-remembers"]
+    # The loop loads its project by its organisation: a slug alone may name two projects.
+    assert started["project_slug"] == "remembers" and started.get("project_org_id")
 
     assert (await client.delete(f"/api/v1/projects/{project['id']}")).status_code == 204
     assert ("mem-remembers", "stop", {}) in get_temporal().signals

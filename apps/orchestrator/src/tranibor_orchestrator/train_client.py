@@ -138,7 +138,7 @@ async def start_reconciliation_loop(project_slug: str) -> bool:
     )
 
 
-async def start_memory_loop(project_slug: str) -> bool:
+async def start_memory_loop(project_slug: str, org_id: str = "") -> bool:
     """Start a project's memory loop (`mem-<slug>`, `MemoryIngestion`); `False` if one already runs.
 
     Nothing started it before S51-02: the memory was never fed, and the API's `reimport` and alert
@@ -149,7 +149,7 @@ async def start_memory_loop(project_slug: str) -> bool:
     return await start_workflow_once(
         "MemoryIngestion",
         f"mem-{project_slug}",
-        {"project_slug": project_slug},
+        {"project_slug": project_slug, **({"project_org_id": org_id} if org_id else {})},
         # A loop that died in failure restarts when the worker starts, like the tracker catch-up.
         relancer_si_echoue=True,  # lang: fr-ok (the keyword test_reconciliation pins)
     )

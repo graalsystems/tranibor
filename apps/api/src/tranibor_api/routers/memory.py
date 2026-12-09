@@ -271,7 +271,7 @@ async def project_memory_overview(
 
     organisation = await organisation_by_slug(session, org)
     projects = await readable_projects(session, principal, organisation)
-    rows = await summaries(session, organisation, projects, weeks)
+    rows = await summaries(session, principal, organisation, projects, weeks)
     return MemoryOverview(org=org, weeks=weeks, projects=rows)
 
 
@@ -279,7 +279,7 @@ async def project_memory_overview(
     "/orgs/{org}/memory/failures", response_model=MemoryOverview, operation_id="getMemoryIngestionFailures"
 )
 async def memory_ingestion_failures(org: str, session: Db, principal: Me) -> MemoryOverview:
-    """The readable projects whose memory loop's last cycle failed, for the inbox (#2776).
+    """The projects the caller may manage whose memory loop's last cycle failed, for the inbox (#2776).
 
     Read from the database alone, no backend asked: the inbox counts it on every page."""
     from ..services.memory_overview import failing_ingestions
@@ -295,6 +295,7 @@ async def memory_ingestion_failures(org: str, session: Db, principal: Me) -> Mem
 async def project_memory_health(
     ctx: ProjectCtx,
     session: Db,
+    principal: Me,
     weeks: Annotated[int, Query(ge=1, le=52)] = 4,
 ) -> ProjectMemorySummary:
     """The same summary for one project, for its memory page (#2776)."""
@@ -302,4 +303,4 @@ async def project_memory_health(
     from ..services.organisations import organisation_by_slug
 
     organisation = await organisation_by_slug(session, ctx.org_slug)
-    return (await summaries(session, organisation, [ctx.project], weeks))[0]
+    return (await summaries(session, principal, organisation, [ctx.project], weeks))[0]

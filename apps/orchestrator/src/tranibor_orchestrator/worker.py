@@ -81,7 +81,7 @@ async def start_memory_loops() -> list[str]:
     started: list[str] = []
     for slug, org_id in slugs:
         with organisation_scope(org_id):
-            fresh = await start_memory_loop(slug)
+            fresh = await start_memory_loop(slug, org_id)
         if fresh:
             started.append(slug)
     logger.info("memory loops", projects=len(slugs), started=len(started))

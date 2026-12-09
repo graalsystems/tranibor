@@ -7,7 +7,6 @@ context pack came back empty, and nothing in the product said so.
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 
 import pytest
@@ -71,50 +70,13 @@ async def test_each_readable_project_is_listed_with_its_queue_and_its_fed_runs(
     assert row["last_fed_at"] is not None
 
 
-async def test_a_backend_that_fails_is_said_to_fail(
-    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from tranibor_adapters.fakes.memory import FakeMemory
-
-    async def refused(self: FakeMemory, project: str, query: str, k: int) -> list[Any]:
-        raise RuntimeError("POST /api/v1/memories/search → 504 : embedding provider: no credits")
-
-    await _memory(project["id"], enabled=True)
-    monkeypatch.setattr(FakeMemory, "search", refused)
-
-    [row] = await _overview(client)
-
-    assert row["health"] == "failing"
-    assert "no credits" in row["health_detail"]
-
-
-async def test_a_backend_that_hangs_is_said_to_fail_within_the_probe_s_bound(
-    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from tranibor_adapters.fakes.memory import FakeMemory
-    from tranibor_api.services import memory_overview
-
-    async def hangs(self: FakeMemory, project: str, query: str, k: int) -> list[Any]:
-        await asyncio.sleep(5)
-        return []
-
-    await _memory(project["id"], enabled=True)
-    monkeypatch.setattr(FakeMemory, "search", hangs)
-    monkeypatch.setattr(memory_overview, "PROBE_TIMEOUT_S", 0.05)
-
-    [row] = await _overview(client)
-
-    assert row["health"] == "failing"
-    assert "did not answer a search" in row["health_detail"]
-
-
 async def test_memory_off_asks_nothing(
     client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tranibor_adapters.fakes.memory import FakeMemory
 
     async def must_not_be_called(self: FakeMemory, project: str, query: str, k: int) -> list[Any]:
-        raise AssertionError("a project with memory off was probed")
+        raise AssertionError("a search was made")
 
     await _memory(project["id"], enabled=False)
     monkeypatch.setattr(FakeMemory, "search", must_not_be_called)
@@ -216,3 +178,59 @@ async def test_a_failure_is_not_listed_once_the_memory_is_switched_off(
     response = await client.get("/api/v1/orgs/northwind/memory/failures")
     assert response.status_code == 200, response.text
     assert response.json()["projects"] == []
+
+
+async def test_a_page_load_makes_no_search_the_health_is_read_from_the_last_cycle(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A search embeds its query, a billed call: one per project on every `/memories` load was unbounded."""
+    from tranibor_adapters.fakes.memory import FakeMemory
+
+    async def must_not_be_called(self: FakeMemory, project: str, query: str, k: int) -> list[Any]:
+        raise AssertionError("a search was made on a page load")
+
+    await _memory(project["id"], enabled=True)
+    monkeypatch.setattr(FakeMemory, "search", must_not_be_called)
+    [row] = await _overview(client)
+    assert row["health"] == "ok"
+
+    await _ingestion(project["id"], error="504 : embedding provider: no credits")
+    [row] = await _overview(client)
+    assert row["health"] == "failing"
+    health = await client.get(f"/api/v1/projects/{project['id']}/memory/health")
+    assert health.json()["health"] == "failing"
+
+
+async def _as(principal: Any) -> list[Any]:
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.memory_overview import failing_ingestions, readable_projects, summaries
+    from tranibor_api.services.organisations import organisation_by_slug
+
+    async with session_scope() as session:
+        organisation = await organisation_by_slug(session, "northwind")
+        projects = await readable_projects(session, principal, organisation)
+        rows = await summaries(session, principal, organisation, projects, 4)
+        return [rows, await failing_ingestions(session, principal, organisation)]
+
+
+async def test_the_raw_provider_error_and_the_inbox_entry_go_only_to_who_can_manage_the_memory(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    from tranibor_api.rbac import Principal, Role
+
+    await _memory(project["id"], enabled=True)
+    await _ingestion(project["id"], error="504 : embedding provider acct-42: no credits")
+    key = "northwind/billing-api"
+    viewer = Principal(user_id="v", email="v@northwind.dev", project_roles={key: Role.VIEWER})
+    owner = Principal(user_id="o", email="o@northwind.dev", project_roles={key: Role.PROJECT_OWNER})
+
+    [rows, failing] = await _as(viewer)
+    [row] = rows
+    assert (row.health, row.ingestion_failing, row.can_manage) == ("failing", True, False)
+    assert (row.ingestion_error, row.health_detail) == ("", "")
+    assert failing == [], "a reader cannot act on it: not in their inbox"
+
+    [rows, failing] = await _as(owner)
+    assert rows[0].can_manage is True
+    assert "acct-42" in rows[0].ingestion_error and "acct-42" in rows[0].health_detail
+    assert [f.project for f in failing] == ["billing-api"]

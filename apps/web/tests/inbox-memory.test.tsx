@@ -43,6 +43,7 @@ describe("the inbox says when a project's memory stopped learning (#2776)", () =
           project: "billing-api",
           name: "Billing API",
           enabled: true,
+          can_manage: true,
           health: "failing",
           ingestion_failing: true,
           ingestion_failed_at: new Date().toISOString(),
@@ -55,6 +56,17 @@ describe("the inbox says when a project's memory stopped learning (#2776)", () =
     expect(within(list).getByRole("link", { name: "Billing API" })).toHaveAttribute("href", "/p/billing-api/memory");
     expect(list.textContent).toContain("no credits");
     expect(list.textContent).toContain("last success never");
+  });
+
+  it("does not tell who cannot change the memory: a reader cannot act on it", async () => {
+    vi.mocked(api.memoryIngestionFailures).mockResolvedValue(
+      failures([
+        { project: "billing-api", name: "Billing API", enabled: true, can_manage: false, health: "failing", ingestion_failing: true },
+      ]),
+    );
+    view();
+    await waitFor(() => expect(api.memoryIngestionFailures).toHaveBeenCalledWith("acme"));
+    expect(screen.queryByTestId("memory-failures")).toBeNull();
   });
 
   it("says nothing when no memory fails", async () => {

@@ -55,6 +55,14 @@ async def test_the_memory_loop_of_a_project_starts_once(setup: Fixture) -> None:
     assert fake_starts() == {"mem-billing-api": {"project_slug": "billing-api"}}
 
 
+async def test_the_memory_loop_carries_its_organisation(setup: Fixture) -> None:
+    from tranibor_orchestrator.train_client import start_memory_loop
+
+    clear_fake_signals()
+    assert await start_memory_loop("billing-api", "org-1") is True
+    assert fake_starts() == {"mem-billing-api": {"project_slug": "billing-api", "project_org_id": "org-1"}}
+
+
 async def test_the_worker_starts_a_loop_per_active_project_that_keeps_memory(
     setup: Fixture, monkeypatch: Any
 ) -> None:
@@ -66,6 +74,7 @@ async def test_the_worker_starts_a_loop_per_active_project_that_keeps_memory(
         name: str, workflow_id: str, payload: dict[str, Any], *, relancer_si_echoue: bool = False
     ) -> bool:
         asked.append((name, workflow_id, relancer_si_echoue))
+        assert payload.get("project_org_id"), "the loop is started with its organisation"
         return True
 
     monkeypatch.setattr("tranibor_orchestrator.train_client.start_workflow_once", capture)

@@ -93,8 +93,10 @@ class ProjectMemorySummary(Dto):
     name: str | None = None
     #: The project's policy turns memory on.
     enabled: bool = False
-    #: `ok`: its backend answered a search; `failing`: it did not (`health_detail` says why); `off`: memory
-    #: is off for this project, nothing was asked.
+    #: The caller may change this memory (its proposals, its policy): only they get the provider's raw error.
+    can_manage: bool = False
+    #: `ok`: its loop's last cycle did not fail; `failing`: it did (no search is made to tell); `off`: memory
+    #: is off for this project. `health_detail` is the raw error, for who can manage the memory, else empty.
     health: Literal["ok", "failing", "off"] = "off"
     health_detail: str = ""
     #: Proposals waiting for review in the project's shared memory, counted up to 100; `None` when the
@@ -106,7 +108,7 @@ class ProjectMemorySummary(Dto):
     runs_fed: int = 0
     last_fed_at: datetime | None = None
     #: The project's memory loop: its last cycle failed (no success since), when it last pushed facts,
-    #: when it last failed and with what.
+    #: when it last failed and with what (`ingestion_error` empty for who cannot manage the memory).
     ingestion_failing: bool = False
     last_ingested_at: datetime | None = None
     ingestion_failed_at: datetime | None = None

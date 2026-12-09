@@ -316,6 +316,13 @@ describe("a project's memories", () => {
     expect(api.projectMemoryHealth).toHaveBeenCalledWith("billing-api");
   });
 
+  it("shows a reader a generic message, never the provider's error (#2776)", async () => {
+    vi.mocked(api.projectMemoryHealth).mockResolvedValue(summary({ health: "failing", health_detail: "", can_manage: false }));
+    await open();
+    expect(await screen.findByText(/memory is failing/)).toBeInTheDocument();
+    expect(screen.queryByText(/\(\)/)).not.toBeInTheDocument();
+  });
+
   it("says when no recent run received a memory (#2776)", async () => {
     vi.mocked(api.projectMemoryHealth).mockResolvedValue(summary({ runs: 3, runs_fed: 0, last_fed_at: undefined }));
     await open();

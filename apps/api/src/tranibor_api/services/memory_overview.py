@@ -7,9 +7,10 @@ had learnt. And a memory backend that stopped answering (its embedding provider 
 dev) left no trace in the product: ingestion failed in the orchestrator, every context pack came back
 empty, and the page said nothing.
 
-For each project the caller may read, this says whether memory is on, whether its backend answers a
-search, how many proposals wait for review, and how many of the recent runs received at least one
-memory in their context pack.
+For each project the caller may read, this says whether memory is on, whether its loop's last cycle
+succeeded (read from what the loop stored: no search is made on a page load, each one is a billed
+embedding), how many proposals wait for review, and how many of the recent runs received at least one
+memory in their context pack. A provider's raw error goes only to who may manage the memory.
 """
 
 from __future__ import annotations
@@ -29,12 +30,12 @@ from .definitions import effective_policy
 from .memory_access import pending_page, project_adapter
 from .personal_spaces import listed
 
-#: How long a search may take before the memory is said not to answer. A search embeds its query, so a
-#: provider that hangs (retries on a 429, on dev) shows here first.
+#: How long the queue may take to be read before it is said to be unreadable.
 PROBE_TIMEOUT_S = 5.0
+#: How many project queues are read at once.
+CONCURRENCY = 4
 #: The queue is counted up to this many proposals; beyond, `pending_more` says so.
 PENDING_COUNTED = 100
-_PROBE_QUERY = "memory health probe"
 
 
 def memories_in(pack: Any) -> int:
@@ -43,17 +44,6 @@ def memories_in(pack: Any) -> int:
         return 0
     memories = pack.get("memories")
     return len(memories) if isinstance(memories, list) else 0
-
-
-async def probe(adapter: Any, namespace: str) -> tuple[str, str]:
-    """`ok`, or `failing` with what went wrong: one search, bounded in time."""
-    try:
-        await asyncio.wait_for(adapter.search(namespace, _PROBE_QUERY, 1), PROBE_TIMEOUT_S)
-    except TimeoutError:
-        return "failing", f"the memory did not answer a search within {PROBE_TIMEOUT_S:g} s"
-    except Exception as error:
-        return "failing", f"{type(error).__name__}: {str(error)[:200]}"
-    return "ok", ""
 
 
 async def _pending(adapter: Any, namespace: str) -> tuple[int | None, bool]:
@@ -91,10 +81,14 @@ async def _close(adapter: Any) -> None:
 
 
 async def summaries(
-    session: AsyncSession, organisation: Organization, projects: list[Project], weeks: int
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    projects: list[Project],
+    weeks: int,
 ) -> list[ProjectMemorySummary]:
     """One summary per project. The database is read first, one project after the other (a session is
-    not shared between tasks); the backends are then asked together, each bounded in time."""
+    not shared between tasks); the queues are then read a few at a time, each bounded in time."""
     since = utcnow() - timedelta(weeks=weeks)
     from ..db.models import MemoryIngestionRecord
 
@@ -118,35 +112,41 @@ async def summaries(
         )
         prepared.append((project, policy.memory.enabled, adapter, await _feeding(session, project.id, since)))
 
+    gate = asyncio.Semaphore(CONCURRENCY)
+
     async def one(
         project: Project, enabled: bool, adapter: Any, feeding: tuple[int, int, datetime | None]
     ) -> ProjectMemorySummary:
         runs, fed, last_fed = feeding
         ingestion = ingestions.get(project.id)
+        manage = principal.can(Permission.MEMORY_WRITE, organisation.slug, project.slug)
+        failing = ingestion_failing(ingestion)
+        error = (ingestion.last_error or "") if ingestion else ""
         summary = ProjectMemorySummary(
             project=project.slug,
             name=project.name,
             enabled=enabled,
-            health="off",
+            can_manage=manage,
+            # What the loop last did, not a search: a memory whose cycle failed does not learn.
+            health=("failing" if failing else "ok") if enabled else "off",
+            health_detail=error[:200] if manage and failing and enabled else "",
             runs=runs,
             runs_fed=fed,
             last_fed_at=last_fed,
-            ingestion_failing=ingestion_failing(ingestion),
+            ingestion_failing=failing,
             last_ingested_at=ingestion.last_success_at if ingestion else None,
             ingestion_failed_at=ingestion.last_failure_at if ingestion else None,
-            ingestion_error=(ingestion.last_error or "") if ingestion else "",
+            # The provider's raw message names its endpoint and its account: managers only.
+            ingestion_error=error if manage else "",
         )
         if adapter is None:
             return summary
         try:
-            (health, detail), (pending, more) = await asyncio.gather(
-                probe(adapter, project.slug), _pending(adapter, project.slug)
-            )
+            async with gate:
+                pending, more = await _pending(adapter, project.slug)
         finally:
             await _close(adapter)
-        return summary.model_copy(
-            update={"health": health, "health_detail": detail, "pending": pending, "pending_more": more}
-        )
+        return summary.model_copy(update={"pending": pending, "pending_more": more})
 
     return list(await asyncio.gather(*(one(*row) for row in prepared)))
 
@@ -176,8 +176,8 @@ def ingestion_failing(row: Any) -> bool:
 async def failing_ingestions(
     session: AsyncSession, principal: Principal, organisation: Organization
 ) -> list[ProjectMemorySummary]:
-    """The readable projects whose memory loop's last cycle failed: one query, no backend asked, so the
-    inbox can count them on every page."""
+    """The projects whose memory loop's last cycle failed that the caller may manage (a reader cannot act
+    on it, so the inbox does not tell them): one query, no backend asked, so it can count on every page."""
     from ..db.models import MemoryIngestionRecord
 
     rows = (
@@ -198,7 +198,7 @@ async def failing_ingestions(
         (project, row)
         for project, row in rows
         if ingestion_failing(row)
-        and principal.can(Permission.PROJECT_READ, organisation.slug, project.slug)
+        and principal.can(Permission.MEMORY_WRITE, organisation.slug, project.slug)
         and (await effective_policy(session, project.id)).memory.enabled
     ]
     return [
@@ -206,6 +206,7 @@ async def failing_ingestions(
             project=project.slug,
             name=project.name,
             enabled=True,
+            can_manage=True,
             health="failing",
             ingestion_failing=True,
             last_ingested_at=row.last_success_at,
