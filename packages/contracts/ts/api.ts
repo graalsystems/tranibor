@@ -8385,6 +8385,23 @@ export type AuditEntry = {
     [key: string]: unknown;
   };
   ts: string;
+  /** The organisation's slug; null for a platform entry. */
+  org?: string | null;
+  actor_email?: string | null;
+  actor_name?: string | null;
+};
+
+/** The local check of one entry; the whole chain is verified by `tranibor-admin audit verify`. */
+export type AuditEntryIntegrity = {
+  seq: number;
+  prev_hash: string;
+  hash: string;
+  content_matches: boolean;
+  links_to_previous: boolean;
+};
+
+export type AuditEntryDetail = AuditEntry & {
+  integrity?: AuditEntryIntegrity | null;
 };
 
 export type AuditPage = {
@@ -8692,6 +8709,7 @@ export interface Operations {
   getAssistantInstallationMemory: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/memory/{space}"; body: never; response: MemorySpace };
   getAssistantMadeOf: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/made-of"; body: never; response: AssistantMadeOf };
   getAssistantReadiness: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/readiness"; body: never; response: AssistantReadiness };
+  getAuditEntry: { method: "GET"; path: "/audit/{id}"; body: never; response: AuditEntryDetail };
   getAuthMethods: { method: "GET"; path: "/auth/methods"; body: never; response: AuthMethods };
   getDeviceRequest: { method: "GET"; path: "/auth/device/requests/{user_code}"; body: never; response: DeviceRequest };
   getGitHubAppStatus: { method: "GET"; path: "/orgs/{org}/github"; body: never; response: GitHubAppStatus };
