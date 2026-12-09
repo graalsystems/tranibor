@@ -478,6 +478,7 @@ async def test_the_cap_never_drops_this_discussion_s_own_files(
         text = await serve(
             session, bases, SEARCH_TOOL, {"query": "Rates note number 9", "top_k": 10}, None, restrict
         )
-    assert f'base="{files.slug}"' in text
+    # A file of the discussion is placed as attached to it, never by its base (whose slug is internal).
+    assert 'source="a file attached to this discussion"' in text and f'base="{files.slug}"' not in text
     assert f"at most {MAX_SEARCHED_BASES} per search" in text
     assert "Not searched (2 more bases" in text
