@@ -3355,6 +3355,10 @@ function mockMemberProfile(org: string, userId: string): MemberProfile {
 }
 
 /** The forge accounts the mock holds (ADR 0161): one verified by its member, the others declared. */
+const MOCK_MEMBER_SECRET_SPEC = { name: "user_token", title: "Your BoondManager user token", description: "In BoondManager, Settings > Security > API access." };
+const MOCK_MEMBER_SECRET_FIELD = { ...MOCK_MEMBER_SECRET_SPEC };
+let mockMemberSecretSetAt: string | null = null;
+
 const mockLinkedAccounts: LinkedAccount[] = [
   {
     id: "la-1",
@@ -3982,7 +3986,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (method === "GET" && /^\/orgs\/[^/]+\/ask\/connectors$/.test(bare)) {
     return structuredClone({
       items: [
-        { name: "insights360", description: "Group figures", identity: "user_exchange", not_offerable: null, availability: "all_projects", offered: true, read_operations: 24, offered_operations: 24, left_out: [] },
+        { name: "figures", description: "Group figures", identity: "user_exchange", not_offerable: null, availability: "all_projects", offered: true, read_operations: 24, offered_operations: 24, left_out: [] },
         { name: "jira", description: "Tickets", identity: "user_consent", not_offerable: null, availability: "selected_projects", offered: false, read_operations: 9, offered_operations: 0, left_out: [] },
         { name: "github", description: null, identity: null, not_offerable: "own_identity_only", availability: "all_projects", offered: false, read_operations: 0, offered_operations: 0, left_out: [] },
       ],
@@ -3993,7 +3997,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "GET" && bare === "/me/conversations/sources") {
     return structuredClone({
-      items: [{ connector: "insights360", title: "Insights360", identity: "user_exchange", state: "ready", connect_url: null, tools: 24 }],
+      items: [{ connector: "figures", title: "Group figures", identity: "user_exchange", state: "ready", connect_url: null, tools: 24 }],
     }) as T;
   }
   if (method === "GET" && bare === "/me/conversations") {
@@ -4004,6 +4008,36 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     const found = mockDiscussions.find((d) => d.id === myDiscussion[1]);
     if (found) return structuredClone({ ...found, messages: [] }) as T;
   }
+  // The secrets a plugin's server asks of each member (ADR 0278): the demo's server asks one, never shows it.
+  if (method === "GET" && bare === "/me/connector-secrets") {
+    return structuredClone({
+      items: [
+        {
+          org: "acme",
+          connector: "boondmanager",
+          plugin: "boondmanager",
+          fields: [{ ...MOCK_MEMBER_SECRET_FIELD, set: mockMemberSecretSetAt !== null, updated_at: mockMemberSecretSetAt }],
+        },
+      ],
+    }) as T;
+  }
+  const mySecret = /^\/me\/connector-secrets\/([^/]+)\/([^/?]+)/.exec(bare);
+  if (mySecret && method === "PUT") {
+    mockMemberSecretSetAt = new Date().toISOString();
+    return { ...MOCK_MEMBER_SECRET_FIELD, set: true, updated_at: mockMemberSecretSetAt } as T;
+  }
+  if (mySecret && method === "DELETE") {
+    mockMemberSecretSetAt = null;
+    return undefined as T;
+  }
+  if (method === "GET" && /^\/orgs\/[^/]+\/connectors\/[^/]+\/member-secrets$/.test(bare)) {
+    return structuredClone({
+      connector: "boondmanager",
+      fields: [MOCK_MEMBER_SECRET_SPEC],
+      members: [{ user_id: "u2", email: "claire@acme.dev", display_name: "Claire", fields: [{ name: "user_token", updated_at: "2026-12-08T09:00:00Z" }] }],
+    }) as T;
+  }
+  if (method === "DELETE" && /^\/orgs\/[^/]+\/connectors\/[^/]+\/member-secrets\/[^/]+\/[^/]+$/.test(bare)) return undefined as T;
   if (method === "GET" && bare === "/me/linked-accounts") {
     return structuredClone({ items: mockLinkedAccounts.filter((a) => a.user_id === "u1"), instances: [...mockForgeInstances] }) as T;
   }

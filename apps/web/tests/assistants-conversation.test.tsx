@@ -320,6 +320,28 @@ describe("a conversation", () => {
     expect(mocks.confirmAction).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a write whose account was not connected as a card with a Connect link and Confirm again (S63-121)", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    const unsent = action("a1", {
+      status: "confirmed",
+      executed_at: null,
+      preview: preview("Create issue"),
+      result: { status_code: 200, body: { type: "account_not_connected", connect_url: "https://x.test/me/connected-accounts/fournisseur/connect?org=northwind" } },
+    });
+    // A confirmed write that failed another way (the source answered 502) is not offered again.
+    const doubt = action("a2", { status: "confirmed", executed_at: null, preview: preview("Create other"), result: { status_code: 502, body: {} } });
+    mocks.conversationActions.mockResolvedValue({ items: [unsent, doubt] });
+    mocks.confirmAction.mockResolvedValue({});
+    wrap(<ConversationView id="c1" />);
+    const card = await screen.findByTestId("proposal-card");
+    expect(screen.getAllByTestId("proposal-card")).toHaveLength(1);
+    expect(within(card).getByTestId("proposal-not-connected")).toHaveTextContent("Not sent: your Fournisseur account is not connected");
+    const link = within(card).getByRole("link", { name: "Connect Fournisseur" });
+    expect(link.getAttribute("href")).toContain("/me/connected-accounts/fournisseur/connect?org=northwind");
+    fireEvent.click(within(card).getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(mocks.confirmAction).toHaveBeenCalledWith("c1", "a1", undefined));
+  });
+
   it("says a proposal in plain words: the server's preview, never the tool name nor JSON", async () => {
     mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
     mocks.conversationActions.mockResolvedValue({
@@ -492,6 +514,22 @@ describe("a conversation", () => {
       wrap(<ConversationView id="c1" />);
       expect(await screen.findByTestId("proposal-card")).toHaveTextContent("Research a question in the background.");
     });
+
+    it(
+      "shows a source write's cannot-be-undone warning in French (S63-121)",
+      inFrench(async () => {
+        const write = preview("Delete issue", {
+          warnings: ["Cannot be undone."],
+          warning_phrases: [{ key: "warning.cannot_be_undone", params: {} }],
+        });
+        mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+        mocks.conversationActions.mockResolvedValue({ items: [action("a1", { preview: write })] });
+        wrap(<ConversationView id="c1" />);
+        const text = (await screen.findByTestId("proposal-card")).textContent ?? "";
+        expect(text).toContain("Irréversible."); // lang: fr-ok
+        expect(text).not.toContain("Cannot be undone.");
+      }),
+    );
 
     it(
       "says a connector write's title and its 'Would change' lines from their keys (S63-113)",

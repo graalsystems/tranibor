@@ -329,7 +329,7 @@ async def test_a_member_no_grant_covers_fails_the_stage_before_any_clone(
     client.git_grants = [GitGrant(owner="Acme", repositories=("acme/api",), token="tok-acme")]
     outcome, client = await _execute(scoped, runner_settings, {"turns": [{"result": valid_result()}]}, client)
     assert outcome.exit_code is Exit.CLONE_FAILED
-    assert "`web` (someone-else)" in outcome.detail
+    assert "`web` (someone-else/web)" in outcome.detail
     assert client.git_grants_calls == 1 and client.git_token_calls == 0
     failed = [e["payload"] for e in client.events if e["type"] == "run.failed"]
     assert failed and failed[0]["phase"] == "clone"
@@ -339,12 +339,12 @@ async def test_a_member_no_grant_covers_fails_the_stage_before_any_clone(
 async def test_each_member_is_fetched_with_its_owner_s_grant(
     stage_input: StageInput, runner_settings: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The grant whose owner the member's URL names (case aside) is the one its fetch and push carry."""
+    """The grant that names the member's repository (case aside) is the one its fetch and push carry."""
     scoped = _scope(stage_input, {"api": Path("/a"), "web": Path("/w")})
     assert scoped.delivery is not None and scoped.delivery.repositories is not None
     api, web = scoped.delivery.repositories
     api.url = "https://github.com/Acme/api.git"
-    web.url = "git@github.com:globex/web.git"
+    web.url = "https://github.com/globex/web"
     assert scoped.delivery.repo is not None
     scoped.delivery.repo.url = api.url
     client = FakeInternalClient(scoped)
@@ -365,6 +365,56 @@ async def test_each_member_is_fetched_with_its_owner_s_grant(
     assert prepared == [(api.url, "tok-acme"), (web.url, "tok-globex")]
     assert runner.git_tokens == {"api": "tok-acme", "web": "tok-globex"}
     assert [member.name for member in workspace.members] == ["api", "web"] and workspace.lead == "api"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://gitlab.acme.example/acme/api.git",  # another forge, a group of the same name
+        "https://github.com.evil.example/acme/api.git",
+        "https://www.github.com/acme/api.git",
+        "https://user@github.com/acme/api.git",
+        "http://github.com/acme/api.git",
+        "git@github.com:acme/api.git",  # ssh: a header token means nothing there
+        "https://github.com/acme/other.git",  # the owner's, but not a repository the grant names
+    ],
+)
+async def test_a_grant_goes_only_to_the_github_repository_it_names_never_to_a_lookalike(
+    stage_input: StageInput, runner_settings: Any, url: str
+) -> None:
+    """A grant is matched by the exact `owner/name` of an https github.com URL, never by its owner alone:
+    a GitHub token must not travel to another host whose path starts with the same name (ADR 0275 §8)."""
+    scoped = _scope(stage_input, {"api": Path("/a"), "web": Path("/w")})
+    assert scoped.delivery is not None and scoped.delivery.repositories is not None
+    api, web = scoped.delivery.repositories
+    api.url = "https://github.com/acme/api.git"
+    web.url = url
+    assert scoped.delivery.repo is not None
+    scoped.delivery.repo.url = api.url
+    client = FakeInternalClient(scoped)
+    client.git_grants = [GitGrant(owner="acme", repositories=("acme/api", "acme/web"), token="tok-acme")]
+    runner = Runner(runner_settings, client)  # type: ignore[arg-type]
+    await runner._ask_for_git_token(client, None, scoped)  # type: ignore[arg-type]
+    with pytest.raises(WorkspaceError, match="no git token for `web`"):
+        runner._member_tokens(scoped)
+
+
+def test_the_policy_s_denied_paths_hold_inside_every_member(stage_input: StageInput) -> None:
+    """The policy's denied paths are written from a repository's root; in a scope of several the agent
+    writes under each member's directory, and the deny holds there too: the guard refuses
+    `web/.github/workflows/ci.yml` (ADR 0275 §3)."""
+    from tranibor_runner.scope import with_read_only_denied
+
+    scoped = _scope(stage_input, {"api": Path("/a"), "web": Path("/w")}, web_access="read")
+    scoped.permissions.deny_paths = [".github/workflows/**", "api/secrets/**"]
+    denied = with_read_only_denied(scoped).permissions.deny_paths
+    assert denied == [
+        ".github/workflows/**",
+        "api/secrets/**",
+        "api/.github/workflows/**",
+        "web/.github/workflows/**",
+        "web/**",
+    ], "a pattern already under a member is kept as it is"
 
 
 async def test_a_scope_of_several_never_commits_at_the_root(tmp_path: Path) -> None:

@@ -313,6 +313,7 @@ async def test_the_connector_answers_the_server_s_schema_for_the_console(
             "properties": {"base_url": {"type": "string", "format": "uri"}, "greeting": {"type": "string"}},
         },
         "secret_fields": ["token"],
+        "member_secret_fields": [],
     }
     created = await client.post(
         f"{ORG}/connectors",

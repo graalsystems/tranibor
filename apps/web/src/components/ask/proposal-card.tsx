@@ -2,10 +2,13 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { ChangeList } from "@/components/ask/change-list";
 import { sayLabel, sayPhrase, sayTitle, unmarked } from "@/components/ask/phrase";
-import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, Textarea } from "@/components/ui";
+import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, Textarea, buttonClasses } from "@/components/ui";
+import { serviceName, unsentForAccount } from "@/lib/assistants";
+import { connectHref } from "@/lib/connect-return";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
 import type { ActionFormField } from "@tranibor/contracts/api";
 import type { ConversationAction } from "@/lib/assistants-api";
@@ -107,8 +110,11 @@ export function ProposalCard({
   onCancel: (reason: string) => Promise<unknown>;
 }) {
   const { t, locale } = useMessages();
+  const pathname = usePathname();
   const preview = action.preview;
   const form = preview?.form ?? null;
+  const unsent = unsentForAccount(action);
+  const here = pathname ? `${pathname}${typeof window === "undefined" ? "" : window.location.search}` : null;
   const [formTitle, setFormTitle] = useState(form?.title ?? "");
   const [values, setValues] = useState<Record<string, unknown>>(() => Object.fromEntries((form?.fields ?? []).map((f) => [f.name, f.value])));
   const [error, setError] = useState<string | null>(null);
@@ -185,6 +191,16 @@ export function ProposalCard({
           {warning}
         </Alert>
       ))}
+      {unsent && (
+        <Alert tone="warn" className="mt-2">
+          <div data-testid="proposal-not-connected" className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm">{t("proposal.notSentConnect", { name: serviceName(unsent.connector) })}</p>
+            <Link href={connectHref(unsent.href, here)} className={buttonClasses("secondary", "sm")}>
+              {t("ask.connectAction", { name: serviceName(unsent.connector) })}
+            </Link>
+          </div>
+        </Alert>
+      )}
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button size="sm" tone="primary" disabled={busy || !complete} onClick={() => void confirm()}>

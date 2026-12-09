@@ -24,8 +24,8 @@ vi.mock("@/lib/assistants-api", async (importOriginal) => {
 });
 
 const ready = {
-  connector: "insights360",
-  title: "Insights360",
+  connector: "figures",
+  title: "Group figures",
   identity: "user_exchange",
   state: "ready",
   connect_url: null,
@@ -78,7 +78,7 @@ describe("the sources chip", () => {
       conversation: "c1",
       org: null,
     });
-    expect(chip).toHaveAccessibleName("Sources Ask can use: 1");
+    expect(chip).toHaveAccessibleName("Sources 1, usable by Ask");
     expect(screen.queryByTestId("sources-warning")).toBeNull();
   });
 
@@ -99,7 +99,7 @@ describe("the sources chip", () => {
     show({ conversation: "c1" });
     const chip = await screen.findByTestId("sources-chip");
     expect(screen.getByTestId("sources-warning")).toBeInTheDocument();
-    expect(chip).toHaveAccessibleName("Sources Ask can use: 4, 3 to connect");
+    expect(chip).toHaveAccessibleName("Sources 4, usable by Ask, 3 to connect");
     fireEvent.click(chip);
     const list = within(screen.getByTestId("sources-list"));
     expect(
@@ -113,7 +113,7 @@ describe("the sources chip", () => {
     ).toBeInTheDocument();
     // A source already connected has nothing to press.
     expect(
-      within(screen.getByTestId("source-insights360")).queryByRole("button"),
+      within(screen.getByTestId("source-figures")).queryByRole("button"),
     ).toBeNull();
   });
 

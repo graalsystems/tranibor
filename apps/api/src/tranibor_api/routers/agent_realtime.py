@@ -49,6 +49,7 @@ from ..services.agent_realtime import (
 )
 from ..services.agent_session_sockets import serve_socket
 from ..services.agent_sessions import budget_refusal, open_session, opened_terms, secret_name, session_tools
+from ..services.connector_persons import groups_of_user
 from ..services.realtime_spend import RealtimePrices
 
 router = APIRouter(tags=["agents"])
@@ -110,7 +111,9 @@ async def agent_realtime(
                     model=record.model,
                     key=key,
                     spec=spec,
-                    tools=await session_tools(db, spec, target),
+                    tools=await session_tools(
+                        db, spec, target, await groups_of_user(db, organisation.id, record.user_id)
+                    ),
                     max_seconds=getattr(spec.runtime, "max_session_minutes", 1) * SECONDS_PER_MINUTE,
                     prices=RealtimePrices.from_payload(terms["prices"]),
                     reserved_usd=float(terms["reserved_usd"]),

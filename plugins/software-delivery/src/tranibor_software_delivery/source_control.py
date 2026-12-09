@@ -29,8 +29,9 @@ from tranibor_contracts import StageResult
 from tranibor_core import matches_any
 from tranibor_core.domain import DiffFile, DiffSummary, PrRef
 from tranibor_core.dsl.flow import PULL_REQUEST_SECTIONS
-from tranibor_core.repositories import Target
+from tranibor_core.repositories import Target, in_every_member
 from tranibor_core.restricted import WITHHELD, is_marked
+from tranibor_core.step_effects import PARTIALLY_MERGED
 from tranibor_orchestrator.activities.base import (
     ProjectBundle,
     adapters_override,
@@ -298,12 +299,19 @@ async def enqueue_merge(payload: dict[str, Any]) -> dict[str, Any]:
     a typed, non-retryable `HeadMoved`, nothing merged, never a second try without the commit. A
     connector that cannot name a commit is not asked to merge (`MergeUnpinned`). Replayable (ADR
     0008): a pull request already merged at that commit is left as it is.
+
+    A change of several repositories (ADR 0275 §7) merges its pull requests one by one, in
+    `delivery.merge_order` (`_merge_change_set`); a work item of one repository merges exactly as it
+    always did.
     """
     async with db() as session:
         bundle = await project_bundle(session, payload["project_id"])
         item = await load_work_item(session, payload["work_item_id"])
         if not item.pr_url:
             return {"enqueued": False, "reason": "no pull request"}
+        members = await _members_to_merge(session, bundle, item)
+        if members:
+            return await _merge_change_set(session, bundle, item, members)
         found = _target(bundle, item)
         number = int(item.pr_url.rsplit("/", 1)[-1])
         scm = await scm_for(session, bundle, found.repo.url)
@@ -344,6 +352,158 @@ async def enqueue_merge(payload: dict[str, Any]) -> dict[str, Any]:
                 non_retryable=True,
             ) from moved
         return {"enqueued": True, "pr_url": item.pr_url, "sha": sha}
+
+
+def _merge_order(delivery: Any, rows: list[ChangeRequest]) -> list[ChangeRequest]:
+    """The change set's pull requests in the order they merge (ADR 0275 §7): the members
+    `delivery.merge_order` names first, in its order, then the others in the default order — the
+    secondaries as the project declares them, the primary last."""
+    primary = delivery.primary_name
+    secondaries = [name for name in delivery.repository_names() if name != primary]
+    default = [*secondaries, *([primary] if primary else [])]
+    listed = list(delivery.merge_order or [])
+    ranked = [*listed, *(name for name in default if name not in listed)]
+    rank = {name: index for index, name in enumerate(ranked)}
+    return sorted(rows, key=lambda row: rank.get(row.repository, len(rank)))
+
+
+async def _members_to_merge(session: AsyncSession, bundle: Any, item: Any) -> list[ChangeRequest]:
+    """The pull requests of the work item's change set, in their merge order; empty — the work item
+    merges its one pull request as before — for a scope of one repository, and for a scope of several
+    whose change set records none."""
+    if len(scope_of(bundle, item)) < 2:
+        return []
+    rows = [row for row in await change_set(session, item.id) if row.pr_url]
+    return _merge_order(bundle.config.delivery_section, rows)
+
+
+def _stops_the_change(error: Exception, *, merged: bool) -> bool:
+    """A forge's answer that stops the change set: the head moved, the merge cannot name a commit, or —
+    once a member merged — the forge refused it (a 4xx: a conflict, a pull request that cannot be
+    merged). Anything else (a 5xx, a network error, a 4xx before anything merged, as for one repository)
+    is raised as it is and retried: the members merged so far are skipped on the retry."""
+    if isinstance(error, HeadMovedError | ApplicationError):
+        return True
+    status = error.status_code if isinstance(error, UpstreamError) else None
+    return merged and status is not None and 400 <= status < 500
+
+
+def _listed(rows: list[ChangeRequest]) -> str:
+    return ", ".join(f"`{row.repository}` ({row.pr_url})" for row in rows) or "none"
+
+
+async def _merge_change_set(
+    session: AsyncSession, bundle: Any, item: Any, rows: list[ChangeRequest]
+) -> dict[str, Any]:
+    """Merge a change of several repositories member by member (ADR 0275 §7), each at the commit its
+    gates judged on its repository (ADR 0171).
+
+    A member recorded merged at the commit judged there is skipped: a retry or a replay never merges it
+    twice (ADR 0008). Each merge is committed on its row as soon as the forge says it landed. A member
+    the forge's merge queue holds ends the walk with `pending`: the interpreter asks again, and the next
+    members merge once it landed. The first refusal stops the walk and a merged member is never
+    reverted: with none merged yet, the refusal is the one a work item of one repository gets
+    (`HeadMoved`, `MergeUnpinned`); with some merged, it is `PartiallyMerged`, naming what merged and
+    what did not, and the change set is `partially_merged`."""
+    merged: list[tuple[ChangeRequest, str]] = []
+    for index, row in enumerate(rows):
+        repo = repo_slug(row.url)
+        judged = judged_commit(item, repo)
+        if row.state == "merged" and row.merged_sha and judged in (None, row.merged_sha):
+            merged.append((row, row.merged_sha))
+            continue
+        ref = PrRef(repo=repo, number=row.pr_number or int(str(row.pr_url).rsplit("/", 1)[-1]))
+        scm = await scm_for(session, bundle, row.url)
+        sha = judged or ""
+        try:
+            if (refusal := merge_at_commit_refusal(scm)) is not None:
+                raise ApplicationError(refusal, type=MERGE_UNPINNED, non_retryable=True)
+            sha = sha or (await scm.get_pr(ref)).head_sha or ""
+            if not sha:
+                raise ApplicationError(
+                    f"the pull request {row.pr_url} has no head commit the merge could name",
+                    type=MERGE_UNPINNED,
+                    non_retryable=True,
+                )
+            await scm.enqueue_merge(ref, sha)
+            landed = (await scm.get_pr(ref)).merged
+        except Exception as error:
+            if not _stops_the_change(error, merged=bool(merged)):
+                raise
+            raise _stopped(bundle, item, row, sha, error, merged, rows[index + 1 :]) from error
+        if not landed:
+            waiting = f"the merge queue holds `{row.repository}` ({row.pr_url}) at {sha[:12]}"
+            log.info(
+                "change_set_merge_queued",
+                project=bundle.slug,
+                work_item=item.tracker_key,
+                member=row.repository,
+            )
+            return {
+                "enqueued": True,
+                "pending": True,
+                "pr_url": item.pr_url,
+                "waiting": row.repository,
+                "merged": [done.repository for done, _ in merged],
+                "detail": f"{waiting}. Merged: {_listed([done for done, _ in merged])}. Not merged yet: "
+                f"{_listed(rows[index:])}",
+            }
+        row.state, row.merged_sha = "merged", sha
+        # Committed as soon as it landed (ADR 0008): a retry skips it, whatever fails after.
+        await session.commit()
+        await limit_to_organisations(session, "*")  # the commit ended the transaction's scope
+        merged.append((row, sha))
+    lead = next((sha for row, sha in merged if row.pr_url == item.pr_url), merged[-1][1])
+    return {
+        "enqueued": True,
+        "pr_url": item.pr_url,
+        "sha": lead,
+        "change_set": [{"repository": row.repository, "sha": sha} for row, sha in merged],
+    }
+
+
+def _stopped(
+    bundle: Any,
+    item: Any,
+    row: ChangeRequest,
+    sha: str,
+    error: Exception,
+    merged: list[tuple[ChangeRequest, str]],
+    after: list[ChangeRequest],
+) -> ApplicationError:
+    """The error a change set's merge stops on, at `row`. Nothing merged yet: the refusal a work item of
+    one repository gets, naming the member's pull request. Some merged: `PartiallyMerged`, naming each."""
+    if isinstance(error, HeadMovedError):
+        now = f"is now at {error.actual[:12]}" if error.actual else "has moved"
+        cause = f"its pull request {row.pr_url} moved: its gates judged {sha[:12]} and its head {now}"
+        kind = HEAD_MOVED
+    elif isinstance(error, ApplicationError):
+        cause, kind = str(error.message), str(error.type or MERGE_UNPINNED)
+    else:
+        cause, kind = f"the forge refused to merge {row.pr_url}: {error}", PARTIALLY_MERGED
+    log.warning(
+        "change_set_merge_stopped",
+        project=bundle.slug,
+        work_item=item.tracker_key,
+        member=row.repository,
+        merged=[done.repository for done, _ in merged],
+        reason=kind,
+    )
+    if not merged:
+        return ApplicationError(
+            f"`{row.repository}`: {cause}. Nothing was merged. Start the work item again "
+            "(`mark_agent_ready`): its gates will judge the new head",
+            type=kind,
+            non_retryable=True,
+        )
+    done = ", ".join(f"`{r.repository}` at {s[:12]} ({r.pr_url})" for r, s in merged)
+    return ApplicationError(
+        f"the change stopped at `{row.repository}`: {cause}. Merged, and never reverted: {done}. Not "
+        f"merged: {_listed([row, *after])}. Settle `{row.repository}`, then start the work item again "
+        "(`mark_agent_ready`): the members merged are skipped",
+        type=PARTIALLY_MERGED,
+        non_retryable=True,
+    )
 
 
 @activity.defn(name="ensure_branch")
@@ -488,6 +648,8 @@ async def check_scope_violations(payload: dict[str, Any]) -> list[str]:
             return []
         if len(members) > 1:
             diff = await _combined_diff(session, bundle, item, members, strict=True)
+            # The policy's denied paths are written from a repository's root: under every member here.
+            denied = in_every_member(denied, [m.name for m in members])
         else:
             repo = repo_slug(repo_config.url)
             branch = bundle.config.delivery_section.branch_for(item.tracker_key, repo=repo_config)

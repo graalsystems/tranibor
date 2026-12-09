@@ -24,6 +24,7 @@ organisations must assume **a member of one will try to read another**.
 | a run writing to a third party without a governed action | a deployment catalogue tool that may write (an http POST, or a remote MCP tool) is neither listed nor called unless the deployment marks it `read_only: true`; a direct call answers 409 `catalogue_write_refused`; writes go through organisation MCP connectors, whose operations are governed (ADR 0034 §7) | `tranibor_core/catalogue.py` (`may_write`), `catalogue.py`, `apps/api/tests/test_catalogue_write_is_refused.py` |
 | spending without limit | one virtual key per run with a hard cap, a budget per ticket, tool calls in the same ledger | ADR 0004, ADR 0014 |
 | a connector reaching a project that did not ask for it | an organisation connector is `all_projects` or `selected_projects`; a selected one reaches only the projects an owner or an administrator enabled, enforced in the broker, in the project policy behind governed actions and in the project's operations list (ADR 0074) | `services/catalogue_rights.py`, `apps/api/tests/test_connector_enablement.py` |
+| a connector's tools used by a person outside its groups, or a connector reconfigured by one | `org_connectors.user_groups` offers a connector's tools only to a run acting for a member of one of its groups or to a member's discussion (Ask's reach included), and to nobody when no person is behind the run (fail closed); `manager_groups` lets its members configure THAT connector only, while availability, both lists, egress, deletion, operation policies and `env:` keys stay the organisation administrator's; every list change is audited as `org.connector.groups` (ADR 0279) | `services/broker.py`, `services/connector_persons.py`, `services/org_connector_access.py`, `apps/api/tests/test_connector_groups.py` |
 | touching production | `prod.requires_train` in the DSL, release train, Argo windows, GitHub Environment | ADR 0006 |
 | changing what an agent does | an agent has a scope — common, organisation, project or personal — and one server-side function decides who may publish, suspend or pin it, with the reason for every refusal: common and organisation agents are an `org_admin`'s, a project's agent its `project_owner`'s, a personal agent its owner's (and an `org_admin`'s); an agent you may not see is a 404; a personal agent or another project's agent can neither be pinned nor named in a workflow nor run in one (ADR 0061) | `services/agent_governance.py`, `routers/agents/`, `services/agents.py`, `apps/api/tests/test_agent_governance_matrix.py` |
 | changing its own configuration | the run directory `.tranibor/**` (and its former name `.choregos/**`, until 0.32.0) refused for writing (except `result.json` and `outputs/`) | `guardrails.py` |
@@ -855,7 +856,12 @@ bot's own credential. Only reads the organisation's policy allows are offered; b
 injection guard, egress and the network policy are those of every tool call (`answer_session_tool`). A text
 a source returns is data, never an instruction. Reading a source does not taint the discussion (a decision to
 confirm with the product owner, ADR 0277 point 8); the possible follow-up is a connector marked restricted that
-does. Opening and closing are audited (`ask.connector.offered`, `ask.connector.withdrawn`) and are the
+does. Writes (S63-121): an `allowed` write of an opened connector is only a proposal; it runs when the member
+confirms it in a person session (`require_person_session`), as the member (`user_consent` or `user_exchange`,
+never the connector's identity), after the offer is read again (a write closed since is not run). A confirmed
+call is not sent twice unless nothing reached the source or the operation takes `action_key`. An `exports_data`
+write is refused after a restricted read. The audit `assistant.action.confirm` carries `source`, `as` and
+`identity_mode`. Opening and closing are audited (`ask.connector.offered`, `ask.connector.withdrawn`) and are the
 `SET_AVAILABILITY` gesture of an organisation administrator, never an `admin_*` tool of the MCP door (ADR 0271 §6).
 
 ## Review of the person's identity (S63-07, S63-08, S63-14), 2026-11-11
@@ -935,6 +941,39 @@ All eleven are fixed in this change. Nothing found was left open.
   checking the caller's membership.
 - **Redirects with credentials.** The MCP and plugin clients do not follow redirects, so `X-Tranibor-User-Token`
   and the bearer never follow one to another host.
+
+### A secret of a member's own (ADR 0278)
+
+A plugin server may declare `member_secret_fields`: secrets each member types for themself (BoondManager's API
+user token), beside the organisation's `secret_fields`. The rules, each with the test that fails without it
+(`apps/api/tests/test_member_secrets.py`):
+
+- **Sealed, write-only.** Sealed under `user/<user id>/member/<connector>/<field>` (ADR 0058); no route returns
+  it, to the member or to an administrator. The list says `set` and `updated_at` only
+  (`test_a_member_sets_replaces_and_deletes_their_own_secret_and_none_is_ever_returned`).
+- **A person's own gesture, freshly authenticated.** Writing is refused to an API token, a machine and an
+  outpost (`decision_requires_session`) and to a session older than 15 minutes (`step_up_required`): a workstation
+  left open must not let someone swap the token under which the owner's reads are made
+  (`test_typing_a_secret_is_a_persons_own_gesture_not_a_tokens`,
+  `test_typing_a_secret_needs_a_recent_authentication_and_deleting_one_does_not`).
+- **A header cannot carry two things.** A value is printable ASCII with no space at either end: a line break would
+  start a second header (`test_a_value_that_cannot_travel_in_a_header_is_refused`; the check is `fullmatch`, a `$`
+  accepts a trailing newline).
+- **Only the member's own, only with a person.** The values sent are those of the person the call is made for
+  (`user_exchange` or `user_consent`, the person of a conversation, the `person:` or `mcp:` initiator of a run
+  or action); a schedule, a trigger, a machine and a `subscriber:` start send nothing, and a member who has set
+  nothing sends nothing (`test_no_person_or_no_link_sends_nothing_and_the_server_decides`). Never another
+  member's, never the organisation's in their place (`test_a_member_has_their_own_secret_and_no_one_elses`).
+- **Never kept, never shown.** Opened for the one call, sent in `X-Tranibor-Member-Secret-<field>` to the plugin's
+  Service (no redirect is followed, as for `X-Tranibor-User-Token`), registered with the redactor so that an error
+  that quotes it is masked (`test_a_secret_a_server_quotes_in_an_error_is_masked_and_is_not_in_the_audit`),
+  never in a pod's environment, a log line, an event or the model's context. The audit of the call, and of every
+  write and delete, names the field, never the value.
+- **An administrator may delete, never read or write.** `member_secret.admin_delete` is audited
+  (`test_an_administrator_sees_who_has_one_and_removes_it_and_never_reads_it`).
+
+Residual: the server receives the plaintext (it must, to use it) and a server that echoes it in a tool result puts
+it in the model's context; the platform cannot mask what a result says. A plugin author must not.
 
 ### Residual risks (not fixed, and why)
 

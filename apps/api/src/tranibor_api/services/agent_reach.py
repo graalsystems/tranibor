@@ -30,6 +30,7 @@ from ..db.models import (
     AgentVersion,
     KnowledgeBase,
     ModelProfileRow,
+    OrgConnector,
     Project,
     ProjectAgent,
     Run,
@@ -41,6 +42,7 @@ from ..schemas.agents import (
     AgentAccessItem,
     AgentAccessModel,
     AgentAccessOutpost,
+    AgentAccessRule,
     AgentAccessTool,
     AgentComponent,
     AgentSpec,
@@ -57,9 +59,11 @@ from .broker import (
     selection_of_spec,
     tools_of_selection,
 )
+from .connector_persons import groups_of_run
 from .extension_tools import extension_access, extension_tools
 from .guardrails import guardrails_of
 from .mcp_gateway import OUTPOST_TYPE
+from .org_connector_access import may_use
 from .permission_rules import levels_for, tool_call
 from .web_caller import WebCaller
 
@@ -105,6 +109,10 @@ def _tools_of(spec: dict[str, Any] | None) -> dict[str, Any]:
     return tools if isinstance(tools, dict) else {}
 
 
+#: A tool the project opens that the version closes its source to and does not name (S90-18).
+LEFT_OUT = "the project opens it; the version does not name it"
+
+
 def _refusal(name: str, source: str, reason: str) -> AgentAccessTool:
     return AgentAccessTool.model_validate(
         {"name": name, "source": source, "origin": "refused", "reason": reason}
@@ -123,8 +131,34 @@ def _why_not_catalogue(name: str, config: dict[str, Any]) -> str:
     return "the project's `tools` does not open it"
 
 
+async def _restricted_connectors(
+    session: AsyncSession, project: Project, selection: dict[str, Any], person: frozenset[str] | None
+) -> list[AgentAccessTool]:
+    """A refusal line for each named connector restricted to groups the run's person is not in (ADR 0279), or
+    for a run with nobody behind it."""
+    if not selection:
+        return []
+    rows = (
+        await session.execute(
+            select(OrgConnector.name, OrgConnector.user_groups).where(
+                OrgConnector.org_id == project.org_id, OrgConnector.name.in_(list(selection))
+            )
+        )
+    ).all()
+    why = "nobody acts for this run" if person is None else "the person this run acts for is not in them"
+    return [
+        _refusal(name, "connector", f"restricted to the groups {', '.join(sorted(groups))}: {why}")
+        for name, groups in rows
+        if not may_use(groups, person)
+    ]
+
+
 async def _task_need_tools(
-    session: AsyncSession, run: Run, spec: dict[str, Any], project: Project
+    session: AsyncSession,
+    run: Run,
+    spec: dict[str, Any],
+    project: Project,
+    person: frozenset[str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, BrokerTool]]:
     """A step of an assistant's task names NEEDS in its `mcp_servers`, as the installation's conversations do
     (ADR 0133 point 2): each bound need's read tools, `<need>__<operation>`, through the connector it is
@@ -135,7 +169,7 @@ async def _task_need_tools(
     found = await task_run_of(session, run) if run.work_item_id else None
     if found is None:
         return spec, {}
-    return await task_need_tools(session, found.installation.id, spec, project)
+    return await task_need_tools(session, found.installation.id, spec, project, person)
 
 
 async def tool_reach(
@@ -168,6 +202,7 @@ async def tool_reach(
         ]
         reach.catalogue = [o for o in offered if o.name in names]
         got = {o.name for o in reach.catalogue}
+        reach.refused += [_refusal(o.name, "catalogue", LEFT_OUT) for o in offered if o.name not in names]
         reach.refused += [
             _refusal(n, "catalogue", _why_not_catalogue(n, config)) for n in sorted(names - got)
         ]
@@ -178,6 +213,9 @@ async def tool_reach(
     if "extensions" in reach.closed:
         named = {str(e) for e in tools["extensions"]}
         reach.extensions = {n: (e, t) for n, (e, t) in listed.items() if e in named}
+        reach.refused += [
+            _refusal(n, "extension", LEFT_OUT) for n, (e, _) in sorted(listed.items()) if e not in named
+        ]
         from ..extensions import tool_providers
 
         installed = set(tool_providers())
@@ -189,11 +227,25 @@ async def tool_reach(
 
     note = ProfileReport()
     if spec is not None:
-        plain, from_needs = await _task_need_tools(session, run, spec, project)
+        person = await groups_of_run(session, run, project)
+        plain, from_needs = await _task_need_tools(session, run, spec, project, person)
+        left_out: dict[str, str] = {}
         reach.brokered = await tools_of_selection(
-            session, selection_of_spec(plain), project, profiles=profile_entries_of_spec(plain), report=note
+            session,
+            selection_of_spec(plain),
+            project,
+            profiles=profile_entries_of_spec(plain),
+            report=note,
+            left_out=left_out,
+            person=person,
         )
+        reach.refused += await _restricted_connectors(session, project, selection_of_spec(plain), person)
         reach.brokered.update(from_needs)
+        reach.refused += [
+            _refusal(name, "connector", why)
+            for name, why in sorted(left_out.items())
+            if name not in reach.brokered
+        ]
     else:
         reach.brokered = await broker_tools(session, run, project, note)
     reach.refused += [
@@ -400,6 +452,7 @@ async def access_of(
         for name, brokered in reach.brokered.items():
             entry = _ok(name, "connector", "agent", brokered.access)
             entry.outpost = located.get(brokered.connector.name)
+            _what_binds(entry, brokered)
             tools.append(entry)
         for flag, name in ((reach.fetch, web_fetch.TOOL_NAME), (reach.search, web_search.TOOL_NAME)):
             if flag:
@@ -467,6 +520,17 @@ async def _where_connectors_live(
             online=there is not None and there.serves(endpoint),
         )
     return located
+
+
+def _what_binds(entry: AgentAccessTool, tool: BrokerTool) -> None:
+    """An offered connector tool's effects, every level's argument constraint and every level's approval
+    condition (S90-18), each only when there is one, so an entry with none reads as it did; a condition is
+    inert while the operation's policy already asks for every call."""
+    entry.effects = list(tool.operation.effects or []) or None
+    entry.constraints = [AgentAccessRule(level=c.level, rule=c.schema) for c in tool.constraints] or None
+    entry.conditions = [
+        AgentAccessRule(level=c.level, rule=c.schema, inert=tool.needs_approval) for c in tool.conditions
+    ] or None
 
 
 def _ok(name: str, source: str, origin: str, access: str) -> AgentAccessTool:

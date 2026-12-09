@@ -33,22 +33,31 @@ import yaml
 from httpx import AsyncClient
 from sqlalchemy import select
 
-from .agent_scopes_kit import add_member, as_user
-from .kits.assistant_genericity import AUDIENCE, TOOLS, _served
+from .kits.assistant_genericity import AUDIENCE, _served
 from .kits.assistant_install import FIXTURE as INVESTMENT
 from .kits.assistant_install import ORG, _bind, _install, _member, _plugin, _type_keeps_under_approval
 from .kits.assistant_rights import ME, _as
 from .kits.assistant_rights import OPEN as OPEN_INVESTMENT
+from .kits.discussion_offers import (  # noqa: F401
+    ADMIN,
+    ASK,
+    MEMBER,
+    READER,
+    _house,
+    _investment,
+    _offered,
+    _runner_lists,
+    _supply,
+    _version,
+    plugins,
+    sources,
+)
 from .test_agent_hosted_sessions import REF as HOSTED_REF
 from .test_agent_hosted_sessions import registry  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 from .test_conversation_runner_tokens import INTERNAL, _turn_state, _turn_token, runner_http  # noqa: F401
 from .test_network_policy_api import CEILING_URL
 
-ASK = Path(__file__).resolve().parents[3] / "plugins" / "ask"
-ADMIN = "admin@northwind.dev"
-MEMBER = "member@northwind.dev"
-READER = "reader@northwind.dev"
 ISIN = "FR0000120271"
 ZERO = {"query_retention_days": 0, "query_reuse": False, "terms_ref": "contract BRAVE-2026-07, §4"}
 
@@ -64,46 +73,6 @@ def _plain(message: str) -> None:
     assert not found, f"the console shows {found}: {message}"
 
 
-def _version(plugin: Path) -> str:
-    return str(yaml.safe_load((plugin / "plugin.yaml").read_text(encoding="utf-8"))["metadata"]["version"])
-
-
-def _supply(root: Path) -> None:
-    from tranibor_api.services.plugin_supply import OfflineDirectory, use_plugin_supply
-
-    use_plugin_supply(OfflineDirectory(root))
-
-
-@pytest.fixture
-def plugins(tmp_path: Path) -> Iterator[Path]:
-    """The offline directory: this repository's `ask` and the investment assistant, as shipped."""
-    from tranibor_api.services.plugin_supply import use_plugin_supply
-
-    root = tmp_path / "plugins"
-    shutil.copytree(ASK, root / "ask" / _version(ASK))
-    shutil.copytree(INVESTMENT, root / "investment-assistant" / "0.1.0")
-    _supply(root)
-    yield root
-    use_plugin_supply(None)
-
-
-@pytest.fixture
-def sources(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
-    """One fake MCP server behind the investment assistant's two connectors."""
-    import tranibor_adapters
-    from tranibor_adapters.fakes.mcp import FakeMcpServer
-
-    server = FakeMcpServer(tools=[dict(t) for t in TOOLS], token="feed-key")
-    server.structured["get_quote"] = {
-        "price": 61.4,
-        "as_of": "2026-11-10T16:30:00Z",
-        "source": "fake-exchange",
-    }
-    monkeypatch.setattr(tranibor_adapters, "FAKE_MCP", server)
-    monkeypatch.setenv("CONNECTOR_TEST_FEED_KEY", "feed-key")
-    yield server
-
-
 @pytest.fixture
 def search(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     import tranibor_adapters
@@ -115,11 +84,6 @@ def search(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     yield fake
 
 
-def _offered(upstream: Upstream, request: int = 0) -> set[str]:
-    (_, sent) = upstream.model.requests[request]
-    return {tool["function"]["name"] for tool in sent.get("tools") or []}
-
-
 async def _readiness(client: AsyncClient, slug: str) -> dict[str, Any]:
     found = await client.get(f"{ORG}/assistants/{slug}/readiness")
     assert found.status_code == 200, found.text
@@ -127,24 +91,6 @@ async def _readiness(client: AsyncClient, slug: str) -> dict[str, Any]:
 
 
 # ───────────────────────────── MCP needs ─────────────────────────────
-
-
-async def _investment(client: AsyncClient, *, selected: bool) -> None:
-    """The investment assistant installed, its two required needs bound to connectors that are
-    `selected_projects` (turned on for the team project `billing-api` only) when `selected`."""
-    await _member(client, READER, [AUDIENCE])
-    await _plugin(client)
-    for name in ("news-feed", "markets"):
-        await _served(client, name)
-        if selected:
-            restricted = await client.patch(
-                f"{ORG}/connectors/{name}", json={"availability": "selected_projects"}
-            )
-            assert restricted.status_code == 200, restricted.text
-    installed = await _install(client, audience_groups=[AUDIENCE])
-    assert installed.status_code == 201, installed.text
-    await _bind(client, "news", "news-feed")
-    assert (await _bind(client, "market_data", "markets")).json()["status"] == "ready"
 
 
 async def test_a_need_bound_to_a_selected_projects_connector_is_offered_in_a_discussion(
@@ -668,15 +614,6 @@ async def test_an_owner_cannot_widen_the_audience_by_switching_the_lifted_need_o
 # ───────────────────────────── the house assistant: knowledge and web ─────────────────────────────
 
 
-async def _house(client: AsyncClient) -> None:
-    from tranibor_api.services import ask_install
-
-    assert await ask_install.reconcile_all() == [("northwind", "installed")]
-    await as_user(client, ADMIN)
-    await add_member(client, MEMBER, "contributor")
-    await as_user(client, ADMIN)
-
-
 async def _base(slug: str, text: str) -> None:
     """An organisation base every member reads, indexed."""
     from tranibor_api.db.models import KnowledgeBase, KnowledgeDocument, Organization
@@ -966,15 +903,6 @@ async def test_no_discussion_of_an_assistant_runs_on_a_hosted_agent(
 
 
 # ───────────────────────────── a discussion placed on its owner's runner (S89) ─────────────────────────────
-
-
-async def _runner_lists(runner_http: AsyncClient, conversation: str) -> set[str]:
-    """What the conversation's owner's runner is offered at its next turn (`sandbox.personal_runner`,
-    placement `personal_runner`): the internal tools route, under the turn's token."""
-    await _turn_state(conversation, placement="personal_runner", turns=2)
-    listed = await runner_http.get(f"{INTERNAL}/{conversation}/tools", headers=_turn_token(conversation, 2))
-    assert listed.status_code == 200, listed.text
-    return {tool["name"] for tool in listed.json()["tools"]}
 
 
 async def test_a_discussion_on_its_owner_s_runner_is_offered_the_bound_needs(

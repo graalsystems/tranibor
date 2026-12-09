@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.31.3
+  version: 0.31.5
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -1062,7 +1062,7 @@ paths:
     get:
       tags: [connectors]
       operationId: listConnectorMemberSecrets
-      description: "The fields the connector's plugin server asks of each member (`member_secret_fields`) and, for each member who has set at least one, which and when (ADR 0278). Never a value. `connector:write`."
+      description: "The fields the connector's plugin server asks of each member (`member_secret_fields`) and, for each member who has set at least one, which and when (ADR 0278). Never a value. The organisation's administrator (`tools:grant`)."
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ConnectorMemberSecrets" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1076,7 +1076,7 @@ paths:
     delete:
       tags: [connectors]
       operationId: deleteMemberConnectorSecret
-      description: "An administrator deletes a member's secret for the field (ADR 0278): a member who left, a token that leaked. An administrator never writes or reads one. Audited as `member_secret.admin_delete`. `connector:write`."
+      description: "An administrator deletes a member's secret for the field (ADR 0278): a member who left, a token that leaked. An administrator never writes or reads one. Audited as `member_secret.admin_delete`. The organisation's administrator (`tools:grant`)."
       responses:
         "204": { description: Deleted }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -9798,6 +9798,8 @@ components:
         version: { type: [string, "null"], description: "the version its server announced (`serverInfo.version`) at its last discovery, else its plugin's version" }
         url: { type: [string, "null"], description: "the address the platform calls it at (an MCP server's endpoint, a plugin server's Service), when it has one" }
         auth_mode: { $ref: "#/components/schemas/ConnectorAuthMode" }
+        manager_groups: { type: array, items: { type: string }, description: "the groups whose members may configure this connector (its settings, secrets, description and discovery) besides the organisation's administrator (ADR 0279); empty: the administrator only" }
+        user_groups: { type: array, items: { type: string }, description: "the groups whose members may use its tools (ADR 0279); empty: every member. A run or a discussion acting for none of them, or for nobody, is not offered it" }
     ConnectorAuthMode:
       type: string
       enum: [none, token, basic, oauth_client_credentials, oauth_per_person, identity_exchange, gateway, outpost, platform]
@@ -10229,6 +10231,8 @@ components:
         availability: { oneOf: [{ $ref: "#/components/schemas/ConnectorAvailability" }, { type: "null" }], description: "the organisation's administrator only; switching to selected_projects turns it on for no project (ADR 0074)" }
         description: { type: [string, "null"], maxLength: 500, description: "what it is for, in one sentence (OR-1204-22); an empty text clears it, and the plugin's or the server's description shows again. Alone, it changes nothing else: the configuration, the secrets and the state stay" }
         allow_egress: { type: boolean, default: false, description: "open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required`" }
+        manager_groups: { type: [array, "null"], items: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the groups whose members may configure this connector (ADR 0279); the organisation's administrator only; `[]` clears them" }
+        user_groups: { type: [array, "null"], items: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the groups whose members may use its tools (ADR 0279); the organisation's administrator only; `[]` is every member. A group is the organisation's own (ADR 0160) or the identity provider's" }
     OperationPatch:
       type: object
       properties:
@@ -12398,8 +12402,20 @@ components:
         source: { type: string, enum: [frame, catalogue, extension, connector, web], description: "where the tool comes from: the platform's frame, the deployment catalogue, an extension, a connector through the broker, the governed web tools" }
         origin: { $ref: "#/components/schemas/AgentAccessOrigin" }
         access: { type: [string, "null"], enum: [read, write, approval, null] }
-        reason: { type: [string, "null"], description: "why a named tool is refused" }
+        reason: { type: [string, "null"], description: "why a tool is not offered (origin `refused`): denied by a rule, forbidden by the organisation or the project, closed by a drift of its definition, reserved to project groups, not named by the version, named but absent from its connector, or opened by the project and left out by the version (S90-18)" }
         outpost: { $ref: "#/components/schemas/AgentAccessOutpost" }
+        effects: { type: array, items: { $ref: "#/components/schemas/OperationEffect" }, description: "only on an offered connector tool: what the operation does beyond its access (ADR 0253); absent when there is none" }
+        constraints: { type: array, items: { $ref: "#/components/schemas/AgentAccessRule" }, description: "only on an offered connector tool: every level's constraint on the call's arguments, all of which must pass (ADR 0128); absent when there is none" }
+        conditions: { type: array, items: { $ref: "#/components/schemas/AgentAccessRule" }, description: "only on an offered connector tool: every level's approval condition; a call matching any asks a person (ADR 0250); absent when there is none" }
+    AgentAccessRule:
+      type: object
+      required: [level, rule]
+      additionalProperties: false
+      description: What one level writes on an offered tool (S90-18), an argument constraint or an approval condition.
+      properties:
+        level: { type: string, enum: [plugin, organisation, project, agent] }
+        rule: { type: object, additionalProperties: true, description: "the JSON Schema, `{project}` already replaced" }
+        inert: { type: boolean, default: false, description: "a condition that decides nothing: the operation's policy already asks a person for every call" }
     AgentAccessOutpost:
       type: object
       additionalProperties: false
@@ -12970,6 +12986,7 @@ components:
         read_operations: { type: integer, description: "the read operations the organisation's policy leaves `allowed`, not restricted to groups" }
         offered_operations: { type: integer, description: "of those, the ones Ask is offered (0 when not offered)" }
         left_out: { type: array, items: { $ref: "#/components/schemas/AskLeftOut" } }
+        user_groups: { type: array, items: { type: string }, description: "the groups the connector's tools are restricted to (ADR 0279); empty: every member. Ask offers it only to the discussions of a member of one of them" }
     AskConnectorList:
       type: object
       required: [items, tool_cap, can_change]

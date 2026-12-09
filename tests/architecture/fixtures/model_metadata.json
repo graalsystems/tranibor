@@ -4256,7 +4256,12 @@
     ]
    ]
   ],
-  "checks": [],
+  "checks": [
+   [
+    "ck_change_requests_state",
+    "state IN ('open', 'merged', 'closed')"
+   ]
+  ],
   "indexes": [
    [
     "ix_change_requests_org_id",
@@ -11620,6 +11625,20 @@
     "nullable": false,
     "server_default": "<sqlalchemy.sql.elements.False_ object>",
     "type": "Boolean()"
+   },
+   {
+    "default": "<function list>",
+    "name": "manager_groups",
+    "nullable": false,
+    "server_default": "'[]'",
+    "type": "Json()"
+   },
+   {
+    "default": "<function list>",
+    "name": "user_groups",
+    "nullable": false,
+    "server_default": "'[]'",
+    "type": "Json()"
    },
    {
     "default": "<function uuid7>",

@@ -13,6 +13,7 @@ from pathlib import Path
 from tranibor_contracts import StageInput
 from tranibor_contracts.wire import run_relative
 from tranibor_core import matches_any
+from tranibor_core.repositories import in_every_member
 
 from .workspace import RUNNER_FILES, Workspace
 
@@ -56,8 +57,18 @@ def read_only_paths(stage_input: StageInput) -> list[str]:
 def with_read_only_denied(stage_input: StageInput) -> StageInput:
     """`stage_input` with its read members' directories added to the paths it must never write
     (`permissions.deny_paths`): the agent's guard refuses a write there, the task names them, and the scope
-    check reverts what got through. The same stage input when it has none."""
-    extra = [path for path in read_only_paths(stage_input) if path not in stage_input.permissions.deny_paths]
+    check reverts what got through. In a scope of several, the policy's denied paths, written from a
+    repository's root, are denied under every member's directory too (`client/.github/workflows/ci.yml`).
+    The same stage input when it has none."""
+    section = stage_input.delivery
+    members = [str(m.path) for m in (section.repositories if section is not None else None) or []]
+    denied = in_every_member(stage_input.permissions.deny_paths, members)
+    extra = [
+        path
+        for path in [*denied, *read_only_paths(stage_input)]
+        if path not in stage_input.permissions.deny_paths
+    ]
+    extra = list(dict.fromkeys(extra))
     if not extra:
         return stage_input
     permissions = stage_input.permissions.model_copy(

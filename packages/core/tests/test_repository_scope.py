@@ -128,8 +128,9 @@ def test_a_scope_holds_ten_repositories_at_most() -> None:
     assert "at most 10" in str(unknown(big, eleven))
     assert unknown(big, eleven[:10]) is None
     assert unknown(big, [*eleven[:10], eleven[0]]) is None, "a name written twice counts once"
-    with pytest.raises(RepositoryRefusedError, match=r"holds 12 repositories.*at most 10.*`primary`"):
-        scope(big, {}, {})
+    assert _names(scope(big, {}, {})) == ["infra"], "beyond the cap, the default `all` reads as `primary`"
+    with pytest.raises(ValueError, match="work_item_scope: all` on a project of 12"):
+        _project(others=11, work_item_scope="all")
     with pytest.raises(RepositoryRefusedError, match="at most 10"):
         scope(big, {"repository": eleven}, {})
     found = target(big, {}, {})
@@ -166,3 +167,25 @@ def test_a_read_only_member_is_part_of_the_scope() -> None:
         ("diamctl", "write"),
         ("fondation", "read"),
     ]
+
+
+def test_the_lead_of_a_scope_without_the_primary_is_a_member_it_may_change() -> None:
+    """The lead is what a reader of a single repository pushes to (S58-18): never a read-only member."""
+    project = _project(read="diamctl")
+    assert _names(scope(project, {"repository": ["diamctl", "fondation"]}, {})) == ["fondation", "diamctl"]
+    only_read = ProjectConfig.model_validate(
+        {
+            "slug": "platform",
+            "org": "acme",
+            "delivery": {
+                "repo": {"url": "https://github.com/acme/infra.git"},
+                "repositories": [
+                    {"name": n, "url": f"https://github.com/acme/{n}.git", "access": "read"}
+                    for n in ("a", "b")
+                ],
+            },
+        }
+    )
+    with pytest.raises(RepositoryRefusedError, match="only read-only repositories"):
+        scope(only_read, {"repository": ["a", "b"]}, {})
+    assert _names(scope(only_read, {"repository": "a"}, {})) == ["a"], "a scope of one is as before"

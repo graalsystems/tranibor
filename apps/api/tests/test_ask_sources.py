@@ -2,7 +2,7 @@
 """Ask uses the MCP servers an administrator opens to it, each member as themselves (S63-118, ADR 0277).
 
 Found on production on 2026-12-09: a member asked Ask about the group's finances and it answered that it had
-no Insights360 tool. Ask declares no need and names no server, a need cannot be bound to it, and the group's
+no Group figures tool. Ask declares no need and names no server, a need cannot be bound to it, and the group's
 servers are `user_exchange` connectors restricted to selected projects, which a discussion's personal space is
 never among. Each test names the link it holds and fails without it:
 
@@ -27,7 +27,26 @@ from sqlalchemy import select
 from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
 
 from .agent_scopes_kit import as_user
+from .kits.ask_sources import (
+    ASK_CONNECTORS,
+    ORG,
+    SUPPLIER,
+    _ask_turn,
+    _open_to_ask,
+    _sent_tools,
+    _told,
+)
 from .kits.assistant_rights import ME, _as
+from .kits.discussion_offers import (  # noqa: F401
+    ADMIN,
+    MEMBER,
+    _house,
+    _investment,
+    _offered,
+    _runner_lists,
+    plugins,
+    sources,
+)
 from .kits.user_exchange import (  # noqa: F401
     AUDIENCE,
     EMAIL,
@@ -42,50 +61,8 @@ from .kits.user_exchange import (  # noqa: F401
 )
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 from .test_conversation_runner_tokens import runner_http  # noqa: F401
-from .test_discussion_tools import (  # noqa: F401
-    ADMIN,
-    MEMBER,
-    _house,
-    _investment,
-    _offered,
-    _runner_lists,
-    plugins,
-    sources,
-)
 
-ORG = "/api/v1/orgs/northwind"
-ASK_CONNECTORS = f"{ORG}/ask/connectors"
 SOURCES = f"{ME}/conversations/sources"
-SUPPLIER = "fournisseur"
-
-
-async def _open_to_ask(client: AsyncClient, name: str = SUPPLIER) -> None:
-    opened = await client.put(f"{ASK_CONNECTORS}/{name}")
-    assert opened.status_code == 200, opened.text
-    assert opened.json()["offered"] is True and opened.json()["name"] == name
-
-
-async def _ask_turn(client: AsyncClient, upstream: Upstream, *calls: tuple[str, dict[str, Any]]) -> Any:
-    """One turn of the house assistant for whoever `client` is; the model makes `calls`, then answers."""
-    opened = await client.post(f"{ME}/conversations", json={"about": {"kind": "organisation"}})
-    assert opened.status_code == 201, opened.text
-    assert opened.json()["assistant"] == "ask"
-    script = upstream.model
-    for tool, arguments in calls:
-        script = script.call(tool, arguments)
-    script.say("Done.")
-    turn = await client.post(f"{ME}/conversations/{opened.json()['id']}/messages", json={"input": "Go"})
-    assert turn.status_code == 200, turn.text
-    return opened.json()["id"], turn.json()
-
-
-def _sent_tools(upstream: Upstream) -> set[str]:
-    return _offered(upstream, 0)
-
-
-def _told(upstream: Upstream) -> list[str]:
-    (_, last) = upstream.model.requests[-1]
-    return [m["content"] for m in last["messages"] if m["role"] == "tool"]
 
 
 async def _exchange_connector(
@@ -149,7 +126,7 @@ async def test_an_opened_connectors_allowed_reads_are_offered_to_ask_and_a_close
     await _ask_turn(client, upstream)
     offered = _offered(upstream, 1)
     assert {f"{SUPPLIER}__suivi_commande", f"{SUPPLIER}__stock"} <= offered, offered
-    assert f"{SUPPLIER}__commander_poste" not in offered, "a write is not offered"
+    assert f"{SUPPLIER}__commander_poste" not in offered, "a write the policy leaves forbidden is not offered"
 
     assert (await client.delete(f"{ASK_CONNECTORS}/{SUPPLIER}")).status_code == 204
     await _ask_turn(client, upstream)
@@ -189,7 +166,7 @@ async def test_a_selected_projects_connector_opened_to_ask_is_offered_from_a_per
         )
 
 
-async def test_writes_approvals_forbidden_and_group_restricted_operations_are_not_offered(
+async def test_approvals_forbidden_and_group_restricted_operations_are_not_offered(
     client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
 ) -> None:
     await _house(client)
@@ -197,9 +174,9 @@ async def test_writes_approvals_forbidden_and_group_restricted_operations_are_no
     await _open_to_ask(client)
     assert (
         await client.patch(
-            f"{ORG}/connectors/{SUPPLIER}/operations/commander_poste", json={"policy": "allowed"}
+            f"{ORG}/connectors/{SUPPLIER}/operations/commander_poste", json={"policy": "approval"}
         )
-    ).status_code == 200  # a write, allowed
+    ).status_code == 200  # a write under approval stays out (S63-121)
     stock = f"{ORG}/connectors/{SUPPLIER}/operations/stock"
     for change in ({"policy": "approval"}, {"policy": "forbidden"}, {"policy": "allowed", "groups": ["x"]}):
         changed = await client.patch(stock, json=change)
@@ -216,7 +193,7 @@ async def test_another_assistant_is_not_offered_the_connectors_opened_to_ask(
     client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, sources: Any
 ) -> None:
     from .kits.assistant_rights import OPEN as OPEN_INVESTMENT
-    from .test_discussion_tools import READER
+    from .kits.discussion_offers import READER
 
     await _house(client)
     await _investment(client, selected=False)
@@ -640,3 +617,40 @@ async def test_a_member_sees_where_each_source_stands(
     assert (await member.get(SOURCES, params={"conversation": conversation})).status_code == 404
     assert (await member.get(SOURCES, params={"org": "northwind"})).json()["items"][0]["state"] == "connect"
     assert (await member.get(SOURCES, params={"org": "elsewhere"})).status_code == 404
+
+
+async def test_a_connector_restricted_to_groups_is_offered_to_the_discussions_of_its_members_only(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    """ADR 0279: `user_groups` reaches Ask as it reaches a run. A discussion's person is its user: outside the
+    groups the opened connector is neither offered to the turn, nor listed as a source for them, while the
+    administrator's table says who it is restricted to."""
+    await _house(client)
+    await _declare(client)
+    await _open_to_ask(client)
+    groups = f"{ORG}/groups"
+    created = await client.post(groups, json={"slug": "infrastructure-admins", "name": "Infrastructure"})
+    assert created.status_code == 201, created.text
+    joined = await client.post(f"{groups}/infrastructure-admins/members", json={"email": MEMBER})
+    assert joined.status_code == 201, joined.text
+    restricted = await client.patch(
+        f"{ORG}/connectors/{SUPPLIER}", json={"user_groups": ["infrastructure-admins"]}
+    )
+    assert restricted.status_code == 200, restricted.text
+
+    await _ask_turn(client, upstream)
+    assert not {t for t in _sent_tools(upstream) if t.startswith(f"{SUPPLIER}__")}, (
+        "the discussion of a person outside the groups is offered nothing of it"
+    )
+    listed = await client.get(SOURCES, params={"org": "northwind"})
+    assert [i["connector"] for i in listed.json()["items"]] == [], "and it is not one of their sources"
+    table = {i["name"]: i for i in (await client.get(ASK_CONNECTORS)).json()["items"]}
+    assert table[SUPPLIER]["user_groups"] == ["infrastructure-admins"] and table[SUPPLIER]["offered"] is True
+
+    added = await client.post(f"{groups}/infrastructure-admins/members", json={"email": ADMIN})
+    assert added.status_code == 201, added.text
+    upstream.model.requests.clear()
+    await _ask_turn(client, upstream)
+    assert f"{SUPPLIER}__suivi_commande" in _sent_tools(upstream), "a member of a group is offered it"
+    listed = await client.get(SOURCES, params={"org": "northwind"})
+    assert [i["connector"] for i in listed.json()["items"]] == [SUPPLIER]

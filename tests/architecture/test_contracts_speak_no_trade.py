@@ -275,7 +275,7 @@ def test_the_excluded_delivery_module_holds_only_the_plugin_s_sections() -> None
         "name_of_url",
         "_same_url",
         "_unique",
-        "_without",
+        "_is_none",
         "_as_repository",
         "refuse_former_project",
         "refuse_former_policy",
