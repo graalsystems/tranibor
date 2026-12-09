@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DataTable,
@@ -117,6 +117,37 @@ describe("DataTable", () => {
     expect(nth(run.mock.calls, 0)[0].map((r: Row) => r.id)).toEqual(["r0", "r2"]);
     await vi.waitFor(() => expect(screen.queryByText("2 selected")).not.toBeInTheDocument());
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("keeps a tick placed while a gesture runs, and unticks only the rows it acted on (#2909)", async () => {
+    let finish: () => void = () => undefined;
+    const run = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const confirmed = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    table({
+      bulkActions: [
+        { key: "pin", label: "Pin", run },
+        { key: "del", label: "Delete", tone: "danger", run: confirmed, confirm: () => "Delete them?" },
+      ],
+    });
+    const boxes = () => screen.getAllByRole("checkbox", { name: "Select this row" });
+    fireEvent.click(nth(boxes(), 0));
+    fireEvent.click(screen.getByRole("button", { name: "Pin" }));
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    // The refreshed rows show before the gesture resolves: the person ticks the next row meanwhile.
+    fireEvent.click(nth(boxes(), 3));
+    await act(async () => finish());
+    expect(nth(boxes(), 0)).not.toBeChecked();
+    expect(nth(boxes(), 3)).toBeChecked();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+
+    // The same after a confirmed gesture.
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() => expect(confirmed).toHaveBeenCalledTimes(1));
+    fireEvent.click(nth(boxes(), 5));
+    await act(async () => finish());
+    expect(nth(boxes(), 3)).not.toBeChecked();
+    expect(nth(boxes(), 5)).toBeChecked();
   });
 
   it("asks before a destructive bulk gesture, runs it on confirm, and keeps the ticks on cancel", async () => {
