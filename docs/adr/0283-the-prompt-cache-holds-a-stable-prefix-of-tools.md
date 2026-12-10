@@ -25,7 +25,7 @@ tools, and the list changed between two turns of one discussion for reasons of i
   the offer-time filter added nothing to the guarantee and cost the cache.
 - **`draft_decision`** appeared and disappeared with the requests that wait, and its description listed them.
 - **Position.** `with_prompt_cache` sorted every tool by name, so `draft_decision` sat between `ada__*` and
-  `insights360__*`: a volatile tool in the middle of the stable ones.
+  `reporting__*`: a volatile tool in the middle of the stable ones.
 
 Part 1 (ADR 0189 addendum) mended the system breakpoint and measured the cache. A cache that is shared across
 the members of one organisation needs more than a stable list for one discussion: the same prefix for every
