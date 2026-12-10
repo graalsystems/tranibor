@@ -474,18 +474,26 @@ export const admin = {
     "1. Save the chart's values, with this outpost's door and keys, as a file:",
   "admin.install.helmInstall":
     "2. Install the chart. Its enrolment container waits for the token you create below:",
-  "admin.install.dockerTitle": "With Docker, on any machine",
+  "admin.install.dockerTitle": "With Docker, without Kubernetes (Compose and systemd)",
+  "admin.install.dockerSupported":
+    "A supported mode: the release's compose file and service unit, on a Linux machine with Docker and systemd. Docker has no NetworkPolicy: the machine's firewall is what limits where the container may connect.",
+  "admin.install.dockerDirectory":
+    "1. As root, make the bundle's directory, and the credentials' directory for the container's user:",
+  "admin.install.dockerCompose": "2. Save the release's compose file as {file}:",
+  "admin.install.show": "Show {file}",
   "admin.install.dockerPolicy":
-    "1. Save the policy file as {file} in the directory you run Docker from:",
-  "admin.install.dockerRun":
-    "2. Once the instance is enrolled with the command the token card gives, run it:",
+    "3. Save the policy file, with this outpost's door and keys, as {file}:",
+  "admin.install.dockerDigest":
+    "4. Verify the signature of the release's image, then write the digest it prints (sha256:…) in {file}:",
+  "admin.install.dockerUnit":
+    "5. Save the service unit as {file}, then reload systemd and enable it (the commands of step 1). It starts once the token card below has given it a token.",
   "admin.install.next":
     "Then add your MCP servers under endpoints, restart the daemon, and declare a connector at this outpost for each alias.",
   "admin.install.guide":
     "The outpost operator's guide: firewall rule, policy file, upgrades",
   "admin.enrol.withHelm": "On Kubernetes, the chart installed above:",
   "admin.enrol.withDocker":
-    "With Docker, from the directory that holds policy.yaml:",
+    "With Docker and systemd, the unit installed above (the token goes in a file only root reads):",
   "admin.enrol.installed": "With the daemon already installed on the machine:",
   "admin.enrol.done": "Done, hide the token",
   "admin.enrol.cancelQuestion":

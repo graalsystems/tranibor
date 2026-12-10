@@ -67,6 +67,7 @@ What it does:
   call, with the credential read from the file your policy names; it seals the answer to the
   platform and sends it.
 - It writes one record of all that in a local audit log that is yours, and a journal of call ids.
+- It touches a file, `heartbeat`, each time the door answers, for `tranibor-outpost health`.
 
 What it cannot do. These are properties of the program, read from its source and from what a
 running daemon was seen to dial (`packages/outpost/tests/test_only_dials_out.py`):
@@ -347,6 +348,7 @@ command, a command's options after it, and most can come from the environment in
 ```bash
 tranibor-outpost enrol     # make the keys, present an enrolment token, print the fingerprint to compare
 tranibor-outpost run       # poll the door and make the calls the policy file allows, until told to stop
+tranibor-outpost health    # exit 0 if the door answered the running daemon within two minutes; dials nothing
 tranibor-outpost doctor    # check the policy, the path to the door, the clock and each endpoint
 tranibor-outpost personal login claude    # keep the token `claude setup-token` printed (standard input only)
 tranibor-outpost personal logout claude   # forget it
@@ -389,6 +391,7 @@ and no `tranibor` program, and is not offered on Windows.
 | `enrol --no-facts` | | | send no fact about this machine |
 | `run --grace` | `TRANIBOR_OUTPOST_GRACE_S` | `20` | seconds the calls in progress have to finish when the daemon is told to stop |
 | `doctor --json` | | | print the checks as JSON |
+| `health --max-age` | `TRANIBOR_OUTPOST_HEALTH_MAX_AGE_S` | `120` | seconds without an answer of the door after which `health` exits 1 |
 | `accept-read --endpoint` | | | the alias of a tool kept as a write ([What a write is](#what-a-write-is)) |
 | `accept-read --tool` | | | the tool whose server now lists it as read-only: its listing decides again |
 
@@ -407,7 +410,10 @@ a journal at a time: a second one on the same directory does not start. The pack
 
 **Its own log** is JSON lines on standard output, apart from the audit log, and no line carries a
 credential or a key. The daemon exposes no metrics and no health endpoint, since it listens on
-nothing; and after `outpost.started` a healthy daemon with nothing to do logs nothing. Whether the
+nothing; and after `outpost.started` a healthy daemon with nothing to do logs nothing. What a
+supervisor can ask instead is `tranibor-outpost health`: `run` touches `heartbeat` in the state directory
+each time the door answers it (a pending instance's refusal included), removes it when it starts, and
+`health` exits 1 when that file is missing or older than `--max-age`. Whether the
 platform sees your instance is shown at the platform, on the outpost's page (*Online*, or when it
 was last seen). Lines worth an alert on your side: `door.unreachable` that lasts, `door.refused`,
 `outpost.clock_drift`, `door.poll_conflict`, `endpoint.unavailable`, `call.left_unanswered`,
@@ -777,12 +783,11 @@ The last command prints the fingerprint to have approved. What to know before yo
   kubectl -n outposts exec factory-floor-choregos-outpost-0 -c outpost -- tranibor-outpost doctor
   ```
 
-Outside Kubernetes, run the image under your own supervisor. Its entrypoint is the daemon and its
-default command is `run`; it runs as user 1000, reads its policy at
-`/etc/choregos-outpost/policy.yaml` and keeps its state under `/var/lib/choregos-outpost`
-(`docker/outpost.Dockerfile`). Mount the policy file, a volume that outlives the container for the
-state, and the audit log's directory. The repository ships no service unit and no compose file for
-it.
+Outside Kubernetes, the supported way is the compose file and the service unit of the next section. The
+image itself can run under any supervisor: its entrypoint is the daemon and its default command is `run`;
+it runs as user 1000, reads its policy at `/etc/choregos-outpost/policy.yaml` and keeps its state under
+`/var/lib/choregos-outpost` (`docker/outpost.Dockerfile`), unless `TRANIBOR_OUTPOST_POLICY` and
+`TRANIBOR_OUTPOST_STATE_DIR` say otherwise, as the compose file does.
 
 ### The NetworkPolicy, and its limit
 
@@ -799,6 +804,151 @@ DNS, to the door, to the servers the endpoints name and to the servers of `serve
   ignored without a word, and the pods reach whatever the cluster lets them reach.
 - **It is not your firewall.** The rule of the [first section](#the-one-firewall-rule) is still to
   write where your network's edge is.
+
+## Running on Docker, with systemd
+
+**A supported mode** ([ADR 0280](adr/0280-an-outpost-runs-on-docker-without-kubernetes.md)): a Linux
+machine with Docker and systemd, and no Kubernetes. The release ships two files, `deploy/outpost/compose.yaml`
+and `deploy/outpost/tranibor-outpost.service`; the console's page of the outpost shows both whole, with
+the policy file, the release the platform runs and every command below filled in for that outpost.
+
+**Requirements.** Linux with systemd; Docker Engine 25 or later with the Compose plugin (`docker compose`,
+v2), its service enabled (`docker.service`); `cosign` and `jq` to verify the image; the
+[one firewall rule](#the-one-firewall-rule) and a clock kept by NTP. The container runs as uid 1000, the
+image's user: on a machine where uid 1000 is a person's account, that person can read the credentials you
+give the container, so prefer a machine, or a virtual machine, of its own.
+
+### Installing
+
+Everything lives in `/etc/tranibor-outpost`, owned by root:
+
+| File | What | Mode |
+| :-- | :-- | :-- |
+| `compose.yaml` | the release's compose file, unchanged | 0644 |
+| `policy.yaml` | the policy file; its `audit.file` is `/var/lib/tranibor-outpost/audit/audit.jsonl`, on the state volume | 0644 (it holds no secret) |
+| `outpost.env` | the release's version and the digest of its image (`deploy/outpost/outpost.env.example`), no secret | 0644 |
+| `credentials/` | the files the policy's `auth.from_file` names, as `/etc/tranibor-outpost/credentials/<file>` | directory 0700 and files 0400, owned by uid 1000 |
+| `enrolment.env` | `TRANIBOR_OUTPOST_ENROLMENT_TOKEN=<token>`, once, deleted after the enrolment | 0600, root's |
+
+```bash
+sudo install -d -m 0755 /etc/tranibor-outpost
+sudo install -d -o 1000 -g 1000 -m 0700 /etc/tranibor-outpost/credentials
+# compose.yaml, policy.yaml and outpost.env in /etc/tranibor-outpost, the unit in /etc/systemd/system; then:
+sudo systemctl daemon-reload
+sudo systemctl enable tranibor-outpost
+```
+
+The digest in `outpost.env` is the one `cosign verify` prints for the release
+([below](#upgrades-are-pulled-and-verified)); compose refuses to start without it, and pulls those bytes
+whatever the registry's tag says later:
+
+```bash
+cosign verify ghcr.io/graalsystems/tranibor-outpost:<version> \
+  --certificate-identity https://github.com/graalsystems/tranibor/.github/workflows/release.yml@refs/tags/v<version> \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  | jq -r '.[0].critical.image."docker-manifest-digest"'
+```
+
+### Enrolling, then running
+
+With the token the administrator gives you ([Enrolment](#enrolment)):
+
+```bash
+printf 'TRANIBOR_OUTPOST_ENROLMENT_TOKEN=%s\n' '<token>' | sudo install -m 0600 /dev/stdin /etc/tranibor-outpost/enrolment.env
+sudo systemctl restart tranibor-outpost
+sudo journalctl -n 30 --no-pager -u tranibor-outpost    # the fingerprint to read to whoever approves
+sudo rm /etc/tranibor-outpost/enrolment.env              # once approved: the token is spent
+```
+
+What the unit does at each start: `docker compose run --rm enrol`, which enrols only an instance that has no
+identity yet (the file `identity/instance.json` on the state volume) and otherwise says so and does
+nothing; then `docker compose up` in the foreground, so that the daemon's lines reach the journal
+(`journalctl -u tranibor-outpost`). The token reaches the `enrol` container alone, from the environment of the
+command systemd starts with the root-only `enrolment.env`: it is in no unit, no compose file and no command line,
+and Docker keeps it in that container's configuration only while it runs: the container is removed
+when it ends. Without a token, or with
+one the door refuses, `run` then exits 2 (no identity) and the unit stops, failed, with the reason in the
+journal.
+
+What holds in the container, as in the chart's pod: uid 1000, a read-only root filesystem, every capability
+dropped, no new privileges, no port published, no Docker socket. Its one writable place, besides a 16 MiB
+`/tmp`, is the volume `state` (`tranibor-outpost_state`): the keys, the journal, the heartbeat and the audit
+log. The policy file and `credentials/` are mounted read-only. The host name the person who approves reads is
+the machine's (`%H`), not the container's.
+
+**Restarts.** systemd restarts the daemon after a failure, fifteen seconds later, but not after exit code 2
+(it could not start), 3 (the door no longer serves its protocol) or 4 (revoked): a restart mends none of
+them, so the unit stays failed and `systemctl status tranibor-outpost` shows the code
+([exit codes](#exit-codes)). Docker's own restart policy is off under the unit (the unit sets it to `no`): two
+supervisors would fight over one container. Run the compose file without the unit and Docker restarts it
+(`unless-stopped`), codes 3 and 4 in a loop.
+
+**Health.** `docker compose ps` shows the container `healthy` once the door has answered the daemon, a
+pending instance included, and `unhealthy` when it has not for two minutes. The check is
+`tranibor-outpost health`: it reads when the door last answered (`heartbeat`, in the state directory) and
+dials nothing. It does not tell you that the instance is approved, nor that an endpoint answers: that is
+`doctor`:
+
+```bash
+sudo docker compose --file /etc/tranibor-outpost/compose.yaml --env-file /etc/tranibor-outpost/outpost.env \
+  exec outpost tranibor-outpost doctor
+```
+
+**Stopping.** `systemctl stop tranibor-outpost` runs `docker compose stop`: the daemon is sent `SIGTERM`,
+gives the calls in progress its grace (20 seconds) and exits 0; Docker waits 30 seconds before it kills, and
+systemd 90.
+
+**The audit log** is on the state volume, at `audit/audit.jsonl`:
+`sudo docker compose … exec outpost cat /var/lib/tranibor-outpost/audit/audit.jsonl`, or the volume's
+directory on the host (`docker volume inspect tranibor-outpost_state`). Its rotation and its shipping are
+yours, as anywhere ([The local audit log](#the-local-audit-log)).
+
+**Without systemd**, from the directory that holds the files:
+
+```bash
+docker compose --env-file outpost.env --env-file enrolment.env run --rm enrol   # once
+docker compose --env-file outpost.env up -d                                      # then
+```
+
+**Something of your own** (an outbound proxy, its authority, an MCP server beside the daemon) goes in a
+`compose.override.yaml` beside the compose file, which Compose reads with it: `HTTPS_PROXY` or
+`TRANIBOR_OUTPOST_PROXY` in `environment`, an authority mounted read-only and named by
+`TRANIBOR_OUTPOST_CA_FILE`. The shipped file then stays the release's, and an upgrade replaces it whole.
+
+### Upgrading
+
+1. Verify the new release's image and take its digest ([above](#installing));
+2. write the new version and digest in `outpost.env`, and replace `compose.yaml` and the unit with the
+   release's (`sudo systemctl daemon-reload` if the unit changed);
+3. `sudo systemctl restart tranibor-outpost`: the daemon stops within its grace, the new image starts on the
+   same volume, with the same identity. Nothing is enrolled again.
+
+### Uninstalling
+
+```bash
+sudo systemctl disable --now tranibor-outpost
+sudo docker compose --file /etc/tranibor-outpost/compose.yaml --env-file /etc/tranibor-outpost/outpost.env down
+```
+
+`down` keeps the volume, and with it the instance's identity and journal. To retire the instance for good,
+have the administrator revoke it in the console first, then remove the volume
+(`docker volume rm tranibor-outpost_state`), the unit and `/etc/tranibor-outpost`. A removed volume is an
+instance gone: a new one is a new token and a new approval.
+
+### What differs from Kubernetes
+
+- **No NetworkPolicy.** Docker has none: the container reaches whatever the machine reaches. The limits are
+  the host's to give, and you must give them: outbound HTTPS to the door's hostname, DNS, and the servers
+  the policy names, nothing else; nothing inbound at all (the daemon listens on nothing, and the compose file
+  publishes no port). Write it on the machine's firewall (nftables, the `DOCKER-USER` chain, which Docker
+  leaves to you) or at your network's edge. Without such a rule, a compromised daemon could reach any host
+  the machine can.
+- **One instance per machine.** The compose file runs one instance on one volume. A second instance (for
+  availability) is a second machine, with its own token and its own approval; never copy the volume.
+- **No admission control.** Nothing checks the image's signature at start: the digest you pinned after
+  `cosign verify` is the check. The chart's cluster may have a policy engine that does it again.
+- **The journal and Docker's log.** Docker keeps the container's own log with its `local` driver, rotated
+  (`docker compose logs`); under the unit the same lines are in the journal.
 
 ## Upgrades are pulled and verified
 
@@ -876,13 +1026,19 @@ What has run: the daemon and the door together, in one process
 stopped in the middle of it, the refusals of a policy and of an unpinned key, and exit codes 3 and 4;
 and on a test cluster with Calico (`tests/cluster/test_outpost_tools_on_cluster.py`), where this
 chart installs a daemon that enrols from its init container and serves a read, while a connection
-opened from the platform's namespace towards the outpost's is dropped by the chart's NetworkPolicy.
+opened from the platform's namespace towards the outpost's is dropped by the chart's NetworkPolicy;
+and on Docker (`tests/deploy/test_outpost_docker_smoke.py`, the CI job `outpost-docker`), where the shipped
+compose file, with the image built from the commit, enrols once against the contract's fake door, runs
+locked down, is healthy while pending, is served once approved and stops with code 0 within its grace.
 
 Not proven:
 
 - **Anything on a real network.** No firewall, no outbound proxy that inspects TLS and no idle
   timeout of a real appliance has been in the path; on the test cluster the door is plain HTTP.
   `doctor` and the daemon are tested against stand-ins for them.
+- **The unit under systemd.** CI verifies it (`systemd-analyze verify`) and reads it, and starts the compose
+  file the unit starts, with the same commands; no CI job boots systemd to start the unit itself, and
+  journald is not in the path. The host firewall that replaces the NetworkPolicy is not tested.
 - **The chart beyond one install.** An upgrade, a second replica, a restart on the same claim, a
   storage class other than kind's and a network plugin other than Calico are not shown.
 - **A rotation of the door's key** with real outposts.
