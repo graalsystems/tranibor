@@ -23,7 +23,7 @@ from tranibor_adapters import build, fakes_enabled, resolved_configuration
 from tranibor_adapters.errors import HeadMovedError, UpstreamError
 from tranibor_api.db.models import ChangeRequest, Run
 from tranibor_api.db.session import limit_to_organisations
-from tranibor_api.services.change_requests import change_set, pushed_branches, record_opened
+from tranibor_api.services.change_requests import change_set, pushed_branches, record_ended, record_opened
 from tranibor_api.services.github_app import pin_for_runtime
 from tranibor_contracts import StageResult
 from tranibor_core import matches_any
@@ -170,11 +170,16 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
         known = {row.repository: row for row in await change_set(session, item.id)} if several else {}
         opened: list[_Opened] = []
         absent: list[tuple[str, str]] = []
+        merged_before = 0
         for member in members:
             if member.access != "write" or (pushed and member.name not in pushed):
                 continue  # read-only, or a member the stages did not push to: it proposes no change
             if (row := known.get(member.name)) is not None and row.state == "merged":
+                merged_before += 1
                 continue  # a merged member is never reopened (ADR 0275 §7)
+            if row is not None and await _merged_on_the_forge(session, bundle, member, row):
+                merged_before += 1
+                continue
             repo, branch = repo_slug(member.repo.url), _branch(bundle, item, member, pushed)
             scm = await scm_for(session, bundle, member.repo.url)
             # Without a pushed branch GitHub answers 422 `head invalid`, retried then fatal (#539, on
@@ -200,7 +205,7 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
             await session.commit()
             await limit_to_organisations(session, "*")  # the commit ended the transaction's scope
             opened.append(_Opened(member, ref, scm))
-        if not opened:
+        if not opened and not merged_before:
             raise ApplicationError(_no_branch(absent), type=NO_BRANCH, non_retryable=True)
         rows = await change_set(session, item.id)
         for each in opened:
@@ -215,13 +220,33 @@ async def open_pull_request(payload: dict[str, Any]) -> dict[str, Any]:
         if reviewers:
             for each in opened:
                 await each.scm.request_review(each.ref, list(reviewers))
-        number = next((r.pr_number for r in rows if r.pr_url == item.pr_url), opened[0].ref.number)
+        number = next(
+            (r.pr_number for r in rows if r.pr_url == item.pr_url),
+            opened[0].ref.number if opened else None,
+        )
         answer: dict[str, Any] = {"pr_url": item.pr_url, "number": number}
         if several:
             answer["change_set"] = [
                 {"repository": r.repository, "pr_url": r.pr_url, "number": r.pr_number} for r in rows
             ]
         return answer
+
+
+async def _merged_on_the_forge(session: Any, bundle: Any, member: Target, row: ChangeRequest) -> bool:
+    """Whether a member's recorded pull request was merged on the forge while its webhook never came
+    (ADR 0275 §7, review of #2923). The row still says `open`: a re-run would otherwise open a second
+    pull request on the merged branch. The forge is asked once, and a merge it reports is recorded, so
+    the member is never reopened and the change set's state follows."""
+    if row.state != "open" or row.pr_number is None:
+        return False
+    scm = await scm_for(session, bundle, member.repo.url)
+    state = await scm.get_pr(PrRef(repo=repo_slug(member.repo.url), number=row.pr_number))
+    if not state.merged:
+        return False
+    await record_ended(session, row, merged=True, merged_sha=None)
+    await session.commit()
+    await limit_to_organisations(session, "*")  # the commit ended the transaction's scope
+    return True
 
 
 def _no_branch(absent: list[tuple[str, str]]) -> str:
