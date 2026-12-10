@@ -841,8 +841,9 @@ jobs:
     # Two steps. The phone's browser alone, behind stubs, runs whenever the job does. The whole scenario drives
     # the bundle and so shares `personal-install`'s requirements (images built here and named by digest, the
     # containerd store, the starter in the core's lock: S89-31): it runs when the repository variable
-    # PERSONAL_INSTALL_READY is `true`, as that job does (ADR 0099: the gate moves with it, and `ci-ok` accepts a
-    # skipped step and not a failed one).
+    # SCENARIO_ONE_READY is `true` (ADR 0099: `ci-ok` accepts a skipped step and not a failed one). Its own switch,
+    # not `personal-install`'s: its agent writes the canary it held to a path of this machine, which the runner
+    # image its runs start in cannot reach (#3011), so it stays red after `personal-install` reaches `done`.
     needs: changes
     if: >-
       needs.changes.outputs.scenario-one == 'true'
@@ -875,25 +876,25 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           ! grep -qi skipped pytest-browser.out
       - name: an engine that keeps the images' manifest digests
-        if: vars.PERSONAL_INSTALL_READY == 'true'
+        if: vars.SCENARIO_ONE_READY == 'true'
         run: |
           echo '{"features": {"containerd-snapshotter": true}}' | sudo tee /etc/docker/daemon.json
           sudo systemctl restart docker
           docker info --format '{{ .DriverStatus }}'
       - name: the runner binary for this machine, and the manifest the stack serves for it
-        if: vars.PERSONAL_INSTALL_READY == 'true'
+        if: vars.SCENARIO_ONE_READY == 'true'
         run: |
           python3 tools/cli_binary/build.py --manylinux --target outpost
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' packages/outpost/pyproject.toml)"
           python3 tools/cli_binary/release.py dist/outpost --version "$version" --kind outpost --partial
       - name: build the images, name them by digest
-        if: vars.PERSONAL_INSTALL_READY == 'true'
+        if: vars.SCENARIO_ONE_READY == 'true'
         run: |
           version=$(uv run python -c 'import tranibor_cli; print(tranibor_cli.__version__)')
           uv run python tools/personal_install_check.py images --version "$version" --outpost-dir dist/outpost
           uv run python tools/personal_install_check.py manifest --version "$version"
       - name: scenario 1, the phone to a finished work item, the canary at home
-        if: vars.PERSONAL_INSTALL_READY == 'true'
+        if: vars.SCENARIO_ONE_READY == 'true'
         env:
           TRANIBOR_SCENARIO_ONE: "1"
           TRANIBOR_SCENARIO_ONE_BROWSER: "1"
@@ -1419,10 +1420,12 @@ jobs:
     #
     # Like `personal-install`, which it repeats from a window instead of a shell, it needs the starter's lock
     # (S89-31) and a runner manifest served by the stack: it does not run until the repository variable
-    # PERSONAL_INSTALL_READY is `true` (ADR 0099: the gate accepts a skipped job and not a failed one).
+    # DESKTOP_E2E_LINUX_READY is `true` (ADR 0099: the gate accepts a skipped job and not a failed one). Its own
+    # switch, not `personal-install`'s: past its typecheck it still fails in the app (the connect-claude window
+    # does not close, WebDriver times out, S89-49) when `personal-install` reaches `done`.
     needs: changes
     if: >-
-      vars.PERSONAL_INSTALL_READY == 'true'
+      vars.DESKTOP_E2E_LINUX_READY == 'true'
       && (needs.changes.outputs.desktop-e2e == 'true'
       || github.ref == 'refs/heads/main'
       || github.event_name == 'merge_group')

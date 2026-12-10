@@ -57,10 +57,11 @@ def test_the_job_installs_what_the_phone_and_the_bundle_need() -> None:
     assert _job()["env"]["TRANIBOR_RELAY_E2E_IMAGE"] == "tranibor-relay:e2e"
 
 
-def test_the_whole_scenario_waits_for_what_personal_install_waits_for_and_names_the_images_by_digest() -> (
-    None
-):
-    gated = [s for s in _steps() if s.get("if") == "vars.PERSONAL_INSTALL_READY == 'true'"]
+def test_the_whole_scenario_waits_for_its_own_switch_and_names_the_images_by_digest() -> None:
+    # Its own switch: its agent writes the canary to a path of this machine, which the runner image its runs
+    # start in cannot reach (#3011), so it stays red when `personal-install` reaches `done`.
+    gated = [s for s in _steps() if s.get("if") == "vars.SCENARIO_ONE_READY == 'true'"]
+    assert not [s for s in _steps() if "PERSONAL_INSTALL_READY" in str(s.get("if", ""))]
     runs = " ".join(str(s.get("run", "")) for s in gated)
     assert "containerd-snapshotter" in runs
     assert "personal_install_check.py images" in runs and "personal_install_check.py manifest" in runs

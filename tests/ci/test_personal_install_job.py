@@ -146,5 +146,8 @@ def test_the_gate_variable_is_named_where_a_forgotten_switch_would_hide_the_job(
     # job's row must not claim done before it has run green.
     for story in ("S89-31", "S89-32"):
         assert "PERSONAL_INSTALL_READY" in _status_row(story), story
+    # The two jobs that left that switch for their own (#3011) name theirs on their stories' rows.
+    assert "SCENARIO_ONE_READY" in _status_row("S89-47")
+    assert "DESKTOP_E2E_LINUX_READY" in _status_row("S89-49")
     row = _status_row("S89-32")
     assert "✅" not in row.split("|")[3], "S89-32 is not done until the job has run green"
