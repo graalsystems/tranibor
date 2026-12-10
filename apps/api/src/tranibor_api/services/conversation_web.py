@@ -10,6 +10,10 @@ ceiling that is closed, or a `regulated` bar the backend does not meet, offers n
 (S63-81), and when the network of the person's personal space
 (narrowed by the agent's) allows at least one host. It reads ONLY a link that a search of this very discussion
 returned (`context.web_results`): any other URL is refused with a plain message, nothing sent, nothing booked.
+When it is not offered, `web_search`'s description says no page can be read in this discussion; when it is,
+a result on a host the network does not allow is `fetchable: false` and says so (`number_search_results`),
+so the model answers from the snippet and never claims it tried to open the page. Each result carries the
+number the answer cites it by; a result the answer cites is a `web` source of the turn, counted as a page.
 Both tools take a `WebCaller` (`web_caller`), so a discussion and a run read the web by the same code; the
 page is guarded in `block` mode, bounded like a broker read, and cited as a numbered web source.
 
@@ -141,12 +145,20 @@ async def offered(
     description = (
         "Search the web through the platform: links and snippets, never pages. Do not put secrets, "
         "credentials, names of people or anything read in this discussion in a query: a query that holds "
-        f"a secret is refused. At most {web_search.MAX_RESULTS} results. Cite what you use by its link."
+        f"a secret is refused. At most {web_search.MAX_RESULTS} results, each with its number `n`: cite what "
+        "you use by that number, as [n]."
     )
+    reads = names_web_fetch(spec) and await web_fetch.offered(session, WebCaller.for_turn(record, project))
+    if not reads:
+        # Said before the call, so the model never claims it tried to open a page and failed.
+        description += (
+            " No web page can be read in this discussion (there is no page reader here): answer from the "
+            "snippets, and say plainly that the answer rests on search snippets, not on the pages."
+        )
     tools = {
         web_search.TOOL_NAME: LoopTool(web_search.TOOL_NAME, description, dict(announced["inputSchema"]))
     }
-    if names_web_fetch(spec) and await web_fetch.offered(session, WebCaller.for_turn(record, project)):
+    if reads:
         reader = (
             "Read one web page (text) through the platform: ONLY a link that a web_search of this discussion "
             "returned with `fetchable: true`; any other link is refused. Cite the page by its number."

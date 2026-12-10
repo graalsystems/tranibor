@@ -601,3 +601,137 @@ async def test_the_page_reader_is_not_offered_when_the_network_allows_no_host(
     await _turn(client, conversation)
     offered = await _offered(upstream)
     assert "web_search" in offered and "web_fetch" not in offered
+
+
+# ───────────── what a discussion cites from a search, and what it may not read ─────────────
+
+NEWS = "https://www.postgresql.org/about/news/postgresql-181-released/"
+NEWS_TITLE = "PostgreSQL 18.1 Released!"
+
+
+async def _two_results(client: AsyncClient, admin: str, backend: Any) -> str:
+    """A search that returns a page the discussion may read ([1]) and one on a host it may not ([2])."""
+    from tranibor_adapters.web_search.base import result
+
+    conversation = await _with_results(client, admin, backend)
+    backend.results[QUERY] = [
+        result("The guide", PAGE, "Cancelling a task group"),
+        result(NEWS_TITLE, NEWS, "PostgreSQL 18.1 is the latest release"),
+    ]
+    return conversation
+
+
+def _found(told: str) -> dict[str, Any]:
+    return dict(json.loads(told))
+
+
+async def test_each_search_result_carries_the_number_the_answer_cites_it_by(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    conversation = await _two_results(client, admin, backend)
+    upstream.model.call("web_search", {"query": QUERY}).say("Done.")
+    await _turn(client, conversation)
+    found = _found(_tool_results(upstream)[-1])
+    assert [(r["n"], r["url"]) for r in found["results"]] == [(1, PAGE), (2, NEWS)]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        pytest.param("The latest release is PostgreSQL 18.1 [2].", id="cited-by-its-number"),
+        pytest.param(f"The latest release is PostgreSQL 18.1 ({NEWS}).", id="cited-by-its-link"),
+    ],
+)
+async def test_a_search_result_the_answer_cites_is_a_web_source_with_its_title_and_counted(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,
+    backend: Any,
+    pages: Any,
+    answer: str,
+) -> None:
+    """Live on dev (0.31.3): an answer drawn from the search's snippets cited a postgresql.org link, and
+    the turn came back with `sources: []` and `reach.web_pages: 0`."""
+    from .kits.conversation_steps import events_of
+
+    conversation = await _two_results(client, admin, backend)
+    upstream.model.call("web_search", {"query": QUERY}).say(answer)
+    answered = await client.post(
+        f"/api/v1/me/conversations/{conversation}/messages",
+        json={"input": "Search for it.", "stream": True, "events": ["steps", "sources"]},
+    )
+    assert answered.status_code == 200, answered.text
+    seen = events_of(answered.text)
+    streamed = [e[2] for e in seen if e[1] == "source"]
+    assert [(s["n"], s["kind"], s["title"], s["url"]) for s in streamed] == [(2, "web", NEWS_TITLE, NEWS)]
+    final = seen[-1][2]
+    assert [(s["n"], s["kind"], s["title"], s["url"]) for s in final["sources"]] == [
+        (2, "web", NEWS_TITLE, NEWS)
+    ], "the result it cites, not the one it left aside"
+    assert final["reach"]["web_pages"] == 1
+    read = (await client.get(f"/api/v1/me/conversations/{conversation}")).json()
+    last = read["messages"][-1]
+    assert [(s["n"], s["url"]) for s in last["sources"]] == [(2, NEWS)]
+    assert last["reach"]["web_pages"] == 1
+
+
+async def test_a_result_the_answer_does_not_cite_is_no_source(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    from .kits.conversation_steps import events_of
+
+    conversation = await _two_results(client, admin, backend)
+    upstream.model.call("web_search", {"query": QUERY}).say("Nothing relevant came back.")
+    answered = await client.post(
+        f"/api/v1/me/conversations/{conversation}/messages",
+        json={"input": "Search for it.", "stream": True, "events": ["sources"]},
+    )
+    final = events_of(answered.text)[-1][2]
+    assert final["sources"] == [] and final["reach"]["web_pages"] == 0
+
+
+async def test_a_page_read_after_its_search_keeps_the_results_number_and_title(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    from .kits.conversation_steps import events_of
+
+    conversation = await _two_results(client, admin, backend)
+    upstream.model.call("web_search", {"query": QUERY}).call("web_fetch", {"url": PAGE}).say(
+        "Cancel with care [1]."
+    )
+    answered = await client.post(
+        f"/api/v1/me/conversations/{conversation}/messages",
+        json={"input": "Search for it.", "stream": True, "events": ["sources"]},
+    )
+    assert _tool_results(upstream)[-1].startswith("[1] ")
+    final = events_of(answered.text)[-1][2]
+    assert [(s["n"], s["title"], s["url"]) for s in final["sources"]] == [(1, "The guide", PAGE)]
+    assert final["reach"]["web_pages"] == 1
+
+
+async def test_a_result_on_a_host_the_discussion_may_not_read_says_so_plainly(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    """The model is told which pages it may not open and why, so it never says it tried and failed."""
+    conversation = await _two_results(client, admin, backend)
+    upstream.model.call("web_search", {"query": QUERY}).say("Done.")
+    await _turn(client, conversation)
+    found = _found(_tool_results(upstream)[-1])
+    assert [r["fetchable"] for r in found["results"]] == [True, False]
+    note = found["note"]
+    assert "[2]" in note and "outside the hosts" in note and "snippet" in note
+    assert "did not try" in note or "never tried" in note
+
+
+async def test_when_no_page_can_be_read_the_search_says_so_before_it_is_called(
+    client: AsyncClient, admin: str, project: dict[str, Any], upstream: Upstream, backend: Any, pages: Any
+) -> None:
+    conversation = await _conversation(client, admin)
+    await _allow_hosts(conversation, client, [])
+    upstream.model.say("Done.")
+    await _turn(client, conversation)
+    (_, last) = upstream.model.requests[-1]
+    (search,) = [t["function"] for t in last["tools"] if t["function"]["name"] == "web_search"]
+    assert "No web page can be read in this discussion" in search["description"]
+    assert "web_fetch" not in await _offered(upstream)

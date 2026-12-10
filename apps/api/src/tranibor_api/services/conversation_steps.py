@@ -320,6 +320,9 @@ class TurnObserver:
     _proposed: list[tuple[str, str]] = field(default_factory=list)
     _covered: dict[str, set[str]] = field(default_factory=dict)
     _uncounted: set[tuple[str, str]] = field(default_factory=set)
+    #: Search results numbered for the model to cite, not sources until the answer cites one or a page of
+    #: it is read (`offer`, `close`): a snippet the answer left aside is not something the turn used.
+    _offered: dict[tuple[str, str], AgentSource] = field(default_factory=dict)
     _steps: int = 0
     #: What the call being made was about (set by a tool that numbers its result), for its "done" label.
     named: str | None = None
@@ -349,8 +352,14 @@ class TurnObserver:
         `reached`. `title_key` and `params`: the catalogue key that says `title` in the person's language."""
         known = self._numbers.get((kind, key))
         if known is not None:
+            offered = self._offered.pop((kind, key), None)
+            if offered is not None:
+                # A search result now read: a source from here on, with the result's title.
+                self._take(offered)
+                if not counted:
+                    self._uncounted.add((kind, key))
             return known
-        n = len(self.sources) + 1
+        n = len(self._numbers) + 1
         source = AgentSource(
             n=n,
             kind=kind,
@@ -361,12 +370,36 @@ class TurnObserver:
             url=url,
             read_at=utcnow(),
         )
-        self.sources.append(source)
         self._numbers[(kind, key)] = n
         if not counted:
             self._uncounted.add((kind, key))
-        self._fresh.append(source)
+        self._take(source)
         return n
+
+    def _take(self, source: AgentSource) -> None:
+        self.sources.append(source)
+        self._fresh.append(source)
+
+    def offer(self, key: str, title: str, url: str) -> int:
+        """The number of a web search result the model may cite: the same link keeps it for the whole turn.
+        It becomes a `web` source, counted as a page, only when the answer cites it (`close`) or a page
+        read takes it (`number`)."""
+        known = self._numbers.get(("web", key))
+        if known is not None:
+            return known
+        n = len(self._numbers) + 1
+        self._numbers[("web", key)] = n
+        self._offered[("web", key)] = AgentSource(n=n, kind="web", title=title, url=url, read_at=utcnow())
+        return n
+
+    def _cited_in(self, answer: str) -> None:
+        """The search results the answer cites, by their number or by their link, become sources."""
+        numbers = {int(n) for group in _CITED.findall(answer) for n in re.findall(r"\d+", group)}
+        for (kind, key), source in list(self._offered.items()):
+            if source.n in numbers or (source.url and source.url in answer):
+                del self._offered[(kind, key)]
+                self._take(source)
+                self.reached("web_page", key)
 
     def reached(self, what: str, key: str) -> None:
         """Counts one thing the turn read: `project`, `work_item`, `base` or `web_page`, once each."""
@@ -376,7 +409,11 @@ class TurnObserver:
         def count(what: str, kind: SourceKind | None = None) -> int:
             keys = set(self._covered.get(what, set()))
             keys |= (
-                {k for (kd, k) in self._numbers if kd == kind and (kd, k) not in self._uncounted}
+                {
+                    k
+                    for (kd, k) in self._numbers
+                    if kd == kind and (kd, k) not in self._uncounted and (kd, k) not in self._offered
+                }
                 if kind
                 else set()
             )
@@ -450,8 +487,11 @@ class TurnObserver:
         for action_id, summary in proposed:
             await self._send(PROPOSAL, {"action_id": action_id, "summary": summary})
 
-    async def close(self) -> None:
-        """The turn's end: what it covered, as one journaled fact."""
+    async def close(self, answer: str = "") -> None:
+        """The turn's end: the search results its answer cites, then what it covered, as one journaled
+        fact."""
+        self._cited_in(answer)
+        await self._flush()
         reach = self.reach()
         if any(reach.model_dump().values()):
             await self._journal(JOURNAL_REACH, reach.model_dump())
@@ -564,9 +604,9 @@ async def shown(
     return await observer.around(name, arguments, lambda: dispatch(name, arguments))
 
 
-async def finished(observer: TurnObserver | None) -> None:
+async def finished(observer: TurnObserver | None, answer: str = "") -> None:
     if observer is not None:
-        await observer.close()
+        await observer.close(answer)
 
 
 def wanted(events: Sequence[str] | None) -> frozenset[str]:
@@ -592,6 +632,49 @@ def number_web_page(url: str, text: str) -> str:
     return numbered(turn.number("web", url, host, url), text)
 
 
+def number_search_results(text: str, reader_offered: bool) -> str:
+    """A web search's results as the model reads them (S63-52, live on dev 0.31.3): each carries the number
+    the answer cites it by (`n`), and a result on a host the discussion may not read is said to be one, so
+    the model answers from its snippet and says so, never that it tried to open the page. Outside a
+    conversation's turn, or a result that is not the search's JSON (a guard's refusal), unchanged."""
+    turn = current()
+    try:
+        found = json.loads(text)
+    except ValueError:
+        return text
+    results = found.get("results") if isinstance(found, dict) else None
+    if turn is None or not isinstance(results, list):
+        return text
+    closed: list[int] = []
+    for hit in results:
+        url = str(hit.get("url") or "") if isinstance(hit, dict) else ""
+        if not url or urlparse(url).scheme not in ("http", "https"):
+            continue
+        hit["n"] = turn.offer(url, str(hit.get("title") or _host(url) or url), url)
+        if not (reader_offered and hit.get("fetchable")):
+            closed.append(hit["n"])
+    found["cite"] = "Cite a result you use by its number, as [n], right after the claim."
+    if closed:
+        which = ", ".join(f"[{n}]" for n in closed)
+        found["note"] = (
+            f"{which}: this discussion cannot open "
+            + ("these pages" if len(closed) > 1 else "this page")
+            + ": "
+            + (
+                "its host is outside the hosts the person's space lets a discussion read"
+                if reader_offered
+                else "no page can be read in this discussion (its network allows no web host)"
+            )
+            + ". You did not try to open it and it did not fail: answer from the snippet, cite it by its "
+            "number, and say plainly that this part rests on a search snippet, not on the page."
+        )
+    return json.dumps(found, ensure_ascii=False)
+
+
+#: `[2]`, `[1][3]` or `[1, 3]` in an answer.
+_CITED = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
+
+
 def numbered(n: int, framed: str) -> str:
     """A result's passage carrying its number, which the answer cites."""
     return f"[{n}] {framed}"
@@ -612,7 +695,8 @@ async def sources_of(session: AsyncSession, conversation_id: str) -> tuple[list[
             sources.append(AgentSource.model_validate(payload))
         else:
             reach = AgentReach.model_validate(payload)
-    return sources, reach
+    # A search result the answer cites is journaled at the turn's end, after sources numbered later.
+    return sorted(sources, key=lambda s: s.n), reach
 
 
 def _aware(moment: datetime | None) -> datetime | None:
@@ -722,7 +806,7 @@ async def attach_to_messages(session: AsyncSession, conversation: Conversation) 
             turn = answered[found]
             message.steps, message.sources, message.response = (
                 turn["steps"],
-                turn["sources"],
+                sorted(turn["sources"], key=lambda s: s.n),
                 turn["response"],
             )
             message.reach = turn["reach"]

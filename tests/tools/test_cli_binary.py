@@ -85,6 +85,48 @@ def test_the_nuitka_command_carries_the_data_and_leaves_out_what_is_not_the_cli(
     assert command[-1] == str(build.ENTRY)
 
 
+def test_the_bundle_s_code_files_are_named_as_data_files(tmp_path: pathlib.Path) -> None:
+    """Nuitka leaves `.py` out of `--include-package-data`: the bundle's `backup.py`, which the CLI reads and
+    runs, is named with `--include-data-files`, at the path `tranibor_cli.local.bundle` reads it. Without it
+    the 0.31.3 binary failed `tranibor local up` with `FileNotFoundError` (the nightly, 2026-12-09)."""
+    command = build.nuitka_command(pathlib.Path("python"), tmp_path, "tranibor-linux-x86_64", "0.25.3")
+    named = [
+        arg.removeprefix("--include-data-files=")
+        for arg in command
+        if arg.startswith("--include-data-files=")
+    ]
+    assert f"{build.BUNDLE / 'backup.py'}=tranibor_cli/local/bundle/backup.py" in named
+    assert not any(entry.endswith((".yaml", "Caddyfile", ".sh")) for entry in named), (
+        "the files Nuitka copies as package data are not named twice"
+    )
+    outpost = build.nuitka_command(
+        pathlib.Path("python"), tmp_path, "tranibor-outpost-linux-x86_64", "0.25.3", build.OUTPOST
+    )
+    assert not any(arg.startswith("--include-data-files=") for arg in outpost)
+
+
+def test_the_build_checks_every_file_of_the_bundle() -> None:
+    from tranibor_cli.local import bundle
+
+    carried = {destination for _, destination in build.data_files(build.CLI)}
+    assert {f"tranibor_cli/local/bundle/{name}" for name in bundle.FILES} <= carried
+
+
+def test_a_report_without_a_bundle_file_is_a_failed_build(tmp_path: pathlib.Path) -> None:
+    """The 0.31.3 binary's report listed the bundle without `backup.py`: the build now stops on it."""
+    files = [destination for _, destination in build.data_files(build.CLI)]
+    report = tmp_path / "report.xml"
+
+    def write(names: list[str]) -> None:
+        nodes = "".join(f'<data_file name="{name}" tags="user,package_data,copy" />' for name in names)
+        report.write_text(f"<compilation-report>{nodes}</compilation-report>", encoding="utf-8")
+
+    write(files)
+    assert build.lacking_data(build.CLI, report) == []
+    write([name for name in files if not name.endswith("backup.py")])
+    assert build.lacking_data(build.CLI, report) == ["tranibor_cli/local/bundle/backup.py"]
+
+
 def test_the_pygments_patterns_keep_the_python_lexer_and_the_name_table_only() -> None:
     """Rich highlights a traceback with the Python lexer, found through `_mapping`: those two stay."""
     folder = pathlib.Path(pygments.lexers.__file__).parent
