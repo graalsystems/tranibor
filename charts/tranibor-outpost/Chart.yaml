@@ -4,8 +4,8 @@ description: >-
   The Tranibor outpost daemon: what an outpost's operator installs in their own cluster. It only
   dials out, to one hostname, and makes the calls its own policy file allows.
 type: application
-version: 0.31.5
-appVersion: "0.31.5"
+version: 0.31.6
+appVersion: "0.31.6"
 home: https://github.com/graalsystems/tranibor
 sources:
   - https://github.com/graalsystems/tranibor
