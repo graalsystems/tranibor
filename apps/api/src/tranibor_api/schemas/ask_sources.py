@@ -37,7 +37,7 @@ class AskConnector(Dto):
     #: `all_projects` or `selected_projects`: opening a `selected_projects` connector lifts that for Ask.
     availability: str
     offered: bool
-    #: The read operations the organisation's policy leaves `allowed`, not restricted to groups.
+    #: The read operations of the connector (every one, ADR 0282; a drifted or undeclared one aside).
     read_operations: int
     #: Of those, the ones Ask is offered (0 when not offered or not offerable).
     offered_operations: int

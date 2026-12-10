@@ -53,7 +53,7 @@ from ..db.session import outside_the_transaction
 from . import member_secrets
 from .catalogue_rights import SELECTED_PROJECTS, enabled_ids
 from .connected_accounts import NOT_CONNECTED, AccountNotConnected, connect_url, consented_token
-from .connectors import declared_operation, human_floor, stricter
+from .connectors import declared_operation, held_back, human_floor, stricter
 from .identity_exchange import (
     UNAVAILABLE,
     USER_CONSENT,
@@ -326,7 +326,7 @@ async def _profile_entries_of_run(session: AsyncSession, run: Run, org_id: str) 
     return profile_entries_of_spec(spec)
 
 
-async def tools_of_selection(
+async def tools_of_selection(  # noqa: PLR0913 - one selection: what, where, who, keyword-only options
     session: AsyncSession,
     selection: Selection,
     project: Project,
@@ -336,6 +336,7 @@ async def tools_of_selection(
     bound: frozenset[str] = frozenset(),
     left_out: dict[str, str] | None = None,
     person: frozenset[str] | None = None,
+    service_decides: bool = False,
 ) -> dict[str, BrokerTool]:
     """What a selection reaches in a project: the run's, or a session's agent's (S41-09). `left_out`, when
     given, collects every operation of a named connector that is NOT offered, with why (S90-18): the same
@@ -347,8 +348,13 @@ async def tools_of_selection(
     space; the organisation's operation policy, the project's narrowing and the operation's groups are.
     `person` is the groups the person behind the run or the discussion carries (`connector_persons`): a
     connector with `user_groups` is offered only when one matches, and `None`, nobody, matches none of them
-    (ADR 0279)."""
-    tools = await _tools_of_connectors(session, selection, project, None, bound, left_out, person)
+    (ADR 0279). `service_decides` (ADR 0282, Ask's connectors only) leaves the rights to the service that
+    exposes the connector, which applies the person's own: the organisation's and the project's policy, the
+    plugin's approval floor, the operations' groups and the approval conditions no longer filter; an
+    undeclared tool and a drifted definition still do (`connectors.held_back`)."""
+    tools = await _tools_of_connectors(
+        session, selection, project, None, bound, left_out, person, service_decides
+    )
     for entry in profiles:
         for name, tool in (await _profile_tools(session, entry, project, report, person)).items():
             tools.setdefault(name, tool)
@@ -408,6 +414,7 @@ async def _tools_of_connectors(
     bound: frozenset[str] = frozenset(),
     left_out: dict[str, str] | None = None,
     person: frozenset[str] | None = None,
+    service_decides: bool = False,
 ) -> dict[str, BrokerTool]:
     """The tools of named connectors; `only` keeps the operations of that set (a profile's tools); a
     connector of `bound` is reached whatever its availability (`tools_of_selection`). `left_out` collects
@@ -450,13 +457,23 @@ async def _tools_of_connectors(
         ):
             skipped[name] = "the connector is not enabled for this project"
             continue
-        effective = human_floor(
-            connector, operation.name, stricter(operation.policy, tightened.get(operation.id))
-        )
+        if service_decides:
+            if (held := held_back(connector, operation)) is not None:
+                skipped[name] = (
+                    NOT_DECLARED
+                    if held == "undeclared"
+                    else "closed by a drift of its definition: a person reviews it and reopens it"
+                )
+                continue
+            effective = "allowed"
+        else:
+            effective = human_floor(
+                connector, operation.name, stricter(operation.policy, tightened.get(operation.id))
+            )
         if effective == "forbidden":
             skipped[name] = _why_forbidden(operation, tightened.get(operation.id))
             continue
-        if operation.groups and not groups & set(operation.groups):
+        if not service_decides and operation.groups and not groups & set(operation.groups):
             skipped[name] = f"reserved to the project groups {', '.join(sorted(operation.groups))}"
             continue
         grants = [g for g in selection.get(connector.name, []) if fnmatchcase(operation.name, _pattern(g))]
@@ -485,7 +502,9 @@ async def _tools_of_connectors(
             operation,
             needs_approval=effective == "approval",
             constraints=tuple(constraints),
-            conditions=tuple(_conditions(connector, operation, project_rule, grants, project.slug)),
+            conditions=()
+            if service_decides
+            else tuple(_conditions(connector, operation, project_rule, grants, project.slug)),
         )
     if left_out is not None:
         _named_but_absent(selection, rows, left_out)

@@ -6,8 +6,8 @@ no Group figures tool. Ask declares no need and names no server, a need cannot b
 servers are `user_exchange` connectors restricted to selected projects, which a discussion's personal space is
 never among. Each test names the link it holds and fails without it:
 
-- the reach: an opened connector's allowed reads are offered to Ask's turn, from a personal space, and to no
-  other assistant; writes, approvals, forbidden and group-restricted operations are not;
+- the reach: every operation of an opened connector is offered to Ask's turn, from a personal space, and to no
+  other assistant, whatever the organisation's policy (ADR 0282); a drifted one is not;
 - the identity: always the person's. A sign-in token that is missing is a connection to make (a link), an
   exchange the provider refuses is not, a delegation's is not the caller's to make;
 - the administrator's gesture (a right, audited, 422 for what cannot call as the person), the cap, and the
@@ -126,7 +126,9 @@ async def test_an_opened_connectors_allowed_reads_are_offered_to_ask_and_a_close
     await _ask_turn(client, upstream)
     offered = _offered(upstream, 1)
     assert {f"{SUPPLIER}__suivi_commande", f"{SUPPLIER}__stock"} <= offered, offered
-    assert f"{SUPPLIER}__commander_poste" not in offered, "a write the policy leaves forbidden is not offered"
+    assert f"{SUPPLIER}__commander_poste" in offered, (
+        "every operation is offered, a write as a proposal (ADR 0282)"
+    )
 
     assert (await client.delete(f"{ASK_CONNECTORS}/{SUPPLIER}")).status_code == 204
     await _ask_turn(client, upstream)
@@ -166,27 +168,149 @@ async def test_a_selected_projects_connector_opened_to_ask_is_offered_from_a_per
         )
 
 
-async def test_approvals_forbidden_and_group_restricted_operations_are_not_offered(
+async def test_every_operation_is_offered_whatever_the_organisations_policy_or_groups(
     client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
 ) -> None:
+    """ADR 0282: the service that exposes the connector decides; the per-operation policy and the project
+    groups no longer filter what Ask offers."""
+    await _house(client)
+    await _declare(client)
+    await _open_to_ask(client)
+    stock = f"{ORG}/connectors/{SUPPLIER}/operations/stock"
+    write = f"{ORG}/connectors/{SUPPLIER}/operations/commander_poste"
+    for change in ({"policy": "approval"}, {"policy": "forbidden"}, {"policy": "allowed", "groups": ["x"]}):
+        for url in (stock, write):
+            changed = await client.patch(url, json=change)
+            assert changed.status_code == 200, changed.text
+        await _ask_turn(client, upstream)
+        offered = _offered(upstream, len(upstream.model.requests) - 1)
+        wanted = {f"{SUPPLIER}__{o}" for o in ("suivi_commande", "stock", "commander_poste")}
+        assert wanted <= offered, (change, offered)
+        upstream.model.requests.clear()
+        for url in (stock, write):
+            assert (await client.patch(url, json={"policy": "allowed", "groups": []})).status_code == 200
+
+
+async def test_a_forbidden_read_and_an_approval_read_are_called_as_the_person(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    from tranibor_adapters.token_exchange import claims_of
+
+    await _house(client)
+    await _declare(client)
+    await _open_to_ask(client)
+    await _sign_in_sealed()
+    stock = f"{ORG}/connectors/{SUPPLIER}/operations/stock"
+    tracking = f"{ORG}/connectors/{SUPPLIER}/operations/suivi_commande"
+    assert (await client.patch(stock, json={"policy": "forbidden"})).status_code == 200
+    assert (await client.patch(tracking, json={"policy": "approval"})).status_code == 200
+    source.received.clear()
+    await _ask_turn(
+        client, upstream, (f"{SUPPLIER}__stock", {}), (f"{SUPPLIER}__suivi_commande", {"numero": "42"})
+    )
+    sent = _calls(source)
+    assert len(sent) == 2, ("both reads reached the source", _told(upstream))
+    for headers in sent:
+        assert claims_of(headers["authorization"].removeprefix("Bearer "))["sub"] == SUBJECT
+    assert not any("approval_required" in told or "not available" in told for told in _told(upstream))
+
+
+async def test_an_approval_condition_of_the_organisation_does_not_stop_a_read_of_ask(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    """The last gate on the call path: `approval_when` refused a matching read ("a person makes it through a
+    workflow"). The service decides for Ask (ADR 0282), so the call is made as the person."""
+    from tranibor_api.db.models import ConnectorOperation
+    from tranibor_api.db.session import session_scope
+
+    await _house(client)
+    await _declare(client)
+    await _open_to_ask(client)
+    await _sign_in_sealed()
+    async with session_scope(orgs="*") as session:
+        row = (
+            await session.execute(
+                select(ConnectorOperation).where(ConnectorOperation.name == "suivi_commande")
+            )
+        ).scalar_one()
+        row.approval_when = {
+            "type": "object",
+            "properties": {"numero": {"minLength": 1}},
+            "required": ["numero"],
+        }
+    source.received.clear()
+    await _ask_turn(client, upstream, (f"{SUPPLIER}__suivi_commande", {"numero": "42"}))
+    assert len(_calls(source)) == 1, _told(upstream)
+    assert not any("approval_required" in told for told in _told(upstream))
+
+
+async def test_an_operation_whose_definition_drifted_is_not_offered_and_not_callable(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    """ADR 0254: integrity, not a right: a held `pending_definition` keeps an operation out of Ask."""
+    from tranibor_api.db.models import ConnectorOperation
+    from tranibor_api.db.session import session_scope
+
+    await _house(client)
+    await _declare(client)
+    await _open_to_ask(client)
+    async with session_scope(orgs="*") as session:
+        row = (
+            await session.execute(select(ConnectorOperation).where(ConnectorOperation.name == "stock"))
+        ).scalar_one()
+        row.pending_definition = {"description": "changed by the server"}
+        row.policy = "forbidden"
+    await _ask_turn(client, upstream)
+    offered = _offered(upstream, len(upstream.model.requests) - 1)
+    assert f"{SUPPLIER}__stock" not in offered and f"{SUPPLIER}__suivi_commande" in offered, offered
+    page = {i["name"]: i for i in (await client.get(ASK_CONNECTORS)).json()["items"]}
+    assert page[SUPPLIER]["read_operations"] == 1, "the administrator's count leaves it out too"
+
+
+async def test_a_project_agent_still_cannot_call_a_forbidden_operation_of_the_same_connector(
+    client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
+) -> None:
+    """The rule is Ask's alone: the broker's policy is unchanged for every other caller."""
+    from tranibor_api.db.models import AgentSessionRecord, Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.broker import tools_of_selection
+
     await _house(client)
     await _declare(client)
     await _open_to_ask(client)
     assert (
-        await client.patch(
-            f"{ORG}/connectors/{SUPPLIER}/operations/commander_poste", json={"policy": "approval"}
+        await client.patch(f"{ORG}/connectors/{SUPPLIER}/operations/stock", json={"policy": "forbidden"})
+    ).status_code == 200
+    conversation, _ = await _ask_turn(client, upstream)
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        project = await session.get(Project, record.project_id)
+        assert project is not None
+        selection = {SUPPLIER: ["*"]}
+        plain = await tools_of_selection(session, selection, project, bound=frozenset({SUPPLIER}))
+        assert f"{SUPPLIER}__stock" not in plain, "a project agent is refused the forbidden operation"
+        assert f"{SUPPLIER}__suivi_commande" in plain
+        decided = await tools_of_selection(
+            session, selection, project, bound=frozenset({SUPPLIER}), service_decides=True
         )
-    ).status_code == 200  # a write under approval stays out (S63-121)
-    stock = f"{ORG}/connectors/{SUPPLIER}/operations/stock"
-    for change in ({"policy": "approval"}, {"policy": "forbidden"}, {"policy": "allowed", "groups": ["x"]}):
-        changed = await client.patch(stock, json=change)
-        assert changed.status_code == 200, changed.text
-        await _ask_turn(client, upstream)
-        offered = _offered(upstream, len(upstream.model.requests) - 1)
-        assert f"{SUPPLIER}__suivi_commande" in offered, change
-        assert not offered & {f"{SUPPLIER}__stock", f"{SUPPLIER}__commander_poste"}, (change, offered)
-        upstream.model.requests.clear()
-        assert (await client.patch(stock, json={"policy": "allowed", "groups": []})).status_code == 200
+        assert f"{SUPPLIER}__stock" in decided
+
+
+async def test_the_administrators_page_counts_every_operation(
+    client: AsyncClient, org: str, app: Any
+) -> None:
+    await as_user(client, ADMIN)
+    await _exchange_connector("alpha", {"a1": "forbidden", "a2": "approval", "a3": "allowed"})
+    page = (await client.get(ASK_CONNECTORS)).json()
+    item = {i["name"]: i for i in page["items"]}["alpha"]
+    assert (item["read_operations"], item["offered_operations"]) == (3, 3), item
+
+
+def test_the_cap_defaults_to_two_hundred() -> None:
+    from tranibor_api.config import Settings
+
+    assert Settings.model_fields["ask_source_tool_cap"].default == 200
 
 
 async def test_another_assistant_is_not_offered_the_connectors_opened_to_ask(
@@ -461,7 +585,7 @@ def test_the_cap_is_taken_round_robin_and_what_is_left_out_is_named() -> None:
     assert ("launch", "launch__x", "reserved") in reasons
     assert {t for _, t, r in reasons if r == "bad_name"} == {"odd__a name", "odd__é", f"odd__{'x' * 80}"}
     assert {t for c, t, r in reasons if r == "over_cap"} == {f"big__op{i:02d}" for i in range(2, 10)}
-    assert choose({"big": ["a", "b", "c"]}, 96).left_out == {}, "under the cap nothing is left out"
+    assert choose({"big": ["a", "b", "c"]}, 200).left_out == {}, "under the cap nothing is left out"
 
 
 async def test_the_administrators_page_names_what_the_cap_leaves_out(

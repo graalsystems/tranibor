@@ -6,10 +6,13 @@ gives the house assistant one rule instead: an organisation administrator **open
 (`org_connectors.offered_to_ask`), and every discussion of the house assistant is then offered that
 connector's operations as `<connector>__<operation>`.
 
-- Only operations the organisation's policy leaves `allowed`, and not restricted to project groups (a personal
-  space has none): the broker's own filters, applied as everywhere else. A read is called; a write is a
-  PROPOSAL the person confirms, then run as them (S63-121, ADR 0277 amendment: `conversation_actions`).
-  An `approval` write stays out: its effect would run under the connector's own identity.
+- Every operation of an opened connector is offered (ADR 0282, owner decision of 2026-12-10): the service that
+  exposes the MCP server applies the person's own rights, so the organisation's per-operation policy, the
+  plugin's approval floor and an operation's project groups no longer filter. What still holds: a plugin
+  server's undeclared tool, an operation whose definition drifted and awaits review (ADR 0254), the
+  connector's `user_groups` (ADR 0279), a read-only token's discussion proposing no write, the `exports_data`
+  refusal after a restricted read. A read is called; a write is a PROPOSAL the person confirms, then run as
+  them (S63-121, ADR 0277 amendment: `conversation_actions`).
 - Only connectors that call as the person: `user_consent` or `user_exchange`. There is never a fallback to the
   connector's own identity (ADR 0135).
 - Opening a connector lifts its `selected_projects` availability for Ask's discussions, as the binding lift
@@ -47,7 +50,7 @@ from .catalogue_rights import CatalogueAction, decide
 from .connected_accounts import CONNECTED, RECONNECT, connect_url, consent_settings
 from .connected_accounts import account_state as consent_account_state
 from .connector_persons import groups_of_user
-from .connectors import human_floor
+from .connectors import held_back
 from .identity_exchange import USER_CONSENT, USER_EXCHANGE, refresh_secret_name, supports_identity
 from .mcp_gateway import GATEWAY_TYPE, OUTPOST_TYPE
 from .org_connector_access import may_use
@@ -163,26 +166,17 @@ async def _opened(session: AsyncSession, org_id: str) -> list[OrgConnector]:
     return [c for c in rows if not_offerable(c) is None]
 
 
-def _is_allowed(connector: OrgConnector, operation: ConnectorOperation) -> bool:
-    return not operation.groups and human_floor(connector, operation.name, operation.policy) == "allowed"
-
-
-def _is_read_allowed(connector: OrgConnector, operation: ConnectorOperation) -> bool:
-    """The operations a discussion may call: a read, `allowed` by the organisation's policy (the plugin's
-    floor included), open to every project (a personal space has no groups)."""
-    return operation.access != "write" and _is_allowed(connector, operation)
-
-
-def _is_write_allowed(connector: OrgConnector, operation: ConnectorOperation) -> bool:
-    """The writes a discussion may PROPOSE: the same rule. An `approval` write is not `allowed`."""
-    return operation.access == "write" and _is_allowed(connector, operation)
+def _is_offered(connector: OrgConnector, operation: ConnectorOperation) -> bool:
+    """Whether Ask offers an operation of an opened connector (ADR 0282): every one, the service that exposes
+    the connector deciding what the person may do there. Only integrity holds one back (`held_back`)."""
+    return held_back(connector, operation) is None
 
 
 async def _org_operations(
     session: AsyncSession, connectors: list[OrgConnector]
 ) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     """connector name -> its read operations, and its write operations, an organisation's policy lets Ask
-    call and propose."""
+    call and propose (every one the service decides on, ADR 0282)."""
     if not connectors:
         return {}, {}
     by_id = {c.id: c for c in connectors}
@@ -195,10 +189,9 @@ async def _org_operations(
     writes: dict[str, list[str]] = {c.name: [] for c in connectors}
     for operation in rows:
         connector = by_id[operation.connector_id]
-        if _is_read_allowed(connector, operation):
-            reads[connector.name].append(operation.name)
-        elif _is_write_allowed(connector, operation):
-            writes[connector.name].append(operation.name)
+        if not _is_offered(connector, operation):
+            continue
+        (writes if operation.access == "write" else reads)[connector.name].append(operation.name)
     return reads, writes
 
 
@@ -235,8 +228,10 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
     if not connectors:
         return _NOTHING
     names = [c.name for c in connectors]
-    # The broker's own filters (the organisation's policy, the project's narrowing, the operation's groups);
-    # `bound` lifts the `selected_projects` availability, as a binding does for a need (S63-89).
+    # The service that exposes each connector decides what the person may do (ADR 0282): the organisation's
+    # policy, the project's narrowing and the operations' groups do not filter, an undeclared tool and a
+    # drifted definition do. `bound` lifts the `selected_projects` availability, as a binding does for a need
+    # (S63-89).
     # A connector restricted to groups (ADR 0279) is offered to the discussion of a member only.
     found = await tools_of_selection(
         session,
@@ -244,6 +239,7 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
         project,
         bound=frozenset(names),
         person=await groups_of_user(session, project.org_id, record.user_id),
+        service_decides=True,
     )
     may_write = writes_allowed(record)
     tainted = is_tainted(record)
@@ -309,6 +305,7 @@ async def reached_write(
         project,
         bound=frozenset({connector}),
         person=await groups_of_user(session, project.org_id, record.user_id),  # ADR 0279, as `reach`
+        service_decides=True,  # ADR 0282, as `reach`
     )
     tool = found.get(f"{connector}{SEPARATOR}{operation}")
     mode = reach_identity(connectors[0])

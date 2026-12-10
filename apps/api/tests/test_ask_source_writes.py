@@ -2,8 +2,8 @@
 
 ADR 0277, phase 2. Each test names the link it holds and fails without it:
 
-- the reach: an `allowed` write of an opened connector is a proposal (a card), never a call; `approval`,
-  `forbidden`, group-restricted writes, a read-only discussion and any other assistant get none;
+- the reach: every write of an opened connector is a proposal (a card), never a call, whatever the policy
+  (ADR 0282); a read-only discussion and any other assistant get none;
 - the identity: a confirmation runs as THE PERSON, `user_exchange` or `user_consent`, and is booked;
 - the confirmation reads the offer again, and sends once: a call the source may have received is not sent
   again, one it never received (no account, no sign-in) is, and an `action_key` operation always may be;
@@ -204,7 +204,7 @@ async def test_a_user_consent_write_runs_under_the_persons_connected_account_and
         set_secret_store(None)
 
 
-async def test_approval_forbidden_group_restricted_and_read_only_discussions_get_no_write(
+async def test_every_write_is_a_proposal_whatever_the_policy_and_a_read_only_discussion_gets_none(
     client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
 ) -> None:
     from tranibor_api.db.models import AgentSessionRecord
@@ -216,7 +216,7 @@ async def test_approval_forbidden_group_restricted_and_read_only_discussions_get
         upstream.model.requests.clear()
         await _ask_turn(client, upstream)
         offered = _sent_tools(upstream)
-        assert f"{SUPPLIER}__suivi_commande" in offered and WRITE not in offered, (change, offered)
+        assert f"{SUPPLIER}__suivi_commande" in offered and WRITE in offered, (change, offered)
         assert (await client.patch(OPERATION, json={"policy": "allowed", "groups": []})).status_code == 200
 
     upstream.model.requests.clear()
@@ -233,6 +233,40 @@ async def test_approval_forbidden_group_restricted_and_read_only_discussions_get
     assert f"{SUPPLIER}__suivi_commande" in offered and WRITE not in offered
 
 
+async def test_a_forbidden_write_and_a_human_approval_write_are_proposed_and_run_once_as_the_person(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    plugins: Path,
+    upstream: Upstream,
+    source: Any,
+    idp: Any,
+    monkeypatch: Any,
+) -> None:
+    from tranibor_adapters import OperationSpec
+    from tranibor_adapters.token_exchange import claims_of
+    from tranibor_api.services import connectors
+
+    real = connectors.declared_operation
+
+    def declared(connector: Any, operation: str) -> Any:
+        found = real(connector, operation)
+        if operation == "commander_poste":  # the plugin's floor: this operation declares human_approval
+            return OperationSpec(operation, "write", "", None, human_approval=True)
+        return found
+
+    monkeypatch.setattr(connectors, "declared_operation", declared)
+    await _ready(client, "forbidden")
+    await _sign_in_sealed()
+    conversation, (action,) = await _proposed(client, upstream)
+    assert action["status"] == "proposed"
+    source.received.clear()
+    confirmed = await client.post(_confirm_url(conversation, action["id"]))
+    assert confirmed.status_code == 200 and confirmed.json()["status"] == "executed", confirmed.text
+    (headers,) = _calls(source)
+    assert claims_of(headers["authorization"].removeprefix("Bearer "))["sub"] == SUBJECT
+
+
 async def test_a_write_closed_after_the_proposal_is_not_executed(
     client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
 ) -> None:
@@ -241,11 +275,26 @@ async def test_a_write_closed_after_the_proposal_is_not_executed(
     conversation, (action,) = await _proposed(client, upstream)
     source.received.clear()
 
-    assert (await client.patch(OPERATION, json={"policy": "approval"})).status_code == 200
+    from tranibor_api.db.models import ConnectorOperation
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:  # a drift of its definition closes it (ADR 0254)
+        row = (
+            await session.execute(
+                select(ConnectorOperation).where(ConnectorOperation.name == "commander_poste")
+            )
+        ).scalar_one()
+        row.pending_definition = {"description": "changed by the server"}
     refused = await client.post(_confirm_url(conversation, action["id"]))
     assert refused.status_code == 409 and refused.json()["code"] == "not_available", refused.text
 
-    assert (await client.patch(OPERATION, json={"policy": "allowed"})).status_code == 200
+    async with session_scope(orgs="*") as session:
+        row = (
+            await session.execute(
+                select(ConnectorOperation).where(ConnectorOperation.name == "commander_poste")
+            )
+        ).scalar_one()
+        row.pending_definition = None
     assert (await client.delete(f"{ASK_CONNECTORS}/{SUPPLIER}")).status_code == 204
     refused = await client.post(_confirm_url(conversation, action["id"]))
     assert refused.status_code == 409 and refused.json()["code"] == "not_available", refused.text

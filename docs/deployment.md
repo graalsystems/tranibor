@@ -1195,9 +1195,9 @@ per-operation caps on its connectors too ([usage](usage.md), S40-17).
 agent's `mcp_servers` offers over all the instances that implement the profile; the ones left out are named
 in the run's journal ([plugins](plugins.md#calling-a-profile), ADR 0224).
 
-`TRANIBOR_ASK_SOURCE_TOOL_CAP` (96 by default, at least 1) bounds the tools the connectors an administrator
+`TRANIBOR_ASK_SOURCE_TOOL_CAP` (200 by default, at least 1) bounds the tools the connectors an administrator
 opened to the house assistant offer to one discussion turn, over all of them, taken round-robin across
-connectors; 96 leaves the total under 128 with Ask's own tools. The ones left out are named on *Administration ›
+connectors (ADR 0282). The ones left out are named on *Administration ›
 Ask* ([plugins](plugins.md#the-house-assistant-and-the-organisations-mcp-servers), [ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)).
 
 ### How a tool reaches the agent
