@@ -15,7 +15,7 @@
 ADR 0277 offered Ask only the operations the organisation's policy leaves `allowed`, not restricted to project
 groups, not under `approval`. In production every discovered tool is born `forbidden`
 (`connector_discovery.apply_listing`, ADR 0034): the `ada` connector (77 operations) gave Ask nothing and
-`insights360` 13 of 61. An administrator would have had to open, one by one, operations of servers that
+a reporting connector 13 of 61. An administrator would have had to open, one by one, operations of servers that
 already decide, per person, what each may do.
 
 Those connectors are called **as the person** (`user_exchange` or `user_consent`, never the connector's own
