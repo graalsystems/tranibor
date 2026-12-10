@@ -59,16 +59,22 @@ NAMED = 5
 
 
 async def closed_operations(
-    session: AsyncSession, connector: OrgConnector, tool: dict[str, Any]
+    session: AsyncSession,
+    connector: OrgConnector,
+    tool: dict[str, Any],
+    binding: AssistantToolBinding | None = None,
 ) -> dict[str, str]:
     """operation -> why the organisation keeps it closed to a conversation: `forbidden`, `approval` for a
     `read` need, or restricted to groups. An operation the connector does not serve is `binding_problems'`
-    to say."""
+    to say. An operation the installation switched off itself (`binding.disabled_operations`, OR-1210) is
+    not one the installation misses: it is left out."""
+    off = set(binding.disabled_operations or []) if binding is not None else set()
+    used = [str(o) for o in tool.get("operations") or [] if str(o) not in off]
     rows = (
         await session.execute(
             select(ConnectorOperation.name, ConnectorOperation.policy, ConnectorOperation.groups).where(
                 ConnectorOperation.connector_id == connector.id,
-                ConnectorOperation.name.in_([str(o) for o in tool.get("operations") or []]),
+                ConnectorOperation.name.in_(used),
             )
         )
     ).all()

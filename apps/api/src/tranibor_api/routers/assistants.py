@@ -27,6 +27,7 @@ from ..schemas.assistants import (
     AssistantLaunchBind,
     AssistantList,
     AssistantMadeOf,
+    AssistantNeedOperations,
     AssistantReadiness,
     AssistantStopResult,
     AssistantUpdate,
@@ -159,6 +160,22 @@ async def bind_need(
     organisation = await organisation_by_slug(session, org)
     row = await service.installation(session, organisation.id, slug)
     row = await service.bind(session, organisation.id, org, row, need, body, principal)
+    return await service.to_dto(session, row)
+
+
+@router.put(
+    "/orgs/{org}/assistants/{slug}/bindings/{need}/operations",
+    response_model=Assistant,
+    operation_id="setAssistantNeedOperations",
+)
+async def set_need_operations(
+    org: str, slug: Slug, need: Need, body: AssistantNeedOperations, session: Db, principal: Me
+) -> Assistant:
+    """The operations of a bound need switched off for this installation only (OR-1210, ADR 0281): a
+    restriction of the connector's rule, never a widening of it."""
+    organisation = await organisation_by_slug(session, org)
+    row = await service.installation(session, organisation.id, slug)
+    row = await service.set_disabled_operations(session, org, row, need, body, principal)
     return await service.to_dto(session, row)
 
 
