@@ -208,6 +208,44 @@ async def _org_operations(
     return reads, writes
 
 
+async def shared_definition_tokens(session: AsyncSession, org_id: str) -> int:
+    """An estimate of the tokens of the tools every member of the organisation is offered alike (tier 0 of
+    the prompt cache, ADR 0283): the definitions of the operations of the open connectors that no group and
+    no per-person listing narrows, within the cap `reach` applies. The estimate is `characters / 4` of each
+    definition as the model reads it (name, description, schema), the one `estimate_tokens` uses; the gauge
+    `tranibor_ask_tool_definition_tokens` says how much of every request the stable prefix is."""
+    import json
+
+    from .ask_person_listing import declares
+
+    connectors = await _opened(session, org_id)
+    if not connectors:
+        return 0
+    reads, writes = await _org_operations(session, connectors)
+    chosen = choose(reads, get_settings().ask_source_tool_cap, writes=writes)
+    shared = {c.id: c for c in connectors if not (c.user_groups or []) and not declares(c)}
+    rows = (
+        await session.execute(
+            select(ConnectorOperation).where(ConnectorOperation.connector_id.in_(list(shared)))
+        )
+    ).scalars()
+    characters = 0
+    for operation in rows:
+        connector = shared[operation.connector_id]
+        if operation.name not in chosen.operations.get(connector.name, []):
+            continue
+        characters += len(
+            json.dumps(
+                {
+                    "name": f"{connector.name}{SEPARATOR}{operation.name}",
+                    "description": operation.description or operation.name,
+                    "parameters": operation.input_schema or {"type": "object"},
+                }
+            )
+        )
+    return characters // 4
+
+
 @dataclass(frozen=True)
 class Reach:
     """What a house-assistant turn reaches through the connectors opened to Ask."""
@@ -229,11 +267,10 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
     """What a house-assistant turn is offered through the connectors opened to Ask: `<connector>__<operation>`
     tools, capped, the reads and the writes it may propose, and the identity each connector is called under
     (the person's). Empty for any other assistant. A write is not offered to a discussion opened with a
-    read-only token, nor, when it sends data out (`exports_data`), once the discussion read restricted
-    content (ADR 0253 §1)."""
-    from .broker import effects_of
+    read-only token. One that sends data out (`exports_data`) stays offered after the discussion read
+    restricted content and is refused when proposed (`conversation_actions.propose`, ADR 0253 §1, ADR 0283):
+    the list of tools never changes with the taint, so the prompt cache's prefix holds."""
     from .conversation_origin import writes_allowed
-    from .conversation_web import is_tainted
 
     if not await is_house(session, record):
         return _NOTHING
@@ -259,7 +296,6 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
     # `reached_write`: the server judges again at the call.
     found = await _listed_for_the_person(session, record, connectors, found)
     may_write = writes_allowed(record)
-    tainted = is_tainted(record)
     reads: dict[str, BrokerTool] = {}
     writes: dict[str, BrokerTool] = {}
     for name, tool in found.items():
@@ -267,7 +303,7 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
             continue
         if not tool.is_write:
             reads[name] = tool
-        elif may_write and not (tainted and "exports_data" in effects_of(tool)):
+        elif may_write:
             writes[name] = tool
 
     def by_connector(tools: dict[str, BrokerTool]) -> dict[str, list[str]]:

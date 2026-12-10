@@ -145,6 +145,13 @@ async def conversation_extras(
     extras.reads, extras.titles = await reads.offered_with_titles(session, record)
     if extras.reads:
         extras.focus = await reads.focus_card(session, record)
+        from .conversation_decision_drafts import DRAFT_DECISION, waiting_note
+
+        if DRAFT_DECISION in extras.platform and extras.focus is not None:
+            # ADR 0283: which requests wait is said here, in the card that comes last, not in the tool. An
+            # organisation's discussion has no card (S63-94: the model brought up what waited): it reads
+            # them with `platform_get_pending_decision`, which the description names.
+            extras.focus = reads.add_to_card(extras.focus, await waiting_note(session, record))
     # S63-05: an assistant's conversation reads the knowledge of its installation, and of no other.
     extras.knowledge = list(await installation_bases(session, record))
     from .discussion_files import restriction
