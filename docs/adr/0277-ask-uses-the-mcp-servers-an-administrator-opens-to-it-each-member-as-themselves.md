@@ -3,7 +3,9 @@
 - **Status**: accepted, 2026-12-09 (the owner's request of the same day: "the conversations have no access
   to the MCP servers; find a way for every member to connect to them so they can be used in the
   conversations, notably to prepare a product's tickets"); stories S63-117 to S63-121; amended 2026-12-09
-  (S63-121, writes). Three decisions in it are the product owner's to confirm, marked **to confirm** below.
+  (S63-121, writes); amended 2026-12-10 by [ADR 0282](0282-ask-offers-every-operation-of-an-opened-connector-the-service-decides.md)
+  (every operation is offered, the policy no longer filters: where this page says `allowed`, read "every").
+  Three decisions in it are the product owner's to confirm, marked **to confirm** below.
 - **Concerns**: a new column `org_connectors.offered_to_ask`, a new service `services/ask_sources.py`,
   `services/conversation_toolset.py` (`turn_toolset`), `services/identity_exchange.py` (`SignInAgain`),
   `services/broker.py` (`_client_for`), `services/connected_accounts.py` (`begin` for a `user_exchange`

@@ -3990,7 +3990,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         { name: "jira", description: "Tickets", identity: "user_consent", not_offerable: null, availability: "selected_projects", offered: false, read_operations: 9, offered_operations: 0, left_out: [] },
         { name: "github", description: null, identity: null, not_offerable: "own_identity_only", availability: "all_projects", offered: false, read_operations: 0, offered_operations: 0, left_out: [] },
       ],
-      tool_cap: 96,
+      tool_cap: 200,
       can_change: true,
       ask_installation: "ask",
     }) as T;
