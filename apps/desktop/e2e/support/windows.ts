@@ -52,40 +52,46 @@ export async function gone(which: Which, timeout = 60_000): Promise<void> {
   });
 }
 
-/** What the window under test answers to a fetch of its own origin: the status and the parsed body. */
+/** What the window under test answers to a fetch of its own origin: the status and the parsed body.
+ * WebdriverIO 10 has no `executeAsync`: `execute` awaits the promise an async function returns. */
 export async function fetchInWindow(
   path: string,
   init?: { method?: string; body?: unknown },
 ): Promise<{ status: number; body: unknown }> {
-  return browser.executeAsync(
-    (target: string, options: { method?: string; body?: unknown } | undefined, done: (value: never) => void) => {
-      fetch(target, {
-        method: options?.method ?? "GET",
-        headers: { "content-type": "application/json", accept: "application/json" },
-        body: options?.body === undefined ? undefined : JSON.stringify(options.body),
-        credentials: "same-origin",
-      })
-        .then(async (answer) => ({ status: answer.status, body: await answer.json().catch(() => null) }))
-        .then(done as (value: unknown) => void, (error) => (done as (value: unknown) => void)({ status: 0, body: String(error) }));
+  return browser.execute(
+    async (target: string, options: { method?: string; body?: unknown } | undefined) => {
+      try {
+        const answer = await fetch(target, {
+          method: options?.method ?? "GET",
+          headers: { "content-type": "application/json", accept: "application/json" },
+          body: options?.body === undefined ? undefined : JSON.stringify(options.body),
+          credentials: "same-origin",
+        });
+        return { status: answer.status, body: (await answer.json().catch(() => null)) as unknown };
+      } catch (error) {
+        return { status: 0, body: String(error) as unknown };
+      }
     },
     path,
     init,
-  ) as Promise<{ status: number; body: unknown }>;
+  );
 }
 
 /** What a window's page can reach of the app's commands: the answer of one `invoke`, never throwing. */
 export async function invokeFromPage(command: string, args: Record<string, unknown> = {}): Promise<string> {
-  return browser.executeAsync(
-    (name: string, payload: Record<string, unknown>, done: (value: string) => void) => {
+  return browser.execute(
+    async (name: string, payload: Record<string, unknown>) => {
       const internals = (window as unknown as { __TAURI_INTERNALS__?: { invoke?: (c: string, a: unknown) => Promise<unknown> } })
         .__TAURI_INTERNALS__;
-      if (!internals || typeof internals.invoke !== "function") return done("no bridge");
-      internals.invoke(name, payload).then(
-        () => done("accepted"),
-        (refusal: unknown) => done(`refused: ${String(refusal)}`),
-      );
+      if (!internals || typeof internals.invoke !== "function") return "no bridge";
+      try {
+        await internals.invoke(name, payload);
+        return "accepted";
+      } catch (refusal: unknown) {
+        return `refused: ${String(refusal)}`;
+      }
     },
     command,
     args,
-  ) as Promise<string>;
+  );
 }

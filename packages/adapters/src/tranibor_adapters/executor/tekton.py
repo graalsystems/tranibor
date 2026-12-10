@@ -95,6 +95,17 @@ class RunnerServiceAccount:
         return FORMER_RUNNER_SERVICE_ACCOUNT
 
 
+#: The pod's service-account CA: its cluster's API server's, mounted only when the process runs in one.
+IN_CLUSTER_CA = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+
+
+def default_verify() -> bool | str:
+    """The pod's CA when it is mounted, else the system's: httpx opens a CA file when the client is built, so
+    a process outside a cluster (a personal installation's worker, S89-32) that built a client it never
+    calls, because a project's `ci` slot defaults to Tekton, failed to load any project."""
+    return IN_CLUSTER_CA if os.path.isfile(IN_CLUSTER_CA) else True
+
+
 class KubernetesClient:
     """A minimal Kubernetes REST client: what the executor needs, nothing more."""
 
@@ -103,10 +114,12 @@ class KubernetesClient:
         base_url: str = "https://kubernetes.default.svc",
         token: str | None = None,
         *,
-        verify: bool | str = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
+        verify: bool | str | None = None,
         client: httpx.AsyncClient | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        verify = default_verify() if verify is None else verify
+        self.verify = verify
         # The pod's service-account token is THIS cluster's credential (S65-03): it goes to this
         # cluster's API server and nowhere else. Any other API server is spoken to with the token
         # the caller gave, or with none — and then answers 401, which names the mistake.
