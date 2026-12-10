@@ -10,13 +10,22 @@ never in another organisation's, and delivers `scm.pr.merged` only once every me
 
 from __future__ import annotations
 
+import importlib.util
 import json
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
 from tranibor_contracts.delivery import RepoConfig
 
 from .github_app_kit import add_organisation, claim_for
+
+#: The forge's pull request events (`scm.pr.*`) are types the `software-delivery` plugin declares: without
+#: it the webhook delivers none and records no member (the nightly's core-without-plugins job, ADR 0181).
+needs_the_plugin = pytest.mark.skipif(
+    importlib.util.find_spec("tranibor_software_delivery") is None,
+    reason="the pull request events are the software-delivery plugin's types",
+)
 
 PLATFORM = {
     "repo": {"name": "platform", "url": "https://github.com/acme/platform"},
@@ -120,6 +129,7 @@ def _boarded() -> list[Any]:
     return [s for s in get_temporal().signals if s[1] == "merged"]  # type: ignore[attr-defined]
 
 
+@needs_the_plugin
 async def test_a_pull_request_of_a_secondary_repository_reaches_its_work_item(
     client: AsyncClient, admin: str
 ) -> None:
@@ -134,6 +144,7 @@ async def test_a_pull_request_of_a_secondary_repository_reaches_its_work_item(
     assert event["payload"]["pr_url"] == "https://github.com/acme/platform-agents/pull/31"
 
 
+@needs_the_plugin
 async def test_a_branch_without_the_number_still_finds_its_member(client: AsyncClient, admin: str) -> None:
     """A repository's own `branch_prefix` gives a branch the `<repo>#<n>` regex cannot read: the change
     set still names its work item."""
@@ -154,6 +165,7 @@ async def test_a_branch_without_the_number_still_finds_its_member(client: AsyncC
     assert len(_inbound("scm.pr.synchronized")) == 1
 
 
+@needs_the_plugin
 async def test_one_merged_member_of_two_is_recorded_and_signals_nothing(
     client: AsyncClient, admin: str
 ) -> None:
@@ -172,6 +184,7 @@ async def test_one_merged_member_of_two_is_recorded_and_signals_nothing(
     assert read["change_set_state"] == "partially_merged"
 
 
+@needs_the_plugin
 async def test_the_last_merged_member_signals_the_merge_once(client: AsyncClient, admin: str) -> None:
     item = await _work_item(client)
     await _opened(item["id"], "platform", "https://github.com/acme/platform", 30)
@@ -194,6 +207,7 @@ async def test_the_last_merged_member_signals_the_merge_once(client: AsyncClient
     assert read["change_set_state"] == "merged"
 
 
+@needs_the_plugin
 async def test_a_change_set_the_platform_merged_delivers_its_merge_once(
     client: AsyncClient, admin: str
 ) -> None:
@@ -222,6 +236,7 @@ async def test_a_change_set_the_platform_merged_delivers_its_merge_once(
     assert len(_boarded()) == 1, "the work item boards its train once"
 
 
+@needs_the_plugin
 async def test_a_closed_member_is_recorded_and_the_event_delivered(client: AsyncClient, admin: str) -> None:
     item = await _work_item(client)
     await _opened(item["id"], "platform", "https://github.com/acme/platform", 30)
@@ -268,6 +283,7 @@ async def test_another_organisations_repository_with_the_same_branch_leaves_the_
     assert _inbound("scm.pr.merged") == []
 
 
+@needs_the_plugin
 async def test_a_single_repository_work_item_is_merged_as_before(client: AsyncClient, admin: str) -> None:
     """One repository, one member: its merge is the change set's, delivered once, as it always was."""
     item = await _work_item(client, {"repo": {"url": "https://github.com/acme/platform"}})
