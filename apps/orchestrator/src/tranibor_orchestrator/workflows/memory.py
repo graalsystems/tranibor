@@ -12,6 +12,7 @@ from typing import Any
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
+from temporalio.exceptions import ActivityError
 
 from .scheduling import execute_on_its_queue
 
@@ -21,6 +22,8 @@ with workflow.unsafe.imports_passed_through():
 RETRY = RetryPolicy(maximum_attempts=3, initial_interval=timedelta(seconds=5))
 #: `workflow.patched` id (S51-02): a loop past `max_cycles` continues as new instead of returning.
 LOOP_CONTINUES = "memory-loop-continues-as-new"
+#: `workflow.patched` id: a cycle whose activity failed (its retries spent) no longer ends the loop.
+CYCLE_FAILURE_SURVIVED = "memory-loop-survives-a-failed-cycle"
 DEFAULT_SOURCES = ["closed_issues", "merged_prs", "adr", "docs", "deployments", "run_lessons"]
 
 
@@ -92,11 +95,10 @@ class MemoryIngestion:
                 )
             while self.events:
                 event = self.events.popleft()
-                await execute_on_its_queue(
+                await self._attempt(
                     memory_activities.ingest_alert,
                     {**self._scope(params), "event": event},
-                    start_to_close_timeout=timedelta(minutes=2),
-                    retry_policy=RETRY,
+                    timedelta(minutes=2),
                 )
             reimport = self.requested is not None
             wanted = self.requested or sources
@@ -106,12 +108,9 @@ class MemoryIngestion:
                 request["org"] = params.org
             if self.run_lessons_since and not reimport:  # a requested re-import reads everything again
                 request["run_lessons_since"] = self.run_lessons_since
-            outcome = await execute_on_its_queue(
-                memory_activities.ingest_sources,
-                request,
-                start_to_close_timeout=timedelta(minutes=15),
-                retry_policy=RETRY,
-            )
+            # A failed cycle is recorded by the activity (`memory_ingestions`) and tried again at the next.
+            ingest = memory_activities.ingest_sources
+            outcome = await self._attempt(ingest, request, timedelta(minutes=15)) or {}
             self.run_lessons_since = str(outcome.get("run_lessons_watermark") or self.run_lessons_since)
             self.ingested += int(outcome.get("facts", 0))
             self.cycles += 1
@@ -124,6 +123,28 @@ class MemoryIngestion:
             # carries on as a new run instead of returning. Only `stop` (the project archived) ends it.
             workflow.continue_as_new(self._carried(payload))
         return {"cycles": self.cycles, "ingested": self.ingested}
+
+    @staticmethod
+    async def _attempt(activity: Any, request: dict[str, Any], limit: timedelta) -> dict[str, Any] | None:
+        """The activity's result, or None when its retries are spent: the loop is a project's for its whole
+        life, and one refusal of the memory backend (a timeout, an outage) used to end it until the
+        orchestrator worker's next start. A history recorded before the patch still fails there."""
+        try:
+            result: dict[str, Any] = await execute_on_its_queue(
+                activity, request, start_to_close_timeout=limit, retry_policy=RETRY
+            )
+        except ActivityError as error:
+            if not workflow.patched(CYCLE_FAILURE_SURVIVED):
+                raise
+            workflow.logger.warning(
+                "memory cycle failed, the loop carries on",
+                extra={
+                    "project": request.get("project_slug") or request.get("org"),
+                    "error": str(error.cause),
+                },
+            )
+            return None
+        return result
 
     @staticmethod
     def _scope(params: MemoryInput) -> dict[str, Any]:
@@ -152,10 +173,12 @@ class MemoryIngestion:
         week = workflow.now().isocalendar().week
         if week == (self.last_report_week or params.last_report_week):
             return
-        self.last_report = await execute_on_its_queue(
+        report = await self._attempt(
             memory_activities.memory_ab_report,
             {"org": params.org, "weeks": params.ab_report_weeks, "notify": True},
-            start_to_close_timeout=timedelta(minutes=5),
-            retry_policy=RETRY,
+            timedelta(minutes=5),
         )
+        if report is None:  # not sent: the next cycle sends it
+            return
+        self.last_report = report
         self.last_report_week = week
