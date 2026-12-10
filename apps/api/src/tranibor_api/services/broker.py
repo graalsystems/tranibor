@@ -1090,10 +1090,22 @@ async def _client_for(
     project: Project | None,
     acting: Acting | None,
 ) -> Any:
-    """The client of one call. A person's mode (ADR 0135) never goes through a gateway and never falls back
-    to the connector's own identity: its token is one call's, exchanged or drawn here and handed to this
-    client only."""
-    instance = tool.connector
+    """The client of one call (see `_client_of`)."""
+    return await _client_of(session, tool.connector, tool.operation.name, via_gateway, run, project, acting)
+
+
+async def _client_of(
+    session: AsyncSession,
+    instance: OrgConnector,
+    operation: str,
+    via_gateway: bool,
+    run: Run | None,
+    project: Project | None,
+    acting: Acting | None,
+) -> Any:
+    """The client of one call, or of one listing (`list_as`). A person's mode (ADR 0135) never goes through a
+    gateway and never falls back to the connector's own identity: its token is one call's, exchanged or drawn
+    here and handed to this client only."""
     mode = acting.mode if acting is not None else None
     # What the person types for this server (ADR 0278): for a plugin's server only, which never goes through
     # a gateway or an outpost; `_person_behind` is None for a call nobody asked for.
@@ -1127,9 +1139,55 @@ async def _client_for(
     return await connector_client(
         session,
         instance,
-        lambda: identity_of_run(session, run, project, instance, tool.operation.name),
+        lambda: identity_of_run(session, run, project, instance, operation),
         member_headers=member_headers,
     )
+
+
+async def begin_list_as(
+    session: AsyncSession, connector: OrgConnector, acting: Acting, *, timeout_s: float | None = None
+) -> asyncio.Task[list[str]]:
+    """Starts the `tools/list` of `connector` as the person `acting` names, and returns the task that ends
+    with the names the server lists for them (S63-130, ADR 0285).
+
+    It takes the same steps as a call, in the same order: the route (ADR 0105, ADR 0149), the organisation's
+    network bounds (ADR 0070), the person's token (ADR 0135, never the connector's own identity) and the
+    organisation's egress allowlist. Those steps use `session`, so they run here, one after another; the
+    request itself runs in the task, which holds no session and captured the egress scope, so a caller may
+    start several and await them together. The route's refusals, an unavailable identity and a missing
+    account are raised here, before anything is sent; a failure of the server is the task's.
+
+    `timeout_s` bounds the whole listing (`initialize`, the pages): the task then ends with `TimeoutError`."""
+    from .egress import egress_scope_for_org
+
+    if acting.mode not in (USER_EXCHANGE, USER_CONSENT):
+        raise IdentityUnavailable(
+            "a listing as a person needs the `user_exchange` or `user_consent` identity"
+        )
+    async with egress_scope_for_org(session, connector.org_id, "api", f"mcp:{connector.name}"):
+        route = await route_of(session, connector)
+        try:
+            await enforce_connector_call(session, connector, polite=not route.via_gateway, host=route.host)
+        except (PlatformNetworkRefused, PlatformRateLimited) as refused:
+            raise IdentityUnavailable(str(refused)) from refused
+        client = await _client_of(session, connector, "tools/list", route.via_gateway, None, None, acting)
+        if not hasattr(client, "list_tools"):
+            raise IdentityUnavailable(f"`{connector.name}` is not an MCP server")
+
+        async def listing() -> list[str]:
+            tools = client.list_tools()
+            found = await (asyncio.wait_for(tools, timeout_s) if timeout_s else tools)
+            return [str(tool.name) for tool in found]
+
+        # The task copies the context here: the egress scope of this block governs its requests.
+        return asyncio.create_task(listing())
+
+
+async def list_as(
+    session: AsyncSession, connector: OrgConnector, acting: Acting, *, timeout_s: float | None = None
+) -> list[str]:
+    """The names `connector`'s server lists for the person `acting` names (see `begin_list_as`)."""
+    return await (await begin_list_as(session, connector, acting, timeout_s=timeout_s))
 
 
 def trace_id_sent(tool: BrokerTool, run: Run | None) -> str | None:

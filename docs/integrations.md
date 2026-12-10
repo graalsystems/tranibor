@@ -546,6 +546,13 @@ administrator's word, never detected. Ask then previews a write at the source as
 server says on the card, and applies it with the argument true once the person confirms; the model never
 sees or sets it. It counts for an operation whose input schema has that argument as a boolean.
 
+`lists_per_person` (optional, a direct `mcp` connector; S63-130, [ADR 0285](adr/0285-ask-offers-what-the-server-lists-for-the-person.md)):
+`true` when the server's `tools/list` differs by person, because it hides the tools a person may not use
+(ada). The platform discovers a connector as the administrator who asked, so Ask lists it again as each person
+and offers only the discovered operations that listing names. Leave it off for a server that lists the same
+tools to everyone: each person would cost a listing (about five round trips) for nothing. It needs the
+connector to be opened to Ask and to call as the person (`user_exchange` or `user_consent`).
+
 **For Ask, per person.** A service account makes every reader of the organisation read Jira and Confluence
 with the bot's rights, which Ask never does ([ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)): its servers are read as the person. To give Ask the
 tracker, install "Atlassian Rovo" from the library as a **per-person OAuth** server (ADR 0261: probe, register,

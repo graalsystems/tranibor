@@ -42,6 +42,7 @@ CURRENT_NAMES = frozenset(
         "tranibor_permission_denials_total",
         "tranibor_memory_pending",
         "tranibor_context_pack_empty_total",
+        "tranibor_ask_listing_undiscovered_total",
         "tranibor_edition_info",
         "tranibor_outpost_poll_conflicts_total",
         "tranibor_audit_export_events_total",
