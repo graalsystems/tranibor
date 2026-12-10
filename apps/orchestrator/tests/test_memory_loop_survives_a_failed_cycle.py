@@ -99,7 +99,10 @@ if __name__ == "__main__":  # `python -m` from the repository root: records the 
     import sys
 
     async def _record(target: Path) -> None:
+        import re
+
         _, _, history = await play()
-        target.write_text(history.to_json(), encoding="utf-8")
+        # A stack trace names the recording machine's paths, which the core may not carry (ADR 0157).
+        target.write_text(re.sub(r'"stackTrace": "(?:[^"\\]|\\.)*"', '"stackTrace": ""', history.to_json()))
 
     asyncio.run(_record(BEFORE if "--before" in sys.argv else AFTER))

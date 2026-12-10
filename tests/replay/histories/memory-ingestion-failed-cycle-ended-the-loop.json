@@ -203,7 +203,7 @@
       "activityTaskFailedEventAttributes": {
         "failure": {
           "message": "ReadTimeout",
-          "stackTrace": "  File \"/home/treydone/git/tranibor-wt-memloop/.venv/lib/python3.12/site-packages/temporalio/worker/_activity.py\", line 407, in _handle_start_activity_task\n    result = await self._execute_activity(\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"/home/treydone/git/tranibor-wt-memloop/.venv/lib/python3.12/site-packages/temporalio/worker/_activity.py\", line 748, in _execute_activity\n    return await impl.execute_activity(input)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"/home/treydone/git/tranibor-wt-memloop/.venv/lib/python3.12/site-packages/temporalio/worker/_activity.py\", line 957, in execute_activity\n    return await input.fn(*input.args)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"/home/treydone/git/tranibor-wt-memloop/apps/orchestrator/tests/test_memory_loop_survives_a_failed_cycle.py\", line 44, in ingest_sources\n    raise ApplicationError(\"ReadTimeout\", type=\"ReadTimeout\", non_retryable=True)\n",
+          "stackTrace": "",
           "applicationFailureInfo": {
             "type": "ReadTimeout",
             "nonRetryable": true
@@ -258,7 +258,7 @@
           "message": "Activity task failed",
           "cause": {
             "message": "ReadTimeout",
-            "stackTrace": "  File \"/home/treydone/git/tranibor-wt-memloop/.venv/lib/python3.12/site-packages/temporalio/worker/_activity.py\", line 407, in _handle_start_activity_task\n    result = await self._execute_activity(\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"/home/treydone/git/tranibor-wt-memloop/.venv/lib/python3.12/site-packages/temporalio/worker/_activity.py\", line 748, in _execute_activity\n    return await impl.execute_activity(input)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"/home/treydone/git/tranibor-wt-memloop/.venv/lib/python3.12/site-packages/temporalio/worker/_activity.py\", line 957, in execute_activity\n    return await input.fn(*input.args)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"/home/treydone/git/tranibor-wt-memloop/apps/orchestrator/tests/test_memory_loop_survives_a_failed_cycle.py\", line 44, in ingest_sources\n    raise ApplicationError(\"ReadTimeout\", type=\"ReadTimeout\", non_retryable=True)\n",
+            "stackTrace": "",
             "applicationFailureInfo": {
               "type": "ReadTimeout",
               "nonRetryable": true

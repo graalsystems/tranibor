@@ -2,7 +2,7 @@
   "events": [
     {
       "eventId": "1",
-      "eventTime": "2026-12-10T07:25:28.422Z",
+      "eventTime": "2026-12-10T09:27:45.589Z",
       "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_STARTED",
       "workflowExecutionStartedEventAttributes": {
         "workflowType": {
@@ -24,9 +24,9 @@
         "workflowExecutionTimeout": "315360000s",
         "workflowRunTimeout": "315360000s",
         "workflowTaskTimeout": "10s",
-        "originalExecutionRunId": "12c52812-d5bd-4de0-b89d-2ba38057157f",
-        "identity": "1022635@MEGABEAST",
-        "firstExecutionRunId": "12c52812-d5bd-4de0-b89d-2ba38057157f",
+        "originalExecutionRunId": "f792b03c-7d52-4cc9-9eb7-604074f80289",
+        "identity": "2160954@MEGABEAST",
+        "firstExecutionRunId": "f792b03c-7d52-4cc9-9eb7-604074f80289",
         "attempt": 1,
         "firstWorkflowTaskBackoff": "0s",
         "priority": {}
@@ -34,7 +34,7 @@
     },
     {
       "eventId": "2",
-      "eventTime": "2026-12-10T07:25:28.422Z",
+      "eventTime": "2026-12-10T09:27:45.589Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
@@ -46,28 +46,28 @@
     },
     {
       "eventId": "3",
-      "eventTime": "2026-12-10T07:25:28.423Z",
+      "eventTime": "2026-12-10T09:27:45.590Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "2",
-        "identity": "1022635@MEGABEAST",
+        "identity": "2160954@MEGABEAST",
         "historySizeBytes": "305"
       }
     },
     {
       "eventId": "4",
-      "eventTime": "2026-12-10T07:25:28.447Z",
+      "eventTime": "2026-12-10T09:27:45.604Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "2",
-        "identity": "1022635@MEGABEAST",
-        "binaryChecksum": "eaf2b9e1efa0052cad312c032258bd71",
+        "identity": "2160954@MEGABEAST",
+        "binaryChecksum": "bcbe9e7bdb57e0bbcbe68a0e647f9b16",
         "sdkMetadata": {
           "coreUsedFlags": [
-            2,
-            1,
+            4,
             3,
-            4
+            1,
+            2
           ],
           "sdkName": "temporal-python",
           "sdkVersion": "1.37.0"
@@ -77,7 +77,7 @@
     },
     {
       "eventId": "5",
-      "eventTime": "2026-12-10T07:25:28.447Z",
+      "eventTime": "2026-12-10T09:27:45.604Z",
       "eventType": "EVENT_TYPE_TIMER_STARTED",
       "timerStartedEventAttributes": {
         "timerId": "1",
@@ -87,7 +87,7 @@
     },
     {
       "eventId": "6",
-      "eventTime": "2026-12-10T07:25:28.484Z",
+      "eventTime": "2026-12-10T09:27:45.650Z",
       "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_SIGNALED",
       "workflowExecutionSignaledEventAttributes": {
         "signalName": "reimport",
@@ -101,12 +101,12 @@
             }
           ]
         },
-        "identity": "1022635@MEGABEAST"
+        "identity": "2160954@MEGABEAST"
       }
     },
     {
       "eventId": "7",
-      "eventTime": "2026-12-10T07:25:28.484Z",
+      "eventTime": "2026-12-10T09:27:45.650Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
@@ -118,29 +118,29 @@
     },
     {
       "eventId": "8",
-      "eventTime": "2026-12-10T07:25:28.484Z",
+      "eventTime": "2026-12-10T09:27:45.651Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "7",
-        "identity": "1022635@MEGABEAST",
+        "identity": "2160954@MEGABEAST",
         "historySizeBytes": "623"
       }
     },
     {
       "eventId": "9",
-      "eventTime": "2026-12-10T07:25:28.491Z",
+      "eventTime": "2026-12-10T09:27:45.657Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "7",
-        "identity": "1022635@MEGABEAST",
-        "binaryChecksum": "eaf2b9e1efa0052cad312c032258bd71",
+        "identity": "2160954@MEGABEAST",
+        "binaryChecksum": "bcbe9e7bdb57e0bbcbe68a0e647f9b16",
         "sdkMetadata": {},
         "meteringMetadata": {}
       }
     },
     {
       "eventId": "10",
-      "eventTime": "2026-12-10T07:25:28.491Z",
+      "eventTime": "2026-12-10T09:27:45.657Z",
       "eventType": "EVENT_TYPE_TIMER_CANCELED",
       "timerCanceledEventAttributes": {
         "timerId": "1",
@@ -150,7 +150,7 @@
     },
     {
       "eventId": "11",
-      "eventTime": "2026-12-10T07:25:28.491Z",
+      "eventTime": "2026-12-10T09:27:45.657Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
       "activityTaskScheduledEventAttributes": {
         "activityId": "1",
@@ -188,22 +188,22 @@
     },
     {
       "eventId": "12",
-      "eventTime": "2026-12-10T07:25:28.492Z",
+      "eventTime": "2026-12-10T09:27:45.657Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "11",
-        "identity": "1022635@MEGABEAST",
+        "identity": "2160954@MEGABEAST",
         "attempt": 1
       }
     },
     {
       "eventId": "13",
-      "eventTime": "2026-12-10T07:25:28.506Z",
+      "eventTime": "2026-12-10T09:27:45.663Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_FAILED",
       "activityTaskFailedEventAttributes": {
         "failure": {
           "message": "ReadTimeout",
-          "stackTrace": "  File \"/home/treydone/git/tranibor-wt-memloop/.venv/lib/python3.12/site-packages/temporalio/worker/_activity.py\", line 407, in _handle_start_activity_task\n    result = await self._execute_activity(\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"/home/treydone/git/tranibor-wt-memloop/.venv/lib/python3.12/site-packages/temporalio/worker/_activity.py\", line 748, in _execute_activity\n    return await impl.execute_activity(input)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"/home/treydone/git/tranibor-wt-memloop/.venv/lib/python3.12/site-packages/temporalio/worker/_activity.py\", line 957, in execute_activity\n    return await input.fn(*input.args)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n  File \"/home/treydone/git/tranibor-wt-memloop/apps/orchestrator/tests/test_memory_loop_survives_a_failed_cycle.py\", line 44, in ingest_sources\n    raise ApplicationError(\"ReadTimeout\", type=\"ReadTimeout\", non_retryable=True)\n",
+          "stackTrace": "",
           "applicationFailureInfo": {
             "type": "ReadTimeout",
             "nonRetryable": true
@@ -211,13 +211,13 @@
         },
         "scheduledEventId": "11",
         "startedEventId": "12",
-        "identity": "1022635@MEGABEAST",
+        "identity": "2160954@MEGABEAST",
         "retryState": "RETRY_STATE_NON_RETRYABLE_FAILURE"
       }
     },
     {
       "eventId": "14",
-      "eventTime": "2026-12-10T07:25:28.506Z",
+      "eventTime": "2026-12-10T09:27:45.663Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
@@ -229,29 +229,29 @@
     },
     {
       "eventId": "15",
-      "eventTime": "2026-12-10T07:25:28.506Z",
+      "eventTime": "2026-12-10T09:27:45.663Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "14",
-        "identity": "1022635@MEGABEAST",
+        "identity": "2160954@MEGABEAST",
         "historySizeBytes": "2045"
       }
     },
     {
       "eventId": "16",
-      "eventTime": "2026-12-10T07:25:28.511Z",
+      "eventTime": "2026-12-10T09:27:45.668Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "14",
-        "identity": "1022635@MEGABEAST",
-        "binaryChecksum": "eaf2b9e1efa0052cad312c032258bd71",
+        "identity": "2160954@MEGABEAST",
+        "binaryChecksum": "bcbe9e7bdb57e0bbcbe68a0e647f9b16",
         "sdkMetadata": {},
         "meteringMetadata": {}
       }
     },
     {
       "eventId": "17",
-      "eventTime": "2026-12-10T07:25:28.511Z",
+      "eventTime": "2026-12-10T09:27:45.668Z",
       "eventType": "EVENT_TYPE_MARKER_RECORDED",
       "markerRecordedEventAttributes": {
         "markerName": "core_patch",
@@ -272,7 +272,7 @@
     },
     {
       "eventId": "18",
-      "eventTime": "2026-12-10T07:25:28.511Z",
+      "eventTime": "2026-12-10T09:27:45.668Z",
       "eventType": "EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES",
       "upsertWorkflowSearchAttributesEventAttributes": {
         "workflowTaskCompletedEventId": "15",
@@ -291,7 +291,7 @@
     },
     {
       "eventId": "19",
-      "eventTime": "2026-12-10T07:25:28.511Z",
+      "eventTime": "2026-12-10T09:27:45.668Z",
       "eventType": "EVENT_TYPE_TIMER_STARTED",
       "timerStartedEventAttributes": {
         "timerId": "2",
@@ -301,7 +301,7 @@
     },
     {
       "eventId": "20",
-      "eventTime": "2026-12-10T07:40:28.511Z",
+      "eventTime": "2026-12-10T09:42:45.668Z",
       "eventType": "EVENT_TYPE_TIMER_FIRED",
       "timerFiredEventAttributes": {
         "timerId": "2",
@@ -310,7 +310,7 @@
     },
     {
       "eventId": "21",
-      "eventTime": "2026-12-10T07:40:28.511Z",
+      "eventTime": "2026-12-10T09:42:45.668Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
@@ -322,29 +322,29 @@
     },
     {
       "eventId": "22",
-      "eventTime": "2026-12-10T07:40:28.511Z",
+      "eventTime": "2026-12-10T09:42:45.668Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "21",
-        "identity": "1022635@MEGABEAST",
+        "identity": "2160954@MEGABEAST",
         "historySizeBytes": "2539"
       }
     },
     {
       "eventId": "23",
-      "eventTime": "2026-12-10T07:40:28.515Z",
+      "eventTime": "2026-12-10T09:42:45.673Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "21",
-        "identity": "1022635@MEGABEAST",
-        "binaryChecksum": "eaf2b9e1efa0052cad312c032258bd71",
+        "identity": "2160954@MEGABEAST",
+        "binaryChecksum": "bcbe9e7bdb57e0bbcbe68a0e647f9b16",
         "sdkMetadata": {},
         "meteringMetadata": {}
       }
     },
     {
       "eventId": "24",
-      "eventTime": "2026-12-10T07:40:28.515Z",
+      "eventTime": "2026-12-10T09:42:45.673Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
       "activityTaskScheduledEventAttributes": {
         "activityId": "2",
@@ -382,17 +382,17 @@
     },
     {
       "eventId": "25",
-      "eventTime": "2026-12-10T07:40:28.515Z",
+      "eventTime": "2026-12-10T09:42:45.673Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
       "activityTaskStartedEventAttributes": {
         "scheduledEventId": "24",
-        "identity": "1022635@MEGABEAST",
+        "identity": "2160954@MEGABEAST",
         "attempt": 1
       }
     },
     {
       "eventId": "26",
-      "eventTime": "2026-12-10T07:40:28.517Z",
+      "eventTime": "2026-12-10T09:42:45.676Z",
       "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
       "activityTaskCompletedEventAttributes": {
         "result": {
@@ -407,12 +407,12 @@
         },
         "scheduledEventId": "24",
         "startedEventId": "25",
-        "identity": "1022635@MEGABEAST"
+        "identity": "2160954@MEGABEAST"
       }
     },
     {
       "eventId": "27",
-      "eventTime": "2026-12-10T07:40:28.517Z",
+      "eventTime": "2026-12-10T09:42:45.676Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
       "workflowTaskScheduledEventAttributes": {
         "taskQueue": {
@@ -424,29 +424,29 @@
     },
     {
       "eventId": "28",
-      "eventTime": "2026-12-10T07:40:28.517Z",
+      "eventTime": "2026-12-10T09:42:45.676Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
       "workflowTaskStartedEventAttributes": {
         "scheduledEventId": "27",
-        "identity": "1022635@MEGABEAST",
+        "identity": "2160954@MEGABEAST",
         "historySizeBytes": "3013"
       }
     },
     {
       "eventId": "29",
-      "eventTime": "2026-12-10T07:40:28.524Z",
+      "eventTime": "2026-12-10T09:42:45.680Z",
       "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
       "workflowTaskCompletedEventAttributes": {
         "scheduledEventId": "27",
-        "identity": "1022635@MEGABEAST",
-        "binaryChecksum": "eaf2b9e1efa0052cad312c032258bd71",
+        "identity": "2160954@MEGABEAST",
+        "binaryChecksum": "bcbe9e7bdb57e0bbcbe68a0e647f9b16",
         "sdkMetadata": {},
         "meteringMetadata": {}
       }
     },
     {
       "eventId": "30",
-      "eventTime": "2026-12-10T07:40:28.524Z",
+      "eventTime": "2026-12-10T09:42:45.680Z",
       "eventType": "EVENT_TYPE_MARKER_RECORDED",
       "markerRecordedEventAttributes": {
         "markerName": "core_patch",
@@ -467,7 +467,7 @@
     },
     {
       "eventId": "31",
-      "eventTime": "2026-12-10T07:40:28.524Z",
+      "eventTime": "2026-12-10T09:42:45.680Z",
       "eventType": "EVENT_TYPE_UPSERT_WORKFLOW_SEARCH_ATTRIBUTES",
       "upsertWorkflowSearchAttributesEventAttributes": {
         "workflowTaskCompletedEventId": "28",
@@ -486,10 +486,10 @@
     },
     {
       "eventId": "32",
-      "eventTime": "2026-12-10T07:40:28.524Z",
+      "eventTime": "2026-12-10T09:42:45.680Z",
       "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_CONTINUED_AS_NEW",
       "workflowExecutionContinuedAsNewEventAttributes": {
-        "newExecutionRunId": "a35274f4-9432-4c84-8bc1-f9d9b5d181d1",
+        "newExecutionRunId": "44411c39-b5fe-47b1-94e4-8181ad37c8d6",
         "workflowType": {
           "name": "MemoryIngestion"
         },
