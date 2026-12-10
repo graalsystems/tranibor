@@ -45,17 +45,28 @@ from ..db.models import (
 from ..errors import ApiError, forbidden, not_found
 from ..rbac import Principal
 from ..schemas.agent_sessions import ConversationSource, ConversationSourceList
-from ..schemas.ask_sources import AskConnector, AskConnectorList, AskLeftOut, NotOfferable, ReachIdentity
+from ..schemas.ask_sources import (
+    AskConnector,
+    AskConnectorList,
+    AskConnectorOffer,
+    AskLeftOut,
+    NotOfferable,
+    ReachIdentity,
+)
 from ..secret_store import SecretStoreUnavailable, get_secret_store
+from .ask_identity_probe import IdentityVerdict, check_identity
 from .broker import SEPARATOR, BrokerTool, tools_of_selection
 from .catalogue_rights import CatalogueAction, decide
 from .connected_accounts import CONNECTED, RECONNECT, connect_url, consent_settings
 from .connected_accounts import account_state as consent_account_state
 from .connector_persons import groups_of_user
 from .connectors import held_back
+from .egress import egress_scope
 from .identity_exchange import USER_CONSENT, USER_EXCHANGE, refresh_secret_name, supports_identity
 from .mcp_gateway import GATEWAY_TYPE, OUTPOST_TYPE
+from .mcp_probe import EgressNeeded, ProbeFailure
 from .org_connector_access import may_use
+from .platform_network import PlatformNetworkRefused, enforce_connector_call, refusal_error
 
 #: A tool name the model APIs accept.
 _PORTABLE = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
@@ -440,9 +451,17 @@ def _require_decider(principal: Principal, organisation: Organization) -> None:
 
 
 async def offer(
-    session: AsyncSession, principal: Principal, organisation: Organization, name: str
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    name: str,
+    body: AskConnectorOffer | None = None,
 ) -> AskConnector:
-    """Opens `name` to Ask (idempotent). It lifts the availability for Ask: the right to set it is needed."""
+    """Opens `name` to Ask (idempotent). It lifts the availability for Ask: the right to set it is needed.
+
+    Going from closed to open, the connector's server is asked whether it enforces identity (ADR 0286): one
+    that lists its tools to a request with no credential or a forged token is refused (422) unless the body
+    accepts it (`accept_open_listing`, with a `reason`, audited); one that cannot be asked is 502."""
     _require_decider(principal, organisation)
     connector = await _connector(session, organisation, name)
     reason = not_offerable(connector)
@@ -454,6 +473,8 @@ async def offer(
             extra={"code": "not_offerable", "reason": reason},
         )
     if not connector.offered_to_ask:
+        override = body is not None and body.accept_open_listing
+        verdict = await _identity_enforced(session, principal, organisation, connector, override)
         connector.offered_to_ask = True
         await session.flush()
         await audit(
@@ -466,9 +487,85 @@ async def offer(
             connector=name,
             availability=connector.availability,
             identity=reach_identity(connector),
+            probe=_probe_summary(verdict),
+            **(
+                {"override": "accept_open_listing", "reason": (body.reason or "").strip()}
+                if override and body
+                else {}
+            ),
         )
     shown = await admin_view(session, principal, organisation)
     return next(item for item in shown.items if item.name == name)
+
+
+def _probe_summary(verdict: IdentityVerdict) -> dict[str, object]:
+    """What the audit keeps of a probe: what was sent and what came back, never a token."""
+    return {
+        "enforced": verdict.enforced,
+        "reason": verdict.reason,
+        "attempts": [{"sent": sent, "status": status} for sent, status in verdict.attempts],
+        **({"note": verdict.note} if verdict.note else {}),
+    }
+
+
+_REFUSED = {
+    "unauthenticated_listing": "it listed its tools to a request with no credential",
+    "forged_token_accepted": "it listed its tools to a forged token that no identity provider issued",
+    "foreign_audience_accepted": "it listed its tools to a token issued for another audience",
+}
+
+
+async def _identity_enforced(
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    connector: OrgConnector,
+    override: bool,
+) -> IdentityVerdict:
+    """Asks the connector's server whether it enforces identity (ADR 0286). Raises 502 `probe_failed` when it
+    cannot be asked, 422 `identity_not_enforced` (audited and committed first) when it does not and the
+    administrator did not accept that; otherwise answers the verdict."""
+    settings = get_settings()
+    url = str((connector.config or {}).get("url") or "")
+    try:
+        async with egress_scope(session, organisation, "api", f"org-connector:{connector.name}"):
+            await enforce_connector_call(session, connector, polite=False)
+            verdict = await check_identity(connector, settings, url=url)
+    except PlatformNetworkRefused as refused:
+        raise refusal_error(refused) from refused
+    except EgressNeeded as needed:
+        raise ApiError(409, "Egress required", str(needed), extra={"code": "egress_required"}) from needed
+    except ProbeFailure as failure:
+        raise ApiError(
+            502,
+            "Could not verify the server",
+            f"`{connector.name}` could not be asked whether it enforces identity: {failure}. "
+            "It was not opened: try again.",
+            extra={"code": "probe_failed"},
+        ) from failure
+    if verdict.reason is None or override:
+        return verdict
+    await audit(
+        session,
+        principal,
+        "ask.connector.offer_refused",
+        org_id=organisation.id,
+        target_type="org_connector",
+        target_id=connector.id,
+        connector=connector.name,
+        reason=verdict.reason,
+        probe=_probe_summary(verdict),
+    )
+    # The response is an error and the request is rolled back with it: the refusal must stay in the audit.
+    await session.commit()
+    raise ApiError(
+        422,
+        "Identity is not enforced",
+        f"`{connector.name}` cannot be opened to Ask: {_REFUSED[verdict.reason]}. Rights are enforced by the "
+        "service that exposes the server, which here does not check who calls it. If it checks on each call "
+        "and lists publicly by design, an administrator can open it anyway, saying why.",
+        extra={"code": "identity_not_enforced", "reason": verdict.reason},
+    )
 
 
 async def withdraw(

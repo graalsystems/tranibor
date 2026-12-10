@@ -15,11 +15,9 @@ CONTRACT_ONLY_PATHS: set[str] = set()
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
 #: operation the API already serves, before the API honours it. Until the story named serves it, the API
-#: refuses it (422) rather than ignore it. The story that serves it removes the entry and the refusal.
-CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {
-    ("offerAskConnector", "accept_open_listing"): "S63-131 (ADR 0286)",
-    ("offerAskConnector", "reason"): "S63-131 (ADR 0286)",
-}
+#: refuses it (422) rather than ignore it. The story that serves it removes the entry and the refusal. Empty
+#: today: every declared input is served.
+CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {}
 
 
 def _absent_plugins() -> set[str]:

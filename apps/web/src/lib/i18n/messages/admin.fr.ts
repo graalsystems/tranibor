@@ -1417,4 +1417,23 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.askSources.error": "Les serveurs n'ont pas pu être lus.", // lang: fr-ok
   "admin.askSources.notInstalled":
     "Ask n'est pas installé : les serveurs ouverts serviront dès qu'il le sera.", // lang: fr-ok
+  "admin.askSources.probeFailed":
+    "Impossible de demander au serveur s'il vérifie qui l'appelle (erreur réseau, délai dépassé ou erreur du serveur). Il n'a pas été ouvert : réessayez.", // lang: fr-ok
+  "admin.askSources.notEnforced.unauthenticated_listing":
+    "Non ouvert : ce serveur liste ses outils à une requête sans connexion. Ask compte sur le serveur pour appliquer les droits de chaque membre.", // lang: fr-ok
+  "admin.askSources.notEnforced.forged_token_accepted":
+    "Non ouvert : ce serveur a accepté un jeton falsifié qu'aucun fournisseur d'identité n'a émis. Ask compte sur le serveur pour appliquer les droits de chaque membre.", // lang: fr-ok
+  "admin.askSources.notEnforced.foreign_audience_accepted":
+    "Non ouvert : ce serveur a accepté un jeton émis pour une autre audience. Ask compte sur le serveur pour appliquer les droits de chaque membre.", // lang: fr-ok
+  "admin.askSources.overrideIntro":
+    "Un serveur qui liste ses outils publiquement mais vérifie les droits de chaque membre à chaque appel peut tout de même être ouvert, si vous dites pourquoi :", // lang: fr-ok
+  "admin.askSources.overrideOpen": "Ouvrir {name} malgré tout…", // lang: fr-ok
+  "admin.askSources.overrideTitle": "Ouvrir {name} à Ask malgré tout ?", // lang: fr-ok
+  "admin.askSources.overrideBody":
+    "Son serveur ne refuse pas un appelant qu'il ne peut pas identifier. Ne l'ouvrez que s'il applique les droits de chaque membre quand un outil est appelé. Votre raison est consignée dans l'audit.", // lang: fr-ok
+  "admin.askSources.overrideReason": "Pourquoi ce serveur peut être ouvert", // lang: fr-ok
+  "admin.askSources.overrideConfirm": "Ouvrir malgré tout", // lang: fr-ok
+  "admin.askSources.overrideCancel": "Annuler", // lang: fr-ok
+  "admin.askSources.overrideFailed":
+    "Le serveur n'a pas été ouvert. Indiquez une raison (elle est obligatoire), puis réessayez.", // lang: fr-ok
 };

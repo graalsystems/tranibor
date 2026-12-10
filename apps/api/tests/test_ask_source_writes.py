@@ -161,6 +161,8 @@ async def test_a_user_consent_write_runs_under_the_persons_connected_account_and
     provider = FakeOAuthProvider(client_id="tranibor-client", client_secret="oauth-secret")
     set_consent_transport(provider.transport())
     monkeypatch.setenv("CONNECTOR_TEST_OAUTH_SECRET", "oauth-secret")
+    # The source verifies the tokens of ITS provider, as a real service does (S63-131, ADR 0286).
+    source.accepts = lambda bearer: bearer == "supplier-key" or bearer in provider.access_tokens
     try:
         await _house(client)
         await _declare(client, modes=["service", "user_consent"], audience=False)

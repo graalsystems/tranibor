@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from .base import Dto
 
@@ -55,3 +55,19 @@ class AskConnectorList(Dto):
     can_change: bool
     #: The slug of the house assistant's installation; null when Ask is not installed.
     ask_installation: str | None = None
+
+
+class AskConnectorOffer(Dto):
+    """The optional body of opening a connector to Ask (S63-131, ADR 0286): the administrator's audited
+    override of a refusal because the server does not enforce identity."""
+
+    #: Opens the connector although its server lists its tools without a person's token; needs a `reason`.
+    accept_open_listing: bool = False
+    #: Why the administrator accepts it; recorded in the audit.
+    reason: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def _the_override_says_why(self) -> AskConnectorOffer:
+        if self.accept_open_listing and not (self.reason or "").strip():
+            raise ValueError("`reason` is required with `accept_open_listing`: say why it is accepted")
+        return self
