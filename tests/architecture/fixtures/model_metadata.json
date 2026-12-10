@@ -3476,6 +3476,13 @@
     "type": "Boolean()"
    },
    {
+    "default": "<function list>",
+    "name": "disabled_operations",
+    "nullable": false,
+    "server_default": "'[]'",
+    "type": "Json()"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,

@@ -6,8 +6,8 @@ installation says which connector each need is bound to. This module puts the tw
 person's Sources tab: the connector's name and type, whether the person's conversations can reach it (a
 conversation runs in the person's own space, ADR 0134: a connector open to every project, one turned on for
 that space, or since S63-89 one whose binding an administrator made while it was `selected_projects`,
-`lifts_availability`), and, operation by operation, whether a call can be made (the connector serves it and
-the organisation does not keep it `forbidden`).
+`lifts_availability`), and, operation by operation, whether a call can be made (the connector serves it, the
+organisation does not keep it `forbidden`, and the installation did not switch it off, OR-1210).
 
 It reveals no configuration, secret or error text; a link to the connector's page is offered only to a
 person who may read the organisation's connectors.
@@ -73,11 +73,15 @@ async def needs_for(
                 )
             ).all()
         }
+        # OR-1210: an operation switched off for this installation is not callable here, whatever the
+        # connector's rule; one switched on is still under that rule.
+        off = set(binding.disabled_operations or [])
         operations = [
             AssistantNeedOperation(
                 name=o.name,
                 access=served[o.name][0] if o.name in served else o.access,
-                available=o.name in served and served[o.name][1] != FORBIDDEN,
+                available=o.name in served and served[o.name][1] != FORBIDDEN and o.name not in off,
+                disabled=o.name in off,
             )
             for o in need.operations
         ]

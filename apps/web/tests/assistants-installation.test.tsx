@@ -48,6 +48,7 @@ const mocks = vi.hoisted(() => ({
   madeOf: vi.fn(),
   bind: vi.fn(),
   bindKnowledge: vi.fn(),
+  setNeedOperations: vi.fn(),
   knowledgeUpdates: vi.fn(),
   decideKnowledgeUpdate: vi.fn(),
   reads: vi.fn(),
@@ -611,7 +612,7 @@ describe("one installation, for its owners", () => {
     expect(within(card).getByText(/the organisation's rule for the connector news-feed/)).toBeInTheDocument();
     expect(within(card).getByRole("link", { name: "Open news-feed" })).toHaveAttribute("href", "/connectors/installed/news-feed");
     // Only the operations the source uses, not every tool of the connector.
-    expect(within(card).getByText("search_news")).toBeInTheDocument();
+    expect(within(card).getAllByText("search_news").length).toBeGreaterThan(0);
     expect(within(card).queryByText("delete_feed")).not.toBeInTheDocument();
     expect(within(card).getByText("news-feed does not serve: archive.")).toBeInTheDocument();
     const rule = within(card).getByRole("radiogroup", { name: /search_news/ });
@@ -626,6 +627,94 @@ describe("one installation, for its owners", () => {
     expect(within(read).queryByRole("radiogroup")).not.toBeInTheDocument();
     expect(within(read).getByText("An administrator of the organisation changes these rules.")).toBeInTheDocument();
     expect(within(read).getByText("Allowed")).toBeInTheDocument();
+  });
+
+  it("narrows the operations THIS assistant calls, never past the connector's rule (OR-1210, ADR 0281)", async () => {
+    mocks.pluginAssistants.mockResolvedValue({
+      items: [
+        {
+          ...shipped.items[0],
+          needs: [
+            {
+              need: "news",
+              identity: "service",
+              access: "read",
+              required: true,
+              operations: [
+                { name: "search_news", access: "read" },
+                { name: "get_article", access: "read" },
+                { name: "archive", access: "read" },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    mocks.installation.mockResolvedValue(
+      installed({
+        bindings: [
+          {
+            need: "news",
+            connector: "news-feed",
+            operations: ["search_news", "get_article", "archive"],
+            identity: "service",
+            approval: null,
+            enabled: true,
+            disabled_operations: ["archive"],
+          },
+        ],
+      }),
+    );
+    vi.mocked(api.orgConnectors).mockResolvedValue(
+      pageOf([
+        {
+          name: "news-feed",
+          kind: "mcp",
+          type: "mcp",
+          operations: [
+            { name: "search_news", access: "read", policy: "allowed", groups: [] },
+            { name: "get_article", access: "read", policy: "forbidden", groups: [] },
+            { name: "archive", access: "read", policy: "approval", groups: [] },
+          ],
+        },
+      ] as never),
+    );
+    mocks.setNeedOperations.mockResolvedValue(installed());
+    wrap(<InstallationDetail slug="invest" />);
+    const card = await screen.findByRole("region", { name: "Operations of news" });
+    const used = within(card).getByRole("group", { name: "Used by this assistant" });
+    const search = within(used).getByLabelText("search_news used by this assistant");
+    const article = within(used).getByLabelText("get_article used by this assistant");
+    const archive = within(used).getByLabelText("archive used by this assistant");
+    expect(search).toBeChecked();
+    expect(archive).not.toBeChecked();
+    // The connector forbids it: unavailable, and its box cannot open it; the link to its rule stays.
+    expect(article).toBeDisabled();
+    expect(article).not.toBeChecked();
+    expect(within(used).getByText("unavailable: the connector's rule forbids it")).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "Open news-feed" })).toHaveAttribute("href", "/connectors/installed/news-feed");
+    fireEvent.click(search);
+    await waitFor(() =>
+      expect(mocks.setNeedOperations).toHaveBeenCalledWith("northwind", "invest", "news", { disabled: ["search_news", "archive"] }),
+    );
+    fireEvent.click(archive);
+    await waitFor(() => expect(mocks.setNeedOperations).toHaveBeenLastCalledWith("northwind", "invest", "news", { disabled: [] }));
+    expect(api.updateConnectorOperation).not.toHaveBeenCalled();
+  });
+
+  it("shows a refused narrowing", async () => {
+    mocks.installation.mockResolvedValue(
+      installed({
+        bindings: [{ need: "news", connector: "news-feed", operations: ["search_news"], identity: "service", approval: null, enabled: true }],
+      }),
+    );
+    vi.mocked(api.orgConnectors).mockResolvedValue(
+      pageOf([{ name: "news-feed", kind: "mcp", type: "mcp", operations: [{ name: "search_news", access: "read", policy: "allowed", groups: [] }] }] as never),
+    );
+    mocks.setNeedOperations.mockRejectedValueOnce(new Error("the need `news` does not use `search_news`"));
+    wrap(<InstallationDetail slug="invest" />);
+    fireEvent.click(await screen.findByLabelText("search_news used by this assistant"));
+    expect(await screen.findByText("the need `news` does not use `search_news`")).toBeInTheDocument();
   });
 
   it("switches an optional source off and on; a required one has no switch", async () => {

@@ -119,9 +119,12 @@ mcpCatalogue:
 # What the API's ExternalSecret (`global.externalSecrets.enabled`) lists beyond the structural keys.
 # `sessionSecretPrevious: true` adds `session-secret-previous` (the verification-only key of a session
 # secret rotation, `TRANIBOR_SESSION_SECRET_PREVIOUS`). Set it only when the vault holds the property:
-# a missing property fails the whole ExternalSecret sync.
+# a missing property fails the whole ExternalSecret sync. `gitlabWebhookSecret: true` adds
+# `gitlab-webhook-secret` (GitLab's own webhook token, `TRANIBOR_GITLAB_WEBHOOK_SECRET`: the one under which
+# a verified member's `/tranibor pause|resume|stop` note runs), on the same condition.
 externalSecrets:
   sessionSecretPrevious: false
+  gitlabWebhookSecret: false
 # The OIDC provider's endpoints, for one that publishes no discovery document (ADR 0100). Set all
 # three or none: the render fails otherwise. Empty (the default): the API reads the provider's
 # discovery document, whose `issuer` must equal `global.oidc.issuer`, and answers 503 when it cannot.

@@ -126,6 +126,9 @@ DERIVED: tuple[str, ...] = (
     ".env.example",
     "compose.yaml",
     "deploy/personal/compose.yaml",
+    # An outpost on Docker without Kubernetes (ADR 0280): its image, and the guide the unit names.
+    "deploy/outpost/compose.yaml",
+    "deploy/outpost/tranibor-outpost.service",
     "dev/compose.yaml",
     "dev/Tiltfile",
     "docker/base.Dockerfile",

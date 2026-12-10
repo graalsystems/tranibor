@@ -17,6 +17,7 @@ import type {
   AssistantLaunchBind,
   AssistantList,
   AssistantMadeOf,
+  AssistantNeedOperations,
   AssistantReadPage,
   AssistantReadiness,
   AssistantStopResult,
@@ -473,6 +474,13 @@ export const assistantsApi = {
   resume: (org: string, slug: string) => request<Assistant>(`/orgs/${enc(org)}/assistants/${enc(slug)}/resume`, post()),
   bind: (org: string, slug: string, need: string, body: AssistantBind) =>
     request<Assistant>(`/orgs/${enc(org)}/assistants/${enc(slug)}/bindings/${enc(need)}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  /** The operations of a bound need switched off for this installation only (OR-1210, ADR 0281): the whole
+   * list, empty to switch them all back on. A restriction of the connector's rule, never a widening. */
+  setNeedOperations: (org: string, slug: string, need: string, body: AssistantNeedOperations) =>
+    request<Assistant>(`/orgs/${enc(org)}/assistants/${enc(slug)}/bindings/${enc(need)}/operations`, {
       method: "PUT",
       body: JSON.stringify(body),
     }),

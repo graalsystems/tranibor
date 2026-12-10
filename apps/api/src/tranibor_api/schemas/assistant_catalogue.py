@@ -23,9 +23,12 @@ class AssistantNeedOperation(Dto):
 
     name: str
     access: str
-    #: False while the bound connector does not serve it or the organisation keeps it `forbidden`; None
-    #: outside an installation (the catalogue), where nothing is bound.
+    #: False while the bound connector does not serve it, the organisation keeps it `forbidden`, or those
+    #: who manage the installation switched it off for this assistant (`disabled`); None outside an
+    #: installation (the catalogue), where nothing is bound.
     available: bool | None = None
+    #: True: switched off for this installation (OR-1210, ADR 0281); None outside an installation.
+    disabled: bool | None = None
 
 
 class AssistantNeedConnector(Dto):

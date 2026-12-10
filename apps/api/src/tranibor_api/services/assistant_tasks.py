@@ -520,6 +520,9 @@ async def read_operation(
             )
         )
     ).scalar_one_or_none()
+    if binding is not None and name in (binding.disabled_operations or []):
+        # OR-1210 (ADR 0281): switched off for this installation, whatever the connector's rule.
+        raise ValueError(f"`{name}` of the need `{need}` is switched off for this assistant")
     connector = await session.get(OrgConnector, binding.connector_id) if binding is not None else None
     op = (
         (

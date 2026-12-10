@@ -107,6 +107,23 @@ function Bindings({
     select: (page) => page.items,
   });
   const [error, setError] = useState<string | null>(null);
+  /** OR-1210 (ADR 0281): what this assistant no longer calls on a bound need's connector. */
+  async function narrow(need: string, disabled: string[]) {
+    setError(null);
+    try {
+      await assistantsApi.setNeedOperations(org, slug, need, { disabled });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["installation", org, slug] }),
+        client.invalidateQueries({ queryKey: ["readiness", org, slug] }),
+      ]);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("assistants.common.bindingRefused"),
+      );
+    }
+  }
   async function bind(
     need: string,
     connector: string,
@@ -331,6 +348,8 @@ function Bindings({
                       (c) => c.name === bound.connector,
                     )}
                     admin={admin}
+                    disabled={bound.disabled_operations ?? []}
+                    onNarrow={(disabled) => void narrow(n.need, disabled)}
                   />
                 )}
               </div>

@@ -288,6 +288,31 @@ def test_a_command_in_a_note_becomes_a_decision() -> None:
     assert events[1].payload["argument"] == "too risky"
 
 
+def test_a_command_in_a_note_names_its_author_by_id_on_the_project_s_instance() -> None:
+    """ADR 0161, amendment of 2026-12-10: the note's author by numeric id, on the instance the project's page
+    sits on (its relative URL root included); the username is only shown."""
+    events = parse_gitlab_event(
+        "Note Hook",
+        "u-7",
+        _payload(
+            object_kind="note",
+            issue={"iid": 12},
+            user={"username": "marie", "id": 42},
+            project={
+                "path_with_namespace": PROJECT,
+                "web_url": f"https://tools.northwind.example/gitlab/{PROJECT}",
+            },
+            object_attributes={"note": "/tranibor pause"},
+        ),
+    )
+    decision = events[1].payload
+    assert (decision["by"], decision["by_id"]) == ("marie", "42")
+    assert decision["by_forge"] == {
+        "provider": "gitlab",
+        "base_url": "https://tools.northwind.example/gitlab",
+    }
+
+
 def test_a_note_outside_a_ticket_is_ignored() -> None:
     """A note on an MR or a commit is not a ticket decision."""
     events = parse_gitlab_event(
