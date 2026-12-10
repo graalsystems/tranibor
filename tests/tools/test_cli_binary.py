@@ -127,6 +127,17 @@ def test_a_report_without_a_bundle_file_is_a_failed_build(tmp_path: pathlib.Path
     assert build.lacking_data(build.CLI, report) == ["tranibor_cli/local/bundle/backup.py"]
 
 
+def test_a_windows_report_s_backslashes_name_the_same_files(tmp_path: pathlib.Path) -> None:
+    """0.31.6 Windows report named the bundle `tranibor_cli\\local\\bundle\\...`: carried."""
+    files = [destination for _, destination in build.data_files(build.CLI)]
+    report = tmp_path / "report.xml"
+    nodes = "".join(
+        f'<data_file name="{name.replace("/", chr(92))}" tags="user,package_data,copy" />' for name in files
+    )
+    report.write_text(f"<compilation-report>{nodes}</compilation-report>", encoding="utf-8")
+    assert build.lacking_data(build.CLI, report) == []
+
+
 def test_the_pygments_patterns_keep_the_python_lexer_and_the_name_table_only() -> None:
     """Rich highlights a traceback with the Python lexer, found through `_mapping`: those two stay."""
     folder = pathlib.Path(pygments.lexers.__file__).parent

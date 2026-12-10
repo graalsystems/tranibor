@@ -41,6 +41,7 @@ from ..schemas.assistants import (
     AssistantInstall,
     AssistantKnowledgeBind,
     AssistantLaunchBind,
+    AssistantNeedOperations,
     AssistantReadiness,
     AssistantReadinessItem,
     AssistantStop,
@@ -259,7 +260,7 @@ async def readiness_items(session: AsyncSession, row: AssistantInstallation) -> 
             )
         # S63-89: a required operation the organisation keeps closed offers no tool (warning when optional).
         if tool.get("required", True):
-            closed = await assistant_reach.closed_operations(session, connector, tool)
+            closed = await assistant_reach.closed_operations(session, connector, tool, binding)
             if closed:
                 items.append(assistant_reach.closed_item(need, connector, closed))
     # ADR 0158: a required launch unbound, or a bound workflow that no longer serves it.
@@ -450,7 +451,7 @@ async def readiness_warnings(
             continue
         binding, connector = bound[need]
         if not tool.get("required", True):
-            closed = await assistant_reach.closed_operations(session, connector, tool)
+            closed = await assistant_reach.closed_operations(session, connector, tool, binding)
             if closed:
                 warnings.append(assistant_reach.closed_item(need, connector, closed))
         unlifted = await assistant_reach.unlifted_item(session, row, binding, connector)
@@ -486,6 +487,7 @@ async def to_dto(session: AsyncSession, row: AssistantInstallation) -> Assistant
             identity=b.identity,
             approval=b.approval,
             enabled=b.enabled,
+            disabled_operations=list(b.disabled_operations or []),
         )
         for b, c in await bindings_of(session, row)
     ]
@@ -793,6 +795,53 @@ async def bind(
                  target_id=row.slug, need=need, connector=connector.name, enabled=body.enabled,
                  availability=connector.availability, lifts_availability=lifts,
                  previous_lift=previous_lift)  # fmt: skip
+    return row
+
+
+async def set_disabled_operations(
+    session: AsyncSession,
+    org: str,
+    row: AssistantInstallation,
+    need: str,
+    body: AssistantNeedOperations,
+    principal: Principal,
+) -> AssistantInstallation:
+    """Switches off, for this installation only, operations of a bound need (OR-1210, ADR 0281): those who
+    bind its needs (`assistant:manage`) narrow what it calls on the connector, never widen it. The list is
+    the whole of what is off; an operation the need's manifest does not declare is refused, nothing changes.
+    The connector's own rule is untouched: an operation it forbids stays forbidden whatever this list says,
+    and every other agent or assistant using the connector keeps what the rule allows."""
+    require_manager(principal, org, row)
+    document = await manifest(session, row)
+    if document is None:
+        raise unprocessable(f"the plugin `{row.plugin}` no longer ships the assistant `{row.assistant_name}`")
+    tool = next((t for t in _tools(document) if t["need"] == need), None)
+    if tool is None:
+        raise not_found("Need", need)
+    binding = (
+        await session.execute(
+            select(AssistantToolBinding).where(
+                AssistantToolBinding.installation_id == row.id, AssistantToolBinding.need == need
+            )
+        )
+    ).scalar_one_or_none()
+    if binding is None:
+        raise unprocessable(f"`{need}` is not bound to a connector: bind it before choosing its operations")
+    declared = [str(o) for o in tool.get("operations") or []]
+    unknown = sorted({o for o in body.disabled if o not in declared})
+    if unknown:
+        raise unprocessable(
+            f"the need `{need}` does not use " + ", ".join(f"`{o}`" for o in unknown),
+            [{"loc": ["body", "disabled"], "msg": f"`{o}` is not an operation of `{need}`"} for o in unknown],
+        )
+    previous = list(binding.disabled_operations or [])
+    # Kept in the manifest's order, each once: what the console shows and what the audit row compares.
+    binding.disabled_operations = [o for o in declared if o in set(body.disabled)]
+    await session.flush()
+    await refresh(session, row)
+    await record(session, principal, "assistant.operations", org_id=row.org_id, target_type="assistant",
+                 target_id=row.slug, need=need, disabled=list(binding.disabled_operations),
+                 previous=previous)  # fmt: skip
     return row
 
 

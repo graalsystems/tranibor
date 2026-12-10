@@ -130,7 +130,9 @@ function NeedOperations({ need }: { need: AssistantNeed }) {
             </Badge>
             {o.available === false && (
               <span className="text-xs text-ink-muted">
-                {t("assistants.workspace.notCallable")}
+                {o.disabled
+                  ? t("assistants.workspace.offForAssistant")
+                  : t("assistants.workspace.notCallable")}
               </span>
             )}
           </li>

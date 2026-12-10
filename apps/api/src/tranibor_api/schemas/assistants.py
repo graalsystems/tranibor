@@ -49,6 +49,20 @@ class AssistantBind(Dto):
     approval: Literal["inline", "console"] | None = None
 
 
+#: The most operations one need switches off (a need declares a handful).
+MAX_DISABLED_OPERATIONS = 200
+
+
+class AssistantNeedOperations(Dto):
+    """The operations of a bound need switched off for this installation (OR-1210, ADR 0281): the whole
+    list, empty to switch every one back on. A restriction only: an operation left out is still under the
+    connector's own rule, which a switch here never opens."""
+
+    disabled: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=128)]], Field(max_length=MAX_DISABLED_OPERATIONS)
+    ] = Field(default_factory=list)
+
+
 class AssistantKnowledgeBind(Dto):
     """The whole list of bases a knowledge need is bound to; empty unbinds it (ADR 0159)."""
 
@@ -68,6 +82,8 @@ class AssistantBinding(Dto):
     identity: Literal["service", "user_exchange", "user_consent"]
     approval: Literal["none", "inline", "console"] | None = None
     enabled: bool
+    #: The operations switched off for this installation (OR-1210, ADR 0281).
+    disabled_operations: list[str] = Field(default_factory=list)
 
 
 class AssistantStop(Dto):

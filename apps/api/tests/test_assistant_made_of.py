@@ -94,8 +94,8 @@ async def test_sources_name_the_bound_connector_and_what_a_conversation_can_call
         "link": True,
     }
     assert news["operations"] == [
-        {"name": "search_news", "access": "read", "available": True},
-        {"name": "get_article", "access": "read", "available": True},
+        {"name": "search_news", "access": "read", "available": True, "disabled": False},
+        {"name": "get_article", "access": "read", "available": True, "disabled": False},
     ]
     # An optional need the installation left unbound says so, with no connector.
     assert needs["bank_accounts"]["bound"] is False

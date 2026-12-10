@@ -358,6 +358,7 @@ describe("one assistant, for me", () => {
               operations: [
                 { name: "search_news", access: "read", available: true },
                 { name: "get_article", access: "read", available: false },
+                { name: "archive", access: "read", available: false, disabled: true },
               ],
             },
             {
@@ -385,10 +386,13 @@ describe("one assistant, for me", () => {
     expect(screen.getByText(/cannot reach this connector yet/)).toBeInTheDocument();
     expect(screen.getByText("Switched off by the assistant's owners.")).toBeInTheDocument();
     expect(screen.getByText(/Not bound yet/)).toBeInTheDocument();
-    expect(screen.getByText("2 operations · 1 not callable")).toBeInTheDocument();
+    expect(screen.getByText("3 operations · 2 not callable")).toBeInTheDocument();
     expect(screen.getByText("1 operation")).toBeInTheDocument();
     expect(screen.getByText("get_article")).toBeInTheDocument();
     expect(screen.getByText("not callable")).toBeInTheDocument();
+    // OR-1210: an operation switched off for this assistant says why, apart from the connector's rule.
+    expect(screen.getByText("archive")).toBeInTheDocument();
+    expect(screen.getByText("switched off for this assistant by those who manage it")).toBeInTheDocument();
   });
 
   it("leads those who manage the assistant to change its sources and operations, and tells the others who does (OR-1204-21)", async () => {

@@ -9,14 +9,19 @@ import { richMessage } from "@/components/admin/rich-message";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import {
-  dockerRun,
+  COMPOSE,
+  composeFile,
+  composeInstall,
+  composePolicy,
+  cosignDigest,
   helmInstall,
   helmValues,
   OUTPOST_CHART,
   operatorGuideUrl,
+  outpostEnv,
   outpostImage,
   releaseOf,
-  starterPolicy,
+  systemdUnit,
 } from "@/lib/outpost-install";
 import type { Outpost } from "@/lib/types";
 
@@ -102,20 +107,51 @@ export function InstallOutpost({
 
           <section className="space-y-2" data-testid="outpost-install-docker">
             <h3 className="font-medium">{t("admin.install.dockerTitle")}</h3>
+            <p className="text-xs text-ink-muted">
+              {t("admin.install.dockerSupported")}
+            </p>
+            <p>{t("admin.install.dockerDirectory")}</p>
+            <Extrait code={composeInstall()} testId="outpost-install-directory" />
+            <p>
+              {richMessage(t("admin.install.dockerCompose"), {
+                file: <Code>{`${COMPOSE.directory}/compose.yaml`}</Code>,
+              })}
+            </p>
+            <details data-testid="outpost-install-compose-file">
+              <summary className="cursor-pointer text-xs text-ink-muted">
+                {t("admin.install.show", { file: "compose.yaml" })}
+              </summary>
+              <Extrait code={composeFile()} testId="outpost-install-compose" />
+            </details>
             <p>
               {richMessage(t("admin.install.dockerPolicy"), {
-                file: <Code>policy.yaml</Code>,
+                file: <Code>{COMPOSE.policy_file}</Code>,
               })}
             </p>
             <Extrait
-              code={starterPolicy(outpost.control_plane, outpost.door_keys)}
+              code={composePolicy(outpost.control_plane, outpost.door_keys)}
               testId="outpost-install-policy"
             />
-            <p>{t("admin.install.dockerRun")}</p>
-            <Extrait
-              code={dockerRun(outpost.slug, release)}
-              testId="outpost-install-docker-command"
-            />
+            <p>
+              {richMessage(t("admin.install.dockerDigest"), {
+                file: <Code>{`${COMPOSE.directory}/outpost.env`}</Code>,
+              })}
+            </p>
+            <Extrait code={cosignDigest(release)} testId="outpost-install-cosign" />
+            <Extrait code={outpostEnv(release)} testId="outpost-install-env" />
+            <p>
+              {richMessage(t("admin.install.dockerUnit"), {
+                file: (
+                  <Code>{`${COMPOSE.unit_dir}/${COMPOSE.unit}.service`}</Code>
+                ),
+              })}
+            </p>
+            <details data-testid="outpost-install-unit-file">
+              <summary className="cursor-pointer text-xs text-ink-muted">
+                {t("admin.install.show", { file: `${COMPOSE.unit}.service` })}
+              </summary>
+              <Extrait code={systemdUnit()} testId="outpost-install-unit" />
+            </details>
           </section>
 
           <p>{t("admin.install.next")}</p>

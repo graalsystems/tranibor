@@ -137,16 +137,19 @@ without a signing key, so that no token is issued. Both come from the list of ou
    install the daemon, open until an instance enrols: the two artefacts each release publishes, the
    image `ghcr.io/graalsystems/tranibor-outpost:<version>` and the chart
    `oci://ghcr.io/graalsystems/charts/tranibor-outpost` at the platform's own version (there is no
-   standalone binary or package), the chart's values or, for Docker, the whole policy file
-   (`/etc/choregos-outpost/policy.yaml`, the daemon's default), each with this outpost's door and keys
-   filled in, the `helm install` and `docker run` commands, and a link to
+   standalone binary or package), the chart's values and the `helm install` command; and, for
+   [Docker without Kubernetes](#docker-without-kubernetes-a-supported-mode), the release's compose file and
+   service unit shown whole, the policy file (`/etc/tranibor-outpost/policy.yaml`), the `cosign verify`
+   command whose digest goes in `outpost.env` beside the release, and the commands that lay the directory out
+   and enable the unit; each with this outpost's door and keys filled in, and a link to
    [the operator's guide](outpost-operator.md) at that version. The daemon is installed first because
    a token lives fifteen minutes. These values are held to the daemon, its image, its chart and the
    release by `tests/web/test_outpost_install_matches_the_daemon.py`.
 2. **Issue an enrolment token** for one instance. It is shown once, with what the outpost's operator
    needs: the door's origin, the door's keys to pin (`door_keys`) and the command to run, three
    ways with the token filled in: the chart's secret (`kubectl create secret … <slug>-enrolment`) and
-   the log line that prints the fingerprint, a `docker run … enrol`, and `tranibor-outpost enrol`. A token
+   the log line that prints the fingerprint; the token in the unit's root-only `enrolment.env`, the unit
+   restarted and its journal read; and `tranibor-outpost enrol`. A token
    enrols one instance, once, and lives fifteen minutes at most. The tokens that can still enrol are
    listed on the outpost's page and by `tranibor outposts tokens <slug>`, never with their value, and
    one pasted in the wrong place is cancelled there or with `tranibor outposts cancel-token <slug>
@@ -165,6 +168,56 @@ without a signing key, so that no token is issued. Both come from the list of ou
 
 Each further instance of an outpost (availability, a rolling upgrade) takes a token of its own and
 is approved on its own.
+
+## Docker, without Kubernetes (a supported mode)
+
+An outpost does not need a cluster. On a Linux machine with Docker and systemd, the release's compose file
+and service unit run it, and this is supported as the chart is
+([ADR 0280](adr/0280-an-outpost-runs-on-docker-without-kubernetes.md), the owner's decision of
+2026-12-10). The outpost's operator follows
+[Running on Docker, with systemd](outpost-operator.md#running-on-docker-with-systemd); the console's page of
+the outpost shows both files and every command, filled in.
+
+- **Requirements**: Linux with systemd, Docker Engine 25 or later with the Compose plugin, `cosign` and `jq`
+  to verify the image, outbound HTTPS to the door, a clock kept by NTP. No Kubernetes, no inbound rule.
+- **Install**: `deploy/outpost/compose.yaml`, the policy file, `outpost.env` (the release and the digest
+  `cosign verify` printed) and a `credentials/` directory in `/etc/tranibor-outpost`;
+  `deploy/outpost/tranibor-outpost.service` in `/etc/systemd/system`, enabled. With the token in a file only
+  root reads (`enrolment.env`), the unit enrols the instance once (`docker compose run --rm enrol`, which
+  does nothing for an instance that has an identity), then runs the daemon in the foreground, its lines in
+  the journal. A person approves the instance as anywhere else.
+- **Upgrade**: verify the new image, write its version and digest in `outpost.env`, replace the two files,
+  restart the unit. The identity stays on its volume: nothing is enrolled again.
+- **Uninstall**: revoke the instance in the console, `systemctl disable --now tranibor-outpost`,
+  `docker compose down`, then remove the volume `tranibor-outpost_state` (the identity) and the files.
+
+What differs from the chart:
+
+- **Network isolation.** The chart renders a NetworkPolicy (no ingress; egress to DNS, the door and the
+  policy's servers), where the cluster's network plugin enforces it. **Docker gives none**: the machine's
+  firewall, or the network's edge, must allow only outbound HTTPS to the door, DNS and the servers the policy
+  names, and nothing inbound. Without that rule the container reaches whatever the machine reaches. The
+  repository ships no such rule: the door's addresses and the servers are the operator's.
+- **Locked down the same way**: uid 1000, a read-only root filesystem, no capability, no new privileges, no
+  port published, no Docker socket.
+- **Identity and journal** on the volume `tranibor-outpost_state` instead of a claim per replica: one instance
+  per machine, and a second instance is a second machine with its own token.
+- **Enrolment** by `docker compose run --rm enrol` before each start instead of an init container, the token
+  in a root-only file read by systemd instead of a Secret.
+- **Supervision** by systemd, which does not restart after exit codes 2, 3 or 4 and leaves the unit failed,
+  where the kubelet restarts in a loop.
+- **Health**: Docker's health check runs `tranibor-outpost health`, when the door last answered, dialling
+  nothing; the chart's pod has no probe.
+- **Image**: the digest written in `outpost.env`, which compose requires; nothing checks the signature at
+  start, where a cluster may have admission policies that do.
+
+What is proven, and what is not: CI starts the shipped compose file with the image built from the commit,
+against the contract's fake door (`tests/deploy/test_outpost_docker_smoke.py`, job `outpost-docker`): it
+enrols once, runs locked down, is healthy while pending, is served once approved and stops with code 0
+within its grace; the compose file and the unit are read and verified (`docker compose config`,
+`systemd-analyze verify`, `tests/deploy/test_outpost_docker.py`). No CI job boots systemd to start the unit,
+the real platform's door is not in that test (the bench and the cluster test have it), and the host's
+firewall is not tested.
 
 ## Declaring a connector at an outpost
 
@@ -444,6 +497,9 @@ Not proven:
   namespaces;
 - **the platform's chart on a cluster**: the test cluster runs the API image with settings of its
   own, not the door's route, hostname or own Deployment as `charts/tranibor` renders them;
-- **a rotation of the door's key** with real outposts.
+- **a rotation of the door's key** with real outposts;
+- **the Docker mode under systemd**: CI starts its compose file against the contract's fake door, not the
+  unit under a booted systemd, and not against the platform's own door
+  ([above](#docker-without-kubernetes-a-supported-mode)).
 
 An outpost has run end to end on a bench and on a test cluster; it has not been operated.
