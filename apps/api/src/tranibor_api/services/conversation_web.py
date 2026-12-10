@@ -35,7 +35,8 @@ extra tool of a conversation goes through):
 (`context.tainted_restricted`): a passage of a restricted base (ADR 0114), a work item marked by one, or
 anything of the person's discussion files. The mark is read at the CALL, not at the start of the turn: a
 model that read a restricted passage and, in the same turn, calls `web_search` is refused,
-and the next turns are no longer offered the tool.
+and so is every later call. The tools stay in the list (ADR 0283): the list never changes with the taint,
+so the prompt cache's prefix holds, and the description says the call is refused after a restricted read.
 The mark is only ever added to, and the proposals made after it carry it (`conversation_actions`).
 """
 
@@ -68,6 +69,14 @@ _WITHDRAWN = (
     "{tool} is withdrawn from this discussion: it already read restricted content "
     "(a restricted knowledge passage, a restricted work item or a file of the person's), and what is read "
     "there must never reach {where}. Answer from what you have read."
+)
+#: The web tools sit last in the list (`LoopTool.tier`, ADR 0283): they depend on policy that can change
+#: between two turns of one discussion.
+WEB_TIER = 2
+#: Said in both tools' descriptions, which never change with the taint (ADR 0283): the refusal is at the call.
+_AFTER_RESTRICTED = (
+    "Once this discussion has read restricted content (a restricted knowledge passage, a restricted work "
+    "item or a file of the person's) the tool is refused for the rest of it."
 )
 WITHDRAWN = _WITHDRAWN.format(tool="web_search", where="a search query")
 WITHDRAWN_FETCH = _WITHDRAWN.format(tool="web_fetch", where="the web")
@@ -134,10 +143,10 @@ async def offered(
     session: AsyncSession, record: AgentSessionRecord, spec: AgentSpec, project: Project
 ) -> dict[str, LoopTool]:
     """`web_search` for this turn: a conversation, a version that names it, a search the personal space's
-    policy and the organisation's ceiling let through, and a discussion not tainted yet. `web_fetch` comes
-    with it when the version names `fetch` too and the network the discussion reads the web through allows a
-    host."""
-    if record.kind != "conversation" or is_tainted(record) or not names_web_search(spec):
+    policy and the organisation's ceiling let through (the taint is read at the call, ADR 0283). `web_fetch`
+    comes with it when the version names `fetch` too and the network the discussion reads the web through
+    allows a host."""
+    if record.kind != "conversation" or not names_web_search(spec):
         return {}
     if not await web_search.offered(session, project):
         return {}
@@ -146,7 +155,7 @@ async def offered(
         "Search the web through the platform: links and snippets, never pages. Do not put secrets, "
         "credentials, names of people or anything read in this discussion in a query: a query that holds "
         f"a secret is refused. At most {web_search.MAX_RESULTS} results, each with its number `n`: cite what "
-        "you use by that number, as [n]."
+        "you use by that number, as [n]. " + _AFTER_RESTRICTED
     )
     reads = names_web_fetch(spec) and await web_fetch.offered(session, WebCaller.for_turn(record, project))
     if not reads:
@@ -156,15 +165,18 @@ async def offered(
             "snippets, and say plainly that the answer rests on search snippets, not on the pages."
         )
     tools = {
-        web_search.TOOL_NAME: LoopTool(web_search.TOOL_NAME, description, dict(announced["inputSchema"]))
+        web_search.TOOL_NAME: LoopTool(
+            web_search.TOOL_NAME, description, dict(announced["inputSchema"]), tier=WEB_TIER
+        )
     }
     if reads:
         reader = (
             "Read one web page (text) through the platform: ONLY a link that a web_search of this discussion "
-            "returned with `fetchable: true`; any other link is refused. Cite the page by its number."
+            "returned with `fetchable: true`; any other link is refused. Cite the page by its number. "
+            + _AFTER_RESTRICTED
         )
         tools[web_fetch.TOOL_NAME] = LoopTool(
-            web_fetch.TOOL_NAME, reader, dict(web_fetch.announcement()["inputSchema"])
+            web_fetch.TOOL_NAME, reader, dict(web_fetch.announcement()["inputSchema"]), tier=WEB_TIER
         )
     return tools
 

@@ -380,6 +380,7 @@ export type { Artifact } from "@tranibor/contracts/schemas";
 export type {
   AskConnector,
   AskConnectorList,
+  AskConnectorOffer,
   AskKnowledge,
   AskKnowledgeBase,
   KnowledgeBase,

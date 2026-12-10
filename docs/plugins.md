@@ -479,7 +479,7 @@ instead, which does not depend on the installed Ask version ([ADR 0277](adr/0277
 
 ```
 GET    /api/v1/orgs/{org}/ask/connectors          # every connector, why one cannot be opened, what the cap leaves out
-PUT    /api/v1/orgs/{org}/ask/connectors/{name}   # open it to Ask (idempotent); 422 not_offerable
+PUT    /api/v1/orgs/{org}/ask/connectors/{name}   # open it to Ask (idempotent); 422 not_offerable, 422 identity_not_enforced, 502 probe_failed
 DELETE /api/v1/orgs/{org}/ask/connectors/{name}   # close it again
 GET    /api/v1/me/conversations/sources?org=&conversation=   # a member's view: ready, connect, reconnect
 ```
@@ -506,6 +506,35 @@ operations as `<connector>__<operation>`, at every turn, whoever the member is. 
   the server says it would do fills the card, and a refused preview files no card and tells the model why.
   Confirming sends the call once with the argument true, so the card says `executed` only when the server
   applied it;
+- a connector whose `tools/list` **differs by person** (ada hides its DAR tools from whoever is not in DAR)
+  declares it, `lists_per_person` ([ADR 0285](adr/0285-ask-offers-what-the-server-lists-for-the-person.md)).
+  Ask then lists it again as each person and offers only the operations in force whose name that listing
+  contains: the discovery was the administrator's view. The listing never brings a definition in, so a tool
+  the person lists that was never discovered is not offered (it is counted in the log and in
+  `tranibor_ask_listing_undiscovered_total`: discover the connector again). It is kept in memory for
+  10 minutes per person (`TRANIBOR_ASK_PERSON_LISTING_TTL_S`), a discovery or an edit of the connector
+  renews it, and one listing waits at most `TRANIBOR_ASK_PERSON_LISTING_TIMEOUT_S` (3 s). When it cannot be
+  had Ask fails open, as the service decides at the call anyway: the person's last good listing under 24 h
+  old, else every operation, and every operation when the person has not signed in or connected (the first
+  call gives the link); a server that answers 401 or 403 to the person's valid token, and an empty listing,
+  offer nothing of that connector. Confirming a write does not read the listing;
+- **only a server that refuses a caller it cannot identify** ([ADR 0286](adr/0286-a-connector-opened-to-ask-must-refuse-an-unauthenticated-or-forged-token.md),
+  S63-131): rights are enforced by the service that exposes the MCP server, so before a connector goes from
+  closed to open the platform lists its tools three times, under the connector's egress scope: with no
+  `Authorization` header, with a forged token (RS256-shaped, the organisation's issuer and the connector's
+  audience, a random signature), and with an `alg: none` token. A real token of a person or an administrator
+  is never sent, and no `tools/call` is ever made. A 401 or 403, or a JSON-RPC error, is a refusal. A server that
+  lists at least one tool is refused with 422 `identity_not_enforced` (`reason`: `unauthenticated_listing` or
+  `forged_token_accepted`; `foreign_audience_accepted` is reserved for a probe with a validly signed token
+  for another audience, which no deployment sends yet), audited as `ask.connector.offer_refused`, and stays
+  closed. An empty listing passes, noted in the audit. A server that cannot be asked (network, timeout, 5xx) is
+  502 `probe_failed`: nothing is opened, retry. A server that lists publicly and checks rights on each call
+  is opened by an administrator who says why: `PUT` with `{"accept_open_listing": true, "reason": "…"}`
+  (the console asks for the reason), audited in `ask.connector.offered` with the override and the reason; it
+  does not skip a 502. Only the opening is checked: a connector already open is not asked again, and nothing
+  re-checks it on a schedule yet. Under `TRANIBOR_FAKES=1` the demo's default fake MCP server accepts any caller,
+  so opening a connector to it needs the override; the test fakes verify the tokens their fake identity provider
+  issued;
 - **only connectors that call as the person**: `user_consent` with complete settings, else `user_exchange`
   with an audience. A connector that answers under its own identity only, an `mcp-outpost`, an `mcp-gateway`
   and a connector that is not MCP cannot be opened (`not_offerable`, with the reason on the administrator's
@@ -522,7 +551,9 @@ operations as `<connector>__<operation>`, at every turn, whoever the member is. 
 
 Ask's plugin 0.3.6 carries the instructions for using them. An older Ask is offered the tools too but does not
 know when to use them: upgrade the plugin. The runner of a person's own runner gets the same set as the
-platform's loop (both go through `turn_toolset`). A source read does not taint the discussion (a decision of
+platform's loop (both go through `turn_toolset`). The tools stay in the list whatever the discussion read (a restricted read refuses the web tools and the
+`exports_data` writes at the call, it does not remove them: [ADR 0283](adr/0283-the-prompt-cache-holds-a-stable-prefix-of-tools.md)).
+A source read does not taint the discussion (a decision of
 [ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md) to confirm with the product owner): web search stays available in the same discussion.
 
 #### Installing an assistant and binding its needs

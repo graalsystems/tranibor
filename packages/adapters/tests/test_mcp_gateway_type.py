@@ -199,3 +199,13 @@ def test_a_direct_mcp_servers_confirm_argument_is_an_identifier_or_absent() -> N
     for bad in ("con firm", "1confirm", "a-b", "x" * 65, 3, ["confirm"]):
         with pytest.raises(ConfigurationError, match="confirm_argument"):
             validate_config("mcp", "mcp", {**base, "confirm_argument": bad})
+
+
+def test_a_direct_mcp_servers_lists_per_person_is_a_boolean_or_absent() -> None:
+    """S63-130, ADR 0285: `config.lists_per_person` says the server's `tools/list` differs by person."""
+    base = {"url": "https://tools.example.test/mcp"}
+    for good in (True, False, None):
+        validate_config("mcp", "mcp", {**base, "lists_per_person": good})
+    for bad in ("yes", 1, ["true"]):
+        with pytest.raises(ConfigurationError, match="lists_per_person"):
+            validate_config("mcp", "mcp", {**base, "lists_per_person": bad})

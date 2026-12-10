@@ -8,10 +8,12 @@ each time. This module makes the request body cache-friendly in two steps:
 1. **A stable prefix** (every provider): the tools sorted by name, the leading `system` messages
    first, volatile data (the question, run ids, timestamps, per-item content) after them. OpenAI and
    the other automatic caches need nothing more than a prefix that does not move.
-2. **A breakpoint** (Anthropic family only): `cache_control: {"type": "ephemeral"}` on the last tool
-   and on the last leading system block. Anthropic reads the prefix in the order tools, system,
-   messages, allows 4 breakpoints at most (this module uses 2) and caches a prefix only above a
-   per-model minimum (1024 to 4096 tokens: below it the marker is harmless and does nothing). The
+2. **Breakpoints** (Anthropic family only): `cache_control: {"type": "ephemeral"}` on the last leading
+   system block, at the end of the first two tiers of tools (ADR 0283: a tool's `tier` orders the list,
+   the most stable first, so a tool that changes sits last and never moves the prefix before it) and,
+   for a caller's own turns, on the last message of the history. Anthropic reads the prefix in the order
+   tools, system, messages, allows 4 breakpoints at most (this module uses up to 4) and caches a prefix
+   only above a per-model minimum (1024 to 4096 tokens: below it the marker is harmless and does nothing). The
    cache lives 5 minutes, refreshed on each read.
 
 LiteLLM (the gateway image, `charts/tranibor/charts/litellm/values.yaml`, v1.108.12; ADR 0189 §5 verified
@@ -32,8 +34,8 @@ from collections.abc import Iterable, Mapping
 from typing import Any, Final
 
 EPHEMERAL: Final = {"type": "ephemeral"}
-#: Anthropic refuses a request with more than four breakpoints. This module places at most two and
-#: leaves the rest to the caller (a marker already present is kept and counted).
+#: Anthropic refuses a request with more than four breakpoints. This module never goes over it, whatever
+#: the caller had already marked (a marker already present is kept and counted).
 MAX_BREAKPOINTS: Final = 4
 #: Gateway aliases (`platform/standard`) that name an Anthropic upstream, comma separated: an alias
 #: says nothing about its provider, so the deployment says it.
@@ -89,27 +91,69 @@ def _mark_message(message: dict[str, Any]) -> None:
         content[-1].setdefault("cache_control", dict(EPHEMERAL))
 
 
-def with_prompt_cache(body: Mapping[str, Any], aliases: Iterable[str] | None = None) -> dict[str, Any]:
-    """A copy of `body` with a stable prefix and, for an Anthropic model, the two breakpoints.
+def _sort_tools(tools: list[Any], tiers: Mapping[str, int] | None) -> list[Any]:
+    given = tiers or {}
+    return sorted(tools, key=lambda tool: (given.get(_tool_name(tool), 0), _tool_name(tool)))
+
+
+def _tier_ends(tools: list[Any], tiers: Mapping[str, int] | None) -> list[int]:
+    """The index of the last tool of each distinct tier, lowest tier first (the tools are already sorted)."""
+    given = tiers or {}
+    last: dict[int, int] = {}
+    for index, tool in enumerate(tools):
+        last[given.get(_tool_name(tool), 0)] = index
+    return [last[tier] for tier in sorted(last)]
+
+
+def _mark_tool(tools: list[Any], index: int) -> None:
+    tool = tools[index]
+    if isinstance(tool, dict):
+        tool.setdefault("cache_control", dict(EPHEMERAL))
+
+
+def with_prompt_cache(
+    body: Mapping[str, Any],
+    aliases: Iterable[str] | None = None,
+    *,
+    tiers: Mapping[str, int] | None = None,
+    cache_history: bool = False,
+) -> dict[str, Any]:
+    """A copy of `body` with a stable prefix and, for an Anthropic model, its breakpoints.
 
     The caller's body is never changed (the prompt loop extends its `messages` in place). Tools are
-    sorted by name for every provider; the breakpoints are placed only for an Anthropic-family model
-    and only up to `MAX_BREAKPOINTS` in all. Idempotent: a second pass adds nothing."""
+    sorted by (tier, name) for every provider: `tiers` maps a tool's name to its tier (0 when absent), the
+    most stable first, so a tool that changes from one call to the next (a higher tier) never sits among
+    the stable ones. The breakpoints are placed only for an Anthropic-family model and at most
+    `MAX_BREAKPOINTS` in all, in this order of preference: the last leading system block, the end of the
+    first tier of tools, the last message of the history (`cache_history`: the caller's own turns, never a
+    one-shot call), the end of the second tier. The end of the last tier is the tools' last tool, which a
+    leading system block already covers (Anthropic reads tools, then system, then messages): it is marked
+    only when there is no system block. Idempotent: a second pass adds nothing."""
     prepared: dict[str, Any] = copy.deepcopy(dict(body))
     tools = prepared.get("tools")
     if isinstance(tools, list) and tools:
-        prepared["tools"] = sorted(tools, key=_tool_name)
+        prepared["tools"] = _sort_tools(tools, tiers)
     if not anthropic_family(prepared.get("model"), aliases):
         return prepared
     messages = prepared.get("messages")
     leading = _leading_system(messages) if isinstance(messages, list) else 0
-    if isinstance(messages, list) and leading and _count_breakpoints(prepared) < MAX_BREAKPOINTS:
+
+    def room() -> bool:
+        return _count_breakpoints(prepared) < MAX_BREAKPOINTS
+
+    if isinstance(messages, list) and leading and room():
         _mark_message(messages[leading - 1])
-    tools = prepared.get("tools")
-    if isinstance(tools, list) and tools and _count_breakpoints(prepared) < MAX_BREAKPOINTS:
-        last = tools[-1]
-        if isinstance(last, dict):
-            last.setdefault("cache_control", dict(EPHEMERAL))
+    listed = prepared.get("tools")
+    tool_list: list[Any] = listed if isinstance(listed, list) else []
+    ends = _tier_ends(tool_list, tiers)
+    # The end of the last tool is covered by a leading system block (tools come first): marked without one.
+    open_ends = [i for i in ends[:2] if not (leading and i == len(tool_list) - 1)]
+    if ends and ends[0] in open_ends and room():
+        _mark_tool(tool_list, ends[0])
+    if cache_history and isinstance(messages, list) and len(messages) > leading and room():
+        _mark_message(messages[-1])
+    if len(ends) > 1 and ends[1] in open_ends and room():
+        _mark_tool(tool_list, ends[1])
     return prepared
 
 

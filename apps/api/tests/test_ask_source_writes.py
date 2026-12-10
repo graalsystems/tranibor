@@ -354,7 +354,7 @@ async def test_an_operation_that_takes_the_action_key_is_sent_again_with_the_sam
     assert keys[0] == keys[1] != "the-models", "the platform's key, the same on every delivery"
 
 
-async def test_an_exports_data_write_is_withheld_after_a_restricted_read(
+async def test_an_exports_data_write_stays_offered_and_is_refused_at_the_call_after_a_restricted_read(
     client: AsyncClient, org: str, app: Any, plugins: Path, upstream: Upstream, source: Any, idp: Any
 ) -> None:
     from tranibor_api.db.models import AgentSessionRecord
@@ -370,13 +370,34 @@ async def test_an_exports_data_write_is_withheld_after_a_restricted_read(
     fresh, (proposal,) = await _proposed(client, upstream)
     assert proposal["status"] == "proposed", "not tainted: offered and proposed"
 
-    # A discussion that read restricted content is not offered it on later turns...
+    # A discussion that read restricted content is still offered it (ADR 0283: the list of tools never
+    # changes with the taint, so the prompt cache's prefix holds), and says so in the description...
     await taint(fresh)
     upstream.model.requests.clear()
     upstream.model.say("Done.")
     sent = await client.post(f"{ME}/conversations/{fresh}/messages", json={"input": "Again"})
     assert sent.status_code == 200, sent.text
-    assert WRITE not in _offered(upstream, len(upstream.model.requests) - 1)
+    assert WRITE in _offered(upstream, len(upstream.model.requests) - 1)
+    (_, body) = upstream.model.requests[-1]
+    described = next(t for t in body["tools"] if t["function"]["name"] == WRITE)["function"]["description"]
+    assert "refused once this discussion has read restricted content" in described
+
+    # ...but the call is refused, through the model's own call, and creates no row.
+    from tranibor_api.db.models import ConversationAction as Row
+    from tranibor_api.db.session import session_scope as scope
+
+    async def rows() -> int:
+        async with scope(orgs="*") as session:
+            found = await session.execute(select(Row).where(Row.conversation_id == fresh))
+            return len(list(found.scalars()))
+
+    before = await rows()
+    upstream.model.requests.clear()
+    upstream.model.call(WRITE, {"modele": "refused-after-taint"}).say("I could not propose it.")
+    sent = await client.post(f"{ME}/conversations/{fresh}/messages", json={"input": "Order it"})
+    assert sent.status_code == 200, sent.text
+    assert any(EXPORT_REFUSED in told for told in _told(upstream)), _told(upstream)
+    assert await rows() == before, "a refused proposal is no row"
 
     # ...and one that was offered it before the read is refused at the call, creating no row.
     async with session_scope(orgs="*") as session:
@@ -498,7 +519,7 @@ def _two_step_server(source: Any) -> list[dict[str, Any]]:
             tool["inputSchema"] = {**tool["inputSchema"], "type": "object", "properties": properties}
     ordered: list[dict[str, Any]] = []
 
-    def commander(arguments: dict[str, Any]) -> dict[str, Any]:
+    def place_order(arguments: dict[str, Any]) -> dict[str, Any]:
         if arguments.get("modele") == "refused":
             raise AdapterError("the stock is closed")
         if arguments.get("confirm") is True:
@@ -506,7 +527,7 @@ def _two_step_server(source: Any) -> list[dict[str, Any]]:
             return {"status": "ordered"}
         return {"preview": "would order 2 x14", "next": "call again with confirm=true"}
 
-    source.gestures["commander_poste"] = commander
+    source.gestures["commander_poste"] = place_order
     return ordered
 
 

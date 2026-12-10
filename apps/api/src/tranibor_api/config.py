@@ -312,6 +312,11 @@ class Settings(BaseSettings):
     #: crowd out the others. 200 (owner decision of 2026-12-10, ADR 0282: prod opens 161 operations across
     #: 3 connectors) lets every operation through. The ones left out are named on the administrator's page.
     ask_source_tool_cap: int = Field(default=200, ge=1)
+    #: What one `tools/list` as a person may take before Ask offers the full set instead (S63-130, ADR 0285).
+    ask_person_listing_timeout_s: float = Field(default=3.0, gt=0)
+    #: How long what a server lists for a person is kept, in this process (S63-130, ADR 0285). A discovery or
+    #: an edit of the connector makes a new key, so it does not wait for this.
+    ask_person_listing_ttl_s: float = Field(default=600.0, gt=0)
     #: The most an operation or a catalogue tool may raise its own cap to (S40-17): an organisation
     #: that needs one large answer opens it for that operation, never for the whole platform. The
     #: default is what the prompt loop lets through of one tool answer (`RESULT_CEILING_BYTES`).

@@ -49,6 +49,10 @@ class LoopTool:
     name: str
     description: str
     parameters: dict[str, Any]
+    #: How stable the tool is from one call to the next, 0 the most (ADR 0283): the list is sorted by
+    #: (tier, name) and the prompt cache's breakpoints sit at the end of the first tiers, so a tool that
+    #: changes goes in a higher tier and never invalidates the prefix before it.
+    tier: int = 0
 
     def spec(self) -> dict[str, Any]:
         return {
@@ -81,6 +85,10 @@ class LoopRequest:
     max_output_tokens: int | None = None
     tool_choice: Literal["auto", "required", "none"] = "auto"
     response_format: Literal["text", "json_object"] = "text"
+    #: Marks the last message of the history as a cache breakpoint: for a caller whose next call sends the
+    #: same history again (a conversation's turns). Off for a one-shot call, which would pay a cache write
+    #: for nothing.
+    cache_history: bool = False
 
     def body(self, messages: list[dict[str, Any]], tools: list[LoopTool]) -> dict[str, Any]:
         body: dict[str, Any] = {"model": self.model, "messages": messages}
@@ -90,7 +98,9 @@ class LoopRequest:
         body["max_tokens"] = self.max_output_tokens or DEFAULT_MAX_OUTPUT_TOKENS
         if self.response_format == "json_object":
             body["response_format"] = {"type": "json_object"}
-        return with_prompt_cache(body)
+        return with_prompt_cache(
+            body, tiers={tool.name: tool.tier for tool in tools}, cache_history=self.cache_history
+        )
 
 
 async def run_loop(  # noqa: PLR0913 - the loop and its four hooks

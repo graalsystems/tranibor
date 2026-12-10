@@ -50,7 +50,8 @@ something reads it (ADR 0101): this decision names a reader for each word it kee
      call to such an operation from a run whose work item is marked restricted (ADR 0114: it read a restricted
      base) needs a person, whatever the operation's policy says, with the reason "the run read restricted content";
      in a session or a conversation already tainted by restricted content, it is refused, as `web_search` already
-     is there.
+     is there. *(Wording amended by [ADR 0283](0283-the-prompt-cache-holds-a-stable-prefix-of-tools.md): in Ask the
+     write stays in the list of tools and is refused at the call, so the prompt cache's prefix holds.)*
    `idempotent` is **not** kept: nothing in the platform would read it (an effect in doubt is never replayed,
    ADR 0149 §5), and a word nothing reads is a promise (ADR 0101).
 

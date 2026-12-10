@@ -49,6 +49,8 @@ bases a real person reads.
    The rule is applied **at every tool call** in the booking wrapper (ADR 0235), not once per turn:
    from then on **the web tools are withdrawn for the rest of the discussion** and **every proposal
    carries the mark**.
+   *(Wording amended by [ADR 0283](0283-the-prompt-cache-holds-a-stable-prefix-of-tools.md): "withdrawn" is at the
+   call; the tools stay in the list so the prompt cache's prefix holds, and the call is refused.)*
 6. **`web_fetch` only fetches URLs returned by the discussion's own searches.** A URL a person or a
    document pastes is not fetched; this closes the exfiltration path through a crafted URL.
 7. **Web and file results go through the injection guard in `block` mode** (ADR 0235 §1): a page or a

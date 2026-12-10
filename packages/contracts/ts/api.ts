@@ -4128,13 +4128,21 @@ export type AskConnector = {
   /** `all_projects` or `selected_projects`; opening a `selected_projects` connector lifts that for Ask's discussions */
   availability: string;
   offered: boolean;
-  /** the read operations the organisation's policy leaves `allowed`, not restricted to groups */
+  /** the read operations the connector has, whatever the organisation's policy: every operation of an opened connector is offered, the service that exposes it decides (ADR 0282) */
   read_operations: number;
-  /** of those, the ones Ask is offered (0 when not offered) */
+  /** of those, the ones Ask is offered: all of them except an undeclared tool or a drifted definition held back (0 when not offered) */
   offered_operations: number;
   left_out?: Array<AskLeftOut>;
   /** the groups the connector's tools are restricted to (ADR 0279); empty: every member. Ask offers it only to the discussions of a member of one of them */
   user_groups?: Array<string>;
+};
+
+/** The optional body of opening a connector to Ask (S63-131, ADR 0286): the administrator's audited override of a refusal because the server does not enforce identity. */
+export type AskConnectorOffer = {
+  /** open the connector although its server lists its tools without a person's token; needs a `reason` */
+  accept_open_listing?: boolean;
+  /** why the administrator accepts it (for instance: the server checks rights on each call); recorded in the audit */
+  reason?: string;
 };
 
 export type AskConnectorList = {
@@ -9305,7 +9313,7 @@ export interface Operations {
   mintMyEmbedToken: { method: "POST"; path: "/me/assistants/{org}/{slug}/embed-token"; body: never; response: EmbedToken };
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
   nextAgentSessionTurn: { method: "GET"; path: "/internal/agent-sessions/{id}/turns/next"; body: never; response: AgentSessionTurn };
-  offerAskConnector: { method: "PUT"; path: "/orgs/{org}/ask/connectors/{name}"; body: never; response: AskConnector };
+  offerAskConnector: { method: "PUT"; path: "/orgs/{org}/ask/connectors/{name}"; body: AskConnectorOffer; response: AskConnector };
   offerWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/offer"; body: WorkItemOffer; response: WorkItem };
   openMyAssistantConversation: { method: "POST"; path: "/me/assistants/{org}/{slug}/conversations"; body: AssistantConversationOpen; response: Conversation };
   openMyConversation: { method: "POST"; path: "/me/conversations"; body: MyConversationOpen; response: Conversation };
