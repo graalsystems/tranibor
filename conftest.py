@@ -20,6 +20,7 @@ import asyncio
 import contextlib
 import os
 import shutil
+import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
 from pathlib import Path
@@ -137,7 +138,10 @@ def _runner_git_dirs(
     directory made here stayed for the 3 runs pytest keeps, one per test, with whatever the runner cloned
     in it.
     """
-    root = tmp_path_factory.mktemp("git-dirs")
+    # Not `mktemp("git-dirs")`: its number is the highest existing one plus one, so once the previous test's
+    # root is removed the next test gets the same name back (git-dirs0), and a test cannot tell a fresh root
+    # from a reused one. A random suffix never repeats.
+    root = Path(tempfile.mkdtemp(prefix="git-dirs-", dir=tmp_path_factory.getbasetemp()))
     monkeypatch.setenv("TRANIBOR_RUNNER_GIT_DIR_ROOT", str(root))
     try:
         yield root

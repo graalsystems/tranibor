@@ -1186,7 +1186,9 @@ def test_the_api_reads_the_personal_posture_from_the_bundle(monkeypatch: pytest.
     assert settings.outposts, "TRANIBOR_OUTPOSTS is on: the personal runner is an outpost (ADR 0262)"
     assert settings.personal_runners_on
     assert settings.outposts_door_signing_key and settings.outposts_door_keys
-    assert settings.outposts_door_origin == f"http://{EDGE}:8080", "the door, as the runner reaches it"
+    assert settings.outposts_door_origin == loopback, (
+        "the door, as the runner signs it: the loopback listener, the runner running on the computer (#2935)"
+    )
     assert set(settings.run_door_hosts) == {"127.0.0.1", "localhost", EDGE}, (
         "the run doors are the computer's loopback and the edge's name on `runs`, and nothing public"
     )
