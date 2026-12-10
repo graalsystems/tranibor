@@ -89,7 +89,8 @@ def test_linux_drives_the_app_against_a_real_engine_and_the_owners_console() -> 
 def test_linux_waits_for_its_own_switch() -> None:
     # It needs what the personal-install job does (the starter and a runner manifest), and it still failed in
     # the app once that job reached `done` (S89-49): until its own repository variable says so it is skipped,
-    # which the gate accepts and a failure it does not (ADR 0099). The personal installation's does not start it.
+    # which the gate accepts and a failure it does not (ADR 0099). The personal installation's switch does not
+    # start it.
     condition = _job("desktop-e2e-linux")["if"]
     assert "vars.DESKTOP_E2E_LINUX_READY == 'true'" in condition
     assert "PERSONAL_INSTALL_READY" not in condition
