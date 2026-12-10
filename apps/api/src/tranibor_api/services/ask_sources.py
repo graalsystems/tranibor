@@ -13,6 +13,8 @@ connector's operations as `<connector>__<operation>`.
   connector's `user_groups` (ADR 0279), a read-only token's discussion proposing no write, the `exports_data`
   refusal after a restricted read. A read is called; a write is a PROPOSAL the person confirms, then run as
   them (S63-121, ADR 0277 amendment: `conversation_actions`).
+- A connector that declares `config.lists_per_person` is offered what its server lists for the person, within
+  the operations in force (`ask_person_listing`, ADR 0285): the discovery was the administrator's view.
 - Only connectors that call as the person: `user_consent` or `user_exchange`. There is never a fallback to the
   connector's own identity (ADR 0135).
 - Opening a connector lifts its `selected_projects` availability for Ask's discussions, as the binding lift
@@ -241,6 +243,10 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
         person=await groups_of_user(session, project.org_id, record.user_id),
         service_decides=True,
     )
+    # A server that lists by person (`config.lists_per_person`, ADR 0285) is asked what it lists for this
+    # one, and only those operations are offered: the discovery was the administrator's view. Never for
+    # `reached_write`: the server judges again at the call.
+    found = await _listed_for_the_person(session, record, connectors, found)
     may_write = writes_allowed(record)
     tainted = is_tainted(record)
     reads: dict[str, BrokerTool] = {}
@@ -277,6 +283,27 @@ async def reach(session: AsyncSession, record: AgentSessionRecord, project: Proj
         if f"{tool.connector.name}{SEPARATOR}{tool.operation.name}_preview" in reads
     }
     return Reach({n: t for n, t in reads.items() if n in picked}, kept_writes, shown, identities)
+
+
+async def _listed_for_the_person(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    connectors: list[OrgConnector],
+    found: dict[str, BrokerTool],
+) -> dict[str, BrokerTool]:
+    """`found` without the operations of a connector that lists by person which that person's listing does
+    not name (ADR 0285). The operations stay the discovered ones: a listing only chooses among them."""
+    from . import ask_person_listing
+
+    listings = await ask_person_listing.listed(session, record, connectors)
+    if not listings:
+        return found
+    await ask_person_listing.count_undiscovered(session, connectors, listings)
+    return {
+        name: tool
+        for name, tool in found.items()
+        if (names := listings.get(tool.connector.name)) is None or tool.operation.name in names
+    }
 
 
 async def reach_tools(

@@ -2688,6 +2688,16 @@
           "description": "the OAuth client's identifier, for `oauth_client_credentials`",
           "type": "string"
         },
+        "confirm_argument": {
+          "description": "the boolean argument this server's writes take to preview while it is false and apply when it is true (`confirm`): Ask then previews a write at the source and applies it once, when the person confirms. Declare it only when the server really applies nothing while it is false",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "type": "string"
+        },
+        "lists_per_person": {
+          "default": false,
+          "description": "this server's `tools/list` differs by person (it hides the tools one may not use): Ask then lists it as each person and offers only what it lists for them, within the operations in force. Declare it only for such a server: it costs a listing per person",
+          "type": "boolean"
+        },
         "scope": {
           "description": "the scopes asked for, space-separated, for `oauth_client_credentials`",
           "type": "string"

@@ -60,6 +60,14 @@ http_requests = PromCounter(
     registry=registry,
 )
 
+#: Tools a server listed for a person that the platform never discovered: Ask does not offer them (S63-130,
+#: ADR 0285), and an administrator who sees this rise discovers the connector again.
+ask_listing_undiscovered = PromCounter(
+    "tranibor_ask_listing_undiscovered_total",
+    "Tools a connector lists for a person that were never discovered, left out of Ask",
+    registry=registry,
+)
+
 
 def _buckets(values: Iterable[float], bounds: tuple[float, ...]) -> tuple[list[tuple[str, float]], float]:
     """Cumulative counts per bound, as Prometheus expects them, and the sum."""

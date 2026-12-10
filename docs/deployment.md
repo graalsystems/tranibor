@@ -1224,6 +1224,14 @@ opened to the house assistant offer to one discussion turn, over all of them, ta
 connectors (ADR 0282). The ones left out are named on *Administration ›
 Ask* ([plugins](plugins.md#the-house-assistant-and-the-organisations-mcp-servers), [ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)).
 
+`TRANIBOR_ASK_PERSON_LISTING_TIMEOUT_S` (3 by default) bounds one `tools/list` that Ask makes as a person, for
+a connector that declares `lists_per_person`; past it Ask offers the person's last good listing under 24 h old,
+else every operation. `TRANIBOR_ASK_PERSON_LISTING_TTL_S` (600 by default) is how long what a server listed for a
+person is kept, in the memory of each API replica: a discovery or an edit of the connector renews it with no
+message between replicas, and a failed listing is kept 60 s. The series
+`tranibor_ask_listing_undiscovered_total` counts the tools a person's listing named that the connector never
+discovered ([ADR 0285](adr/0285-ask-offers-what-the-server-lists-for-the-person.md)).
+
 ### How a tool reaches the agent
 
 An agent never calls a provider. It calls an MCP server that runs **in its own pod**, on
