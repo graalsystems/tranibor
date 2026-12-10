@@ -622,7 +622,7 @@ test("an organisation MCP server: discovering says what is born closed", async (
   // The demo also runs a plugin's server (S43-08): discover the supplier's.
   await page.getByTestId("connector-supplier-agent").getByRole("button", { name: "Discover" }).click();
   await expect(page.getByRole("status")).toHaveText(
-    "1 new (closed until you open them), 1 changed their schema (closed again)",
+    "1 new (closed until you open them), 1 changed their definition (closed until a person reviews it)",
   );
 });
 
