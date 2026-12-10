@@ -729,6 +729,8 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
                     max_output_tokens=getattr(runtime, "max_output_tokens", None),
                     tool_choice=getattr(runtime, "tool_choice", "auto"),
                     response_format=getattr(runtime, "response_format", "text"),
+                    # ADR 0283: the next turn sends this history again, up to the focus card.
+                    cache_history=True,
                 ),
                 messages,
                 toolset.loop_tools,

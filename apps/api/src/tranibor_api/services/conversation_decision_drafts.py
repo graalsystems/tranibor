@@ -61,16 +61,16 @@ async def waiting_for(session: AsyncSession, record: AgentSessionRecord) -> list
 
 async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str, LoopTool]:
     """`draft_decision`, when a request waits for the person; nothing otherwise."""
-    waiting = await waiting_for(session, record)
-    if not waiting:
+    if not await waiting_for(session, record):
         return {}
-    names = ", ".join(f"{own.item.tracker_key} ({own.request.kind})" for own in waiting[:LISTED])
-    more = f" and {len(waiting) - LISTED} more" if len(waiting) > LISTED else ""
     return {
         DRAFT_DECISION: LoopTool(
             DRAFT_DECISION,
-            "Leave the person a DRAFT of the answer to a request that waits for them (now: "
-            f"{names}{more}). Read the request first with `platform_get_pending_decision`. `approve` or "
+            # Static (ADR 0283): which requests wait is said in the turn's focus card, which comes last, so
+            # the tool's text never changes and the prompt cache's prefix holds.
+            "Leave the person a DRAFT of the answer to a request that waits for them. Read what waits "
+            "(without `work_item`) and the request itself (with it) with `platform_get_pending_decision` "
+            "first. `approve` or "
             "`reject` (with a `reason`) for an approval, `answer` (with the `answer`) for a question, "
             "`complete` (with the form's `values`, possibly partial) or `reject` for a task. In `note` say "
             "why, citing what you read as [n]. It decides NOTHING: the person reviews the draft in the "
@@ -93,8 +93,23 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
                 "required": ["work_item", "kind"],
                 "additionalProperties": False,
             },
+            tier=2,
         )
     }
+
+
+async def waiting_note(session: AsyncSession, record: AgentSessionRecord) -> str | None:
+    """What a ticket's or project's focus card says of the requests that wait for the person (ADR 0283);
+    `None` when none waits. Data of the person's own tracker, listed by key only, never by a kind's code."""
+    waiting = await waiting_for(session, record)
+    if not waiting:
+        return None
+    names = ", ".join(own.item.tracker_key for own in waiting[:LISTED])
+    more = f" and {len(waiting) - LISTED} more" if len(waiting) > LISTED else ""
+    return (
+        f"Requests that wait for the person, as of this turn (for `{DRAFT_DECISION}`, only when they ask you "
+        f"to prepare an answer; do not bring them up otherwise): {names}{more}."
+    )
 
 
 async def drafts_today(session: AsyncSession, user_id: str) -> int:

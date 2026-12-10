@@ -96,6 +96,21 @@
         "x": 16,
         "y": 20
       }
+    },
+    {
+      "type": "timeseries",
+      "title": "Estimated tokens of Ask's shared tool prefix (tier 0) per organisation",
+      "targets": [
+        {
+          "expr": "max(tranibor_ask_tool_definition_tokens) by (org)"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 28
+      }
     }
   ]
 }
